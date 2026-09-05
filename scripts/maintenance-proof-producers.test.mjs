@@ -30,8 +30,11 @@ function replicaContext({ replicaUnits, canonicalUnits, canonicalSurfaceIds = ["
 let coverage;
 
 beforeAll(() => {
-  coverage = buildMaintenanceProofCoverage();
-}, 180_000);
+  // Bound-test execution is exercised through the CLI and through the injected
+  // contexts below. Running 254 suites inside this unit suite would add minutes
+  // for no additional coverage.
+  coverage = buildMaintenanceProofCoverage({ executeBoundTests: false });
+}, 300_000);
 
 describe("maintenance proof coverage", () => {
   it("covers every assertion of every maintenance surface with no silent omission", () => {
@@ -60,7 +63,9 @@ describe("maintenance proof coverage", () => {
   });
 
   it("reports the achieved count rather than forcing 22 of 22", () => {
-    expect(coverage.receiptIssuableSurfaces).toBe(0);
+    // One surface reaches a complete emittable assertion set; the bundle still
+    // cannot be assembled, because it is atomic across all 22.
+    expect(coverage.receiptIssuableSurfaces).toBe(1);
     expect(coverage.bundleIssuable).toBe(false);
     expect(coverage.bundleAtomicityNote).toMatch(/every assertion/i);
     expect(coverage.producedAssertions).toBeGreaterThan(0);
@@ -72,7 +77,8 @@ describe("maintenance proof coverage", () => {
       coverage,
       observedAt: "2026-09-05T00:00:00.000Z",
     });
-    expect(documents).toHaveLength(coverage.producedAssertions);
+    expect(documents).toHaveLength(coverage.emittableAssertions);
+    expect(coverage.emittableAssertions).toBeLessThanOrEqual(coverage.producedAssertions);
     for (const document of documents) {
       expect(document.body.result).toBe("PASS");
       const { artifactHash, ...base } = document.body;
@@ -84,17 +90,16 @@ describe("maintenance proof coverage", () => {
     }
     const producedKeys = new Set(documents.map((doc) => `${doc.surfaceId} ${doc.assertion}`));
     for (const row of coverage.assertions) {
-      if (row.status !== PRODUCER_STATUS.PRODUCED) {
+      if (row.status !== PRODUCER_STATUS.PRODUCED || row.requiresHumanAttribution) {
         expect(producedKeys.has(`${row.surfaceId} ${row.assertion}`)).toBe(false);
       }
     }
   });
 
-  it("produces only the replica-parity family at this commit", () => {
-    // The approval families correctly fail here: this branch is ahead of the
-    // released baseline, so its config inputs have not been through the
-    // authorized change process yet. Anything else would mean the check is
-    // comparing the working tree to itself.
+  it("fails the approval families at a commit ahead of the released baseline", () => {
+    // This branch is ahead of origin/main, so its config inputs have not been
+    // through the authorized change process. Anything other than a failure here
+    // would mean the check is comparing the working tree to itself.
     const producedBy = {};
     for (const row of coverage.assertions) {
       if (row.status === PRODUCER_STATUS.PRODUCED) {
@@ -105,7 +110,32 @@ describe("maintenance proof coverage", () => {
     expect(producedBy.CANONICAL_RECORD_VALUE_PARITY).toBe(2);
     expect(producedBy.APPROVED_CONFIG_HASH).toBeUndefined();
     expect(producedBy.CANONICAL_INPUT_HASH).toBeUndefined();
-    expect(coverage.producedAssertions).toBe(4);
+  });
+
+  it("blocks bound-test assertions when the bound tests were not executed", () => {
+    // Never a pass by default. A test binding that nobody ran proves nothing.
+    const testRows = coverage.assertions.filter((row) =>
+      row.assertion === "DETERMINISTIC_TEST" || row.assertion === "DERIVATION_TEST");
+    expect(testRows.length).toBeGreaterThan(0);
+    for (const row of testRows) {
+      expect(row.status, row.surfaceId).toBe(PRODUCER_STATUS.BLOCKED);
+      expect(row.reason).toMatch(/not executed/);
+    }
+  });
+
+  it("resolves delivery locally where it can and leaves the rest unresolved", () => {
+    const delivery = coverage.assertions.filter((row) =>
+      row.assertion === "DELIVERY_PARITY" || row.assertion === "ASSET_DELIVERY_PARITY");
+    expect(delivery.length).toBe(22);
+    const produced = delivery.filter((row) => row.status === PRODUCER_STATUS.PRODUCED);
+    expect(produced.length).toBeGreaterThan(0);
+    for (const row of produced) {
+      // A local pass must say what it is not.
+      expect(row.summary).toMatch(/Local bundle parity only/);
+    }
+    for (const row of delivery.filter((entry) => entry.status === PRODUCER_STATUS.BLOCKED)) {
+      expect(row.owner).toBeTruthy();
+    }
   });
 
   it("names the authorized baseline it compared against", () => {
@@ -242,19 +272,77 @@ describe("rejections the plan requires", () => {
 
   it("never asserts delivery it cannot observe", () => {
     const remote = ASSERTION_PRODUCERS.DELIVERY_PARITY({
-      target: { surfaceId: "S", deliveryTargets: ["app-bundle", "d1", "runtime-config"] },
+      target: { surfaceId: "S" },
+      deliveryBinding: {
+        allResolved: false,
+        allOk: false,
+        unresolved: ["d1", "runtime-config"],
+        destinations: [],
+        problems: [],
+      },
     });
     expect(remote.status).toBe(PRODUCER_STATUS.BLOCKED);
     expect(remote.reason).toMatch(/d1, runtime-config/);
     expect(remote.owner).toBe("release-and-deployment-owner");
+  });
 
-    // Even when every destination is locally observable, there is no declared
-    // binding saying which artifact carries the surface, so nothing is asserted.
-    const local = ASSERTION_PRODUCERS.DELIVERY_PARITY({
-      target: { surfaceId: "S", deliveryTargets: [...LOCALLY_OBSERVABLE_DESTINATIONS] },
+  it("fails delivery when a locally observable destination is actually broken", () => {
+    const outcome = ASSERTION_PRODUCERS.DELIVERY_PARITY({
+      target: { surfaceId: "S" },
+      deliveryBinding: {
+        allResolved: true,
+        allOk: false,
+        unresolved: [],
+        destinations: [{ destination: "pages", resolved: true, ok: false }],
+        problems: ["site/data/catalog.json:MIRROR_DIVERGED"],
+      },
     });
-    expect(local.status).toBe(PRODUCER_STATUS.BLOCKED);
-    expect(local.owner).toBe("catalog-contract-owner");
+    expect(outcome.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(outcome.summary).toMatch(/MIRROR_DIVERGED/);
+  });
+
+  it("blocks a bound-test assertion with no derivable test", () => {
+    const outcome = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      target: { surfaceId: "S" },
+      testBinding: { bound: false, testFiles: [] },
+    });
+    expect(outcome.status).toBe(PRODUCER_STATUS.BLOCKED);
+    expect(outcome.owner).toBe("catalog-contract-owner");
+  });
+
+  it("fails a bound-test assertion when a bound test failed", () => {
+    const outcome = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js"] },
+      testResults: {
+        ran: true,
+        byFile: new Map([["a.test.js", { passed: false, testCount: 3 }]]),
+      },
+      inputSetHash: HASH_A,
+    });
+    expect(outcome.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(outcome.summary).toMatch(/failed/);
+  });
+
+  it("passes a bound-test assertion only with a result for every bound file", () => {
+    const missing = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js", "b.test.js"] },
+      testResults: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 3 }]]) },
+      inputSetHash: HASH_A,
+    });
+    expect(missing.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(missing.summary).toMatch(/no result for/);
+
+    const complete = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js"] },
+      testResults: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 3 }]]) },
+      inputSetHash: HASH_A,
+    });
+    expect(complete.status).toBe(PRODUCER_STATUS.PRODUCED);
+    // The pass is bound to the exact inputs it was run against.
+    expect(complete.summary).toContain(HASH_A.slice(0, 12));
   });
 
   it("never infers an editorial approval from unchanged bytes", () => {
@@ -263,13 +351,14 @@ describe("rejections the plan requires", () => {
       expect(outcome.status, assertion).toBe(PRODUCER_STATUS.BLOCKED);
       expect(outcome.owner, assertion).toBe("named-editorial-approver");
     }
-    // The distinction the plan insists on: continued integrity of an already
-    // approved artifact is machine-checkable, but which artifact was approved is
-    // not, so the approval assertions stay blocked.
-    const editorialRows = coverage.assertions
-      .filter((row) => row.maintenanceClass === "EDITORIAL_OR_BUSINESS");
-    expect(editorialRows.length).toBeGreaterThan(0);
-    expect(editorialRows.every((row) => row.status === PRODUCER_STATUS.BLOCKED)).toBe(true);
+    // The distinction the plan insists on: an already approved artifact's
+    // integrity is machine-checkable, but which artifact was approved is not.
+    // Delivery parity on an editorial surface may well pass on the machine side;
+    // the approval assertions specifically must stay blocked.
+    const approvalRows = coverage.assertions.filter((row) =>
+      row.assertion === "APPROVED_ARTIFACT_HASH" || row.assertion === "SCHEDULED_REVIEW");
+    expect(approvalRows.length).toBeGreaterThan(0);
+    expect(approvalRows.every((row) => row.status === PRODUCER_STATUS.BLOCKED)).toBe(true);
   });
 
   it("never invents a reviewer identity for a machine-verified assertion", () => {
@@ -284,8 +373,13 @@ describe("rejections the plan requires", () => {
       expect(Object.keys(document.body)).not.toContain("reviewer");
       expect(Object.keys(document.body)).not.toContain("approval");
     }
-    const machineRows = coverage.assertions.filter((row) => row.status === PRODUCER_STATUS.PRODUCED);
-    expect(machineRows.every((row) => row.reviewerApproverRequired === false)).toBe(true);
+    // A machine check can pass on a class whose policy demands human
+    // attribution on every proof. Those never become proof documents, because
+    // this session cannot supply a reviewer or an approver.
+    const emitted = coverage.assertions.filter((row) =>
+      row.status === PRODUCER_STATUS.PRODUCED && !row.requiresHumanAttribution);
+    expect(emitted.every((row) => row.reviewerApproverRequired === false)).toBe(true);
+    expect(coverage.humanAttributionRequiredAssertions).toBeGreaterThan(0);
   });
 
   it("blocks rather than fails a replica surface the census exposes no replica unit for", () => {

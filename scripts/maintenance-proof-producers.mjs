@@ -32,6 +32,13 @@ import {
   describeNonExternalMaintenanceProofRequirements,
 } from "./catalog-non-external-maintenance-proof.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import {
+  deriveDeliveryBindings,
+  deriveTestBindings,
+  inputSetHash,
+  runBoundTests,
+  testBindingProofSummary,
+} from "./maintenance-binding-registry.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -191,20 +198,13 @@ export const ASSERTION_PRODUCERS = Object.freeze({
   CANONICAL_RECORD_VALUE_PARITY: (context) =>
     verifyReplicaParity(context, { compareValues: true, verifier: "replica-value-parity-v1" }),
 
-  DELIVERY_PARITY: (context) => deliveryBlocker(context),
-  ASSET_DELIVERY_PARITY: (context) => deliveryBlocker(context),
+  DELIVERY_PARITY: (context) => verifyDelivery(context, { verifier: "delivery-parity-v1" }),
+  ASSET_DELIVERY_PARITY: (context) => verifyDelivery(context, { verifier: "asset-delivery-parity-v1" }),
 
-  DETERMINISTIC_TEST: () => blocked(
-    "No declared binding from a surface to the deterministic test that proves it.",
-    "catalog-contract-owner",
-    "A surface-to-test registry naming the exact test file or npm script whose pass"
-    + " constitutes this assertion.",
-  ),
-  DERIVATION_TEST: () => blocked(
-    "No declared binding from a derived surface to the derivation test that proves it.",
-    "catalog-contract-owner",
-    "A surface-to-test registry naming the derivation test and its canonical inputs.",
-  ),
+  DETERMINISTIC_TEST: (context) =>
+    verifyBoundTests(context, { verifier: "deterministic-test-binding-v1" }),
+  DERIVATION_TEST: (context) =>
+    verifyBoundTests(context, { verifier: "derivation-test-binding-v1" }),
 
   ASSET_AVAILABILITY: () => blocked(
     "Asset rosters are not bound to the files that satisfy them.",
@@ -244,27 +244,76 @@ export const ASSERTION_PRODUCERS = Object.freeze({
   ),
 });
 
-// Delivery parity is blocked for a reason worth stating precisely, because it is
-// the single most common assertion across the 22 surfaces and the easiest one to
-// fake convincingly.
-function deliveryBlocker(context) {
-  const remote = context.target.deliveryTargets
-    .filter((destination) => !LOCALLY_OBSERVABLE_DESTINATIONS.includes(destination));
-  return blocked(
-    remote.length > 0
-      ? `Destinations ${remote.join(", ")} are not observable from this checkout, and no`
-        + " surface-to-artifact binding exists for the ones that are."
-      : "All destinations are locally observable, but no declared binding says which artifact"
-        + " carries this surface at each of them.",
-    remote.length > 0 ? "release-and-deployment-owner" : "catalog-contract-owner",
-    "A surface-to-destination artifact binding, plus observed delivery state for"
-    + " destinations that are not in this checkout.",
+// Delivery is now resolved rather than assumed, but only where this checkout can
+// actually see the destination. A remote destination leaves the obligation
+// unresolved no matter how healthy the local tree looks, because local bundle
+// parity is not deployed delivery.
+function verifyDelivery(context, { verifier }) {
+  const binding = context.deliveryBinding;
+  if (!binding) {
+    return blocked(
+      "No delivery binding was derived for this surface.",
+      "catalog-contract-owner",
+      "A resolvable delivery target list for the surface.",
+    );
+  }
+  if (!binding.allResolved) {
+    return blocked(
+      `Destinations ${binding.unresolved.join(", ")} are not observable from this checkout, so`
+      + " delivery cannot be established locally even though the local destinations were checked.",
+      "release-and-deployment-owner",
+      `Observed delivery state for ${binding.unresolved.join(", ")}.`,
+    );
+  }
+  if (!binding.allOk) {
+    return failed(
+      `Local delivery parity failed: ${binding.problems.slice(0, 5).join(", ")}`,
+      verifier,
+    );
+  }
+  const mirrors = binding.destinations.flatMap((entry) => entry.mirrorFindings || []);
+  return produced(
+    `All ${binding.destinations.length} destination(s) resolved locally with no parity problem`
+    + `${mirrors.length > 0 ? `; ${mirrors.join("; ")}` : ""}.`
+    + " Local bundle parity only; deployed delivery is a separate obligation.",
+    verifier,
   );
+}
+
+// A bound test is only worth something when it runs. The result is bound to the
+// hash of the exact inputs it was run against, so a later input change cannot
+// keep claiming an old pass.
+function verifyBoundTests(context, { verifier }) {
+  const binding = context.testBinding;
+  if (!binding || !binding.bound) {
+    return blocked(
+      `No test could be derived from ${context.target.surfaceId}'s census origins.`,
+      "catalog-contract-owner",
+      "A test that exercises this surface's canonical inputs, or an explicit statement that"
+      + " none is required.",
+    );
+  }
+  if (!context.testResults?.ran) {
+    return blocked(
+      `Bound tests were not executed: ${context.testResults?.reason || "NO_RESULTS"}.`,
+      "catalog-contract-owner",
+      "A successful execution of the bound test files.",
+    );
+  }
+  const summary = testBindingProofSummary({
+    binding,
+    results: context.testResults,
+    inputHash: context.inputSetHash,
+  });
+  return summary.ok
+    ? produced(summary.detail, verifier)
+    : failed(summary.detail, verifier);
 }
 
 // The approved baseline is the release root: the last state that went through
 // the authorized change and release process. Blobs are read from git, never
-// from the working tree.
+// from the working tree, which is what keeps the integrity check from comparing
+// the files to themselves.
 export function resolveApprovedBaseline(root, ref = "origin/main") {
   let commit = null;
   try {
@@ -314,7 +363,11 @@ function targetsFromInternals(root) {
  * Run every producer against real repository state and report, per assertion,
  * whether a proof can be produced today.
  */
-export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "origin/main" } = {}) {
+export function buildMaintenanceProofCoverage({
+  root = ROOT,
+  baselineRef = "origin/main",
+  executeBoundTests = true,
+} = {}) {
   const baseline = resolveApprovedBaseline(root, baselineRef);
   const { policy, contract, targetSet, requirements } = targetsFromInternals(root);
   const censusResult = buildCatalogSurfaceCensus({ root });
@@ -351,6 +404,40 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
       }));
   };
 
+  // Derive every binding first, then execute the union of bound tests in one
+  // run. Per-surface vitest invocations would multiply startup cost for no
+  // additional evidence.
+  const originsBySurface = new Map();
+  for (const row of policy.surfaces) {
+    const units = [
+      ...(censusById.get(row.surfaceId)?.inventoryMetric?.coverageUnits || []),
+      ...row.canonicalSurfaceIds.flatMap((canonicalId) =>
+        censusById.get(canonicalId)?.inventoryMetric?.coverageUnits || []),
+    ];
+    originsBySurface.set(row.surfaceId, [...new Set(units.map((unit) => unit.origin))].sort());
+  }
+  const testBindings = new Map();
+  const deliveryBindings = new Map();
+  const inputHashes = new Map();
+  for (const row of policy.surfaces) {
+    const origins = originsBySurface.get(row.surfaceId) || [];
+    testBindings.set(row.surfaceId, deriveTestBindings({ root, surfaceId: row.surfaceId, origins }));
+    deliveryBindings.set(row.surfaceId, deriveDeliveryBindings({
+      root,
+      surfaceId: row.surfaceId,
+      deliveryTargets: [...(contractById.get(row.surfaceId)?.delivery || [])].sort(),
+      origins,
+      imports: censusResult.graph.imports || [],
+    }));
+    inputHashes.set(row.surfaceId, inputSetHash(root, origins));
+  }
+  const neededTests = [...new Set([...testBindings.values()]
+    .filter((binding) => binding.bound)
+    .flatMap((binding) => binding.testFiles))].sort();
+  const testResults = executeBoundTests
+    ? runBoundTests({ root, testFiles: neededTests })
+    : { ran: false, reason: "TEST_EXECUTION_DISABLED", byFile: new Map() };
+
   const rows = requirements.map((requirement) => {
     const policyRow = policyById.get(requirement.surfaceId);
     const producer = ASSERTION_PRODUCERS[requirement.assertion];
@@ -372,6 +459,10 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
       canonicalUnits,
       censusUnitById,
       baseline,
+      testBinding: testBindings.get(requirement.surfaceId),
+      deliveryBinding: deliveryBindings.get(requirement.surfaceId),
+      inputSetHash: inputHashes.get(requirement.surfaceId),
+      testResults,
     });
     return {
       surfaceId: requirement.surfaceId,
@@ -380,6 +471,11 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
       assertion: requirement.assertion,
       maintainedValueHash: requirement.maintainedValueHash,
       reviewerApproverRequired: requirement.reviewerApproverRequired,
+      // A machine check can pass on a class whose policy demands distinct human
+      // reviewer and approver on every proof, including delivery parity. The
+      // check result is real, but the proof document cannot be emitted without
+      // that attribution, so it is marked rather than quietly counted.
+      requiresHumanAttribution: requirement.reviewerApproverRequired === true,
       ...outcome,
     };
   });
@@ -387,6 +483,8 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
   const bySurface = [...new Set(rows.map((row) => row.surfaceId))].sort().map((surfaceId) => {
     const surfaceRows = rows.filter((row) => row.surfaceId === surfaceId);
     const producedCount = surfaceRows.filter((row) => row.status === PRODUCER_STATUS.PRODUCED).length;
+    const emittableCount = surfaceRows.filter((row) =>
+      row.status === PRODUCER_STATUS.PRODUCED && !row.requiresHumanAttribution).length;
     return {
       surfaceId,
       maintenanceClass: surfaceRows[0].maintenanceClass,
@@ -394,8 +492,10 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
       produced: producedCount,
       failed: surfaceRows.filter((row) => row.status === PRODUCER_STATUS.FAILED).length,
       blocked: surfaceRows.filter((row) => row.status === PRODUCER_STATUS.BLOCKED).length,
-      // A receipt needs every assertion for the surface. Anything less is zero.
-      receiptIssuable: producedCount === surfaceRows.length,
+      emittable: emittableCount,
+      // A receipt needs every assertion for the surface, and every proof must be
+      // emittable without human attribution this session cannot supply.
+      receiptIssuable: emittableCount === surfaceRows.length,
       blockers: [...new Set(surfaceRows
         .filter((row) => row.status !== PRODUCER_STATUS.PRODUCED)
         .map((row) => `${row.assertion}:${row.owner || "unowned"}`))].sort(),
@@ -403,23 +503,33 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
   });
 
   const producedAssertions = rows.filter((row) => row.status === PRODUCER_STATUS.PRODUCED).length;
+  const emittableAssertions = rows.filter((row) =>
+    row.status === PRODUCER_STATUS.PRODUCED && !row.requiresHumanAttribution).length;
   return {
     schemaVersion: 1,
     type: "catalog-maintenance-proof-coverage",
     policyContractHash: targetSet.policyContractHash,
     targetSetHash: targetSet.targetSetHash,
+    boundTestExecution: {
+      requestedFiles: neededTests.length,
+      ran: testResults.ran,
+      reason: testResults.reason || null,
+      suiteCount: testResults.suiteCount || 0,
+    },
     approvedBaseline: baseline
       ? { ref: baseline.ref, commit: baseline.commit }
       : { ref: baselineRef, commit: null },
     surfaceCount: bySurface.length,
     assertionCount: rows.length,
     producedAssertions,
+    emittableAssertions,
+    humanAttributionRequiredAssertions: producedAssertions - emittableAssertions,
     failedAssertions: rows.filter((row) => row.status === PRODUCER_STATUS.FAILED).length,
     blockedAssertions: rows.filter((row) => row.status === PRODUCER_STATUS.BLOCKED).length,
     receiptIssuableSurfaces: bySurface.filter((surface) => surface.receiptIssuable).length,
     // The honest bottom line. The bundle is all-or-nothing, so partial producer
     // coverage delivers no receipts at all, however good the partial coverage is.
-    bundleIssuable: producedAssertions === rows.length,
+    bundleIssuable: emittableAssertions === rows.length,
     bundleAtomicityNote: "The proof bundle requires exactly one proof per assertion across all"
       + " surfaces. Until every assertion has a producer, the achieved receipt count is 0,"
       + " regardless of how many individual proofs are valid.",
@@ -435,7 +545,10 @@ export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "orig
  */
 export function buildProducedProofDocuments({ coverage, observedAt }) {
   return coverage.assertions
-    .filter((row) => row.status === PRODUCER_STATUS.PRODUCED)
+    // A passing check on a human-approval class is not an emittable proof: the
+    // bridge requires distinct reviewer and approver on every proof of that
+    // class, and this session cannot supply either.
+    .filter((row) => row.status === PRODUCER_STATUS.PRODUCED && !row.requiresHumanAttribution)
     .map((row) => {
       const bodyBase = {
         schemaVersion: 1,
