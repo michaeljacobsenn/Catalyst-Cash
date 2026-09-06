@@ -49,6 +49,7 @@
     "catalog:semantic-registry:check": "node scripts/sync-catalog-semantic-registry.mjs --check",
     "catalog:sources:check": "node scripts/catalog-source-audit.mjs",
     "catalog:sources:cohorts": "node scripts/catalog-source-cohorts.mjs",
+    "freshness:consumers": "node scripts/freshness-consumer-matrix.mjs",
     "catalog:cancellation-links:check": "node scripts/catalog-cancellation-link-audit.mjs --check",
     "catalog:cancellation-links:status": "node scripts/catalog-cancellation-link-audit.mjs --status",
     "catalog:cancellation-links:observe": "node scripts/catalog-cancellation-link-audit.mjs --write",
