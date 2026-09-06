@@ -394,7 +394,7 @@ function isSafeCancellationUrl(value: unknown): value is string {
   }
 }
 
-function isValidCancellationLinksMap(value: unknown): value is CancellationLinksMap {
+export function isValidCancellationLinksMap(value: unknown): value is CancellationLinksMap {
   if (!isPlainObject(value)) return false;
   const entries = Object.entries(value);
   if (entries.length === 0) return false;
@@ -468,14 +468,6 @@ export async function getCancellationLinksWithBundledFallback(
  * the runtime map was updated, false if the payload was rejected. The existing
  * fail-closed runtime state is preserved.
  */
-/** Whether this payload would apply, without applying it. */
-export function isValidCancellationLinksPayload(payload: unknown): boolean {
-  const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
-    ? (payload as CancellationLinksMap)
-    : getCancellationLinksFromOtaEnvelope(payload);
-  return isValidCancellationLinksMap(links);
-}
-
 export function injectOTACancellationLinks(payload: unknown): boolean {
   const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
     ? (payload as CancellationLinksMap)

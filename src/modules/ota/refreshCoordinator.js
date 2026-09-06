@@ -12,7 +12,6 @@
 // matters. Everything is injected, so this is testable without a network, a
 // clock or a browser.
 
-import { subscribeImageResume } from "../hooks/persistentImageResumeSignal.js";
 import { log } from "../logger.js";
 
 export const REFRESH_TRIGGER = Object.freeze({
@@ -47,7 +46,7 @@ export const DEFAULT_MAX_RETRY_MS = 60 * 60 * 1000;
  * @param {{ sync: (trigger: string) => Promise<unknown>, soonestExpiryAt?: () => number | null,
  *   now?: () => number, setTimer?: (fn: () => void, ms: number) => unknown,
  *   clearTimer?: (handle: unknown) => void,
- *   subscribeResume?: (listener: () => void) => () => void, random?: () => number,
+ *   subscribeResume?: (listener: () => void) => (() => void), random?: () => number,
  *   minIntervalMs?: number, maxIntervalMs?: number, expiryLeadMs?: number,
  *   retryBaseMs?: number, maxRetryMs?: number }} options
  */
@@ -57,7 +56,7 @@ export function createOtaRefreshCoordinator({
   now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (handle) => clearTimeout(handle),
-  subscribeResume = subscribeImageResume,
+  subscribeResume,
   random = Math.random,
   minIntervalMs = DEFAULT_MIN_REFRESH_INTERVAL_MS,
   maxIntervalMs = DEFAULT_MAX_REFRESH_INTERVAL_MS,
@@ -152,9 +151,9 @@ export function createOtaRefreshCoordinator({
       started = true;
       // Resume and reconnect share the platform signal the image cache already
       // listens to, rather than adding a second set of listeners.
-      unsubscribeResume = subscribeResume(() => {
+      unsubscribeResume = subscribeResume?.(() => {
         void requestRefresh(REFRESH_TRIGGER.RESUME);
-      });
+      }) ?? null;
       void requestRefresh(REFRESH_TRIGGER.STARTUP);
     },
     stop() {

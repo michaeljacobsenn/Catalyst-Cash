@@ -44,32 +44,37 @@ export const MAX_CANDIDATE_BYTES = 8 * 1024 * 1024;
 function sectionPrevalidators() {
   return {
     CANCELLATION_LINKS: async (payload) => {
-    const { isValidCancellationLinksPayload } = await import("../tabs/renewals/helpers");
-    return isValidCancellationLinksPayload(payload);
+      const { getCancellationLinksFromOtaEnvelope, isValidCancellationLinksMap } =
+        await import("../tabs/renewals/helpers");
+      // The same shape resolution the injector performs: a bare map, or a
+      // payload envelope to unwrap first.
+      const bare = payload && typeof payload === "object" && !Array.isArray(payload)
+        && !("CANCELLATION_LINKS" in payload) && !("payload" in payload);
+      return isValidCancellationLinksMap(bare ? payload : getCancellationLinksFromOtaEnvelope(payload));
     },
     FINANCIAL_POLICY_CATALOG: async (payload) => {
-    const { validateFinancialPolicyCatalog } = await import("../../../shared/financialPolicy.js");
-    return validateFinancialPolicyCatalog(payload);
+      const { validateFinancialPolicyCatalog } = await import("../../../shared/financialPolicy.js");
+      return validateFinancialPolicyCatalog(payload);
     },
     FINANCIAL_SAFETY_SUPPORT_RESOURCES: async (payload) => {
-    const { validateFinancialSafetySupportResources } = await import("../../../shared/financialSafetySupportResources.js");
-    return validateFinancialSafetySupportResources(payload);
+      const { validateFinancialSafetySupportResources } = await import("../../../shared/financialSafetySupportResources.js");
+      return validateFinancialSafetySupportResources(payload);
     },
     NEGOTIATION_TEMPLATES: async (payload) => {
-    const { isValidNegotiationTemplatesPayload } = await import("../negotiation.js");
-    return isValidNegotiationTemplatesPayload(payload);
+      const { isValidNegotiationTemplatesPayload } = await import("../negotiation.js");
+      return isValidNegotiationTemplatesPayload(payload);
     },
     PUBLIC_OFFERS: async (payload) => {
-    const { isValidPublicOffersPayload } = await import("../publicOffersCatalog.js");
-    return isValidPublicOffersPayload(payload);
+      const { isValidPublicOffersPayload } = await import("../publicOffersCatalog.js");
+      return isValidPublicOffersPayload(payload);
     },
     PUBLIC_WELCOME_BONUSES: async (payload) => {
-    const { isValidPublicWelcomeBonusesPayload } = await import("../publicWelcomeBonusCatalog.js");
-    return isValidPublicWelcomeBonusesPayload(payload);
+      const { isValidPublicWelcomeBonusesPayload } = await import("../publicWelcomeBonusCatalog.js");
+      return isValidPublicWelcomeBonusesPayload(payload);
     },
     PUBLIC_CARD_INCENTIVES: async (payload) => {
-    const { validatePublicCardIncentivesPayload } = await import("../publicCardIncentiveCatalog.js");
-    return validatePublicCardIncentivesPayload(payload);
+      const { validatePublicCardIncentivesPayload } = await import("../publicCardIncentiveCatalog.js");
+      return validatePublicCardIncentivesPayload(payload);
     },
     LOYALTY_PROGRAMS: async (payload) => {
       const { isValidLoyaltyProgramCatalogPayload } = await import("../loyaltyProgramCatalog.js");

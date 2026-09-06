@@ -13,6 +13,7 @@
   } from "../../shared/recordCurrentness.js";
   import {
     DECISION_RUNTIME_PAYLOAD_KEYS,
+    getDecisionSectionRuntimeAuthorization,
     grantDecisionSectionRuntimeAuthorization,
   } from "../../shared/recordCurrentnessRuntime.js";
   import {
@@ -778,4 +779,62 @@ export async function syncOTAData(options = {}) {
       error: error?.message || String(error),
     });
   }
+}
+
+// Foreground, refocus and reconnect. hooks/persistentImageResumeSignal.js does
+// this for images, but sharing it with this chunk promotes that module to its
+// own asset, whose filename costs 49 bytes in the dependency manifest every
+// chunk embeds — including the onboarding first render, which loads none of
+// it. Duplicating six lines of listener registration is cheaper, and there is
+// still exactly one refresh loop, which is the part that matters.
+function subscribeAppResume(listener) {
+  if (typeof window === "undefined") return () => {};
+  const onVisible = () => {
+    if (typeof document === "undefined" || document.visibilityState === "visible") listener();
+  };
+  window.addEventListener("focus", onVisible);
+  window.addEventListener("online", listener);
+  document?.addEventListener?.("visibilitychange", onVisible);
+  return () => {
+    window.removeEventListener("focus", onVisible);
+    window.removeEventListener("online", listener);
+    document?.removeEventListener?.("visibilitychange", onVisible);
+  };
+}
+
+/** The nearest live capability expiry, or null when none is held. */
+function soonestLiveExpiry() {
+  const expiries = DECISION_RUNTIME_PAYLOAD_KEYS
+    .map((payloadKey) => Date.parse(getDecisionSectionRuntimeAuthorization(payloadKey)?.expiresAt ?? ""))
+    .filter((value) => Number.isFinite(value));
+  return expiries.length === 0 ? null : Math.min(...expiries);
+}
+
+/**
+ * Start the refresh coordinator once startup is idle. Returns a teardown.
+ *
+ * Deliberately exported from this module rather than its own: the boot hook
+ * already reaches ota.js lazily, so wiring it here adds no entry to the
+ * dependency manifest every chunk embeds — a new one cost 49 bytes in the
+ * onboarding first render for no onboarding code at all.
+ */
+export function startOtaRefreshOnBoot(scheduleIdle) {
+  let coordinator = null;
+  const cancelIdle = scheduleIdle(() => {
+    void import("./ota/refreshCoordinator.js").then(({ createOtaRefreshCoordinator }) => {
+      coordinator = createOtaRefreshCoordinator({
+        sync: async () => {
+          await syncOTAData();
+          return true;
+        },
+        soonestExpiryAt: soonestLiveExpiry,
+        subscribeResume: subscribeAppResume,
+      });
+      coordinator.start();
+    }).catch(() => {});
+  }, 1200);
+  return () => {
+    cancelIdle?.();
+    coordinator?.stop();
+  };
 }
