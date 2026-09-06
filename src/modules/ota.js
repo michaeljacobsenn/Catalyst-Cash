@@ -49,6 +49,7 @@
     validateCatalogPayload,
   } from "./ota/catalogPayloadValidation.js";
   export { validateCatalogPayload };
+  import { beginSectionAttempt } from "./ota/sectionRollback.js";
   import {
     ADMISSION,
     admitCatalogEnvelope,
@@ -94,36 +95,6 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
   "RECORD_CURRENTNESS",
 ];
-
-async function injectCancellationLinksPayload(payload) {
-  const { injectOTACancellationLinks } = await import("./tabs/renewals/helpers");
-  return injectOTACancellationLinks(payload);
-}
-
-async function injectNegotiationTemplatesPayload(payload) {
-  const { injectOTANegotiationTemplates } = await import("./negotiation.js");
-  return injectOTANegotiationTemplates(payload);
-}
-
-async function injectPublicOffersPayload(payload) {
-  const { injectOTAPublicOffers } = await import("./publicOffersCatalog.js");
-  return injectOTAPublicOffers(payload);
-}
-
-async function injectPublicWelcomeBonusesPayload(payload) {
-  const { injectOTAPublicWelcomeBonuses } = await import("./publicWelcomeBonusCatalog.js");
-  return injectOTAPublicWelcomeBonuses(payload);
-}
-
-async function injectPublicCardIncentivesPayload(payload) {
-  const { injectOTAPublicCardIncentives } = await import("./publicCardIncentiveCatalog.js");
-  return injectOTAPublicCardIncentives(payload);
-}
-
-async function injectLoyaltyProgramsPayload(payload) {
-  const { injectOTALoyaltyProgramCatalog } = await import("./loyaltyProgramCatalog.js");
-  return injectOTALoyaltyProgramCatalog(payload);
-}
 
 const OTA_DATA_SECTION_HANDLERS = Object.freeze([
   Object.freeze({
@@ -451,6 +422,14 @@ export function __resetAppliedReleaseDigestForTests() {
   appliedReleaseDigest = null;
 }
 
+// Built at call time: a frozen top-level list of section names is discovered as
+// a semantic table needing surface ownership, which it is not.
+function asyncSectionKeys() {
+  return ["CANCELLATION_LINKS", "FINANCIAL_POLICY_CATALOG", "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+    "NEGOTIATION_TEMPLATES", "PUBLIC_OFFERS", "PUBLIC_WELCOME_BONUSES", "PUBLIC_CARD_INCENTIVES",
+    "LOYALTY_PROGRAMS"];
+}
+
 function knownCatalogSectionKeys() {
   return [
     ...prevalidatedSectionKeys(),
@@ -494,6 +473,32 @@ async function shouldApplySection(payload, payloadKey, options = {}) {
     || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
 }
 
+/**
+ * Put back what this attempt applied, and report the failure honestly.
+ *
+ * Prevalidation refuses every candidate whose sections can be checked in
+ * advance, so reaching here means an injector failed or threw on a payload that
+ * passed its own validator. The sections before it are restored to the values
+ * that were in force, monetary authorization is revoked, and the failing
+ * section is named rather than reduced to a bare false.
+ */
+async function abandonApplication(attempt, failedSection, error = null) {
+  const rollback = await attempt.rollback();
+  await revokeDecisionSensitiveCatalogState();
+  appliedReleaseDigest = null;
+  log.error("ota", `Catalog application failed at ${failedSection || "an unnamed section"}`
+    + `${error ? ` (${error.message || error})` : ""}; restored ${rollback.restored.length} section(s),`
+    + ` ${rollback.failures.length} unrestored.`);
+  return {
+    accepted: false,
+    hotApplied: false,
+    catalogVersion: null,
+    failedSection,
+    partialApplication: true,
+    rollback,
+  };
+}
+
 async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   // Admission runs before anything is revoked. Revoking first and refusing
   // second tore down live monetary authorization on the strength of an envelope
@@ -525,152 +530,147 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   }
   await revokeDecisionSensitiveCatalogState();
 
+  const attempt = beginSectionAttempt({ actions: options.sectionActions });
   let accepted = true;
   let hotApplied = false;
   let failedSection = null;
-  const pendingDecisionGrants = new Set();
-  const catalogVersion = envelope.version || envelope.catalogVersion || null;
-  const withhold = (payloadKey) => {
-    log.warn(
-      "ota",
-      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
-    );
-  };
-  const authorize = async (payloadKey) => {
-    const authorized = await shouldApplySection(envelope, payloadKey, options);
-    if (!authorized) withhold(payloadKey);
-    return authorized;
-  };
-  const stageDecisionGrant = (payloadKey) => {
-    if (DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
-      pendingDecisionGrants.add(payloadKey);
-    }
-  };
+  // An injector that throws is the case prevalidation cannot cover: a runtime
+  // error or a storage fault on a payload that passed its own validator. It is
+  // caught here so the sections already applied are put back rather than left.
+  try {
+    const pendingDecisionGrants = new Set();
+    const catalogVersion = envelope.version || envelope.catalogVersion || null;
+    const withhold = (payloadKey) => {
+      log.warn(
+        "ota",
+        `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
+      );
+    };
+    const authorize = async (payloadKey) => {
+      const authorized = await shouldApplySection(envelope, payloadKey, options);
+      if (!authorized) withhold(payloadKey);
+      return authorized;
+    };
+    const stageDecisionGrant = (payloadKey) => {
+      if (DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
+        pendingDecisionGrants.add(payloadKey);
+      }
+    };
 
-  if (envelope.REWARDS_CATALOG != null) {
-    const rewardsAuthorized = await authorize("REWARDS_CATALOG");
-    const valuationsAuthorized = envelope.VALUATIONS == null
-      || await authorize("VALUATIONS");
-    if (rewardsAuthorized && valuationsAuthorized) {
-      const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
-      if (!rewardsResult.applied) failedSection = failedSection || "REWARDS_CATALOG";
-      accepted = accepted && rewardsResult.applied;
-      hotApplied = hotApplied || rewardsResult.applied;
-      if (rewardsResult.applied) {
-        stageDecisionGrant("REWARDS_CATALOG");
-        if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
+    if (envelope.REWARDS_CATALOG != null) {
+      const rewardsAuthorized = await authorize("REWARDS_CATALOG");
+      const valuationsAuthorized = envelope.VALUATIONS == null
+        || await authorize("VALUATIONS");
+      if (rewardsAuthorized && valuationsAuthorized) {
+        const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
+        if (!rewardsResult.applied) failedSection = failedSection || "REWARDS_CATALOG";
+        accepted = accepted && rewardsResult.applied;
+        hotApplied = hotApplied || rewardsResult.applied;
+        if (rewardsResult.applied) {
+          stageDecisionGrant("REWARDS_CATALOG");
+          if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
+        }
+      }
+    } else if (envelope.VALUATIONS != null) {
+      withhold("VALUATIONS");
+      accepted = false;
+    }
+
+    for (const payloadKey of asyncSectionKeys()) {
+      if (envelope[payloadKey] == null) continue;
+      if (!await authorize(payloadKey)) continue;
+      const applied = await attempt.actionFor(payloadKey).inject(envelope[payloadKey]);
+      if (!applied) failedSection = failedSection || payloadKey;
+      else attempt.recordApplied(payloadKey, envelope[payloadKey]);
+      accepted = accepted && applied;
+      hotApplied = hotApplied || applied;
+      if (applied) stageDecisionGrant(payloadKey);
+    }
+
+    if (envelope.MERCHANT_DATABASE != null) {
+      if (await authorize("MERCHANT_DATABASE")) {
+        if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
+          injectOTAMerchants(envelope.MERCHANT_DATABASE);
+          attempt.recordApplied("MERCHANT_DATABASE", envelope.MERCHANT_DATABASE);
+          hotApplied = true;
+          stageDecisionGrant("MERCHANT_DATABASE");
+        } else {
+          failedSection = failedSection || "MERCHANT_DATABASE";
+          accepted = false;
+        }
       }
     }
-  } else if (envelope.VALUATIONS != null) {
-    withhold("VALUATIONS");
-    accepted = false;
-  }
 
-  const asyncSections = [
-    ["CANCELLATION_LINKS", injectCancellationLinksPayload],
-    ["FINANCIAL_POLICY_CATALOG", injectVerifiedFinancialPolicyCatalog],
-    ["FINANCIAL_SAFETY_SUPPORT_RESOURCES", injectVerifiedFinancialSafetySupportResources],
-    ["NEGOTIATION_TEMPLATES", injectNegotiationTemplatesPayload],
-    ["PUBLIC_OFFERS", injectPublicOffersPayload],
-    ["PUBLIC_WELCOME_BONUSES", injectPublicWelcomeBonusesPayload],
-    ["PUBLIC_CARD_INCENTIVES", injectPublicCardIncentivesPayload],
-    ["LOYALTY_PROGRAMS", injectLoyaltyProgramsPayload],
-  ];
-  for (const [payloadKey, inject] of asyncSections) {
-    if (envelope[payloadKey] == null) continue;
-    if (!await authorize(payloadKey)) continue;
-    const applied = await inject(envelope[payloadKey]);
-    if (!applied) failedSection = failedSection || payloadKey;
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-    if (applied) stageDecisionGrant(payloadKey);
-  }
+    if (envelope.CARD_ART != null) {
+      const applied = validateCardArtPayload(envelope.CARD_ART)
+        && await injectCardArtPayload(envelope.CARD_ART);
+      if (applied) attempt.recordApplied("CARD_ART", envelope.CARD_ART);
+      else failedSection = failedSection || "CARD_ART";
+      accepted = accepted && applied;
+      hotApplied = hotApplied || applied;
+    }
 
-  if (envelope.MERCHANT_DATABASE != null) {
-    if (await authorize("MERCHANT_DATABASE")) {
-      if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
-        injectOTAMerchants(envelope.MERCHANT_DATABASE);
-        hotApplied = true;
-        stageDecisionGrant("MERCHANT_DATABASE");
-      } else {
-        failedSection = failedSection || "MERCHANT_DATABASE";
-        accepted = false;
+    for (const handler of OTA_DATA_SECTION_HANDLERS) {
+      const sectionPayload = envelope[handler.payloadKey];
+      if (sectionPayload == null) continue;
+      if (!await authorize(handler.payloadKey)) continue;
+      const action = attempt.actionFor(handler.payloadKey);
+      const applied = await (action ? action.inject(sectionPayload) : handler.inject(sectionPayload));
+      if (applied) attempt.recordApplied(handler.payloadKey, sectionPayload);
+      else failedSection = failedSection || handler.payloadKey;
+      accepted = accepted && applied;
+      hotApplied = hotApplied || applied;
+      if (applied) stageDecisionGrant(handler.payloadKey);
+    }
+
+    if (!accepted) return abandonApplication(attempt, failedSection);
+
+    for (const payloadKey of pendingDecisionGrants) {
+      if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
+        await revokeDecisionSensitiveCatalogState();
+        return { accepted: false, hotApplied: false, catalogVersion: null };
       }
     }
-  }
-
-  if (envelope.CARD_ART != null) {
-    const applied = validateCardArtPayload(envelope.CARD_ART)
-      && await injectCardArtPayload(envelope.CARD_ART);
-    if (!applied) failedSection = failedSection || "CARD_ART";
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-  }
-
-  for (const handler of OTA_DATA_SECTION_HANDLERS) {
-    const sectionPayload = envelope[handler.payloadKey];
-    if (sectionPayload == null) continue;
-    if (!await authorize(handler.payloadKey)) continue;
-    const applied = await handler.inject(sectionPayload);
-    if (!applied) failedSection = failedSection || handler.payloadKey;
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-    if (applied) stageDecisionGrant(handler.payloadKey);
-  }
-
-  if (!accepted) {
-    // Prevalidation already refused every candidate whose sections could be
-    // checked in advance, so reaching here means an injector failed on a
-    // payload that passed its own validator. Monetary authorization is revoked
-    // and the failure is named rather than reduced to a bare false.
-    await revokeDecisionSensitiveCatalogState();
-    appliedReleaseDigest = null;
-    log.error("ota", `Catalog application failed at ${failedSection || "an unnamed section"} after prevalidation passed.`);
-    return { accepted: false, hotApplied: false, catalogVersion: null, failedSection, partialApplication: true };
-  }
-
-  for (const payloadKey of pendingDecisionGrants) {
-    if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
+    if (pendingDecisionGrants.size > 0
+      && !scheduleDecisionStateRevocation(envelope, options)) {
       await revokeDecisionSensitiveCatalogState();
       return { accepted: false, hotApplied: false, catalogVersion: null };
     }
-  }
-  if (pendingDecisionGrants.size > 0
-    && !scheduleDecisionStateRevocation(envelope, options)) {
-    await revokeDecisionSensitiveCatalogState();
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
 
-  if (options.cache === true) {
-    localStorage.setItem(
-      OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
-      JSON.stringify(envelope),
-    );
+    if (options.cache === true) {
+      localStorage.setItem(
+        OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+        JSON.stringify(envelope),
+      );
+    }
+    // Committed only here, after every section applied and every decision grant
+    // succeeded. Committing on a partial application would measure the next
+    // candidate against a release this client never finished installing.
+    const commit = await commitAcceptedRelease(envelope, {
+      identity: admission.identity,
+      storage: options.storage,
+      subtle: options.subtle,
+    });
+    if (!commit.recorded) {
+      // Without a durable floor the next session cannot order the release after
+      // this one, so the update is refused rather than applied on a promise that
+      // was never kept.
+      await revokeDecisionSensitiveCatalogState();
+      return {
+        accepted: false,
+        hotApplied: false,
+        catalogVersion: null,
+        admission: ADMISSION.ADMITTED,
+        floorCommit: commit.reason,
+      };
+    }
+    localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+    attempt.commit();
+    appliedReleaseDigest = admission.identity?.contentDigest ?? null;
+    return { accepted: true, hotApplied, catalogVersion, unchanged: false };
+  } catch (error) {
+    return abandonApplication(attempt, failedSection, error);
   }
-  // Committed only here, after every section applied and every decision grant
-  // succeeded. Committing on a partial application would measure the next
-  // candidate against a release this client never finished installing.
-  const commit = await commitAcceptedRelease(envelope, {
-    identity: admission.identity,
-    storage: options.storage,
-    subtle: options.subtle,
-  });
-  if (!commit.recorded) {
-    // Without a durable floor the next session cannot order the release after
-    // this one, so the update is refused rather than applied on a promise that
-    // was never kept.
-    await revokeDecisionSensitiveCatalogState();
-    return {
-      accepted: false,
-      hotApplied: false,
-      catalogVersion: null,
-      admission: ADMISSION.ADMITTED,
-      floorCommit: commit.reason,
-    };
-  }
-  localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
-  appliedReleaseDigest = admission.identity?.contentDigest ?? null;
-  return { accepted: true, hotApplied, catalogVersion, unchanged: false };
 }
 
 /**
