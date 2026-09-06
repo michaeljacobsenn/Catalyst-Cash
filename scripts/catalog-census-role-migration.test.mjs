@@ -27,9 +27,10 @@ const V20_RAW_BYTES = fs.readFileSync(
   path.join(ROOT, "catalog/census-role-migration-v20.1.json"),
 );
 const V20_ARTIFACT = JSON.parse(V20_RAW_BYTES.toString("utf8"));
-const V21_ARTIFACT = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v21.1.json"), "utf8"),
+const V21_RAW_BYTES = fs.readFileSync(
+  path.join(ROOT, "catalog/census-role-migration-v21.1.json"),
 );
+const V21_ARTIFACT = JSON.parse(V21_RAW_BYTES.toString("utf8"));
 
 function groupedTargets(artifact = ARTIFACT) {
   return artifact.mappingGroups.flatMap((group) => group.units.map((unit) => ({
@@ -128,42 +129,28 @@ describe("v19.1 catalog census role migration provenance", () => {
     expect(V20_ARTIFACT.reconciliation.removedUnitCount).toBe(0);
   });
 
-  it("defaults to the chained v21.1 artifact and matches the integrated worktree", () => {
-    const result = runCatalogCensusRoleMigrationCheck({ root: ROOT });
-    expect(result.errors).toEqual([]);
-    expect(result.ok).toBe(true);
-    expect(result.artifact).toEqual(V21_ARTIFACT);
-    expect(result.artifact.migrationId).toBe("catalog-census-role-migration-v21.1");
-    expect(result.artifact.predecessorAttestation.artifactPath)
-      .toBe("catalog/census-role-migration-v20.1.json");
-    expect(result.artifact.predecessorAttestation.rawSha256)
-      .toBe("66c4f0f175f6d8b5f765a41c9764a9f8c170b14c856dbb715652a578a38ff726");
-    expect(result.artifact.predecessorAttestation.artifactCanonicalHash)
-      .toBe("d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93");
-    expect(result.artifact.sourceSnapshot.coverageUnitCount).toBe(15415);
-    expect(result.summary.coverageUnitCount).toBe(15430);
-    expect(result.summary.inventoryHash).toBe(V21_ARTIFACT.targetSnapshot.inventoryHash);
-    expect(result.summary.roleBindingHash)
-      .toBe(V21_ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
-    expect(result.artifact.targetSnapshot.roleCounts).toEqual({
-      ASSET: 786,
-      CANONICAL_DETERMINISTIC: 3500,
-      CANONICAL_FACT: 2519,
-      DERIVED: 6533,
-      REPLICA: 2092,
+  it("keeps the v21.1 predecessor immutable, pinned, and valid", () => {
+    expect(crypto.createHash("sha256").update(V21_RAW_BYTES).digest("hex"))
+      .toBe("d337b0ada4e321a3303c5dcadd71e9822693293fe4366f4b0dc943ce3dc5b92d");
+    expect(V21_ARTIFACT.artifactCanonicalHash)
+      .toBe("98be05b65225503fcb20998f6b92664c91e7f5b11ec3630572d5d5b53d5f6c60");
+    expect(validateCatalogCensusRoleMigration({
+      artifact: V21_ARTIFACT,
+      predecessorArtifact: V20_ARTIFACT,
+      predecessorRawBytes: V20_RAW_BYTES,
+      resolveChainedArtifact: (relative) => {
+        if (relative !== "catalog/census-role-migration-v19.1.json") return null;
+        return { artifact: ARTIFACT, rawBytes: V19_RAW_BYTES };
+      },
+    })).toEqual([]);
+    expect(V21_ARTIFACT.reconciliation).toMatchObject({
+      sourceUnitCount: 15415,
+      targetUnitCount: 15430,
+      mappedUnitCount: 3,
+      addedUnitCount: 15,
+      removedUnitCount: 0,
     });
-    expect(result.artifact.additions).toHaveLength(15);
-    expect(result.artifact.additions.filter((row) => row.target.role === "CANONICAL_DETERMINISTIC"))
-      .toHaveLength(12);
-    expect(result.artifact.additions.filter((row) => row.target.role === "DERIVED"))
-      .toHaveLength(3);
-    expect(result.artifact.identityMappings).toEqual([]);
-    expect(result.artifact.collapseMappings).toEqual([]);
-    expect(result.artifact.reconciliation.removedUnitCount).toBe(0);
-    expect(result.artifact.reconciliation.unchangedUnitCount
-      + result.artifact.reconciliation.mappedUnitCount)
-      .toBe(result.artifact.reconciliation.sourceUnitCount);
-  }, 180_000);
+  });
 
   // Every chain control lives behind schemaVersion 4. A downgrade to 3 would
   // otherwise skip predecessor pinning, chain verification and the migrationId

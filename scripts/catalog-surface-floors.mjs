@@ -17,8 +17,8 @@ import { validateCatalogCensusRoleMigration } from "./catalog-census-role-migrat
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
-const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v21.1.json";
-const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
+const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v22.1.json";
+const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v21.1.json";
 const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;

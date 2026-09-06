@@ -4,7 +4,7 @@
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-08-20.1",
-  "acceptedInventoryHash": "a68defe58726839381ed2fbc67e8cb03cff0670e97074d6ed6d0694dfaf92413",
+  "acceptedInventoryHash": "92f62fc1d1295ed2f5234ecc8d51ee8524ce99135cf3d6d913972b43e35232a8",
   "acceptedCoverageUnitCount": 15430,
   "acceptedCoverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
   "acceptedFactUnitCount": 2519,
@@ -17776,7 +17776,7 @@
                 "xOp-hzuxFHgNc98j",
                 "XOQkBAtsNOgEWbBm"
               ],
-              "acceptedValueHash": "60c70240fab27f089a34d1120c0f5a0c99295a7e2834cfac7e146b1bb7310de7"
+              "acceptedValueHash": "a83afe8d315917ea79b6e027e9baa977b7991794606a7182e737273376dee46c"
             }
           ]
         },
@@ -18216,7 +18216,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "ee2b6c548bd2ef62cc7977c7950d288269cb1a6cba8b7db22bc2d70d5b4e2ae2"
+              "acceptedValueHash": "1a18232115d51c5591a99ae3f6c7f268e9a50e4b3a6fd0995e12359e09132343"
             },
             {
               "origin": "site/data/catalog.json",
@@ -18430,7 +18430,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "ee2b6c548bd2ef62cc7977c7950d288269cb1a6cba8b7db22bc2d70d5b4e2ae2"
+              "acceptedValueHash": "1a18232115d51c5591a99ae3f6c7f268e9a50e4b3a6fd0995e12359e09132343"
             },
             {
               "origin": "src/modules/ota.js",
@@ -18486,7 +18486,7 @@
                 "xOp-hzuxFHgNc98j",
                 "XOQkBAtsNOgEWbBm"
               ],
-              "acceptedValueHash": "60c70240fab27f089a34d1120c0f5a0c99295a7e2834cfac7e146b1bb7310de7"
+              "acceptedValueHash": "a83afe8d315917ea79b6e027e9baa977b7991794606a7182e737273376dee46c"
             }
           ]
         }

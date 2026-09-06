@@ -1,0 +1,1189 @@
+{
+  "schemaVersion": 4,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v22.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v21.1.json",
+    "rawSha256": "d337b0ada4e321a3303c5dcadd71e9822693293fe4366f4b0dc943ce3dc5b92d",
+    "artifactCanonicalHash": "98be05b65225503fcb20998f6b92664c91e7f5b11ec3630572d5d5b53d5f6c60",
+    "reproducedAtCommit": "b05c19fdd03454eac7401f2e716bd42526800d0d",
+    "reproducedTargetSnapshotHash": "1450b0f4b752ce40e3389fe4addc830243a30e9a7842857c6d490bce0bc6defc"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "b05c19fdd03454eac7401f2e716bd42526800d0d",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-08-20.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "a68defe58726839381ed2fbc67e8cb03cff0670e97074d6ed6d0694dfaf92413",
+    "coverageUnitCount": 15430,
+    "coverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3500,
+    "deterministicUnitHash": "a66b749004bca9068c9e425a260792405cd16d5b98e2b26f806dd33d563e9f01",
+    "derivedUnitCount": 6533,
+    "derivedUnitHash": "3ffdc228ffc45ad97b101c8bcb746244eb6521238a7a312ae6094dd904ace70b",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3500,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6533,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "f7f56bae605f63c28e5aa0e1511bc11af829a9e911288494fc4ee377655ec913",
+    "roleBindingHash": "c26aa1cbdd1029696f7a2a60fc5268de72aac6c346a49fec545641324eab8f81",
+    "unitSetHash": "50bdfe8a5fd9821eb10f13db29d546fe253a1f7b771add63b19fb06503023c46",
+    "baselineCanonicalHash": "98be05b65225503fcb20998f6b92664c91e7f5b11ec3630572d5d5b53d5f6c60"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "b05c19fdd03454eac7401f2e716bd42526800d0d",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-08-20.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "92f62fc1d1295ed2f5234ecc8d51ee8524ce99135cf3d6d913972b43e35232a8",
+    "coverageUnitCount": 15430,
+    "coverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3500,
+    "deterministicUnitHash": "a66b749004bca9068c9e425a260792405cd16d5b98e2b26f806dd33d563e9f01",
+    "derivedUnitCount": 6533,
+    "derivedUnitHash": "3ffdc228ffc45ad97b101c8bcb746244eb6521238a7a312ae6094dd904ace70b",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3500,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6533,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "f7f56bae605f63c28e5aa0e1511bc11af829a9e911288494fc4ee377655ec913",
+    "roleBindingHash": "c26aa1cbdd1029696f7a2a60fc5268de72aac6c346a49fec545641324eab8f81",
+    "unitSetHash": "19d7ab4324b7995d464d527fbf2dbac92db89d6fbee92935a87006df306592bc"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15430,
+    "targetUnitCount": 15430,
+    "unchangedUnitCount": 15330,
+    "mappedUnitCount": 100,
+    "identityMappedUnitCount": 0,
+    "collapsedSourceUnitCount": 0,
+    "addedUnitCount": 0,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 4
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "CARD_ART",
+      "targetSurfaceId": "CARD_ART",
+      "signal": "payload:CARD_ART",
+      "origin": "public/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:037d421fd6f9322937992fd4935622c74f1157147b2f4b7aa4326181a35da3d0",
+          "entityPath": "$/The Plum Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "378a78203f0cb81188f992645120837aa927b38a378bf2f70aa35810ebf24ee3",
+          "targetSemanticIdentityHash": "378a78203f0cb81188f992645120837aa927b38a378bf2f70aa35810ebf24ee3",
+          "sourceValueHash": "feedc3422d609b3e96b960ba4d92bf3e7c81636632730f6efa24e2bd4e2c73a8",
+          "targetValueHash": "013a50d2f6d5df211951aaf91e1f6dea3d1288b6040b652343e50bca7ae005cf"
+        },
+        {
+          "coverageUnitId": "cu:076142f8b2450c4674ce543739620996cd4383742587c341002407067128a9fe",
+          "entityPath": "$/World of Hyatt",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2b2bddb3b39d82564df90c0e99cc33af9d24b611bfd0b348ced90124493a564f",
+          "targetSemanticIdentityHash": "2b2bddb3b39d82564df90c0e99cc33af9d24b611bfd0b348ced90124493a564f",
+          "sourceValueHash": "9b7ba0237861a4a29973212da566ffe319cfffd76dd2ebfcea2f0e765d35ac18",
+          "targetValueHash": "c8bda946a51fd6d10b20030ee52cdff9f0c21e9cd1f71d78b40b93dd4e08f1f9"
+        },
+        {
+          "coverageUnitId": "cu:0e8dd59ab94768152bfb39dd9bf5db1bc8dd5f315c7746ffed1d89227fe99537",
+          "entityPath": "$/Marriott Bonvoy Boundless",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5e1bafb16e36fd1317d4be1692fe559c0a3a17042430c376dfb420c93c829a85",
+          "targetSemanticIdentityHash": "5e1bafb16e36fd1317d4be1692fe559c0a3a17042430c376dfb420c93c829a85",
+          "sourceValueHash": "dc5570c80bfd15f4c97ed30a32a1dde1aa72274301f0edc8543eacff60a2b29b",
+          "targetValueHash": "d61910cb48dfe16c5909aefae7b40866155f807a3cc365f3fe550d161d589df2"
+        },
+        {
+          "coverageUnitId": "cu:1104f4d06f1c308b51754e754efb20a761b8c8fe5d5a9809c0051b2419d7e388",
+          "entityPath": "$/QuicksilverOne Cash Rewards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f5342413a20709a7a878bb64471c6a87e168f3eaade8fc6615aa1af9612518ae",
+          "targetSemanticIdentityHash": "f5342413a20709a7a878bb64471c6a87e168f3eaade8fc6615aa1af9612518ae",
+          "sourceValueHash": "3a5575365409d6a8774225eb3a703d3f7f3d58d0417c5b1842f239c120f7a7e1",
+          "targetValueHash": "a3d31cade42d73c1b8d2050280d077663d08bca79ef6ae1c32a83accfd0b69dd"
+        },
+        {
+          "coverageUnitId": "cu:11335f50a33cfb5bde4d7e1e4e0528a40544f57d3da1b1be07a5ee4fb50e71a1",
+          "entityPath": "$/United Gateway",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "727f4e047cdd56f0580a84101b093de06362e6f34d4d98bb24018b1121bc58c4",
+          "targetSemanticIdentityHash": "727f4e047cdd56f0580a84101b093de06362e6f34d4d98bb24018b1121bc58c4",
+          "sourceValueHash": "761f5fb8a0dd724223cbe0e964da11a217d6d2e601528305f88772e5c7f08a7f",
+          "targetValueHash": "b4a1654a3d18692cb0c9d472cef92409e5ab5c7729a54b7b099ecbbf03cf14e7"
+        },
+        {
+          "coverageUnitId": "cu:1a0d57a9f39e84835adc956bf0290ab31674efdf26b2779d40942c6401c1a4cb",
+          "entityPath": "$/Savor Cash Rewards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "08fa267bbe987e9b8af8ecc7af60295182212eb22d2f7529c9deeb8d180b8cac",
+          "targetSemanticIdentityHash": "08fa267bbe987e9b8af8ecc7af60295182212eb22d2f7529c9deeb8d180b8cac",
+          "sourceValueHash": "8845bc6a1475ed8a1c988ad51a68ef3bca46ba42663b5f4775991b1a5e9f3353",
+          "targetValueHash": "6f5f57e8644361f1067f6604ffdbf20d03a15422c24503576a51ad7bb6011fe7"
+        },
+        {
+          "coverageUnitId": "cu:1b91e3812bf71ee291516261807a336fb1a64352a9ab4b48bd04691a6f2f999b",
+          "entityPath": "$/United Club Infinite",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "afcd0f0e57d2efee6987509e9c46dafc62d3057a83002a4e9ee9ac35c69da0f4",
+          "targetSemanticIdentityHash": "afcd0f0e57d2efee6987509e9c46dafc62d3057a83002a4e9ee9ac35c69da0f4",
+          "sourceValueHash": "d7309439e7c00c6748f2be64a3df2e8a22722da4486cbe35e36cc029c53bac19",
+          "targetValueHash": "4166b90323270ccd41e838292d1b90e99bd6168214b702288483eb540b4fdcf7"
+        },
+        {
+          "coverageUnitId": "cu:2d88921f5419a70f30cdf0af5d33d9a9ebf2c2752ec79e05b4f995cd880d26a6",
+          "entityPath": "$/American Express Business Green Rewards Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ad90cd90af1403a3608781c6e825940badf1b3170443fa04744ca88a86a11c3b",
+          "targetSemanticIdentityHash": "ad90cd90af1403a3608781c6e825940badf1b3170443fa04744ca88a86a11c3b",
+          "sourceValueHash": "14590882f7f27e2089d7176434bede5b609f6a15bf5450c60dfe255a35a523e4",
+          "targetValueHash": "0baea91d72a8cf243947dc053821d1b6928e78715c9ec2f4aea05f0c46a9e961"
+        },
+        {
+          "coverageUnitId": "cu:2ffb80e8c7cc21c73de3ce91149e8897fba8848bb12b9c1fec5421584aea38a4",
+          "entityPath": "$/Marriott Bonvoy Bevy American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9c8b3bf0e679280993044e129abaa4c46e9d4b3836546bbc379b2f629f21ae09",
+          "targetSemanticIdentityHash": "9c8b3bf0e679280993044e129abaa4c46e9d4b3836546bbc379b2f629f21ae09",
+          "sourceValueHash": "981a5ad002c554bc45cdbc46bf9f31cebbab5649e9e063436e65557381ba6857",
+          "targetValueHash": "a086ae51998b9d96af16221a44c81c9d1f774a6ad7f54c1f4d505e0c41a01664"
+        },
+        {
+          "coverageUnitId": "cu:38fc30db6fccd64738f6c7c203eb114f0f0b96e16d6db09512c7cabc5179047d",
+          "entityPath": "$/Marriott Bonvoy Brilliant American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "803c55f56c4b8396601309693dc9fb6d743e0d31a5d04265f887f8b6c4d129eb",
+          "targetSemanticIdentityHash": "803c55f56c4b8396601309693dc9fb6d743e0d31a5d04265f887f8b6c4d129eb",
+          "sourceValueHash": "75d5b80afa158417af1241b9f9ddd5fea662bf71b3d14bd6a38e2fb2d49138a5",
+          "targetValueHash": "6f2dfe2d93702876dd9ba3a5ab174f2b157ac1f753ecf33b65b10cf815b81eee"
+        },
+        {
+          "coverageUnitId": "cu:3a5e6e364f16a4eff6660a25aded39b0ba347cdd48bc75eb842842001fe04427",
+          "entityPath": "$/Marriott Bonvoy Bountiful",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "48dc161a8c8d7d46109a9ce7848d78a493560f4c7d83c72a4ed10162e9547223",
+          "targetSemanticIdentityHash": "48dc161a8c8d7d46109a9ce7848d78a493560f4c7d83c72a4ed10162e9547223",
+          "sourceValueHash": "e6f542cdfe9e467292125d01be2594654179d4be7731f4a95fa8520860b6c438",
+          "targetValueHash": "9c2412de8e07a193de91f7c97f342016076b581e1f3bf07a5fc533085df1e70e"
+        },
+        {
+          "coverageUnitId": "cu:3d32514575490c49bb7ccf9ad9565fa47af0f118d39ef31922248a127e77b1fd",
+          "entityPath": "$/Morgan Stanley Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f8e59edd92b920251aeaea2b833ee918a0c53e919fab388a170da76a59f19bbe",
+          "targetSemanticIdentityHash": "f8e59edd92b920251aeaea2b833ee918a0c53e919fab388a170da76a59f19bbe",
+          "sourceValueHash": "cfb03be55f1261b1d023abf7061957dde396b55bd8a0a3b939b7b8998fbd02a3",
+          "targetValueHash": "7462a2a5170c55723d19faba84e7138fa1bd4decc8a9299c2df7d04ccd2e3e7d"
+        },
+        {
+          "coverageUnitId": "cu:5493f2fe4c04fe8ca945c0079e517354a9d796cada21e169fe937e64fa7f5af0",
+          "entityPath": "$/Instacart Mastercard",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "e1fb59f2a1a98baaf53a2b44e232cc00e80092049d344ea0982a2ff4cf872a6a",
+          "targetSemanticIdentityHash": "e1fb59f2a1a98baaf53a2b44e232cc00e80092049d344ea0982a2ff4cf872a6a",
+          "sourceValueHash": "0ab33ccae3bf1283c8daf6b68ce1ea3b1a92ddf3d731f5893048416ebf11c446",
+          "targetValueHash": "c6f49e36885b61cf8a61dfc04b4aa1d34a0c1e1c7021826262f30b87da53fe71"
+        },
+        {
+          "coverageUnitId": "cu:5c318e585b9887bbf43a51ee02a2ca56b14c1e3042f7a9af71e48f07462f57bb",
+          "entityPath": "$/American Express Blue Cash Everyday Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bffb2a14250a789ebba9bc513ab67376169b5cc20be8f9a86c7d5a62d7f866b5",
+          "targetSemanticIdentityHash": "bffb2a14250a789ebba9bc513ab67376169b5cc20be8f9a86c7d5a62d7f866b5",
+          "sourceValueHash": "39746caa32906e0313792ccfaaca84b46916bd93f913dde0daaafa62fddfd244",
+          "targetValueHash": "5753718e2efb0d026d966629abb1ec39e09100a18547ffb73e6750d4777f520d"
+        },
+        {
+          "coverageUnitId": "cu:640bef3e2deaa650fe4dcab59989578ef4343721bb16ee7342c6cb6ecc0fed35",
+          "entityPath": "$/Cash Magnet Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d5284524619fd3db0525c353c727eef7dbe8d8bcbf2106ce94285fa7540bfa0c",
+          "targetSemanticIdentityHash": "d5284524619fd3db0525c353c727eef7dbe8d8bcbf2106ce94285fa7540bfa0c",
+          "sourceValueHash": "0a9238e1305a0dc220f0e447095e21cdcd9ce1675b9d35fe84139c7053bbc4a2",
+          "targetValueHash": "2d6e74b18c12d67d28d02c5dfc3cadb8807559bf20d6a277250c26b1cdcdc31c"
+        },
+        {
+          "coverageUnitId": "cu:64132bc25ebe0e16039b5b4ef88ba85200b55e8be140e164f53fa55da3035082",
+          "entityPath": "$/IHG One Rewards Traveler",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1fd1c42ba02511f313b7f5cfe26a350fe6a86c282a84d0932d44c45ec5a08e7b",
+          "targetSemanticIdentityHash": "1fd1c42ba02511f313b7f5cfe26a350fe6a86c282a84d0932d44c45ec5a08e7b",
+          "sourceValueHash": "31d17ba32e3264c7a801abe6a83136bde791ef2b11ab3da6d276ef5324df36a4",
+          "targetValueHash": "ff52f263c9d2273e46cfd2ed9da255c3dfff4a7e6bdc3c17691ba7108893a44b"
+        },
+        {
+          "coverageUnitId": "cu:66f23ee7c7260ba87171216d830d6a3c5dbb95b58d4c9917590a422571725a42",
+          "entityPath": "$/Hilton Honors American Express Aspire Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b25a84f2e3d9a5ba7c2d667e02e994c0d55b381f4734f5d644384e308a9943c8",
+          "targetSemanticIdentityHash": "b25a84f2e3d9a5ba7c2d667e02e994c0d55b381f4734f5d644384e308a9943c8",
+          "sourceValueHash": "5f9cc446e535e245b4c70f06eb476cb53791a9bba16f636eaa3a477b8ca4015b",
+          "targetValueHash": "97d43bfc7c8fa8da462f2d156c29e4d76ae59ca2b016f4887a710ed6b44605f8"
+        },
+        {
+          "coverageUnitId": "cu:6915189c7cc21072660949e49826f66ef16f7b4494e90c153700ff9977a6cd72",
+          "entityPath": "$/Citi Custom Cash Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "218595dfe4dc6cd18c956161b57d8569611d2ba55193f75493f31fd1b4947682",
+          "targetSemanticIdentityHash": "218595dfe4dc6cd18c956161b57d8569611d2ba55193f75493f31fd1b4947682",
+          "sourceValueHash": "3b8af8f86faa750b933cf6fd5203d16874404bf251bff5868651929b908da59f",
+          "targetValueHash": "532829c8f9b95795ffea9106c9ba4e85fb8cc1d5c7b50b24b0db6aa0a4796a56"
+        },
+        {
+          "coverageUnitId": "cu:6e147591249c74dad00ea6aea6e81459bbf03e0a713ea8361da3fc70c6960055",
+          "entityPath": "$/Wells Fargo Active Cash Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "35d9312affa7fa3354e99ff7e3c5a8df8c5c6443d6abd48cee45faca053edabb",
+          "targetSemanticIdentityHash": "35d9312affa7fa3354e99ff7e3c5a8df8c5c6443d6abd48cee45faca053edabb",
+          "sourceValueHash": "d392f707e067a3a6e1066e76242a656be5e81cee620fb18e43428d5389bf47c1",
+          "targetValueHash": "30988bf71e10079042cb01effb9e6335dc95283401ed42082278156b5ed03d20"
+        },
+        {
+          "coverageUnitId": "cu:71247da4ec9dcd9b7639358f5730170b46ecb5a3241a54e297fd84b7fe3260c1",
+          "entityPath": "$/American Express Platinum Card for Schwab",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8f3546883c0a002e1db18b0c37ef1a95fb4f1abdfb02b9530850f5ce9f3f7224",
+          "targetSemanticIdentityHash": "8f3546883c0a002e1db18b0c37ef1a95fb4f1abdfb02b9530850f5ce9f3f7224",
+          "sourceValueHash": "4a21d289e0a71aab4cdef0b759f21b81c2bf10ed1904f362269ecde5bfb80a65",
+          "targetValueHash": "9eabeabe19d7f1ca187e07c40a695c0dca9b1cd322cb39be6636430a196586ca"
+        },
+        {
+          "coverageUnitId": "cu:722429835d86ed6fb9c4b61e9b1e056fd7766f134bde0c5ea44a03d1b345b64a",
+          "entityPath": "$/Delta SkyMiles Platinum American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "58a3bbee30c3b9d33e5731ea8de05fc80d2510b0779764a30a8bb3ce5ce7d240",
+          "targetSemanticIdentityHash": "58a3bbee30c3b9d33e5731ea8de05fc80d2510b0779764a30a8bb3ce5ce7d240",
+          "sourceValueHash": "8cf4099879422b6bbf4c33d44a5bbab16e2cb08ec9357c80bce486e5e0cd4d69",
+          "targetValueHash": "f716f67630e1d08cec434faf4a794b52cc53835ad3c88d4a3c9a802cea15f97d"
+        },
+        {
+          "coverageUnitId": "cu:7253bdf36bbacf6c21b5db68075f285a0cae123e053fa6e2ef1ac3cdd939d59b",
+          "entityPath": "$/American Express Blue Cash Preferred Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0edc2bd4a84624ab96b574e190e395f892c87f1986363f4089a0fa33e00a578a",
+          "targetSemanticIdentityHash": "0edc2bd4a84624ab96b574e190e395f892c87f1986363f4089a0fa33e00a578a",
+          "sourceValueHash": "6818264018d2d69948ec2bdfbcf073897a7786020cb8fc4c9400b95b2c8606d5",
+          "targetValueHash": "f66b635a847c41e7195b6a6f9be3b49399bedc34a4090a8e524156f16530e881"
+        },
+        {
+          "coverageUnitId": "cu:766b613cb93c5889148fae7c6e5778cba9f3743474c20fe1530ebb8016ef07c6",
+          "entityPath": "$/Amazon Visa",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "564a8684d1dd8ebff274cb3863837d386df9f25bb814ed375fd9d8abb419a817",
+          "targetSemanticIdentityHash": "564a8684d1dd8ebff274cb3863837d386df9f25bb814ed375fd9d8abb419a817",
+          "sourceValueHash": "f5b86964a71fd3b9f9ac87d45f51402b24d146f2f278e73c5be0a723edcdb734",
+          "targetValueHash": "8ca6e800f8cb550f687661cc1e07cac21ea675946c7eff6934b3c1aba1cb9933"
+        },
+        {
+          "coverageUnitId": "cu:7d16a29446d600bf231ae1f86f764d2a916ea12b60e1254fc3478027da52f5a6",
+          "entityPath": "$/Hilton Honors American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5c0f36c310f21ea5e940d379268a18a0eb341190f2f25731d04cd02c53a66991",
+          "targetSemanticIdentityHash": "5c0f36c310f21ea5e940d379268a18a0eb341190f2f25731d04cd02c53a66991",
+          "sourceValueHash": "12f8ed668503a41da571fd32571e494137de049a8b2a9d7d6880a9e861f42975",
+          "targetValueHash": "f1943b6ce7c3c73f8c40a8711cb855d75f191acb41c23636bdf3ead7d2abaee4"
+        },
+        {
+          "coverageUnitId": "cu:7f9c3803378c39e8cf0e5f99e16e29e8ca198beb3b96512dfbb614f7ff9a9340",
+          "entityPath": "$/DoorDash Rewards Mastercard",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2eeaf539783165bb774141301b9088ad5c854193d18ad6f24b25bccee12b1c19",
+          "targetSemanticIdentityHash": "2eeaf539783165bb774141301b9088ad5c854193d18ad6f24b25bccee12b1c19",
+          "sourceValueHash": "7a4fc3d2671463ae2923af5246703036bd025844c142db09ce4fb3fad9f876c0",
+          "targetValueHash": "7e16f6f521122a302b72cbe01de16c0929410f2f98dd70b54d56f60771614049"
+        },
+        {
+          "coverageUnitId": "cu:89e5f56bfee1cba8187df371b0c3cfe55ed0a4471b6fa766c09132dc384908d0",
+          "entityPath": "$/Prime Visa",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "330869020317466b289a08fe849ab58c717e8180589d73a6bc8e78da9c003c6f",
+          "targetSemanticIdentityHash": "330869020317466b289a08fe849ab58c717e8180589d73a6bc8e78da9c003c6f",
+          "sourceValueHash": "96607527925b547106d7a563bc5c4cd3bbbc046626e03cd95b6a6c46ec3374db",
+          "targetValueHash": "9d18d9c7f556f98d0332d2745995655c6528f5749b5b0d7dc6d6109e3c3a5e17"
+        },
+        {
+          "coverageUnitId": "cu:8b982b877c525eb820241b31d3093229ebf79c2d8764d524ad14b23e88e77f49",
+          "entityPath": "$/Chase Sapphire Reserve",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c6e9db7291e99a1d5edd59a5b7a6e8b6012b57f1f47160bd81af4ea38b3e0574",
+          "targetSemanticIdentityHash": "c6e9db7291e99a1d5edd59a5b7a6e8b6012b57f1f47160bd81af4ea38b3e0574",
+          "sourceValueHash": "6d4a93892fc5b01ea14f8be71a157a47d655745671dc5fb8fa5369d3ca739063",
+          "targetValueHash": "c4529a7e4fed6c7f0879bb7ea5e2cb1787fc357ac304f646f3ab5e4f571fba5c"
+        },
+        {
+          "coverageUnitId": "cu:91ce1495a211e46ce8862057cd3194aee827348b92a82e73a6a345ddcf6e58b1",
+          "entityPath": "$/The Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bacc06f5e8e7cc2e510d703092198b7a11be1409f2077e8991b14f6f98eebb01",
+          "targetSemanticIdentityHash": "bacc06f5e8e7cc2e510d703092198b7a11be1409f2077e8991b14f6f98eebb01",
+          "sourceValueHash": "fce922fbecf8b9c200dcceda6c1d6d5511d3204090b8479bc80609c36d44af92",
+          "targetValueHash": "47d6ea614957189bdcc5d2efeb7047231dc9ac5f2e2bd24013460804c4da15d1"
+        },
+        {
+          "coverageUnitId": "cu:9a523861cc2eb2addee841aef055e7a4df3b16f5f6b98c62659a77560619df41",
+          "entityPath": "$/Delta SkyMiles Blue American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "56203d22d3c4ddd0f33abe7d119c69d4b8ad1c0147aa36434dc468e9161b3d1d",
+          "targetSemanticIdentityHash": "56203d22d3c4ddd0f33abe7d119c69d4b8ad1c0147aa36434dc468e9161b3d1d",
+          "sourceValueHash": "6839b2610e4c72d9957a6e9be8b606ce16dde958a27b02041baf52fcd9aee266",
+          "targetValueHash": "154006e5311aa7f2151e1cd7f9d7f07af8e842c21c7696eca30b0bedea8c0dda"
+        },
+        {
+          "coverageUnitId": "cu:9ea3bce145e039b42c7ebf910afc38b8116bc22b3138deae8e745c537406d384",
+          "entityPath": "$/Delta SkyMiles Reserve American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9a4b93a489cd5459751c49c57fc9b72fb686b371764566d261f3527ef8746e7d",
+          "targetSemanticIdentityHash": "9a4b93a489cd5459751c49c57fc9b72fb686b371764566d261f3527ef8746e7d",
+          "sourceValueHash": "ad591cbafd95bf1c88e86e59184be0a195c35c3b4e1bda1220528c16233f0ec9",
+          "targetValueHash": "6da641e2790a1f306f5cf98f4a1675f2d20e44db91547b07d2f70a564f896c4f"
+        },
+        {
+          "coverageUnitId": "cu:b38301e1d3b58121023f46fd0fcaddc43d709dfd2827f2d39b7b39e0a81a2cf3",
+          "entityPath": "$/Citi Double Cash Credit Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4e47de9970d446b904492325eaf662514dc56c33d487d40164f8d342da46289e",
+          "targetSemanticIdentityHash": "4e47de9970d446b904492325eaf662514dc56c33d487d40164f8d342da46289e",
+          "sourceValueHash": "0c66c79e1cf666ed7ccd3eedc099c057b9ca98f39e84439880b4fa74b9d92063",
+          "targetValueHash": "20724a5c951f0aaae42dd884c3a00d21a0d21e04add00db36fb14034908383dd"
+        },
+        {
+          "coverageUnitId": "cu:bb551cfa4c4849e5eb63ce18a3327be7fe6d6ce27b28abd06d7f3db6a3ef8114",
+          "entityPath": "$/Delta SkyMiles Gold American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8d7184253baab32dbf869dedd33aeda40213a6c7cb0a4bd3dac77bb19bbadbd8",
+          "targetSemanticIdentityHash": "8d7184253baab32dbf869dedd33aeda40213a6c7cb0a4bd3dac77bb19bbadbd8",
+          "sourceValueHash": "13bead39b329071b617bea8e887d6f97fa3637c6af5a6d8ebba33ffaf277a007",
+          "targetValueHash": "7bdb46e25ea1eb5b39880d7444b622f5604f04f1114c475eaebb6a64b11900cb"
+        },
+        {
+          "coverageUnitId": "cu:bd71f8572caee0883e858137f683dc23fccdbb507db5c0134fbaf73b1990b9ef",
+          "entityPath": "$/Fidelity Rewards Visa Signature Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1faa366c9f677e529c7c52aa95c1c2c9ac604f7642e4f67a6c73ccf94766276e",
+          "targetSemanticIdentityHash": "1faa366c9f677e529c7c52aa95c1c2c9ac604f7642e4f67a6c73ccf94766276e",
+          "sourceValueHash": "94b0fc9ec67e6d9d846e5638077f1fe57f3e07fbaf46f8c908082468ff4a43e8",
+          "targetValueHash": "527bad8e47709218529c5e2fbd9f586b9f60f78da553d97a5f75809c8affca94"
+        },
+        {
+          "coverageUnitId": "cu:be4082742852b958f8bcc1b483610262ee8d112630a2a0c3659e0e59d1cec1a2",
+          "entityPath": "$/Hilton Honors American Express Business Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5f997c76051389576cc55c02f8da3ee2d08e835156278dbbd9495f917ccfe147",
+          "targetSemanticIdentityHash": "5f997c76051389576cc55c02f8da3ee2d08e835156278dbbd9495f917ccfe147",
+          "sourceValueHash": "5fd07afbc788c475be3d9e47ef4d99d3b2f90f4085286db00809fbcf87fcfe1b",
+          "targetValueHash": "3fd7a41cf5e90fbcf884ad1999416e0a57fe751a0649e65e0ecb64c22b1181f8"
+        },
+        {
+          "coverageUnitId": "cu:c63dd2cfa5c2ba4ba3902471118a84494eede8661b04c10e34fd7cf9f491b294",
+          "entityPath": "$/American Express Gold Credit Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0cf7f0cfff2f00687a9af51ab7aaedef68ac17ce6d3007e8b11c77cc1665d36e",
+          "targetSemanticIdentityHash": "0cf7f0cfff2f00687a9af51ab7aaedef68ac17ce6d3007e8b11c77cc1665d36e",
+          "sourceValueHash": "c3acbedbc46aec52d475dd13ed422c55194ab57826e0e604d526d14dd645033c",
+          "targetValueHash": "3431bd2616eebc41943e8513508ca9183f269ff63d5587d3006c73001585175c"
+        },
+        {
+          "coverageUnitId": "cu:ced11420b058ab272a59223b16544e891498e479df8ef55f0244e4dc6a3b0048",
+          "entityPath": "$/United Explorer",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3d3cfb775e33636c0eb140e0a2d2fa683e188735136223fa3679f287ad0fa502",
+          "targetSemanticIdentityHash": "3d3cfb775e33636c0eb140e0a2d2fa683e188735136223fa3679f287ad0fa502",
+          "sourceValueHash": "b687c592ed3d1bf6e7f531aec238113a7a09945e5c8b95cde2068908f76d698b",
+          "targetValueHash": "135c17e424aa6637a2a8d0dccaa29686e9c6c9c48503076255983e9b814e5c26"
+        },
+        {
+          "coverageUnitId": "cu:d7f2112731316803b24c9880c970eb942c5a286bd683ffef627ededcc20c9034",
+          "entityPath": "$/Marriott Bonvoy Business American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7ef557ef0fb32c593e3287fe04af206356beb88c515d22bce435eaf9989dbfe9",
+          "targetSemanticIdentityHash": "7ef557ef0fb32c593e3287fe04af206356beb88c515d22bce435eaf9989dbfe9",
+          "sourceValueHash": "92663a10d9d69f0a1f03734293076ef6373b45da9e8c68aa75aefe3e914e31c8",
+          "targetValueHash": "595d6dc3731fc39367a96ae4dba634d8a1c92513868fc59152a66b73f00aa476"
+        },
+        {
+          "coverageUnitId": "cu:d89c681f52fc568d0bb0ef9d1cf8466c222f0c64810e313438f3cb2e123d228b",
+          "entityPath": "$/The Business Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cd9bef418c9cc57834ab4268d50662a116e0d2aa8f29dbc180d2e227f02c8d56",
+          "targetSemanticIdentityHash": "cd9bef418c9cc57834ab4268d50662a116e0d2aa8f29dbc180d2e227f02c8d56",
+          "sourceValueHash": "cd2cda32c9f2d6876204bb5eaee96bbcc33f33850f80a6a5854156d5716fbf5f",
+          "targetValueHash": "17e79c2a27046c619a07c75ac8f207ec22ba490a700557c411a78b83f25ee5c2"
+        },
+        {
+          "coverageUnitId": "cu:d8ee0c9d0c8e81685276d47d7fb2b66ae330e4921a2f7dad1039563308d0ca31",
+          "entityPath": "$/American Express Blue Business Plus Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9e87199bd8a885b66ab6075540ec93edbe57f85299a6a109bd663c99f5d4dd61",
+          "targetSemanticIdentityHash": "9e87199bd8a885b66ab6075540ec93edbe57f85299a6a109bd663c99f5d4dd61",
+          "sourceValueHash": "869e9d4a8bc2e57d1e29109bff9b06b1c0885b1480905e2baf01d36740e3ee7d",
+          "targetValueHash": "f37d7b76906aecec8e78f84004134ffddaadecb10689da39dcf1dcab994ff622"
+        },
+        {
+          "coverageUnitId": "cu:de830243a22c5a5afab5ac3a5020a2eb3f8dba9f01cf1c791123954fa9d9a701",
+          "entityPath": "$/Wells Fargo Autograph Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "fed1ff82fc001d375d60d01d6fb1c87fa340e4c03edc24eb93532f771e18492b",
+          "targetSemanticIdentityHash": "fed1ff82fc001d375d60d01d6fb1c87fa340e4c03edc24eb93532f771e18492b",
+          "sourceValueHash": "c2c1797eca8ff59142031c6ff46f8037fa4c8a1d2258927eb84363ea43f8b236",
+          "targetValueHash": "679cbec2d8beeaf5450b9b8c858c1a0d41d5b552abbe8c1e4dca745643a8705b"
+        },
+        {
+          "coverageUnitId": "cu:e386e65adff1963ef6455b28b18d1f39bd060af88d45c9149a5f7230483832d2",
+          "entityPath": "$/United Quest",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bf490ed272d6cee36ee980701cebb96aa8b359324ac32e0a61971055975043e6",
+          "targetSemanticIdentityHash": "bf490ed272d6cee36ee980701cebb96aa8b359324ac32e0a61971055975043e6",
+          "sourceValueHash": "a0c5d86bf5d022b67f2d61c8737eec3b6d51af0e7934fac9f752f5ebd30e8158",
+          "targetValueHash": "3107352ae2c3ad99cc9afc5fb46192b26be959f972a059e8c914cc08809e124a"
+        },
+        {
+          "coverageUnitId": "cu:e3bc07bb9e21a6304220118c497e2411c2fe055b24d5ea0186f575cbffac75e4",
+          "entityPath": "$/Hilton Honors American Express Surpass Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f63f4525b1d4caa1756223b1112116856d9fe62053a1be3ed9c7801dfeb5c510",
+          "targetSemanticIdentityHash": "f63f4525b1d4caa1756223b1112116856d9fe62053a1be3ed9c7801dfeb5c510",
+          "sourceValueHash": "416e055d00042c8a440a96db80532cc07bee81663e21ef8cc678605380996cd3",
+          "targetValueHash": "cc60e328f27494a6626e21fd7fafa57805c7bd8cfeb4d0c76d31acff3be0e73b"
+        },
+        {
+          "coverageUnitId": "cu:ea5b627eacdfff9814ea4497fb064196d314a6508bd2a7978488203788828837",
+          "entityPath": "$/American Express Green Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ef441276e98a3628bf53bca3c5370b5995ac1319ed63dc5a4038b1b9833a7b3e",
+          "targetSemanticIdentityHash": "ef441276e98a3628bf53bca3c5370b5995ac1319ed63dc5a4038b1b9833a7b3e",
+          "sourceValueHash": "ea19ef04a2cc20691e689168a877741ba9bf4020a1690d5d25e5de23d7647715",
+          "targetValueHash": "c49ab8ae8c7bbc9c6bfd1c5b54330c9053170a0bf36302f6513b7f1bedcb3fc0"
+        },
+        {
+          "coverageUnitId": "cu:fc71551cd735a657d4ac60b4d4068e861ae639c50b9af05c6a561608f912063a",
+          "entityPath": "$/Amazon Business Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b7b2a39706464d8f7c501cc57fe6e403f31ed2bbc12e5095495c6e89190c8b85",
+          "targetSemanticIdentityHash": "b7b2a39706464d8f7c501cc57fe6e403f31ed2bbc12e5095495c6e89190c8b85",
+          "sourceValueHash": "161f804b51da83f1c256b751a487e55e83046ae0d5d0d0bab0b6fa9960f95952",
+          "targetValueHash": "26514f06f635f7687ca6e399f6bab7b5075c0159f1353414b5cdc925b7bfbb2a"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CARD_ART",
+      "targetSurfaceId": "CARD_ART",
+      "signal": "payload:CARD_ART",
+      "origin": "site/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:08c5bc8c1ef60de94e5803b521cc35a009b8cc941a02cce0fdb762857276f712",
+          "entityPath": "$/DoorDash Rewards Mastercard",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2eeaf539783165bb774141301b9088ad5c854193d18ad6f24b25bccee12b1c19",
+          "targetSemanticIdentityHash": "2eeaf539783165bb774141301b9088ad5c854193d18ad6f24b25bccee12b1c19",
+          "sourceValueHash": "7a4fc3d2671463ae2923af5246703036bd025844c142db09ce4fb3fad9f876c0",
+          "targetValueHash": "7e16f6f521122a302b72cbe01de16c0929410f2f98dd70b54d56f60771614049"
+        },
+        {
+          "coverageUnitId": "cu:0d50e508c174b8966f9ff44ad5e682ef59d090f513b9d5c1bcbd7030f67aaae5",
+          "entityPath": "$/Delta SkyMiles Gold American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8d7184253baab32dbf869dedd33aeda40213a6c7cb0a4bd3dac77bb19bbadbd8",
+          "targetSemanticIdentityHash": "8d7184253baab32dbf869dedd33aeda40213a6c7cb0a4bd3dac77bb19bbadbd8",
+          "sourceValueHash": "13bead39b329071b617bea8e887d6f97fa3637c6af5a6d8ebba33ffaf277a007",
+          "targetValueHash": "7bdb46e25ea1eb5b39880d7444b622f5604f04f1114c475eaebb6a64b11900cb"
+        },
+        {
+          "coverageUnitId": "cu:0fe4905afe47c669fda5ef971db98e0750d9dba0fcd61df7ea1ef480ab307fc5",
+          "entityPath": "$/The Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bacc06f5e8e7cc2e510d703092198b7a11be1409f2077e8991b14f6f98eebb01",
+          "targetSemanticIdentityHash": "bacc06f5e8e7cc2e510d703092198b7a11be1409f2077e8991b14f6f98eebb01",
+          "sourceValueHash": "fce922fbecf8b9c200dcceda6c1d6d5511d3204090b8479bc80609c36d44af92",
+          "targetValueHash": "47d6ea614957189bdcc5d2efeb7047231dc9ac5f2e2bd24013460804c4da15d1"
+        },
+        {
+          "coverageUnitId": "cu:1d2448059dad725b2ee743206713ebe4c53381d4330d9b37ca0da844e48bd82f",
+          "entityPath": "$/United Gateway",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "727f4e047cdd56f0580a84101b093de06362e6f34d4d98bb24018b1121bc58c4",
+          "targetSemanticIdentityHash": "727f4e047cdd56f0580a84101b093de06362e6f34d4d98bb24018b1121bc58c4",
+          "sourceValueHash": "761f5fb8a0dd724223cbe0e964da11a217d6d2e601528305f88772e5c7f08a7f",
+          "targetValueHash": "b4a1654a3d18692cb0c9d472cef92409e5ab5c7729a54b7b099ecbbf03cf14e7"
+        },
+        {
+          "coverageUnitId": "cu:1fd1a32f4f2aaffb3cbe573bf1d948a29c01c4cf4c033a8b8ba7a3856421edb2",
+          "entityPath": "$/Fidelity Rewards Visa Signature Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1faa366c9f677e529c7c52aa95c1c2c9ac604f7642e4f67a6c73ccf94766276e",
+          "targetSemanticIdentityHash": "1faa366c9f677e529c7c52aa95c1c2c9ac604f7642e4f67a6c73ccf94766276e",
+          "sourceValueHash": "94b0fc9ec67e6d9d846e5638077f1fe57f3e07fbaf46f8c908082468ff4a43e8",
+          "targetValueHash": "527bad8e47709218529c5e2fbd9f586b9f60f78da553d97a5f75809c8affca94"
+        },
+        {
+          "coverageUnitId": "cu:20a95dea28142c8c2324dc7fd2d46f522865d4d074920d5f4c97766dce8e81fb",
+          "entityPath": "$/Hilton Honors American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5c0f36c310f21ea5e940d379268a18a0eb341190f2f25731d04cd02c53a66991",
+          "targetSemanticIdentityHash": "5c0f36c310f21ea5e940d379268a18a0eb341190f2f25731d04cd02c53a66991",
+          "sourceValueHash": "12f8ed668503a41da571fd32571e494137de049a8b2a9d7d6880a9e861f42975",
+          "targetValueHash": "f1943b6ce7c3c73f8c40a8711cb855d75f191acb41c23636bdf3ead7d2abaee4"
+        },
+        {
+          "coverageUnitId": "cu:24411ada18434340a96c1d3ef96d43b0b5404ff11fc47cf2f2a3e54f3f91e36e",
+          "entityPath": "$/American Express Blue Business Plus Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9e87199bd8a885b66ab6075540ec93edbe57f85299a6a109bd663c99f5d4dd61",
+          "targetSemanticIdentityHash": "9e87199bd8a885b66ab6075540ec93edbe57f85299a6a109bd663c99f5d4dd61",
+          "sourceValueHash": "869e9d4a8bc2e57d1e29109bff9b06b1c0885b1480905e2baf01d36740e3ee7d",
+          "targetValueHash": "f37d7b76906aecec8e78f84004134ffddaadecb10689da39dcf1dcab994ff622"
+        },
+        {
+          "coverageUnitId": "cu:26cab14872ee4bba82e30471e24ffa83bb684a65d4f72a1870be109d3d73df61",
+          "entityPath": "$/American Express Gold Credit Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0cf7f0cfff2f00687a9af51ab7aaedef68ac17ce6d3007e8b11c77cc1665d36e",
+          "targetSemanticIdentityHash": "0cf7f0cfff2f00687a9af51ab7aaedef68ac17ce6d3007e8b11c77cc1665d36e",
+          "sourceValueHash": "c3acbedbc46aec52d475dd13ed422c55194ab57826e0e604d526d14dd645033c",
+          "targetValueHash": "3431bd2616eebc41943e8513508ca9183f269ff63d5587d3006c73001585175c"
+        },
+        {
+          "coverageUnitId": "cu:2bbcec7dcb666b86089e2ce97a3ed2649e98b98ef45d58964c075560d6cce62b",
+          "entityPath": "$/The Business Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cd9bef418c9cc57834ab4268d50662a116e0d2aa8f29dbc180d2e227f02c8d56",
+          "targetSemanticIdentityHash": "cd9bef418c9cc57834ab4268d50662a116e0d2aa8f29dbc180d2e227f02c8d56",
+          "sourceValueHash": "cd2cda32c9f2d6876204bb5eaee96bbcc33f33850f80a6a5854156d5716fbf5f",
+          "targetValueHash": "17e79c2a27046c619a07c75ac8f207ec22ba490a700557c411a78b83f25ee5c2"
+        },
+        {
+          "coverageUnitId": "cu:2d223d79c91af5d0f02c7b1cf39bf6ca88cef03135995b8b408b838ec3e056d5",
+          "entityPath": "$/United Quest",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bf490ed272d6cee36ee980701cebb96aa8b359324ac32e0a61971055975043e6",
+          "targetSemanticIdentityHash": "bf490ed272d6cee36ee980701cebb96aa8b359324ac32e0a61971055975043e6",
+          "sourceValueHash": "a0c5d86bf5d022b67f2d61c8737eec3b6d51af0e7934fac9f752f5ebd30e8158",
+          "targetValueHash": "3107352ae2c3ad99cc9afc5fb46192b26be959f972a059e8c914cc08809e124a"
+        },
+        {
+          "coverageUnitId": "cu:3a8a480d54383ad1cfab1091a87ff72a1a6e012f4fd2092c8815d22d1710596d",
+          "entityPath": "$/World of Hyatt",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2b2bddb3b39d82564df90c0e99cc33af9d24b611bfd0b348ced90124493a564f",
+          "targetSemanticIdentityHash": "2b2bddb3b39d82564df90c0e99cc33af9d24b611bfd0b348ced90124493a564f",
+          "sourceValueHash": "9b7ba0237861a4a29973212da566ffe319cfffd76dd2ebfcea2f0e765d35ac18",
+          "targetValueHash": "c8bda946a51fd6d10b20030ee52cdff9f0c21e9cd1f71d78b40b93dd4e08f1f9"
+        },
+        {
+          "coverageUnitId": "cu:3ecd1dd6bb1fa5ea54d1195f47c2a34341f5d0c2d5a3387dc729b5f4e4d51243",
+          "entityPath": "$/Hilton Honors American Express Surpass Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f63f4525b1d4caa1756223b1112116856d9fe62053a1be3ed9c7801dfeb5c510",
+          "targetSemanticIdentityHash": "f63f4525b1d4caa1756223b1112116856d9fe62053a1be3ed9c7801dfeb5c510",
+          "sourceValueHash": "416e055d00042c8a440a96db80532cc07bee81663e21ef8cc678605380996cd3",
+          "targetValueHash": "cc60e328f27494a6626e21fd7fafa57805c7bd8cfeb4d0c76d31acff3be0e73b"
+        },
+        {
+          "coverageUnitId": "cu:45bea15585f0363329873a596738536967667bb533254a33f3a39aae272a510c",
+          "entityPath": "$/Prime Visa",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "330869020317466b289a08fe849ab58c717e8180589d73a6bc8e78da9c003c6f",
+          "targetSemanticIdentityHash": "330869020317466b289a08fe849ab58c717e8180589d73a6bc8e78da9c003c6f",
+          "sourceValueHash": "96607527925b547106d7a563bc5c4cd3bbbc046626e03cd95b6a6c46ec3374db",
+          "targetValueHash": "9d18d9c7f556f98d0332d2745995655c6528f5749b5b0d7dc6d6109e3c3a5e17"
+        },
+        {
+          "coverageUnitId": "cu:467f4e3748d2318d8376f708e79e9d02ac9c78fbe18ec744e8e5c96015fd2572",
+          "entityPath": "$/United Club Infinite",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "afcd0f0e57d2efee6987509e9c46dafc62d3057a83002a4e9ee9ac35c69da0f4",
+          "targetSemanticIdentityHash": "afcd0f0e57d2efee6987509e9c46dafc62d3057a83002a4e9ee9ac35c69da0f4",
+          "sourceValueHash": "d7309439e7c00c6748f2be64a3df2e8a22722da4486cbe35e36cc029c53bac19",
+          "targetValueHash": "4166b90323270ccd41e838292d1b90e99bd6168214b702288483eb540b4fdcf7"
+        },
+        {
+          "coverageUnitId": "cu:48aabb9766fb6edf0aca153d74ccb56519a158feeaaa6812c266ca0cbcb98811",
+          "entityPath": "$/Delta SkyMiles Platinum American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "58a3bbee30c3b9d33e5731ea8de05fc80d2510b0779764a30a8bb3ce5ce7d240",
+          "targetSemanticIdentityHash": "58a3bbee30c3b9d33e5731ea8de05fc80d2510b0779764a30a8bb3ce5ce7d240",
+          "sourceValueHash": "8cf4099879422b6bbf4c33d44a5bbab16e2cb08ec9357c80bce486e5e0cd4d69",
+          "targetValueHash": "f716f67630e1d08cec434faf4a794b52cc53835ad3c88d4a3c9a802cea15f97d"
+        },
+        {
+          "coverageUnitId": "cu:4b62a7e4c744dada64bf5005bb321e49670175894ffb4b35c4cb30dabeddbba9",
+          "entityPath": "$/American Express Platinum Card for Schwab",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8f3546883c0a002e1db18b0c37ef1a95fb4f1abdfb02b9530850f5ce9f3f7224",
+          "targetSemanticIdentityHash": "8f3546883c0a002e1db18b0c37ef1a95fb4f1abdfb02b9530850f5ce9f3f7224",
+          "sourceValueHash": "4a21d289e0a71aab4cdef0b759f21b81c2bf10ed1904f362269ecde5bfb80a65",
+          "targetValueHash": "9eabeabe19d7f1ca187e07c40a695c0dca9b1cd322cb39be6636430a196586ca"
+        },
+        {
+          "coverageUnitId": "cu:4ca13d62ac26bd6c7e64a68e4c4ab4b046ddd7f0620a9012ac072141c6592453",
+          "entityPath": "$/American Express Green Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ef441276e98a3628bf53bca3c5370b5995ac1319ed63dc5a4038b1b9833a7b3e",
+          "targetSemanticIdentityHash": "ef441276e98a3628bf53bca3c5370b5995ac1319ed63dc5a4038b1b9833a7b3e",
+          "sourceValueHash": "ea19ef04a2cc20691e689168a877741ba9bf4020a1690d5d25e5de23d7647715",
+          "targetValueHash": "c49ab8ae8c7bbc9c6bfd1c5b54330c9053170a0bf36302f6513b7f1bedcb3fc0"
+        },
+        {
+          "coverageUnitId": "cu:4ea7275b2c3c1e396cf78cb148f03b56fca7380e2e49c3f3b9ceb02d56120da6",
+          "entityPath": "$/United Explorer",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3d3cfb775e33636c0eb140e0a2d2fa683e188735136223fa3679f287ad0fa502",
+          "targetSemanticIdentityHash": "3d3cfb775e33636c0eb140e0a2d2fa683e188735136223fa3679f287ad0fa502",
+          "sourceValueHash": "b687c592ed3d1bf6e7f531aec238113a7a09945e5c8b95cde2068908f76d698b",
+          "targetValueHash": "135c17e424aa6637a2a8d0dccaa29686e9c6c9c48503076255983e9b814e5c26"
+        },
+        {
+          "coverageUnitId": "cu:5d22e2f96eb060cb5f06bc11a2c3bbddae04466f47885c3de9ee8fbbf9f074da",
+          "entityPath": "$/Morgan Stanley Platinum Card from American Express",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f8e59edd92b920251aeaea2b833ee918a0c53e919fab388a170da76a59f19bbe",
+          "targetSemanticIdentityHash": "f8e59edd92b920251aeaea2b833ee918a0c53e919fab388a170da76a59f19bbe",
+          "sourceValueHash": "cfb03be55f1261b1d023abf7061957dde396b55bd8a0a3b939b7b8998fbd02a3",
+          "targetValueHash": "7462a2a5170c55723d19faba84e7138fa1bd4decc8a9299c2df7d04ccd2e3e7d"
+        },
+        {
+          "coverageUnitId": "cu:6d825686255a443ab0dafe5f228aa27977d6a89721cb7cb27f64ab2170723bc2",
+          "entityPath": "$/Wells Fargo Active Cash Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "35d9312affa7fa3354e99ff7e3c5a8df8c5c6443d6abd48cee45faca053edabb",
+          "targetSemanticIdentityHash": "35d9312affa7fa3354e99ff7e3c5a8df8c5c6443d6abd48cee45faca053edabb",
+          "sourceValueHash": "d392f707e067a3a6e1066e76242a656be5e81cee620fb18e43428d5389bf47c1",
+          "targetValueHash": "30988bf71e10079042cb01effb9e6335dc95283401ed42082278156b5ed03d20"
+        },
+        {
+          "coverageUnitId": "cu:70525442e8593492372a58a543e8fcc478ad936f8bdb530b5cc883538fac778f",
+          "entityPath": "$/Citi Custom Cash Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "218595dfe4dc6cd18c956161b57d8569611d2ba55193f75493f31fd1b4947682",
+          "targetSemanticIdentityHash": "218595dfe4dc6cd18c956161b57d8569611d2ba55193f75493f31fd1b4947682",
+          "sourceValueHash": "3b8af8f86faa750b933cf6fd5203d16874404bf251bff5868651929b908da59f",
+          "targetValueHash": "532829c8f9b95795ffea9106c9ba4e85fb8cc1d5c7b50b24b0db6aa0a4796a56"
+        },
+        {
+          "coverageUnitId": "cu:7abbff1eca239832d6df966ad4c4f6bd25792e3a3da4fac9563e2d2794f849c5",
+          "entityPath": "$/Marriott Bonvoy Bountiful",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "48dc161a8c8d7d46109a9ce7848d78a493560f4c7d83c72a4ed10162e9547223",
+          "targetSemanticIdentityHash": "48dc161a8c8d7d46109a9ce7848d78a493560f4c7d83c72a4ed10162e9547223",
+          "sourceValueHash": "e6f542cdfe9e467292125d01be2594654179d4be7731f4a95fa8520860b6c438",
+          "targetValueHash": "9c2412de8e07a193de91f7c97f342016076b581e1f3bf07a5fc533085df1e70e"
+        },
+        {
+          "coverageUnitId": "cu:7abf8207773057773ab77f7cb382ac93e3f162d12201b335f1262eed48579c4a",
+          "entityPath": "$/Marriott Bonvoy Business American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7ef557ef0fb32c593e3287fe04af206356beb88c515d22bce435eaf9989dbfe9",
+          "targetSemanticIdentityHash": "7ef557ef0fb32c593e3287fe04af206356beb88c515d22bce435eaf9989dbfe9",
+          "sourceValueHash": "92663a10d9d69f0a1f03734293076ef6373b45da9e8c68aa75aefe3e914e31c8",
+          "targetValueHash": "595d6dc3731fc39367a96ae4dba634d8a1c92513868fc59152a66b73f00aa476"
+        },
+        {
+          "coverageUnitId": "cu:7b33759ab09333efd1b22166be2646dab4a0b48ea8bb00fa131525c2607a2fd9",
+          "entityPath": "$/American Express Business Green Rewards Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ad90cd90af1403a3608781c6e825940badf1b3170443fa04744ca88a86a11c3b",
+          "targetSemanticIdentityHash": "ad90cd90af1403a3608781c6e825940badf1b3170443fa04744ca88a86a11c3b",
+          "sourceValueHash": "14590882f7f27e2089d7176434bede5b609f6a15bf5450c60dfe255a35a523e4",
+          "targetValueHash": "0baea91d72a8cf243947dc053821d1b6928e78715c9ec2f4aea05f0c46a9e961"
+        },
+        {
+          "coverageUnitId": "cu:8002e2381d113db6a9b25f61b1c3b2a921bf969fd336e8ef25562b0c5d63455c",
+          "entityPath": "$/QuicksilverOne Cash Rewards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f5342413a20709a7a878bb64471c6a87e168f3eaade8fc6615aa1af9612518ae",
+          "targetSemanticIdentityHash": "f5342413a20709a7a878bb64471c6a87e168f3eaade8fc6615aa1af9612518ae",
+          "sourceValueHash": "3a5575365409d6a8774225eb3a703d3f7f3d58d0417c5b1842f239c120f7a7e1",
+          "targetValueHash": "a3d31cade42d73c1b8d2050280d077663d08bca79ef6ae1c32a83accfd0b69dd"
+        },
+        {
+          "coverageUnitId": "cu:84ced18f4faee071d2beb55a9ac143c7dc03b39fd79047ad60041ab07099f2a3",
+          "entityPath": "$/Instacart Mastercard",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "e1fb59f2a1a98baaf53a2b44e232cc00e80092049d344ea0982a2ff4cf872a6a",
+          "targetSemanticIdentityHash": "e1fb59f2a1a98baaf53a2b44e232cc00e80092049d344ea0982a2ff4cf872a6a",
+          "sourceValueHash": "0ab33ccae3bf1283c8daf6b68ce1ea3b1a92ddf3d731f5893048416ebf11c446",
+          "targetValueHash": "c6f49e36885b61cf8a61dfc04b4aa1d34a0c1e1c7021826262f30b87da53fe71"
+        },
+        {
+          "coverageUnitId": "cu:8f8c134bf226c7faff13ab76234ad4b40fae551e7973a22207b92ed227e889ae",
+          "entityPath": "$/Savor Cash Rewards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "08fa267bbe987e9b8af8ecc7af60295182212eb22d2f7529c9deeb8d180b8cac",
+          "targetSemanticIdentityHash": "08fa267bbe987e9b8af8ecc7af60295182212eb22d2f7529c9deeb8d180b8cac",
+          "sourceValueHash": "8845bc6a1475ed8a1c988ad51a68ef3bca46ba42663b5f4775991b1a5e9f3353",
+          "targetValueHash": "6f5f57e8644361f1067f6604ffdbf20d03a15422c24503576a51ad7bb6011fe7"
+        },
+        {
+          "coverageUnitId": "cu:9af8dabfeb73365bceaccbc456fe1d539aeddd91b83bcda84dfbd079cd252383",
+          "entityPath": "$/Hilton Honors American Express Aspire Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b25a84f2e3d9a5ba7c2d667e02e994c0d55b381f4734f5d644384e308a9943c8",
+          "targetSemanticIdentityHash": "b25a84f2e3d9a5ba7c2d667e02e994c0d55b381f4734f5d644384e308a9943c8",
+          "sourceValueHash": "5f9cc446e535e245b4c70f06eb476cb53791a9bba16f636eaa3a477b8ca4015b",
+          "targetValueHash": "97d43bfc7c8fa8da462f2d156c29e4d76ae59ca2b016f4887a710ed6b44605f8"
+        },
+        {
+          "coverageUnitId": "cu:a4226d7b70c3767541469c39bf3eb95563762b3116b7d1f39291eb6e52e67986",
+          "entityPath": "$/American Express Blue Cash Everyday Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bffb2a14250a789ebba9bc513ab67376169b5cc20be8f9a86c7d5a62d7f866b5",
+          "targetSemanticIdentityHash": "bffb2a14250a789ebba9bc513ab67376169b5cc20be8f9a86c7d5a62d7f866b5",
+          "sourceValueHash": "39746caa32906e0313792ccfaaca84b46916bd93f913dde0daaafa62fddfd244",
+          "targetValueHash": "5753718e2efb0d026d966629abb1ec39e09100a18547ffb73e6750d4777f520d"
+        },
+        {
+          "coverageUnitId": "cu:a4428c8d77c62c872e9cffaf53b3b5a9fe7c126f709ca02fe5df15e59764065b",
+          "entityPath": "$/IHG One Rewards Traveler",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1fd1c42ba02511f313b7f5cfe26a350fe6a86c282a84d0932d44c45ec5a08e7b",
+          "targetSemanticIdentityHash": "1fd1c42ba02511f313b7f5cfe26a350fe6a86c282a84d0932d44c45ec5a08e7b",
+          "sourceValueHash": "31d17ba32e3264c7a801abe6a83136bde791ef2b11ab3da6d276ef5324df36a4",
+          "targetValueHash": "ff52f263c9d2273e46cfd2ed9da255c3dfff4a7e6bdc3c17691ba7108893a44b"
+        },
+        {
+          "coverageUnitId": "cu:a7a7f6be5aecd9ca53cbf8bfcd0bfd4a8be4bc3fe67130ef329dae01a2e8efb1",
+          "entityPath": "$/Hilton Honors American Express Business Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5f997c76051389576cc55c02f8da3ee2d08e835156278dbbd9495f917ccfe147",
+          "targetSemanticIdentityHash": "5f997c76051389576cc55c02f8da3ee2d08e835156278dbbd9495f917ccfe147",
+          "sourceValueHash": "5fd07afbc788c475be3d9e47ef4d99d3b2f90f4085286db00809fbcf87fcfe1b",
+          "targetValueHash": "3fd7a41cf5e90fbcf884ad1999416e0a57fe751a0649e65e0ecb64c22b1181f8"
+        },
+        {
+          "coverageUnitId": "cu:ab1f595bb5eeec810bfcb624d68363c23e076c0be56fdc841d19b65f1a3379f1",
+          "entityPath": "$/The Plum Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "378a78203f0cb81188f992645120837aa927b38a378bf2f70aa35810ebf24ee3",
+          "targetSemanticIdentityHash": "378a78203f0cb81188f992645120837aa927b38a378bf2f70aa35810ebf24ee3",
+          "sourceValueHash": "feedc3422d609b3e96b960ba4d92bf3e7c81636632730f6efa24e2bd4e2c73a8",
+          "targetValueHash": "013a50d2f6d5df211951aaf91e1f6dea3d1288b6040b652343e50bca7ae005cf"
+        },
+        {
+          "coverageUnitId": "cu:b555809252bbba5e6f3d36c729dfe890b05cd37e06709e4f936b1eb83d65176c",
+          "entityPath": "$/Marriott Bonvoy Boundless",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "5e1bafb16e36fd1317d4be1692fe559c0a3a17042430c376dfb420c93c829a85",
+          "targetSemanticIdentityHash": "5e1bafb16e36fd1317d4be1692fe559c0a3a17042430c376dfb420c93c829a85",
+          "sourceValueHash": "dc5570c80bfd15f4c97ed30a32a1dde1aa72274301f0edc8543eacff60a2b29b",
+          "targetValueHash": "d61910cb48dfe16c5909aefae7b40866155f807a3cc365f3fe550d161d589df2"
+        },
+        {
+          "coverageUnitId": "cu:b8e03502c7a3cab65084d223bbaae4090ea1df09342d9f4612867ebe38c12f43",
+          "entityPath": "$/American Express Blue Cash Preferred Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0edc2bd4a84624ab96b574e190e395f892c87f1986363f4089a0fa33e00a578a",
+          "targetSemanticIdentityHash": "0edc2bd4a84624ab96b574e190e395f892c87f1986363f4089a0fa33e00a578a",
+          "sourceValueHash": "6818264018d2d69948ec2bdfbcf073897a7786020cb8fc4c9400b95b2c8606d5",
+          "targetValueHash": "f66b635a847c41e7195b6a6f9be3b49399bedc34a4090a8e524156f16530e881"
+        },
+        {
+          "coverageUnitId": "cu:c03b9ce39848266b96a14cb3f9aeb139935c6dde7edea3e3754d357dccb2a634",
+          "entityPath": "$/Wells Fargo Autograph Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "fed1ff82fc001d375d60d01d6fb1c87fa340e4c03edc24eb93532f771e18492b",
+          "targetSemanticIdentityHash": "fed1ff82fc001d375d60d01d6fb1c87fa340e4c03edc24eb93532f771e18492b",
+          "sourceValueHash": "c2c1797eca8ff59142031c6ff46f8037fa4c8a1d2258927eb84363ea43f8b236",
+          "targetValueHash": "679cbec2d8beeaf5450b9b8c858c1a0d41d5b552abbe8c1e4dca745643a8705b"
+        },
+        {
+          "coverageUnitId": "cu:ce2f5b2c7233e56880f583eabc38900393fa9a9c041e68f5db76541033eac794",
+          "entityPath": "$/Delta SkyMiles Reserve American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9a4b93a489cd5459751c49c57fc9b72fb686b371764566d261f3527ef8746e7d",
+          "targetSemanticIdentityHash": "9a4b93a489cd5459751c49c57fc9b72fb686b371764566d261f3527ef8746e7d",
+          "sourceValueHash": "ad591cbafd95bf1c88e86e59184be0a195c35c3b4e1bda1220528c16233f0ec9",
+          "targetValueHash": "6da641e2790a1f306f5cf98f4a1675f2d20e44db91547b07d2f70a564f896c4f"
+        },
+        {
+          "coverageUnitId": "cu:d4d3a135f9315b26d1164c4723e8be7e5a8aa637afd9dde11df7c838549cec14",
+          "entityPath": "$/Cash Magnet Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d5284524619fd3db0525c353c727eef7dbe8d8bcbf2106ce94285fa7540bfa0c",
+          "targetSemanticIdentityHash": "d5284524619fd3db0525c353c727eef7dbe8d8bcbf2106ce94285fa7540bfa0c",
+          "sourceValueHash": "0a9238e1305a0dc220f0e447095e21cdcd9ce1675b9d35fe84139c7053bbc4a2",
+          "targetValueHash": "2d6e74b18c12d67d28d02c5dfc3cadb8807559bf20d6a277250c26b1cdcdc31c"
+        },
+        {
+          "coverageUnitId": "cu:d651ed39d5337189165680d20dc48a973d2573d4f0d8ea21941e3a9093f48109",
+          "entityPath": "$/Amazon Business Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b7b2a39706464d8f7c501cc57fe6e403f31ed2bbc12e5095495c6e89190c8b85",
+          "targetSemanticIdentityHash": "b7b2a39706464d8f7c501cc57fe6e403f31ed2bbc12e5095495c6e89190c8b85",
+          "sourceValueHash": "161f804b51da83f1c256b751a487e55e83046ae0d5d0d0bab0b6fa9960f95952",
+          "targetValueHash": "26514f06f635f7687ca6e399f6bab7b5075c0159f1353414b5cdc925b7bfbb2a"
+        },
+        {
+          "coverageUnitId": "cu:d7a9ed8c01cd7d6d42a99f7aa64c8e4d8e198f405695581c81cd01182bfcb1e2",
+          "entityPath": "$/Delta SkyMiles Blue American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "56203d22d3c4ddd0f33abe7d119c69d4b8ad1c0147aa36434dc468e9161b3d1d",
+          "targetSemanticIdentityHash": "56203d22d3c4ddd0f33abe7d119c69d4b8ad1c0147aa36434dc468e9161b3d1d",
+          "sourceValueHash": "6839b2610e4c72d9957a6e9be8b606ce16dde958a27b02041baf52fcd9aee266",
+          "targetValueHash": "154006e5311aa7f2151e1cd7f9d7f07af8e842c21c7696eca30b0bedea8c0dda"
+        },
+        {
+          "coverageUnitId": "cu:d9105f22ad05d1aa98eec02258c500da01fe04d04e5693183835456f5ee02b3b",
+          "entityPath": "$/Marriott Bonvoy Bevy American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9c8b3bf0e679280993044e129abaa4c46e9d4b3836546bbc379b2f629f21ae09",
+          "targetSemanticIdentityHash": "9c8b3bf0e679280993044e129abaa4c46e9d4b3836546bbc379b2f629f21ae09",
+          "sourceValueHash": "981a5ad002c554bc45cdbc46bf9f31cebbab5649e9e063436e65557381ba6857",
+          "targetValueHash": "a086ae51998b9d96af16221a44c81c9d1f774a6ad7f54c1f4d505e0c41a01664"
+        },
+        {
+          "coverageUnitId": "cu:d9a45910b471670fef0ecda721417b5998cc7dc7ef738ab7be9620e6ee910b15",
+          "entityPath": "$/Citi Double Cash Credit Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4e47de9970d446b904492325eaf662514dc56c33d487d40164f8d342da46289e",
+          "targetSemanticIdentityHash": "4e47de9970d446b904492325eaf662514dc56c33d487d40164f8d342da46289e",
+          "sourceValueHash": "0c66c79e1cf666ed7ccd3eedc099c057b9ca98f39e84439880b4fa74b9d92063",
+          "targetValueHash": "20724a5c951f0aaae42dd884c3a00d21a0d21e04add00db36fb14034908383dd"
+        },
+        {
+          "coverageUnitId": "cu:eb4d9d8fb34c70b91dc367402264dc788e769ae047cc0e34985aaca8728fdaad",
+          "entityPath": "$/Amazon Visa",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "564a8684d1dd8ebff274cb3863837d386df9f25bb814ed375fd9d8abb419a817",
+          "targetSemanticIdentityHash": "564a8684d1dd8ebff274cb3863837d386df9f25bb814ed375fd9d8abb419a817",
+          "sourceValueHash": "f5b86964a71fd3b9f9ac87d45f51402b24d146f2f278e73c5be0a723edcdb734",
+          "targetValueHash": "8ca6e800f8cb550f687661cc1e07cac21ea675946c7eff6934b3c1aba1cb9933"
+        },
+        {
+          "coverageUnitId": "cu:f4556e801421cf926503d94cd5feecbfae6cfdfba0c6c1f4903cadccaa19cc49",
+          "entityPath": "$/Chase Sapphire Reserve",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c6e9db7291e99a1d5edd59a5b7a6e8b6012b57f1f47160bd81af4ea38b3e0574",
+          "targetSemanticIdentityHash": "c6e9db7291e99a1d5edd59a5b7a6e8b6012b57f1f47160bd81af4ea38b3e0574",
+          "sourceValueHash": "6d4a93892fc5b01ea14f8be71a157a47d655745671dc5fb8fa5369d3ca739063",
+          "targetValueHash": "c4529a7e4fed6c7f0879bb7ea5e2cb1787fc357ac304f646f3ab5e4f571fba5c"
+        },
+        {
+          "coverageUnitId": "cu:f9048821377a433d9b248f978cc3128cb7bf509d30d7cab9c02a309786982ac0",
+          "entityPath": "$/Marriott Bonvoy Brilliant American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "803c55f56c4b8396601309693dc9fb6d743e0d31a5d04265f887f8b6c4d129eb",
+          "targetSemanticIdentityHash": "803c55f56c4b8396601309693dc9fb6d743e0d31a5d04265f887f8b6c4d129eb",
+          "sourceValueHash": "75d5b80afa158417af1241b9f9ddd5fea662bf71b3d14bd6a38e2fb2d49138a5",
+          "targetValueHash": "6f2dfe2d93702876dd9ba3a5ab174f2b157ac1f753ecf33b65b10cf815b81eee"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CARD_ART",
+      "targetSurfaceId": "CARD_ART",
+      "signal": "collection:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST",
+      "origin": "src/modules/cardArt/manifest.js",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:246e3d86e5568445256637754bb83b844477b03123c298a6c0af16d16dc88182",
+          "entityPath": "$/American Express Blue Cash Everyday Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b5dda677807d7faad1d7c670a1869576264d6202365f48f9d731d196106aa5ae",
+          "targetSemanticIdentityHash": "b5dda677807d7faad1d7c670a1869576264d6202365f48f9d731d196106aa5ae",
+          "sourceValueHash": "c0494e27ac34ebe181d47f7452f80ec553ac2c6eb93e2b897fdec319c2f7366e",
+          "targetValueHash": "2c1f504b02555db75b2835360375687b7ec30c5d6228c2d19e0b8c2d6647dc6d"
+        },
+        {
+          "coverageUnitId": "cu:25e58e24a894f30c02ad9740581e48113a337719e229a585c395e786d1713414",
+          "entityPath": "$/American Express Blue Business Plus Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "bbef8d401033041946528e53d8cb45b761601c49e35d753e8b608de4b90a63ce",
+          "targetSemanticIdentityHash": "bbef8d401033041946528e53d8cb45b761601c49e35d753e8b608de4b90a63ce",
+          "sourceValueHash": "f5c5680972b7b57fdcae288a953c8cfe7665d19fa21316b9e851cdf7ced420fd",
+          "targetValueHash": "a081183fe41b9982b989dbc5c87646d7486a843cfab75776bf75ae01165191cf"
+        },
+        {
+          "coverageUnitId": "cu:54b9d4c10c9920ea9beaa44fd07cad5878415323b84a79536103e766a3611e84",
+          "entityPath": "$/Citi Custom Cash Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1cf25ca131867f20f0f25ffc290823dad6404df24d8f953daf6e5c37c2b0d7bf",
+          "targetSemanticIdentityHash": "1cf25ca131867f20f0f25ffc290823dad6404df24d8f953daf6e5c37c2b0d7bf",
+          "sourceValueHash": "2e85ef96e9d65c233d630377478af8189f45a2ccaea28a6735e68bf247ff152a",
+          "targetValueHash": "33fcb3fac43a00df513e2dad814c99434ef4066fbde55c413b735529bb72bd5b"
+        },
+        {
+          "coverageUnitId": "cu:ace2a09169f3d1e3a279ac5730432fc0e1dc5c15b7557fa09c16c03ec44f6cc2",
+          "entityPath": "$/Fidelity Rewards Visa Signature Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "695eeca14ff50016424f7517d36c372ab71f39ef5ce5ac68957c7ccd5d5099d6",
+          "targetSemanticIdentityHash": "695eeca14ff50016424f7517d36c372ab71f39ef5ce5ac68957c7ccd5d5099d6",
+          "sourceValueHash": "1e81ffc2fe2172bb3b8558c6f769e048596cb09a6412d12bf275123e4206ee97",
+          "targetValueHash": "4c06a163e4c4ea537d17009fb773616c068c383d7ca59aa2671593cedb5375dd"
+        },
+        {
+          "coverageUnitId": "cu:d7445f71182969158afbe0511621aa9d3dd87b6e2a96bc6609d0eb6e9f700c51",
+          "entityPath": "$/Marriott Bonvoy Business American Express Card",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2d6cf4eaea6e5923430d022876cf89c8e7ae1a8603e9390b690f5f0959a5e975",
+          "targetSemanticIdentityHash": "2d6cf4eaea6e5923430d022876cf89c8e7ae1a8603e9390b690f5f0959a5e975",
+          "sourceValueHash": "ab83d6e6e3eb7d2b7579b646578b3c01d0cc4004a4b9823c0ca425b56495f16e",
+          "targetValueHash": "e3c89ca764830cfe4b533d1de20a12a69721b50f2e61d2127ab91a99fab174c2"
+        },
+        {
+          "coverageUnitId": "cu:f8e070b77d8be91d92b912582db6dca00dd1b77f8c105c5b08b7d2d83136f9e6",
+          "entityPath": "$/Amazon Visa",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3b118a671bd6ff4444c9adf53ad40735ff6268f5c1b22269e9854e897b1668f9",
+          "targetSemanticIdentityHash": "3b118a671bd6ff4444c9adf53ad40735ff6268f5c1b22269e9854e897b1668f9",
+          "sourceValueHash": "721880645f864c45b963fdd61c7e3319fa8f20c4ed6b21b5c815f634eb3b0ef7",
+          "targetValueHash": "7686b967e41e5e336f9492013b52aea012e285e82108f1bcfbd7335b015cb8e2"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CARD_ART",
+      "targetSurfaceId": "CARD_ART",
+      "signal": "table:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST",
+      "origin": "src/modules/cardArt/manifest.js",
+      "sourceRole": "REPLICA",
+      "targetRole": "REPLICA",
+      "sourceCanonicalSignal": "collection:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST",
+      "targetCanonicalSignal": "collection:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST",
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "SAME_BINDING_REPLICA"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:2140cc82b83b347a558b67914a7e287c33afd0d4a7af245a932d9f5b37d51807",
+          "entityPath": "$/Fidelity Rewards Visa Signature Card",
+          "sourceCanonicalUnitId": "cu:ace2a09169f3d1e3a279ac5730432fc0e1dc5c15b7557fa09c16c03ec44f6cc2",
+          "targetCanonicalUnitId": "cu:ace2a09169f3d1e3a279ac5730432fc0e1dc5c15b7557fa09c16c03ec44f6cc2",
+          "sourceSemanticIdentityHash": "695eeca14ff50016424f7517d36c372ab71f39ef5ce5ac68957c7ccd5d5099d6",
+          "targetSemanticIdentityHash": "695eeca14ff50016424f7517d36c372ab71f39ef5ce5ac68957c7ccd5d5099d6",
+          "sourceValueHash": "1e81ffc2fe2172bb3b8558c6f769e048596cb09a6412d12bf275123e4206ee97",
+          "targetValueHash": "4c06a163e4c4ea537d17009fb773616c068c383d7ca59aa2671593cedb5375dd"
+        },
+        {
+          "coverageUnitId": "cu:21590dcdc65bfefb87e63ee1d2ef1f99a11d7cab58eeab35edd80c76decd6e32",
+          "entityPath": "$/American Express Blue Business Plus Card",
+          "sourceCanonicalUnitId": "cu:25e58e24a894f30c02ad9740581e48113a337719e229a585c395e786d1713414",
+          "targetCanonicalUnitId": "cu:25e58e24a894f30c02ad9740581e48113a337719e229a585c395e786d1713414",
+          "sourceSemanticIdentityHash": "bbef8d401033041946528e53d8cb45b761601c49e35d753e8b608de4b90a63ce",
+          "targetSemanticIdentityHash": "bbef8d401033041946528e53d8cb45b761601c49e35d753e8b608de4b90a63ce",
+          "sourceValueHash": "f5c5680972b7b57fdcae288a953c8cfe7665d19fa21316b9e851cdf7ced420fd",
+          "targetValueHash": "a081183fe41b9982b989dbc5c87646d7486a843cfab75776bf75ae01165191cf"
+        },
+        {
+          "coverageUnitId": "cu:2253cd07cc6b1403ed6481c58435fb5cfdeb80f17b5e7f081603436962c10ad9",
+          "entityPath": "$/Citi Custom Cash Card",
+          "sourceCanonicalUnitId": "cu:54b9d4c10c9920ea9beaa44fd07cad5878415323b84a79536103e766a3611e84",
+          "targetCanonicalUnitId": "cu:54b9d4c10c9920ea9beaa44fd07cad5878415323b84a79536103e766a3611e84",
+          "sourceSemanticIdentityHash": "1cf25ca131867f20f0f25ffc290823dad6404df24d8f953daf6e5c37c2b0d7bf",
+          "targetSemanticIdentityHash": "1cf25ca131867f20f0f25ffc290823dad6404df24d8f953daf6e5c37c2b0d7bf",
+          "sourceValueHash": "2e85ef96e9d65c233d630377478af8189f45a2ccaea28a6735e68bf247ff152a",
+          "targetValueHash": "33fcb3fac43a00df513e2dad814c99434ef4066fbde55c413b735529bb72bd5b"
+        },
+        {
+          "coverageUnitId": "cu:2a5401b5f10d3fbc2b06872864340aaa975956064d2c3e734b983c419d9ebf05",
+          "entityPath": "$/Marriott Bonvoy Business American Express Card",
+          "sourceCanonicalUnitId": "cu:d7445f71182969158afbe0511621aa9d3dd87b6e2a96bc6609d0eb6e9f700c51",
+          "targetCanonicalUnitId": "cu:d7445f71182969158afbe0511621aa9d3dd87b6e2a96bc6609d0eb6e9f700c51",
+          "sourceSemanticIdentityHash": "2d6cf4eaea6e5923430d022876cf89c8e7ae1a8603e9390b690f5f0959a5e975",
+          "targetSemanticIdentityHash": "2d6cf4eaea6e5923430d022876cf89c8e7ae1a8603e9390b690f5f0959a5e975",
+          "sourceValueHash": "ab83d6e6e3eb7d2b7579b646578b3c01d0cc4004a4b9823c0ca425b56495f16e",
+          "targetValueHash": "e3c89ca764830cfe4b533d1de20a12a69721b50f2e61d2127ab91a99fab174c2"
+        },
+        {
+          "coverageUnitId": "cu:985dd490dca2095efdff7e78d1f4a4e7f37263037fcd500a1711a3ff5075e7b2",
+          "entityPath": "$/American Express Blue Cash Everyday Card",
+          "sourceCanonicalUnitId": "cu:246e3d86e5568445256637754bb83b844477b03123c298a6c0af16d16dc88182",
+          "targetCanonicalUnitId": "cu:246e3d86e5568445256637754bb83b844477b03123c298a6c0af16d16dc88182",
+          "sourceSemanticIdentityHash": "b5dda677807d7faad1d7c670a1869576264d6202365f48f9d731d196106aa5ae",
+          "targetSemanticIdentityHash": "b5dda677807d7faad1d7c670a1869576264d6202365f48f9d731d196106aa5ae",
+          "sourceValueHash": "c0494e27ac34ebe181d47f7452f80ec553ac2c6eb93e2b897fdec319c2f7366e",
+          "targetValueHash": "2c1f504b02555db75b2835360375687b7ec30c5d6228c2d19e0b8c2d6647dc6d"
+        },
+        {
+          "coverageUnitId": "cu:cfe20e4b90d01a3fbca651a0d03dacaa640782ad6a4286d981efad5abb7eefd3",
+          "entityPath": "$/Amazon Visa",
+          "sourceCanonicalUnitId": "cu:f8e070b77d8be91d92b912582db6dca00dd1b77f8c105c5b08b7d2d83136f9e6",
+          "targetCanonicalUnitId": "cu:f8e070b77d8be91d92b912582db6dca00dd1b77f8c105c5b08b7d2d83136f9e6",
+          "sourceSemanticIdentityHash": "3b118a671bd6ff4444c9adf53ad40735ff6268f5c1b22269e9854e897b1668f9",
+          "targetSemanticIdentityHash": "3b118a671bd6ff4444c9adf53ad40735ff6268f5c1b22269e9854e897b1668f9",
+          "sourceValueHash": "721880645f864c45b963fdd61c7e3319fa8f20c4ed6b21b5c815f634eb3b0ef7",
+          "targetValueHash": "7686b967e41e5e336f9492013b52aea012e285e82108f1bcfbd7335b015cb8e2"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [],
+  "collapseMappings": [],
+  "additions": [],
+  "unchangedUnitSetHash": "d4fdbf62b505c5c987c3f3b522f00b19b2b6c9c2c55491a2f93079a50195332a",
+  "mappingCanonicalHash": "8fda8576a7ca73f88ce10482606cd99aeb3104dd77ec335bd322899c69824427",
+  "identityMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "additionCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "artifactCanonicalHash": "a7ae57363d00a1130a7cb0b4046bde3affa35689d26a62d0fccca47129cc03c7"
+}
