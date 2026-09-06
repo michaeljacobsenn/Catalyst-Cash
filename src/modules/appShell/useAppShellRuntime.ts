@@ -136,11 +136,30 @@ function getHouseholdSyncDelayMs() {
 
 export function useBootServices(setProEnabled: (value: boolean) => void) {
   useEffect(() => {
-    return scheduleAfterStartupIdle(() => {
-      void import("../ota.js")
-        .then(({ syncOTAData }) => syncOTAData())
+    // One coordinator rather than a single startup fetch: it also refreshes on
+    // resume and reconnect, on a long-session interval, and shortly before the
+    // soonest grant expires, with one request at a time and a floor on how
+    // often one may start.
+    let coordinator: { start: () => void; stop: () => void } | null = null;
+    const cancelIdle = scheduleAfterStartupIdle(() => {
+      void Promise.all([import("../ota.js"), import("../ota/refreshCoordinator.js")])
+        .then(async ([{ syncOTAData }, { createOtaRefreshCoordinator }]) => {
+          const { getSoonestDecisionRuntimeExpiry } = await import("../../../shared/recordCurrentnessRuntime.js");
+          coordinator = createOtaRefreshCoordinator({
+            sync: async () => {
+              await syncOTAData();
+              return true;
+            },
+            soonestExpiryAt: getSoonestDecisionRuntimeExpiry,
+          });
+          coordinator.start();
+        })
         .catch(() => {});
     }, 1200);
+    return () => {
+      cancelIdle?.();
+      coordinator?.stop();
+    };
   }, []);
 
   useEffect(() => {

@@ -171,12 +171,33 @@ function getSignedEnvelopePayload(envelope) {
   return Object.keys(legacyPayload).length > 0 ? legacyPayload : null;
 }
 
-async function fetchJsonOrNull(url) {
+// A signed payload is still fetched over an unbounded socket. Without a
+// deadline that covers the body, a stalled response holds the sync open
+// indefinitely; without a size cap, a mistake upstream can exhaust memory
+// before any signature is checked.
+export const OTA_FETCH_TIMEOUT_MS = 20_000;
+export const OTA_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+async function fetchJsonOrNull(url, options = {}) {
+  const timeoutMs = options.timeoutMs ?? OTA_FETCH_TIMEOUT_MS;
+  const maxBytes = options.maxBytes ?? OTA_MAX_RESPONSE_BYTES;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const res = await fetch(url);
-    return res.ok ? res.json() : null;
+    const response = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!response.ok) return null;
+    // Read as text so the body is bounded before it is parsed. The deadline
+    // stays armed across this read, which is where a stalled response hangs.
+    const body = await response.text();
+    if (body.length > maxBytes) {
+      log.warn("ota", `Discarded a ${body.length}-byte response from ${url}; over the ${maxBytes} limit.`);
+      return null;
+    }
+    return JSON.parse(body);
   } catch {
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -701,7 +722,10 @@ export async function injectCachedOTA(options = {}) {
  */
 export async function syncOTAData(options = {}) {
   try {
-    await revokeDecisionSensitiveCatalogState();
+    // Deliberately no revocation here. A sync that fetches nothing, or fetches
+    // an unchanged release, must leave a valid unexpired grant exactly as it
+    // was; applyVerifiedCatalogEnvelope revokes at the point it is actually
+    // about to replace state.
     clearLegacyCatalogCaches();
     const [configResult, catalogResult] = await Promise.allSettled([
       fetchJsonOrNull(OTA_ENDPOINTS.CONFIG),

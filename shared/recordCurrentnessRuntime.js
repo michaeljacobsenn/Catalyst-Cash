@@ -68,6 +68,20 @@ export function subscribeDecisionRuntimeAuthorizations(listener) {
   return () => runtimeListeners.delete(listener);
 }
 
+/**
+ * The nearest expiry among live capabilities, or null when none is held.
+ *
+ * The refresh coordinator uses this to check slightly before a grant lapses
+ * rather than after, so a reachable client is not briefly stripped of
+ * authorization it could have renewed.
+ */
+export function getSoonestDecisionRuntimeExpiry() {
+  const expiries = [...runtimeCapabilities.values()]
+    .map((capability) => capability.expiresMs)
+    .filter((value) => Number.isFinite(value));
+  return expiries.length === 0 ? null : Math.min(...expiries);
+}
+
 export function getDecisionRuntimeRevision() {
   return runtimeRevision;
 }

@@ -8,6 +8,7 @@ import {
   isDecisionSectionRuntimeAuthorized,
   revokeAllDecisionSectionRuntimeAuthorizations,
   revokeDecisionSectionRuntimeAuthorization,
+  getSoonestDecisionRuntimeExpiry,
   subscribeDecisionRuntimeAuthorizations,
 } from "./recordCurrentnessRuntime.js";
 import { DECISION_SECTION_SURFACES } from "./recordCurrentness.js";
@@ -71,6 +72,16 @@ describe("record-currentness runtime authorization", () => {
     revokeAllDecisionSectionRuntimeAuthorizations();
     expect(DECISION_RUNTIME_PAYLOAD_KEYS.every((payloadKey) =>
       !isDecisionSectionRuntimeAuthorized(payloadKey, { now: NOW }))).toBe(true);
+  });
+
+  it("reports the soonest live expiry, and nothing when none is held", () => {
+    // The refresh coordinator schedules against this so a reachable client
+    // renews before a grant lapses rather than after.
+    expect(getSoonestDecisionRuntimeExpiry()).toBeNull();
+    expect(grantDecisionSectionRuntimeAuthorization(CAPABILITY, { now: NOW })).toBe(true);
+    expect(getSoonestDecisionRuntimeExpiry()).toBe(Date.parse(CAPABILITY.expiresAt));
+    revokeAllDecisionSectionRuntimeAuthorizations();
+    expect(getSoonestDecisionRuntimeExpiry()).toBeNull();
   });
 
   it("notifies subscribers when capabilities change or expire", () => {

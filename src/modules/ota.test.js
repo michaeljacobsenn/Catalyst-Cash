@@ -321,9 +321,12 @@ async function buildRecordCurrentness(sectionPayloads) {
 }
 
 function response(value, ok = true) {
+  // The fetch path reads the body as text so it can be size-bounded before it
+  // is parsed, so the stub models a real Response rather than only json().
   return {
     ok,
     json: async () => structuredClone(value),
+    text: async () => JSON.stringify(value),
   };
 }
 

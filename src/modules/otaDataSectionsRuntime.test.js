@@ -118,12 +118,13 @@ function verificationOptions(overrides = {}) {
 }
 
 async function syncCatalog(catalog) {
-  vi.stubGlobal("fetch", vi.fn(async (url) => ({
-    ok: String(url).includes("/data/catalog.json"),
-    json: async () => String(url).includes("/data/catalog.json")
-      ? structuredClone(catalog)
-      : null,
-  })));
+  // The fetch path reads the body as text so it can be size-bounded before it
+  // is parsed, so the stub models a real Response rather than only json().
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    const isCatalog = String(url).includes("/data/catalog.json");
+    const value = isCatalog ? structuredClone(catalog) : null;
+    return { ok: isCatalog, json: async () => value, text: async () => JSON.stringify(value) };
+  }));
   await syncOTAData(verificationOptions());
 }
 
