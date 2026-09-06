@@ -536,8 +536,8 @@ function lockOwnerIsGone(lockPath) {
   }
 }
 
-export function withLedgerLock(attestationDir, task, { attempts = 50, waitMs = 100 } = {}) {
-  const lockPath = path.join(attestationDir, "published.lock");
+export function withLedgerLock(attestationDir, task, { attempts = 50, waitMs = 100, lockName = "published.lock" } = {}) {
+  const lockPath = path.join(attestationDir, lockName);
   fs.mkdirSync(attestationDir, { recursive: true });
   let held = false;
   for (let attempt = 0; attempt < attempts && !held; attempt += 1) {

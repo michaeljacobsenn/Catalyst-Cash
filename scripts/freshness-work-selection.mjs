@@ -5,17 +5,14 @@
 // invocation become due-driven instead: given the same inputs, the same batch
 // comes out, and a run with nothing due can say so without paying to find out.
 //
-// Three rules here exist because their absence is what goes wrong in practice:
-//
-//  1. Maintenance backlog always looks more urgent than discovery, so discovery
-//     starves. A bounded share of every batch is reserved for it.
-//  2. Two runners reading the same remaining allowance will both start. Cost is
-//     reserved against a token that a second reservation cannot reuse.
-//  3. An unmeasured cost reads as zero and is therefore always affordable. It
-//     is unavailable, and unavailable does not buy anything.
+// What this module is not: a reservation. `calculateAffordability` is pure
+// arithmetic over a snapshot the caller supplied, so two runners holding the
+// same snapshot will both be told they can afford the same money. Holding it
+// is freshness-budget-ledger.mjs's job. Selection decides what is worth doing
+// and what it would cost; the ledger decides who actually gets to spend.
 //
 // Pure and side-effect free. Nothing here schedules, invokes, spends or
-// activates; it decides an order and a bounded batch.
+// activates.
 
 export const WORK_KIND = Object.freeze({ MAINTENANCE: "MAINTENANCE", DISCOVERY: "DISCOVERY" });
 
@@ -27,10 +24,22 @@ export const NOT_SELECTED = Object.freeze({
   ALLOWANCE_EXHAUSTED: "ALLOWANCE_EXHAUSTED",
 });
 
+// Due work that could not run is not the same as nothing being due. These
+// reasons mean there is real work waiting on money or a measurement, and a run
+// that reports them has something for an operator to act on.
+export const BLOCKED_REASONS = Object.freeze([
+  NOT_SELECTED.COST_UNAVAILABLE,
+  NOT_SELECTED.ALLOWANCE_EXHAUSTED,
+]);
+
 const IMPACT_RANK = Object.freeze({ HIGH: 0, MEDIUM: 1, LOW: 2 });
 
 function impactRank(value) {
   return IMPACT_RANK[value] ?? IMPACT_RANK.LOW;
+}
+
+function isNonNegativeFinite(value) {
+  return Number.isFinite(value) && value >= 0;
 }
 
 /**
@@ -72,39 +81,95 @@ function eligibility(candidate, now) {
 }
 
 /**
- * Reserve cost against a shared allowance.
+ * Whether a batch of this size fits in what is left of an allowance.
  *
- * `reservedByOthers` is what concurrent runners already hold. A reservation is
- * refused unless the whole batch fits in what is left after them, so two
- * runners reading the same remaining allowance cannot both proceed.
+ * **This is an affordability calculation, not a reservation.** It reads a
+ * snapshot the caller passed in and returns arithmetic. It issues no token,
+ * writes nothing, takes no lock and performs no compare-and-swap, so two
+ * runners holding the same snapshot will both be told yes. Use
+ * freshness-budget-ledger.mjs to actually hold the money.
  */
-export function reserveAllowance({ limit, spent = 0, reservedByOthers = 0, estimate }) {
-  if (!Number.isFinite(limit)) {
-    return { granted: false, reason: NOT_SELECTED.ALLOWANCE_EXHAUSTED, detail: "no approved numeric limit" };
+export function calculateAffordability({ limit, spent = 0, reservedByOthers = 0, estimate }) {
+  // Invalid inputs must not create budget. A negative estimate previously
+  // returned granted with a *larger* remaining allowance than before.
+  for (const [name, value] of [["limit", limit], ["spent", spent], ["reservedByOthers", reservedByOthers]]) {
+    if (!isNonNegativeFinite(value)) {
+      return { affordable: false, reason: NOT_SELECTED.ALLOWANCE_EXHAUSTED, detail: `${name} is not a non-negative finite number` };
+    }
   }
-  if (!Number.isFinite(estimate)) {
-    // Not zero. An unmeasured cost is unavailable, and unavailable work does
-    // not get to spend an allowance it cannot account for.
-    return { granted: false, reason: NOT_SELECTED.COST_UNAVAILABLE, detail: "no measured cost estimate" };
+  if (!isNonNegativeFinite(estimate)) {
+    // Not zero. An unmeasured or nonsensical cost is unavailable, and
+    // unavailable work does not get to spend an allowance it cannot account for.
+    return { affordable: false, reason: NOT_SELECTED.COST_UNAVAILABLE, detail: "no non-negative finite cost estimate" };
   }
   const remaining = limit - spent - reservedByOthers;
   if (estimate > remaining) {
     return {
-      granted: false,
+      affordable: false,
       reason: NOT_SELECTED.ALLOWANCE_EXHAUSTED,
-      detail: `estimate ${estimate} exceeds remaining ${remaining}`,
+      detail: `estimate ${estimate} exceeds remaining ${Math.max(0, remaining)}`,
     };
   }
-  return { granted: true, reason: null, reserved: estimate, remainingAfter: remaining - estimate };
+  return { affordable: true, reason: null, cost: estimate, remainingAfter: remaining - estimate };
+}
+
+function validateInputs({ candidates, batchSize, discoveryReserve }) {
+  if (!Number.isInteger(batchSize) || batchSize <= 0) throw new Error("batchSize must be a positive integer");
+  if (!Number.isInteger(discoveryReserve) || discoveryReserve < 0) {
+    throw new Error("discoveryReserve must be a non-negative integer");
+  }
+  const seen = new Set();
+  for (const candidate of candidates) {
+    const id = String(candidate?.id ?? "");
+    if (!id) throw new Error("every candidate needs an id");
+    // Two rows with the same id would be charged twice and reported once.
+    if (seen.has(id)) throw new Error(`duplicate candidate id ${id}`);
+    seen.add(id);
+  }
+}
+
+/**
+ * Take candidates from `pool` until the slots or the money run out.
+ * Non-affordable candidates are skipped and the next one is tried, so one
+ * expensive item cannot strand the slots behind it.
+ */
+function allocate(pool, slots, state, skipped) {
+  const taken = [];
+  for (const candidate of pool) {
+    if (taken.length >= slots) break;
+    if (!state.allowance) {
+      taken.push(candidate);
+      continue;
+    }
+    const affordability = calculateAffordability({
+      limit: state.allowance.limit,
+      spent: state.allowance.spent || 0,
+      reservedByOthers: state.committed,
+      estimate: candidate.estimatedCost,
+    });
+    if (!affordability.affordable) {
+      skipped.push({ id: candidate.id, reason: affordability.reason, detail: affordability.detail });
+      continue;
+    }
+    state.committed += affordability.cost;
+    taken.push(candidate);
+  }
+  return taken;
 }
 
 /**
  * Choose the next batch.
  *
- * `discoveryReserve` is the number of batch slots discovery keeps even when
- * maintenance could fill the batch on its own. Unused discovery slots fall back
- * to maintenance, so reserving does not waste a run when there is no discovery
- * to do.
+ * Allocation order is the policy, and it is deliberate:
+ *
+ *  1. Work explicitly flagged `urgent` — the documented exception, because a
+ *     genuine incident should not wait behind a fairness reserve.
+ *  2. The discovery reserve — charged against the allowance *before*
+ *     maintenance competes for it. Reserving list positions alone did nothing:
+ *     maintenance was allocated first and consumed the entire budget, so the
+ *     reserved discovery slot was skipped as unaffordable on every cycle.
+ *  3. Maintenance, from what is left.
+ *  4. Backfill from whatever remains, so a reserve never wastes a slot.
  */
 export function selectFreshnessWork({
   candidates = [],
@@ -113,6 +178,7 @@ export function selectFreshnessWork({
   discoveryReserve = 2,
   allowance = null,
 } = {}) {
+  validateInputs({ candidates, batchSize, discoveryReserve });
   const skipped = [];
   const eligible = [];
   for (const candidate of candidates) {
@@ -122,53 +188,52 @@ export function selectFreshnessWork({
   }
   eligible.sort(compareWorkCandidates);
 
-  const discovery = eligible.filter((entry) => entry.kind === WORK_KIND.DISCOVERY);
-  const maintenance = eligible.filter((entry) => entry.kind !== WORK_KIND.DISCOVERY);
-  const discoverySlots = Math.min(discoveryReserve, batchSize, discovery.length);
-  const maintenanceSlots = Math.min(maintenance.length, batchSize - discoverySlots);
-  // Whatever discovery did not use goes back to maintenance rather than idling.
-  const extraDiscovery = Math.min(discovery.length - discoverySlots, batchSize - discoverySlots - maintenanceSlots);
-
-  const chosen = [
-    ...discovery.slice(0, discoverySlots + Math.max(0, extraDiscovery)),
-    ...maintenance.slice(0, maintenanceSlots),
-  ].sort(compareWorkCandidates);
+  const state = { allowance, committed: allowance ? (allowance.reservedByOthers || 0) : 0 };
+  const startingCommitment = state.committed;
+  const urgent = eligible.filter((entry) => entry.urgent);
+  const discovery = eligible.filter((entry) => !entry.urgent && entry.kind === WORK_KIND.DISCOVERY);
+  const maintenance = eligible.filter((entry) => !entry.urgent && entry.kind !== WORK_KIND.DISCOVERY);
 
   const selected = [];
-  let reservedSoFar = allowance ? (allowance.reservedByOthers || 0) : 0;
-  for (const candidate of chosen) {
-    if (!allowance) {
-      selected.push(candidate);
-      continue;
-    }
-    const reservation = reserveAllowance({
-      limit: allowance.limit,
-      spent: allowance.spent || 0,
-      reservedByOthers: reservedSoFar,
-      estimate: candidate.estimatedCost,
-    });
-    if (!reservation.granted) {
-      skipped.push({ id: candidate.id, reason: reservation.reason, detail: reservation.detail });
-      continue;
-    }
-    reservedSoFar += reservation.reserved;
-    selected.push(candidate);
-  }
+  selected.push(...allocate(urgent, batchSize, state, skipped));
+  const afterUrgent = batchSize - selected.length;
+  selected.push(...allocate(discovery, Math.min(discoveryReserve, afterUrgent), state, skipped));
+  selected.push(...allocate(maintenance, batchSize - selected.length, state, skipped));
 
+  const chosen = new Set(selected.map((entry) => entry.id));
+  const remainder = eligible
+    .filter((entry) => !chosen.has(entry.id) && !skipped.some((entry2) => entry2.id === entry.id))
+    .sort(compareWorkCandidates);
+  selected.push(...allocate(remainder, batchSize - selected.length, state, skipped));
+
+  const finalChosen = new Set(selected.map((entry) => entry.id));
   for (const candidate of eligible) {
-    if (!chosen.includes(candidate)) skipped.push({ id: candidate.id, reason: NOT_SELECTED.BATCH_FULL });
+    if (!finalChosen.has(candidate.id) && !skipped.some((entry) => entry.id === candidate.id)) {
+      skipped.push({ id: candidate.id, reason: NOT_SELECTED.BATCH_FULL });
+    }
   }
 
+  const blocked = skipped.filter((entry) => BLOCKED_REASONS.includes(entry.reason));
+  const discoveryIds = new Set(discovery.map((entry) => entry.id));
   return {
-    selected,
-    selectedIds: selected.map((entry) => entry.id),
+    selected: [...selected].sort(compareWorkCandidates),
+    selectedIds: [...selected].sort(compareWorkCandidates).map((entry) => entry.id),
     discoverySelected: selected.filter((entry) => entry.kind === WORK_KIND.DISCOVERY).length,
     maintenanceSelected: selected.filter((entry) => entry.kind !== WORK_KIND.DISCOVERY).length,
-    reserved: allowance ? reservedSoFar - (allowance.reservedByOthers || 0) : null,
+    // What this batch would cost, if something durable grants it.
+    estimatedCost: allowance ? state.committed - startingCommitment : null,
     skipped: skipped.sort((left, right) =>
       String(left.id).localeCompare(String(right.id)) || left.reason.localeCompare(right.reason)),
-    // True when nothing was due and nothing had changed: the run can exit
-    // without paying for a model invocation to reach the same conclusion.
-    noWork: selected.length === 0,
+    // Named so a deferred discovery cycle is visible rather than inferred from
+    // a reserve that silently did nothing.
+    discoveryDeferred: skipped.filter((entry) => discoveryIds.has(entry.id)),
+    // Due work waiting on money or a measurement. Distinct from nothing due:
+    // this is an operator-actionable state, and a run reporting it has not
+    // finished the queue.
+    blocked,
+    dueButBlockedCount: blocked.length,
+    // True only when nothing was due at all. Work that was due and could not be
+    // afforded is emphatically not "no work".
+    noWork: selected.length === 0 && blocked.length === 0,
   };
 }
