@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 4,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v23.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v22.1.json",
+    "rawSha256": "5e17a6d57ddc7fcb84c9195a73075d717db507d240db8c20933c538fc72013bc",
+    "artifactCanonicalHash": "a7ae57363d00a1130a7cb0b4046bde3affa35689d26a62d0fccca47129cc03c7",
+    "reproducedAtCommit": "f0d4ad4a294ef7d15153358652ce7420c7280379",
+    "reproducedTargetSnapshotHash": "e15c15e5027ac7080f94860342ef42f0d04f8da947320da512612eb4d9e55e10"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "f0d4ad4a294ef7d15153358652ce7420c7280379",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-08-20.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "92f62fc1d1295ed2f5234ecc8d51ee8524ce99135cf3d6d913972b43e35232a8",
+    "coverageUnitCount": 15430,
+    "coverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3500,
+    "deterministicUnitHash": "a66b749004bca9068c9e425a260792405cd16d5b98e2b26f806dd33d563e9f01",
+    "derivedUnitCount": 6533,
+    "derivedUnitHash": "3ffdc228ffc45ad97b101c8bcb746244eb6521238a7a312ae6094dd904ace70b",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3500,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6533,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "f7f56bae605f63c28e5aa0e1511bc11af829a9e911288494fc4ee377655ec913",
+    "roleBindingHash": "c26aa1cbdd1029696f7a2a60fc5268de72aac6c346a49fec545641324eab8f81",
+    "unitSetHash": "19d7ab4324b7995d464d527fbf2dbac92db89d6fbee92935a87006df306592bc",
+    "baselineCanonicalHash": "a7ae57363d00a1130a7cb0b4046bde3affa35689d26a62d0fccca47129cc03c7"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "1d64915835a2153d44a6c8e7a0fe0c1ac9b271ee",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-08-20.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "99420754b6df8685cbca97ed74ff2468a8d1eb3f2f8d83b24053cae5e56052d1",
+    "coverageUnitCount": 15431,
+    "coverageUnitHash": "d8cbee0f2d9a9c0d3c99ae6821e91a48d2cee59002a009683f26ded65576386b",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3500,
+    "deterministicUnitHash": "a66b749004bca9068c9e425a260792405cd16d5b98e2b26f806dd33d563e9f01",
+    "derivedUnitCount": 6534,
+    "derivedUnitHash": "ff226cae2ba31e8e62d6c92ce355989e0308b436c4c07e38c6b4be56de237882",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3500,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6534,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "6c89ae0e83eaa769128af646fd53b045269772a331d85b54fbd43fe6a3b7cd6b",
+    "roleBindingHash": "5e4e3052ad5bd854a5e8c31e3843d123b0220a58014a55b3f0f8dc7b754ba17b",
+    "unitSetHash": "d7f74f5d7b04840df343987e905fec1e1b1cf9a5755c857cc06555750ea245ab"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15430,
+    "targetUnitCount": 15431,
+    "unchangedUnitCount": 15418,
+    "mappedUnitCount": 12,
+    "identityMappedUnitCount": 0,
+    "collapsedSourceUnitCount": 0,
+    "addedUnitCount": 1,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 1
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "BRAND_ASSET_REGISTRY",
+      "targetSurfaceId": "BRAND_ASSET_REGISTRY",
+      "signal": "module:src/modules/brandAssets/domainRegistry.ts",
+      "origin": "src/modules/brandAssets/domainRegistry.ts",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:071ff5592eb5fb394452e0496044d43b311ad46741e57516a3158a5e55f7a401",
+          "entityPath": "$module/declaration=normalizeBrandDomain",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cfe9750a05fc209168142731274ab756fce0d7309eafbe8b1bb55cffab818ef2",
+          "targetSemanticIdentityHash": "cfe9750a05fc209168142731274ab756fce0d7309eafbe8b1bb55cffab818ef2",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:1e8e5e7683d313ff328abafcc925d8fecafcbf58eab5225c01711a451d65c6f1",
+          "entityPath": "$module/declaration=PEER_TRANSFER_IDENTIFIER_RE",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7aee6bdf6264fb142882df966076a8672ee3ec3ffcc290120fdc9356a1fa4bca",
+          "targetSemanticIdentityHash": "7aee6bdf6264fb142882df966076a8672ee3ec3ffcc290120fdc9356a1fa4bca",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:3902b2aba28b695c024556f40725e9b5c6afa6d3d7a05a635e459d7cdbc721e1",
+          "entityPath": "$module/declaration=BLOCKED_HOST_RE",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "29df87070af01dd4f845743861342ce3a371a0ded66bb430bb766ee56790d4e9",
+          "targetSemanticIdentityHash": "29df87070af01dd4f845743861342ce3a371a0ded66bb430bb766ee56790d4e9",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:3df107ea074157e9a8bb4d7c4a5c8d632de200046ad674512c6db456a25092bc",
+          "entityPath": "$module/declaration=getCanonicalDomain",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "27f463181a57916571c1e13a27b31efa755a7e667b640c0b0a0d7768fa98b9cd",
+          "targetSemanticIdentityHash": "27f463181a57916571c1e13a27b31efa755a7e667b640c0b0a0d7768fa98b9cd",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:45d9703089fa52f820f8f1809f5335ce835ab2f4a0b6a9d684a92b021e6f2cab",
+          "entityPath": "$module/declaration=getMerchantDomainLookupKeys",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "226a6903316f4b852cb333e80e1a1ce686dabff55eee7cc37f6d280dd224ff5a",
+          "targetSemanticIdentityHash": "226a6903316f4b852cb333e80e1a1ce686dabff55eee7cc37f6d280dd224ff5a",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:4af8e3e26580d3e589750275774769ca415dc1666d03afa6a18ba54df65d399d",
+          "entityPath": "$module/declaration=normalizeBrandIdentifier",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "526e452a0af233b75844637d174c2b8ee2ca5bdb9221c282bb928b6c2912e029",
+          "targetSemanticIdentityHash": "526e452a0af233b75844637d174c2b8ee2ca5bdb9221c282bb928b6c2912e029",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:570539b4e9a79cfe90cf266dab69672b763a840ba0f4ed7176dcd1bc1a3e0e3c",
+          "entityPath": "$module/declaration=DOMAIN_RE",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6a3dea89d0bb8b70792244781202bd63fe8f04801cad7f7313050b5ca786c79f",
+          "targetSemanticIdentityHash": "6a3dea89d0bb8b70792244781202bd63fe8f04801cad7f7313050b5ca786c79f",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:88265897223797fc6036b8d202813c526cf755b14c7b289c55db4772961c69f6",
+          "entityPath": "$module/declaration=LOCAL_SERVICE_IDENTIFIER_RE",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7a1a20c1a2064dd0486705803e274bdef75b9a10d9c26665d4c77c94d89bcd0b",
+          "targetSemanticIdentityHash": "7a1a20c1a2064dd0486705803e274bdef75b9a10d9c26665d4c77c94d89bcd0b",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:979f2dc5cdb5e3abfaa08eb4451a2c79b765beaef70739393d2f8d1ffdb92930",
+          "entityPath": "$module/declaration=isBlockedMerchantBrandIdentifier",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "78207fbe2cdbee42a5b4a16c3a1f4b1d070a84efe955afe0ae5649872df6d63e",
+          "targetSemanticIdentityHash": "78207fbe2cdbee42a5b4a16c3a1f4b1d070a84efe955afe0ae5649872df6d63e",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:b740333733e09bf3a436ddd3ea6d68c0a395d9068ed85c070d29ca0959a7cb6a",
+          "entityPath": "$module/declaration=getCanonicalBrandMetadata",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "57adc2b576a222f273c83c63a0b103d3766701407b118c54a41f5bf2117ccf1c",
+          "targetSemanticIdentityHash": "57adc2b576a222f273c83c63a0b103d3766701407b118c54a41f5bf2117ccf1c",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:c5fbdc532f1f4b453d05f892e36cff1d1e1923bd3d704605a737f9d8cb1117a6",
+          "entityPath": "$module/declaration=shouldRequestServerMerchantBrandResolution",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "2325372081ed63dcc5151c8782255aafb3cf24cc5eb0ac38bd06d74def60f60c",
+          "targetSemanticIdentityHash": "2325372081ed63dcc5151c8782255aafb3cf24cc5eb0ac38bd06d74def60f60c",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        },
+        {
+          "coverageUnitId": "cu:de73185513efe7a9147dd694566cb72cbbf6dc15217ff8148ae7c5bdaca7592c",
+          "entityPath": "$module/declaration=isKnownCanonicalBrand",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "48816c07a4a1d8ea5e254090c2ce468b8252ba74015358e98acb774d5cb7225f",
+          "targetSemanticIdentityHash": "48816c07a4a1d8ea5e254090c2ce468b8252ba74015358e98acb774d5cb7225f",
+          "sourceValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd",
+          "targetValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [],
+  "collapseMappings": [],
+  "additions": [
+    {
+      "target": {
+        "surfaceId": "BRAND_ASSET_REGISTRY",
+        "coverageUnitId": "cu:20c68fa7e82fd6ca98ab7ca22a0351331450774a4f588f6ad82b87c549931af8",
+        "signal": "module:src/modules/brandAssets/domainRegistry.ts",
+        "origin": "src/modules/brandAssets/domainRegistry.ts",
+        "entityPath": "$module/declaration=resolveBrandAssetDomain",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "802fd663b0ed3f748574ea1a46593d5e7258163431593193c52a151c1f54c869",
+        "valueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    }
+  ],
+  "unchangedUnitSetHash": "a3b183bf8180ac7875a2d46f99958e7e280618be4bd80ae9eb6103667007694c",
+  "mappingCanonicalHash": "de11e687a166342981d9ab323ebde1645e5388d022e3332054c747ba84537eb8",
+  "identityMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "additionCanonicalHash": "fb34c5b15670341288a2e587fb47b96595be16f55b022cf7cb701ee66d934135",
+  "artifactCanonicalHash": "3c59cf3881e866ed67c1c1c5751c19c7c8f6d4ff847bf0cae887c505d45ecc16"
+}

@@ -13,13 +13,66 @@ import {
 import { getOfficialBrandIcon } from "../brandAssets/officialBrandIcons.js";
 import { getBackendUrl } from "../backendUrl.js";
 import {
+  Baby,
+  BadgeDollarSign,
+  BadgePercent,
+  Bath,
+  BookOpen,
+  Briefcase,
+  BriefcaseMedical,
+  Bus,
+  Cable,
+  Car,
+  Clapperboard,
+  Cloud,
+  Coffee,
+  CreditCard,
+  Dumbbell,
+  Fuel,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  Headphones,
+  Heart,
+  HeartPulse,
+  Home,
+  Hospital,
+  HousePlug,
+  Layers,
   Landmark,
+  Monitor,
+  Music,
+  Newspaper,
+  Package,
+  Paintbrush,
+  Phone,
+  PiggyBank,
+  Pill,
+  Plane,
   ReceiptText,
+  Scissors,
+  Shield,
+  Shirt,
+  ShoppingBag,
+  ShoppingBasket,
+  ShoppingCart,
+  Sofa,
+  SprayCan,
+  Store,
+  Ticket,
+  Train,
+  Tv,
+  Utensils,
+  Wallet,
+  WashingMachine,
+  Wifi,
+  Wrench,
+  Zap,
+  type LucideIcon,
 } from "../icons.js";
 import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
 import { useBrandMarkImageSource } from "../hooks/useBrandMarkImageSource.js";
 import { getAssetSymbolLabel, getBrandMonogram, hashBrandLabel } from "./brandMarkText.js";
-import { getGenericCategoryTheme } from "./brandCategoryTheme.js";
 
 type BrandMarkSize = "sm" | "md" | "lg";
 
@@ -110,6 +163,64 @@ const BRAND_GLYPHS: Record<string, BrandGlyphTheme> = {
   surfshark: { label: "SS", bg: "linear-gradient(135deg,#E7F8FF,#D6F4FF)", fg: "#00B8D9", border: "rgba(0,184,217,0.28)", shadow: "rgba(0,184,217,0.12)", weight: 950 },
 };
 
+const GENERIC_CATEGORY_PATTERNS: Array<{ pattern: RegExp; icon: LucideIcon; color: string }> = [
+  { pattern: /\b(internet|wifi|broadband|modem|router)\b/i, icon: Wifi, color: T.status.blue },
+  { pattern: /\b(cable|xfinity|spectrum|comcast|fiber)\b/i, icon: Cable, color: T.status.blue },
+  { pattern: /\b(phone|mobile|wireless|cell|cellular)\b/i, icon: Phone, color: T.accent.teal },
+  { pattern: /\b(gym|fitness|workout|hevy|active|fit|yoga|pilates)\b/i, icon: Dumbbell, color: T.accent.emerald },
+  { pattern: /\b(medical|doctor|hospital|clinic|urgent care)\b/i, icon: Hospital, color: T.status.red },
+  { pattern: /\b(pharmacy|prescription|rx|medicine|medication|pill)\b/i, icon: Pill, color: T.status.red },
+  { pattern: /\b(dental|dentist|orthodontic|oral|vision|therapy|health|wellness)\b/i, icon: HeartPulse, color: T.status.red },
+  { pattern: /\b(car insurance|insurance|auto insurance|life insurance|home insurance)\b/i, icon: Shield, color: T.status.amber },
+  { pattern: /\b(electric|power|energy|utility|utilities)\b/i, icon: Zap, color: T.status.amber },
+  { pattern: /\b(gas bill|water|sewer|trash|waste)\b/i, icon: HousePlug, color: T.accent.teal },
+  { pattern: /\b(rent|mortgage|hoa|housing|apartment|home)\b/i, icon: Home, color: T.status.purple },
+  { pattern: /\b(car|auto|vehicle|loan|lease|acura|tesla|ford|toyota|honda)\b/i, icon: Car, color: T.status.blue },
+  { pattern: /\b(gas station|fuel|shell|chevron|exxon|bp)\b/i, icon: Fuel, color: T.status.amber },
+  { pattern: /\b(train|rail|railway|metro|transit)\b/i, icon: Train, color: T.status.blue },
+  { pattern: /\b(bus|parking|toll|ezpass|e-zpass)\b/i, icon: Bus, color: T.status.blue },
+  { pattern: /\b(airline|flight|travel|hotel|plane|uber|lyft)\b/i, icon: Plane, color: T.accent.teal },
+  { pattern: /\b(grocery|groceries|market|supermarket|food)\b/i, icon: ShoppingBasket, color: T.status.green },
+  { pattern: /\b(restaurant|dining|meal|coffee|starbucks|chipotle)\b/i, icon: Utensils, color: T.status.green },
+  { pattern: /\b(coffee|cafe)\b/i, icon: Coffee, color: T.status.amber },
+  { pattern: /\b(shopping|retail|store|target|walmart|costco)\b/i, icon: ShoppingBag, color: T.status.purple },
+  { pattern: /\b(cart|purchase|merchandise)\b/i, icon: ShoppingCart, color: T.status.purple },
+  { pattern: /\b(amazon|subscribe and save|subscribe & save|order)\b/i, icon: Package, color: T.status.amber },
+  { pattern: /\b(delivery|shipping|package)\b/i, icon: Package, color: T.status.amber },
+  { pattern: /\b(clothing|apparel|shirt|laundry|cleaners)\b/i, icon: Shirt, color: T.accent.teal },
+  { pattern: /\b(home goods|furniture|sofa|decor)\b/i, icon: Sofa, color: T.status.purple },
+  { pattern: /\b(streaming|video|tv|hulu|netflix|max|peacock|paramount|disney)\b/i, icon: Tv, color: T.status.purple },
+  { pattern: /\b(movie|cinema|theater|theatre)\b/i, icon: Clapperboard, color: T.status.purple },
+  { pattern: /\b(music|spotify|sirius|podcast|audio)\b/i, icon: Music, color: T.accent.emerald },
+  { pattern: /\b(headphones|audible|audiobook)\b/i, icon: Headphones, color: T.accent.emerald },
+  { pattern: /\b(game|gaming|playstation|xbox|nintendo)\b/i, icon: Gamepad2, color: T.status.purple },
+  { pattern: /\b(news|journal|newspaper|magazine|subscription)\b/i, icon: Newspaper, color: T.status.blue },
+  { pattern: /\b(cloud|storage|icloud|dropbox|drive)\b/i, icon: Cloud, color: T.status.blue },
+  { pattern: /\b(software|app|saas|pro|premium|ai|chatgpt|gemini)\b/i, icon: Monitor, color: T.accent.primary },
+  { pattern: /\b(education|school|student|course|class|learning)\b/i, icon: GraduationCap, color: T.status.blue },
+  { pattern: /\b(book|reading|kindle)\b/i, icon: BookOpen, color: T.status.amber },
+  { pattern: /\b(gift|donation|charity)\b/i, icon: Gift, color: T.status.green },
+  { pattern: /\b(child|kids|baby|daycare)\b/i, icon: Baby, color: T.status.green },
+  { pattern: /\b(pet|vet)\b/i, icon: Heart, color: T.status.red },
+  { pattern: /\b(beauty|skin|skincare|shampoo|conditioner|moisturizer|haircut|salon|barber)\b/i, icon: Scissors, color: T.status.purple },
+  { pattern: /\b(cleaning|cleaner|spray)\b/i, icon: SprayCan, color: T.accent.teal },
+  { pattern: /\b(washer|washing|laundry)\b/i, icon: WashingMachine, color: T.status.blue },
+  { pattern: /\b(bath|soap)\b/i, icon: Bath, color: T.accent.teal },
+  { pattern: /\b(repair|maintenance|service|tools)\b/i, icon: Wrench, color: T.status.amber },
+  { pattern: /\b(paint|paintbrush)\b/i, icon: Paintbrush, color: T.status.purple },
+  { pattern: /\b(business|work|office)\b/i, icon: Briefcase, color: T.status.blue },
+  { pattern: /\b(merchant|shop|vendor)\b/i, icon: Store, color: T.status.purple },
+  { pattern: /\b(medical bill|health bill)\b/i, icon: BriefcaseMedical, color: T.status.red },
+  { pattern: /\b(credit card|annual fee|card fee)\b/i, icon: CreditCard, color: T.accent.primary },
+  { pattern: /\b(bank|checking|savings|wallet)\b/i, icon: Wallet, color: T.accent.emerald },
+  { pattern: /\b(sinking|save|savings|emergency fund)\b/i, icon: PiggyBank, color: T.accent.emerald },
+  { pattern: /\b(tax|irs|bill|invoice)\b/i, icon: ReceiptText, color: T.status.amber },
+  { pattern: /\b(discount|coupon|offer|reward)\b/i, icon: BadgePercent, color: T.status.green },
+  { pattern: /\b(ticket|pass|membership)\b/i, icon: Ticket, color: T.status.purple },
+  { pattern: /\b(pay|payment|cash|loan|debt)\b/i, icon: BadgeDollarSign, color: T.status.red },
+  { pattern: /\b(bundle|stack|category|other)\b/i, icon: Layers, color: T.accent.primary },
+];
+
 export function getLogoDevImageUrl(_identifier: string | null | undefined, _kind: BrandAssetKind, _sizePx: number) {
   return null;
 }
@@ -128,6 +239,17 @@ export function getBackendBrandAssetImageUrl(
   if (domain) params.set("domain", domain);
   else if (identifier) params.set("label", String(identifier).trim());
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
+}
+
+function getGenericCategoryTheme(identifier: string, fallback?: string) {
+  const text = `${identifier || ""} ${fallback || ""}`.trim();
+  for (const entry of GENERIC_CATEGORY_PATTERNS) {
+    if (entry.pattern.test(text)) return entry;
+  }
+  return {
+    icon: ReceiptText,
+    color: HASH_COLORS[hashBrandLabel(text || "expense") % HASH_COLORS.length] || T.accent.primary,
+  };
 }
 
 function shouldRenderNeutralCategory(kind: BrandAssetKind, bundledSrc: string | null, logoDevSrc: string | null) {
@@ -283,11 +405,6 @@ export function BrandMark({
     bundledSrc,
     backendBrandAssetSrc,
     normalizedIdentifier,
-    // A deadline-driven refresh needs an identity stable enough to age. A
-    // canonical domain is that, whatever the kind — institution, issuer, asset
-    // ticker or a merchant the registry recognises. A transaction label is not:
-    // it varies per transaction, resolves server-side, and persisting it would
-    // fill the durable cache with single-use keys made of user text.
     persistableKind: Boolean(resolveBrandAssetDomain(identifier, kind, domain)),
     imageLoading,
   });

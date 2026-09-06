@@ -61,6 +61,11 @@ const OTA_ENDPOINTS = {
   CATALOG_FALLBACK: "https://catalystcash.app/data/catalog.json"
 };
 const SUPPORTED_CATALOG_SCHEMA_VERSION = 2;
+// Registered semantic tables. They stay in this file because the surface
+// contract owns them at this path; moving one is an inventory event, not a
+// refactor.
+export const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
+export const ROTATING_STATUS_VALUES = new Set(["tba"]);
 const SIGNED_CATALOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SIGNED_CATALOG_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;

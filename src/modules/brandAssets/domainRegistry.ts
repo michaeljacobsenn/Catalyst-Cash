@@ -122,7 +122,10 @@ export function getCanonicalBrandMetadata(identifier: string | null | undefined,
  * This is the difference between a stable identity that can be cached and aged,
  * and a transaction label, which is user data that varies per transaction and
  * resolves server-side. Both produce an image; only the first is something a
- * verification deadline can be attached to.
+ * verification deadline can be attached to, which is why brand marks persist on
+ * this predicate rather than on their kind — an asset ticker or a merchant the
+ * registry recognises ages, and a label-derived URL never reaches the durable
+ * cache.
  */
 export function resolveBrandAssetDomain(
   identifier: string | null | undefined,

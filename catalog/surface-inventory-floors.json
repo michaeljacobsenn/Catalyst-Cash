@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-08-20.1",
-  "acceptedInventoryHash": "92f62fc1d1295ed2f5234ecc8d51ee8524ce99135cf3d6d913972b43e35232a8",
-  "acceptedCoverageUnitCount": 15430,
-  "acceptedCoverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
+  "acceptedInventoryHash": "99420754b6df8685cbca97ed74ff2468a8d1eb3f2f8d83b24053cae5e56052d1",
+  "acceptedCoverageUnitCount": 15431,
+  "acceptedCoverageUnitHash": "d8cbee0f2d9a9c0d3c99ae6821e91a48d2cee59002a009683f26ded65576386b",
   "acceptedFactUnitCount": 2519,
   "acceptedFactUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
-  "acceptedRoleBindingHash": "f7f56bae605f63c28e5aa0e1511bc11af829a9e911288494fc4ee377655ec913",
+  "acceptedRoleBindingHash": "6c89ae0e83eaa769128af646fd53b045269772a331d85b54fbd43fe6a3b7cd6b",
   "acceptedRoleCounts": {
     "ASSET": 786,
     "CANONICAL_DETERMINISTIC": 3500,
     "CANONICAL_FACT": 2519,
-    "DERIVED": 6533,
+    "DERIVED": 6534,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "c81b2e6867f1155bc9e138f452c708c23e5f84c71ce60e81a8d241bc3e09db0a",
+    "acceptedPathHash": "ee61a24efd02433d7a4e3703cfdc252cbe61f8ba2fc5f43da08f6a6bd9eca77f",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1104,8 +1104,11 @@
       "src/modules/onboarding/samplePreview.ts",
       "src/modules/onlineStatus.ts",
       "src/modules/ota.js",
+      "src/modules/ota/acceptedReleaseFloor.js",
+      "src/modules/ota/catalogPayloadValidation.js",
       "src/modules/ota/decisionStateRevocation.js",
       "src/modules/ota/idleCashRatePolicySection.js",
+      "src/modules/ota/releaseAdmission.js",
       "src/modules/ota/rewardsCatalogPackage.js",
       "src/modules/overlays/OverlayManager.tsx",
       "src/modules/paywallRequest.ts",
@@ -7585,9 +7588,9 @@
     },
     {
       "id": "BRAND_ASSET_REGISTRY",
-      "minimumEntityCount": 301,
+      "minimumEntityCount": 302,
       "minimumSignalCount": 13,
-      "minimumCoverageUnitCount": 178,
+      "minimumCoverageUnitCount": 179,
       "requiredCoverageUnitIds": [
         "_uagDYLCWPJCV2WF",
         "-4HA0Go5Hn4XbhkI",
@@ -7699,6 +7702,7 @@
         "M3bo9LVSg8mLyquo",
         "MIYCtwaqLwYvEGDX",
         "MJmNkgOmDTZAwIYl",
+        "MTQYZdyCllodSpQS",
         "MyGEqZtxTaiEYdf6",
         "N_XRt0HnTm9YSuIl",
         "n2mKfHuVCEGEcDSU",
@@ -7770,12 +7774,12 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "5cf0a6f99c34240ef3cfc6c8cfc49644bd86af526a4e2e8608790b98e336f0d6",
+      "acceptedRoleBindingHash": "861052edcea76b4371dd86220669e39bb3875570d1b241cd77206018d4625d3c",
       "acceptedRoleCounts": {
         "ASSET": 45,
         "CANONICAL_DETERMINISTIC": 86,
         "CANONICAL_FACT": 0,
-        "DERIVED": 47,
+        "DERIVED": 48,
         "REPLICA": 0
       },
       "signals": [
@@ -8213,13 +8217,14 @@
         },
         {
           "signal": "module:src/modules/brandAssets/domainRegistry.ts",
-          "minimumEntityCount": 13,
+          "minimumEntityCount": 14,
           "origins": [
             {
               "origin": "src/modules/brandAssets/domainRegistry.ts",
               "path": "src/modules/brandAssets/domainRegistry.ts",
-              "minimumEntityCount": 13,
+              "minimumEntityCount": 14,
               "requiredEntityIds": [
+                "0ALNF28z71REab6X",
                 "2ZAi4d3QldnZmRyz",
                 "8097afZSk071GjxV",
                 "9ESH6k0c_76UO0HX",
@@ -8234,7 +8239,7 @@
                 "WdWLK5D3rBKoklzf",
                 "wzfNG8mK5dAPodhW"
               ],
-              "acceptedValueHash": "01a82b2caf234496fa36489cdd11763343329575b934f03c922e78aa82b146dd"
+              "acceptedValueHash": "04612ed4cc4e526c2a15bbb0e285f3842cb9cbf0389f0f1c472492b886f36cc6"
             }
           ]
         },

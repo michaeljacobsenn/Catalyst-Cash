@@ -6,10 +6,8 @@
 // acceptance concerns in it.
 
 import { log } from "../logger.js";
+import { CARD_STATUS_VALUES, ROTATING_STATUS_VALUES } from "../ota.js";
 import { parseCatalogDate } from "./rewardsCatalogPackage.js";
-
-const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
-const ROTATING_STATUS_VALUES = new Set(["tba"]);
 
 export function validateCategoryList(value, fieldName) {
   if (!Array.isArray(value)) {

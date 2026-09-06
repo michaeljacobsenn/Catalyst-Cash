@@ -39,13 +39,21 @@ const rehash = (artifact) => {
 };
 
 describe("immutable v22.1 phantom-retina census transition", () => {
-  it("is the default current target with exact zero-loss metadata mappings", () => {
-    const result = currentResult;
-    expect(result.ok).toBe(true);
-    expect(result.errors).toEqual([]);
-    expect(result.artifact).toEqual(V22.artifact);
-    expect(result.artifact.migrationId).toBe("catalog-census-role-migration-v22.1");
-    expect(result.artifact.reconciliation).toEqual({
+  it("still validates as a chained transition with exact zero-loss metadata mappings", () => {
+    // v22.1 is no longer the default current target — v23.1 succeeds it — but
+    // its own transition must remain valid and byte-identical. This asserts the
+    // artifact itself rather than whichever migration happens to be current, so
+    // a later successor cannot quietly rewrite this one.
+    expect(currentResult.ok).toBe(true);
+    expect(currentResult.errors).toEqual([]);
+    expect(validateCatalogCensusRoleMigration({
+      artifact: V22.artifact,
+      predecessorArtifact: V21.artifact,
+      predecessorRawBytes: V21.rawBytes,
+      resolveChainedArtifact,
+    })).toEqual([]);
+    expect(V22.artifact.migrationId).toBe("catalog-census-role-migration-v22.1");
+    expect(V22.artifact.reconciliation).toEqual({
       sourceUnitCount: 15430,
       targetUnitCount: 15430,
       unchangedUnitCount: 15330,
@@ -56,14 +64,14 @@ describe("immutable v22.1 phantom-retina census transition", () => {
       removedUnitCount: 0,
       mappingGroupCount: 4,
     });
-    expect(result.artifact.mappingGroups.map((group) => [group.signal, group.origin, group.units.length]))
+    expect(V22.artifact.mappingGroups.map((group) => [group.signal, group.origin, group.units.length]))
       .toEqual([
         ["payload:CARD_ART", "public/data/catalog.json", 44],
         ["payload:CARD_ART", "site/data/catalog.json", 44],
         ["collection:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST", "src/modules/cardArt/manifest.js", 6],
         ["table:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST", "src/modules/cardArt/manifest.js", 6],
       ]);
-    for (const group of result.artifact.mappingGroups) {
+    for (const group of V22.artifact.mappingGroups) {
       expect(group.sourceSurfaceId).toBe("CARD_ART");
       expect(group.targetSurfaceId).toBe("CARD_ART");
       expect(group.changeKinds).toEqual(["VALUE_HASH_CHANGED"]);
@@ -73,9 +81,14 @@ describe("immutable v22.1 phantom-retina census transition", () => {
         expect(unit.sourceValueHash).not.toBe(unit.targetValueHash);
       }
     }
-    expect(result.summary.roleCounts).toEqual(V22.artifact.targetSnapshot.roleCounts);
-    expect(result.summary.coverageUnitHash).toBe(V22.artifact.targetSnapshot.coverageUnitHash);
-    expect(result.summary.roleBindingHash).toBe(V22.artifact.targetSnapshot.inventoryRoleBindingHash);
+    // v22.1's target is no longer today's census; it is the state v23.1 starts
+    // from. Asserting the chain is continuous keeps the same guarantee without
+    // pinning this artifact as the current one forever.
+    expect(currentResult.artifact.sourceSnapshot.roleCounts).toEqual(V22.artifact.targetSnapshot.roleCounts);
+    expect(currentResult.artifact.sourceSnapshot.coverageUnitHash).toBe(V22.artifact.targetSnapshot.coverageUnitHash);
+    expect(currentResult.artifact.sourceSnapshot.roleBindingHash).toBe(V22.artifact.targetSnapshot.roleBindingHash);
+    expect(currentResult.artifact.predecessorAttestation.artifactCanonicalHash)
+      .toBe(V22.artifact.artifactCanonicalHash);
   }, 180_000);
 
   it("pins the byte-identical v21.1 predecessor and its reproduced target", () => {
