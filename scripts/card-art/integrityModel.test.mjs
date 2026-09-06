@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ASSET_KIND,
   CARD_ART_FINDING,
   buildCardArtIntegrityReport,
   retainedCardArtFiles,
@@ -21,10 +22,10 @@ function entry(overrides = {}) {
   };
 }
 
-function report(entries, assets, { destinations = ["served"], mirrorEntries = null } = {}) {
+function report(entries, assets, { requiredDestinations = () => ["served"], mirrorEntries = null } = {}) {
   return buildCardArtIntegrityReport({
     entries,
-    destinationsFor: () => destinations,
+    requiredDestinations,
     readAsset: (destination, name) => assets[`${destination}/${name}`] ?? null,
     mirrorEntries,
   });
@@ -59,7 +60,7 @@ describe("card art identity", () => {
 
   it("catches an advertised file that is absent from a destination", () => {
     const result = report({ Demo: entry({ bundled: true }) }, HEALTHY_ASSETS, {
-      destinations: ["served", "bundled"],
+      requiredDestinations: () => ["served", "bundled"],
     });
     const details = result.rows[0].findings.map((item) => item.detail).join(" ");
     expect(codesOf(result)).toContain(CARD_ART_FINDING.MISSING_FILE);
@@ -146,14 +147,6 @@ describe("card art dimensions", () => {
     expect(codesOf(result)).not.toContain(CARD_ART_FINDING.DIMENSIONS_DISAGREE);
   });
 
-  it("counts an undecodable-platform result as unverified rather than as a pass", () => {
-    const result = report({ Demo: entry() }, {
-      "served/demo-card.aaaaaaaaaaaa.webp": { ...STANDARD, decode: "UNVERIFIED" },
-      "served/demo-card.bbbbbbbbbbbb@2x.webp": { ...RETINA, decode: "UNVERIFIED" },
-    });
-    expect(result.unverifiedDecodeCount).toBe(1);
-    expect(result.findingCount).toBe(0);
-  });
 });
 
 describe("mirrors and the rollback window", () => {
@@ -176,5 +169,89 @@ describe("mirrors and the rollback window", () => {
       ],
     );
     expect(retained).toEqual(["demo-card.999999999999.webp"]);
+  });
+});
+
+describe("required placements come from resolver behaviour", () => {
+  it("does not require a local retina file where nothing requests one", () => {
+    // resolveEntrySrc returns a single local src and no srcSet for a bundled
+    // entry, and fallbackSrc resolves to the same standard path. Requiring a
+    // bundled @2x reported a delivery failure no code path can cause.
+    const result = report({ Demo: entry({ bundled: true }) }, {
+      "bundled/demo-card.aaaaaaaaaaaa.webp": STANDARD,
+    }, {
+      requiredDestinations: (_entry, kind) => (kind === ASSET_KIND.STANDARD ? ["bundled"] : []),
+    });
+    expect(result.findingCount).toBe(0);
+    expect(result.okCount).toBe(1);
+  });
+
+  it("does not judge a retina claim that nothing requests", () => {
+    // Same duplicate hash that is a real defect where the file is served, and
+    // inert where it is not.
+    const duplicate = entry({ retinaPath: "/img/card-art/demo-card.aaaaaaaaaaaa@2x.webp" });
+    const served = report({ Demo: duplicate }, {
+      ...HEALTHY_ASSETS,
+      "served/demo-card.aaaaaaaaaaaa@2x.webp": STANDARD,
+    });
+    expect(served.findingCount).toBeGreaterThan(0);
+
+    const bundledOnly = report({ Demo: duplicate }, { "bundled/demo-card.aaaaaaaaaaaa.webp": STANDARD }, {
+      requiredDestinations: (_entry, kind) => (kind === ASSET_KIND.STANDARD ? ["bundled"] : []),
+    });
+    expect(bundledOnly.findingCount).toBe(0);
+  });
+
+  it("examines every required destination, not just the first", () => {
+    // A file that decodes where it is served says nothing about the copy that
+    // ships. Taking the first observation and stopping hid the second.
+    const result = report({ Demo: entry({ retinaPath: null }) }, {
+      "served/demo-card.aaaaaaaaaaaa.webp": STANDARD,
+      "bundled/demo-card.aaaaaaaaaaaa.webp": { ...STANDARD, hash: "dddddddddddd" },
+    }, { requiredDestinations: () => ["served", "bundled"] });
+    const codes = result.rows.flatMap((row) => row.findings.map((item) => item.code));
+    expect(codes).toContain(CARD_ART_FINDING.IDENTITY_MISMATCH);
+    expect(result.rows[0].placements).toHaveLength(2);
+  });
+});
+
+describe("an unverified decode is not a pass", () => {
+  it("refuses to call integrity verified when nothing decoded it", () => {
+    // The section 15 probe: a valid filename and hash with decode UNVERIFIED
+    // previously returned okCount 1 and findingCount 0, so a decoder-unavailable
+    // environment could certify success.
+    const result = report({ Demo: entry() }, {
+      "served/demo-card.aaaaaaaaaaaa.webp": { ...STANDARD, decode: "UNVERIFIED" },
+      "served/demo-card.bbbbbbbbbbbb@2x.webp": { ...RETINA, decode: "UNVERIFIED" },
+    });
+    expect(result.integrityFullyVerified).toBe(false);
+    expect(result.okCount).toBe(0);
+    expect(result.decodeUnverifiedEntryCount).toBe(1);
+    const codes = result.rows.flatMap((row) => row.findings.map((item) => item.code));
+    expect(codes).toContain(CARD_ART_FINDING.DECODE_UNVERIFIED);
+    // Kept distinct from corruption: they are different facts.
+    expect(codes).not.toContain(CARD_ART_FINDING.UNDECODABLE);
+  });
+
+  it("verifies integrity only when everything decoded", () => {
+    const result = report({ Demo: entry() }, HEALTHY_ASSETS);
+    expect(result.integrityFullyVerified).toBe(true);
+  });
+
+  it("counts affected entries apart from overlapping findings", () => {
+    // One broken entry commonly raises two or three assertions; reporting the
+    // finding count as a count of broken images overstates it.
+    const result = report({ Demo: entry({ retinaPath: "/img/card-art/demo-card.aaaaaaaaaaaa@2x.webp" }) }, {
+      ...HEALTHY_ASSETS,
+      "served/demo-card.aaaaaaaaaaaa@2x.webp": STANDARD,
+    });
+    expect(result.affectedEntryCount).toBe(1);
+    expect(result.findingCount).toBe(2);
+  });
+
+  it("names what a clean report does not establish", () => {
+    const result = report({ Demo: entry() }, HEALTHY_ASSETS);
+    expect(result.notEstablishedHere.join(" ")).toMatch(/correct card product/);
+    expect(result.notEstablishedHere.join(" ")).toMatch(/rollback/);
   });
 });

@@ -82,63 +82,105 @@ async function inspect(absolute, sharp) {
   }
 }
 
+/**
+ * Where each file is actually requested from, derived from
+ * src/modules/cardArt/index.ts rather than assumed.
+ *
+ *  - The catalog payload is what the site and every OTA client read, so an
+ *    advertised standard or retina path must exist where it is served.
+ *  - The bundled manifest is what ships in the app. `resolveEntrySrc` returns a
+ *    single local `src` for a bundled entry and no `srcSet`, and `fallbackSrc`
+ *    resolves to the same local standard path, so a local retina file is never
+ *    requested. Requiring one would report a delivery failure that no code path
+ *    can cause.
+ */
+const SERVED_PLACEMENTS = () => ["served"];
+const BUNDLED_PLACEMENTS = (entry, kind) => (kind === "standard" ? ["bundled"] : []);
+
 async function main() {
   const sharp = await loadDecoder();
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
   const mirror = JSON.parse(fs.readFileSync(path.join(ROOT, "site/data/catalog.json"), "utf8"));
+  const bundledManifest = (await import(path.join(ROOT, "src/modules/cardArt/manifest.js"))).CARD_ART_MANIFEST;
   const entries = catalog.CARD_ART || {};
 
   // Every file in every destination is inspected once, up front, so the model
   // can stay synchronous and free of IO.
   const assets = new Map();
   for (const [destination, relative] of Object.entries(CARD_ART_DESTINATIONS)) {
-    let present = [];
-    try {
-      present = fs.readdirSync(path.join(ROOT, relative));
-    } catch {
-      present = [];
-    }
-    for (const name of present) {
+    for (const name of readDirectory(relative)) {
       assets.set(`${destination}/${name}`, await inspect(path.join(ROOT, relative, name), sharp));
     }
   }
+  const readAsset = (destination, fileName) => assets.get(`${destination}/${fileName}`) ?? null;
 
-  const report = buildCardArtIntegrityReport({
+  const served = buildCardArtIntegrityReport({
     entries,
-    // A bundled asset must be present where it is served and where it ships.
-    destinationsFor: (entry) => (entry.bundled ? ["served", "bundled"] : ["served"]),
-    readAsset: (destination, fileName) => assets.get(`${destination}/${fileName}`) ?? null,
+    requiredDestinations: SERVED_PLACEMENTS,
+    readAsset,
     mirrorEntries: mirror.CARD_ART || {},
+  });
+  const bundled = buildCardArtIntegrityReport({
+    entries: bundledManifest,
+    requiredDestinations: BUNDLED_PLACEMENTS,
+    readAsset,
   });
 
   const retained = {};
   for (const [destination, relative] of Object.entries(CARD_ART_DESTINATIONS)) {
-    let present = [];
-    try {
-      present = fs.readdirSync(path.join(ROOT, relative));
-    } catch {
-      present = [];
-    }
-    retained[destination] = retainedCardArtFiles(entries, present);
+    const present = readDirectory(relative);
+    retained[destination] = retainedCardArtFiles(
+      destination === "bundled" ? bundledManifest : entries,
+      present,
+    );
   }
 
+  const findingCount = served.findingCount + bundled.findingCount;
+  const summary = {
+    schemaVersion: 2,
+    type: "card-art-integrity-report",
+    findingCount,
+    affectedEntryCount: served.affectedEntryCount + bundled.affectedEntryCount,
+    integrityFullyVerified: served.integrityFullyVerified && bundled.integrityFullyVerified,
+    decoder: sharp ? "sharp" : null,
+    served,
+    bundled,
+    retained,
+  };
+
   if (process.argv.includes("--json")) {
-    process.stdout.write(`${JSON.stringify({ ...report, retained }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   } else {
-    console.log(`Card art integrity: ${report.okCount}/${report.entryCount} entries clean`);
-    console.log(`Decoder: ${sharp ? "sharp" : "absent — decode reported UNVERIFIED"}`);
-    console.log(`Entries with an unverified decode: ${report.unverifiedDecodeCount}`);
-    for (const [code, count] of Object.entries(report.findingsByCode).sort()) {
-      console.log(`  ${code}: ${count}`);
-    }
-    for (const row of report.rows.filter((entry) => !entry.ok).slice(0, 30)) {
-      for (const item of row.findings) console.log(`  - ${item.detail}`);
-    }
+    render("served catalog", served);
+    render("bundled manifest", bundled);
+    console.log(`\nDecoder: ${sharp ? "sharp" : "absent — decode reported UNVERIFIED, which is not a pass"}`);
     for (const [destination, files] of Object.entries(retained)) {
-      console.log(`Retained for rollback in ${destination}: ${files.length} file(s) — keep, do not delete`);
+      console.log(`Retained locally in ${destination}: ${files.length} file(s) — keep, do not delete`);
     }
+    console.log("Local retention says nothing about what the CDN still serves.");
+    console.log(`\nIntegrity fully verified: ${summary.integrityFullyVerified}`);
+    console.log(`Not established here: ${served.notEstablishedHere.join("; ")}.`);
   }
-  if (report.findingCount > 0) process.exitCode = 1;
+  if (!summary.integrityFullyVerified) process.exitCode = 1;
+}
+
+function readDirectory(relative) {
+  try {
+    return fs.readdirSync(path.join(ROOT, relative));
+  } catch {
+    return [];
+  }
+}
+
+function render(label, report) {
+  console.log(`\n${label}: ${report.okCount}/${report.entryCount} entries clean`
+    + `, ${report.affectedEntryCount} affected by ${report.findingCount} finding(s)`);
+  for (const [code, count] of Object.entries(report.findingsByCode).sort()) {
+    console.log(`  ${code}: ${count}`);
+  }
+  for (const row of report.rows.filter((entry) => !entry.ok).slice(0, 20)) {
+    for (const item of row.findings) console.log(`  - ${item.detail}`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

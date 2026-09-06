@@ -56,6 +56,19 @@ async function buildSizedWebp(trimmedBuffer, metadata, longEdge) {
     .toBuffer();
 }
 
+async function longestEdgeOf(buffer) {
+  const { width = 0, height = 0 } = await sharp(buffer).metadata();
+  return Math.max(width, height);
+}
+
+async function isLargerThan(candidate, reference) {
+  const [candidateEdge, referenceEdge] = await Promise.all([
+    longestEdgeOf(candidate),
+    longestEdgeOf(reference),
+  ]);
+  return candidateEdge > referenceEdge;
+}
+
 async function buildEntry(cardName, sourceConfig) {
   const rawPath = path.join(ROOT, sourceConfig.raw);
   const inputBuffer = await fs.readFile(rawPath);
@@ -81,9 +94,17 @@ async function buildEntry(cardName, sourceConfig) {
     metadata,
     outputTargets.standardLongEdge
   );
-  const retinaBuffer = outputTargets.retinaLongEdge === null
+  const candidateRetina = outputTargets.retinaLongEdge === null
     ? null
     : await buildSizedWebp(trimmedBuffer, metadata, outputTargets.retinaLongEdge);
+  // `withoutEnlargement` means a source below the retina target produces the
+  // same pixels as the standard build. Advertising those as @2x claims a
+  // resolution that does not exist, and enlarging to manufacture one is exactly
+  // what the no-upscale policy forbids. So when the retina build is not
+  // genuinely larger, no retina variant is emitted and none is advertised.
+  const retinaBuffer = candidateRetina && await isLargerThan(candidateRetina, standardBuffer)
+    ? candidateRetina
+    : null;
   const standardFileName = `${sourceConfig.slug}.${contentHash(standardBuffer)}.webp`;
   const retinaFileName = retinaBuffer
     ? `${sourceConfig.slug}.${contentHash(retinaBuffer)}@2x.webp`
