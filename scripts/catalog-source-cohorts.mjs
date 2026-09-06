@@ -1,14 +1,19 @@
 #!/usr/bin/env node
-// Offline planning for F5 source acquisition.
+// Offline prioritisation for F5 source acquisition.
 //
-// The expensive way to close source debt is one browse per row. The cheap way
-// is to notice that most rows lacking a source belong to a handful of issuers,
-// and that one authoritative capture per issuer can bind many of them. This
-// works out which those are, entirely from what the repository already knows.
+// The expensive way to close source debt is one browse per row. Grouping rows
+// by issuer shows where one capture *might* serve several, which is useful for
+// ordering the work. It is not evidence that it will: a common issuer does not
+// imply a common qualifying page, and nothing here has looked at a page.
 //
-// It acquires nothing. No network, no writes: it reads the catalog and the
-// coverage baseline and reports what a batch would cost and cover. Deciding to
-// fetch anything is a separate grant.
+// Two denominators matter and must not be confused. This tool reads the
+// section-level source audit, which covers a narrow slice of the catalog. The
+// planning baseline is the record-level watch plan — 2,024 records and their
+// source-discovery debt — and the section subset must never be reported as
+// though it were that whole.
+//
+// It acquires nothing. No network, no writes. Deciding to fetch anything is a
+// separate grant.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -98,9 +103,10 @@ export function planSourceCohorts({ sections, issuerIndex }) {
       structural.push({
         sectionId: section.rule.sectionId,
         rowCount: section.rows.length,
-        reason: `the section is audited for source evidence but declares`
-          + ` evidence.source.mode ${JSON.stringify(mode)}, so every row is in debt by`
-          + " construction; declaring the field is a contract change, not a capture",
+        reason: `the section-level audit declares evidence.source.mode ${JSON.stringify(mode)},`
+          + " so every row reads as debt here regardless of its real evidence state."
+          + " This is a gap in this audit's wiring, not an absence of obligation:"
+          + " check the canonical surface contract for what the surface actually owes",
       });
       continue;
     }
@@ -159,11 +165,33 @@ export function planSourceCohorts({ sections, issuerIndex }) {
     // Rows no issuer index claims. They need per-row research, so they are the
     // expensive tail and are reported apart from the batchable work.
     unattributedRows: unattributed.reduce((total, cohort) => total + cohort.sharedCaptureRows, 0),
-    // How much of the debt the ten best captures would reach, which is what
-    // sizes a first batch.
-    rowsInTopTenCaptures: attributed.slice(0, 10).reduce((total, cohort) => total + cohort.sharedCaptureRows, 0),
+    // Rows the ten largest issuer cohorts contain. This is **potential research
+    // coverage** — where to look first — not a claim that ten captures can
+    // evidence those fields. Establishing that needs exact candidate sources,
+    // per-field coverage and an extraction recipe for each.
+    potentialResearchCoverageRows: attributed.slice(0, 10).reduce((total, cohort) => total + cohort.sharedCaptureRows, 0),
+    coverageClaim: "POTENTIAL_RESEARCH_ORDERING_ONLY",
     structuralDebt: structural,
     cohorts: planned,
+  };
+}
+
+/**
+ * What the canonical surface contract says a surface owes, regardless of what
+ * the section-level audit can express. Absence of a source field in that audit
+ * is not permission to treat a surface as having no evidence obligation.
+ */
+export function contractObligation(contract, surfaceId) {
+  const surface = (contract?.surfaces || []).find((entry) => entry.id === surfaceId);
+  if (!surface) return null;
+  return {
+    surfaceId,
+    classification: surface.classification ?? null,
+    risk: surface.risk ?? null,
+    evidenceClass: surface.evidenceClass ?? null,
+    minimumPrimarySources: surface.sources?.minimumPrimarySources ?? null,
+    officialOnly: surface.sources?.officialOnly ?? null,
+    requiredRoles: (surface.sources?.roleRequirements || []).map((entry) => entry.role),
   };
 }
 
@@ -175,27 +203,95 @@ function loadPlan(root = ROOT) {
     .map(([sectionId, rule]) => ({ sectionId, ...rule }))
     .filter((rule) => rule.payloadFile === "catalog.json")
     .map((rule) => ({ rule, rows: sectionRows(catalog, rule) }));
-  return planSourceCohorts({ sections, issuerIndex: buildIssuerIndex(picker) });
+  const contract = JSON.parse(fs.readFileSync(path.join(root, "catalog/surface-contract.json"), "utf8"));
+  const plan = planSourceCohorts({ sections, issuerIndex: buildIssuerIndex(picker) });
+  return {
+    ...plan,
+    structuralDebt: plan.structuralDebt.map((entry) => ({
+      ...entry,
+      contractObligation: contractObligation(contract, entry.sectionId),
+    })),
+  };
+}
+
+/**
+ * The planning denominator, from the record-level watch plan. The section-level
+ * subset this tool groups is a slice of it, and reporting the slice alone would
+ * make the debt look a quarter of its real size.
+ */
+async function recordBaseline(root = ROOT) {
+  try {
+    const { buildCatalogRecordWatchPlan } = await import("./catalog-record-watch-plan.mjs");
+    const plan = await buildCatalogRecordWatchPlan({ root, generatedAt: new Date().toISOString() });
+    const bySurface = new Map();
+    for (const record of plan.records) {
+      const entry = bySurface.get(record.surfaceId) || { records: 0, debt: 0 };
+      entry.records += 1;
+      if (!record.transportEligible) entry.debt += 1;
+      bySurface.set(record.surfaceId, entry);
+    }
+    return {
+      recordCount: plan.records.length,
+      sourceDiscoveryDebtCount: plan.counts.sourceDiscoveryDebtCount,
+      watchableRecordCount: plan.counts.watchableRecordCount,
+      bySurface: [...bySurface.entries()]
+        .map(([surfaceId, entry]) => ({ surfaceId, ...entry }))
+        .filter((entry) => entry.debt > 0)
+        .sort((left, right) => right.debt - left.debt),
+    };
+  } catch (error) {
+    return { unavailable: String(error?.message || error) };
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const plan = loadPlan();
+  const baseline = await recordBaseline();
+  const covered = plan.debtRowCount;
+  const reconciliation = baseline.unavailable ? baseline : {
+    planningBaselineRecords: baseline.recordCount,
+    planningBaselineSourceDebt: baseline.sourceDiscoveryDebtCount,
+    sectionAuditSubsetRows: covered,
+    // The share of the real debt these issuer cohorts touch at all.
+    subsetShareOfBaseline: Number((covered / baseline.sourceDiscoveryDebtCount).toFixed(3)),
+    notAddressedByIssuerGrouping: baseline.bySurface.filter((entry) =>
+      !["REWARDS_CATALOG", "PUBLIC_OFFERS"].includes(entry.surfaceId)),
+  };
+
   if (process.argv.includes("--json")) {
-    process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ ...plan, reconciliation }, null, 2)}\n`);
   } else {
-    console.log(`Source debt: ${plan.debtRowCount} row(s) across ${plan.cohortCount} cohort(s)`);
+    console.log(`Section-audit source debt: ${plan.debtRowCount} row(s) across ${plan.cohortCount} cohort(s)`);
     console.log(`Attributable to an issuer: ${plan.attributedRows} row(s) in ${plan.attributedCohorts} cohort(s)`);
     console.log(`Needing per-row research: ${plan.unattributedRows} row(s)`);
-    console.log(`Ten best captures would reach: ${plan.rowsInTopTenCaptures} row(s)\n`);
-    for (const cohort of plan.cohorts.filter((entry) => entry.issuer).slice(0, 15)) {
+    console.log(`Ten largest cohorts contain: ${plan.potentialResearchCoverageRows} row(s)`
+      + " — potential research ordering only, not proof that ten captures can evidence them\n");
+    for (const cohort of plan.cohorts.filter((entry) => entry.issuer).slice(0, 10)) {
       const hosts = cohort.knownHosts.slice(0, 2).map((entry) => `${entry.host} (${entry.rows})`).join(", ");
       console.log(`  tier ${cohort.tier}  ${cohort.sectionId}  ${cohort.issuer}: ${cohort.sharedCaptureRows} row(s)`
         + `, ${cohort.alreadyCovered} already sourced${hosts ? ` via ${hosts}` : ""}`);
     }
     for (const entry of plan.structuralDebt) {
-      console.log(`\n  STRUCTURAL  ${entry.sectionId}: ${entry.rowCount} row(s) — ${entry.reason}`);
+      console.log(`\n  AUDIT-WIRING  ${entry.sectionId}: ${entry.rowCount} row(s) — ${entry.reason}`);
+      if (entry.contractObligation) {
+        const obligation = entry.contractObligation;
+        console.log(`                the contract classifies it ${obligation.classification}/${obligation.risk},`
+          + ` ${obligation.minimumPrimarySources} primary source(s)${obligation.officialOnly ? ", official only" : ""},`
+          + ` roles ${obligation.requiredRoles.join("/")}. The obligation stands.`);
+      }
+    }
+    if (reconciliation.unavailable) {
+      console.log(`\nRecord-level baseline unavailable: ${reconciliation.unavailable}`);
+    } else {
+      console.log(`\nPlanning baseline: ${reconciliation.planningBaselineSourceDebt} source-discovery debts`
+        + ` across ${reconciliation.planningBaselineRecords} records.`);
+      console.log(`This tool's subset covers ${reconciliation.sectionAuditSubsetRows}`
+        + ` (${Math.round(reconciliation.subsetShareOfBaseline * 100)}%). Issuer grouping does not reach:`);
+      for (const entry of reconciliation.notAddressedByIssuerGrouping.slice(0, 8)) {
+        console.log(`  ${entry.surfaceId}: ${entry.debt} of ${entry.records} record(s)`);
+      }
     }
   }
 }
 
-export { loadPlan };
+export { loadPlan, recordBaseline };
