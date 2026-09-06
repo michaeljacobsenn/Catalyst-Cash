@@ -1,215 +1,316 @@
 #!/usr/bin/env node
-// Who actually gets to spend the allowance.
-//
-// selectFreshnessWork can tell you a batch is affordable. It cannot stop two
-// runners being told that about the same money, because it is arithmetic over a
-// snapshot each of them holds. This is the durable owner: a reservation is
-// issued under an exclusive lock against outstanding reservations, so the
-// second runner is refused rather than both proceeding.
-//
-// A reservation is a hold, not a spend. It is settled with the actual cost when
-// the work finishes, released when the work is abandoned, and recovered when
-// the runner holding it dies — a crashed runner must not sterilise the budget
-// until someone notices. Recovery is reported, never silent.
-//
-// Nothing here starts work, calls a paid API or activates a scheduler. It
-// records who may spend what.
+// Local accounting only: callers must enforce the reserved ceiling at execution.
+// Expiry cannot prove that work was unspent. Keep that hold until reconciliation.
+// Completion records and request IDs are retained for retry/replay protection.
 
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { withLedgerLock } from "./release-preflight.mjs";
-
-export const BUDGET_LEDGER_SCHEMA_VERSION = 1;
-// A reservation whose runner has gone quiet for this long is recoverable. This
-// is a lease, not a guess about liveness: the holder renews by settling or
-// releasing, and anything else is reclaimed and reported.
+export const BUDGET_LEDGER_SCHEMA_VERSION = 2;
 export const DEFAULT_RESERVATION_LEASE_MS = 15 * 60 * 1000;
-
 export const BUDGET_OUTCOME = Object.freeze({
   GRANTED: "GRANTED",
   INVALID_REQUEST: "INVALID_REQUEST",
   WOULD_EXCEED_LIMIT: "WOULD_EXCEED_LIMIT",
   NO_APPROVED_LIMIT: "NO_APPROVED_LIMIT",
   UNKNOWN_RESERVATION: "UNKNOWN_RESERVATION",
+  CONFLICT: "CONFLICT",
+  RESERVATION_COMPLETED: "RESERVATION_COMPLETED",
+  PENDING_RECONCILIATION: "PENDING_RECONCILIATION",
 });
 
-function isNonNegativeFinite(value) {
-  return Number.isFinite(value) && value >= 0;
+const HELD = "HELD";
+const PENDING = BUDGET_OUTCOME.PENDING_RECONCILIATION;
+const TERMINAL = new Set(["SETTLED", "RELEASED"]);
+const nonnegative = (value) => Number.isFinite(value) && value >= 0;
+const text = (value) => typeof value === "string" && value.trim() !== "";
+const validTime = (value) => Number.isSafeInteger(value) && Number.isFinite(new Date(value).getTime());
+const isoTime = (value) => typeof value === "string" && Number.isFinite(Date.parse(value))
+  && new Date(value).toISOString() === value;
+const validLease = (value) => Number.isSafeInteger(value) && value > 0;
+const active = (entry) => !TERMINAL.has(entry.status);
+const total = (entries, field) => entries.reduce((sum, entry) => sum + entry[field], 0);
+const ledgerPathFor = (directory) => path.join(directory, "budget.json");
+
+function invalidLedger(detail) {
+  const error = new Error(`INVALID_BUDGET_LEDGER: ${detail}; preserve state and reconcile before retrying`);
+  error.code = "INVALID_BUDGET_LEDGER";
+  throw error;
 }
 
-function ledgerPathFor(directory) {
-  return path.join(directory, "budget.json");
+function keysAre(value, names) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).sort().join(",") === names.split(" ").sort().join(",");
+}
+
+function validateLegacyEntry(entry, kind) {
+  const fields = kind === "settlements"
+    ? "token runnerId estimate actualCost variance settledAt"
+    : `token runnerId estimate reservedAt${kind === "recovered" ? " recoveredAt reason" : ""}`;
+  if (!keysAre(entry, fields) || !text(entry.token) || !text(entry.runnerId) || !nonnegative(entry.estimate)) {
+    invalidLedger(`invalid legacy ${kind} entry`);
+  }
+  if (kind === "settlements") {
+    if (!nonnegative(entry.actualCost) || !Number.isFinite(entry.variance) || !isoTime(entry.settledAt)
+      || entry.variance !== Number((entry.actualCost - entry.estimate).toFixed(6))) invalidLedger("invalid legacy settlement");
+  } else if (!isoTime(entry.reservedAt) || (kind === "recovered"
+    && (!isoTime(entry.recoveredAt) || entry.recoveredAt < entry.reservedAt || entry.reason !== "LEASE_EXPIRED"))) {
+    invalidLedger("invalid legacy reservation");
+  }
+}
+
+// v1 discarded released tokens, which cannot be reconstructed. It did retain
+// expired tokens: restore all of those as unknown holds, never as free allowance.
+function migrateLegacy(ledger) {
+  if (!keysAre(ledger, "schemaVersion spent reservations recovered settlements")
+    || !nonnegative(ledger.spent)
+    || !["reservations", "recovered", "settlements"].every((key) => Array.isArray(ledger[key]))) {
+    invalidLedger("invalid legacy structure");
+  }
+  const reservations = [];
+  for (const kind of ["reservations", "recovered", "settlements"]) {
+    for (const entry of ledger[kind]) {
+      validateLegacyEntry(entry, kind);
+      reservations.push({
+        token: entry.token, runnerId: entry.runnerId, requestId: null, estimate: entry.estimate,
+        limit: null, leaseMs: DEFAULT_RESERVATION_LEASE_MS,
+        reservedAt: entry.reservedAt ?? entry.settledAt,
+        status: kind === "settlements" ? "SETTLED" : kind === "recovered" ? PENDING : HELD,
+        pendingAt: entry.recoveredAt ?? null,
+        actualCost: entry.actualCost ?? null, completedAt: entry.settledAt ?? null,
+      });
+    }
+  }
+  return { schemaVersion: BUDGET_LEDGER_SCHEMA_VERSION, spent: ledger.spent, reservations };
+}
+
+function validateLedger(ledger) {
+  if (!keysAre(ledger, "schemaVersion spent reservations")
+    || ledger.schemaVersion !== BUDGET_LEDGER_SCHEMA_VERSION
+    || !nonnegative(ledger.spent) || !Array.isArray(ledger.reservations)) invalidLedger("invalid structure or schema");
+  const tokens = new Set();
+  const requests = new Set();
+  for (const entry of ledger.reservations) {
+    if (!keysAre(entry, "token runnerId requestId estimate limit leaseMs reservedAt status pendingAt actualCost completedAt")
+      || !text(entry.token) || tokens.has(entry.token) || !text(entry.runnerId)
+      || !nonnegative(entry.estimate) || !validLease(entry.leaseMs) || !isoTime(entry.reservedAt)
+      || !validTime(Date.parse(entry.reservedAt) + entry.leaseMs)
+      || ![HELD, PENDING, ...TERMINAL].includes(entry.status)) invalidLedger("invalid or duplicate reservation");
+    tokens.add(entry.token);
+    if (entry.requestId === null) {
+      if (entry.limit !== null) invalidLedger("invalid legacy request binding");
+    } else {
+      if (!text(entry.requestId) || requests.has(entry.requestId) || !nonnegative(entry.limit)
+        || entry.estimate > entry.limit) invalidLedger("invalid or duplicate request binding");
+      requests.add(entry.requestId);
+    }
+    if (entry.pendingAt !== null && (!isoTime(entry.pendingAt) || entry.pendingAt < entry.reservedAt)) {
+      invalidLedger("invalid reconciliation time");
+    }
+    if ((entry.status === HELD && entry.pendingAt !== null) || (entry.status === PENDING && entry.pendingAt === null)) {
+      invalidLedger("invalid reconciliation status");
+    }
+    if (active(entry)) {
+      if (entry.actualCost !== null || entry.completedAt !== null) invalidLedger("active hold has completion data");
+    } else if (!nonnegative(entry.actualCost) || !isoTime(entry.completedAt)
+      || entry.completedAt < (entry.pendingAt ?? entry.reservedAt)
+      || (entry.status === "RELEASED" && entry.actualCost !== 0)) invalidLedger("invalid completion");
+  }
+  const spent = total(ledger.reservations.filter((entry) => entry.status === "SETTLED"), "actualCost");
+  const outstanding = total(ledger.reservations.filter(active), "estimate");
+  if (spent !== ledger.spent || !nonnegative(spent + outstanding)) invalidLedger("inconsistent or overflowing accounting");
+  return ledger;
 }
 
 function readBudget(directory) {
+  const target = ledgerPathFor(directory);
+  if (fs.readdirSync(directory).includes("budget.json.tmp")) invalidLedger("interrupted write");
+  let stat;
   try {
-    const parsed = JSON.parse(fs.readFileSync(ledgerPathFor(directory), "utf8"));
-    return {
-      schemaVersion: BUDGET_LEDGER_SCHEMA_VERSION,
-      spent: isNonNegativeFinite(parsed?.spent) ? parsed.spent : 0,
-      reservations: Array.isArray(parsed?.reservations) ? parsed.reservations : [],
-      recovered: Array.isArray(parsed?.recovered) ? parsed.recovered : [],
-      settlements: Array.isArray(parsed?.settlements) ? parsed.settlements : [],
-    };
-  } catch {
-    return { schemaVersion: BUDGET_LEDGER_SCHEMA_VERSION, spent: 0, reservations: [], recovered: [], settlements: [] };
+    stat = fs.lstatSync(target);
+  } catch (error) {
+    if (error.code !== "ENOENT") invalidLedger(`cannot inspect ledger (${error.code})`);
+    return { schemaVersion: BUDGET_LEDGER_SCHEMA_VERSION, spent: 0, reservations: [] };
   }
+  if (!stat.isFile()) invalidLedger("ledger must be a regular file");
+  let ledger;
+  try {
+    ledger = JSON.parse(fs.readFileSync(target, "utf8"));
+  } catch (error) {
+    invalidLedger(`cannot read ledger (${error.code ?? "invalid JSON"})`);
+  }
+  return validateLedger(ledger?.schemaVersion === 1 ? migrateLegacy(ledger) : ledger);
 }
 
 function writeBudget(directory, ledger) {
-  // Write-then-rename, so a crash mid-write cannot leave a truncated ledger
-  // that would refuse every future reservation.
+  validateLedger(ledger);
   const target = ledgerPathFor(directory);
   const temporary = `${target}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(ledger, null, 2)}\n`);
+  const descriptor = fs.openSync(temporary, "wx");
+  try {
+    fs.writeFileSync(descriptor, `${JSON.stringify(ledger, null, 2)}\n`);
+    fs.fsyncSync(descriptor);
+  } finally {
+    fs.closeSync(descriptor);
+  }
   fs.renameSync(temporary, target);
-}
-
-/** Reclaim reservations whose lease expired. Returns what was reclaimed. */
-function reclaimExpired(ledger, now, leaseMs) {
-  const live = [];
-  const reclaimed = [];
-  for (const reservation of ledger.reservations) {
-    if (now - Date.parse(reservation.reservedAt) > leaseMs) reclaimed.push(reservation);
-    else live.push(reservation);
+  const directoryDescriptor = fs.openSync(directory, "r");
+  try {
+    fs.fsyncSync(directoryDescriptor);
+  } finally {
+    fs.closeSync(directoryDescriptor);
   }
-  ledger.reservations = live;
-  if (reclaimed.length > 0) {
-    ledger.recovered = [
-      ...ledger.recovered,
-      ...reclaimed.map((entry) => ({ ...entry, recoveredAt: new Date(now).toISOString(), reason: "LEASE_EXPIRED" })),
-    ];
+}
+
+// Reuse the release ledger's exclusive-directory and atomic-rename approach,
+// but never auto-delete an abandoned lock: competing dead-owner reclaimers can
+// delete a newly acquired lock. A crash INSIDE this short critical section
+// fails closed for operator reconciliation; a crash during work retains a hold.
+function withBudgetLock(directory, task) {
+  fs.mkdirSync(directory, { recursive: true });
+  const lock = path.join(directory, "budget.lock");
+  let held = false;
+  for (let attempt = 0; attempt < 50 && !held; attempt += 1) {
+    try {
+      fs.mkdirSync(lock);
+      held = true;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
   }
-  return reclaimed;
+  if (!held) throw new Error("BUDGET_LOCK_UNAVAILABLE: preserve ledger; reconcile lock ownership before clearing");
+  try {
+    return task();
+  } finally {
+    fs.rmdirSync(lock);
+  }
 }
 
-function outstanding(ledger) {
-  return ledger.reservations.reduce((total, entry) => total + entry.estimate, 0);
+function markExpired(ledger, now) {
+  let count = 0;
+  for (const entry of ledger.reservations) {
+    if (entry.status === HELD && now >= Date.parse(entry.reservedAt) + entry.leaseMs) {
+      entry.status = PENDING;
+      entry.pendingAt = new Date(now).toISOString();
+      count += 1;
+    }
+  }
+  return count;
 }
 
-/**
- * Hold `estimate` against the allowance, atomically.
- *
- * Refused unless the whole amount fits in what is left after everything already
- * outstanding, so two runners reading the same remaining allowance cannot both
- * be granted it.
+function stateOf(ledger, limit) {
+  const outstanding = total(ledger.reservations.filter(active), "estimate");
+  const pending = ledger.reservations.filter((entry) => entry.status === PENDING);
+  return {
+    spent: ledger.spent, outstanding,
+    remaining: nonnegative(limit) ? limit - ledger.spent - outstanding : null,
+    liveReservations: ledger.reservations.filter((entry) => entry.status === HELD).length,
+    pendingReconciliation: pending.length, unknownSpendHeld: total(pending, "estimate"),
+    recoveredCount: ledger.reservations.filter((entry) => entry.pendingAt !== null).length,
+    settlements: ledger.reservations.filter((entry) => entry.status === "SETTLED").length,
+    releases: ledger.reservations.filter((entry) => entry.status === "RELEASED").length,
+  };
+}
+
+/** requestId identifies ONE work attempt. Retrying it never creates a new hold.
+ * A returned token authorizes accounting only; it is not an execution deduper.
  */
 export function reserveBudget({
-  directory,
-  runnerId,
-  estimate,
-  limit,
-  now = Date.now(),
-  leaseMs = DEFAULT_RESERVATION_LEASE_MS,
+  directory, runnerId, requestId, estimate, limit, now = Date.now(), leaseMs = DEFAULT_RESERVATION_LEASE_MS,
 }) {
-  if (!isNonNegativeFinite(limit)) {
-    return { granted: false, outcome: BUDGET_OUTCOME.NO_APPROVED_LIMIT, detail: "no approved numeric limit" };
+  if (!nonnegative(limit)) return { granted: false, outcome: BUDGET_OUTCOME.NO_APPROVED_LIMIT };
+  if (!nonnegative(estimate) || !text(runnerId) || !text(requestId)
+    || !validTime(now) || !validLease(leaseMs) || !validTime(now + leaseMs)) {
+    return { granted: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST };
   }
-  if (!isNonNegativeFinite(estimate) || typeof runnerId !== "string" || runnerId.trim() === "") {
-    return { granted: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST, detail: "runnerId and a non-negative finite estimate are required" };
-  }
-  fs.mkdirSync(directory, { recursive: true });
-  return withLedgerLock(directory, () => {
+  return withBudgetLock(directory, () => {
     const ledger = readBudget(directory);
-    const reclaimed = reclaimExpired(ledger, now, leaseMs);
-    const remaining = limit - ledger.spent - outstanding(ledger);
-    if (estimate > remaining) {
-      writeBudget(directory, ledger);
-      return {
-        granted: false,
-        outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT,
-        detail: `estimate ${estimate} exceeds remaining ${Math.max(0, remaining)}`,
-        remaining: Math.max(0, remaining),
-        reclaimed: reclaimed.length,
-      };
+    const pendingNow = markExpired(ledger, now);
+    const prior = ledger.reservations.find((entry) => entry.requestId === requestId);
+    const state = stateOf(ledger, limit);
+    if (prior) {
+      if (pendingNow) writeBudget(directory, ledger);
+      if (prior.runnerId !== runnerId || prior.estimate !== estimate || prior.limit !== limit || prior.leaseMs !== leaseMs) {
+        return { granted: false, outcome: BUDGET_OUTCOME.CONFLICT };
+      }
+      if (prior.status === HELD && state.remaining < 0) {
+        return { granted: false, outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT, token: prior.token, remaining: 0 };
+      }
+      const outcome = prior.status === HELD ? BUDGET_OUTCOME.GRANTED
+        : prior.status === PENDING ? PENDING : BUDGET_OUTCOME.RESERVATION_COMPLETED;
+      return { granted: prior.status === HELD, outcome, token: prior.token, status: prior.status,
+        replayed: true, remaining: state.remaining, pendingNow };
     }
-    const token = `${runnerId}-${crypto.randomUUID()}`;
-    ledger.reservations.push({ token, runnerId, estimate, reservedAt: new Date(now).toISOString() });
-    writeBudget(directory, ledger);
-    return {
-      granted: true,
-      outcome: BUDGET_OUTCOME.GRANTED,
-      token,
-      remaining: remaining - estimate,
-      reclaimed: reclaimed.length,
-    };
-  }, { lockName: "budget.lock" });
-}
-
-/**
- * Convert a hold into spend, at what it actually cost.
- *
- * Reconciling against the real figure is the point: an estimate that was wrong
- * must not silently become the recorded spend in either direction.
- */
-export function settleReservation({ directory, token, actualCost, now = Date.now() }) {
-  if (!isNonNegativeFinite(actualCost)) {
-    return { settled: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST, detail: "actualCost must be a non-negative finite number" };
-  }
-  return withLedgerLock(directory, () => {
-    const ledger = readBudget(directory);
-    const held = ledger.reservations.find((entry) => entry.token === token);
-    if (!held) {
-      return { settled: false, outcome: BUDGET_OUTCOME.UNKNOWN_RESERVATION, detail: `no live reservation ${token}` };
+    if (estimate > state.remaining) {
+      if (pendingNow) writeBudget(directory, ledger);
+      return { granted: false, outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT,
+        remaining: Math.max(0, state.remaining), pendingNow };
     }
-    ledger.reservations = ledger.reservations.filter((entry) => entry.token !== token);
-    ledger.spent += actualCost;
-    ledger.settlements.push({
-      token,
-      runnerId: held.runnerId,
-      estimate: held.estimate,
-      actualCost,
-      variance: Number((actualCost - held.estimate).toFixed(6)),
-      settledAt: new Date(now).toISOString(),
+    const token = crypto.randomUUID();
+    ledger.reservations.push({
+      token, runnerId, requestId, estimate, limit, leaseMs, reservedAt: new Date(now).toISOString(),
+      status: HELD, pendingAt: null, actualCost: null, completedAt: null,
     });
     writeBudget(directory, ledger);
-    return { settled: true, outcome: BUDGET_OUTCOME.GRANTED, spent: ledger.spent };
-  }, { lockName: "budget.lock" });
-}
-
-/** Give back an unspent hold. */
-export function releaseReservation({ directory, token }) {
-  return withLedgerLock(directory, () => {
-    const ledger = readBudget(directory);
-    if (!ledger.reservations.some((entry) => entry.token === token)) {
-      return { released: false, outcome: BUDGET_OUTCOME.UNKNOWN_RESERVATION };
-    }
-    ledger.reservations = ledger.reservations.filter((entry) => entry.token !== token);
-    writeBudget(directory, ledger);
-    return { released: true, outcome: BUDGET_OUTCOME.GRANTED };
-  }, { lockName: "budget.lock" });
-}
-
-/** What the budget looks like right now, including anything reclaimed. */
-export function budgetState({ directory, limit, now = Date.now(), leaseMs = DEFAULT_RESERVATION_LEASE_MS }) {
-  return withLedgerLock(directory, () => {
-    const ledger = readBudget(directory);
-    const reclaimed = reclaimExpired(ledger, now, leaseMs);
-    if (reclaimed.length > 0) writeBudget(directory, ledger);
-    return {
-      spent: ledger.spent,
-      outstanding: outstanding(ledger),
-      remaining: isNonNegativeFinite(limit) ? limit - ledger.spent - outstanding(ledger) : null,
-      liveReservations: ledger.reservations.length,
-      recoveredCount: ledger.recovered.length,
-      settlements: ledger.settlements.length,
-      reclaimedNow: reclaimed.length,
-    };
-  }, { lockName: "budget.lock" });
-}
-
-// A minimal runner face, so the concurrency test can drive two isolated
-// processes rather than two calls in one.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [directory, runnerId, estimate, limit] = process.argv.slice(2);
-  const outcome = reserveBudget({
-    directory,
-    runnerId,
-    estimate: Number(estimate),
-    limit: Number(limit),
+    return { granted: true, outcome: BUDGET_OUTCOME.GRANTED, token,
+      remaining: state.remaining - estimate, pendingNow, replayed: false };
   });
+}
+
+function completeReservation({ directory, token, actualCost, now, status }) {
+  const resultKey = status === "SETTLED" ? "settled" : "released";
+  const result = (ok, outcome, extras = {}) => ({ [resultKey]: ok, outcome, ...extras });
+  if (!text(token) || !nonnegative(actualCost) || !validTime(now)) return result(false, BUDGET_OUTCOME.INVALID_REQUEST);
+  return withBudgetLock(directory, () => {
+    const ledger = readBudget(directory);
+    const held = ledger.reservations.find((entry) => entry.token === token);
+    if (!held) return result(false, BUDGET_OUTCOME.UNKNOWN_RESERVATION);
+    if (TERMINAL.has(held.status)) {
+      return held.status === status && held.actualCost === actualCost
+        ? result(true, BUDGET_OUTCOME.GRANTED, { spent: ledger.spent, replayed: true })
+        : result(false, BUDGET_OUTCOME.CONFLICT);
+    }
+    if (now < Date.parse(held.pendingAt ?? held.reservedAt)
+      || !nonnegative(ledger.spent + actualCost + total(ledger.reservations.filter((entry) => active(entry) && entry !== held), "estimate"))) {
+      return result(false, BUDGET_OUTCOME.INVALID_REQUEST);
+    }
+    markExpired(ledger, now);
+    held.status = status;
+    held.actualCost = actualCost;
+    held.completedAt = new Date(now).toISOString();
+    ledger.spent = total(ledger.reservations.filter((entry) => entry.status === "SETTLED"), "actualCost");
+    writeBudget(directory, ledger);
+    return result(true, BUDGET_OUTCOME.GRANTED, { spent: ledger.spent, replayed: false });
+  });
+}
+
+/** Actual spend is recorded even above estimate/limit; further grants then block. */
+export function settleReservation({ directory, token, actualCost, now = Date.now() }) {
+  return completeReservation({ directory, token, actualCost, now, status: "SETTLED" });
+}
+
+/** Trusted caller must reconcile that NO spend occurred; lease expiry is not proof. */
+export function releaseReservation({ directory, token, confirmedUnspent, now = Date.now() }) {
+  if (confirmedUnspent !== true) return { released: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST };
+  return completeReservation({ directory, token, actualCost: 0, now, status: "RELEASED" });
+}
+
+/** Invalid state throws. Unknown allowance is null; unknown spending remains held. */
+export function budgetState({ directory, limit, now = Date.now() }) {
+  if (!validTime(now)) throw new Error("INVALID_REQUEST: invalid budget clock");
+  return withBudgetLock(directory, () => {
+    const ledger = readBudget(directory);
+    const pendingNow = markExpired(ledger, now);
+    if (pendingNow) writeBudget(directory, ledger);
+    return { ...stateOf(ledger, limit), pendingNow };
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [directory, runnerId, estimate, limit, requestId] = process.argv.slice(2);
+  const outcome = reserveBudget({ directory, runnerId, requestId, estimate: Number(estimate), limit: Number(limit) });
   process.stdout.write(`${JSON.stringify(outcome)}\n`);
 }
