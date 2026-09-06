@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-08-20.1",
-  "acceptedInventoryHash": "99420754b6df8685cbca97ed74ff2468a8d1eb3f2f8d83b24053cae5e56052d1",
-  "acceptedCoverageUnitCount": 15431,
-  "acceptedCoverageUnitHash": "d8cbee0f2d9a9c0d3c99ae6821e91a48d2cee59002a009683f26ded65576386b",
+  "acceptedInventoryHash": "e0ffb401b27cbaab679aab11c0dc2d6832641c8d8a6759ecb8bb94d355da8628",
+  "acceptedCoverageUnitCount": 15432,
+  "acceptedCoverageUnitHash": "4641b517ee430edd5b4b7e4f89e1c2f3bf797ea7022277185dfef9d00f1d6953",
   "acceptedFactUnitCount": 2519,
   "acceptedFactUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
-  "acceptedRoleBindingHash": "6c89ae0e83eaa769128af646fd53b045269772a331d85b54fbd43fe6a3b7cd6b",
+  "acceptedRoleBindingHash": "495904ddef6da41d7479de8c18b62d880757cb2e4b20eedf90d90f9e1eeb6976",
   "acceptedRoleCounts": {
     "ASSET": 786,
     "CANONICAL_DETERMINISTIC": 3500,
     "CANONICAL_FACT": 2519,
-    "DERIVED": 6534,
+    "DERIVED": 6535,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "ee61a24efd02433d7a4e3703cfdc252cbe61f8ba2fc5f43da08f6a6bd9eca77f",
+    "acceptedPathHash": "a8c06b52147ee189e704bb702c788955e7bc57705058c3b34b2fbc4d77ab3da0",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1108,6 +1108,7 @@
       "src/modules/ota/catalogPayloadValidation.js",
       "src/modules/ota/decisionStateRevocation.js",
       "src/modules/ota/idleCashRatePolicySection.js",
+      "src/modules/ota/refreshCoordinator.js",
       "src/modules/ota/releaseAdmission.js",
       "src/modules/ota/rewardsCatalogPackage.js",
       "src/modules/overlays/OverlayManager.tsx",
@@ -49016,9 +49017,9 @@
     },
     {
       "id": "LOYALTY_PROGRAMS",
-      "minimumEntityCount": 174,
+      "minimumEntityCount": 175,
       "minimumSignalCount": 14,
-      "minimumCoverageUnitCount": 132,
+      "minimumCoverageUnitCount": 133,
       "requiredCoverageUnitIds": [
         "__WP-kOhIl4iEc7f",
         "_0XslqrBtlCytRuw",
@@ -49048,6 +49049,7 @@
         "bgC7PWgS3jFftR6j",
         "Bi8e9YdqZ4lS1jHw",
         "cCh0XII6CW084yl6",
+        "D9JxcaGHkWr93OKt",
         "DefUKlLPcARkH2zf",
         "DIGVlIrhkNgFipPV",
         "DSToWudJN7Y4Qz9b",
@@ -49187,12 +49189,12 @@
         "ZOITthNycpfGiwcx",
         "ZQ8-Urad0fRyqivY"
       ],
-      "acceptedRoleBindingHash": "ca651de14c5d0e6fbff70fd32fe721d1cd3562e27e76190089db6c970c86f5db",
+      "acceptedRoleBindingHash": "56d0692dc813112bdc9496aaa394ad7d95baf2a27b7553783abb020b82b297ba",
       "acceptedRoleCounts": {
         "ASSET": 0,
         "CANONICAL_DETERMINISTIC": 6,
         "CANONICAL_FACT": 31,
-        "DERIVED": 92,
+        "DERIVED": 93,
         "REPLICA": 3
       },
       "signals": [
@@ -49276,12 +49278,12 @@
         },
         {
           "signal": "module:src/modules/loyaltyProgramCatalog.js",
-          "minimumEntityCount": 51,
+          "minimumEntityCount": 52,
           "origins": [
             {
               "origin": "src/modules/loyaltyProgramCatalog.js",
               "path": "src/modules/loyaltyProgramCatalog.js",
-              "minimumEntityCount": 51,
+              "minimumEntityCount": 52,
               "requiredEntityIds": [
                 "-K2OaWBbRQl6wpxZ",
                 "0JY9Lq1Ste-aT0EU",
@@ -49305,6 +49307,7 @@
                 "dWtbfh-obVcCAnP2",
                 "E2oIhIDD9-azutgD",
                 "EbSC2iNSD3wEB3eg",
+                "ESx0ejkrFwtIXMNF",
                 "frGWGe1_W5SVp7eW",
                 "hdl9C_w87Ytsgtw3",
                 "I1Ci5xFzgcwDbXzV",
@@ -49335,7 +49338,7 @@
                 "X0z1_m5FjIbayJYw",
                 "YBJTV1dGyrW1-Wwy"
               ],
-              "acceptedValueHash": "2fb0a5a7d47b0d2a4671d397dbf9ef72eeb682557459e65ed9dbb7730516e365"
+              "acceptedValueHash": "3638df08d491cbe9c2470c354d69c536b2d7f2863260fcc3b6df407f46d4da04"
             }
           ]
         },
@@ -62638,7 +62641,7 @@
                 "zFqmUyhCtI2l9EQt",
                 "zJPM66fwazzqMEQI"
               ],
-              "acceptedValueHash": "81b5f49b72a458447abf7bf5dde719fda04e0c64721f6b15b3cb107c552f63be"
+              "acceptedValueHash": "26d87fd444a4b923c5e4b2d83b1edf57e48e6c5bf9232a9f049ef3a83094106d"
             }
           ]
         },
@@ -67221,7 +67224,7 @@
                 "ZT9uD0oE-mVVA7vU",
                 "ZYHWvg-FnwpETGW1"
               ],
-              "acceptedValueHash": "248f3d3bcb52e1ce42e486603aac47e8f0535d7364c60aa7bb270579a3fbc609"
+              "acceptedValueHash": "798dadea549aaca56ebc2819d3dca372ac43656602419fca64a925f35b9a93df"
             }
           ]
         },
@@ -68779,7 +68782,7 @@
                 "zpjo1Wc3DG86zYPj",
                 "zVFKH4EqvJZ1n6r0"
               ],
-              "acceptedValueHash": "aa8517f4e2aab31a75f75e45210e9f53205e5cb5c477859a564b311dbfc816cf"
+              "acceptedValueHash": "788abbccbf55a5f6b4cca66fc6f6d59e36f36a9bd0fe1b1b5d3321b09b007f3a"
             }
           ]
         },

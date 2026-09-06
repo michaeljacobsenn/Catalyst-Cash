@@ -50,10 +50,10 @@
   export { validateCatalogPayload };
   import {
     ADMISSION,
-    PREVALIDATED_SECTION_KEYS,
     admitCatalogEnvelope,
     applyAdmissionSideEffects,
     commitAcceptedRelease,
+    prevalidatedSectionKeys,
   } from "./ota/releaseAdmission.js";
 
 const OTA_ENDPOINTS = {
@@ -450,19 +450,21 @@ export function __resetAppliedReleaseDigestForTests() {
   appliedReleaseDigest = null;
 }
 
-const KNOWN_CATALOG_SECTION_KEYS = Object.freeze([
-  ...PREVALIDATED_SECTION_KEYS,
-  ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
-  "CARD_ART",
-  "IDLE_CASH_RATE_POLICY",
-  "MERCHANT_DATABASE",
-  "RECORD_CURRENTNESS",
-  "REWARDS_CATALOG",
-  "REWARDS_EVIDENCE",
-  "ROTATING_CATEGORIES",
-  "VALUATIONS",
-  "VALUATIONS_METADATA",
-].sort());
+function knownCatalogSectionKeys() {
+  return [
+    ...prevalidatedSectionKeys(),
+    ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
+    "CARD_ART",
+    "IDLE_CASH_RATE_POLICY",
+    "MERCHANT_DATABASE",
+    "RECORD_CURRENTNESS",
+    "REWARDS_CATALOG",
+    "REWARDS_EVIDENCE",
+    "ROTATING_CATEGORIES",
+    "VALUATIONS",
+    "VALUATIONS_METADATA",
+  ].sort();
+}
 
 function clearLegacyCatalogCaches() {
   injectCachedRewardsPackage();
@@ -502,7 +504,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     subtle: options.subtle,
     // MERCHANT_DATABASE's validator lives here rather than in a section module.
     extraValidators: { MERCHANT_DATABASE: (payload) => validateMerchantsPayload(payload) },
-    knownSectionKeys: KNOWN_CATALOG_SECTION_KEYS,
+    knownSectionKeys: knownCatalogSectionKeys(),
   });
   if (!admission.admitted) {
     applyAdmissionSideEffects(admission, {

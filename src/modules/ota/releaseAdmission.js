@@ -41,42 +41,47 @@ export const MAX_CANDIDATE_BYTES = 8 * 1024 * 1024;
  * client's previous state destroyed. These are the same checks the injectors
  * run, called first and separately.
  */
-const SECTION_PREVALIDATORS = Object.freeze({
-  CANCELLATION_LINKS: async (payload) => {
+function sectionPrevalidators() {
+  return {
+    CANCELLATION_LINKS: async (payload) => {
     const { isValidCancellationLinksPayload } = await import("../tabs/renewals/helpers");
     return isValidCancellationLinksPayload(payload);
-  },
-  FINANCIAL_POLICY_CATALOG: async (payload) => {
+    },
+    FINANCIAL_POLICY_CATALOG: async (payload) => {
     const { validateFinancialPolicyCatalog } = await import("../../../shared/financialPolicy.js");
     return validateFinancialPolicyCatalog(payload);
-  },
-  FINANCIAL_SAFETY_SUPPORT_RESOURCES: async (payload) => {
+    },
+    FINANCIAL_SAFETY_SUPPORT_RESOURCES: async (payload) => {
     const { validateFinancialSafetySupportResources } = await import("../../../shared/financialSafetySupportResources.js");
     return validateFinancialSafetySupportResources(payload);
-  },
-  NEGOTIATION_TEMPLATES: async (payload) => {
+    },
+    NEGOTIATION_TEMPLATES: async (payload) => {
     const { isValidNegotiationTemplatesPayload } = await import("../negotiation.js");
     return isValidNegotiationTemplatesPayload(payload);
-  },
-  PUBLIC_OFFERS: async (payload) => {
+    },
+    PUBLIC_OFFERS: async (payload) => {
     const { isValidPublicOffersPayload } = await import("../publicOffersCatalog.js");
     return isValidPublicOffersPayload(payload);
-  },
-  PUBLIC_WELCOME_BONUSES: async (payload) => {
+    },
+    PUBLIC_WELCOME_BONUSES: async (payload) => {
     const { isValidPublicWelcomeBonusesPayload } = await import("../publicWelcomeBonusCatalog.js");
     return isValidPublicWelcomeBonusesPayload(payload);
-  },
-  PUBLIC_CARD_INCENTIVES: async (payload) => {
+    },
+    PUBLIC_CARD_INCENTIVES: async (payload) => {
     const { validatePublicCardIncentivesPayload } = await import("../publicCardIncentiveCatalog.js");
     return validatePublicCardIncentivesPayload(payload);
-  },
-  LOYALTY_PROGRAMS: async (payload) => {
-    const { isValidLoyaltyProgramCatalogPayload } = await import("../loyaltyProgramCatalog.js");
-    return isValidLoyaltyProgramCatalogPayload(payload);
-  },
-});
+    },
+    LOYALTY_PROGRAMS: async (payload) => {
+      const { isValidLoyaltyProgramCatalogPayload } = await import("../loyaltyProgramCatalog.js");
+      return isValidLoyaltyProgramCatalogPayload(payload);
+    },
+  };
+}
 
-export const PREVALIDATED_SECTION_KEYS = Object.freeze(Object.keys(SECTION_PREVALIDATORS).sort());
+/** The sections this module can check before they are applied. */
+export function prevalidatedSectionKeys() {
+  return Object.keys(sectionPrevalidators()).sort();
+}
 
 /** Refuse a candidate too large to be worth parsing into live state. */
 export function candidateWithinBounds(envelope, maxBytes = MAX_CANDIDATE_BYTES) {
@@ -87,8 +92,8 @@ export function candidateWithinBounds(envelope, maxBytes = MAX_CANDIDATE_BYTES) 
     return { ok: false, bytes: null, reason: "CANDIDATE_NOT_SERIALIZABLE" };
   }
   return bytes > maxBytes
-    ? { ok: false, bytes, reason: `candidate is ${bytes} bytes, over the ${maxBytes} limit` }
-    : { ok: true, bytes, reason: null };
+    ? { ok: false, bytes, maxBytes, reason: "CANDIDATE_OVER_MAX_BYTES" }
+    : { ok: true, bytes, maxBytes, reason: null };
 }
 
 /**
@@ -99,7 +104,7 @@ export function candidateWithinBounds(envelope, maxBytes = MAX_CANDIDATE_BYTES) 
  */
 export async function prevalidateCatalogSections(envelope, { extraValidators = {} } = {}) {
   const failures = [];
-  const validators = { ...SECTION_PREVALIDATORS, ...extraValidators };
+  const validators = { ...sectionPrevalidators(), ...extraValidators };
   for (const [payloadKey, validate] of Object.entries(validators).sort(([left], [right]) => left.localeCompare(right))) {
     const payload = envelope?.[payloadKey];
     if (payload == null) continue;
@@ -122,12 +127,11 @@ export async function prevalidateCatalogSections(envelope, { extraValidators = {
  * turn on a field this client cannot handle, and an old client must not refuse
  * an otherwise good release because it has grown a section.
  */
-export function assessCandidateCompatibility(envelope, knownSectionKeys) {
+export function unsupportedCandidateSections(envelope, knownSectionKeys) {
   const known = new Set(knownSectionKeys);
-  const unsupported = Object.keys(envelope || {})
+  return Object.keys(envelope || {})
     .filter((key) => /^[A-Z][A-Z0-9_]+$/.test(key) && !known.has(key))
     .sort();
-  return { compatible: true, unsupportedSections: unsupported };
 }
 
 /**
@@ -157,7 +161,7 @@ export async function admitCatalogEnvelope(envelope, {
   }
   const bounds = candidateWithinBounds(envelope, maxBytes);
   if (!bounds.ok) {
-    log.warn("ota", `Refused an oversized catalog envelope: ${bounds.reason}.`);
+    log.warn("ota", `Refused an oversized catalog envelope: ${bounds.bytes} bytes over ${bounds.maxBytes}.`);
     return { admitted: false, outcome: ADMISSION.OVERSIZED, discardStoredEnvelope: false, identity: null, bounds };
   }
   // Every section is checked before any of them is applied. Failing here costs
@@ -174,10 +178,10 @@ export async function admitCatalogEnvelope(envelope, {
       prevalidation,
     };
   }
-  const compatibility = assessCandidateCompatibility(envelope, knownSectionKeys);
-  if (compatibility.unsupportedSections.length > 0) {
+  const unsupportedSections = unsupportedCandidateSections(envelope, knownSectionKeys);
+  if (unsupportedSections.length > 0) {
     // Visible, not fatal, and not activated.
-    log.warn("ota", `Catalog envelope carries sections this build does not apply: ${compatibility.unsupportedSections.join(", ")}.`);
+    log.warn("ota", `Catalog envelope carries sections this build does not apply: ${unsupportedSections.join(", ")}.`);
   }
   if (isRemoteCatalogOlderThanBuiltIn(envelope)) {
     return { admitted: false, outcome: ADMISSION.OLDER_THAN_BUILT_IN, discardStoredEnvelope: true, identity: null };
@@ -203,7 +207,7 @@ export async function admitCatalogEnvelope(envelope, {
     discardStoredEnvelope: false,
     identity: floor.identity,
     bounds,
-    compatibility,
+    unsupportedSections,
   };
 }
 

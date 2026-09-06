@@ -84,11 +84,14 @@ describe("immutable v22.1 phantom-retina census transition", () => {
     // v22.1's target is no longer today's census; it is the state v23.1 starts
     // from. Asserting the chain is continuous keeps the same guarantee without
     // pinning this artifact as the current one forever.
-    expect(currentResult.artifact.sourceSnapshot.roleCounts).toEqual(V22.artifact.targetSnapshot.roleCounts);
-    expect(currentResult.artifact.sourceSnapshot.coverageUnitHash).toBe(V22.artifact.targetSnapshot.coverageUnitHash);
-    expect(currentResult.artifact.sourceSnapshot.roleBindingHash).toBe(V22.artifact.targetSnapshot.roleBindingHash);
-    expect(currentResult.artifact.predecessorAttestation.artifactCanonicalHash)
-      .toBe(V22.artifact.artifactCanonicalHash);
+    // v22.1's target is the state v23.1 starts from. Walking the chain keeps
+    // that guarantee as successors accumulate, instead of pinning whichever
+    // migration happens to be current.
+    const v23 = readArtifact("23.1").artifact;
+    expect(v23.sourceSnapshot.roleCounts).toEqual(V22.artifact.targetSnapshot.roleCounts);
+    expect(v23.sourceSnapshot.coverageUnitHash).toBe(V22.artifact.targetSnapshot.coverageUnitHash);
+    expect(v23.sourceSnapshot.roleBindingHash).toBe(V22.artifact.targetSnapshot.roleBindingHash);
+    expect(v23.predecessorAttestation.artifactCanonicalHash).toBe(V22.artifact.artifactCanonicalHash);
   }, 180_000);
 
   it("pins the byte-identical v21.1 predecessor and its reproduced target", () => {
