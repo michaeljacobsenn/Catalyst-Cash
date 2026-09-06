@@ -12041,6 +12041,7 @@
     "Amazon Business Card": {
       "slug": "amazon-business-card",
       "path": "/img/card-art/amazon-business-card.3c7e75e2ff9f.webp",
+      "retinaPath": "/img/card-art/amazon-business-card.3c7e75e2ff9f@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12062,6 +12063,7 @@
     "Amazon Visa": {
       "slug": "amazon-visa",
       "path": "/img/card-art/amazon-visa.d3ef3a570716.webp",
+      "retinaPath": "/img/card-art/amazon-visa.d3ef3a570716@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -12093,6 +12095,7 @@
     "American Express Blue Business Plus Card": {
       "slug": "american-express-blue-business-plus-card",
       "path": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3.webp",
+      "retinaPath": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12103,6 +12106,7 @@
     "American Express Blue Cash Everyday Card": {
       "slug": "american-express-blue-cash-everyday-card",
       "path": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928.webp",
+      "retinaPath": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12113,6 +12117,7 @@
     "American Express Blue Cash Preferred Card": {
       "slug": "american-express-blue-cash-preferred-card",
       "path": "/img/card-art/american-express-blue-cash-preferred-card.bbe02a249642.webp",
+      "retinaPath": "/img/card-art/american-express-blue-cash-preferred-card.bbe02a249642@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12134,6 +12139,7 @@
     "American Express Business Green Rewards Card": {
       "slug": "american-express-business-green-rewards-card",
       "path": "/img/card-art/american-express-business-green-rewards-card.9ace5889d767.webp",
+      "retinaPath": "/img/card-art/american-express-business-green-rewards-card.9ace5889d767@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12144,6 +12150,7 @@
     "American Express Gold Credit Card": {
       "slug": "american-express-gold-credit-card",
       "path": "/img/card-art/american-express-gold-credit-card.a87a64c65b1a.webp",
+      "retinaPath": "/img/card-art/american-express-gold-credit-card.a87a64c65b1a@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12164,6 +12171,7 @@
     "American Express Green Card": {
       "slug": "american-express-green-card",
       "path": "/img/card-art/american-express-green-card.e0fed27d75dd.webp",
+      "retinaPath": "/img/card-art/american-express-green-card.e0fed27d75dd@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12174,6 +12182,7 @@
     "American Express Platinum Card for Schwab": {
       "slug": "american-express-platinum-card-for-schwab",
       "path": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12415,6 +12424,7 @@
     "Cash Magnet Card": {
       "slug": "cash-magnet-card",
       "path": "/img/card-art/cash-magnet-card.ca48f3492f55.webp",
+      "retinaPath": "/img/card-art/cash-magnet-card.ca48f3492f55@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12480,6 +12490,7 @@
     "Chase Sapphire Reserve": {
       "slug": "chase-sapphire-reserve",
       "path": "/img/card-art/chase-sapphire-reserve.4618de394343.webp",
+      "retinaPath": "/img/card-art/chase-sapphire-reserve.4618de394343@2x.webp",
       "bundled": false,
       "aspect": 1.575,
       "orientation": "landscape",
@@ -12556,6 +12567,7 @@
     "Citi Custom Cash Card": {
       "slug": "citi-custom-cash-card",
       "path": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef.webp",
+      "retinaPath": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef@2x.webp",
       "bundled": false,
       "aspect": 1.594,
       "orientation": "landscape",
@@ -12577,6 +12589,7 @@
     "Citi Double Cash Credit Card": {
       "slug": "citi-double-cash-credit-card",
       "path": "/img/card-art/citi-double-cash-credit-card.745a796520e5.webp",
+      "retinaPath": "/img/card-art/citi-double-cash-credit-card.745a796520e5@2x.webp",
       "bundled": false,
       "aspect": 1.594,
       "orientation": "landscape",
@@ -12653,6 +12666,7 @@
     "Delta SkyMiles Blue American Express Card": {
       "slug": "delta-skymiles-blue-american-express-card",
       "path": "/img/card-art/delta-skymiles-blue-american-express-card.7646307d3c74.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-blue-american-express-card.7646307d3c74@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12663,6 +12677,7 @@
     "Delta SkyMiles Gold American Express Card": {
       "slug": "delta-skymiles-gold-american-express-card",
       "path": "/img/card-art/delta-skymiles-gold-american-express-card.3c878127b9ed.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-gold-american-express-card.3c878127b9ed@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12684,6 +12699,7 @@
     "Delta SkyMiles Platinum American Express Card": {
       "slug": "delta-skymiles-platinum-american-express-card",
       "path": "/img/card-art/delta-skymiles-platinum-american-express-card.2acf7cda0974.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-platinum-american-express-card.2acf7cda0974@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12705,6 +12721,7 @@
     "Delta SkyMiles Reserve American Express Card": {
       "slug": "delta-skymiles-reserve-american-express-card",
       "path": "/img/card-art/delta-skymiles-reserve-american-express-card.611ecea07b48.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-reserve-american-express-card.611ecea07b48@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12836,6 +12853,7 @@
     "DoorDash Rewards Mastercard": {
       "slug": "doordash-rewards-mastercard",
       "path": "/img/card-art/doordash-rewards-mastercard.bff145109710.webp",
+      "retinaPath": "/img/card-art/doordash-rewards-mastercard.bff145109710@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -12890,6 +12908,7 @@
     "Fidelity Rewards Visa Signature Card": {
       "slug": "fidelity-rewards-visa-signature-card",
       "path": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d.webp",
+      "retinaPath": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d@2x.webp",
       "bundled": true,
       "aspect": 1.59,
       "orientation": "landscape",
@@ -12988,6 +13007,7 @@
     "Hilton Honors American Express Aspire Card": {
       "slug": "hilton-honors-american-express-aspire-card",
       "path": "/img/card-art/hilton-honors-american-express-aspire-card.eaf83c104f86.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-aspire-card.eaf83c104f86@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -12998,6 +13018,7 @@
     "Hilton Honors American Express Business Card": {
       "slug": "hilton-honors-american-express-business-card",
       "path": "/img/card-art/hilton-honors-american-express-business-card.354f74cc6dbe.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-business-card.354f74cc6dbe@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13008,6 +13029,7 @@
     "Hilton Honors American Express Card": {
       "slug": "hilton-honors-american-express-card",
       "path": "/img/card-art/hilton-honors-american-express-card.3a890a89c952.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-card.3a890a89c952@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13018,6 +13040,7 @@
     "Hilton Honors American Express Surpass Card": {
       "slug": "hilton-honors-american-express-surpass-card",
       "path": "/img/card-art/hilton-honors-american-express-surpass-card.a795686e54f4.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-surpass-card.a795686e54f4@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13094,6 +13117,7 @@
     "IHG One Rewards Traveler": {
       "slug": "ihg-one-rewards-traveler",
       "path": "/img/card-art/ihg-one-rewards-traveler.86bff8e7e287.webp",
+      "retinaPath": "/img/card-art/ihg-one-rewards-traveler.86bff8e7e287@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13148,6 +13172,7 @@
     "Instacart Mastercard": {
       "slug": "instacart-mastercard",
       "path": "/img/card-art/instacart-mastercard.a5d50ce08ded.webp",
+      "retinaPath": "/img/card-art/instacart-mastercard.a5d50ce08ded@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13202,6 +13227,7 @@
     "Marriott Bonvoy Bevy American Express Card": {
       "slug": "marriott-bonvoy-bevy-american-express-card",
       "path": "/img/card-art/marriott-bonvoy-bevy-american-express-card.88f2339f9d37.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-bevy-american-express-card.88f2339f9d37@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13223,6 +13249,7 @@
     "Marriott Bonvoy Boundless": {
       "slug": "marriott-bonvoy-boundless",
       "path": "/img/card-art/marriott-bonvoy-boundless.64579044458e.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-boundless.64579044458e@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13233,6 +13260,7 @@
     "Marriott Bonvoy Bountiful": {
       "slug": "marriott-bonvoy-bountiful",
       "path": "/img/card-art/marriott-bonvoy-bountiful.aac74180c6fc.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-bountiful.aac74180c6fc@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13243,6 +13271,7 @@
     "Marriott Bonvoy Brilliant American Express Card": {
       "slug": "marriott-bonvoy-brilliant-american-express-card",
       "path": "/img/card-art/marriott-bonvoy-brilliant-american-express-card.f5785173e0a1.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-brilliant-american-express-card.f5785173e0a1@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13253,6 +13282,7 @@
     "Marriott Bonvoy Business American Express Card": {
       "slug": "marriott-bonvoy-business-american-express-card",
       "path": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13285,6 +13315,7 @@
     "Morgan Stanley Platinum Card from American Express": {
       "slug": "morgan-stanley-platinum-card-from-american-express",
       "path": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13405,6 +13436,7 @@
     "Prime Visa": {
       "slug": "prime-visa",
       "path": "/img/card-art/prime-visa.5ffaf478cd06.webp",
+      "retinaPath": "/img/card-art/prime-visa.5ffaf478cd06@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13437,6 +13469,7 @@
     "QuicksilverOne Cash Rewards": {
       "slug": "quicksilverone-cash-rewards",
       "path": "/img/card-art/quicksilverone-cash-rewards.1e289aadbf2f.webp",
+      "retinaPath": "/img/card-art/quicksilverone-cash-rewards.1e289aadbf2f@2x.webp",
       "bundled": false,
       "aspect": 1.589,
       "orientation": "landscape",
@@ -13491,6 +13524,7 @@
     "Savor Cash Rewards": {
       "slug": "savor-cash-rewards",
       "path": "/img/card-art/savor-cash-rewards.0380bb0ff455.webp",
+      "retinaPath": "/img/card-art/savor-cash-rewards.0380bb0ff455@2x.webp",
       "bundled": false,
       "aspect": 1.596,
       "orientation": "landscape",
@@ -13688,6 +13722,7 @@
     "The Business Platinum Card from American Express": {
       "slug": "the-business-platinum-card-from-american-express",
       "path": "/img/card-art/the-business-platinum-card-from-american-express.a84286d37170.webp",
+      "retinaPath": "/img/card-art/the-business-platinum-card-from-american-express.a84286d37170@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13698,6 +13733,7 @@
     "The Platinum Card from American Express": {
       "slug": "the-platinum-card-from-american-express",
       "path": "/img/card-art/the-platinum-card-from-american-express.d111921454e0.webp",
+      "retinaPath": "/img/card-art/the-platinum-card-from-american-express.d111921454e0@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13708,6 +13744,7 @@
     "The Plum Card": {
       "slug": "the-plum-card",
       "path": "/img/card-art/the-plum-card.19e63b16fba3.webp",
+      "retinaPath": "/img/card-art/the-plum-card.19e63b16fba3@2x.webp",
       "bundled": false,
       "aspect": 1.579,
       "orientation": "landscape",
@@ -13916,6 +13953,7 @@
     "United Club Infinite": {
       "slug": "united-club-infinite",
       "path": "/img/card-art/united-club-infinite.fa9d8ac9df33.webp",
+      "retinaPath": "/img/card-art/united-club-infinite.fa9d8ac9df33@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13926,6 +13964,7 @@
     "United Explorer": {
       "slug": "united-explorer",
       "path": "/img/card-art/united-explorer.8d47f8b68573.webp",
+      "retinaPath": "/img/card-art/united-explorer.8d47f8b68573@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13936,6 +13975,7 @@
     "United Gateway": {
       "slug": "united-gateway",
       "path": "/img/card-art/united-gateway.28da53f4e5cb.webp",
+      "retinaPath": "/img/card-art/united-gateway.28da53f4e5cb@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -13946,6 +13986,7 @@
     "United Quest": {
       "slug": "united-quest",
       "path": "/img/card-art/united-quest.ae6d8d085124.webp",
+      "retinaPath": "/img/card-art/united-quest.ae6d8d085124@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",
@@ -14066,6 +14107,7 @@
     "Wells Fargo Active Cash Card": {
       "slug": "wells-fargo-active-cash-card",
       "path": "/img/card-art/wells-fargo-active-cash-card.8c2b0b8d0a8a.webp",
+      "retinaPath": "/img/card-art/wells-fargo-active-cash-card.8c2b0b8d0a8a@2x.webp",
       "bundled": false,
       "aspect": 1.581,
       "orientation": "landscape",
@@ -14087,6 +14129,7 @@
     "Wells Fargo Autograph Card": {
       "slug": "wells-fargo-autograph-card",
       "path": "/img/card-art/wells-fargo-autograph-card.df7ea474d54d.webp",
+      "retinaPath": "/img/card-art/wells-fargo-autograph-card.df7ea474d54d@2x.webp",
       "bundled": false,
       "aspect": 1.587,
       "orientation": "landscape",
@@ -14097,6 +14140,7 @@
     "World of Hyatt": {
       "slug": "world-of-hyatt",
       "path": "/img/card-art/world-of-hyatt.8dba1cbcf198.webp",
+      "retinaPath": "/img/card-art/world-of-hyatt.8dba1cbcf198@2x.webp",
       "bundled": false,
       "aspect": 1.597,
       "orientation": "landscape",

@@ -3,6 +3,7 @@ export const CARD_ART_MANIFEST = {
   "Amazon Visa": {
     "slug": "amazon-visa",
     "path": "/img/card-art/amazon-visa.d3ef3a570716.webp",
+    "retinaPath": "/img/card-art/amazon-visa.d3ef3a570716@2x.webp",
     "bundled": true,
     "aspect": 1.597,
     "orientation": "landscape",
@@ -13,6 +14,7 @@ export const CARD_ART_MANIFEST = {
   "American Express Blue Business Plus Card": {
     "slug": "american-express-blue-business-plus-card",
     "path": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3.webp",
+    "retinaPath": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3@2x.webp",
     "bundled": true,
     "aspect": 1.579,
     "orientation": "landscape",
@@ -23,6 +25,7 @@ export const CARD_ART_MANIFEST = {
   "American Express Blue Cash Everyday Card": {
     "slug": "american-express-blue-cash-everyday-card",
     "path": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928.webp",
+    "retinaPath": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928@2x.webp",
     "bundled": true,
     "aspect": 1.579,
     "orientation": "landscape",
@@ -66,6 +69,7 @@ export const CARD_ART_MANIFEST = {
   "Citi Custom Cash Card": {
     "slug": "citi-custom-cash-card",
     "path": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef.webp",
+    "retinaPath": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef@2x.webp",
     "bundled": true,
     "aspect": 1.594,
     "orientation": "landscape",
@@ -120,6 +124,7 @@ export const CARD_ART_MANIFEST = {
   "Fidelity Rewards Visa Signature Card": {
     "slug": "fidelity-rewards-visa-signature-card",
     "path": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d.webp",
+    "retinaPath": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d@2x.webp",
     "bundled": true,
     "aspect": 1.59,
     "orientation": "landscape",
@@ -141,6 +146,7 @@ export const CARD_ART_MANIFEST = {
   "Marriott Bonvoy Business American Express Card": {
     "slug": "marriott-bonvoy-business-american-express-card",
     "path": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570.webp",
+    "retinaPath": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570@2x.webp",
     "bundled": true,
     "aspect": 1.579,
     "orientation": "landscape",
