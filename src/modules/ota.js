@@ -46,6 +46,10 @@
     isRemoteCatalogOlderThanBuiltIn,
     validateRewardsCatalogEnvelopeSections,
   } from "./ota/rewardsCatalogPackage.js";
+  import {
+    isCandidateBelowAcceptedFloor,
+    recordAcceptedRelease,
+  } from "./ota/acceptedReleaseFloor.js";
 
 const OTA_ENDPOINTS = {
   CONFIG: `${getBackendUrl()}/config`,
@@ -629,6 +633,16 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     clearCachedCatalogOverrideIfOlderThanBuiltIn();
     return { accepted: false, hotApplied: false, catalogVersion: null };
   }
+  // The built-in comparison above only rules out a release older than the
+  // shipped bundle. A correctly signed release that is older than the one this
+  // client already accepted passes it, so the accepted floor is checked too.
+  const floorCheck = isCandidateBelowAcceptedFloor(envelope);
+  if (floorCheck.refuse) {
+    log.warn("ota", `Refused catalog envelope against the accepted-release floor: ${floorCheck.decision}.`);
+    // The stored envelope and cached override are left alone: the client's
+    // existing, newer state is valid and must survive a rollback attempt.
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
 
   let accepted = true;
   let hotApplied = false;
@@ -741,6 +755,10 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     );
   }
   localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+  // Raised only here, after every section applied and every decision grant
+  // succeeded. Raising it on a partial application would measure the next
+  // candidate against a release this client never finished installing.
+  recordAcceptedRelease(envelope);
   return { accepted: true, hotApplied, catalogVersion };
 }
 
