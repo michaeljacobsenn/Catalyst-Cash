@@ -16,14 +16,8 @@
     getDecisionSectionRuntimeAuthorization,
     grantDecisionSectionRuntimeAuthorization,
   } from "../../shared/recordCurrentnessRuntime.js";
-  import {
-    injectVerifiedFinancialPolicyCatalog,
-    validateFinancialPolicyCatalog,
-  } from "../../shared/financialPolicy.js";
-  import {
-    injectVerifiedFinancialSafetySupportResources,
-    validateFinancialSafetySupportResources,
-  } from "../../shared/financialSafetySupportResources.js";
+  import { validateFinancialPolicyCatalog } from "../../shared/financialPolicy.js";
+  import { validateFinancialSafetySupportResources } from "../../shared/financialSafetySupportResources.js";
   import { injectOTAMerchants } from "./merchantDatabase.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
   import { injectMerchantIdentityRulesPayload } from "../../shared/merchantIdentityRulesOta.js";
