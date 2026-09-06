@@ -453,11 +453,11 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
   // than trusting facts gathered before waiting for it. These tests supply that
   // reading explicitly; the drift cases below vary it on purpose.
   function reserveLocal({ facts = makeFacts(), live = facts, ...rest }) {
-    return reserveAttestation({ facts, currentFacts: () => live, ...rest });
+    return reserveAttestation({ now: NOW, facts, currentFacts: () => live, ...rest });
   }
 
   function confirmLocal({ live = makeFacts(), ...rest }) {
-    return confirmPublish({ currentFacts: () => live, ...rest });
+    return confirmPublish({ now: NOW, currentFacts: () => live, ...rest });
   }
 
   async function scratch() {
@@ -602,11 +602,11 @@ describe("confirmation is bound to the invocation that reserved", () => {
   }
 
   function reserveLocal({ facts = makeFacts(), live = facts, ...rest }) {
-    return reserveAttestation({ facts, currentFacts: () => live, ...rest });
+    return reserveAttestation({ now: NOW, facts, currentFacts: () => live, ...rest });
   }
 
   function confirmLocal({ live = makeFacts(), ...rest }) {
-    return confirmPublish({ currentFacts: () => live, ...rest });
+    return confirmPublish({ now: NOW, currentFacts: () => live, ...rest });
   }
 
   async function scratch() {
@@ -760,7 +760,7 @@ describe("confirmation is bound to the invocation that reserved", () => {
   });
 });
 
-describe("the publish lock reclaims on ownership, not on age", () => {
+describe("the publish lock never steals existing ownership", () => {
   async function scratch() {
     return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-lock-"));
   }
@@ -810,7 +810,7 @@ describe("the publish lock reclaims on ownership, not on age", () => {
     }
   });
 
-  it("reclaims a lock whose owner is demonstrably gone", async () => {
+  it("fails closed even when the owner is demonstrably gone", async () => {
     const dir = await scratch();
     try {
       let deadPid = 2 ** 22 - 1;
@@ -822,8 +822,9 @@ describe("the publish lock reclaims on ownership, not on age", () => {
         }
       }
       plantLock(dir, { pid: deadPid, host: os.hostname(), startedAt: "2026-09-05T00:00:00.000Z" });
-      expect(withLedgerLock(dir, () => "ran", { attempts: 3, waitMs: 1 })).toBe("ran");
-      expect(fs.existsSync(path.join(dir, "published.lock"))).toBe(false);
+      expect(() => withLedgerLock(dir, () => "ran", { attempts: 3, waitMs: 1 }))
+        .toThrow(/could not acquire the publish ledger lock/);
+      expect(fs.existsSync(path.join(dir, "published.lock"))).toBe(true);
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
     }

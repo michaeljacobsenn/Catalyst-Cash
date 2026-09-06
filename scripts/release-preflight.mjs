@@ -511,31 +511,9 @@ export function gatherPreflightFacts({
 // state nobody observed; recording nothing until after would let a crashed
 // attempt replay its nonce. So the nonce is burned at reservation and the
 // destination state stays PENDING_RECONCILIATION until a publish is confirmed.
-// Two concurrent publishes must not interleave a read-modify-write on the
-// ledger. An exclusive lock directory is the portable primitive here: mkdir is
-// atomic on every filesystem this runs on, where a lock file written with
-// wx is not reliably so across network mounts.
-function lockOwnerIsGone(lockPath) {
-  // Age is not evidence of death. A slow publish holds its lock legitimately,
-  // and reclaiming on a timer is how two publishes end up interleaved. The only
-  // safe reclaim is one where the recorded owner demonstrably no longer exists
-  // on this host; anything unreadable, foreign or ambiguous fails closed.
-  let owner;
-  try {
-    owner = JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8"));
-  } catch {
-    return false;
-  }
-  if (owner?.host !== os.hostname() || !Number.isInteger(owner?.pid)) return false;
-  try {
-    process.kill(owner.pid, 0);
-    return false;
-  } catch (error) {
-    // EPERM means the process exists and belongs to someone else.
-    return error?.code === "ESRCH";
-  }
-}
-
+// mkdir exclusively admits one contender. Never reclaim an existing directory:
+// checking a dead PID then removing its path races with another contender that
+// has already replaced it. Owner metadata is diagnostic, not deletion authority.
 export function withLedgerLock(attestationDir, task, { attempts = 50, waitMs = 100, lockName = "published.lock" } = {}) {
   const lockPath = path.join(attestationDir, lockName);
   fs.mkdirSync(attestationDir, { recursive: true });
@@ -543,30 +521,30 @@ export function withLedgerLock(attestationDir, task, { attempts = 50, waitMs = 1
   for (let attempt = 0; attempt < attempts && !held; attempt += 1) {
     try {
       fs.mkdirSync(lockPath);
-      fs.writeFileSync(
-        path.join(lockPath, "owner.json"),
-        JSON.stringify({ pid: process.pid, host: os.hostname(), startedAt: new Date().toISOString() }),
-      );
       held = true;
-    } catch {
-      try {
-        if (lockOwnerIsGone(lockPath)) fs.rmSync(lockPath, { recursive: true, force: true });
-      } catch {
-        // The lock vanished under us; the next attempt takes it.
-      }
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
     }
   }
   if (!held) {
     throw new Error(
-      "could not acquire the publish ledger lock; another publish holds it, or a lock whose"
-      + " owner cannot be verified must be cleared by hand",
+      "could not acquire the publish ledger lock; never clear it while publishers may run."
+      + " Quiesce publishers and reconcile the pending ledger and lock before manual recovery",
     );
   }
+  const ownerPath = path.join(lockPath, "owner.json");
   try {
+    fs.writeFileSync(
+      ownerPath,
+      JSON.stringify({ pid: process.pid, host: os.hostname(), startedAt: new Date().toISOString() }),
+    );
     return task();
   } finally {
-    fs.rmSync(lockPath, { recursive: true, force: true });
+    // Only remove our known metadata and empty directory. Unexpected contents
+    // stay intact and block recovery rather than being recursively discarded.
+    fs.rmSync(ownerPath, { force: true });
+    fs.rmdirSync(lockPath);
   }
 }
 
