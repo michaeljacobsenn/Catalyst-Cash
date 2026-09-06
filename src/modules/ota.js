@@ -50,6 +50,7 @@
   export { validateCatalogPayload };
   import {
     ADMISSION,
+    PREVALIDATED_SECTION_KEYS,
     admitCatalogEnvelope,
     applyAdmissionSideEffects,
     commitAcceptedRelease,
@@ -415,6 +416,32 @@ const LEGACY_CATALOG_CACHE_KEYS = Object.freeze([
 ]);
 
 const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set(DECISION_RUNTIME_PAYLOAD_KEYS);
+// Every section this build knows how to apply. Anything else in a signed
+// envelope is reported as an unapplied compatibility gap rather than ignored
+// silently or treated as a reason to refuse the release.
+// The release whose sections are currently applied in this session. An
+// unchanged candidate is not re-applied: re-running every injector to arrive at
+// the values already in place is pure risk, and a failure halfway through would
+// destroy state that was correct before the poll.
+let appliedReleaseDigest = null;
+
+export function __resetAppliedReleaseDigestForTests() {
+  appliedReleaseDigest = null;
+}
+
+const KNOWN_CATALOG_SECTION_KEYS = Object.freeze([
+  ...PREVALIDATED_SECTION_KEYS,
+  ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
+  "CARD_ART",
+  "IDLE_CASH_RATE_POLICY",
+  "MERCHANT_DATABASE",
+  "RECORD_CURRENTNESS",
+  "REWARDS_CATALOG",
+  "REWARDS_EVIDENCE",
+  "ROTATING_CATEGORIES",
+  "VALUATIONS",
+  "VALUATIONS_METADATA",
+].sort());
 
 function clearLegacyCatalogCaches() {
   injectCachedRewardsPackage();
@@ -452,6 +479,9 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     isValid: validateCatalogEnvelope,
     storage: options.storage,
     subtle: options.subtle,
+    // MERCHANT_DATABASE's validator lives here rather than in a section module.
+    extraValidators: { MERCHANT_DATABASE: (payload) => validateMerchantsPayload(payload) },
+    knownSectionKeys: KNOWN_CATALOG_SECTION_KEYS,
   });
   if (!admission.admitted) {
     applyAdmissionSideEffects(admission, {
@@ -459,10 +489,21 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     });
     return { accepted: false, hotApplied: false, catalogVersion: null, admission: admission.outcome };
   }
+  if (admission.identity?.contentDigest
+    && admission.identity.contentDigest === appliedReleaseDigest) {
+    return {
+      accepted: true,
+      hotApplied: false,
+      unchanged: true,
+      catalogVersion: envelope.version || envelope.catalogVersion || null,
+      admission: admission.outcome,
+    };
+  }
   await revokeDecisionSensitiveCatalogState();
 
   let accepted = true;
   let hotApplied = false;
+  let failedSection = null;
   const pendingDecisionGrants = new Set();
   const catalogVersion = envelope.version || envelope.catalogVersion || null;
   const withhold = (payloadKey) => {
@@ -488,6 +529,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
       || await authorize("VALUATIONS");
     if (rewardsAuthorized && valuationsAuthorized) {
       const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
+      if (!rewardsResult.applied) failedSection = failedSection || "REWARDS_CATALOG";
       accepted = accepted && rewardsResult.applied;
       hotApplied = hotApplied || rewardsResult.applied;
       if (rewardsResult.applied) {
@@ -514,6 +556,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     if (envelope[payloadKey] == null) continue;
     if (!await authorize(payloadKey)) continue;
     const applied = await inject(envelope[payloadKey]);
+    if (!applied) failedSection = failedSection || payloadKey;
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
     if (applied) stageDecisionGrant(payloadKey);
@@ -526,6 +569,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
         hotApplied = true;
         stageDecisionGrant("MERCHANT_DATABASE");
       } else {
+        failedSection = failedSection || "MERCHANT_DATABASE";
         accepted = false;
       }
     }
@@ -534,6 +578,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   if (envelope.CARD_ART != null) {
     const applied = validateCardArtPayload(envelope.CARD_ART)
       && await injectCardArtPayload(envelope.CARD_ART);
+    if (!applied) failedSection = failedSection || "CARD_ART";
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
   }
@@ -543,14 +588,21 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     if (sectionPayload == null) continue;
     if (!await authorize(handler.payloadKey)) continue;
     const applied = await handler.inject(sectionPayload);
+    if (!applied) failedSection = failedSection || handler.payloadKey;
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
     if (applied) stageDecisionGrant(handler.payloadKey);
   }
 
   if (!accepted) {
+    // Prevalidation already refused every candidate whose sections could be
+    // checked in advance, so reaching here means an injector failed on a
+    // payload that passed its own validator. Monetary authorization is revoked
+    // and the failure is named rather than reduced to a bare false.
     await revokeDecisionSensitiveCatalogState();
-    return { accepted: false, hotApplied: false, catalogVersion: null };
+    appliedReleaseDigest = null;
+    log.error("ota", `Catalog application failed at ${failedSection || "an unnamed section"} after prevalidation passed.`);
+    return { accepted: false, hotApplied: false, catalogVersion: null, failedSection, partialApplication: true };
   }
 
   for (const payloadKey of pendingDecisionGrants) {
@@ -593,7 +645,8 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     };
   }
   localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
-  return { accepted: true, hotApplied, catalogVersion };
+  appliedReleaseDigest = admission.identity?.contentDigest ?? null;
+  return { accepted: true, hotApplied, catalogVersion, unchanged: false };
 }
 
 /**

@@ -1296,7 +1296,7 @@ function isValidPublicWelcomeBonus(bonus) {
   return true;
 }
 
-function isValidPublicWelcomeBonusesPayload(bonuses) {
+export function isValidPublicWelcomeBonusesPayload(bonuses) {
   if (!Array.isArray(bonuses) || bonuses.length === 0 || bonuses.length > MAX_PUBLIC_WELCOME_BONUSES) return false;
   const seenIds = new Set();
   return bonuses.every((bonus) => {

@@ -8,6 +8,7 @@ import {
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
 import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
+import { __resetAppliedReleaseDigestForTests } from "./ota.js";
 import {
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
@@ -353,6 +354,7 @@ afterEach(() => {
   // Without this, a test that winds the clock back is measured against a
   // release an earlier test accepted, and refused as a rollback.
   __resetSessionFloorForTests();
+  __resetAppliedReleaseDigestForTests();
   revokeAllDecisionSectionRuntimeAuthorizations();
   storage.clear();
   resetMerchantDatabaseToBundled();

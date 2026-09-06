@@ -839,7 +839,7 @@ function isSafeTemplateText(value, maxLength = 2200) {
     !hasControlCharacters(value);
 }
 
-function isValidNegotiationTemplatesPayload(templates) {
+export function isValidNegotiationTemplatesPayload(templates) {
   if (!Array.isArray(templates) || templates.length === 0) return false;
   const seenMerchants = new Set();
   return templates.every((template) => {

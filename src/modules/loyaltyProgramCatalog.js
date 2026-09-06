@@ -164,6 +164,12 @@ export function getLoyaltyProgramsFromOtaEnvelope(envelope) {
   return null;
 }
 
+/** Whether this payload would apply, without applying it. */
+export function isValidLoyaltyProgramCatalogPayload(payload) {
+  const programs = Array.isArray(payload) ? payload : getLoyaltyProgramsFromOtaEnvelope(payload);
+  return Boolean(normalizeLoyaltyProgramCatalog(programs));
+}
+
 export function injectOTALoyaltyProgramCatalog(payload) {
   const programs = Array.isArray(payload) ? payload : getLoyaltyProgramsFromOtaEnvelope(payload);
   const normalized = normalizeLoyaltyProgramCatalog(programs);

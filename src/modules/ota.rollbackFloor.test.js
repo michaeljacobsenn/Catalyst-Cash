@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
-import { OTA_VERIFIED_CATALOG_ENVELOPE_KEY, injectCachedOTA } from "./ota.js";
+import { OTA_VERIFIED_CATALOG_ENVELOPE_KEY, __resetAppliedReleaseDigestForTests, injectCachedOTA } from "./ota.js";
 import {
   ACCEPTED_RELEASE_FLOOR_KEY,
   __resetSessionFloorForTests,
@@ -82,6 +82,9 @@ async function cacheAndInject(envelope) {
 /** Everything a process restart forgets, and nothing a device forgets. */
 function restart() {
   __resetSessionFloorForTests();
+  // A process restart forgets which release is applied in memory, so a cached
+  // envelope is applied again rather than short-circuited as unchanged.
+  __resetAppliedReleaseDigestForTests();
   resetCardArtToBundled();
 }
 

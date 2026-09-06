@@ -468,6 +468,14 @@ export async function getCancellationLinksWithBundledFallback(
  * the runtime map was updated, false if the payload was rejected. The existing
  * fail-closed runtime state is preserved.
  */
+/** Whether this payload would apply, without applying it. */
+export function isValidCancellationLinksPayload(payload: unknown): boolean {
+  const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
+    ? (payload as CancellationLinksMap)
+    : getCancellationLinksFromOtaEnvelope(payload);
+  return isValidCancellationLinksMap(links);
+}
+
 export function injectOTACancellationLinks(payload: unknown): boolean {
   const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
     ? (payload as CancellationLinksMap)
