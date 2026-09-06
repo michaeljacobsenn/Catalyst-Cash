@@ -5,7 +5,7 @@ import {
   getBundledBrandAsset,
   getCanonicalBrandMetadata,
   getCanonicalDomain,
-  normalizeBrandDomain,
+  resolveBrandAssetDomain,
   normalizeBrandIdentifier,
   shouldRequestServerMerchantBrandResolution,
   type BrandAssetKind,
@@ -231,7 +231,7 @@ export function getBackendBrandAssetImageUrl(
   sizePx: number,
   domainOverride?: string | null,
 ) {
-  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
+  const domain = resolveBrandAssetDomain(identifier, kind, domainOverride);
   const serverResolvable = !domain && kind === "merchant" && shouldRequestServerMerchantBrandResolution(identifier);
   if (!domain && !serverResolvable) return null;
   const requestedSize = Math.max(96, sizePx * 4);
@@ -405,7 +405,12 @@ export function BrandMark({
     bundledSrc,
     backendBrandAssetSrc,
     normalizedIdentifier,
-    persistableKind: kind === "institution" || kind === "issuer",
+    // A deadline-driven refresh needs an identity stable enough to age. A
+    // canonical domain is that, whatever the kind — institution, issuer, asset
+    // ticker or a merchant the registry recognises. A transaction label is not:
+    // it varies per transaction, resolves server-side, and persisting it would
+    // fill the durable cache with single-use keys made of user text.
+    persistableKind: Boolean(resolveBrandAssetDomain(identifier, kind, domain)),
     imageLoading,
   });
   const label = fallback || identifier || normalizedIdentifier || "Brand";

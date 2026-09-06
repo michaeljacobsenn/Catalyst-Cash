@@ -115,6 +115,25 @@ export function getCanonicalBrandMetadata(identifier: string | null | undefined,
   };
 }
 
+/**
+ * The domain a brand asset request is actually keyed on, or null when the only
+ * available handle is the raw label.
+ *
+ * This is the difference between a stable identity that can be cached and aged,
+ * and a transaction label, which is user data that varies per transaction and
+ * resolves server-side. Both produce an image; only the first is something a
+ * verification deadline can be attached to.
+ */
+export function resolveBrandAssetDomain(
+  identifier: string | null | undefined,
+  kind: BrandAssetKind = "merchant",
+  domainOverride?: string | null | undefined,
+) {
+  return normalizeBrandDomain(domainOverride)
+    || getCanonicalDomain(identifier, kind)
+    || normalizeBrandDomain(identifier);
+}
+
 export function isKnownCanonicalBrand(identifier: string | null | undefined, kind: BrandAssetKind = "merchant") {
   return Boolean(getCanonicalDomain(identifier, kind));
 }
