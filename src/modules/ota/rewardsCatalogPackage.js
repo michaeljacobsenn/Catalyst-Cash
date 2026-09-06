@@ -11,7 +11,7 @@ export const OTA_VALUATIONS_METADATA_KEY = "ota_valuations_metadata";
 export const OTA_REWARDS_PACKAGE_KEY = "ota_rewards_package_v1";
 export const OTA_REWARDS_PACKAGE_SCHEMA_VERSION = 1;
 
-function parseCatalogDate(value) {
+export function parseCatalogDate(value) {
   const parsed = new Date(String(value || ""));
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }

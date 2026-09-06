@@ -7,6 +7,7 @@ import {
   syncOTAData,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
+import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
 import {
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
@@ -348,6 +349,10 @@ async function syncWithResponses({
 
 afterEach(() => {
   clearScheduledDecisionStateRevocationForTests();
+  // The accepted-release floor is module state like every other reset below.
+  // Without this, a test that winds the clock back is measured against a
+  // release an earlier test accepted, and refused as a rollback.
+  __resetSessionFloorForTests();
   revokeAllDecisionSectionRuntimeAuthorizations();
   storage.clear();
   resetMerchantDatabaseToBundled();
