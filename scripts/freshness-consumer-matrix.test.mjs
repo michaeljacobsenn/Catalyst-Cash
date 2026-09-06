@@ -40,7 +40,7 @@ describe("the matrix stays tied to the code", () => {
     const matrix = buildConsumerMatrix({
       payloadKeys: ["REWARDS_CATALOG"],
       gateSites: new Map([["REWARDS_CATALOG", []]]),
-      recordDebt: new Map(),
+      recordInventory: { available: true, reason: null, bySurface: new Map([["X", { records: 1, debt: 0 }]]) },
     });
     expect(matrix.inconsistent).toEqual(["REWARDS_CATALOG"]);
   });
@@ -52,13 +52,13 @@ describe("the matrix stays tied to the code", () => {
     const matrix = buildConsumerMatrix({
       payloadKeys: ["PUBLIC_OFFERS"],
       gateSites: new Map([["PUBLIC_OFFERS", []]]),
-      recordDebt: new Map(),
+      recordInventory: { available: true, reason: null, bySurface: new Map([["X", { records: 1, debt: 0 }]]) },
     });
     expect(matrix.inconsistent).toEqual([]);
     expect(matrix.rows[0].gate).toBe("SECTION_SPECIFIC");
   });
 
-  it("separates unproven delivery from a surface with nothing to prove", () => {
+  it("separates source readiness from delivery, and never claims delivery", () => {
     const matrix = buildConsumerMatrix({
       payloadKeys: ["CANCELLATION_LINKS", "MERCHANT_DATABASE", "FINANCIAL_POLICY_CATALOG"],
       gateSites: new Map([
@@ -66,23 +66,67 @@ describe("the matrix stays tied to the code", () => {
         ["MERCHANT_DATABASE", [{ file: "b.js", calls: 1 }]],
         ["FINANCIAL_POLICY_CATALOG", [{ file: "c.js", calls: 1 }]],
       ]),
-      recordDebt: new Map([
-        ["CANCELLATION_LINKS", { records: 202, debt: 0 }],
-        ["TAX_POLICY_TABLES", { records: 70, debt: 67 }],
-      ]),
+      recordInventory: {
+        available: true,
+        reason: null,
+        bySurface: new Map([
+          ["CANCELLATION_LINKS", { records: 202, debt: 0 }],
+          ["TAX_POLICY_TABLES", { records: 70, debt: 67 }],
+        ]),
+      },
     });
-    const byKey = Object.fromEntries(matrix.rows.map((row) => [row.payloadKey, row.deliveryProof]));
-    expect(byKey.CANCELLATION_LINKS).toBe("LOCAL");
-    // A deterministic-policy surface has no external source to prove; calling
-    // that "unproven" would invent an obligation.
-    expect(byKey.MERCHANT_DATABASE).toBe("NOT_RECORD_TRACKED");
-    expect(byKey.FINANCIAL_POLICY_CATALOG).toBe("PARTIALLY_UNAVAILABLE");
+    const byKey = Object.fromEntries(matrix.rows.map((row) => [row.payloadKey, row.sourceReadiness]));
+    // transportEligible means a usable source strategy exists. It is not
+    // evidence, and it is not delivery.
+    expect(byKey.CANCELLATION_LINKS).toBe("ALL_RECORDS_HAVE_A_SOURCE_STRATEGY");
+    expect(byKey.MERCHANT_DATABASE).toBe("NOT_IN_RECORD_INVENTORY");
+    expect(byKey.FINANCIAL_POLICY_CATALOG).toBe("SOURCE_DISCOVERY_OUTSTANDING");
+    // No row claims delivery, whatever its readiness.
+    expect(matrix.rows.every((row) => row.deliveryProof === "NOT_ESTABLISHED_LOCALLY")).toBe(true);
   });
 
-  it("reports how refresh actually happens rather than assuming a resume loop", () => {
-    const matrix = buildConsumerMatrix({ payloadKeys: [], gateSites: new Map(), recordDebt: new Map() });
-    expect(matrix.refresh.onRead).toMatch(/re-checks expiry on every call/);
-    expect(matrix.refresh.resumeCoordinator).toMatch(/not duplicated/);
+  it("keeps expiry enforcement separate from obtaining a newer release", () => {
+    // Enforcing an expiry is not acquiring an update. An app that reliably does
+    // the first can still never do the second, and one "refresh" heading hid
+    // that.
+    const matrix = buildConsumerMatrix({
+      payloadKeys: [],
+      gateSites: new Map(),
+      recordInventory: { available: true, reason: null, bySurface: new Map([["X", { records: 1, debt: 0 }]]) },
+    });
+    expect(matrix.expiryEnforcement.onRead).toMatch(/re-checks expiry on every call/);
+    expect(matrix.releaseAcquisition.established).toBe(false);
+    expect(matrix).not.toHaveProperty("refresh");
+  });
+
+  it("labels gate call sites as candidates rather than proof of guarding", () => {
+    const matrix = buildConsumerMatrix({
+      payloadKeys: ["REWARDS_CATALOG"],
+      gateSites: new Map([["REWARDS_CATALOG", [{ file: "a.js", calls: 1 }]]]),
+      recordInventory: { available: true, reason: null, bySurface: new Map([["REWARDS_CATALOG", { records: 1, debt: 0 }]]) },
+    });
+    // A grep finds where the gate is called, not that every consumer passes
+    // through one.
+    expect(matrix.rows[0].candidateGuardCallSites).toHaveLength(1);
+    expect(matrix.rows[0]).not.toHaveProperty("gateCallSites");
+  });
+
+  it("keeps an unusable record inventory unknown instead of finished", () => {
+    for (const inventory of [
+      { available: false, reason: "watch plan threw", bySurface: new Map() },
+      { available: false, reason: "the record watch plan produced no surfaces", bySurface: new Map() },
+    ]) {
+      const matrix = buildConsumerMatrix({
+        payloadKeys: ["CANCELLATION_LINKS"],
+        gateSites: new Map([["CANCELLATION_LINKS", [{ file: "a.ts", calls: 1 }]]]),
+        recordInventory: inventory,
+      });
+      // Not NOT_IN_RECORD_INVENTORY: that reads as a finished state and would
+      // turn a broken inventory into a clean matrix.
+      expect(matrix.rows[0].sourceReadiness).toBe("UNKNOWN");
+      expect(matrix.rows[0].recordCount).toBeNull();
+      expect(matrix.recordInventoryAvailable).toBe(false);
+    }
   });
 
   it("agrees with the live repository: every section is gated somewhere", () => {
@@ -90,7 +134,7 @@ describe("the matrix stays tied to the code", () => {
     const matrix = buildConsumerMatrix({
       payloadKeys,
       gateSites: findGateCallSites(ROOT, payloadKeys),
-      recordDebt: new Map(),
+      recordInventory: { available: true, reason: null, bySurface: new Map([["X", { records: 1, debt: 0 }]]) },
     });
     expect(matrix.ungated).toEqual([]);
     expect(matrix.inconsistent).toEqual([]);

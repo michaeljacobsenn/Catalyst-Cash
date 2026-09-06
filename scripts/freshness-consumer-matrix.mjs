@@ -82,30 +82,42 @@ export function findGateCallSites(root, payloadKeys) {
   return sites;
 }
 
-export function buildConsumerMatrix({ payloadKeys, gateSites, recordDebt }) {
+export function buildConsumerMatrix({ payloadKeys, gateSites, recordInventory }) {
   const rows = payloadKeys.map((key) => {
     const declared = CONSUMER_BEHAVIOUR[key] || null;
     const sites = gateSites.get(key) || [];
     const surfaces = (DECISION_SECTION_SURFACES[key] || []).map((entry) => entry.surfaceId);
-    const debt = surfaces.reduce((total, surfaceId) => total + (recordDebt.get(surfaceId)?.debt ?? 0), 0);
-    const records = surfaces.reduce((total, surfaceId) => total + (recordDebt.get(surfaceId)?.records ?? 0), 0);
+    const inventoryKnown = recordInventory.available === true && recordInventory.bySurface.size > 0;
+    const debt = surfaces.reduce((total, surfaceId) => total + (recordInventory.bySurface.get(surfaceId)?.debt ?? 0), 0);
+    const records = surfaces.reduce((total, surfaceId) => total + (recordInventory.bySurface.get(surfaceId)?.records ?? 0), 0);
     return {
       payloadKey: key,
       surfaces,
       maintenanceClasses: [...new Set((DECISION_SECTION_SURFACES[key] || []).map((entry) => entry.maintenanceClass))],
       gate: declared?.gate ?? "UNKNOWN",
-      gateCallSites: sites,
+      // Candidate guards. A source search finds where the gate is *called*; it
+      // does not establish that every consumer of this section passes through
+      // one. Proving that needs the consumer paths, not a grep.
+      candidateGuardCallSites: sites,
       whenClosed: declared?.whenClosed ?? null,
       verifiedIn: declared?.verifiedIn ?? null,
-      // Delivery proof: records that still need a source are not provable here
-      // however healthy the local tree looks.
-      deliveryRecords: records,
-      deliveryProofUnavailableRecords: debt,
-      // Three distinct states, not two: proven locally, known to be missing, or
-      // outside the record inventory entirely — a deterministic-policy surface
-      // has no external source to prove and must not read as unproven.
-      deliveryProof: records === 0 ? "NOT_RECORD_TRACKED" : debt === 0 ? "LOCAL" : "PARTIALLY_UNAVAILABLE",
-      deliveryProofLocal: records > 0 && debt === 0,
+      // Source readiness, which is what the watch plan's transportEligible
+      // actually measures: whether a record has a usable source strategy. It is
+      // not evidence that the source was fetched, extracted, approved or
+      // current, and it is not delivery.
+      recordCount: inventoryKnown ? records : null,
+      sourceDiscoveryDebtRecords: inventoryKnown ? debt : null,
+      sourceReadiness: !inventoryKnown
+        ? "UNKNOWN"
+        : records === 0
+          ? "NOT_IN_RECORD_INVENTORY"
+          : debt === 0 ? "ALL_RECORDS_HAVE_A_SOURCE_STRATEGY" : "SOURCE_DISCOVERY_OUTSTANDING",
+      // Delivery is a separate fact and this matrix establishes none of it.
+      // Nothing here observes what a deployed client received, and the
+      // maintenance producers currently issue zero delivery receipts.
+      deliveryProof: "NOT_ESTABLISHED_LOCALLY",
+      deliveryProofReason: "no local observation of a deployed destination; delivery parity for"
+        + " app-bundle and worker has no committed artifact to inspect",
       // The state a reviewer should look at: a section claiming the shared
       // capability gate with no call site is not gated by it at all.
       inconsistent: declared?.gate === "RUNTIME_CAPABILITY" && sites.length === 0,
@@ -119,39 +131,67 @@ export function buildConsumerMatrix({ payloadKeys, gateSites, recordDebt }) {
     sectionSpecificGated: rows.filter((row) => row.gate === "SECTION_SPECIFIC").length,
     ungated: rows.filter((row) => row.gate === "UNKNOWN").map((row) => row.payloadKey),
     inconsistent: rows.filter((row) => row.inconsistent).map((row) => row.payloadKey),
-    withLocalDeliveryProof: rows.filter((row) => row.deliveryProof === "LOCAL").length,
-    withUnavailableDeliveryProof: rows.filter((row) => row.deliveryProof === "PARTIALLY_UNAVAILABLE").length,
-    notRecordTracked: rows.filter((row) => row.deliveryProof === "NOT_RECORD_TRACKED").length,
+    // Counted on the source-readiness axis only. There is deliberately no
+    // "sections with delivery proof" number, because that number would be zero
+    // and reporting it as a category invites reading readiness as delivery.
+    sourceReadinessUnknown: rows.filter((row) => row.sourceReadiness === "UNKNOWN").length,
+    allRecordsHaveASourceStrategy: rows.filter((row) => row.sourceReadiness === "ALL_RECORDS_HAVE_A_SOURCE_STRATEGY").length,
+    sourceDiscoveryOutstanding: rows.filter((row) => row.sourceReadiness === "SOURCE_DISCOVERY_OUTSTANDING").length,
+    notInRecordInventory: rows.filter((row) => row.sourceReadiness === "NOT_IN_RECORD_INVENTORY").length,
+    recordInventoryAvailable: recordInventory.available === true,
+    recordInventoryUnavailableReason: recordInventory.available === true ? null : recordInventory.reason,
     // How refresh actually happens, read from the runtime module rather than
     // assumed. Expiry is checked on every read against the wall clock, so a
     // session resumed after the timer failed to fire cannot use an expired
     // capability; the timer and the revision listener only make the UI react
     // sooner. That is why no additional resume loop is added here.
-    refresh: {
+    // Two different facts that a single "refresh" heading previously ran
+    // together. Enforcing an expiry is not the same as obtaining a newer
+    // release, and an app that reliably does the first can still never do the
+    // second.
+    expiryEnforcement: {
       onRead: "isDecisionSectionRuntimeAuthorized re-checks expiry on every call and deletes an expired capability",
       onTimer: "scheduleRuntimeExpiryTimer fires at the soonest system-clock expiry",
       onChange: "notifyRuntimeAuthorizationChange bumps a revision and notifies listeners",
-      resumeCoordinator: "not duplicated — the read-time check already fails closed after a suspend, and hooks/persistentImageResumeSignal.js remains the resume trigger for assets",
+      afterSuspend: "the read-time check fails closed, so a resumed session cannot use an expired capability",
+    },
+    releaseAcquisition: {
+      established: false,
+      note: "this matrix does not establish that an already-open client obtains or accepts a newer"
+        + " signed release. Ordering against the last accepted OTA, prevalidation, partial-application"
+        + " behaviour and a refresh coordinator are separate work and are not evidenced here.",
     },
     rows,
   };
 }
 
-async function recordDebtBySurface(root) {
-  const debt = new Map();
+/**
+ * Source readiness per surface, from the record-level watch plan.
+ *
+ * An inventory that fails to load, or loads empty, is reported unavailable. It
+ * must not collapse into "this surface has no records", which reads as a
+ * finished state and would quietly turn a broken inventory into a clean matrix.
+ */
+async function loadRecordInventory(root) {
+  const bySurface = new Map();
   try {
     const { buildCatalogRecordWatchPlan } = await import("./catalog-record-watch-plan.mjs");
     const plan = await buildCatalogRecordWatchPlan({ root, generatedAt: new Date().toISOString() });
     for (const record of plan.records) {
-      const entry = debt.get(record.surfaceId) || { records: 0, debt: 0 };
+      const entry = bySurface.get(record.surfaceId) || { records: 0, debt: 0 };
       entry.records += 1;
+      // transportEligible means a usable source strategy exists. Not fetched,
+      // not extracted, not approved, not current, and not delivered.
       if (!record.transportEligible) entry.debt += 1;
-      debt.set(record.surfaceId, entry);
+      bySurface.set(record.surfaceId, entry);
     }
-  } catch {
-    // Reported as unavailable rather than as zero debt.
+    if (bySurface.size === 0) {
+      return { available: false, reason: "the record watch plan produced no surfaces", bySurface };
+    }
+    return { available: true, reason: null, bySurface };
+  } catch (error) {
+    return { available: false, reason: String(error?.message || error), bySurface };
   }
-  return debt;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -159,7 +199,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const matrix = buildConsumerMatrix({
     payloadKeys,
     gateSites: findGateCallSites(ROOT, payloadKeys),
-    recordDebt: await recordDebtBySurface(ROOT),
+    recordInventory: await loadRecordInventory(ROOT),
   });
   if (process.argv.includes("--json")) {
     process.stdout.write(`${JSON.stringify(matrix, null, 2)}\n`);
@@ -168,18 +208,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       + ` ${matrix.runtimeCapabilityGated} on the shared capability,`
       + ` ${matrix.sectionSpecificGated} on a section-specific gate,`
       + ` ${matrix.ungated.length} ungated`);
-    console.log(`With local delivery proof: ${matrix.withLocalDeliveryProof}\n`);
+    console.log(`Source readiness: ${matrix.allRecordsHaveASourceStrategy} with a strategy for every record,`
+      + ` ${matrix.sourceDiscoveryOutstanding} outstanding, ${matrix.notInRecordInventory} not in the record inventory,`
+      + ` ${matrix.sourceReadinessUnknown} unknown`);
+    console.log("Delivery proof: none established locally for any section.\n");
     for (const row of matrix.rows) {
       console.log(`${row.payloadKey}  [${row.gate}]`);
       console.log(`  surfaces: ${row.surfaces.join(", ")}`);
       console.log(`  when closed: ${row.whenClosed || "NOT ESTABLISHED"}`);
-      console.log(`  delivery proof: ${row.deliveryProof === "LOCAL" ? "local"
-        : row.deliveryProof === "NOT_RECORD_TRACKED" ? "not record-tracked (no external source to prove)"
-          : `unavailable for ${row.deliveryProofUnavailableRecords}/${row.deliveryRecords} record(s)`}`);
+      console.log(`  source readiness: ${row.sourceReadiness}`
+        + (row.recordCount === null ? "" : ` (${row.sourceDiscoveryDebtRecords}/${row.recordCount} record(s) still need a source)`));
+      console.log("  delivery proof: not established locally");
     }
     if (matrix.inconsistent.length > 0) {
       console.log(`\nDeclared capability-gated but no call site: ${matrix.inconsistent.join(", ")}`);
     }
   }
-  if (matrix.ungated.length > 0 || matrix.inconsistent.length > 0) process.exitCode = 1;
+  if (!matrix.recordInventoryAvailable) {
+    console.error(`\nRecord inventory unavailable: ${matrix.recordInventoryUnavailableReason}`);
+  }
+  // An unknown inventory fails the command. Emitting a matrix whose readiness
+  // column is entirely unknown, with a zero exit, would read as a pass.
+  if (matrix.ungated.length > 0 || matrix.inconsistent.length > 0 || !matrix.recordInventoryAvailable) {
+    process.exitCode = 1;
+  }
 }
