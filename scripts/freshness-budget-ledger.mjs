@@ -298,6 +298,26 @@ export function releaseReservation({ directory, token, confirmedUnspent, now = D
   return completeReservation({ directory, token, actualCost: 0, now, status: "RELEASED" });
 }
 
+/**
+ * A read-only view of what the ledger holds, for callers that must check their
+ * own records agree with it.
+ *
+ * Deliberately narrow and deliberately not the ledger's JSON: a caller reading
+ * the file itself would be reading unvalidated bytes and reimplementing the
+ * accounting it is supposed to be checking against. This validates and returns
+ * the identity of each reservation and nothing derived.
+ */
+export function reservationFacts({ directory }) {
+  return withBudgetLock(directory, () => readBudget(directory).reservations.map((entry) => ({
+    token: entry.token,
+    requestId: entry.requestId,
+    runnerId: entry.runnerId,
+    estimate: entry.estimate,
+    status: entry.status,
+    actualCost: entry.actualCost,
+  })));
+}
+
 /** Invalid state throws. Unknown allowance is null; unknown spending remains held. */
 export function budgetState({ directory, limit, now = Date.now() }) {
   if (!validTime(now)) throw new Error("INVALID_REQUEST: invalid budget clock");

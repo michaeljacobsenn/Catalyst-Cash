@@ -36,7 +36,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { reserveBudget, budgetState, settleReservation } from "./freshness-budget-ledger.mjs";
+import { reserveBudget, budgetState, reservationFacts, settleReservation } from "./freshness-budget-ledger.mjs";
 import { selectFreshnessWork } from "./freshness-work-selection.mjs";
 
 const JOURNAL_FILE = "freshness-run-journal.json";
@@ -135,6 +135,63 @@ function attemptProblem(attempt, seen) {
 }
 
 /**
+ * Whether a journal attempt and the reservation it names are the same fact.
+ *
+ * The fields being well-shaped says nothing about whose money they point at. A
+ * valid-looking DONE record carrying another request's token settled that other
+ * request's hold and reported it as this one's work — cross-record corruption
+ * accepted as a confirmed settlement.
+ */
+function associationProblem(attempt, reservation) {
+  if (!reservation) return `token names no reservation in the ledger`;
+  if (reservation.requestId !== attempt.requestId) {
+    return `token belongs to ${reservation.requestId}, not ${attempt.requestId}`;
+  }
+  if (reservation.runnerId !== attempt.owner) {
+    return `claim owner ${attempt.owner} disagrees with the reservation's ${reservation.runnerId}`;
+  }
+  if (reservation.estimate !== attempt.estimate) {
+    return `estimate ${attempt.estimate} disagrees with the reserved ${reservation.estimate}`;
+  }
+  if (attempt.status === SETTLED) {
+    if (reservation.status !== SETTLED) return `is settled here but ${reservation.status} in the ledger`;
+    if (reservation.actualCost !== attempt.cost) {
+      return `settled at ${attempt.cost} but the ledger recorded ${reservation.actualCost}`;
+    }
+  }
+  if (attempt.status === DONE) {
+    if (reservation.status === "RELEASED") return `is complete here but released as unspent in the ledger`;
+    // A ledger that already settled this at the same cost is the crash cut
+    // between charging and recording it, which is recoverable rather than wrong.
+    if (reservation.status === SETTLED && reservation.actualCost !== attempt.cost) {
+      return `measured ${attempt.cost} but the ledger settled ${reservation.actualCost}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Check every persisted attempt against the accounting it claims, under the
+ * ledger's own lock and through its own validated view.
+ */
+function associationProblems(attempts, directory) {
+  const facts = new Map(reservationFacts({ directory }).map((entry) => [entry.token, entry]));
+  const tokenOwners = new Map();
+  const problems = [];
+  for (const attempt of attempts) {
+    const claimed = tokenOwners.get(attempt.token);
+    if (claimed && claimed !== attempt.requestId) {
+      problems.push({ requestId: attempt.requestId, reason: `token is also claimed by ${claimed}` });
+      continue;
+    }
+    tokenOwners.set(attempt.token, attempt.requestId);
+    const problem = associationProblem(attempt, facts.get(attempt.token));
+    if (problem) problems.push({ requestId: attempt.requestId, reason: problem });
+  }
+  return problems;
+}
+
+/**
  * Read the journal, or refuse.
  *
  * A record this cannot vouch for is not proof that the work never ran, so the
@@ -217,6 +274,32 @@ async function recoverKnownCosts({ directory, now }) {
 }
 
 /**
+ * What is outstanding, whatever this cycle chose to do.
+ *
+ * A persisted interrupted attempt is operational state even when the candidate
+ * list is empty, unaffordable, or no longer contains that work. Reporting it
+ * only when selection happened to reach it made held money disappear from view
+ * while it was still held.
+ */
+function durablePendingWork(directory) {
+  const attempts = withExecutionLock(directory, () => readJournal(directory).attempts);
+  const journalled = new Set(attempts.map((attempt) => attempt.token));
+  const held = reservationFacts({ directory })
+    .filter((entry) => entry.status !== SETTLED && entry.status !== "RELEASED");
+  return {
+    // Claimed, started, and never seen to finish. Never released, never called zero.
+    unknownSpend: attempts.filter((attempt) => attempt.status === STARTED)
+      .map((attempt) => ({ requestId: attempt.requestId, owner: attempt.owner, estimate: attempt.estimate })),
+    // A measured cost the ledger has not taken yet.
+    settlementPending: attempts.filter((attempt) => attempt.status === DONE)
+      .map((attempt) => ({ requestId: attempt.requestId, cost: attempt.cost })),
+    // Money held against work this journal knows nothing about.
+    orphanReservations: held.filter((entry) => !journalled.has(entry.token))
+      .map((entry) => ({ requestId: entry.requestId, runnerId: entry.runnerId, estimate: entry.estimate, status: entry.status })),
+  };
+}
+
+/**
  * Run one cycle.
  *
  * `execute(candidate)` performs the work and returns `{ cost }`. It is called at
@@ -240,6 +323,16 @@ export async function runFreshnessCycle({
   if (!text(directory)) throw new Error("INVALID_REQUEST: an isolated state directory is required");
   if (!text(runnerId)) throw new Error("INVALID_REQUEST: a runner identity is required");
 
+  // Nothing is settled or executed until the journal and the accounting agree.
+  const attempts = withExecutionLock(directory, () => readJournal(directory).attempts);
+  const problems = associationProblems(attempts, directory);
+  if (problems.length > 0) {
+    // Both records are left exactly as they are, both holds stand, and no
+    // unrelated work runs until a person has reconciled this.
+    return summarise(null, [], [], durablePendingWork(directory),
+      { allowanceAvailable: nonnegative(limit), executorCalls: 0, reconciliation: problems });
+  }
+
   const recovered = await recoverKnownCosts({ directory, now });
   const allowanceAvailable = nonnegative(limit);
   const state = allowanceAvailable ? budgetState({ directory, limit, now }) : null;
@@ -251,10 +344,11 @@ export async function runFreshnessCycle({
     allowance: allowanceAvailable ? { limit, spent: state.spent, reservedByOthers: state.outstanding } : null,
   });
   if (!allowanceAvailable || selection.selected.length === 0) {
-    return summarise(selection, [], recovered, { allowanceAvailable, executorCalls: 0 });
+    return summarise(selection, [], recovered, durablePendingWork(directory),
+      { allowanceAvailable, executorCalls: 0, reconciliation: [] });
   }
 
-  const attempts = [];
+  const cycleAttempts = [];
   let executorCalls = 0;
   for (const candidate of selection.selected) {
     const requestId = workRequestId(candidate);
@@ -281,7 +375,7 @@ export async function runFreshnessCycle({
       return { claimed: true };
     });
     if (!claim.claimed) {
-      attempts.push(unclaimed(candidate, requestId, claim.existing, reservation, runnerId));
+      cycleAttempts.push(unclaimed(candidate, requestId, claim.existing, reservation, runnerId));
       continue;
     }
     let result;
@@ -290,27 +384,28 @@ export async function runFreshnessCycle({
       result = await execute(candidate);
     } catch (error) {
       // A failure is not a report that nothing was spent. The hold stays.
-      attempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTOR_FAILED,
+      cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTOR_FAILED,
         reason: error?.message || String(error), cost: null });
       continue;
     }
     const cost = result?.cost;
     // `Number(null)` is zero, and zero is a measurement an absent cost has not earned.
     if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) {
-      attempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.SPEND_UNKNOWN, cost: null });
+      cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.SPEND_UNKNOWN, cost: null });
       continue;
     }
     updateAttempt(directory, requestId, { status: DONE, cost, finishedAt: new Date(now).toISOString() });
     const settlement = settleReservation({ directory, token: reservation.token, actualCost: cost, now });
     if (!settlement.settled) {
       // Durably complete, not yet charged. The next cycle recovers it.
-      attempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.SETTLEMENT_PENDING, cost, reason: settlement.outcome });
+      cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.SETTLEMENT_PENDING, cost, reason: settlement.outcome });
       continue;
     }
     updateAttempt(directory, requestId, { status: SETTLED, settledAt: new Date(now).toISOString() });
-    attempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTED, cost });
+    cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTED, cost });
   }
-  return summarise(selection, attempts, recovered, { allowanceAvailable: true, executorCalls });
+  return summarise(selection, cycleAttempts, recovered, durablePendingWork(directory),
+    { allowanceAvailable: true, executorCalls, reconciliation: [] });
 }
 
 function unclaimed(candidate, requestId, existing, reservation, runnerId) {
@@ -323,27 +418,39 @@ function unclaimed(candidate, requestId, existing, reservation, runnerId) {
   return { ...base, outcome: RUN_OUTCOME.SPEND_UNKNOWN };
 }
 
-function summarise(selection, attempts, recovered, { allowanceAvailable, executorCalls }) {
-  const all = [...recovered.map((entry) => ({ ...entry, id: entry.requestId.split("#")[0] })), ...attempts];
+function summarise(selection, cycleAttempts, recovered, pending, { allowanceAvailable, executorCalls, reconciliation }) {
+  const all = [...recovered.map((entry) => ({ ...entry, id: entry.requestId.split("#")[0] })), ...cycleAttempts];
   const of = (outcome) => all.filter((entry) => entry.outcome === outcome).map((entry) => entry.id).sort();
+  const idOf = (entry) => entry.requestId.split("#")[0];
+  const needsReconciliation = reconciliation.length > 0
+    || pending.unknownSpend.length > 0
+    || pending.settlementPending.length > 0
+    || pending.orphanReservations.length > 0;
   return {
     allowanceAvailable,
     executorCalls,
-    selectedIds: selection.selectedIds,
+    selectedIds: selection?.selectedIds ?? [],
     executedIds: of(RUN_OUTCOME.EXECUTED),
     alreadyExecutedIds: of(RUN_OUTCOME.ALREADY_EXECUTED),
-    // A measured cost that is durably recorded but not yet charged. Recoverable.
-    settlementPendingIds: of(RUN_OUTCOME.SETTLEMENT_PENDING),
     recoveredSettlementIds: of(RUN_OUTCOME.RECOVERED_SETTLEMENT),
-    // Held money nobody can account for. Conservative, and never auto-released.
-    unknownSpendIds: [...of(RUN_OUTCOME.SPEND_UNKNOWN), ...of(RUN_OUTCOME.EXECUTOR_FAILED)].sort(),
     claimedElsewhereIds: of(RUN_OUTCOME.CLAIMED_ELSEWHERE),
     notReservedIds: of(RUN_OUTCOME.NOT_RESERVED),
+    // Durable, not incidental: these come from what is persisted, so work this
+    // cycle never looked at is still reported.
+    settlementPendingIds: [...new Set(pending.settlementPending.map(idOf))].sort(),
+    unknownSpendIds: [...new Set(pending.unknownSpend.map(idOf))].sort(),
+    pending,
+    // Records that do not agree with the accounting they name. Nothing was
+    // settled or executed this cycle while any of these stand.
+    reconciliation,
+    // Something is outstanding, whether or not anything was due.
+    needsReconciliation,
     attempts: all,
-    blocked: selection.blocked,
-    noWork: selection.noWork && allowanceAvailable,
-    // Confirmed settlements only. A measured cost is not a charge until the
-    // ledger says it took it.
+    blocked: selection?.blocked ?? [],
+    // Nothing was due. Distinct from nothing needing attention.
+    noWork: Boolean(selection?.noWork) && allowanceAvailable,
+    // Nothing happened at all this cycle: no execution and no recovery.
+    idle: executorCalls === 0 && recovered.length === 0 && (selection?.selected.length ?? 0) === 0,
     settledCost: all
       .filter((entry) => entry.outcome === RUN_OUTCOME.EXECUTED || entry.outcome === RUN_OUTCOME.RECOVERED_SETTLEMENT)
       .reduce((sum, entry) => sum + entry.cost, 0),

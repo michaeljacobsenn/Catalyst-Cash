@@ -391,13 +391,12 @@ describe("the journal is state, not a hint", () => {
 
 describe("unknown spend stays a person's decision", () => {
   it("keeps the spend unknown when the executor fails or measures nothing", async () => {
-    for (const [id, execute] of [
-      ["a", async () => { throw new Error("process interrupted"); }],
-      ["b", async () => ({ cost: null })],
-    ]) {
-      const result = await cycle({ candidates: [candidate(id)], limit: 100, execute });
-      expect(result.unknownSpendIds).toEqual([id]);
-    }
+    // Unknown spend is durable, so the second cycle still reports the first
+    // one's stranded attempt alongside its own.
+    const first = await cycle({ candidates: [candidate("a")], limit: 100, execute: async () => { throw new Error("process interrupted"); } });
+    expect(first.unknownSpendIds).toEqual(["a"]);
+    const second = await cycle({ candidates: [candidate("b")], limit: 100, execute: async () => ({ cost: null }) });
+    expect(second.unknownSpendIds).toEqual(["a", "b"]);
     expect(budgetState({ directory, limit: 100, now: NOW })).toMatchObject({ spent: 0, outstanding: 20 });
   });
 
@@ -409,5 +408,165 @@ describe("unknown spend stays a person's decision", () => {
     // accepts an explicit confirmation that nothing was spent.
     expect(releaseReservation({ directory, token, confirmedUnspent: true, now: NOW }).released).toBe(true);
     expect(budgetState({ directory, limit: 100, now: NOW }).outstanding).toBe(0);
+  });
+});
+
+describe("a journal record must name the accounting it claims", () => {
+  /** Two real holds, and a valid-looking DONE record for one carrying the other's token. */
+  function crossedTokens({ cost = 7 } = {}) {
+    const a = reserveBudget({ directory, runnerId: "owner-a", requestId: "work-a", estimate: 10, limit: 100, now: NOW });
+    const b = reserveBudget({ directory, runnerId: "owner-b", requestId: "work-b", estimate: 20, limit: 100, now: NOW });
+    writeJournal([{
+      requestId: "work-a", status: "DONE", owner: "owner-a", claimId: "c1", token: b.token,
+      estimate: 10, startedAt: new Date(NOW).toISOString(), cost, finishedAt: new Date(NOW).toISOString(), settledAt: null,
+    }]);
+    return { a, b };
+  }
+
+  it("refuses a record whose token belongs to another reservation", async () => {
+    // The fields were all well shaped, and settling on them charged the other
+    // request's hold while reporting it as this one's work.
+    crossedTokens();
+    const before = fs.readFileSync(journalFile(), "utf8");
+    const { execute, calls } = executor();
+    const result = await cycle({ candidates: [candidate("c")], limit: 100, execute });
+
+    expect(result.reconciliation).toHaveLength(1);
+    expect(result.reconciliation[0]).toMatchObject({ requestId: "work-a" });
+    expect(result.reconciliation[0].reason).toContain("work-b");
+    expect(result.needsReconciliation).toBe(true);
+    // Both holds stand, nothing was spent, and no unrelated work ran.
+    expect(budgetState({ directory, limit: 100, now: NOW })).toMatchObject({ spent: 0, outstanding: 30 });
+    expect(calls).toEqual([]);
+    expect(result.executorCalls).toBe(0);
+    expect(fs.readFileSync(journalFile(), "utf8")).toBe(before);
+  });
+
+  it("refuses an owner, estimate or unknown-token mismatch", async () => {
+    const base = seedCrash("AFTER_COMPLETION");
+    const stored = readExecutionJournal(directory).attempts[0];
+    for (const [label, patch] of [
+      ["owner", { owner: "someone-else" }],
+      ["estimate", { estimate: 11 }],
+      ["token", { token: "a-token-the-ledger-never-issued" }],
+    ]) {
+      writeJournal([{ ...stored, ...patch }]);
+      const { execute, calls } = executor();
+      const result = await cycle({ candidates: [base.work], limit: 100, execute });
+      expect(result.reconciliation.length, label).toBe(1);
+      expect(calls, label).toEqual([]);
+      expect(budgetState({ directory, limit: 100, now: NOW }).spent, label).toBe(0);
+    }
+  });
+
+  it("refuses two records sharing one token", async () => {
+    const { a } = crossedTokens();
+    const shared = {
+      status: "STARTED", owner: "owner-a", claimId: "c", token: a.token, estimate: 10,
+      startedAt: new Date(NOW).toISOString(), cost: null, finishedAt: null, settledAt: null,
+    };
+    writeJournal([{ ...shared, requestId: "work-a" }, { ...shared, requestId: "work-other" }]);
+    const { execute } = executor();
+    const result = await cycle({ candidates: [candidate("c")], limit: 100, execute });
+
+    expect(result.reconciliation.some((entry) => entry.reason.includes("also claimed by"))).toBe(true);
+    expect(result.executorCalls).toBe(0);
+  });
+
+  it("refuses a settled record the ledger does not agree with", async () => {
+    for (const [label, mutate] of [
+      ["ledger still holds it", (stored) => ({ ...stored, status: "SETTLED", settledAt: new Date(NOW).toISOString() })],
+      ["cost disagrees", (stored) => ({ ...stored, cost: 9 })],
+    ]) {
+      fs.rmSync(directory, { recursive: true, force: true });
+      directory = fs.mkdtempSync(path.join(os.tmpdir(), "freshness-run-"));
+      const seeded = seedCrash(label === "cost disagrees" ? "AFTER_SETTLEMENT" : "AFTER_COMPLETION");
+      writeJournal([mutate(readExecutionJournal(directory).attempts[0])]);
+      const { execute, calls } = executor();
+      const result = await cycle({ candidates: [seeded.work], limit: 100, execute });
+      expect(result.reconciliation.length, label).toBe(1);
+      expect(calls, label).toEqual([]);
+    }
+  });
+
+  it("still recovers a record that does agree, including one already settled at the same cost", async () => {
+    // The crash cut between charging and recording the charge is recoverable,
+    // not a mismatch.
+    seedCrash("AFTER_SETTLEMENT");
+    const result = await cycle({ candidates: [], limit: 100, execute: async () => ({ cost: 0 }) });
+
+    expect(result.reconciliation).toEqual([]);
+    expect(result.recoveredSettlementIds).toEqual(["a"]);
+    expect(budgetState({ directory, limit: 100, now: NOW })).toMatchObject({ spent: 7, settlements: 1 });
+  });
+});
+
+describe("what is outstanding does not depend on what was selected", () => {
+  it("reports a stranded attempt when the candidate list is empty", async () => {
+    seedCrash("AFTER_CLAIM");
+    const { execute, calls } = executor();
+    const result = await cycle({ candidates: [], limit: 100, execute });
+
+    // Nothing was due, and something still needs a person. Those are not the
+    // same fact, and the held money must not vanish from the report.
+    expect(result.noWork).toBe(true);
+    expect(result.needsReconciliation).toBe(true);
+    expect(result.unknownSpendIds).toEqual(["a"]);
+    expect(result.pending.unknownSpend).toHaveLength(1);
+    expect(result.pending.unknownSpend[0]).toMatchObject({ owner: "test-runner", estimate: 10 });
+    expect(result.pending.unknownSpend[0].requestId).toMatch(/^a#0@/);
+    expect(calls).toEqual([]);
+    expect(budgetState({ directory, limit: 100, now: NOW }).outstanding).toBe(10);
+  });
+
+  it("reports it when the hold has taken the whole budget", async () => {
+    seedCrash("AFTER_CLAIM", { estimate: 10, limit: 10 });
+    const result = await cycle({ candidates: [candidate("b", { estimatedCost: 5 })], limit: 10, execute: async () => ({ cost: 5 }) });
+
+    expect(result.unknownSpendIds).toEqual(["a"]);
+    expect(result.needsReconciliation).toBe(true);
+    expect(result.blocked.map((entry) => entry.id)).toEqual(["b"]);
+  });
+
+  it("reports it when the work is no longer a candidate at all", async () => {
+    seedCrash("AFTER_CLAIM");
+    const result = await cycle({ candidates: [candidate("z", { estimatedCost: 1 })], limit: 100, execute: async () => ({ cost: 1 }) });
+
+    expect(result.executedIds).toEqual(["z"]);
+    expect(result.unknownSpendIds).toEqual(["a"]);
+  });
+
+  it("names money held against work the journal has never heard of", async () => {
+    reserveBudget({ directory, runnerId: "someone", requestId: "ghost", estimate: 4, limit: 100, now: NOW });
+    const result = await cycle({ candidates: [], limit: 100, execute: async () => ({ cost: 0 }) });
+
+    expect(result.pending.orphanReservations).toEqual([
+      { requestId: "ghost", runnerId: "someone", estimate: 4, status: "HELD" },
+    ]);
+    expect(result.needsReconciliation).toBe(true);
+  });
+
+  it("repeats the same pending identities without doing anything", async () => {
+    seedCrash("AFTER_CLAIM");
+    const { execute, calls } = executor();
+    const first = await cycle({ candidates: [], limit: 100, execute });
+    const second = await cycle({ candidates: [], limit: 100, execute });
+
+    expect(second.unknownSpendIds).toEqual(first.unknownSpendIds);
+    expect(second.pending).toEqual(first.pending);
+    expect(calls).toEqual([]);
+    expect(budgetState({ directory, limit: 100, now: NOW }).outstanding).toBe(10);
+  });
+
+  it("separates a cycle that recovered a known cost from one that did nothing", async () => {
+    seedCrash("AFTER_COMPLETION");
+    const recovering = await cycle({ candidates: [], limit: 100, execute: async () => ({ cost: 0 }) });
+    expect(recovering.idle).toBe(false);
+    expect(recovering.recoveredSettlementIds).toEqual(["a"]);
+
+    const quiet = await cycle({ candidates: [], limit: 100, execute: async () => ({ cost: 0 }) });
+    expect(quiet.idle).toBe(true);
+    expect(quiet.needsReconciliation).toBe(false);
+    expect(quiet.recoveredSettlementIds).toEqual([]);
   });
 });
