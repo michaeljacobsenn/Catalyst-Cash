@@ -110,7 +110,8 @@
     "release:attest": "node scripts/release-attest.mjs",
     "release:bundle": "node scripts/release-bundle.mjs",
     "release:preflight": "node scripts/release-preflight.mjs check",
-    "maintenance:coverage": "node scripts/maintenance-proof-producers.mjs"
+    "maintenance:coverage": "node scripts/maintenance-proof-producers.mjs",
+    "maintenance:triage": "node scripts/maintenance-owner-triage.mjs"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",

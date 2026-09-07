@@ -61,8 +61,12 @@ function produced(summary, verifier) {
   return { status: PRODUCER_STATUS.PRODUCED, result: "PASS", summary, verifier };
 }
 
-function failed(summary, verifier) {
-  return { status: PRODUCER_STATUS.FAILED, result: "FAIL", summary, verifier };
+// `unmetInputs` is the complete machine-readable list behind the summary, which
+// truncates. Triage has to work from the whole set: a caller reading the prose
+// sees the first five paths and would under-report the obligation by however
+// many the sentence left out.
+function failed(summary, verifier, unmetInputs = null) {
+  return { status: PRODUCER_STATUS.FAILED, result: "FAIL", summary, verifier, unmetInputs };
 }
 
 // Verify approved inputs against the baseline the authorized change process
@@ -105,6 +109,7 @@ function verifyApprovedInputs(context, { verifier }) {
       `${unapproved.length} input file(s) are absent from the approved baseline`
       + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}): ${unapproved.slice(0, 5).join(", ")}`,
       verifier,
+      { kind: "ABSENT_FROM_APPROVED_BASELINE", baselineRef: baseline.ref, baselineCommit: baseline.commit, paths: [...unapproved].sort() },
     );
   }
   if (drifted.length > 0) {
@@ -113,6 +118,7 @@ function verifyApprovedInputs(context, { verifier }) {
       + ` baseline ${baseline.ref} (${baseline.commit.slice(0, 12)}):`
       + ` ${drifted.slice(0, 5).join(", ")}`,
       verifier,
+      { kind: "DIFFERS_FROM_APPROVED_BASELINE", baselineRef: baseline.ref, baselineCommit: baseline.commit, paths: [...drifted].sort() },
     );
   }
   // Integrity holds. That is a real result and it is reported, but it is not
