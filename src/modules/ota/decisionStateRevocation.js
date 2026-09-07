@@ -8,8 +8,12 @@ import {
   resetMerchantIdentityRulesToBundled,
 } from "../../../shared/merchantIdentityRules.js";
 import {
+  DECISION_RUNTIME_PAYLOAD_KEYS,
   revokeAllDecisionSectionRuntimeAuthorizations,
 } from "../../../shared/recordCurrentnessRuntime.js";
+import {
+  forgetSectionsResetToBundled,
+} from "./sectionRollback.js";
 import {
   resetIdleCashRatePolicyToBundled,
 } from "../idleCashRatePolicy.js";
@@ -68,6 +72,10 @@ export async function revokeDecisionSensitiveCatalogState(options = {}) {
     "../tabs/renewals/helpers.ts"
   );
   resetCancellationLinksToBundled();
+  // Every decision-sensitive surface above is bundled again, which is a known
+  // state. The rollback ledger must stop claiming payloads the runtime no longer
+  // holds, and a section this reset made knowable is no longer unresolved.
+  forgetSectionsResetToBundled(DECISION_RUNTIME_PAYLOAD_KEYS);
 }
 
 /**

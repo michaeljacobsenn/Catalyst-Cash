@@ -675,3 +675,137 @@ describe("a failed restoration never becomes the next restore point", () => {
     expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#aaaaaa");
   });
 });
+
+describe("acceptance does not quietly absorb an unresolved section", () => {
+  function cardArtThatCannotRestore() {
+    const real = sectionAction("CARD_ART");
+    let calls = 0;
+    return {
+      CARD_ART: {
+        inject: async (payload) => {
+          calls += 1;
+          if (calls > 1) throw new Error("restore injector faulted");
+          return real.inject(payload);
+        },
+        reset: async () => { throw new Error("restore reset faulted"); },
+      },
+    };
+  }
+
+  function cardArtStillBroken() {
+    return {
+      CARD_ART: {
+        inject: async () => { throw new Error("still faulted"); },
+        reset: async () => { throw new Error("still faulted"); },
+      },
+    };
+  }
+
+  function brandRegistryThatFaultsOnce() {
+    const real = sectionAction("BRAND_ASSET_REGISTRY");
+    let calls = 0;
+    return {
+      BRAND_ASSET_REGISTRY: {
+        inject: async (payload) => {
+          calls += 1;
+          if (calls === 1) throw new Error("faulted after prevalidation");
+          return real.inject(payload);
+        },
+        reset: real.reset,
+      },
+    };
+  }
+
+  /** Accept A, then strand card art in an unknown state. */
+  async function strandCardArt() {
+    const accepted = await release({
+      day: 30,
+      sections: { CARD_ART: cardArt("#aaaaaa", "aaaaaaaaaaaa"), BRAND_ASSET_REGISTRY: brandAssets("accepted.example.com") },
+    });
+    expect((await accept(accepted, { cache: true })).accepted).toBe(true);
+    const stranding = await release({
+      day: 20,
+      sections: { CARD_ART: cardArt("#bbbbbb", "bbbbbbbbbbbb"), BRAND_ASSET_REGISTRY: brandAssets("candidate-b.example.com") },
+    });
+    const stranded = await accept(stranding, {
+      cache: true,
+      sectionActions: { ...cardArtThatCannotRestore(), ...brandRegistryThatFaultsOnce() },
+    });
+    expect(stranded.rollback.unresolved).toEqual(["CARD_ART"]);
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#bbbbbb");
+  }
+
+  it("recovers a stranded section before the floor commits", async () => {
+    await strandCardArt();
+    // A perfectly good later release that carries no card art at all. Nothing in
+    // it touches the stranded section, so only the recovery pass can put it back
+    // — and it has to run before the commit, not after.
+    const next = await release({ day: 10, sections: { BRAND_ASSET_REGISTRY: brandAssets("candidate-c.example.com") } });
+    const result = await accept(next, { cache: true });
+
+    expect(result.accepted).toBe(true);
+    expect(result.unresolvedSections).toEqual([]);
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#aaaaaa");
+    expect(getBrandAssetRegistry().domains.merchant.teststore).toBe("candidate-c.example.com");
+  });
+
+  it("names what is still unknown instead of reporting a clean acceptance", async () => {
+    await strandCardArt();
+    const next = await release({ day: 10, sections: { BRAND_ASSET_REGISTRY: brandAssets("candidate-c.example.com") } });
+    const result = await accept(next, { cache: true, sectionActions: cardArtStillBroken() });
+
+    // Accepting is right — refusing every future release over one stranded
+    // section would be worse — but the runtime is not completely applied.
+    expect(result.accepted).toBe(true);
+    expect(result.unresolvedSections).toEqual(["CARD_ART"]);
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#bbbbbb");
+  });
+
+  it("keeps retrying while the same release is the newest one offered", async () => {
+    await strandCardArt();
+    const next = await release({ day: 10, sections: { BRAND_ASSET_REGISTRY: brandAssets("candidate-c.example.com") } });
+    expect((await accept(next, { cache: true, sectionActions: cardArtStillBroken() })).unresolvedSections)
+      .toEqual(["CARD_ART"]);
+
+    // The same digest again. Without a recovery pass on the unchanged path, a
+    // section would stay unknown for as long as this release is the newest one,
+    // which could be indefinitely.
+    const unchanged = await accept(next, { cache: true });
+
+    expect(unchanged.unchanged).toBe(true);
+    expect(unchanged.unresolvedSections).toEqual([]);
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#aaaaaa");
+  });
+
+  it("never leaves a decision section unresolved, because revocation makes it known", async () => {
+    // Revoking returns every decision-sensitive surface to bundled. That is a
+    // known state, so the ledger must stop calling it unknown and stop claiming
+    // a payload the runtime no longer holds.
+    const { unresolvedSectionKeys } = await import("./ota/sectionRollback.js");
+    const stranding = await release({
+      day: 20,
+      sections: { CARD_ART: cardArt("#bbbbbb", "bbbbbbbbbbbb"), BRAND_ASSET_REGISTRY: brandAssets("candidate-b.example.com") },
+      decisionSections: { PUBLIC_OFFERS },
+    });
+    const offers = sectionAction("PUBLIC_OFFERS");
+    let calls = 0;
+    const result = await accept(stranding, {
+      sectionActions: {
+        PUBLIC_OFFERS: {
+          inject: async (payload) => {
+            calls += 1;
+            if (calls > 1) throw new Error("restore injector faulted");
+            return offers.inject(payload);
+          },
+          reset: async () => { throw new Error("restore reset faulted"); },
+        },
+        ...brandRegistryThatFaultsOnce(),
+      },
+    });
+
+    expect(result.accepted).toBe(false);
+    expect(unresolvedSectionKeys()).not.toContain("PUBLIC_OFFERS");
+    expect(isDecisionSectionRuntimeAuthorized("PUBLIC_OFFERS")).toBe(false);
+    expect(getActivePublicOffers().some((offer) => offer.id === PUBLIC_OFFERS[0].id)).toBe(false);
+  });
+});

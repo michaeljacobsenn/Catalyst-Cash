@@ -41,7 +41,7 @@
     validateCatalogPayload,
   } from "./ota/catalogPayloadValidation.js";
   export { validateCatalogPayload };
-  import { beginSectionAttempt } from "./ota/sectionRollback.js";
+  import { beginSectionAttempt, recoverUnresolvedSections } from "./ota/sectionRollback.js";
   import {
     ADMISSION,
     admitCatalogEnvelope,
@@ -426,14 +426,8 @@ function knownCatalogSectionKeys() {
   return [
     ...prevalidatedSectionKeys(),
     ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
-    "CARD_ART",
-    "IDLE_CASH_RATE_POLICY",
-    "MERCHANT_DATABASE",
-    "RECORD_CURRENTNESS",
-    "REWARDS_CATALOG",
-    "REWARDS_EVIDENCE",
-    "ROTATING_CATEGORIES",
-    "VALUATIONS",
+    "CARD_ART", "IDLE_CASH_RATE_POLICY", "MERCHANT_DATABASE", "RECORD_CURRENTNESS",
+    "REWARDS_CATALOG", "REWARDS_EVIDENCE", "ROTATING_CATEGORIES", "VALUATIONS",
     "VALUATIONS_METADATA",
   ].sort();
 }
@@ -444,18 +438,16 @@ function clearLegacyCatalogCaches() {
 }
 
 function getRecordCurrentnessSection(envelope, payloadKey) {
-  return envelope?.RECORD_CURRENTNESS?.sections?.find(
-    (section) => section?.payloadKey === payloadKey,
-  ) || null;
+  return envelope?.RECORD_CURRENTNESS?.sections
+    ?.find((section) => section?.payloadKey === payloadKey) || null;
 }
 
 function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
   const currentness = envelope?.RECORD_CURRENTNESS;
-  const section = getRecordCurrentnessSection(envelope, payloadKey);
   return grantDecisionSectionRuntimeAuthorization({
     payloadKey,
     releaseId: currentness?.releaseId,
-    payloadValueHash: section?.payloadValueHash,
+    payloadValueHash: getRecordCurrentnessSection(envelope, payloadKey)?.payloadValueHash,
     expiresAt: currentness?.expiresAt,
   }, { now: options.now });
 }
@@ -486,8 +478,7 @@ async function abandonApplication(attempt, failedSection, error = null, stage = 
   appliedReleaseDigest = null;
   log.error("ota", `Catalog application abandoned at ${stage}`
     + `${failedSection ? ` (${failedSection})` : ""}${error ? `: ${error.message || error}` : ""};`
-    + ` restored ${rollback.restored.length} section(s),`
-    + ` unrestored: ${rollback.complete ? "none" : rollback.unrestored.join(", ")}.`);
+    + ` restored ${rollback.restored.length}, unrestored: ${rollback.complete ? "none" : rollback.unrestored.join(", ")}.`);
   return {
     accepted: false,
     hotApplied: false,
@@ -520,12 +511,17 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   }
   if (admission.identity?.contentDigest
     && admission.identity.contentDigest === appliedReleaseDigest) {
+    // Nothing to apply, but a section an earlier failure stranded still gets a
+    // recovery pass. Skipping it would leave that section unknown for as long as
+    // this digest is the newest one offered, which could be indefinitely.
+    const { remaining } = await recoverUnresolvedSections({ actions: options.sectionActions });
     return {
       accepted: true,
       hotApplied: false,
       unchanged: true,
       catalogVersion: envelope.version || envelope.catalogVersion || null,
       admission: admission.outcome,
+      unresolvedSections: remaining,
     };
   }
   await revokeDecisionSensitiveCatalogState();
@@ -540,12 +536,8 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   try {
     const pendingDecisionGrants = new Set();
     const catalogVersion = envelope.version || envelope.catalogVersion || null;
-    const withhold = (payloadKey) => {
-      log.warn(
-        "ota",
-        `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
-      );
-    };
+    const withhold = (payloadKey) => log.warn("ota",
+      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`);
     const authorize = async (payloadKey) => {
       const authorized = await shouldApplySection(envelope, payloadKey, options);
       if (!authorized) withhold(payloadKey);
@@ -631,6 +623,11 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
       return abandonApplication(attempt, "RECORD_CURRENTNESS", null, "REVOCATION_SCHEDULE");
     }
 
+    // Before the irreversible commit: whatever an earlier attempt stranded gets
+    // one more chance to come back, and what remains is named in the result
+    // rather than logged and dropped.
+    await recoverUnresolvedSections({ actions: options.sectionActions });
+
     if (options.cache === true) {
       // Before the floor, because this write is reversible and the floor is
       // not. Caching after the commit point would leave a failure with nothing
@@ -661,15 +658,18 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     // runtime below a floor that refuses to return to it. Anything that fails
     // from here is reported against an accepted release, not rolled back.
     appliedReleaseDigest = admission.identity?.contentDigest ?? null;
-    attempt.commit();
+    // A release can be accepted while a section an earlier failure stranded is
+    // still unknown. That is reported, never smoothed into a clean acceptance.
+    const { unresolved } = attempt.commit();
+    const applied = { accepted: true, hotApplied, catalogVersion, unchanged: false, unresolvedSections: unresolved };
     try {
       localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
     } catch (error) {
       log.error("ota", `Accepted ${catalogVersion || "a release"}, but cleanup after the`
         + ` commit failed: ${error?.message || error}. The floor has already advanced.`);
-      return { accepted: true, hotApplied, catalogVersion, unchanged: false, postCommitCleanup: "FAILED" };
+      return { ...applied, postCommitCleanup: "FAILED" };
     }
-    return { accepted: true, hotApplied, catalogVersion, unchanged: false };
+    return applied;
   } catch (error) {
     return abandonApplication(attempt, failedSection, error, "UNCAUGHT");
   }
@@ -709,6 +709,7 @@ export async function injectCachedOTA(options = {}) {
         catalogHotApplied: true,
         merchantsHotApplied: false,
         catalogVersion: result.catalogVersion,
+        unresolvedSections: result.unresolvedSections || [],
       });
     }
     return true;
@@ -769,6 +770,7 @@ export async function syncOTAData(options = {}) {
         catalogHotApplied: true,
         merchantsHotApplied: false,
         catalogVersion: result.catalogVersion,
+        unresolvedSections: result.unresolvedSections || [],
       });
     }
   } catch (error) {

@@ -141,6 +141,58 @@ export function __resetSectionLedgerForTests() {
   unresolvedSections.clear();
 }
 
+/** Sections whose live value is currently unknown, worst case for the caller. */
+export function unresolvedSectionKeys() {
+  return [...unresolvedSections.keys()].sort();
+}
+
+/**
+ * Record that something other than a rollback has returned these sections to
+ * bundled. Decision-state revocation does exactly that, and until it said so the
+ * committed ledger went on claiming a payload the runtime no longer held — and a
+ * section the reset had already made knowable stayed marked unresolved.
+ */
+export function forgetSectionsResetToBundled(payloadKeys) {
+  for (const payloadKey of payloadKeys) {
+    committedPayloads.delete(payloadKey);
+    unresolvedSections.delete(payloadKey);
+  }
+}
+
+/**
+ * Put every section still in an unknown state back to what was committed.
+ *
+ * Bounded on purpose: it touches only sections already known to be broken, and
+ * it is safe to call on any acceptance — including one that changes nothing, so
+ * a stranded section is not held hostage by a digest that never moves.
+ */
+export async function recoverUnresolvedSections({ actions } = {}) {
+  const available = { ...sectionActions(), ...(actions || {}) };
+  const recovered = [];
+  const failures = [];
+  for (const payloadKey of [...unresolvedSections.keys()]) {
+    const action = available[payloadKey];
+    if (!action) continue;
+    try {
+      if (committedPayloads.has(payloadKey)) {
+        const restored = await action.inject(committedPayloads.get(payloadKey));
+        if (restored === false) throw new Error("committed payload no longer applies");
+      } else {
+        await action.reset();
+      }
+      unresolvedSections.delete(payloadKey);
+      recovered.push(payloadKey);
+    } catch (error) {
+      // Still unknown. Left marked, so the next attempt tries again.
+      failures.push({ payloadKey, reason: error?.message || String(error) });
+    }
+  }
+  if (recovered.length > 0) {
+    log.info("ota", `Recovered ${recovered.join(", ")} from an earlier failed restoration.`);
+  }
+  return { recovered: recovered.sort(), failures, remaining: unresolvedSectionKeys() };
+}
+
 /**
  * Begin one application attempt.
  *
