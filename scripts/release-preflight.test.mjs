@@ -413,19 +413,32 @@ describe("publishing paths consume the gate", () => {
   const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
 
   it.each([
-    ["deploy:worker", "worker"],
-    ["deploy:site", "site"],
-  ])("%s reserves before publishing and confirms after", (scriptName, destination) => {
+    // The worker publishes through the staged-artifact consumer rather than by
+    // handing Wrangler the source again.
+    ["deploy:worker", "worker", "release-artifact.mjs consume worker"],
+    ["deploy:site", "site", "wrangler"],
+  ])("%s reserves before publishing and confirms after", (scriptName, destination, publishMarker) => {
     const script = scripts[scriptName];
     expect(script, scriptName).toBeTruthy();
     const reserveIndex = script.indexOf(`release-preflight.mjs reserve ${destination}`);
-    const publishIndex = script.indexOf("wrangler");
+    const publishIndex = script.indexOf(publishMarker);
     const confirmIndex = script.indexOf(`release-preflight.mjs confirm ${destination}`);
     expect(reserveIndex).toBeGreaterThanOrEqual(0);
     // Reserving before and confirming after keeps a crashed publish from
     // replaying its nonce while still refusing to claim an unobserved state.
     expect(publishIndex).toBeGreaterThan(reserveIndex);
     expect(confirmIndex).toBeGreaterThan(publishIndex);
+  });
+
+  it("stages the worker artifact for its own attempt, and never re-bundles from source", () => {
+    // The gap this closes: the old script attested a bundle and then ran
+    // `wrangler deploy` against worker/src, which builds its own.
+    const script = scripts["deploy:worker"];
+    expect(script).toMatch(/release-artifact\.mjs stage worker --attempt="\$RELEASE_ATTEMPT_ID"/);
+    expect(script).toMatch(/release-artifact\.mjs consume worker --attempt="\$RELEASE_ATTEMPT_ID"/);
+    expect(script).not.toMatch(/wrangler deploy/);
+    // The migration precheck still runs before anything is published.
+    expect(script.indexOf("db:migration:status")).toBeLessThan(script.indexOf("release-artifact.mjs consume"));
   });
 
   it("keeps the aggregate deploy script routed through the gated scripts", () => {
@@ -935,16 +948,18 @@ describe("the worker attestation binds the bundle, not the declared inputs", () 
   });
 
   it("states the upload limitation wherever the bundle binding is reported", () => {
-    // Two identical dry runs demonstrate reproducibility for those runs, not
-    // that the deployed bytes are the attested ones. The gate says so on every
-    // run rather than leaving it in a commit message.
+    // The publish path consumes the attested artifact and is verified where the
+    // tool receives it, so the old "wrangler re-bundles" limitation is closed.
+    // What no offline check can establish is what a real upload transmits, and
+    // the gate says so on every run rather than leaving it in a commit message.
     const result = evaluateReleasePreflight(facts({
       deployableContent: { hash: CONTENT_HASH, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: null, commit: HEAD },
     }));
     const bound = result.checks.find((check) => check.check === "DEPLOYABLE_CONTENT_BOUND");
     expect(bound.ok).toBe(true);
     expect(bound.detail).toContain(BUNDLE_BINDING_LIMITATION);
-    expect(BUNDLE_BINDING_LIMITATION).toMatch(/not immutable upload binding/);
+    expect(BUNDLE_BINDING_LIMITATION).toMatch(/not proof of what a real upload transmits/);
+    expect(BUNDLE_BINDING_LIMITATION).toMatch(/consumes the attested artifact unbundled/);
   });
 
   it("leaves a destination published as-is unaffected", () => {

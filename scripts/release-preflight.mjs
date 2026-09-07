@@ -37,11 +37,13 @@ import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
 
 export { RELEASE_DESTINATIONS, computeDestinationContentHash };
 
-// Stated wherever the bundle binding is reported, and kept until the
-// publishing path uploads the attested artifact itself under a matching
-// deployment configuration.
+// Stated wherever the bundle binding is reported. The publishing path now
+// consumes the attested artifact itself, verified at the consumption boundary
+// (scripts/release-artifact.mjs), so what remains open is narrower: no offline
+// check can watch what a real upload puts on the wire.
 export const BUNDLE_BINDING_LIMITATION =
-  "reproducible-build binding only: wrangler re-bundles at deploy, so this is not immutable upload binding";
+  "offline binding only: the publish path consumes the attested artifact unbundled and is"
+  + " verified where the tool receives it, which is not proof of what a real upload transmits";
 
 export const RELEASE_ATTESTATION_SCHEMA_VERSION = 2;
 export const RELEASE_ATTESTATION_TYPE = "catalyst-release-attestation";
