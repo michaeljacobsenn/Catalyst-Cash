@@ -94,51 +94,51 @@ const PATH_ARGUMENTS = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z
 const NUMBER_AT = /^[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/;
 
 /**
- * Consume one command's arguments, repeated as many times as the data repeats.
- *
- * The arc command is why this is a scanner and not a number count. Its two
- * flags are single characters and are commonly written with no separator at
- * all — `a4.59 4.59 0 004.613 4.494` is rx ry rotation, flag 0, flag 0, then
- * x y. Counting numbers reads `004.613` as one value and calls three perfectly
- * good brand icons broken.
- */
-function consumesPathArguments(text, command) {
-  const expected = PATH_ARGUMENTS[command.toLowerCase()];
-  const arc = command.toLowerCase() === "a";
-  let rest = text.replace(/^[\s,]+/, "");
-  if (expected === 0) return rest.length === 0;
-  if (rest.length === 0) return false;
-  while (rest.length > 0) {
-    for (let index = 0; index < expected; index += 1) {
-      rest = rest.replace(/^[\s,]+/, "");
-      if (arc && (index === 3 || index === 4)) {
-        if (rest[0] !== "0" && rest[0] !== "1") return false;
-        rest = rest.slice(1);
-        continue;
-      }
-      const number = NUMBER_AT.exec(rest);
-      if (!number) return false;
-      rest = rest.slice(number[0].length);
-    }
-    rest = rest.replace(/^[\s,]+/, "");
-  }
-  return true;
-}
-
-/**
  * Whether `d` is SVG path data a renderer will actually draw.
  *
+ * A scanner rather than a split-and-count, for two reasons a count gets wrong.
+ *
+ * The arc command's two flags are single characters and are commonly written
+ * with no separator at all — `a4.59 4.59 0 004.613 4.494` is rx ry rotation,
+ * flag 0, flag 0, then x y. Counting numbers reads `004.613` as one value and
+ * calls three perfectly good brand icons broken.
+ *
+ * And `e` is a command letter to a splitter and an exponent to a renderer:
+ * splitting on letters tore `M1e1 10` in half and rejected valid data.
+ *
  * A renderer that meets invalid path data skips the path and produces a blank
- * image rather than an error, so "it rendered" does not mean "it drew". The
- * grammar is checked here and the blank result is checked separately.
+ * image rather than an error, so this answers the grammar and the blank result
+ * is checked separately.
  */
 export function isValidPathData(value) {
-  const text = String(value ?? "").trim();
-  if (!text || !/^[Mm]/.test(text)) return false;
-  if (/[^MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]/.test(text)) return false;
-  for (const segment of text.match(/[A-Za-z][^A-Za-z]*/g) || []) {
-    if (PATH_ARGUMENTS[segment[0].toLowerCase()] === undefined) return false;
-    if (!consumesPathArguments(segment.slice(1), segment[0])) return false;
+  let rest = String(value ?? "").trim();
+  if (!rest || !/^[Mm]/.test(rest)) return false;
+  if (/[^MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]/.test(rest)) return false;
+  const skipSeparators = () => { rest = rest.replace(/^[\s,]+/, ""); };
+  while (rest.length > 0) {
+    const command = rest[0];
+    const expected = PATH_ARGUMENTS[command.toLowerCase()];
+    if (expected === undefined) return false;
+    const arc = command.toLowerCase() === "a";
+    rest = rest.slice(1);
+    skipSeparators();
+    if (expected === 0) continue;
+    do {
+      for (let index = 0; index < expected; index += 1) {
+        skipSeparators();
+        if (arc && (index === 3 || index === 4)) {
+          if (rest[0] !== "0" && rest[0] !== "1") return false;
+          rest = rest.slice(1);
+          continue;
+        }
+        const number = NUMBER_AT.exec(rest);
+        if (!number) return false;
+        rest = rest.slice(number[0].length);
+      }
+      skipSeparators();
+      // A command's arguments may repeat; the next token decides whether this is
+      // another group or the next command.
+    } while (rest.length > 0 && NUMBER_AT.test(rest));
   }
   return true;
 }
@@ -226,13 +226,6 @@ function auditLoyaltyLogos({ released, bundledCatalog, bundledAssets, files, rea
   }
 
   // The files the app actually ships, read from the resolver's own inventory.
-  // A partially readable inventory is an error: silently dropping entries turns
-  // an unchecked asset into a clean one.
-  if (!bundledAssets.complete) {
-    const row = { id: "bundled-asset-inventory", origin: "bundle", findings: [], advisories: [] };
-    rows.push(row);
-    record.finding(row)(BRAND_ASSET_FINDING.INVENTORY_UNREADABLE, bundledAssets.reason || "inventory could not be read");
-  }
   for (const entry of bundledAssets.entries || []) {
     const row = { id: entry.catalogId, origin: "bundle", file: entry.file, findings: [], advisories: [] };
     rows.push(row);
@@ -356,6 +349,24 @@ function auditOfficialIcons({ icons, renderSvg }, record) {
   return { rows: rows.sort((a, b) => a.identifier.localeCompare(b.identifier)) };
 }
 
+/**
+ * Every inventory this audit depends on, and whether it could be read whole.
+ *
+ * A partially readable inventory is an error, not a smaller inventory: silently
+ * dropping entries turns an unchecked asset into a clean one.
+ */
+function auditInventories(inventories, record) {
+  const rows = [];
+  for (const inventory of inventories || []) {
+    if (inventory.complete) continue;
+    const row = { name: inventory.name, findings: [], advisories: [] };
+    rows.push(row);
+    record.finding(row)(BRAND_ASSET_FINDING.INVENTORY_UNREADABLE,
+      `${inventory.name}: ${inventory.reason || "could not be read completely"}`);
+  }
+  return { rows, checked: (inventories || []).length };
+}
+
 function auditDomains({ domains, domainMetadata }, record) {
   const rows = [];
   const inUse = new Set();
@@ -388,6 +399,7 @@ function auditDomains({ domains, domainMetadata }, record) {
  * is actually selected, are properties of the app rather than of this file.
  */
 export function buildBrandAssetIntegrityReport({
+  inventories,
   loyalty,
   bundledSvgs,
   officialIcons,
@@ -404,6 +416,7 @@ export function buildBrandAssetIntegrityReport({
   };
   const recorder = (family) => ({ finding: collect(findings, family), advisory: collect(advisories, family) });
   const families = {
+    inventories: auditInventories(inventories, recorder("inventories")),
     loyaltyLogos: auditLoyaltyLogos(loyalty, recorder("loyaltyLogos")),
     bundledSvgs: auditBundledSvgs(bundledSvgs, recorder("bundledSvgs")),
     officialIcons: auditOfficialIcons(officialIcons, recorder("officialIcons")),

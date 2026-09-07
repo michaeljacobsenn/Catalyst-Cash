@@ -23,10 +23,11 @@ const SERVED = "https://catalystcash.app/img/loyalty-logos/";
 
 function report(overrides = {}) {
   return buildBrandAssetIntegrityReport({
+    inventories: overrides.inventories ?? [],
     loyalty: {
       released: [],
       bundledCatalog: [],
-      bundledAssets: { entries: [], complete: true, reason: null },
+      bundledAssets: { entries: [] },
       files: [],
       readAsset: () => null,
       ...overrides.loyalty,
@@ -195,7 +196,7 @@ describe("loyalty logos are checked whatever they are named", () => {
     const covered = report({
       loyalty: {
         bundledCatalog: bundled,
-        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }], complete: true },
+        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }] },
         readAsset: () => decoded,
       },
     });
@@ -210,7 +211,7 @@ describe("the files the resolver actually selects", () => {
     const result = report({
       loyalty: {
         bundledCatalog: [{ id: "demo", logoUrl: "/img/loyalty-logos/demo.webp" }],
-        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }], complete: true },
+        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }] },
         files: ["demo.webp"],
         readAsset: (name) => (name === "demo.webp" ? { hash: "cccccccccccc", decode: "DECODED" } : null),
       },
@@ -222,7 +223,7 @@ describe("the files the resolver actually selects", () => {
   it("fails a mapped bundle asset that is corrupt", () => {
     const result = report({
       loyalty: {
-        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }], complete: true },
+        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }] },
         readAsset: () => ({ hash: "aaaaaaaaaaaa", decode: "CORRUPT" }),
       },
     });
@@ -232,7 +233,7 @@ describe("the files the resolver actually selects", () => {
   it("checks a bundled entry with no catalog url at all", () => {
     const result = report({
       loyalty: {
-        bundledAssets: { entries: [{ catalogId: "orphan", file: "orphan.aaaaaaaaaaaa.webp" }], complete: true },
+        bundledAssets: { entries: [{ catalogId: "orphan", file: "orphan.aaaaaaaaaaaa.webp" }] },
         readAsset: () => null,
       },
     });
@@ -242,7 +243,7 @@ describe("the files the resolver actually selects", () => {
   it("refuses an inventory it could not read completely", () => {
     // Silently dropping entries turns an unchecked asset into a clean one.
     const result = report({
-      loyalty: { bundledAssets: { entries: [], complete: false, reason: "parsed 3 of 19 declared entries" } },
+      inventories: [{ name: "logo assets", complete: false, reason: "aeroplan: entry uses a spread" }],
     });
     expect(codes(result)).toContain(BRAND_ASSET_FINDING.INVENTORY_UNREADABLE);
     expect(result.integrityFullyVerified).toBe(false);
@@ -253,7 +254,7 @@ describe("the files the resolver actually selects", () => {
       loyalty: {
         released: [{ id: "demo", logoUrl: `${SERVED}demo.aaaaaaaaaaaa.webp` }],
         bundledCatalog: [{ id: "demo", logoUrl: "/img/loyalty-logos/demo.webp" }],
-        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }], complete: true },
+        bundledAssets: { entries: [{ catalogId: "demo", file: "demo.aaaaaaaaaaaa.webp" }] },
         readAsset: (name) => (name === "demo.webp"
           ? { hash: "cccccccccccc", decode: "DECODED" }
           : { hash: "aaaaaaaaaaaa", decode: "DECODED" }),
@@ -284,6 +285,13 @@ describe("official brand icons", () => {
   it("catches path data no renderer will draw", () => {
     expect(codes(report({ officialIcons: { icons: { demo: { ...GOOD_ICON, path: "totally not path data" } } } })))
       .toContain(BRAND_ASSET_FINDING.ICON_PATH_INVALID);
+  });
+
+  it("accepts exponent notation, which a letter-splitting scanner tore in half", () => {
+    // `e` is a command letter to a splitter and an exponent to a renderer.
+    expect(isValidPathData("M1e1 10 L20 20")).toBe(true);
+    expect(isValidPathData("M1E-1 10")).toBe(true);
+    expect(isValidPathData("M0 0 1e")).toBe(false);
   });
 
   it("accepts arc flags written without separators", () => {

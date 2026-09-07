@@ -13,6 +13,11 @@ import {
   buildBrandAssetIntegrityReport,
   classifyLoyaltyLogoUrl,
 } from "./integrityModel.mjs";
+import {
+  readBundledLoyaltyCatalogInventory,
+  readBundledLoyaltyLogoInventory,
+  readBundledSvgInventory,
+} from "./inventory.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LOYALTY_DIR = path.join(ROOT, "site/img/loyalty-logos");
@@ -47,49 +52,9 @@ function readLoyaltyAsset(name, cache) {
   return result;
 }
 
-/**
- * Every loyalty logo the app bundles, with the file each entry actually selects.
- *
- * The reader is format-dependent, so it counts the entries it was meant to find
- * and says so when the two disagree: an inventory that silently drops entries
- * turns an unchecked asset into a clean one.
- */
-function readBundledLoyaltyAssets() {
-  const source = fs.readFileSync(path.join(ROOT, "src/modules/loyaltyProgramLogoAssets.ts"), "utf8");
-  const declared = (source.match(/^\s*\{ catalogId: "/gm) || []).length;
-  const entries = [...source.matchAll(/\{ catalogId: "([a-z0-9-]+)"[^\n]*?loyalty-logos\/([^"?]+)/g)]
-    .map((match) => ({ catalogId: match[1], file: match[2] }));
-  return {
-    entries,
-    complete: declared > 0 && entries.length === declared,
-    reason: declared === 0
-      ? "loyaltyProgramLogoAssets.ts declared no entries in the expected shape"
-      : entries.length === declared ? null
-      : `parsed ${entries.length} of ${declared} declared bundled logo entries`,
-  };
-}
-
-/** The bundled loyalty catalog, read one entry per line so entries cannot bleed. */
-function readBundledLoyaltyCatalog() {
-  const source = fs.readFileSync(path.join(ROOT, "src/modules/loyaltyProgramCatalog.js"), "utf8");
-  const programs = [];
-  for (const line of source.split("\n")) {
-    const id = /^\s*\{ id: "([a-z0-9-]+)"/.exec(line);
-    const logo = id ? /logoUrl: "([^"]+)"/.exec(line) : null;
-    if (logo) programs.push({ id: id[1], logoUrl: logo[1] });
-  }
-  return programs;
-}
-
-/** The bundled SVG map, read from the module that declares it. */
-function readBundledSvgMap() {
-  const source = fs.readFileSync(path.join(BRAND_ASSET_DIR, "index.ts"), "utf8");
-  const assets = { merchant: {}, institution: {}, issuer: {}, asset: {} };
-  const kindOf = { merchants: "merchant", institutions: "institution" };
-  for (const match of source.matchAll(/^\s{2}([a-z0-9]+): new URL\("\.\/(merchants|institutions)\/([^"]+)"/gm)) {
-    assets[kindOf[match[2]]][match[1]] = match[3];
-  }
-  return assets;
+/** Read a module's inventory through its syntax, never through its layout. */
+function inventoryOf(relativePath, read) {
+  return read(fs.readFileSync(path.join(ROOT, relativePath), "utf8"), relativePath);
 }
 
 /** Rasterise an SVG and report whether it drew anything. */
@@ -113,8 +78,11 @@ async function main() {
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
   const cache = new Map();
   const released = (catalog.LOYALTY_PROGRAMS || []).filter((program) => program.logoUrl);
-  const bundledCatalog = readBundledLoyaltyCatalog();
-  const bundledAssets = readBundledLoyaltyAssets();
+  const logoInventory = inventoryOf("src/modules/loyaltyProgramLogoAssets.ts", readBundledLoyaltyLogoInventory);
+  const catalogInventory = inventoryOf("src/modules/loyaltyProgramCatalog.js", readBundledLoyaltyCatalogInventory);
+  const svgInventory = inventoryOf("src/modules/brandAssets/index.ts", readBundledSvgInventory);
+  const bundledCatalog = catalogInventory.entries.filter((program) => program.logoUrl);
+  const bundledAssets = { entries: logoInventory.entries };
   const files = fs.existsSync(LOYALTY_DIR) ? fs.readdirSync(LOYALTY_DIR).filter((name) => name.endsWith(".webp")) : [];
 
   // Decode every file any of the three inventories can name, before the model asks.
@@ -140,7 +108,7 @@ async function main() {
   }
 
   // Rendering is async and the model is not, so every SVG is rasterised first.
-  const svgAssets = readBundledSvgMap();
+  const svgAssets = svgInventory.assets;
   const renders = new Map();
   const readSvg = (kind, file) => {
     const directory = kind === "merchant" ? "merchants" : "institutions";
@@ -168,6 +136,11 @@ async function main() {
     && Boolean(registry.officialIcons[identifier]);
 
   const report = buildBrandAssetIntegrityReport({
+    inventories: [
+      { name: "loyaltyProgramLogoAssets.ts", complete: logoInventory.complete, reason: logoInventory.reason },
+      { name: "loyaltyProgramCatalog.js", complete: catalogInventory.complete, reason: catalogInventory.reason },
+      { name: "brandAssets/index.ts", complete: svgInventory.complete, reason: svgInventory.reason },
+    ],
     loyalty: {
       released,
       bundledCatalog,

@@ -469,6 +469,23 @@ async function shouldApplySection(payload, payloadKey, options = {}) {
  * candidate write is undone, monetary authorization is revoked, and the stage
  * that failed is named rather than reduced to a bare false.
  */
+/**
+ * Tell consumers when catalog runtime data actually moved. A recovered section
+ * changes runtime data without applying a release, so `hotApplied` alone left
+ * the same-digest recovery silent and its consumers showing the stranded value.
+ * A healthy unchanged poll still says nothing.
+ */
+function announceCatalogRuntimeUpdate(source, result) {
+  if (!result.hotApplied && !(result.recoveredSections?.length > 0)) return;
+  emitRewardsRuntimeUpdated({
+    source,
+    catalogHotApplied: Boolean(result.hotApplied), merchantsHotApplied: false,
+    catalogVersion: result.catalogVersion,
+    recoveredSections: result.recoveredSections || [],
+    unresolvedSections: result.unresolvedSections || [],
+  });
+}
+
 async function abandonApplication(attempt, failedSection, error = null, stage = "SECTION") {
   const rollback = await attempt.rollback();
   await revokeDecisionSensitiveCatalogState();
@@ -511,16 +528,16 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   }
   if (admission.identity?.contentDigest
     && admission.identity.contentDigest === appliedReleaseDigest) {
-    // Nothing to apply, but a section an earlier failure stranded still gets a
-    // recovery pass. Skipping it would leave that section unknown for as long as
-    // this digest is the newest one offered, which could be indefinitely.
-    const { remaining } = await recoverUnresolvedSections({ actions: options.sectionActions });
+    // Nothing to apply, but a stranded section still gets a recovery pass —
+    // otherwise it stays unknown for as long as this digest is the newest.
+    const { recovered, remaining } = await recoverUnresolvedSections({ actions: options.sectionActions });
     return {
       accepted: true,
       hotApplied: false,
       unchanged: true,
       catalogVersion: envelope.version || envelope.catalogVersion || null,
       admission: admission.outcome,
+      recoveredSections: recovered,
       unresolvedSections: remaining,
     };
   }
@@ -624,9 +641,8 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     }
 
     // Before the irreversible commit: whatever an earlier attempt stranded gets
-    // one more chance to come back, and what remains is named in the result
-    // rather than logged and dropped.
-    await recoverUnresolvedSections({ actions: options.sectionActions });
+    // one more chance, and what remains is named in the result, not just logged.
+    const recovery = await recoverUnresolvedSections({ actions: options.sectionActions });
 
     if (options.cache === true) {
       // Before the floor, because this write is reversible and the floor is
@@ -658,10 +674,10 @@ export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     // runtime below a floor that refuses to return to it. Anything that fails
     // from here is reported against an accepted release, not rolled back.
     appliedReleaseDigest = admission.identity?.contentDigest ?? null;
-    // A release can be accepted while a section an earlier failure stranded is
-    // still unknown. That is reported, never smoothed into a clean acceptance.
+    // A release can be accepted while a section is still unknown. Reported,
+    // never smoothed into a clean acceptance.
     const { unresolved } = attempt.commit();
-    const applied = { accepted: true, hotApplied, catalogVersion, unchanged: false, unresolvedSections: unresolved };
+    const applied = { accepted: true, hotApplied, catalogVersion, unchanged: false, recoveredSections: recovery.recovered, unresolvedSections: unresolved };
     try {
       localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
     } catch (error) {
@@ -703,15 +719,7 @@ export async function injectCachedOTA(options = {}) {
       }
       return false;
     }
-    if (result.hotApplied) {
-      emitRewardsRuntimeUpdated({
-        source: "ota-cache",
-        catalogHotApplied: true,
-        merchantsHotApplied: false,
-        catalogVersion: result.catalogVersion,
-        unresolvedSections: result.unresolvedSections || [],
-      });
-    }
+    announceCatalogRuntimeUpdate("ota-cache", result);
     return true;
   } catch (error) {
     localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
@@ -764,15 +772,7 @@ export async function syncOTAData(options = {}) {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
       return;
     }
-    if (result.hotApplied) {
-      emitRewardsRuntimeUpdated({
-        source: "ota-sync",
-        catalogHotApplied: true,
-        merchantsHotApplied: false,
-        catalogVersion: result.catalogVersion,
-        unresolvedSections: result.unresolvedSections || [],
-      });
-    }
+    announceCatalogRuntimeUpdate("ota-sync", result);
   } catch (error) {
     try {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
