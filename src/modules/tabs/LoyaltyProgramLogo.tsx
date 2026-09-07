@@ -68,7 +68,16 @@ function LoyaltyLogoFallback({
 }
 
 export default function LoyaltyProgramLogo({ catalogId = null, logoUrl, name }: LoyaltyProgramLogoProps) {
-  const resolvedLogoUrl = logoUrl || getBundledLoyaltyProgramLogo(catalogId, name);
+  // A bundled logo beats a site-relative one. The catalog may advertise
+  // `/img/loyalty-logos/...`, which is served by the marketing site and not by
+  // the app: on the native WebView origin that path resolves to nothing, and
+  // preferring it over an image already inside the bundle turned eight
+  // programs into monograms. A remote https URL still wins, because that is the
+  // released logo and it goes through the freshness-checked image cache.
+  const bundledLogoUrl = getBundledLoyaltyProgramLogo(catalogId, name);
+  const resolvedLogoUrl = isRemoteImageUrl(logoUrl)
+    ? logoUrl
+    : bundledLogoUrl || logoUrl;
   const remoteLogo = isRemoteImageUrl(resolvedLogoUrl);
   const { nearViewport, ref: nearViewportRef } = useNearViewport({ disabled: !remoteLogo });
   const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(

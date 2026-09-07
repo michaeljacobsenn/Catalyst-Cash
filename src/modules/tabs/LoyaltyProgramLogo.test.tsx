@@ -62,6 +62,42 @@ describe("LoyaltyProgramLogo", () => {
     expect(container?.querySelector("[data-loyalty-program-logo-fallback]")).toBeNull();
   });
 
+  it("prefers the bundled logo over a path only the marketing site serves", () => {
+    // Eight bundled programs advertise `/img/loyalty-logos/<slug>.webp`. The app
+    // serves no `img/` directory of its own, so on the native WebView origin
+    // that path resolves to nothing — and taking it in preference to an image
+    // already inside the bundle turned those rows into monograms.
+    act(() => {
+      root?.render(<LoyaltyProgramLogo catalogId="aeroplan" logoUrl="/img/loyalty-logos/aeroplan.webp" name="Aeroplan" />);
+    });
+
+    const logo = container?.querySelector('[data-loyalty-program-logo="Aeroplan"]');
+    expect(logo?.getAttribute("src")).toContain("aeroplan.de2c2ba06d09.webp");
+    expect(logo?.getAttribute("src")).not.toBe("/img/loyalty-logos/aeroplan.webp");
+  });
+
+  it("still prefers a released remote logo over the bundled one", () => {
+    // The remote URL is the released logo and goes through the freshness-checked
+    // image cache; only unservable local paths lose to the bundle.
+    act(() => {
+      root?.render(<LoyaltyProgramLogo catalogId="aeroplan" logoUrl="https://catalystcash.app/img/loyalty-logos/aeroplan.de2c2ba06d09.webp" name="Aeroplan" />);
+    });
+
+    expect(container?.querySelector('[data-loyalty-program-logo="Aeroplan"]')?.getAttribute("src"))
+      .toBe("https://catalystcash.app/img/loyalty-logos/aeroplan.de2c2ba06d09.webp");
+  });
+
+  it("keeps an unservable path when nothing is bundled for the program", () => {
+    // No bundled asset exists for a user-entered program, so the local path is
+    // still the best available guess and the behaviour is unchanged.
+    act(() => {
+      root?.render(<LoyaltyProgramLogo catalogId="not-a-bundled-program" logoUrl="/img/loyalty-logos/mystery.webp" name="Mystery Club" />);
+    });
+
+    expect(container?.querySelector('[data-loyalty-program-logo="Mystery Club"]')?.getAttribute("src"))
+      .toBe("/img/loyalty-logos/mystery.webp");
+  });
+
   it("uses a polished program-specific fallback when recovery is exhausted", () => {
     render();
     act(() => {
