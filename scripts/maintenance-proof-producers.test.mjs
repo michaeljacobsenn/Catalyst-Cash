@@ -34,11 +34,11 @@ function replicaContext({ replicaUnits, canonicalUnits, canonicalSurfaceIds = ["
 
 let coverage;
 
-beforeAll(() => {
+beforeAll(async () => {
   // Bound-test execution is exercised through the CLI and through the injected
   // contexts below. Running 254 suites inside this unit suite would add minutes
   // for no additional coverage.
-  coverage = buildMaintenanceProofCoverage({ executeBoundTests: false });
+  coverage = await buildMaintenanceProofCoverage({ executeBoundTests: false });
 }, 300_000);
 
 describe("maintenance proof coverage", () => {

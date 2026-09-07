@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { bindAssetUnits, unmeasuredRasters, unresolvedBindings } from "./maintenance-asset-bindings.mjs";
 import {
   buildCatalogSurfaceCensus,
   summarizeCatalogSurfaceCensus,
@@ -249,6 +250,113 @@ function verifyReplicaParity(context, { compareValues, verifier }) {
   );
 }
 
+/**
+ * Whatever stops a binding being a statement about every unit in the roster.
+ *
+ * Returned before any assertion is evaluated, because a partial roster makes
+ * "all of them passed" a claim about an unknown denominator rather than a
+ * proof.
+ */
+function assetBindingUnresolved(binding, missingInput) {
+  if (!binding) {
+    return blocked("No asset binding was derived for this surface.", "catalog-asset-integrity", missingInput);
+  }
+  if (binding.rosterProblems.length > 0) {
+    return blocked(`The roster is not established: ${binding.rosterProblems.join("; ")}.`,
+      "catalog-asset-integrity", missingInput);
+  }
+  return null;
+}
+
+/**
+ * Every maintained asset unit resolves to exactly one readable local file.
+ *
+ * An empty set is a failure, not a vacuous pass: a surface whose class is ASSET
+ * and whose roster holds no asset unit has not been shown to be available, it
+ * has been shown to be unmeasured.
+ */
+function verifyAssetAvailability(context, { verifier }) {
+  const binding = context.assetBinding;
+  const unresolved = assetBindingUnresolved(binding, "A roster-to-file binding per asset unit.");
+  if (unresolved) return unresolved;
+  if (binding.empty) {
+    return failed("the surface is maintained as an asset surface and its roster holds no asset unit", verifier);
+  }
+  const problems = unresolvedBindings(binding);
+  if (problems.length > 0) {
+    return failed(`${problems.length} of ${binding.assetUnitCount} asset unit(s) do not resolve to one`
+      + ` readable file: ${problems.slice(0, 5).join(" | ")}`, verifier,
+    { kind: "ASSET_BINDING_UNRESOLVED", paths: problems });
+  }
+  return produced(
+    `All ${binding.assetUnitCount} asset unit(s) resolve to a readable local file`
+    + ` (${binding.rasterCount} raster, ${binding.vectorCount} vector).`,
+    verifier,
+  );
+}
+
+/** The bytes on disk are the bytes the census recorded for that unit. */
+function verifyAssetByteHash(context, { verifier }) {
+  const binding = context.assetBinding;
+  const unresolved = assetBindingUnresolved(binding, "A roster-to-file binding per asset unit.");
+  if (unresolved) return unresolved;
+  if (binding.empty) return failed("no asset unit was available to hash", verifier);
+  // Hashing a set that did not fully resolve would report a pass over whatever
+  // happened to be readable.
+  if (!binding.fullyBound) {
+    return failed(`${unresolvedBindings(binding).length} asset unit(s) did not resolve, so their bytes`
+      + " were never compared", verifier, { kind: "ASSET_BINDING_UNRESOLVED", paths: unresolvedBindings(binding) });
+  }
+  if (binding.hashMismatches.length > 0) {
+    const named = binding.hashMismatches.map((unit) => unit.origin).sort();
+    return failed(`${named.length} of ${binding.assetUnitCount} asset file(s) do not hash to the value`
+      + ` the census recorded: ${named.slice(0, 5).join(", ")}`, verifier,
+    { kind: "ASSET_BYTES_CHANGED", paths: named });
+  }
+  return produced(
+    `All ${binding.assetUnitCount} asset file(s) hash to the byte value their census unit records.`,
+    verifier,
+  );
+}
+
+/**
+ * Every raster unit's pixel dimensions were measured from the file itself.
+ *
+ * Vectors are named and excluded rather than counted as passing, and a missing
+ * decoder is unresolved: an unmeasured dimension is not a measured one.
+ */
+function verifyAssetDimensions(context, { verifier }) {
+  const binding = context.assetBinding;
+  const unresolved = assetBindingUnresolved(binding,
+    "A roster-to-file binding per asset unit, plus a decoder for raster dimensions.");
+  if (unresolved) return unresolved;
+  if (binding.empty) return failed("no asset unit was available to measure", verifier);
+  if (!binding.fullyBound) {
+    return failed(`${unresolvedBindings(binding).length} asset unit(s) did not resolve, so their`
+      + " dimensions were never measured", verifier,
+    { kind: "ASSET_BINDING_UNRESOLVED", paths: unresolvedBindings(binding) });
+  }
+  if (binding.problems.length > 0) {
+    return blocked(`Raster dimensions are unresolved: ${binding.problems.join("; ")}.`,
+      "catalog-asset-integrity", "An installed raster decoder.");
+  }
+  if (binding.rasterCount === 0) {
+    return blocked("The roster holds no raster unit, so there is no dimension to measure.",
+      "catalog-asset-integrity", "At least one raster asset unit in this surface's roster.");
+  }
+  const unmeasured = unmeasuredRasters(binding);
+  if (unmeasured.length > 0) {
+    return failed(`${unmeasured.length} of ${binding.rasterCount} raster file(s) did not yield usable`
+      + ` dimensions: ${unmeasured.slice(0, 5).join(" | ")}`, verifier,
+    { kind: "ASSET_DIMENSIONS_UNMEASURED", paths: unmeasured });
+  }
+  return produced(
+    `All ${binding.rasterCount} raster asset file(s) decoded to positive pixel dimensions with`
+    + ` ${binding.decoder?.name}; ${binding.vectorCount} vector unit(s) carry no pixel dimension.`,
+    verifier,
+  );
+}
+
 // Every assertion the class policies can ask for. Anything absent from this map
 // would be an unhandled assertion, which the coverage builder treats as a hard
 // error rather than silently skipping.
@@ -270,21 +378,10 @@ export const ASSERTION_PRODUCERS = Object.freeze({
   DERIVATION_TEST: (context) =>
     verifyBoundTests(context, { verifier: "derivation-test-binding-v1" }),
 
-  ASSET_AVAILABILITY: () => blocked(
-    "Asset rosters are not bound to the files that satisfy them.",
-    "catalog-asset-integrity",
-    "A roster-to-file binding per asset unit.",
-  ),
-  ASSET_BYTE_HASH: () => blocked(
-    "Asset rosters are not bound to the files that satisfy them.",
-    "catalog-asset-integrity",
-    "A roster-to-file binding per asset unit.",
-  ),
-  ASSET_DIMENSIONS_WHEN_RASTER: () => blocked(
-    "Asset rosters are not bound to the files that satisfy them.",
-    "catalog-asset-integrity",
-    "A roster-to-file binding per asset unit, plus a decoder for raster dimensions.",
-  ),
+  ASSET_AVAILABILITY: (context) => verifyAssetAvailability(context, { verifier: "asset-availability-v1" }),
+  ASSET_BYTE_HASH: (context) => verifyAssetByteHash(context, { verifier: "asset-byte-hash-v1" }),
+  ASSET_DIMENSIONS_WHEN_RASTER: (context) =>
+    verifyAssetDimensions(context, { verifier: "asset-raster-dimensions-v1" }),
   ASSET_IDENTITY: () => blocked(
     "Identity is a judgement about which product an image depicts. No local check decides it.",
     "catalog-asset-approver",
@@ -433,10 +530,13 @@ function targetsFromInternals(root) {
  * Run every producer against real repository state and report, per assertion,
  * whether a proof can be produced today.
  */
-export function buildMaintenanceProofCoverage({
+export async function buildMaintenanceProofCoverage({
   root = ROOT,
   baselineRef = "origin/main",
   executeBoundTests = true,
+  // Injected only by tests: a decoder stand-in, and a switch to skip decoding.
+  assetDecoder = null,
+  measureAssetDimensions = true,
 } = {}) {
   const baseline = resolveApprovedBaseline(root, baselineRef);
   const { policy, contract, targetSet, requirements } = targetsFromInternals(root);
@@ -504,6 +604,22 @@ export function buildMaintenanceProofCoverage({
       testFiles: testBindings.get(row.surfaceId).testFiles,
     }));
   }
+  // Asset bindings, derived once per asset surface. Decoding every raster is the
+  // expensive part, so it happens here rather than once per assertion.
+  const assetBindings = new Map();
+  for (const row of policy.surfaces) {
+    if (row.maintenanceClass !== "ASSET") continue;
+    const surface = censusById.get(row.surfaceId);
+    const inventory = surface?.inventoryMetric ?? null;
+    assetBindings.set(row.surfaceId, await bindAssetUnits({
+      root,
+      surfaceUnits: inventory?.coverageUnits || [],
+      inventory: inventory ? { coverageUnitCount: inventory.coverageUnitCount, coverageUnitIds: inventory.coverageUnitIds } : null,
+      decoder: assetDecoder,
+      measureDimensions: measureAssetDimensions,
+    }));
+  }
+
   const inputHashesAfterRun = new Map();
   const neededTests = [...new Set([...testBindings.values()]
     .filter((binding) => binding.bound)
@@ -539,6 +655,7 @@ export function buildMaintenanceProofCoverage({
         deliveryTargets: [...(contractById.get(requirement.surfaceId)?.delivery || [])].sort(),
         fileBindings: fileBindingsFor(requirement.surfaceId),
       },
+      assetBinding: assetBindings.get(requirement.surfaceId) ?? null,
       surfaceUnits,
       canonicalUnits,
       censusUnitById,
@@ -675,7 +792,7 @@ export function buildProducedProofDocuments({ coverage, observedAt }) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const coverage = buildMaintenanceProofCoverage();
-  process.stdout.write(JSON.stringify(coverage, null, 2) + "\n");
+  const coverage = await buildMaintenanceProofCoverage();
+  process.stdout.write(`${JSON.stringify(coverage, null, 2)}\n`);
   if (!coverage.bundleIssuable) process.exitCode = 1;
 }
