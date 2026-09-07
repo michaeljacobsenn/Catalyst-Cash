@@ -4,61 +4,89 @@
 // The ledger and the journal are two files that only mean anything together.
 // The ledger knows what was charged and what is still held; the journal knows
 // which work actually ran and must never run twice. Copying either one alone
-// produces a pair that has never existed: a ledger without its journal restores
-// holds nobody can attribute, and a journal without its ledger restores
-// executions with no charge behind them.
+// produces a pair that has never existed.
 //
 // So a snapshot is the pair, taken under both locks in the order the runner
 // takes them, with neither file modified — not even the lease expiry that
 // `budgetState` would persist as a side effect of looking.
 //
-// Restoring is the part that needs the care. A snapshot is by definition older
-// than the state it lands on, and an older state is not merely "less": it is
-// missing charges that were taken and missing the record of work that ran. Put
-// back unconditionally it does two specific harms.
+// Restoring is the part that needs the care, and two earlier versions of that
+// care were not enough.
 //
-//   It erases charges. Money settled after the snapshot disappears from `spent`,
-//   and the allowance silently grows by the amount already paid.
+//   Deciding from summaries. A snapshot manifest carries an accounting and an
+//   execution summary. The first version read those to decide what a restore
+//   would cost, and verified only that the captured files matched their
+//   recorded digests. A manifest could therefore describe newer state while
+//   carrying older, perfectly intact files: replacing just those two summary
+//   blocks made a restore that dropped `spent` from 20 to 10 and let already-
+//   executed work run a second time report `LOSSLESS`. Every decision fact is
+//   now recomputed from the captured bytes, through the same validators the
+//   runner uses. The manifest's summaries are claims, compared against what the
+//   bytes actually say, and a disagreement makes the snapshot unusable.
 //
-//   It replays work. Execution deduplication lives entirely in the journal's
-//   request ids. An id the snapshot does not carry is an execution the runner
-//   will happily perform again, because nothing durable says it already
-//   happened.
+//   Deciding outside the lock. The first version assessed live state, then took
+//   the execution lock and replaced `budget.json` under it. Accounting has its
+//   own lock and did not honour the restore marker, so a reservation could be
+//   granted after the assessment and erased by a restore that still reported
+//   `LOSSLESS`. Assessment and replacement are now one transaction holding both
+//   locks, every ordinary accounting entry point refuses while the marker is
+//   up, and the pre-lock assessment is explicitly a preview with no authority.
 //
-// Neither is allowed to happen quietly. A restore is refused unless the snapshot
-// accounts for everything the live state does, and an operator who genuinely
-// intends to discard live facts has to name them: the exact request ids and the
-// exact settled amount. What they named is written into the restored directory
-// as a reconciliation record, so the discarded charges remain visible afterwards
-// rather than being absorbed into a smaller number.
+// What is compared is durable facts, not set membership and a total. Two states
+// with the same aggregate spend are not interchangeable: a STARTED attempt does
+// not silently replace a DONE or SETTLED one, and a reservation whose cost,
+// owner or held obligation differs is a loss even when the arithmetic matches.
+//
+// Acknowledged loss stays exact. It names the ids and the amount, it cannot be
+// used to get past state that could not be read in the first place, and the
+// record of it is appended to a log that is itself captured and carried across
+// later restores rather than being overwritten by an older copy of itself.
 //
 // This is local state handling. It does not schedule anything, does not run the
-// cycle, and does not make a paid executor safe.
+// cycle, and does not make a paid executor safe. Nothing here can prove an
+// executor stopped: clearing the marker and acknowledging a loss are both
+// statements about files.
 
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { readBudgetForCapture } from "./freshness-budget-ledger.mjs";
+import { parseBudgetLedger, readBudgetForCapture, replaceBudgetBytes } from "./freshness-budget-ledger.mjs";
 import {
   DONE,
   JOURNAL_FILE,
   SETTLED,
   STARTED,
-  attemptProblem,
   journalPath,
-  restoreMarkerPath,
-  withExecutionLock,
+  parseJournal,
 } from "./freshness-execution-journal.mjs";
+import {
+  EXECUTION_LOCK,
+  holdsLock,
+  restoreMarkerPath,
+  unfinishedRestoreProblem,
+  withStateTransaction,
+} from "./freshness-state-locks.mjs";
 
-export const SNAPSHOT_SCHEMA_VERSION = 1;
+export const SNAPSHOT_SCHEMA_VERSION = 2;
 export const LEDGER_FILE = "budget.json";
 export const MANIFEST_FILE = "manifest.json";
-export const RECONCILIATION_FILE = "freshness-state-restore-reconciliation.json";
+// Append-only, captured with the pair, and merged rather than replaced on
+// restore. An audit record an older snapshot can overwrite is not one.
+export const RECONCILIATION_FILE = "freshness-state-restore-audit.json";
+export const AUDIT_SCHEMA_VERSION = 1;
+// The complete set of files a snapshot may hold besides its manifest. Fixed, so
+// an omitted manifest entry cannot hide a file the restore would copy.
+export const SNAPSHOT_PAYLOAD_FILES = Object.freeze([LEDGER_FILE, JOURNAL_FILE, RECONCILIATION_FILE]);
 // Enough headroom that the copy plus its manifest cannot be the write that fills
 // the disk. Failing here is the visible failure; a truncated snapshot is not.
 export const FREE_SPACE_MARGIN = 4;
+
+// How far along a record is. A restore that moves one backwards is losing a
+// fact, whatever the totals say.
+const JOURNAL_RANK = { [STARTED]: 0, [DONE]: 1, [SETTLED]: 2 };
+const LEDGER_RANK = { HELD: 0, PENDING_RECONCILIATION: 1, SETTLED: 2, RELEASED: 2 };
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const text = (value) => typeof value === "string" && value.trim() !== "";
@@ -84,38 +112,21 @@ function writeJsonAtomically(target, value) {
   fs.renameSync(temporary, target);
 }
 
-/** The journal's bytes and, when they parse and validate, its attempts. */
-function readJournalForCapture(directory) {
-  let bytes = null;
+function readBytes(target) {
   try {
-    bytes = fs.readFileSync(journalPath(directory));
+    return fs.readFileSync(target);
   } catch (error) {
-    if (error.code === "ENOENT") return { present: false, bytes: null, attempts: [], problem: null };
-    return { present: true, bytes: null, attempts: null, problem: `cannot read journal (${error.code})` };
+    if (error.code === "ENOENT") return null;
+    throw error;
   }
-  let parsed;
-  try {
-    parsed = JSON.parse(bytes.toString("utf8"));
-  } catch {
-    return { present: true, bytes, attempts: null, problem: "journal is not valid JSON" };
-  }
-  if (!Array.isArray(parsed?.attempts)) {
-    return { present: true, bytes, attempts: null, problem: "unrecognised journal shape" };
-  }
-  const seen = new Set();
-  for (const attempt of parsed.attempts) {
-    const problem = attemptProblem(attempt, seen);
-    if (problem) return { present: true, bytes, attempts: null, problem };
-    seen.add(attempt.requestId);
-  }
-  return { present: true, bytes, attempts: parsed.attempts, problem: null };
 }
 
 /**
- * What the pair says, when both halves can be read.
+ * What a validated pair says.
  *
- * Reported, never enforced at capture time: state that needs reconciliation is
- * exactly the state worth backing up.
+ * Derived only from parsed records — never from a manifest — so the same
+ * function describes live state and a snapshot's contents, and the two are
+ * comparable because they were computed the same way.
  */
 function describePair(ledger, journal) {
   if (ledger.problem || journal.problem) {
@@ -124,41 +135,86 @@ function describePair(ledger, journal) {
       problems: [ledger.problem, journal.problem].filter(Boolean),
       accounting: null,
       execution: null,
+      records: null,
     };
   }
-  const active = ledger.reservations.filter((entry) => entry.status !== SETTLED && entry.status !== "RELEASED");
-  const byToken = new Map(ledger.reservations.map((entry) => [entry.token, entry]));
+  const reservations = ledger.ledger.reservations;
+  const attempts = journal.attempts;
+  const active = reservations.filter((entry) => entry.status !== SETTLED && entry.status !== "RELEASED");
+  const byToken = new Map(reservations.map((entry) => [entry.token, entry]));
   const problems = [];
-  for (const attempt of journal.attempts) {
+  for (const attempt of attempts) {
     const reservation = byToken.get(attempt.token);
     if (!reservation) problems.push(`${attempt.requestId} names a token no reservation carries`);
     else if (reservation.requestId !== attempt.requestId) {
       problems.push(`${attempt.requestId} holds a token belonging to ${reservation.requestId}`);
+    } else if (reservation.runnerId !== attempt.owner) {
+      problems.push(`${attempt.requestId} is owned by ${attempt.owner} and reserved by ${reservation.runnerId}`);
+    } else if (reservation.estimate !== attempt.estimate) {
+      problems.push(`${attempt.requestId} estimates ${attempt.estimate} against a reserved ${reservation.estimate}`);
     }
   }
   return {
     readable: true,
     problems,
     accounting: {
-      spent: ledger.spent,
+      spent: ledger.ledger.spent,
       outstanding: active.reduce((sum, entry) => sum + entry.estimate, 0),
-      unknownSpendHeld: ledger.reservations
+      unknownSpendHeld: reservations
         .filter((entry) => entry.status === "PENDING_RECONCILIATION")
         .reduce((sum, entry) => sum + entry.estimate, 0),
-      settledCount: ledger.reservations.filter((entry) => entry.status === SETTLED).length,
-      releasedCount: ledger.reservations.filter((entry) => entry.status === "RELEASED").length,
+      settledCount: reservations.filter((entry) => entry.status === SETTLED).length,
+      releasedCount: reservations.filter((entry) => entry.status === "RELEASED").length,
       activeCount: active.length,
     },
     execution: {
-      requestIds: sorted(journal.attempts.map((attempt) => attempt.requestId)),
-      tokens: sorted(ledger.reservations.map((entry) => entry.token)),
-      statuses: Object.fromEntries(sorted(journal.attempts.map((attempt) => attempt.requestId))
-        .map((requestId) => [requestId, journal.attempts.find((entry) => entry.requestId === requestId).status])),
-      startedIds: sorted(journal.attempts.filter((attempt) => attempt.status === STARTED)
-        .map((attempt) => attempt.requestId)),
-      completedIds: sorted(journal.attempts.filter((attempt) => attempt.status === DONE || attempt.status === SETTLED)
+      requestIds: sorted(attempts.map((attempt) => attempt.requestId)),
+      tokens: sorted(reservations.map((entry) => entry.token)),
+      statuses: Object.fromEntries(sorted(attempts.map((attempt) => attempt.requestId))
+        .map((requestId) => [requestId, attempts.find((entry) => entry.requestId === requestId).status])),
+      startedIds: sorted(attempts.filter((attempt) => attempt.status === STARTED).map((attempt) => attempt.requestId)),
+      completedIds: sorted(attempts.filter((attempt) => attempt.status === DONE || attempt.status === SETTLED)
         .map((attempt) => attempt.requestId)),
     },
+    // The durable facts themselves, for a comparison that is not just counting.
+    records: {
+      attempts: new Map(attempts.map((attempt) => [attempt.requestId, {
+        status: attempt.status,
+        cost: attempt.cost ?? null,
+        owner: attempt.owner,
+        token: attempt.token,
+        estimate: attempt.estimate,
+      }])),
+      reservations: new Map(reservations.map((entry) => [entry.token, {
+        status: entry.status,
+        actualCost: entry.actualCost ?? null,
+        estimate: entry.estimate,
+        runnerId: entry.runnerId,
+        requestId: entry.requestId,
+      }])),
+    },
+  };
+}
+
+/** Read both files' bytes and describe them, assuming the caller holds the locks. */
+function readJointStateLocked(directory) {
+  const restoreInterrupted = Boolean(unfinishedRestoreProblem(directory));
+  const journalBytes = readBytes(journalPath(directory));
+  const journal = { ...parseJournal(journalBytes), bytes: journalBytes };
+  const ledgerCapture = readBudgetForCapture({ directory });
+  const ledgerBytes = ledgerCapture.bytes ?? null;
+  const ledger = { ...parseBudgetLedger(ledgerBytes), bytes: ledgerBytes };
+  const auditBytes = readBytes(path.join(directory, RECONCILIATION_FILE));
+  const description = describePair(ledger, journal);
+  return {
+    ledger,
+    journal,
+    auditBytes,
+    restoreInterrupted,
+    ...description,
+    problems: restoreInterrupted
+      ? [unfinishedRestoreProblem(directory), ...description.problems]
+      : description.problems,
   };
 }
 
@@ -169,24 +225,11 @@ function describePair(ledger, journal) {
  * the order the runner uses. Taking them the other way round here would be a
  * deadlock waiting for one concurrent cycle.
  */
-export function readJointFreshnessState({ directory }) {
+export function readJointFreshnessState({ directory } = {}) {
   if (!text(directory)) throw new Error("INVALID_REQUEST: a state directory is required");
   fs.mkdirSync(directory, { recursive: true });
-  return withExecutionLock(directory, () => {
-    const restoreInterrupted = fs.existsSync(restoreMarkerPath(directory));
-    const journal = readJournalForCapture(directory);
-    const ledger = readBudgetForCapture({ directory });
-    const description = describePair(ledger, journal);
-    return {
-      ledger,
-      journal,
-      restoreInterrupted,
-      ...description,
-      problems: restoreInterrupted
-        ? ["a previous restore did not finish; both files are preserved", ...description.problems]
-        : description.problems,
-    };
-  });
+  if (holdsLock(directory, EXECUTION_LOCK)) return readJointStateLocked(directory);
+  return withStateTransaction(directory, () => readJointStateLocked(directory));
 }
 
 function requireCapacity(targetDirectory, bytes) {
@@ -202,7 +245,7 @@ function requireCapacity(targetDirectory, bytes) {
   const freeBytes = Number(stats.bavail) * Number(stats.bsize);
   if (freeBytes < bytes * FREE_SPACE_MARGIN) {
     throw new Error(`SNAPSHOT_SPACE_UNAVAILABLE: ${freeBytes} free bytes for a ${bytes}-byte snapshot;`
-      + ` free space before backing up rather than filling the disk under the runner`);
+      + " free space before backing up rather than filling the disk under the runner");
   }
   return { measured: true, freeBytes };
 }
@@ -211,7 +254,9 @@ function requireCapacity(targetDirectory, bytes) {
  * Copy the pair into a new immutable snapshot directory.
  *
  * Bytes are copied verbatim, including bytes that do not validate: what makes a
- * snapshot useful is that it is what was there, not a tidied version of it.
+ * snapshot useful is that it is what was there, not a tidied version of it. The
+ * audit log travels with them, so a restore two steps later still carries every
+ * acknowledged loss that came before it.
  */
 export function captureFreshnessState({
   directory,
@@ -226,9 +271,11 @@ export function captureFreshnessState({
   const id = snapshotId ?? `freshness-state-${capturedAt.replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 8)}`;
   const target = path.join(backupDirectory, id);
   fs.mkdirSync(backupDirectory, { recursive: true });
-  const files = [];
-  const payload = [[LEDGER_FILE, state.ledger.bytes], [JOURNAL_FILE, state.journal.bytes]]
-    .filter(([, bytes]) => bytes !== null);
+  const payload = [
+    [LEDGER_FILE, state.ledger.bytes],
+    [JOURNAL_FILE, state.journal.bytes],
+    [RECONCILIATION_FILE, state.auditBytes],
+  ].filter(([, bytes]) => bytes !== null && bytes !== undefined);
   requireCapacity(backupDirectory, payload.reduce((sum, [, bytes]) => sum + bytes.length, 0) + 4096);
   try {
     fs.mkdirSync(target);
@@ -238,23 +285,29 @@ export function captureFreshnessState({
     }
     throw error;
   }
+  const files = [];
   for (const [name, bytes] of payload) {
     fs.writeFileSync(path.join(target, name), bytes);
     files.push([name, sha256(bytes)]);
   }
+  files.sort(([a], [b]) => a.localeCompare(b));
   const manifest = {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     snapshotId: id,
     capturedAt,
     label,
     sourceDirectory: path.resolve(directory),
-    files: sorted(files.map(([name, digest]) => `${name}:${digest}`)).map((entry) => entry.split(":")),
-    // One identity for the pair. Either file changing changes it, which is what
-    // makes "these two belong together" checkable later.
-    jointIdentity: sha256(canonical({ files: sorted(files.map(([name, digest]) => [name, digest])) })),
+    files,
+    // One identity for the set. Any file changing changes it.
+    jointIdentity: sha256(canonical({ files })),
+    // Descriptive. Every restore decision is recomputed from the bytes beside
+    // this, and a disagreement here makes the snapshot unusable rather than
+    // being believed.
     coherence: { readable: state.readable, restoreInterrupted: state.restoreInterrupted, problems: state.problems },
     accounting: state.accounting,
     execution: state.execution,
+    summariesAreClaims: "accounting and execution describe the captured bytes; they are compared"
+      + " against those bytes at restore and never used in place of them",
     limitation: "local state copy only: it does not preserve provider-side billing, and restoring it"
       + " cannot undo work an external executor already performed",
   };
@@ -262,103 +315,269 @@ export function captureFreshnessState({
   return manifest;
 }
 
-/** Every snapshot in a backup directory, newest first, with its integrity rechecked. */
+/**
+ * Everything a snapshot actually contains, recomputed.
+ *
+ * `intact` is about bytes: the listed files hash to their digests, the directory
+ * holds nothing the manifest does not list, and every file present is one this
+ * format allows. `usable` is stricter and is what a restore needs: the bytes
+ * must also parse, and the manifest's summaries must agree with them.
+ */
+export function readSnapshot({ backupDirectory, snapshotId } = {}) {
+  const target = path.join(backupDirectory, snapshotId);
+  const problems = [];
+  let manifest = null;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(target, MANIFEST_FILE), "utf8"));
+  } catch {
+    return {
+      snapshotId, manifest: null, intact: false, usable: false,
+      problems: ["no readable manifest"], state: null, bytes: null,
+    };
+  }
+  if (manifest.schemaVersion !== SNAPSHOT_SCHEMA_VERSION) {
+    problems.push(`snapshot schema ${manifest.schemaVersion} is not ${SNAPSHOT_SCHEMA_VERSION}`);
+  }
+  const listed = new Map((manifest.files || []).map(([name, digest]) => [name, digest]));
+  // Both directions. A file the manifest forgot is a file a restore would
+  // otherwise carry unverified.
+  let present;
+  try {
+    present = fs.readdirSync(target).filter((name) => name !== MANIFEST_FILE).sort();
+  } catch (error) {
+    return {
+      snapshotId, manifest, intact: false, usable: false,
+      problems: [`snapshot directory unreadable (${error.code})`], state: null, bytes: null,
+    };
+  }
+  for (const name of present) {
+    if (!SNAPSHOT_PAYLOAD_FILES.includes(name)) {
+      problems.push(`${name} is in the snapshot and the format does not allow it`);
+    } else if (!listed.has(name)) {
+      problems.push(`${name} is in the snapshot and not in the manifest`);
+    }
+  }
+  const bytes = {};
+  for (const [name, digest] of listed) {
+    if (!SNAPSHOT_PAYLOAD_FILES.includes(name)) {
+      problems.push(`the manifest lists ${name}, which the format does not allow`);
+      continue;
+    }
+    const content = readBytes(path.join(target, name));
+    if (content === null) {
+      problems.push(`${name} is named by the manifest and missing`);
+      continue;
+    }
+    if (sha256(content) !== digest) problems.push(`${name} does not match its digest`);
+    else bytes[name] = content;
+  }
+  // Rebuilt exactly the way capture built it: name-sorted pairs, canonicalised.
+  const recomputedIdentity = sha256(canonical({
+    files: [...listed].map(([name, digest]) => [name, digest]).sort(([a], [b]) => a.localeCompare(b)),
+  }));
+  if (recomputedIdentity !== manifest.jointIdentity) problems.push("the pair does not hash to its recorded joint identity");
+  const intact = problems.length === 0;
+
+  // Recomputed from the captured bytes, through the runner's own validators.
+  const ledger = { ...parseBudgetLedger(bytes[LEDGER_FILE] ?? null), bytes: bytes[LEDGER_FILE] ?? null };
+  const journal = { ...parseJournal(bytes[JOURNAL_FILE] ?? null), bytes: bytes[JOURNAL_FILE] ?? null };
+  const state = describePair(ledger, journal);
+  const usableProblems = [...problems];
+  if (!state.readable) usableProblems.push(...state.problems.map((problem) => `captured ${problem}`));
+  else {
+    // The manifest's own account of itself, checked. This is the comparison
+    // whose absence let an edited summary drive a restore.
+    if (canonical(manifest.accounting) !== canonical(state.accounting)) {
+      usableProblems.push("the manifest's accounting summary does not describe the captured ledger");
+    }
+    if (canonical(manifest.execution) !== canonical(state.execution)) {
+      usableProblems.push("the manifest's execution summary does not describe the captured journal");
+    }
+  }
+  return {
+    snapshotId,
+    manifest,
+    intact,
+    // Broken snapshots stay listed and stay readable for forensics; they are
+    // just never called usable.
+    usable: intact && usableProblems.length === 0,
+    problems: usableProblems,
+    state: { ...state, ledger, journal },
+    bytes: {
+      [LEDGER_FILE]: bytes[LEDGER_FILE] ?? null,
+      [JOURNAL_FILE]: bytes[JOURNAL_FILE] ?? null,
+      [RECONCILIATION_FILE]: bytes[RECONCILIATION_FILE] ?? null,
+    },
+  };
+}
+
+/** Every snapshot in a backup directory, newest first, with its contents rechecked. */
 export function listSnapshots({ backupDirectory } = {}) {
   if (!text(backupDirectory)) throw new Error("INVALID_REQUEST: a backup directory is required");
   if (!fs.existsSync(backupDirectory)) return [];
   const snapshots = [];
   for (const name of fs.readdirSync(backupDirectory).sort()) {
-    const target = path.join(backupDirectory, name);
-    if (!fs.statSync(target).isDirectory()) continue;
-    let manifest;
-    try {
-      manifest = JSON.parse(fs.readFileSync(path.join(target, MANIFEST_FILE), "utf8"));
-    } catch {
-      snapshots.push({ snapshotId: name, manifest: null, intact: false, problems: ["no readable manifest"] });
-      continue;
-    }
-    const problems = [];
-    if (manifest.schemaVersion !== SNAPSHOT_SCHEMA_VERSION) {
-      problems.push(`snapshot schema ${manifest.schemaVersion} is not ${SNAPSHOT_SCHEMA_VERSION}`);
-    }
-    for (const [file, digest] of manifest.files || []) {
-      try {
-        if (sha256(fs.readFileSync(path.join(target, file))) !== digest) problems.push(`${file} does not match its digest`);
-      } catch {
-        problems.push(`${file} is named by the manifest and missing`);
-      }
-    }
-    const recomputed = sha256(canonical({ files: sorted((manifest.files || []).map(([name_, digest]) => [name_, digest])) }));
-    if (recomputed !== manifest.jointIdentity) problems.push("the pair does not hash to its recorded joint identity");
-    snapshots.push({ snapshotId: name, manifest, intact: problems.length === 0, problems });
+    if (!fs.statSync(path.join(backupDirectory, name)).isDirectory()) continue;
+    const read = readSnapshot({ backupDirectory, snapshotId: name });
+    snapshots.push({
+      snapshotId: read.snapshotId,
+      manifest: read.manifest,
+      intact: read.intact,
+      usable: read.usable,
+      problems: read.problems,
+    });
   }
-  return snapshots.sort((a, b) => String(b.manifest?.capturedAt ?? "").localeCompare(String(a.manifest?.capturedAt ?? "")));
+  return snapshots.sort((a, b) =>
+    String(b.manifest?.capturedAt ?? "").localeCompare(String(a.manifest?.capturedAt ?? "")));
 }
 
 /**
- * What restoring this snapshot over the current state would cost.
+ * What restoring this snapshot over this live state would actually discard.
  *
- * Every finding names a durable fact the live directory holds and the snapshot
- * does not. There is no aggregate "is it safe" shortcut: the caller has to
- * acknowledge the actual ids and the actual amount.
+ * Set membership is the easy half. The other half is that a record present in
+ * both is not therefore the same record: a snapshot that has an attempt as
+ * STARTED does not get to replace a live DONE, and a reservation whose measured
+ * cost or owner differs is a different fact wearing the same token.
  */
-export function assessRestore({ directory, backupDirectory, snapshotId } = {}) {
-  const found = listSnapshots({ backupDirectory }).find((entry) => entry.snapshotId === snapshotId);
-  if (!found) throw new Error(`UNKNOWN_SNAPSHOT: ${snapshotId} is not in ${backupDirectory}`);
-  const live = readJointFreshnessState({ directory });
-  const blockers = [];
-  if (!found.intact) blockers.push(...found.problems.map((problem) => `snapshot ${problem}`));
-  if (!live.readable) {
-    // A live pair that cannot be interpreted cannot be compared, so nothing can
-    // be shown to be preserved. Capture it first, then reconcile deliberately.
-    blockers.push(...live.problems.map((problem) => `live state ${problem}`));
-  }
-  const snapshot = found.manifest;
-  if (snapshot && !snapshot.coherence?.readable) blockers.push("the snapshot itself was captured from state that does not validate");
-
-  const discardable = { requestIds: [], settledCost: 0, tokens: [] };
-  if (live.readable && snapshot?.execution && snapshot?.accounting) {
-    const known = new Set(snapshot.execution.requestIds);
-    // Execution deduplication: an id only the live journal knows is work the
-    // restored journal would let the runner do a second time.
-    discardable.requestIds = sorted(live.execution.requestIds.filter((requestId) => !known.has(requestId)));
-    const knownTokens = new Set(snapshot.execution.tokens);
-    discardable.tokens = sorted(live.execution.tokens.filter((token) => !knownTokens.has(token)));
-    // Accounting history: charges taken after the snapshot.
-    discardable.settledCost = Number((live.accounting.spent - snapshot.accounting.spent).toFixed(6));
-    if (discardable.settledCost < 0) {
-      blockers.push(`the snapshot records ${snapshot.accounting.spent} spent and the live ledger only`
-        + ` ${live.accounting.spent}; restoring would invent charges rather than restore them`);
+function compareStates(live, snapshot) {
+  const discarded = { requestIds: [], tokens: [] };
+  const regressed = [];
+  for (const [requestId, liveRecord] of live.records.attempts) {
+    const snapshotRecord = snapshot.records.attempts.get(requestId);
+    if (!snapshotRecord) {
+      discarded.requestIds.push(requestId);
+      continue;
     }
-    // Held unknown spend: a hold the live state carries and the snapshot does
-    // not is money that stays owed whatever the journal says.
-    const heldOnly = live.accounting.unknownSpendHeld - snapshot.accounting.unknownSpendHeld;
-    if (heldOnly > 0 && discardable.tokens.length === 0 && discardable.requestIds.length === 0) {
-      blockers.push(`the live ledger holds ${live.accounting.unknownSpendHeld} in unknown spend against the`
-        + ` snapshot's ${snapshot.accounting.unknownSpendHeld}, with no newer record to explain it`);
+    if ((JOURNAL_RANK[snapshotRecord.status] ?? -1) < (JOURNAL_RANK[liveRecord.status] ?? -1)) {
+      regressed.push({ kind: "EXECUTION", id: requestId, from: liveRecord.status, to: snapshotRecord.status });
+      continue;
+    }
+    for (const field of ["cost", "owner", "token", "estimate"]) {
+      if (snapshotRecord[field] !== liveRecord[field]) {
+        regressed.push({ kind: "EXECUTION", id: requestId, field, from: liveRecord[field], to: snapshotRecord[field] });
+        break;
+      }
+    }
+  }
+  for (const [token, liveRecord] of live.records.reservations) {
+    const snapshotRecord = snapshot.records.reservations.get(token);
+    if (!snapshotRecord) {
+      discarded.tokens.push(token);
+      continue;
+    }
+    if ((LEDGER_RANK[snapshotRecord.status] ?? -1) < (LEDGER_RANK[liveRecord.status] ?? -1)) {
+      regressed.push({ kind: "ACCOUNTING", id: token, from: liveRecord.status, to: snapshotRecord.status });
+      continue;
+    }
+    for (const field of ["actualCost", "estimate", "runnerId", "requestId"]) {
+      if (snapshotRecord[field] !== liveRecord[field]) {
+        regressed.push({ kind: "ACCOUNTING", id: token, field, from: liveRecord[field], to: snapshotRecord[field] });
+        break;
+      }
     }
   }
   return {
+    requestIds: sorted(discarded.requestIds),
+    tokens: sorted(discarded.tokens),
+    regressed: regressed.sort((a, b) => `${a.kind}${a.id}`.localeCompare(`${b.kind}${b.id}`)),
+    settledCost: Number((live.accounting.spent - snapshot.accounting.spent).toFixed(6)),
+  };
+}
+
+function assessAgainst(live, read, snapshotId) {
+  const blockers = [];
+  if (!read.usable) blockers.push(...read.problems.map((problem) => `snapshot ${problem}`));
+  // Unreadable live state cannot be compared, so nothing can be shown to be
+  // preserved. Acknowledgement never gets past this: it is a statement about
+  // known losses, not a licence to overwrite state nobody could read.
+  if (!live.readable) blockers.push(...live.problems.map((problem) => `live state ${problem}`));
+
+  const discardable = { requestIds: [], tokens: [], regressed: [], settledCost: 0 };
+  if (blockers.length === 0) {
+    Object.assign(discardable, compareStates(live, read.state));
+    if (discardable.settledCost < 0) {
+      blockers.push(`the snapshot records ${read.state.accounting.spent} spent and the live ledger only`
+        + ` ${live.accounting.spent}; restoring would invent charges rather than restore them`);
+    }
+  }
+  const lossless = blockers.length === 0
+    && discardable.requestIds.length === 0
+    && discardable.tokens.length === 0
+    && discardable.regressed.length === 0
+    && discardable.settledCost === 0;
+  return {
     snapshotId,
-    snapshot,
+    snapshot: read.manifest,
     live: { readable: live.readable, accounting: live.accounting, execution: live.execution, problems: live.problems },
     blockers,
     discardable,
-    // Nothing durable would be lost. This is the only case a restore takes
-    // without an explicit acknowledgement.
-    lossless: blockers.length === 0
-      && discardable.requestIds.length === 0
-      && discardable.tokens.length === 0
-      && discardable.settledCost === 0,
+    // Exactly what an operator has to hand back, in the terms it is reported.
+    acknowledgementRequired: lossless ? null : {
+      requestIds: discardable.requestIds,
+      tokens: discardable.tokens,
+      regressed: discardable.regressed,
+      settledCost: discardable.settledCost,
+    },
+    // Work that was running when this was assessed. A restore says nothing about
+    // whether it stopped, and its completion can still arrive afterwards.
+    inFlightExecutions: live.readable ? live.execution.startedIds : [],
+    lossless,
   };
 }
 
 /**
- * Put a snapshot back.
+ * A preview. Never authority.
  *
- * `discard` is the operator saying, in the same terms the assessment reports
- * them, exactly which executions and how much settled cost they are choosing to
- * drop. A mismatch refuses: an approximate acknowledgement is not one.
+ * It reads live state under the locks, but it releases them before returning,
+ * so by the time a caller acts on it the directory may have moved. The restore
+ * repeats all of this inside its own transaction and uses that result.
+ */
+export function assessRestore({ directory, backupDirectory, snapshotId } = {}) {
+  if (!text(backupDirectory)) throw new Error("INVALID_REQUEST: a backup directory is required");
+  if (!fs.existsSync(path.join(backupDirectory, String(snapshotId)))) {
+    throw new Error(`UNKNOWN_SNAPSHOT: ${snapshotId} is not in ${backupDirectory}`);
+  }
+  const read = readSnapshot({ backupDirectory, snapshotId });
+  const live = readJointFreshnessState({ directory });
+  return { ...assessAgainst(live, read, snapshotId), preview: true };
+}
+
+function auditEntriesOf(bytes) {
+  if (!bytes) return [];
+  try {
+    const parsed = JSON.parse(bytes.toString("utf8"));
+    return Array.isArray(parsed?.entries) ? parsed.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Live entries first, then the snapshot's, then the new one.
+ *
+ * An older snapshot carries an older copy of this log. Replacing the live log
+ * with it would delete records of losses that were already acknowledged, which
+ * is the same class of disappearance the whole restore path exists to prevent.
+ */
+function mergeAuditLog(liveBytes, snapshotBytes, entry) {
+  const seen = new Set();
+  const entries = [];
+  for (const existing of [...auditEntriesOf(liveBytes), ...auditEntriesOf(snapshotBytes), ...(entry ? [entry] : [])]) {
+    const key = canonical(existing);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(existing);
+  }
+  return { schemaVersion: AUDIT_SCHEMA_VERSION, entries };
+}
+
+/**
+ * Put a snapshot back, as one transaction.
+ *
+ * Both locks are held across validation, assessment, acknowledgement and the
+ * write, so nothing can be granted or settled in between and then erased. The
+ * bytes written are the ones verified here, held in memory, so a backup
+ * directory that changes after verification cannot substitute anything.
  */
 export function restoreFreshnessState({
   directory,
@@ -368,61 +587,81 @@ export function restoreFreshnessState({
   actor = null,
   discard = null,
 } = {}) {
-  const assessment = assessRestore({ directory, backupDirectory, snapshotId });
-  if (assessment.blockers.length > 0) {
-    return { restored: false, reason: "BLOCKED", assessment };
+  if (!text(directory)) throw new Error("INVALID_REQUEST: a state directory is required");
+  if (!text(backupDirectory)) throw new Error("INVALID_REQUEST: a backup directory is required");
+  if (!fs.existsSync(path.join(backupDirectory, String(snapshotId)))) {
+    throw new Error(`UNKNOWN_SNAPSHOT: ${snapshotId} is not in ${backupDirectory}`);
   }
-  if (!assessment.lossless) {
-    if (!discard) return { restored: false, reason: "ACKNOWLEDGEMENT_REQUIRED", assessment };
-    if (!text(actor)) return { restored: false, reason: "ACTOR_REQUIRED", assessment };
-    const named = sorted(discard.requestIds || []);
-    if (canonical(named) !== canonical(assessment.discardable.requestIds)
-      || Number(discard.settledCost) !== assessment.discardable.settledCost) {
-      return { restored: false, reason: "ACKNOWLEDGEMENT_MISMATCH", assessment };
-    }
-  }
-  const target = path.join(backupDirectory, snapshotId);
-  const marker = {
-    startedAt: new Date(now).toISOString(),
-    snapshotId,
-    actor,
-    replacing: { accounting: assessment.live.accounting, execution: assessment.live.execution },
-  };
-  return withExecutionLock(directory, () => {
-    // Written first. Until both files are in place the pair may disagree, and
-    // every reader refuses while this exists rather than running on half a
-    // restore.
-    writeJsonAtomically(restoreMarkerPath(directory), marker);
-    for (const name of [LEDGER_FILE, JOURNAL_FILE]) {
-      const source = path.join(target, name);
-      if (fs.existsSync(source)) fs.copyFileSync(source, path.join(directory, name));
-      else fs.rmSync(path.join(directory, name), { force: true });
-    }
+  fs.mkdirSync(directory, { recursive: true });
+  return withStateTransaction(directory, () => {
+    // Read inside the transaction, both of them: a snapshot verified before the
+    // locks could have been replaced since, and live state assessed before the
+    // locks is a preview of a directory somebody else could still write to.
+    const read = readSnapshot({ backupDirectory, snapshotId });
+    const live = readJointStateLocked(directory);
+    const assessment = { ...assessAgainst(live, read, snapshotId), preview: false };
+    if (assessment.blockers.length > 0) return { restored: false, reason: "BLOCKED", assessment };
     if (!assessment.lossless) {
-      // The discarded facts stay visible in the restored directory. A smaller
-      // `spent` with no record of why is the thing this exists to prevent.
-      writeJsonAtomically(path.join(directory, RECONCILIATION_FILE), {
-        restoredAt: new Date(now).toISOString(),
-        snapshotId,
-        actor,
-        discardedRequestIds: assessment.discardable.requestIds,
-        discardedTokens: assessment.discardable.tokens,
-        discardedSettledCost: assessment.discardable.settledCost,
-        note: "these executions and charges existed before the restore and are not in the restored"
-          + " state; the work may have been performed and the money may have been spent",
-      });
+      if (!discard) return { restored: false, reason: "ACKNOWLEDGEMENT_REQUIRED", assessment };
+      if (!text(actor)) return { restored: false, reason: "ACTOR_REQUIRED", assessment };
+      const given = {
+        requestIds: sorted(discard.requestIds || []),
+        tokens: sorted(discard.tokens || []),
+        regressed: discard.regressed || [],
+        settledCost: Number(discard.settledCost),
+      };
+      if (canonical(given) !== canonical(assessment.acknowledgementRequired)) {
+        return { restored: false, reason: "ACKNOWLEDGEMENT_MISMATCH", assessment };
+      }
     }
+    const marker = {
+      startedAt: new Date(now).toISOString(),
+      snapshotId,
+      actor,
+      replacing: { accounting: assessment.live.accounting, execution: assessment.live.execution },
+    };
+    // Written first. Until both files are in place the pair may disagree, and
+    // every ordinary reader of either file refuses while this exists.
+    writeJsonAtomically(restoreMarkerPath(directory), marker);
+    const auditEntry = assessment.lossless ? null : {
+      restoredAt: new Date(now).toISOString(),
+      snapshotId,
+      actor,
+      discardedRequestIds: assessment.discardable.requestIds,
+      discardedTokens: assessment.discardable.tokens,
+      regressedRecords: assessment.discardable.regressed,
+      discardedSettledCost: assessment.discardable.settledCost,
+      inFlightAtRestore: assessment.inFlightExecutions,
+      note: "these executions and charges existed before the restore and are not in the restored"
+        + " state; the work may have been performed and the money may have been spent."
+        + " Restoring does not stop an in-flight executor, and its completion may still arrive",
+    };
+    // Merged before either file moves, so an interrupted restore cannot lose a
+    // record it had already decided to keep.
+    const audit = mergeAuditLog(live.auditBytes, read.bytes[RECONCILIATION_FILE], auditEntry);
+    if (audit.entries.length > 0) writeJsonAtomically(path.join(directory, RECONCILIATION_FILE), audit);
+    // From memory, not from the backup directory: these are the bytes verified a
+    // moment ago under these locks.
+    replaceBudgetBytes({ directory, bytes: read.bytes[LEDGER_FILE] });
+    if (read.bytes[JOURNAL_FILE]) fs.writeFileSync(journalPath(directory), read.bytes[JOURNAL_FILE]);
+    else fs.rmSync(journalPath(directory), { force: true });
     fs.rmSync(restoreMarkerPath(directory), { force: true });
-    return { restored: true, reason: assessment.lossless ? "LOSSLESS" : "ACKNOWLEDGED_LOSS", assessment };
+    return {
+      restored: true,
+      reason: assessment.lossless ? "LOSSLESS" : "ACKNOWLEDGED_LOSS",
+      assessment,
+      inFlightExecutions: assessment.inFlightExecutions,
+      limitation: "clearing the marker does not prove an in-flight executor stopped",
+    };
   });
 }
 
 /**
  * Drop old snapshots, never the ones still doing a job.
  *
- * Pinned: the newest, anything not intact (a damaged snapshot is evidence, and
+ * Pinned: the newest, anything not usable (a damaged snapshot is evidence, and
  * deleting evidence to save space is the wrong trade), and the newest snapshot
- * taken before the live state's oldest unsettled hold — that is the one a
+ * taken before the live state's outstanding work — that is the one a
  * reconciliation would actually reach for.
  */
 export function pruneSnapshots({ backupDirectory, keep = 5, directory = null, now = Date.now() } = {}) {
@@ -430,26 +669,28 @@ export function pruneSnapshots({ backupDirectory, keep = 5, directory = null, no
   const snapshots = listSnapshots({ backupDirectory });
   const pinned = new Set();
   if (snapshots.length > 0) pinned.add(snapshots[0].snapshotId);
-  for (const snapshot of snapshots) if (!snapshot.intact) pinned.add(snapshot.snapshotId);
+  for (const snapshot of snapshots) if (!snapshot.usable) pinned.add(snapshot.snapshotId);
   if (directory) {
     const live = readJointFreshnessState({ directory });
     if (live.readable && (live.accounting.activeCount > 0 || live.execution.startedIds.length > 0)) {
-      // Something is outstanding right now, so keep the most recent snapshot
-      // that predates it as a reconciliation reference.
       const reference = snapshots.find((snapshot) => snapshot.manifest?.accounting
         && snapshot.manifest.accounting.activeCount === 0);
       if (reference) pinned.add(reference.snapshotId);
     }
   }
   const removed = [];
-  // Newest first, so `keep` is the newest `keep` snapshots and everything
-  // pinned survives regardless of its age.
+  // Newest first, so `keep` is the newest `keep` snapshots and everything pinned
+  // survives regardless of its age.
   for (const [index, snapshot] of snapshots.entries()) {
     if (index < keep || pinned.has(snapshot.snapshotId)) continue;
     fs.rmSync(path.join(backupDirectory, snapshot.snapshotId), { recursive: true, force: true });
     removed.push(snapshot.snapshotId);
   }
-  return { removed, retained: sorted(snapshots.map((s) => s.snapshotId)).filter((id) => !removed.includes(id)), prunedAt: new Date(now).toISOString() };
+  return {
+    removed,
+    retained: sorted(snapshots.map((snapshot) => snapshot.snapshotId)).filter((id) => !removed.includes(id)),
+    prunedAt: new Date(now).toISOString(),
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -461,8 +702,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (mode === "assess") {
     process.stdout.write(`${JSON.stringify(assessRestore({ directory, backupDirectory, snapshotId }), null, 2)}\n`);
   } else {
-    // Restoring is deliberately not a one-liner: an acknowledgement of the
-    // exact discarded ids and cost cannot be supplied on this command line.
+    // Restoring is deliberately not a one-liner: an acknowledgement of the exact
+    // discarded ids, regressed records and cost cannot be supplied here.
     console.error("Usage: freshness-state-retention.mjs <capture|list|assess> <directory> <backupDirectory> [snapshotId]");
     process.exit(2);
   }

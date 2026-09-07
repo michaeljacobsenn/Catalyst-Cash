@@ -15,16 +15,22 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import {
+  EXECUTION_LOCK,
+  RESTORE_MARKER_FILE,
+  holdsLock,
+  restoreMarkerPath,
+  unfinishedRestoreProblem,
+  withLock,
+} from "./freshness-state-locks.mjs";
+
 export const JOURNAL_FILE = "freshness-run-journal.json";
 export const JOURNAL_SCHEMA_VERSION = 2;
 export const STARTED = "STARTED";
 export const DONE = "DONE";
 export const SETTLED = "SETTLED";
 export const STATUSES = new Set([STARTED, DONE, SETTLED]);
-// Written before a restore touches either file and removed after both are in
-// place. Its presence means a restore did not finish, which is exactly the state
-// where the two files may disagree, so every reader refuses while it is there.
-export const RESTORE_MARKER_FILE = "freshness-state-restore.inprogress.json";
+export { RESTORE_MARKER_FILE, restoreMarkerPath };
 
 const text = (value) => typeof value === "string" && value.trim() !== "";
 const nonnegative = (value) => Number.isFinite(value) && value >= 0;
@@ -34,36 +40,16 @@ export function journalPath(directory) {
   return path.join(directory, JOURNAL_FILE);
 }
 
-export function restoreMarkerPath(directory) {
-  return path.join(directory, RESTORE_MARKER_FILE);
+// Taken first wherever both locks are needed. The primitive itself lives in
+// freshness-state-locks.mjs now that restore needs the pair; this stays as the
+// name the journal's own callers use.
+export function withExecutionLock(directory, task) {
+  return withLock(directory, EXECUTION_LOCK, task);
 }
 
-// Separate from the ledger's accounting lock, and taken first wherever both are
-// needed, so the two can never deadlock against each other. Never held across
-// the executor, and never auto-deleted on age: a lock whose owner may still be
-// alive is reconciled by a person, not reclaimed by a timer.
-export function withExecutionLock(directory, task) {
-  fs.mkdirSync(directory, { recursive: true });
-  const lock = path.join(directory, "execution.lock");
-  let held = false;
-  for (let attempt = 0; attempt < 100 && !held; attempt += 1) {
-    try {
-      fs.mkdirSync(lock);
-      fs.writeFileSync(path.join(lock, "owner"), `${process.pid}@${crypto.randomUUID()}\n`);
-      held = true;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-    }
-  }
-  if (!held) {
-    throw new Error("EXECUTION_LOCK_UNAVAILABLE: preserve the journal; reconcile lock ownership before clearing");
-  }
-  try {
-    return task();
-  } finally {
-    fs.rmSync(lock, { recursive: true, force: true });
-  }
+/** For a caller that already holds it and must not ask again. */
+export function holdsExecutionLock(directory) {
+  return holdsLock(directory, EXECUTION_LOCK);
 }
 
 /** Every cross-field rule a persisted attempt has to satisfy. */
@@ -88,6 +74,38 @@ export function attemptProblem(attempt, seen) {
 }
 
 /**
+ * Validate journal bytes without reading a directory.
+ *
+ * A snapshot has to be judged by what it contains, and what it contains is
+ * bytes. Returning the problem rather than throwing lets a caller hold a broken
+ * snapshot for forensics while refusing to restore it.
+ */
+export function parseJournal(bytes) {
+  if (bytes === null || bytes === undefined) {
+    return { attempts: [], present: false, problem: null };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.isBuffer(bytes) ? bytes.toString("utf8") : String(bytes));
+  } catch {
+    return { attempts: null, present: true, problem: "journal is not valid JSON" };
+  }
+  if (parsed?.schemaVersion !== JOURNAL_SCHEMA_VERSION) {
+    return { attempts: null, present: true, problem: `journal schema ${parsed?.schemaVersion} is not ${JOURNAL_SCHEMA_VERSION}` };
+  }
+  if (!Array.isArray(parsed.attempts)) {
+    return { attempts: null, present: true, problem: "unrecognised journal shape" };
+  }
+  const seen = new Set();
+  for (const attempt of parsed.attempts) {
+    const problem = attemptProblem(attempt, seen);
+    if (problem) return { attempts: null, present: true, problem };
+    seen.add(attempt.requestId);
+  }
+  return { attempts: parsed.attempts, present: true, problem: null };
+}
+
+/**
  * Read the journal, or refuse.
  *
  * A record this cannot vouch for is not proof that the work never ran, so the
@@ -95,10 +113,8 @@ export function attemptProblem(attempt, seen) {
  * Nothing here rewrites or discards an attempt it did not understand.
  */
 export function readJournal(directory) {
-  if (fs.existsSync(restoreMarkerPath(directory))) {
-    throw new Error("EXECUTION_JOURNAL_UNREADABLE: a restore did not finish, so the journal and the"
-      + " ledger may disagree; both are preserved. Reconcile the restore before running again");
-  }
+  const unfinished = unfinishedRestoreProblem(directory);
+  if (unfinished) throw new Error(`EXECUTION_JOURNAL_UNREADABLE: ${unfinished}`);
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(journalPath(directory), "utf8"));

@@ -8,6 +8,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
+import { BUDGET_LOCK, holdsLock, unfinishedRestoreProblem, withLock } from "./freshness-state-locks.mjs";
+
 export const BUDGET_LEDGER_SCHEMA_VERSION = 2;
 export const DEFAULT_RESERVATION_LEASE_MS = 15 * 60 * 1000;
 export const BUDGET_OUTCOME = Object.freeze({
@@ -124,6 +126,29 @@ function validateLedger(ledger) {
   return ledger;
 }
 
+/**
+ * Validate ledger bytes without reading a directory.
+ *
+ * The same validation `readBudget` applies, reported rather than thrown, so a
+ * snapshot's contents can be judged on their own terms.
+ */
+export function parseBudgetLedger(bytes) {
+  if (bytes === null || bytes === undefined) {
+    return { ledger: { schemaVersion: BUDGET_LEDGER_SCHEMA_VERSION, spent: 0, reservations: [] }, present: false, problem: null };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.isBuffer(bytes) ? bytes.toString("utf8") : String(bytes));
+  } catch {
+    return { ledger: null, present: true, problem: "ledger is not valid JSON" };
+  }
+  try {
+    return { ledger: validateLedger(parsed?.schemaVersion === 1 ? migrateLegacy(parsed) : parsed), present: true, problem: null };
+  } catch (error) {
+    return { ledger: null, present: true, problem: error?.message || String(error) };
+  }
+}
+
 function readBudget(directory) {
   const target = ledgerPathFor(directory);
   if (fs.readdirSync(directory).includes("budget.json.tmp")) invalidLedger("interrupted write");
@@ -164,29 +189,33 @@ function writeBudget(directory, ledger) {
   }
 }
 
-// Reuse the release ledger's exclusive-directory and atomic-rename approach,
-// but never auto-delete an abandoned lock: competing dead-owner reclaimers can
-// delete a newly acquired lock. A crash INSIDE this short critical section
-// fails closed for operator reconciliation; a crash during work retains a hold.
+// The primitive lives in freshness-state-locks.mjs, which also owns the order
+// this lock is taken in relative to the execution lock and refuses a recursive
+// acquisition. It still never auto-deletes an abandoned lock: competing
+// dead-owner reclaimers can delete a newly acquired one. A crash INSIDE this
+// short critical section fails closed for operator reconciliation; a crash
+// during work retains a hold.
 function withBudgetLock(directory, task) {
-  fs.mkdirSync(directory, { recursive: true });
-  const lock = path.join(directory, "budget.lock");
-  let held = false;
-  for (let attempt = 0; attempt < 50 && !held; attempt += 1) {
-    try {
-      fs.mkdirSync(lock);
-      held = true;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    }
-  }
-  if (!held) throw new Error("BUDGET_LOCK_UNAVAILABLE: preserve ledger; reconcile lock ownership before clearing");
-  try {
-    return task();
-  } finally {
-    fs.rmdirSync(lock);
-  }
+  return withLock(directory, BUDGET_LOCK, task);
+}
+
+/**
+ * Run under the accounting lock, taking it only if this caller does not already
+ * hold it.
+ *
+ * Restore holds both locks for the whole transaction and then needs the
+ * ledger's own reader and writer. Asking for the lock again would be refused as
+ * re-entrant, and silently skipping the lock would leave every other caller
+ * unprotected, so the choice is made here, once.
+ */
+function underBudgetLock(directory, task) {
+  return holdsLock(directory, BUDGET_LOCK) ? task() : withBudgetLock(directory, task);
+}
+
+/** Every ordinary accounting entry point refuses while a restore is unfinished. */
+function refuseDuringUnfinishedRestore(directory) {
+  const unfinished = unfinishedRestoreProblem(directory);
+  if (unfinished) invalidLedger(unfinished);
 }
 
 function markExpired(ledger, now) {
@@ -227,6 +256,7 @@ export function reserveBudget({
     return { granted: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST };
   }
   return withBudgetLock(directory, () => {
+    refuseDuringUnfinishedRestore(directory);
     const ledger = readBudget(directory);
     const pendingNow = markExpired(ledger, now);
     const prior = ledger.reservations.find((entry) => entry.requestId === requestId);
@@ -265,6 +295,7 @@ function completeReservation({ directory, token, actualCost, now, status }) {
   const result = (ok, outcome, extras = {}) => ({ [resultKey]: ok, outcome, ...extras });
   if (!text(token) || !nonnegative(actualCost) || !validTime(now)) return result(false, BUDGET_OUTCOME.INVALID_REQUEST);
   return withBudgetLock(directory, () => {
+    refuseDuringUnfinishedRestore(directory);
     const ledger = readBudget(directory);
     const held = ledger.reservations.find((entry) => entry.token === token);
     if (!held) return result(false, BUDGET_OUTCOME.UNKNOWN_RESERVATION);
@@ -308,14 +339,17 @@ export function releaseReservation({ directory, token, confirmedUnspent, now = D
  * the identity of each reservation and nothing derived.
  */
 export function reservationFacts({ directory }) {
-  return withBudgetLock(directory, () => readBudget(directory).reservations.map((entry) => ({
-    token: entry.token,
-    requestId: entry.requestId,
-    runnerId: entry.runnerId,
-    estimate: entry.estimate,
-    status: entry.status,
-    actualCost: entry.actualCost,
-  })));
+  return underBudgetLock(directory, () => {
+    refuseDuringUnfinishedRestore(directory);
+    return readBudget(directory).reservations.map((entry) => ({
+      token: entry.token,
+      requestId: entry.requestId,
+      runnerId: entry.runnerId,
+      estimate: entry.estimate,
+      status: entry.status,
+      actualCost: entry.actualCost,
+    }));
+  });
 }
 
 /**
@@ -330,7 +364,11 @@ export function reservationFacts({ directory }) {
  * it, which is a mutation a capture must not make.
  */
 export function readBudgetForCapture({ directory }) {
-  return withBudgetLock(directory, () => {
+  // No `refuseDuringUnfinishedRestore` here, deliberately: this reads and never
+  // writes, and an unfinished restore is exactly when a forensic copy is worth
+  // taking. Callers that must not act on such a pair check the marker
+  // themselves; `readJointFreshnessState` reports it.
+  return underBudgetLock(directory, () => {
     const target = ledgerPathFor(directory);
     let bytes = null;
     try {
@@ -359,10 +397,33 @@ export function readBudgetForCapture({ directory }) {
   });
 }
 
+/**
+ * Replace the ledger with bytes a caller has already validated, under the lock
+ * it already holds.
+ *
+ * Only the restore path uses this, and only inside the state transaction. It
+ * revalidates before writing anyway: bytes that would not survive `readBudget`
+ * are not put where the next reader will find them.
+ */
+export function replaceBudgetBytes({ directory, bytes }) {
+  if (!holdsLock(directory, BUDGET_LOCK)) {
+    throw new Error("BUDGET_REPLACE_UNLOCKED: replacing the ledger requires the accounting lock");
+  }
+  if (bytes === null) {
+    fs.rmSync(ledgerPathFor(directory), { force: true });
+    return { present: false };
+  }
+  const parsed = parseBudgetLedger(bytes);
+  if (parsed.problem) invalidLedger(`refusing to write an invalid ledger (${parsed.problem})`);
+  fs.writeFileSync(ledgerPathFor(directory), bytes);
+  return { present: true };
+}
+
 /** Invalid state throws. Unknown allowance is null; unknown spending remains held. */
 export function budgetState({ directory, limit, now = Date.now() }) {
   if (!validTime(now)) throw new Error("INVALID_REQUEST: invalid budget clock");
   return withBudgetLock(directory, () => {
+    refuseDuringUnfinishedRestore(directory);
     const ledger = readBudget(directory);
     const pendingNow = markExpired(ledger, now);
     if (pendingNow) writeBudget(directory, ledger);
