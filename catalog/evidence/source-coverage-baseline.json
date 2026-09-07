@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "contractVersion": "2026-08-20.1",
+  "contractVersion": "2026-09-07.1",
   "establishedAt": "2026-07-25",
   "policy": "Every contract surface and payload section has an explicit upkeep class. Published row identities and missing or invalid source and verification-date debt are exact review-gated snapshots. Enumerated migration debt may pass this audit only while forcing runtime currentness false.",
   "migrationDebt": {
@@ -108,7 +108,7 @@
       "compatibilityGatedSections": []
     },
     "ISSUER_CARD_PICKER": {
-      "maintenanceClass": "derived",
+      "maintenanceClass": "durable-internal-approval-or-telemetry",
       "publishedSections": [],
       "compatibilityGatedSections": [
         "ISSUER_CARD_PICKER"

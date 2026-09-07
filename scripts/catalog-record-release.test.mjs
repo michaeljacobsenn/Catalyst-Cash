@@ -132,9 +132,9 @@ describe("lean record-level governed release", () => {
       recordDenominator: 2024,
     });
     expect(status.maintenanceClassSummaries.REPLICA).toMatchObject({
-      surfaceCount: 3,
+      surfaceCount: 2,
       current: 0,
-      evidenceDebt: 3,
+      evidenceDebt: 2,
     });
   });
 

@@ -36,4 +36,15 @@ describe("v25.1 picker classification preserves inventory", () => {
       CANONICAL_FACT: 0, DERIVED: 19, REPLICA: 0 });
     expect(picker.classification).toBe("editorial");
   });
+  it("limits the baseline successor to two metadata values with no identity loss", () => {
+    const successor = JSON.parse(read("catalog/census-role-migration-v26.1.json"));
+    expect(successor.reconciliation).toEqual({
+      sourceUnitCount: 15432, targetUnitCount: 15432, unchangedUnitCount: 15430,
+      mappedUnitCount: 2, identityMappedUnitCount: 0, collapsedSourceUnitCount: 0,
+      addedUnitCount: 0, removedUnitCount: 0, mappingGroupCount: 1,
+    });
+    expect(hash(read("catalog/census-role-migration-v25.1.json")))
+      .toBe("3d1dd8668415f08b8f9c8323c520ef785b3933b0a1c6e5c196889a8dd17a1328");
+  });
+
 });

@@ -53,12 +53,12 @@ describe("contract-driven catalog source audit", () => {
     expect(result.compatibilityGatedSectionCount).toBe(7);
     expect(classCounts).toEqual({
       "external-source": 20,
-      "durable-internal-approval-or-telemetry": 6,
+      "durable-internal-approval-or-telemetry": 7,
       "link-health-and-semantic-audit": 1,
       "deterministic-telemetry-and-frontier": 1,
       "editorial-approval-and-citations": 1,
       "methodology-and-approval": 1,
-      derived: 11,
+      derived: 10,
     });
     expect(result.migrationDebt).toEqual({
       active: true,
