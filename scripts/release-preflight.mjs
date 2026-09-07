@@ -31,6 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { stagedConfigFrom, workerArtifactContract } from "./release-artifact-contract.mjs";
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
 import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
@@ -46,6 +47,10 @@ export const BUNDLE_BINDING_LIMITATION =
   + " verified where the tool receives it, which is not proof of what a real upload transmits";
 
 export const RELEASE_ATTESTATION_SCHEMA_VERSION = 2;
+// The shape of the configuration pin a reservation carries. Bumped rather than
+// widened: a consumer that requires this version refuses a record written before
+// the pin existed instead of reading a missing field as "no objection".
+export const RESERVED_CONFIG_PIN_VERSION = 1;
 export const RELEASE_ATTESTATION_TYPE = "catalyst-release-attestation";
 export const PROVENANCE_CLASS = "LOCAL_SELF_ATTESTED";
 
@@ -567,6 +572,50 @@ function writeLedger(ledgerPath, ledger) {
   fs.renameSync(temporary, ledgerPath);
 }
 
+/**
+ * The configuration identity a reservation pins, derived from the snapshot whose
+ * aggregate hash is the reservation's `sourceHash`.
+ *
+ * Both digests come from bytes that walk proved belong to the attested inputs.
+ * Hashing `worker/wrangler.toml` again here would pin whatever the second read
+ * found, which moves the window rather than closing it — the pin has to be a
+ * projection of the identity already being reserved, not a fresh opinion.
+ *
+ * `stagedBytesHash` is the deterministic transformation the artifact path will
+ * apply, computed now. That is what makes the pin checkable at consumption
+ * without re-reading the working tree: the bytes the tool loads are compared
+ * against a digest fixed at reservation.
+ */
+export function reservedConfigPinFrom(destination, deployableContent) {
+  const spec = RELEASE_DESTINATIONS[destination];
+  if (!spec?.configPath) return null;
+  const sourceConfig = deployableContent?.sourceConfig ?? null;
+  if (!sourceConfig || sourceConfig.path !== spec.configPath || typeof sourceConfig.bytes !== "string") {
+    throw new Error(
+      `NO_RESERVABLE_CONFIG: ${destination} publishes ${spec.configPath} as configuration and the`
+      + " resolved content did not carry its bytes; re-resolve the deployable content before reserving",
+    );
+  }
+  const contract = workerArtifactContract();
+  if (contract.sourceConfigPath !== spec.configPath) {
+    // Two constants naming the same file is one too many to trust silently.
+    throw new Error(
+      `CONFIG_PATH_DISAGREEMENT: the destination publishes ${spec.configPath} and the artifact`
+      + ` contract reads ${contract.sourceConfigPath}`,
+    );
+  }
+  return {
+    pinVersion: RESERVED_CONFIG_PIN_VERSION,
+    path: spec.configPath,
+    name: contract.configName,
+    entrypoint: contract.entrypoint,
+    sourceBytesHash: sha256Bytes(Buffer.from(sourceConfig.bytes, "utf8")),
+    // The staged form is a pure function of the source form and the contract, so
+    // it can be pinned before anything is staged.
+    stagedBytesHash: sha256Bytes(Buffer.from(stagedConfigFrom(sourceConfig.bytes, contract), "utf8")),
+  };
+}
+
 export function reserveAttestation({
   root = ROOT,
   destination,
@@ -603,6 +652,15 @@ export function reserveAttestation({
         );
       }
     }
+    // Checked explicitly because the pin below is taken from the live snapshot.
+    // A bundle can hash the same while its declared inputs do not.
+    if (live.deployableContent?.sourceHash !== facts.deployableContent?.sourceHash) {
+      throw new Error(
+        "declared inputs changed while waiting for the publish ledger lock"
+        + ` (${facts.deployableContent?.sourceHash} -> ${live.deployableContent?.sourceHash});`
+        + " re-run the preflight",
+      );
+    }
     if ((live.worktreeDirtyPaths || []).length > 0) {
       throw new Error(
         `published paths are dirty at reservation time: ${live.worktreeDirtyPaths.join(", ")}`,
@@ -629,6 +687,11 @@ export function reserveAttestation({
         // The inputs that content was built from, pinned here so a later step
         // can prove it is still staging the configuration that was reserved.
         sourceHash: facts.deployableContent?.sourceHash ?? null,
+        // The aggregate above cannot be opened for one file, so the
+        // configuration the publish tool will read is pinned separately — out of
+        // the same walk, under this lock, from the snapshot that was just
+        // revalidated.
+        config: reservedConfigPinFrom(destination, live.deployableContent),
         attestedAt: facts.attestation.verifiedAt,
         reservedAt: now,
         state: "PENDING_RECONCILIATION",

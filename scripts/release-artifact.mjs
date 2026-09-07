@@ -33,6 +33,23 @@
 // transformation and compares bytes. No TOML is interpreted, so no
 // interpretation can drift from Wrangler's.
 //
+// Reproducing that transformation is not on its own a binding, though, because
+// both of its ends were editable here. The manifest said which source bytes were
+// attested and the working tree supplied them, so rewriting `worker/wrangler.toml`
+// after staging, restaging its derivation, and correcting the manifest's own
+// config hashes produced a set that agreed with itself perfectly: a staged
+// configuration naming a different Worker and a different compatibility date
+// verified clean, because nothing outside the staging directory had an opinion
+// about which configuration belonged to this attempt. The content hash could not
+// object either — it excludes the generated configuration by construction.
+//
+// So the configuration is pinned where the attempt is pinned. The reservation
+// records the source configuration's digest and the digest of the staged form it
+// derives, both taken from the same walk whose aggregate hash it reserves, and
+// consumption compares the bytes the tool will load against the ledger rather
+// than against the manifest. An attempt reserved before that pin existed is
+// refused rather than granted the guarantee by default.
+//
 // What this still does not establish: that the bytes leaving the machine over
 // the network are these bytes. That needs a real invocation against Cloudflare,
 // which is not authorized here. What is established offline is that the tool
@@ -55,7 +72,7 @@ import {
 } from "./release-artifact-contract.mjs";
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
-import { activeReleaseAttempt } from "./release-preflight.mjs";
+import { RESERVED_CONFIG_PIN_VERSION, activeReleaseAttempt } from "./release-preflight.mjs";
 
 export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract };
 
@@ -66,7 +83,7 @@ const CONFIG_NAME = CONTRACT.configName;
 const SOURCE_CONFIG = CONTRACT.sourceConfigPath;
 const STAGING_STATE = { CLAIMING: "CLAIMING", COMPLETE: "COMPLETE" };
 
-export const STAGED_ARTIFACT_SCHEMA_VERSION = 3;
+export const STAGED_ARTIFACT_SCHEMA_VERSION = 4;
 export const ARTIFACT_TRANSPORT_LIMITATION =
   "offline consumption binding only: the tool is proven to consume and emit the attested"
   + " bytes, which is not proof of what a real upload transmits";
@@ -169,6 +186,38 @@ function claimStaging(root, attemptId, owner, now) {
 }
 
 /**
+ * The configuration pin a reservation carries, or the reason it cannot be used.
+ *
+ * Missing is a refusal, not a pass. An attempt reserved before the pin existed
+ * has never had its configuration bound to anything, and reading the absent
+ * field as consent would hand exactly those attempts the guarantee they lack.
+ * The way forward for one of them is to reconcile it and reserve again, which
+ * is what the message says.
+ */
+export function reservedConfigPin(attempt) {
+  const pin = attempt?.config ?? null;
+  if (!pin) {
+    return { pin: null, problem: `attempt ${attempt?.attemptId} was reserved without a configuration`
+      + ` pin; reconcile that attempt and reserve again so its ${SOURCE_CONFIG} is bound` };
+  }
+  if (pin.pinVersion !== RESERVED_CONFIG_PIN_VERSION) {
+    return { pin: null, problem: `the reserved configuration pin is version ${pin.pinVersion},`
+      + ` not ${RESERVED_CONFIG_PIN_VERSION}; reconcile that attempt and reserve again` };
+  }
+  if (pin.path !== SOURCE_CONFIG || pin.name !== CONFIG_NAME || pin.entrypoint !== ENTRYPOINT) {
+    return { pin: null, problem: `the reserved configuration pin describes ${pin.path} as ${pin.name}`
+      + ` entering at ${pin.entrypoint}, and this build reads ${SOURCE_CONFIG} as ${CONFIG_NAME}`
+      + ` entering at ${ENTRYPOINT}` };
+  }
+  for (const field of ["sourceBytesHash", "stagedBytesHash"]) {
+    if (typeof pin[field] !== "string" || !/^[0-9a-f]{64}$/.test(pin[field])) {
+      return { pin: null, problem: `the reserved configuration pin has no usable ${field}` };
+    }
+  }
+  return { pin, problem: null };
+}
+
+/**
  * Copy the attested bundle into this attempt's staging directory.
  *
  * Bound at both ends. The build being copied is re-resolved against its own
@@ -206,6 +255,19 @@ export function stageWorkerArtifact({
   if (attempt.sourceHash != null && attempt.sourceHash !== content.sourceHash) {
     throw new Error(`RESERVED_SOURCE_MISMATCH: attempt ${attemptId} reserved inputs`
       + ` ${attempt.sourceHash}, the working tree resolves ${content.sourceHash}`);
+  }
+  // The aggregate above covers the configuration but cannot be opened for it, so
+  // the configuration is checked against its own pin. Both ends: the bytes that
+  // were read, and the bytes that are about to be written into the artifact.
+  const { pin: configPin, problem: configPinProblem } = reservedConfigPin(attempt);
+  if (!configPin) throw new Error(`UNBOUND_RESERVED_CONFIG: ${configPinProblem}`);
+  if (sha256(sourceConfig) !== configPin.sourceBytesHash) {
+    throw new Error(`RESERVED_CONFIG_MISMATCH: attempt ${attemptId} reserved ${SOURCE_CONFIG}`
+      + ` ${configPin.sourceBytesHash}, staging read ${sha256(sourceConfig)}`);
+  }
+  if (sha256(stagedConfig) !== configPin.stagedBytesHash) {
+    throw new Error(`RESERVED_CONFIG_MISMATCH: the configuration derived for ${attemptId} hashes`
+      + ` ${sha256(stagedConfig)}, and the reservation pins ${configPin.stagedBytesHash}`);
   }
   if (attempt.contentHash !== content.hash) {
     // The bytes moved between the reservation and here.
@@ -270,6 +332,9 @@ export function stageWorkerArtifact({
       sourceHash: attempt.sourceHash ?? null,
       reservedAt: attempt.reservedAt,
       nonce: attempt.nonce,
+      // Recorded so a reader can see the binding. Never read back as the
+      // binding: consumption takes the pin from the ledger.
+      config: { ...configPin },
     },
     attested: { contentHash: content.hash, sourceHash: content.sourceHash, commit: content.commit ?? null },
     copyHash,
@@ -363,9 +428,15 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   // The configuration checked here is the one the invocation passes, by name,
   // from the same constant. A manifest that nominates a different file would
   // otherwise have the verifier read one config while Wrangler reads another.
+  // Held for the reservation comparison below. `consumedConfig` is the file
+  // Wrangler is about to load, read from the artifact directory it will run in.
+  let consumedConfig = null;
+  let currentSourceConfig = null;
   try {
     const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
     const stagedConfig = fs.readFileSync(path.join(artifactDir, CONFIG_NAME), "utf8");
+    currentSourceConfig = sourceConfig;
+    consumedConfig = stagedConfig;
     if (sha256(sourceConfig) !== manifest.config?.sourceBytesHash) {
       add(`${SOURCE_CONFIG} has changed since the artifact was staged`);
     }
@@ -408,10 +479,31 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   if (!attempt) add("no attempt is reserved for worker; this artifact is not the active release");
   else if (attempt.attemptId !== attemptId) add(`worker has ${attempt.attemptId} reserved, not ${attemptId}`);
   else if (attempt.state !== "PENDING_RECONCILIATION") add(`attempt ${attemptId} is ${attempt.state}`);
-  else if (attempt.contentHash !== manifest.attested?.contentHash) {
-    add(`the reserved attempt attests ${attempt.contentHash}, the artifact claims ${manifest.attested?.contentHash}`);
-  } else if (attempt.sourceHash != null && attempt.sourceHash !== manifest.attested?.sourceHash) {
-    add(`the reserved attempt pins inputs ${attempt.sourceHash}, the artifact claims ${manifest.attested?.sourceHash}`);
+  else {
+    if (attempt.contentHash !== manifest.attested?.contentHash) {
+      add(`the reserved attempt attests ${attempt.contentHash}, the artifact claims ${manifest.attested?.contentHash}`);
+    } else if (attempt.sourceHash != null && attempt.sourceHash !== manifest.attested?.sourceHash) {
+      add(`the reserved attempt pins inputs ${attempt.sourceHash}, the artifact claims ${manifest.attested?.sourceHash}`);
+    }
+    // The configuration, against the ledger. Every other configuration check
+    // above compares the staged bytes to a derivation of the working tree and
+    // to the manifest's own record of it — all three of which were writable by
+    // whoever last edited the staging directory. This one is not: the digest it
+    // compares against was fixed when the attempt was reserved.
+    const { pin, problem } = reservedConfigPin(attempt);
+    if (!pin) add(problem);
+    else if (consumedConfig === null) {
+      add(`${CONFIG_NAME} could not be read, so it cannot be compared with the reservation`);
+    } else {
+      if (sha256(consumedConfig) !== pin.stagedBytesHash) {
+        add(`the ${CONFIG_NAME} the tool will load hashes ${sha256(consumedConfig)}, and attempt`
+          + ` ${attemptId} reserved ${pin.stagedBytesHash}`);
+      }
+      if (currentSourceConfig !== null && sha256(currentSourceConfig) !== pin.sourceBytesHash) {
+        add(`${SOURCE_CONFIG} hashes ${sha256(currentSourceConfig)}, and attempt ${attemptId}`
+          + ` reserved ${pin.sourceBytesHash}`);
+      }
+    }
   }
   const copyHash = copiedBundleHash(stagingDir, CONTRACT.excludeSuffixes);
   if (copyHash !== manifest.attested?.contentHash) {

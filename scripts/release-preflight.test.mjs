@@ -5,9 +5,12 @@ import { describe, expect, it } from "vitest";
 
 import os from "node:os";
 
+import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
+import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 import {
   BUNDLE_BINDING_LIMITATION,
   PROVENANCE_CLASS,
+  RESERVED_CONFIG_PIN_VERSION,
   abandonAttempt,
   confirmPublish,
   reserveAttestation,
@@ -36,6 +39,23 @@ const RELEASE_ROOT = "b".repeat(40);
 const OTHER_COMMIT = "c".repeat(40);
 const CONTENT_HASH = "d".repeat(64);
 const NOW = "2026-09-05T12:00:00.000Z";
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.toml"), "utf8");
+
+// A reservation pins the configuration the publish tool will read, so the
+// resolved content a reservation is built from has to carry those bytes. Facts
+// assembled by hand say so rather than leaving the field out and having the pin
+// silently become optional.
+function deployableWorkerContent(overrides = {}) {
+  return {
+    hash: CONTENT_HASH,
+    kind: "BUNDLE",
+    sourceHash: CONTENT_HASH,
+    sourceConfig: { path: "worker/wrangler.toml", bytes: REAL_CONFIG },
+    reason: null,
+    ...overrides,
+  };
+}
 
 function laneResults(overrides = {}) {
   return VERIFY_LANE_IDS.map((lane, index) => ({
@@ -456,6 +476,7 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
     return {
       head: HEAD,
       actualContentHash: CONTENT_HASH,
+      deployableContent: deployableWorkerContent(),
       worktreeDirtyPaths: [],
       attestation: attestation(),
       ...overrides,
@@ -608,6 +629,7 @@ describe("confirmation is bound to the invocation that reserved", () => {
     return {
       head: HEAD,
       actualContentHash: CONTENT_HASH,
+      deployableContent: deployableWorkerContent(),
       worktreeDirtyPaths: [],
       attestation: attestation(),
       ...overrides,
@@ -625,6 +647,70 @@ describe("confirmation is bound to the invocation that reserved", () => {
   async function scratch() {
     return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-invocation-"));
   }
+
+  it("pins the configuration the publish tool will read, and its staged form", async () => {
+    const dir = await scratch();
+    try {
+      reserveLocal({ destination: "worker", attestationDir: dir });
+      const pending = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"))
+        .published.worker.pending;
+
+      expect(pending.config).toMatchObject({
+        pinVersion: RESERVED_CONFIG_PIN_VERSION,
+        path: "worker/wrangler.toml",
+        name: "wrangler.toml",
+        entrypoint: "index.js",
+        sourceBytesHash: sha256Bytes(Buffer.from(REAL_CONFIG, "utf8")),
+      });
+      // The staged form is pinned now, before anything is staged, so the
+      // artifact path has something to be compared against that it did not write.
+      expect(pending.config.stagedBytesHash)
+        .toBe(sha256Bytes(Buffer.from(stagedConfigFrom(REAL_CONFIG), "utf8")));
+      expect(pending.config.stagedBytesHash).not.toBe(pending.config.sourceBytesHash);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to reserve a worker publish whose configuration bytes it cannot pin", async () => {
+    // Fail closed. A reservation that cannot say which configuration it covers
+    // is a reservation the consumption boundary cannot check.
+    const dir = await scratch();
+    try {
+      expect(() => reserveLocal({
+        destination: "worker",
+        facts: makeFacts({ deployableContent: deployableWorkerContent({ sourceConfig: null }) }),
+        attestationDir: dir,
+      })).toThrow(/NO_RESERVABLE_CONFIG/);
+      expect(fs.existsSync(path.join(dir, "published.json"))).toBe(false);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("pins the configuration the lock saw, not the one the caller measured earlier", async () => {
+    // The pin has to come from the snapshot that was revalidated under the lock.
+    // Taking it from the caller's earlier reading would move the window rather
+    // than close it: the bytes pinned would be ones nothing rechecked.
+    const dir = await scratch();
+    const repointed = REAL_CONFIG.replace('compatibility_date = "2024-12-01"', 'compatibility_date = "2025-12-01"');
+    try {
+      expect(() => reserveLocal({
+        destination: "worker",
+        facts: makeFacts(),
+        live: makeFacts({
+          deployableContent: deployableWorkerContent({
+            sourceHash: "e".repeat(64),
+            sourceConfig: { path: "worker/wrangler.toml", bytes: repointed },
+          }),
+        }),
+        attestationDir: dir,
+      })).toThrow(/declared inputs changed while waiting for the publish ledger lock/);
+      expect(fs.existsSync(path.join(dir, "published.json"))).toBe(false);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
 
   it("refuses to confirm without an attempt id", async () => {
     // The probe that found this: reserve a Worker attempt, then confirm with no

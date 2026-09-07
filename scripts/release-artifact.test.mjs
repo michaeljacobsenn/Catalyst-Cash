@@ -7,9 +7,14 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
-import { activeReleaseAttempt, reserveAttestation } from "./release-preflight.mjs";
+import {
+  activeReleaseAttempt,
+  reserveAttestation,
+  reservedConfigPinFrom,
+} from "./release-preflight.mjs";
 import {
   ARTIFACT_TRANSPORT_LIMITATION,
   consumeStagedArtifact,
@@ -41,7 +46,7 @@ let root;
  * ledger carries an actual PENDING_RECONCILIATION record: a fixture with made-up
  * digests could not tell a bound artifact from an unbound one.
  */
-function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "index.js.map": "{}" }, reserve = true } = {}) {
+function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "index.js.map": "{}" }, reserve = true, configPin = undefined } = {}) {
   fs.mkdirSync(path.join(root, "worker"), { recursive: true });
   fs.writeFileSync(path.join(root, "worker/wrangler.toml"), config);
   const built = path.join(root, ".release-bundle/worker");
@@ -52,7 +57,7 @@ function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "in
   // would actually invoke.
   fs.mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
   fs.symlinkSync(path.join(REPO, "node_modules/.bin/wrangler"), path.join(root, "node_modules/.bin/wrangler"));
-  return writeAttestation({ reserve });
+  return writeAttestation({ reserve, config: configPin });
 }
 
 /**
@@ -63,7 +68,12 @@ function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "in
  * integrated fixture below uses the production reservation writer instead, so a
  * pin missing from the real record cannot be masked by this one.
  */
-function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTEMPT, state = "PENDING_RECONCILIATION" } = {}) {
+function writeAttestation({
+  reserve = true, contentHash = null, attemptId = ATTEMPT, state = "PENDING_RECONCILIATION",
+  // `undefined` means "whatever the production pin builder produces for what is
+  // on disk". A test that wants an unbound or wrong pin passes it explicitly.
+  config = undefined,
+} = {}) {
   const bundleHash = computeBundleHash(root, "worker");
   fs.writeFileSync(path.join(root, ".release-bundle/worker.json"), JSON.stringify({
     schemaVersion: 1, destination: "worker", commit: "a".repeat(40), builtAt: "2026-09-07T00:00:00.000Z",
@@ -72,12 +82,16 @@ function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTE
   }, null, 2));
   const attestationDir = path.join(root, ".release-attestations");
   fs.mkdirSync(attestationDir, { recursive: true });
+  const pin = config === undefined
+    ? reservedConfigPinFrom("worker", resolveDeployableContent(root, "worker"))
+    : config;
   fs.writeFileSync(path.join(attestationDir, "published.json"), JSON.stringify({
     published: reserve ? { worker: { pending: {
       attemptId, commit: "a".repeat(40), contentHash: contentHash ?? bundleHash,
       sourceHash: computeDestinationContentHash(root, "worker"),
       attestedAt: "2026-09-07T00:00:00.000Z", reservedAt: "2026-09-07T00:00:00.000Z",
       state, actor: "release-writer", nonce: "n".repeat(32),
+      ...(pin === null ? {} : { config: pin }),
     } } } : {},
     consumedNonces: [],
   }, null, 2));
@@ -671,6 +685,151 @@ describe("the verifier's policy comes from the contract, not the manifest", () =
   });
 });
 
+describe("the configuration consumed is the configuration reserved", () => {
+  /**
+   * The review's probe, exactly.
+   *
+   * Stage, then repoint `worker/wrangler.toml` at a different Worker and
+   * compatibility date, restage its normal derivation, and correct only the
+   * manifest's own config hashes, file list and artifact hash. The attested
+   * block and the whole reserved ledger are left untouched, and `index.js` is
+   * never touched, so the copied-bundle hash — which excludes the generated
+   * configuration — still agrees. Against the previous commit this verified
+   * `ok:true, problems:[]`.
+   */
+  function rewriteAfterStaging(nextConfig) {
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    const artifactDir = path.join(stagingDir, "artifact");
+    fs.writeFileSync(path.join(root, "worker/wrangler.toml"), nextConfig);
+    fs.writeFileSync(path.join(artifactDir, "wrangler.toml"), stagedConfigFrom(nextConfig));
+    const manifestPath = path.join(stagingDir, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const files = fileEntriesOf(artifactDir);
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      ...manifest,
+      files,
+      artifactHash: sha256Canonical(files),
+      config: {
+        ...manifest.config,
+        sourceBytesHash: sha256Of(nextConfig),
+        stagedBytesHash: sha256Of(stagedConfigFrom(nextConfig)),
+      },
+    }, null, 2));
+    return manifest;
+  }
+
+  const REPOINTED = REAL_CONFIG
+    .replace('name = "catalystcash-api"', 'name = "different-worker"')
+    .replace('compatibility_date = "2024-12-01"', 'compatibility_date = "2025-12-01"');
+
+  it("refuses a post-staging rewrite of the source, the staged config and the manifest", () => {
+    seedRoot();
+    stage();
+    expect(verify().problems).toEqual([]);
+
+    const before = rewriteAfterStaging(REPOINTED);
+    // Nothing the manifest could not restate has changed.
+    const after = JSON.parse(fs.readFileSync(path.join(stagingDirFor(root, ATTEMPT), "manifest.json"), "utf8"));
+    expect(after.attested).toEqual(before.attested);
+    expect(fs.readFileSync(artifactPath("index.js"), "utf8")).toBe(STAGED_MODULE);
+    expect(describeConfig(fs.readFileSync(artifactPath("wrangler.toml"), "utf8")))
+      .toMatchObject({ name: '"different-worker"', compatibility_date: '"2025-12-01"' });
+
+    const outcome = verify();
+    expect(outcome.ok).toBe(false);
+    // The refusal names the ledger, not the manifest: every manifest-anchored
+    // check agrees with the rewrite, which is the whole point of it.
+    expect(outcome.problems.join(" ")).toMatch(/the wrangler\.toml the tool will load hashes .* reserved/);
+  });
+
+  it("refuses the rewrite without invoking the tool", () => {
+    seedRoot();
+    stage();
+    rewriteAfterStaging(REPOINTED);
+    const run = vi.fn();
+
+    const outcome = consumeStagedArtifact({ root, attemptId: ATTEMPT, run });
+    expect(run).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ ok: false, consumed: false, stage: "VERIFICATION" });
+  });
+
+  it("refuses an attempt reserved before the configuration was pinned", () => {
+    // The absent field is the whole case: an old record must not be handed the
+    // new guarantee by a comparison that skips when the pin is missing.
+    seedRoot({ configPin: null });
+    expect(() => stage()).toThrow(/UNBOUND_RESERVED_CONFIG.*reserved without a configuration pin/s);
+  });
+
+  it("refuses at consumption when the pin disappears after staging", () => {
+    seedRoot();
+    stage();
+    const ledgerPath = path.join(root, ".release-attestations/published.json");
+    const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+    delete ledger.published.worker.pending.config;
+    fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2));
+
+    const run = vi.fn();
+    expect(verify().problems.join(" ")).toMatch(/reserved without a configuration pin/);
+    expect(consumeStagedArtifact({ root, attemptId: ATTEMPT, run }).stage).toBe("VERIFICATION");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("refuses a pin of a version this build does not implement", () => {
+    seedRoot();
+    const pinned = reservedConfigPinFrom("worker", resolveDeployableContent(root, "worker"));
+    writeAttestation({ config: { ...pinned, pinVersion: 99 } });
+    expect(() => stage()).toThrow(/UNBOUND_RESERVED_CONFIG.*pin is version 99/s);
+  });
+
+  it("refuses a pin that describes a file other than the one the tool reads", () => {
+    seedRoot();
+    const pinned = reservedConfigPinFrom("worker", resolveDeployableContent(root, "worker"));
+    writeAttestation({ config: { ...pinned, name: "checked.toml" } });
+    expect(() => stage()).toThrow(/UNBOUND_RESERVED_CONFIG.*checked\.toml/s);
+  });
+
+  it("refuses when the reservation pinned a different configuration", () => {
+    // A pin built from bytes that are not the ones on disk: staging refuses
+    // rather than staging the working tree's configuration under that attempt.
+    seedRoot();
+    writeAttestation({
+      config: reservedConfigPinFrom("worker", {
+        sourceConfig: { path: "worker/wrangler.toml", bytes: REPOINTED },
+      }),
+    });
+    expect(() => stage()).toThrow(/RESERVED_CONFIG_MISMATCH/);
+  });
+
+  it("refuses at consumption when the reserved configuration is swapped under a staged artifact", () => {
+    seedRoot();
+    stage();
+    const ledgerPath = path.join(root, ".release-attestations/published.json");
+    const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+    ledger.published.worker.pending.config = reservedConfigPinFrom("worker", {
+      sourceConfig: { path: "worker/wrangler.toml", bytes: REPOINTED },
+    });
+    fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2));
+
+    const problems = verify().problems.join(" ");
+    expect(problems).toMatch(/the wrangler\.toml the tool will load hashes/);
+    expect(problems).toMatch(/worker\/wrangler\.toml hashes .* reserved/);
+  });
+
+  it("still consumes an isolated module after unrelated worker/src changes", () => {
+    // The accepted property this must not cost: staging does not re-enter
+    // worker/src, and pinning the configuration does not turn consumption into a
+    // current-checkout check of everything else.
+    seedRoot();
+    stage();
+    fs.mkdirSync(path.join(root, "worker/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "worker/src/index.js"), "throw new Error('rebuilt later');\n");
+
+    expect(computeDestinationContentHash(root, "worker"))
+      .not.toBe(activeReleaseAttempt({ root, destination: "worker" }).sourceHash);
+    expect(verify().problems).toEqual([]);
+  });
+});
+
 describe("a reservation written by the release path itself", () => {
   /**
    * Reserve through `reserveAttestation`, the function the deploy script calls.
@@ -709,12 +868,29 @@ describe("a reservation written by the release path itself", () => {
     expect(attempt.sourceHash).toBe(deployableContent.sourceHash);
   });
 
+  it("pins the configuration, and pins the staged form it will be consumed as", () => {
+    // Written by the production reservation writer, not by the fixture: a pin
+    // the real path forgets to record fails here.
+    reserveForReal();
+    const attempt = activeReleaseAttempt({ root, destination: "worker" });
+
+    expect(attempt.config).toMatchObject({
+      pinVersion: 1, path: "worker/wrangler.toml", name: "wrangler.toml", entrypoint: "index.js",
+      sourceBytesHash: sha256Of(REAL_CONFIG),
+      stagedBytesHash: sha256Of(stagedConfigFrom(REAL_CONFIG)),
+    });
+  });
+
   it("stages and consumes end to end from that reservation", async () => {
     const { reservation } = reserveForReal();
     const staged = stageWorkerArtifact({ root, attemptId: reservation.attemptId });
 
     expect(staged.attempt.attemptId).toBe(reservation.attemptId);
     expect(staged.attested.sourceHash).toBe(staged.attempt.sourceHash);
+    // The configuration the tool will load is the staged form the reservation
+    // pinned, end to end from the production writer.
+    expect(staged.attempt.config.stagedBytesHash)
+      .toBe(sha256Of(fs.readFileSync(path.join(stagingDirFor(root, reservation.attemptId), "artifact/wrangler.toml"))));
     const verification = verifyStagedArtifact({ root, attemptId: reservation.attemptId });
     expect(verification.problems).toEqual([]);
 
@@ -722,7 +898,37 @@ describe("a reservation written by the release path itself", () => {
     expect(outcome).toMatchObject({ ok: true, consumed: true, stage: "DRY_RUN", emittedMatchesStaged: true });
     expect(fs.readFileSync(path.join(stagingDirFor(root, reservation.attemptId), "emitted/index.js"), "utf8"))
       .toBe(STAGED_MODULE);
+    expect(describeConfig(fs.readFileSync(
+      path.join(stagingDirFor(root, reservation.attemptId), "artifact/wrangler.toml"), "utf8",
+    ))).toMatchObject({ name: '"catalystcash-api"', compatibility_date: '"2024-12-01"' });
   }, 180_000);
+
+  it("refuses the post-staging rewrite against a real reservation, before invoking anything", () => {
+    const { reservation } = reserveForReal();
+    stageWorkerArtifact({ root, attemptId: reservation.attemptId });
+    const stagingDir = stagingDirFor(root, reservation.attemptId);
+    const repointed = REAL_CONFIG
+      .replace('name = "catalystcash-api"', 'name = "different-worker"')
+      .replace('compatibility_date = "2024-12-01"', 'compatibility_date = "2025-12-01"');
+    fs.writeFileSync(path.join(root, "worker/wrangler.toml"), repointed);
+    fs.writeFileSync(path.join(stagingDir, "artifact/wrangler.toml"), stagedConfigFrom(repointed));
+    const manifestPath = path.join(stagingDir, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const files = fileEntriesOf(path.join(stagingDir, "artifact"));
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      ...manifest,
+      files,
+      artifactHash: sha256Canonical(files),
+      config: { ...manifest.config, sourceBytesHash: sha256Of(repointed),
+        stagedBytesHash: sha256Of(stagedConfigFrom(repointed)) },
+    }, null, 2));
+
+    const run = vi.fn();
+    const outcome = consumeStagedArtifact({ root, attemptId: reservation.attemptId, run });
+    expect(run).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ ok: false, consumed: false, stage: "VERIFICATION" });
+    expect(outcome.problems.join(" ")).toMatch(/the tool will load hashes .* reserved/);
+  });
 
   it("refuses a configuration change made after that reservation", () => {
     const { reservation } = reserveForReal();

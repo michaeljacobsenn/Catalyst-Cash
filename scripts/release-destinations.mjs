@@ -25,6 +25,11 @@ export const RELEASE_DESTINATIONS = Object.freeze({
       "package.json",
       "package-lock.json",
     ]),
+    // The one published path the publish tool reads as configuration rather
+    // than as build input. Named here so a reservation can pin its bytes out of
+    // the same walk that produces the content hash, instead of reading the file
+    // a second time and pinning whatever the second read happened to find.
+    configPath: "worker/wrangler.toml",
     authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
     // Hashing these paths describes the declared inputs, not the bytes Wrangler
     // uploads. What is attested is the bundle those inputs produce: `bundle`
@@ -49,6 +54,9 @@ export const RELEASE_DESTINATIONS = Object.freeze({
     command: "npx wrangler pages deploy site",
     credential: "local Wrangler Cloudflare credentials",
     publishedPaths: Object.freeze(["site"]),
+    // Pages publishes the directory as-is; there is no separate configuration
+    // file for a reservation to pin.
+    configPath: null,
     authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
     bundle: null,
     buildInputsNote: "Pages publishes the site directory as-is, so the hashed paths are the"
@@ -57,10 +65,21 @@ export const RELEASE_DESTINATIONS = Object.freeze({
 });
 
 
-export function computeDestinationContentHash(root, destination) {
+/**
+ * One walk of a destination's published paths, and everything derived from it.
+ *
+ * `capture` names paths whose bytes are kept alongside their hashes. That is the
+ * point of the function: a caller that needs both the aggregate identity and the
+ * exact bytes of one file inside it gets them from the same read. Reading the
+ * file again afterwards produces bytes that are not provably the ones the
+ * aggregate covers, which is the race a second read is supposed to close.
+ */
+export function computeDestinationContentSnapshot(root, destination, { capture = [] } = {}) {
   const spec = RELEASE_DESTINATIONS[destination];
   if (!spec) throw new Error(`unknown release destination ${destination}`);
+  const wanted = new Set(capture.filter(Boolean));
   const entries = [];
+  const captured = new Map();
   const walk = (relative) => {
     const absolute = path.join(root, relative);
     let stat;
@@ -77,9 +96,14 @@ export function computeDestinationContentHash(root, destination) {
       }
       return;
     }
-    entries.push([relative, sha256Bytes(fs.readFileSync(absolute))]);
+    const bytes = fs.readFileSync(absolute);
+    entries.push([relative, sha256Bytes(bytes)]);
+    if (wanted.has(relative)) captured.set(relative, bytes);
   };
   for (const relative of spec.publishedPaths) walk(relative);
-  return sha256Canonical(entries);
+  return { hash: sha256Canonical(entries), entries, captured };
 }
 
+export function computeDestinationContentHash(root, destination) {
+  return computeDestinationContentSnapshot(root, destination).hash;
+}

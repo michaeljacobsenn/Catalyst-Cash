@@ -20,7 +20,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
+import {
+  RELEASE_DESTINATIONS,
+  computeDestinationContentHash,
+  computeDestinationContentSnapshot,
+} from "./release-destinations.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -73,12 +77,23 @@ export function readBundleManifest(root, destination) {
  * quietly restore the weaker binding the bundle exists to replace.
  */
 export function resolveDeployableContent(root, destination) {
-  const sourceHash = computeDestinationContentHash(root, destination);
+  const spec = RELEASE_DESTINATIONS[destination];
+  // One walk. The configuration bytes come back from the same read that produced
+  // the aggregate hash, so a reservation can pin them without a second read that
+  // could see a different file.
+  const snapshot = computeDestinationContentSnapshot(root, destination, {
+    capture: spec?.configPath ? [spec.configPath] : [],
+  });
+  const sourceHash = snapshot.hash;
+  const captured = spec?.configPath ? snapshot.captured.get(spec.configPath) ?? null : null;
+  const sourceConfig = captured === null
+    ? null
+    : { path: spec.configPath, bytes: captured.toString("utf8") };
   const bundle = bundleSpecOf(destination);
   if (!bundle) {
-    return { hash: sourceHash, kind: "PUBLISHED_PATHS", sourceHash, reason: null };
+    return { hash: sourceHash, kind: "PUBLISHED_PATHS", sourceHash, sourceConfig, reason: null };
   }
-  const base = { hash: null, kind: "BUNDLE", sourceHash };
+  const base = { hash: null, kind: "BUNDLE", sourceHash, sourceConfig };
   const manifest = readBundleManifest(root, destination);
   if (!manifest) {
     return { ...base, reason: `no bundle manifest at ${bundle.manifest}; run \`npm run release:bundle -- ${destination}\`` };
@@ -97,7 +112,7 @@ export function resolveDeployableContent(root, destination) {
   if (actual !== manifest.bundleHash) {
     return { ...base, reason: `built bundle changed since the manifest was written (${manifest.bundleHash} != ${actual})` };
   }
-  return { hash: actual, kind: "BUNDLE", sourceHash, reason: null, commit: manifest.commit ?? null };
+  return { hash: actual, kind: "BUNDLE", sourceHash, sourceConfig, reason: null, commit: manifest.commit ?? null };
 }
 
 /** Build the bundle and record what it was built from. Never deploys. */
