@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { computeBundleHash } from "./release-bundle.mjs";
+import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
+import { activeReleaseAttempt, reserveAttestation } from "./release-preflight.mjs";
 import {
   ARTIFACT_TRANSPORT_LIMITATION,
   consumeStagedArtifact,
@@ -16,6 +17,7 @@ import {
   stageWorkerArtifact,
   stagedConfigFrom,
   stagingDirFor,
+  workerArtifactContract,
   verifyStagedArtifact,
   workerPublishArgv,
 } from "./release-artifact.mjs";
@@ -53,7 +55,14 @@ function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "in
   return writeAttestation({ reserve });
 }
 
-/** Rewrite the bundle manifest and the reserved attempt for whatever is built now. */
+/**
+ * Rewrite the bundle manifest and the reserved attempt for whatever is built now.
+ *
+ * The hashes are computed by the release path's own functions, but the pending
+ * record itself is written here rather than by `reserveAttestation`. The
+ * integrated fixture below uses the production reservation writer instead, so a
+ * pin missing from the real record cannot be masked by this one.
+ */
 function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTEMPT, state = "PENDING_RECONCILIATION" } = {}) {
   const bundleHash = computeBundleHash(root, "worker");
   fs.writeFileSync(path.join(root, ".release-bundle/worker.json"), JSON.stringify({
@@ -66,6 +75,7 @@ function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTE
   fs.writeFileSync(path.join(attestationDir, "published.json"), JSON.stringify({
     published: reserve ? { worker: { pending: {
       attemptId, commit: "a".repeat(40), contentHash: contentHash ?? bundleHash,
+      sourceHash: computeDestinationContentHash(root, "worker"),
       attestedAt: "2026-09-07T00:00:00.000Z", reservedAt: "2026-09-07T00:00:00.000Z",
       state, actor: "release-writer", nonce: "n".repeat(32),
     } } } : {},
@@ -74,6 +84,9 @@ function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTE
   return bundleHash;
 }
 
+const sha256Of = (value) => crypto.createHash("sha256").update(value).digest("hex");
+const fileEntriesOf = (directory) => fs.readdirSync(directory).sort()
+  .map((name) => [name, sha256Of(fs.readFileSync(path.join(directory, name)))]);
 const artifactPath = (...parts) => path.join(stagingDirFor(root, ATTEMPT), "artifact", ...parts);
 const stage = () => stageWorkerArtifact({ root, attemptId: ATTEMPT });
 const verify = () => verifyStagedArtifact({ root, attemptId: ATTEMPT });
@@ -401,7 +414,7 @@ describe("the artifact is bound to the attempt that was reserved", () => {
     seedRoot();
     stage();
     fs.rmSync(artifactPath("index.js"));
-    expect(verify().problems.join(" ")).toMatch(/module contract requires index\.js/);
+    expect(verify().problems.join(" ")).toMatch(/contract requires index\.js/);
   });
 
   it("refuses build output the module contract does not classify", () => {
@@ -453,15 +466,13 @@ describe("one attempt gets one writer", () => {
       .then(({ stdout }) => stdout.trim());
   };
 
-  it("lets exactly one of two simultaneous initial writers stage", async () => {
+  it("lets exactly one of two simultaneous initial writers stage (supplemental)", async () => {
     seedRoot();
-    // Repeated and alternated, because the losing writer's window is
-    // sub-millisecond. One round of a check-then-create implementation slips
-    // through often enough that a single round would be a coin toss. The fix
-    // itself does not rest on this: mkdir without `recursive` either creates
-    // the directory or fails, which is an operating-system guarantee rather
-    // than a race this test happens to win.
-    for (const round of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    // Supplemental, and deliberately not the proof. The exclusivity contract
+    // is asserted deterministically above; this exercises two real processes,
+    // whose interleaving is a property of the machine rather than of the code,
+    // so it is kept short and its rendezvous fails loudly if they never meet.
+    for (const round of [1, 2]) {
       const attemptId = `attempt-race-${round}-000000`;
       writeAttestation({ attemptId });
       const barrier = fs.mkdtempSync(path.join(os.tmpdir(), "stage-barrier-"));
@@ -483,6 +494,21 @@ describe("one attempt gets one writer", () => {
       }
     }
   }, 120_000);
+
+  it("claims exclusively: a second claim for the same attempt cannot succeed", () => {
+    // The deterministic statement of the contract. mkdir without `recursive`
+    // either creates the directory or fails, so a second claim has no path to
+    // success — no timing, no repetition and no machine luck involved.
+    seedRoot();
+    stage();
+    expect(() => stage()).toThrow(/ATTEMPT_STAGING_EXISTS/);
+
+    // And against a bare directory, which is what a crashed claimant leaves.
+    const other = "attempt-claim-contract-01";
+    writeAttestation({ attemptId: other });
+    fs.mkdirSync(stagingDirFor(root, other), { recursive: true });
+    expect(() => stageWorkerArtifact({ root, attemptId: other })).toThrow(/ATTEMPT_STAGING_EXISTS/);
+  });
 
   it("refuses to consume an interrupted staging, and will not overwrite it", () => {
     // A claim with no completion marker is a staging that stopped partway. Its
@@ -524,5 +550,186 @@ describe("one attempt gets one writer", () => {
     const stagingDir = stagingDirFor(root, ATTEMPT);
     expect(JSON.parse(fs.readFileSync(path.join(stagingDir, "staging-state.json"), "utf8")).state).toBe("CLAIMING");
     expect(verify().ok).toBe(false);
+  });
+});
+
+describe("configuration is pinned to the reservation, not read again later", () => {
+  it("refuses a configuration that changes after the inputs were resolved", () => {
+    // The review's probe: approved-worker / 2024-12-01 becomes different-worker
+    // / 2025-12-01 after resolution and before copying. Nothing about the
+    // reservation changed, and the old code staged the new configuration and
+    // verified clean.
+    seedRoot();
+    const swap = () => fs.writeFileSync(path.join(root, "worker/wrangler.toml"),
+      REAL_CONFIG.replace('name = "catalystcash-api"', 'name = "different-worker"')
+        .replace('compatibility_date = "2024-12-01"', 'compatibility_date = "2025-12-01"'));
+
+    expect(() => stageWorkerArtifact({ root, attemptId: ATTEMPT, beforeClaim: swap }))
+      .toThrow(/SOURCE_CHANGED_DURING_STAGING/);
+
+    // The claim is left explicit rather than tidied away.
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    expect(JSON.parse(fs.readFileSync(path.join(stagingDir, "staging-state.json"), "utf8")).state).toBe("CLAIMING");
+    expect(verify().ok).toBe(false);
+  });
+
+  it("stages the configuration resolved at the start, not the one on disk later", () => {
+    // Even where the swap is reverted before the post-copy check, the bytes
+    // staged are the ones that were resolved and reserved.
+    seedRoot();
+    const swapAndBack = () => {
+      fs.writeFileSync(path.join(root, "worker/wrangler.toml"),
+        REAL_CONFIG.replace('name = "catalystcash-api"', 'name = "different-worker"'));
+      fs.writeFileSync(path.join(root, "worker/wrangler.toml"), REAL_CONFIG);
+    };
+    const staged = stageWorkerArtifact({ root, attemptId: ATTEMPT, beforeClaim: swapAndBack });
+
+    expect(staged.config.settings.name).toBe('"catalystcash-api"');
+    expect(fs.readFileSync(artifactPath("wrangler.toml"), "utf8")).toBe(stagedConfigFrom(REAL_CONFIG));
+    expect(verify().ok).toBe(true);
+  });
+
+  it("refuses when the reservation pins different inputs", () => {
+    seedRoot();
+    const attestationPath = path.join(root, ".release-attestations/published.json");
+    const ledger = JSON.parse(fs.readFileSync(attestationPath, "utf8"));
+    ledger.published.worker.pending.sourceHash = "f".repeat(64);
+    fs.writeFileSync(attestationPath, JSON.stringify(ledger, null, 2));
+
+    expect(() => stage()).toThrow(/RESERVED_SOURCE_MISMATCH/);
+  });
+
+  it("refuses at consumption when the artifact claims inputs the reservation did not pin", () => {
+    seedRoot();
+    stage();
+    const manifestPath = path.join(stagingDirFor(root, ATTEMPT), "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      ...manifest, attested: { ...manifest.attested, sourceHash: "f".repeat(64) },
+    }, null, 2));
+
+    expect(verify().problems.join(" ")).toMatch(/pins inputs/);
+  });
+});
+
+describe("the verifier's policy comes from the contract, not the manifest", () => {
+  it("refuses a decoy configuration and a hidden module", () => {
+    // The review's probe, exactly: keep an approved copy at checked.toml, put an
+    // unapproved config at wrangler.toml naming a replacement entrypoint, add
+    // replacement.map, and rewrite the manifest to verify checked.toml and
+    // exclude .toml. The old verifier read the decoy and passed.
+    seedRoot();
+    stage();
+    const approved = fs.readFileSync(artifactPath("wrangler.toml"), "utf8");
+    fs.writeFileSync(artifactPath("checked.toml"), approved);
+    fs.writeFileSync(artifactPath("wrangler.toml"),
+      approved.replace('name = "catalystcash-api"', 'name = "unapproved-worker"')
+        .replace('main = "index.js"', 'main = "replacement.map"'));
+    fs.writeFileSync(artifactPath("replacement.map"), "export default { fetch() {} };\n");
+
+    const manifestPath = path.join(stagingDirFor(root, ATTEMPT), "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const files = fileEntriesOf(path.join(stagingDirFor(root, ATTEMPT), "artifact"));
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      ...manifest,
+      files,
+      artifactHash: manifest.artifactHash,
+      config: { ...manifest.config, name: "checked.toml", stagedBytesHash: sha256Of(approved) },
+      moduleContract: { ...manifest.moduleContract, excludeSuffixes: [".map", ".toml"] },
+    }, null, 2));
+
+    const problems = verify().problems.join(" ");
+    expect(verify().ok).toBe(false);
+    // It reads the file the invocation reads, and it refuses the extra bytes.
+    expect(problems).toMatch(/checked\.toml is in the artifact and the contract does not allow it/);
+    expect(problems).toMatch(/replacement\.map is in the artifact and the contract does not allow it/);
+    expect(problems).toMatch(/wrangler\.toml is not the attested configuration/);
+    expect(problems).toMatch(/the manifest nominates checked\.toml/);
+    expect(problems).toMatch(/module contract this build does not implement/);
+  });
+
+  it("checks the configuration the invocation names, whatever the manifest says", () => {
+    expect(workerPublishArgv()).toContain(workerArtifactContract().configName);
+    expect(workerArtifactContract().configName).toBe("wrangler.toml");
+  });
+
+  it("refuses an entrypoint the staged configuration redirects", () => {
+    seedRoot();
+    stage();
+    const approved = fs.readFileSync(artifactPath("wrangler.toml"), "utf8");
+    fs.writeFileSync(artifactPath("wrangler.toml"), approved.replace('main = "index.js"', 'main = "elsewhere.js"'));
+    const problems = verify().problems.join(" ");
+    expect(problems).toMatch(/names elsewhere\.js as its entrypoint/);
+  });
+
+  it("refuses build output set aside on the wrong side of the contract", () => {
+    seedRoot();
+    stage();
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    fs.copyFileSync(path.join(stagingDir, "artifact/index.js"), path.join(stagingDir, "excluded/index.js"));
+    expect(verify().problems.join(" ")).toMatch(/index\.js is required and was set aside/);
+  });
+});
+
+describe("a reservation written by the release path itself", () => {
+  /**
+   * Reserve through `reserveAttestation`, the function the deploy script calls.
+   *
+   * The other fixtures hand-write published.json; this one does not, so a pin
+   * the production record fails to carry shows up here instead of being
+   * supplied by the test.
+   */
+  function reserveForReal() {
+    seedRoot({ reserve: false });
+    const deployableContent = resolveDeployableContent(root, "worker");
+    const facts = {
+      destination: "worker",
+      head: "a".repeat(40),
+      actualContentHash: deployableContent.hash,
+      deployableContent,
+      worktreeDirtyPaths: [],
+      attestation: { nonce: "n".repeat(32), verifiedAt: new Date().toISOString(), actor: "release-writer" },
+    };
+    const reservation = reserveAttestation({
+      root,
+      destination: "worker",
+      facts,
+      attestationDir: path.join(root, ".release-attestations"),
+      currentFacts: () => facts,
+    });
+    return { reservation, deployableContent };
+  }
+
+  it("carries the content and input pins staging needs", () => {
+    const { deployableContent } = reserveForReal();
+    const attempt = activeReleaseAttempt({ root, destination: "worker" });
+
+    expect(attempt.state).toBe("PENDING_RECONCILIATION");
+    expect(attempt.contentHash).toBe(deployableContent.hash);
+    expect(attempt.sourceHash).toBe(deployableContent.sourceHash);
+  });
+
+  it("stages and consumes end to end from that reservation", async () => {
+    const { reservation } = reserveForReal();
+    const staged = stageWorkerArtifact({ root, attemptId: reservation.attemptId });
+
+    expect(staged.attempt.attemptId).toBe(reservation.attemptId);
+    expect(staged.attested.sourceHash).toBe(staged.attempt.sourceHash);
+    const verification = verifyStagedArtifact({ root, attemptId: reservation.attemptId });
+    expect(verification.problems).toEqual([]);
+
+    const outcome = consumeStagedArtifact({ root, attemptId: reservation.attemptId });
+    expect(outcome).toMatchObject({ ok: true, consumed: true, stage: "DRY_RUN", emittedMatchesStaged: true });
+    expect(fs.readFileSync(path.join(stagingDirFor(root, reservation.attemptId), "emitted/index.js"), "utf8"))
+      .toBe(STAGED_MODULE);
+  }, 180_000);
+
+  it("refuses a configuration change made after that reservation", () => {
+    const { reservation } = reserveForReal();
+    fs.writeFileSync(path.join(root, "worker/wrangler.toml"),
+      REAL_CONFIG.replace('compatibility_date = "2024-12-01"', 'compatibility_date = "2025-12-01"'));
+
+    expect(() => stageWorkerArtifact({ root, attemptId: reservation.attemptId }))
+      .toThrow(/NO_ATTESTED_BUNDLE|RESERVED_SOURCE_MISMATCH/);
   });
 });

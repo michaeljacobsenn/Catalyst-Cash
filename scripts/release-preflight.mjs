@@ -626,6 +626,9 @@ export function reserveAttestation({
         attemptId,
         commit: facts.head,
         contentHash: facts.actualContentHash,
+        // The inputs that content was built from, pinned here so a later step
+        // can prove it is still staging the configuration that was reserved.
+        sourceHash: facts.deployableContent?.sourceHash ?? null,
         attestedAt: facts.attestation.verifiedAt,
         reservedAt: now,
         state: "PENDING_RECONCILIATION",

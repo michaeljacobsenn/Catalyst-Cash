@@ -45,27 +45,28 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { bundleSpecOf, resolveDeployableContent } from "./release-bundle.mjs";
+import {
+  allowedArtifactFiles,
+  classifyBuildOutput,
+  configuredEntrypoint,
+  describeConfig,
+  stagedConfigFrom,
+  workerArtifactContract,
+} from "./release-artifact-contract.mjs";
+import { resolveDeployableContent } from "./release-bundle.mjs";
+import { computeDestinationContentHash } from "./release-destinations.mjs";
 import { activeReleaseAttempt } from "./release-preflight.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ENTRYPOINT = "index.js";
-const CONFIG_NAME = "wrangler.toml";
-const SOURCE_CONFIG = "worker/wrangler.toml";
-const MAIN_LINE = /^main\s*=.*$/gm;
-// The upload set, named rather than inferred. Anything the build emits that is
-// neither uploaded nor a known artefact of building is unsupported output, and
-// staging refuses it: quietly setting it aside would be a module contract that
-// says whatever the build happens to say.
-const REQUIRED_MODULES = ["index.js"];
-const NON_UPLOAD_OUTPUT = [/^index\.js\.map$/, /^README\.md$/];
-const STAGING_STATE = { CLAIMING: "CLAIMING", COMPLETE: "COMPLETE" };
-// Reported, not enforced: enforcement is the byte comparison below. These are
-// named so a reader of the manifest can see what the artifact commits to.
-const REPORTED_SETTINGS = ["name", "main", "compatibility_date", "compatibility_flags",
-  "workers_dev", "preview_urls", "upload_source_maps"];
+export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract };
 
-export const STAGED_ARTIFACT_SCHEMA_VERSION = 2;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CONTRACT = workerArtifactContract();
+const ENTRYPOINT = CONTRACT.entrypoint;
+const CONFIG_NAME = CONTRACT.configName;
+const SOURCE_CONFIG = CONTRACT.sourceConfigPath;
+const STAGING_STATE = { CLAIMING: "CLAIMING", COMPLETE: "COMPLETE" };
+
+export const STAGED_ARTIFACT_SCHEMA_VERSION = 3;
 export const ARTIFACT_TRANSPORT_LIMITATION =
   "offline consumption binding only: the tool is proven to consume and emit the attested"
   + " bytes, which is not proof of what a real upload transmits";
@@ -77,29 +78,6 @@ export function stagingDirFor(root, attemptId) {
     throw new Error(`INVALID_ATTEMPT_ID: ${JSON.stringify(attemptId)}`);
   }
   return path.join(root, ".release-bundle", "attempts", attemptId);
-}
-
-/**
- * The staged configuration: the attested one, with its entrypoint pointed at
- * the staged module. Exactly one `main` key may exist, or the transformation is
- * ambiguous and refuses.
- */
-export function stagedConfigFrom(sourceToml) {
-  const matches = String(sourceToml).match(MAIN_LINE) || [];
-  if (matches.length !== 1) {
-    throw new Error(`CONFIG_MAIN_AMBIGUOUS: expected exactly one top-level main key, found ${matches.length}`);
-  }
-  return String(sourceToml).replace(MAIN_LINE, `main = "${ENTRYPOINT}"`);
-}
-
-/** Named settings, for the manifest to show what was bound. */
-export function describeConfig(toml) {
-  const described = {};
-  for (const key of REPORTED_SETTINGS) {
-    const found = new RegExp(`^${key}\\s*=\\s*(.+)$`, "m").exec(String(toml));
-    described[key] = found ? found[1].trim() : null;
-  }
-  return described;
 }
 
 function fileEntries(directory) {
@@ -164,13 +142,6 @@ function copiedBundleHash(stagingDir, excludeSuffixes) {
   return entries.length === 0 ? null : sha256Canonical(entries.sort());
 }
 
-/** Classify one build output. Unsupported output is a refusal, not a shrug. */
-export function classifyBuildOutput(name) {
-  if (REQUIRED_MODULES.includes(name)) return "UPLOAD";
-  if (NON_UPLOAD_OUTPUT.some((pattern) => pattern.test(name))) return "BUILD_ONLY";
-  return "UNSUPPORTED";
-}
-
 /**
  * Claim this attempt's staging directory, exclusively.
  *
@@ -213,7 +184,6 @@ export function stageWorkerArtifact({
   owner = `${process.pid}@${crypto.randomUUID()}`,
   beforeClaim = null,
 } = {}) {
-  const bundle = bundleSpecOf("worker");
   // Recomputes the built bundle and refuses a manifest that no longer describes
   // it, rather than reading the manifest's claims.
   const content = resolveDeployableContent(root, "worker");
@@ -228,20 +198,29 @@ export function stageWorkerArtifact({
   if (attempt.state !== "PENDING_RECONCILIATION") {
     throw new Error(`ATTEMPT_NOT_PENDING: attempt ${attemptId} is ${attempt.state}`);
   }
+  // Read once, here, and used for the rest of staging. Re-reading the working
+  // tree after the claim let a configuration change land between the check and
+  // the copy: resolved against the approved config, staged with a different one.
+  const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
+  const stagedConfig = stagedConfigFrom(sourceConfig, CONTRACT);
+  if (attempt.sourceHash != null && attempt.sourceHash !== content.sourceHash) {
+    throw new Error(`RESERVED_SOURCE_MISMATCH: attempt ${attemptId} reserved inputs`
+      + ` ${attempt.sourceHash}, the working tree resolves ${content.sourceHash}`);
+  }
   if (attempt.contentHash !== content.hash) {
     // The bytes moved between the reservation and here.
     throw new Error(`ATTESTED_CONTENT_CHANGED: attempt ${attemptId} reserved ${attempt.contentHash},`
       + ` the built bundle is now ${content.hash}`);
   }
 
-  const built = path.join(root, bundle.outDir);
+  const built = path.join(root, ".release-bundle/worker");
   const outputs = fs.readdirSync(built).sort();
-  const unsupported = outputs.filter((name) => classifyBuildOutput(name) === "UNSUPPORTED");
+  const unsupported = outputs.filter((name) => classifyBuildOutput(name, CONTRACT) === "UNSUPPORTED");
   if (unsupported.length > 0) {
     throw new Error(`UNSUPPORTED_BUILD_OUTPUT: ${unsupported.join(", ")};`
       + " extend the module contract deliberately rather than shipping an unclassified set");
   }
-  const missing = REQUIRED_MODULES.filter((name) => !outputs.includes(name));
+  const missing = CONTRACT.requiredModules.filter((name) => !outputs.includes(name));
   if (missing.length > 0) throw new Error(`MISSING_REQUIRED_MODULE: ${missing.join(", ")}`);
 
   if (beforeClaim) beforeClaim({ attemptId, owner });
@@ -251,16 +230,22 @@ export function stageWorkerArtifact({
   fs.mkdirSync(artifactDir);
   fs.mkdirSync(excludedDir);
   for (const name of outputs) {
-    const uploaded = classifyBuildOutput(name) === "UPLOAD";
+    const uploaded = classifyBuildOutput(name, CONTRACT) === "UPLOAD";
     fs.copyFileSync(path.join(built, name), path.join(uploaded ? artifactDir : excludedDir, name));
   }
-  const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
-  const stagedConfig = stagedConfigFrom(sourceConfig);
   fs.writeFileSync(path.join(artifactDir, CONFIG_NAME), stagedConfig);
 
+  // The inputs, re-resolved after the copy. Anything that moved the
+  // configuration or the sources during staging shows up here rather than being
+  // staged as if it had been approved.
+  const sourceAfterCopy = computeDestinationContentHash(root, "worker");
+  if (sourceAfterCopy !== content.sourceHash) {
+    throw new Error(`SOURCE_CHANGED_DURING_STAGING: inputs were ${content.sourceHash} and are now`
+      + ` ${sourceAfterCopy}; ${path.relative(root, stagingDir)} is left for reconciliation`);
+  }
   // The copy, hashed the way the attestation hashed the original. A build
   // replaced while this was copying does not survive this comparison.
-  const copyHash = copiedBundleHash(stagingDir, bundle.excludeSuffixes);
+  const copyHash = copiedBundleHash(stagingDir, CONTRACT.excludeSuffixes);
   if (copyHash !== content.hash) {
     throw new Error(`INCOMPLETE_COPY: the staged copy hashes ${copyHash}, not the attested ${content.hash};`
       + ` ${path.relative(root, stagingDir)} is left for reconciliation`);
@@ -282,15 +267,16 @@ export function stageWorkerArtifact({
       attemptId: attempt.attemptId,
       commit: attempt.commit,
       contentHash: attempt.contentHash,
+      sourceHash: attempt.sourceHash ?? null,
       reservedAt: attempt.reservedAt,
       nonce: attempt.nonce,
     },
     attested: { contentHash: content.hash, sourceHash: content.sourceHash, commit: content.commit ?? null },
     copyHash,
     moduleContract: {
-      required: [...REQUIRED_MODULES],
-      buildOnly: outputs.filter((name) => classifyBuildOutput(name) === "BUILD_ONLY"),
-      excludeSuffixes: [...bundle.excludeSuffixes],
+      required: [...CONTRACT.requiredModules],
+      buildOnly: outputs.filter((name) => classifyBuildOutput(name, CONTRACT) === "BUILD_ONLY"),
+      excludeSuffixes: [...CONTRACT.excludeSuffixes],
     },
     config: {
       name: CONFIG_NAME,
@@ -353,6 +339,17 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   const actual = fileEntries(artifactDir);
   const actualByPath = new Map(actual);
   const expectedByPath = new Map(manifest.files || []);
+  // The allowed set comes from the contract, not from the manifest. A caller
+  // that chooses its own exclusions can otherwise hide an executable file from
+  // every hash that follows.
+  for (const [relative] of actualByPath) {
+    if (!allowedArtifactFiles(CONTRACT).includes(relative)) {
+      add(`${relative} is in the artifact and the contract does not allow it`);
+    }
+  }
+  for (const required of CONTRACT.requiredModules) {
+    if (!actualByPath.has(required)) add(`the contract requires ${required}, which is not staged`);
+  }
   for (const [relative, hash] of expectedByPath) {
     if (!actualByPath.has(relative)) add(`${relative} is attested and missing from the artifact`);
     else if (actualByPath.get(relative) !== hash) add(`${relative} holds ${actualByPath.get(relative)}, not ${hash}`);
@@ -363,22 +360,37 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   if (sha256Canonical(actual) !== manifest.artifactHash) add("the artifact does not hash to its manifest");
   if (!actualByPath.has(manifest.entrypoint)) add(`the entrypoint ${manifest.entrypoint} is not in the artifact`);
 
-  // The configuration Wrangler will read has to be the attested one with only
-  // its entrypoint moved. Re-deriving and comparing bytes binds every setting
-  // at once, including compatibility date and flags.
+  // The configuration checked here is the one the invocation passes, by name,
+  // from the same constant. A manifest that nominates a different file would
+  // otherwise have the verifier read one config while Wrangler reads another.
   try {
-    const sourceConfig = fs.readFileSync(path.join(root, manifest.config.sourcePath), "utf8");
-    if (sha256(sourceConfig) !== manifest.config.sourceBytesHash) {
-      add(`${manifest.config.sourcePath} has changed since the artifact was staged`);
+    const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
+    const stagedConfig = fs.readFileSync(path.join(artifactDir, CONFIG_NAME), "utf8");
+    if (sha256(sourceConfig) !== manifest.config?.sourceBytesHash) {
+      add(`${SOURCE_CONFIG} has changed since the artifact was staged`);
     }
-    const stagedPath = path.join(artifactDir, manifest.config.name);
-    const stagedConfig = fs.readFileSync(stagedPath, "utf8");
-    if (sha256(stagedConfig) !== manifest.config.stagedBytesHash) add(`${manifest.config.name} has changed since staging`);
-    if (stagedConfig !== stagedConfigFrom(sourceConfig)) {
-      add(`${manifest.config.name} is not the attested configuration with its entrypoint restaged`);
+    if (sha256(stagedConfig) !== manifest.config?.stagedBytesHash) add(`${CONFIG_NAME} has changed since staging`);
+    if (stagedConfig !== stagedConfigFrom(sourceConfig, CONTRACT)) {
+      add(`${CONFIG_NAME} is not the attested configuration with its entrypoint restaged`);
+    }
+    // The entrypoint the tool will actually load, read out of the configuration
+    // it will actually read.
+    if (configuredEntrypoint(stagedConfig) !== CONTRACT.entrypoint) {
+      add(`${CONFIG_NAME} names ${configuredEntrypoint(stagedConfig)} as its entrypoint, not ${CONTRACT.entrypoint}`);
     }
     if (describeConfig(stagedConfig).upload_source_maps !== null) {
       add("the staged configuration enables source-map upload, which the artifact does not carry");
+    }
+    // Claims in the manifest are compared against the contract, never trusted
+    // in place of it.
+    if (manifest.config?.name !== CONFIG_NAME || manifest.config?.sourcePath !== SOURCE_CONFIG) {
+      add(`the manifest nominates ${manifest.config?.name} from ${manifest.config?.sourcePath},`
+        + ` and the invocation reads ${CONFIG_NAME} from ${SOURCE_CONFIG}`);
+    }
+    const claimed = manifest.moduleContract || {};
+    if ((claimed.required || []).join() !== CONTRACT.requiredModules.join()
+      || (claimed.excludeSuffixes || []).join() !== CONTRACT.excludeSuffixes.join()) {
+      add("the manifest claims a module contract this build does not implement");
     }
   } catch (error) {
     add(`configuration could not be verified: ${error?.message || error}`);
@@ -398,14 +410,25 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   else if (attempt.state !== "PENDING_RECONCILIATION") add(`attempt ${attemptId} is ${attempt.state}`);
   else if (attempt.contentHash !== manifest.attested?.contentHash) {
     add(`the reserved attempt attests ${attempt.contentHash}, the artifact claims ${manifest.attested?.contentHash}`);
+  } else if (attempt.sourceHash != null && attempt.sourceHash !== manifest.attested?.sourceHash) {
+    add(`the reserved attempt pins inputs ${attempt.sourceHash}, the artifact claims ${manifest.attested?.sourceHash}`);
   }
-  const bundle = bundleSpecOf("worker");
-  const copyHash = copiedBundleHash(stagingDir, manifest.moduleContract?.excludeSuffixes ?? bundle.excludeSuffixes);
+  const copyHash = copiedBundleHash(stagingDir, CONTRACT.excludeSuffixes);
   if (copyHash !== manifest.attested?.contentHash) {
     add(`the staged copy hashes ${copyHash}, not the attested ${manifest.attested?.contentHash}`);
   }
-  for (const required of manifest.moduleContract?.required ?? REQUIRED_MODULES) {
-    if (!actualByPath.has(required)) add(`the module contract requires ${required}, which is not staged`);
+  // Everything the build produced, classified by the contract. An unclassified
+  // file anywhere in the staging set is a refusal wherever it was put.
+  for (const directory of ["artifact", "excluded"]) {
+    const absolute = path.join(stagingDir, directory);
+    if (!fs.existsSync(absolute)) continue;
+    for (const name of fs.readdirSync(absolute)) {
+      if (directory === "artifact" && name === CONFIG_NAME) continue;
+      const classification = classifyBuildOutput(name, CONTRACT);
+      if (classification === "UNSUPPORTED") add(`${directory}/${name} is not classified by the module contract`);
+      else if (directory === "excluded" && classification === "UPLOAD") add(`${name} is required and was set aside`);
+      else if (directory === "artifact" && classification === "BUILD_ONLY") add(`${name} is build-only and was staged for upload`);
+    }
   }
   return { ok: problems.length === 0, problems, manifest, stagingDir, verifiedAt: now };
 }
