@@ -57,7 +57,6 @@ const RECEIPT_KEYS = Object.freeze([
 ]);
 const ASSERTION_KEYS = Object.freeze(["assertion", "evidenceHash", "passed"]);
 const EXPECTED_REPLICA_TARGETS = Object.freeze({
-  ISSUER_CARD_PICKER: "REWARDS_CATALOG",
   LEGACY_MERCHANT_CATEGORY_MAP: "MERCHANT_DATABASE",
   VALUATIONS_METADATA: "VALUATIONS",
 });

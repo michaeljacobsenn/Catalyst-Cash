@@ -143,9 +143,9 @@ describe("non-external catalog maintenance contracts", () => {
       ASSET: { surfaceCount: 2, policyConfigured: 2, current: 0, evidenceDebt: 2 },
       DERIVED_DELIVERY: { surfaceCount: 3, policyConfigured: 3, current: 0, evidenceDebt: 3 },
       DETERMINISTIC_POLICY: { surfaceCount: 8, policyConfigured: 8, current: 0, evidenceDebt: 8 },
-      EDITORIAL_OR_BUSINESS: { surfaceCount: 6, policyConfigured: 6, current: 0, evidenceDebt: 6 },
+      EDITORIAL_OR_BUSINESS: { surfaceCount: 7, policyConfigured: 7, current: 0, evidenceDebt: 7 },
       INACTIVE_FUTURE: { surfaceCount: 0, policyConfigured: 0, current: 0, evidenceDebt: 0 },
-      REPLICA: { surfaceCount: 3, policyConfigured: 3, current: 0, evidenceDebt: 3 },
+      REPLICA: { surfaceCount: 2, policyConfigured: 2, current: 0, evidenceDebt: 2 },
     });
   });
 
@@ -157,8 +157,8 @@ describe("non-external catalog maintenance contracts", () => {
     expect(targets).toHaveLength(22);
     expect(targets.filter((target) => target.targetKind === "ASSET_ROSTER")).toHaveLength(2);
     expect(targets.filter((target) => target.targetKind === "DERIVATION_OUTPUT")).toHaveLength(3);
-    expect(targets.filter((target) => target.targetKind === "SERVED_CONFIG_SET")).toHaveLength(14);
-    expect(targets.filter((target) => target.targetKind === "REPLICA_PARITY")).toHaveLength(3);
+    expect(targets.filter((target) => target.targetKind === "SERVED_CONFIG_SET")).toHaveLength(15);
+    expect(targets.filter((target) => target.targetKind === "REPLICA_PARITY")).toHaveLength(2);
     expect(targets.every((target) => /^[a-f0-9]{64}$/.test(target.maintainedValueHash))).toBe(true);
     expect(targets.find((target) => target.surfaceId === "BRAND_ASSET_REGISTRY")?.targetKind)
       .toBe("SERVED_CONFIG_SET");
@@ -375,7 +375,9 @@ describe("non-external catalog maintenance contracts", () => {
       asOf: boundary,
       receipts: VALID_BRIDGE,
     });
-    expect(before.currentSurfaceCount).toBe(22);
+    const earlierReviewExpiry = POLICY.surfaces.filter((surface) => surface.reviewCadenceDays === 1
+      && surface.maintenanceClass === "EDITORIAL_OR_BUSINESS").length;
+    expect(before.currentSurfaceCount).toBe(22 - earlierReviewExpiry);
     expect(atBoundary.currentSurfaceCount).toBe(22 - oneDayIds.length);
     for (const surfaceId of oneDayIds) {
       expect(atBoundary.surfaces.find((surface) => surface.surfaceId === surfaceId)?.errors)
@@ -411,7 +413,7 @@ describe("non-external catalog maintenance contracts", () => {
 
   it("pins each replica to its one audited canonical surface", () => {
     const policy = structuredClone(POLICY);
-    policy.surfaces.find((surface) => surface.surfaceId === "ISSUER_CARD_PICKER")
+    policy.surfaces.find((surface) => surface.surfaceId === "LEGACY_MERCHANT_CATEGORY_MAP")
       .canonicalSurfaceIds = ["VALUATIONS"];
     const result = buildNonExternalMaintenanceContract({
       root: ROOT,
@@ -420,7 +422,7 @@ describe("non-external catalog maintenance contracts", () => {
       policy,
     });
     expect(result.errors).toContain(
-      "ISSUER_CARD_PICKER:REPLICA_CANONICAL_TARGET_MISMATCH",
+      "LEGACY_MERCHANT_CATEGORY_MAP:REPLICA_CANONICAL_TARGET_MISMATCH",
     );
   });
 
@@ -466,5 +468,66 @@ describe("non-external catalog maintenance contracts", () => {
     });
     expect(result.errors).toContain("NON_EXTERNAL_POLICY_SURFACE_CLOSURE_MISMATCH");
     expect(result.policyConfiguredSurfaceCount).toBe(0);
+  });
+});
+
+describe("curated picker approval boundary", () => {
+  it("requires editorial review without inventing a canonical replica", () => {
+    const row = POLICY.surfaces.find((surface) => surface.surfaceId === "ISSUER_CARD_PICKER");
+    expect(row).toMatchObject({ maintenanceClass: "EDITORIAL_OR_BUSINESS",
+      policyId: "editorial-business-approval-v1", canonicalSurfaceIds: [], reviewCadenceDays: 1 });
+    expect(row.reviewerRole).not.toBe(row.approverRole);
+    expect(PROOF_REQUIREMENTS.filter((r) => r.surfaceId === row.surfaceId).map((r) => r.assertion).sort())
+      .toEqual(["APPROVED_ARTIFACT_HASH", "DELIVERY_PARITY", "SCHEDULED_REVIEW"]);
+  });
+
+  it.each(["missing", "self-approved", "stale", "old-policy"])("rejects %s picker proof", (mode) => {
+    // Synthetic actors exist only in this isolated proof fixture, never in receipts on disk.
+    const documents = proofDocuments((document, requirement) => {
+      if (requirement.surfaceId !== "ISSUER_CARD_PICKER") return;
+      if (mode === "missing") { document.reviewer = null; document.approval = null; }
+      if (mode === "self-approved") document.approval.actorId = document.reviewer.actorId;
+      if (mode === "stale") {
+        document.reviewer.reviewedAt = "2026-07-26T02:00:00.000Z";
+        document.approval.approvedAt = "2026-07-26T02:30:00.000Z";
+      }
+      if (mode === "old-policy") {
+        document.maintenanceClass = "REPLICA";
+        document.policyId = "canonical-replica-v1";
+      }
+    });
+    expect(() => buildNonExternalMaintenanceProofBridge({
+      targetSet: TARGET_SET, generatedAt: OBSERVED_AT, proofDocuments: documents,
+    })).toThrow();
+  });
+
+  it("does not make the picker current without approved proof", () => {
+    const result = evaluateNonExternalMaintenance({ root: ROOT, asOf: AS_OF, receipts: [] });
+    expect(result.surfaces.find((row) => row.surfaceId === "ISSUER_CARD_PICKER").current).toBe(false);
+  });
+});
+
+describe("picker receipt migration and review expiry", () => {
+  it("rejects a prior replica receipt even after the bundle hash is recomputed", () => {
+    const bundle = serializeNonExternalMaintenanceProofBridge(VALID_BRIDGE);
+    const receipt = bundle.receipts.find((row) => row.surfaceId === "ISSUER_CARD_PICKER");
+    receipt.reviewerRole = null;
+    receipt.approverRole = null;
+    receipt.assertions[0].assertion = "CANONICAL_RECORD_IDENTITY_PARITY";
+    receipt.assertions[2].assertion = "CANONICAL_RECORD_VALUE_PARITY";
+    rehashBundle(bundle);
+    expect(() => validateNonExternalMaintenanceProofBundle(bundle, { targetSet: TARGET_SET, asOf: AS_OF }))
+      .toThrow();
+  });
+
+  it("expires at the daily review boundary rather than renewing with observation time", () => {
+    const receipt = serializeNonExternalMaintenanceProofBridge(VALID_BRIDGE).receipts
+      .find((row) => row.surfaceId === "ISSUER_CARD_PICKER");
+    expect(receipt.expiresAt).toBe("2026-07-29T02:00:00.000Z");
+    const result = evaluateNonExternalMaintenance({
+      root: ROOT, asOf: receipt.expiresAt, receipts: VALID_BRIDGE,
+    });
+    expect(result.surfaces.find((row) => row.surfaceId === "ISSUER_CARD_PICKER").errors)
+      .toContain("ISSUER_CARD_PICKER:RECEIPT_EXPIRED");
   });
 });

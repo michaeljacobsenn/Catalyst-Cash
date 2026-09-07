@@ -43,10 +43,10 @@ describe("record-level catalog census", () => {
       ASSET: 2,
       DERIVED_DELIVERY: 3,
       DETERMINISTIC_POLICY: 8,
-      EDITORIAL_OR_BUSINESS: 6,
+      EDITORIAL_OR_BUSINESS: 7,
       EXTERNAL_RECORD: 19,
       INACTIVE_FUTURE: 0,
-      REPLICA: 3,
+      REPLICA: 2,
     });
     expect(census.recordIdHash).toMatch(/^[a-f0-9]{64}$/);
     expect(census.recordValueHash).toMatch(/^[a-f0-9]{64}$/);

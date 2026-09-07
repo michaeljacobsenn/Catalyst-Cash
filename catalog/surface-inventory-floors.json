@@ -3,7 +3,7 @@
   "metricVersion": "catalog-semantic-entities-v9",
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
-  "contractVersion": "2026-08-20.1",
+  "contractVersion": "2026-09-07.1",
   "acceptedInventoryHash": "e0ffb401b27cbaab679aab11c0dc2d6832641c8d8a6759ecb8bb94d355da8628",
   "acceptedCoverageUnitCount": 15432,
   "acceptedCoverageUnitHash": "4641b517ee430edd5b4b7e4f89e1c2f3bf797ea7022277185dfef9d00f1d6953",

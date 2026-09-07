@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contractVersion": "2026-07-28.3",
+  "contractVersion": "2026-09-07.1",
   "semantics": {
     "policyReadyIsNotCurrent": "A configured maintenance policy is architecture closure only. Current status requires a fresh, contract-bound receipt with every required assertion passing.",
     "nonExternalNeverInflatesRawBreadth": true,
@@ -194,15 +194,13 @@
     },
     {
       "surfaceId": "ISSUER_CARD_PICKER",
-      "maintenanceClass": "REPLICA",
-      "policyId": "canonical-replica-v1",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
-      "canonicalSurfaceIds": [
-        "REWARDS_CATALOG"
-      ],
-      "reviewerRole": null,
-      "approverRole": null
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "catalog-card-inventory-approver"
     },
     {
       "surfaceId": "LEGACY_MERCHANT_CATEGORY_MAP",

@@ -400,6 +400,7 @@ export function describeNonExternalMaintenanceProofRequirements(targetSet) {
     targetKind: target.targetKind,
     maintainedValueHash: target.maintainedValueHash,
     assertion,
+    reviewCadenceDays: target.reviewCadenceDays,
     targetSetHash: internal.targetSetHash,
     reviewerRole: target.reviewerRole,
     approverRole: target.approverRole,
@@ -468,6 +469,12 @@ function validateIndependentReview(document, requirement, generatedAt, field) {
     || Date.parse(document.reviewer.reviewedAt) > Date.parse(document.approval.approvedAt)
     || Date.parse(document.approval.approvedAt) > Date.parse(generatedAt)) {
     fail(field + " is missing distinct proof-bound reviewer and approver ownership");
+  }
+  // A fresh observation cannot renew an expired scheduled human review.
+  if (requirement.assertion === "SCHEDULED_REVIEW"
+    && Date.parse(generatedAt) - Date.parse(document.reviewer.reviewedAt)
+      >= requirement.reviewCadenceDays * DAY_MS) {
+    fail(field + " has a stale scheduled review");
   }
 }
 
@@ -545,6 +552,13 @@ function decodeProofArtifacts(artifacts, requirements, generatedAt) {
   return { proofByKey, proofByHash };
 }
 
+function receiptExpiry(target, observedAt, proofResolution) {
+  const review = proofResolution.proofByKey.get(proofKey(target.surfaceId, "SCHEDULED_REVIEW"));
+  const start = review ? Math.min(Date.parse(observedAt), Date.parse(review.document.reviewer.reviewedAt))
+    : Date.parse(observedAt);
+  return new Date(start + target.reviewCadenceDays * DAY_MS).toISOString();
+}
+
 function validateReceipt(receipt, target, proofResolution, usedProofHashes, field) {
   if (!isPlainObject(receipt)
     || !exactKeys(receipt, RECEIPT_KEYS)
@@ -558,9 +572,7 @@ function validateReceipt(receipt, target, proofResolution, usedProofHashes, fiel
     || receipt.approverRole !== target.approverRole) {
     fail(field + " does not bind its exact census-derived target");
   }
-  const expectedExpiry = new Date(
-    Date.parse(receipt.observedAt) + target.reviewCadenceDays * DAY_MS,
-  ).toISOString();
+  const expectedExpiry = receiptExpiry(target, receipt.observedAt, proofResolution);
   if (receipt.expiresAt !== expectedExpiry) fail(field + " expiry is not policy-derived");
   if (!Array.isArray(receipt.assertions)
     || canonicalJson(receipt.assertions.map((assertion) => assertion?.assertion))
@@ -714,9 +726,7 @@ export function buildNonExternalMaintenanceProofBridge({
     gateContractHash: target.gateContractHash,
     maintainedValueHash: target.maintainedValueHash,
     observedAt: generatedAt,
-    expiresAt: new Date(
-      Date.parse(generatedAt) + target.reviewCadenceDays * DAY_MS,
-    ).toISOString(),
+    expiresAt: receiptExpiry(target, generatedAt, built.proofResolution),
     reviewerRole: target.reviewerRole,
     approverRole: target.approverRole,
     assertions: target.requiredAssertions.map((assertion) => ({

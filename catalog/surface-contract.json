@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "contractVersion": "2026-08-20.1",
+  "contractVersion": "2026-09-07.1",
   "policy": "Every discovered catalog signal, semantic or published claim, root-row coverage unit, typed external fact, privacy/security protocol, and production delivery artifact belongs to exactly one surface. Published first-party, hardcoded app, competitor, and privacy implementation claims are separate exact inventories. Each field declares provenance, constraints, and validation mode; closure requires exact coverage-set, canonical-truth target, source-atom assertion, relationship, lifecycle, promoted-release, delivery, and currentness proof.",
   "discoveryRules": [
     "TypeScript AST discovery across all production src, Worker, and shared roots, excluding only explicit test, build, coverage, dist, and generated directories",
@@ -3057,14 +3057,14 @@
     {
       "id": "ISSUER_CARD_PICKER",
       "name": "Issuer and card picker inventory",
-      "classification": "derived",
+      "classification": "editorial",
       "risk": "high",
       "owner": "catalog-card-inventory",
-      "maintenanceAdapter": "canonical-card-inventory-parity",
-      "evidenceClass": "derived-from-canonical-card-lifecycle",
+      "maintenanceAdapter": "curated-card-inventory-review-and-delivery-parity",
+      "evidenceClass": "approved-curated-card-picker-inventory",
       "inventory": {
-        "kind": "derived",
-        "enumerator": "Enumerate institutions, personal, business, discontinued, and popular cards and reconcile every card identity."
+        "kind": "object",
+        "enumerator": "Enumerate the curated institutions, personal, business, discontinued, and popular card selections; require independent inventory review and exact delivered-snapshot parity."
       },
       "sources": {
         "minimumPrimarySources": 0,
@@ -3077,7 +3077,7 @@
       },
       "expansion": {
         "cadenceDays": 7,
-        "frontier": "The canonical active and discontinued card-product inventory and newly discovered issuers."
+        "frontier": "Reviewed additions to the curated issuer and card choices, preserving picker-only institutions and discontinued tombstones."
       },
       "delivery": [
         "app-bundle",
@@ -3093,9 +3093,9 @@
         "status"
       ],
       "execution": {
-        "upkeepExecutor": "deterministic-runtime-parity",
-        "expansionExecutor": "deterministic-census",
-        "aiResearchPolicy": "forbidden",
+        "upkeepExecutor": "human-approval",
+        "expansionExecutor": "human-approval",
+        "aiResearchPolicy": "human-approved-only",
         "closurePolicy": "proof-or-debt-required",
         "activationPolicy": "active"
       },
