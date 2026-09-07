@@ -54,6 +54,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseBudgetLedger, readBudgetForCapture, replaceBudgetBytes } from "./freshness-budget-ledger.mjs";
 import {
+  associationProblem,
   DONE,
   JOURNAL_FILE,
   SETTLED,
@@ -145,17 +146,11 @@ function describePair(ledger, journal) {
   const problems = [];
   for (const attempt of attempts) {
     const reservation = byToken.get(attempt.token);
-    if (!reservation) problems.push(`${attempt.requestId} names a token no reservation carries`);
-    else if (reservation.requestId !== attempt.requestId) {
-      problems.push(`${attempt.requestId} holds a token belonging to ${reservation.requestId}`);
-    } else if (reservation.runnerId !== attempt.owner) {
-      problems.push(`${attempt.requestId} is owned by ${attempt.owner} and reserved by ${reservation.runnerId}`);
-    } else if (reservation.estimate !== attempt.estimate) {
-      problems.push(`${attempt.requestId} estimates ${attempt.estimate} against a reserved ${reservation.estimate}`);
-    }
+    const problem = associationProblem(attempt, reservation);
+    if (problem) problems.push(`${attempt.requestId}: ${problem}`);
   }
   return {
-    readable: true,
+    readable: problems.length === 0,
     problems,
     accounting: {
       spent: ledger.ledger.spent,
@@ -182,6 +177,7 @@ function describePair(ledger, journal) {
         status: attempt.status,
         cost: attempt.cost ?? null,
         owner: attempt.owner,
+        claimId: attempt.claimId,
         token: attempt.token,
         estimate: attempt.estimate,
       }])),
@@ -206,6 +202,9 @@ function readJointStateLocked(directory) {
   const ledger = { ...parseBudgetLedger(ledgerBytes), bytes: ledgerBytes };
   const auditBytes = readBytes(path.join(directory, RECONCILIATION_FILE));
   const description = describePair(ledger, journal);
+  const auditProblem = auditProblemOf(auditBytes);
+  if (auditProblem) description.problems.push(auditProblem);
+  description.readable = description.readable && !restoreInterrupted && !auditProblem;
   return {
     ledger,
     journal,
@@ -383,6 +382,9 @@ export function readSnapshot({ backupDirectory, snapshotId } = {}) {
   const journal = { ...parseJournal(bytes[JOURNAL_FILE] ?? null), bytes: bytes[JOURNAL_FILE] ?? null };
   const state = describePair(ledger, journal);
   const usableProblems = [...problems];
+  const auditProblem = auditProblemOf(bytes[RECONCILIATION_FILE] ?? null);
+  if (auditProblem) usableProblems.push(auditProblem);
+  if (manifest.coherence?.restoreInterrupted) usableProblems.push("snapshot captured an unfinished restore");
   if (!state.readable) usableProblems.push(...state.problems.map((problem) => `captured ${problem}`));
   else {
     // The manifest's own account of itself, checked. This is the comparison
@@ -452,7 +454,7 @@ function compareStates(live, snapshot) {
       regressed.push({ kind: "EXECUTION", id: requestId, from: liveRecord.status, to: snapshotRecord.status });
       continue;
     }
-    for (const field of ["cost", "owner", "token", "estimate"]) {
+    for (const field of ["cost", "owner", "claimId", "token", "estimate"]) {
       if (snapshotRecord[field] !== liveRecord[field]) {
         regressed.push({ kind: "EXECUTION", id: requestId, field, from: liveRecord[field], to: snapshotRecord[field] });
         break;
@@ -542,14 +544,25 @@ export function assessRestore({ directory, backupDirectory, snapshotId } = {}) {
   return { ...assessAgainst(live, read, snapshotId), preview: true };
 }
 
-function auditEntriesOf(bytes) {
-  if (!bytes) return [];
+function auditProblemOf(bytes) {
+  if (bytes == null) return null;
   try {
     const parsed = JSON.parse(bytes.toString("utf8"));
-    return Array.isArray(parsed?.entries) ? parsed.entries : [];
+    if (parsed?.schemaVersion !== AUDIT_SCHEMA_VERSION || !Array.isArray(parsed.entries)
+      || parsed.entries.some((entry) => !entry || typeof entry !== "object" || Array.isArray(entry))) {
+      return "reconciliation history has an unrecognised schema or entries";
+    }
+    return null;
   } catch {
-    return [];
+    return "reconciliation history is not valid JSON";
   }
+}
+
+function auditEntriesOf(bytes) {
+  if (bytes == null) return [];
+  const problem = auditProblemOf(bytes);
+  if (problem) throw new Error(problem);
+  return JSON.parse(bytes.toString("utf8")).entries;
 }
 
 /**
@@ -602,6 +615,16 @@ export function restoreFreshnessState({
     const assessment = { ...assessAgainst(live, read, snapshotId), preview: false };
     if (assessment.blockers.length > 0) return { restored: false, reason: "BLOCKED", assessment };
     if (!assessment.lossless) {
+      // An acknowledgement cannot make a callback cease to exist. Keep every
+      // running claim and its hold unchanged until completion is reconciled.
+      const changedRunning = live.journal.attempts.filter((attempt) => attempt.status === STARTED)
+        .some((attempt) => {
+          const captured = read.state.journal.attempts.find((entry) => entry.requestId === attempt.requestId);
+          const held = live.ledger.ledger.reservations.find((entry) => entry.token === attempt.token);
+          const capturedHold = read.state.ledger.ledger.reservations.find((entry) => entry.token === attempt.token);
+          return canonical(attempt) !== canonical(captured) || canonical(held) !== canonical(capturedHold);
+        });
+      if (changedRunning && discard) return { restored: false, reason: "IN_FLIGHT_RECONCILIATION_REQUIRED", assessment };
       if (!discard) return { restored: false, reason: "ACKNOWLEDGEMENT_REQUIRED", assessment };
       if (!text(actor)) return { restored: false, reason: "ACTOR_REQUIRED", assessment };
       const given = {

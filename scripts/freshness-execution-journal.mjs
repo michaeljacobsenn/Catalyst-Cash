@@ -157,3 +157,32 @@ export function updateAttempt(directory, requestId, patch) {
 export function readExecutionJournal(directory) {
   return withExecutionLock(directory, () => readJournal(directory));
 }
+
+// Shared by the runner and snapshot validation.
+export function associationProblem(attempt, reservation) {
+  if (!reservation) return `token names no reservation in the ledger`;
+  if (reservation.requestId !== attempt.requestId) {
+    return `token belongs to ${reservation.requestId}, not ${attempt.requestId}`;
+  }
+  if (reservation.runnerId !== attempt.owner) {
+    return `claim owner ${attempt.owner} disagrees with the reservation's ${reservation.runnerId}`;
+  }
+  if (reservation.estimate !== attempt.estimate) {
+    return `estimate ${attempt.estimate} disagrees with the reserved ${reservation.estimate}`;
+  }
+  if (attempt.status === SETTLED) {
+    if (reservation.status !== SETTLED) return `is settled here but ${reservation.status} in the ledger`;
+    if (reservation.actualCost !== attempt.cost) {
+      return `settled at ${attempt.cost} but the ledger recorded ${reservation.actualCost}`;
+    }
+  }
+  if (attempt.status === DONE) {
+    if (reservation.status === "RELEASED") return `is complete here but released as unspent in the ledger`;
+    // A ledger that already settled this at the same cost is the crash cut
+    // between charging and recording it, which is recoverable rather than wrong.
+    if (reservation.status === SETTLED && reservation.actualCost !== attempt.cost) {
+      return `measured ${attempt.cost} but the ledger settled ${reservation.actualCost}`;
+    }
+  }
+  return null;
+}

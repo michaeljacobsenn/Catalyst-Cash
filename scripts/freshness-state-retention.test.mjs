@@ -660,3 +660,77 @@ describe("pruning keeps what a reconciliation would need", () => {
     expect(() => pruneSnapshots({ backupDirectory, keep: 0 })).toThrow(/keep at least one/);
   });
 });
+
+describe("takeover acceptance boundaries", () => {
+  it.each([{ cost: 7 }, { owner: "different-runner" }])("refuses an inconsistent pair with %j even when summaries agree", async (patch) => {
+    await cycle({ candidates: [candidate("a")] });
+    const journal = JSON.parse(bytesOf(EXECUTION_JOURNAL_FILE));
+    Object.assign(journal.attempts[0], patch);
+    fs.writeFileSync(path.join(directory, EXECUTION_JOURNAL_FILE), JSON.stringify(journal));
+    capture({ snapshotId: "inconsistent" });
+    expect(readSnapshot({ backupDirectory, snapshotId: "inconsistent" }).usable).toBe(false);
+    expect(restore({ snapshotId: "inconsistent" }).restored).toBe(false);
+  });
+
+  it("cannot clear an unfinished restore by restoring an unchanged pair", async () => {
+    await cycle({ candidates: [candidate("a")] });
+    capture({ snapshotId: "clean" });
+    fs.writeFileSync(path.join(directory, RESTORE_MARKER_FILE), "{}");
+    expect(restore({ snapshotId: "clean" }).restored).toBe(false);
+    expect(fs.existsSync(path.join(directory, RESTORE_MARKER_FILE))).toBe(true);
+  });
+
+  it("preserves malformed reconciliation history instead of treating it as empty", async () => {
+    await cycle({ candidates: [candidate("a")] });
+    capture({ snapshotId: "before-b" });
+    await cycle({ candidates: [candidate("b")] });
+    const required = assessRestore({ directory, backupDirectory, snapshotId: "before-b" }).acknowledgementRequired;
+    const damaged = '{"schemaVersion":1,"entries":[{"actor":"prior"';
+    fs.writeFileSync(path.join(directory, RECONCILIATION_FILE), damaged);
+    expect(restore({ snapshotId: "before-b", actor: "operator", discard: required }).restored).toBe(false);
+    expect(bytesOf(RECONCILIATION_FILE).toString()).toBe(damaged);
+  });
+
+  it("refuses discarding a running claim and lets its real completion settle once", async () => {
+    capture({ snapshotId: "empty" });
+    let finish;
+    let started;
+    const ready = new Promise((resolve) => { started = resolve; });
+    const running = cycle({ candidates: [candidate("a")], execute: async () => {
+      started();
+      return new Promise((resolve) => { finish = resolve; });
+    } });
+    await ready;
+    const assessment = assessRestore({ directory, backupDirectory, snapshotId: "empty" });
+    const outcome = restore({ snapshotId: "empty", actor: "operator", discard: assessment.acknowledgementRequired });
+    finish({ cost: 10 });
+    await running;
+    expect(outcome.restored).toBe(false);
+    expect(ledgerJson().spent).toBe(10);
+    const execute = vi.fn(async () => ({ cost: 10 }));
+    await cycle({ candidates: [candidate("a")], execute });
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("completion across a lossless restore", () => {
+  it("keeps the live claim so the suspended executor settles and cannot replay", async () => {
+    let finish;
+    let started;
+    const ready = new Promise((resolve) => { started = resolve; });
+    const running = cycle({ candidates: [candidate("live")], execute: async () => {
+      started();
+      return new Promise((resolve) => { finish = resolve; });
+    } });
+    await ready;
+    capture({ snapshotId: "running" });
+    const outcome = restore({ snapshotId: "running" });
+    finish({ cost: 10 });
+    await running;
+    expect(outcome.reason).toBe("LOSSLESS");
+    expect(ledgerJson().spent).toBe(10);
+    const execute = vi.fn(async () => ({ cost: 10 }));
+    await cycle({ candidates: [candidate("live")], execute });
+    expect(execute).not.toHaveBeenCalled();
+  });
+});

@@ -247,3 +247,20 @@ describe("what an asset binding still does not establish", () => {
     }
   });
 });
+
+describe("exact asset acceptance", () => {
+  it("rejects a duplicated census id replacing another unit", async () => {
+    const original = defaultUnits();
+    const changed = original.map((entry) => ({ ...entry }));
+    changed[1].id = changed[0].id;
+    const binding = await bind(changed, { inventory: roster(original) });
+    expect(availability(binding).status).not.toBe(PRODUCER_STATUS.PRODUCED);
+  });
+
+  it("rejects a raster with a valid header but truncated pixel data", async () => {
+    const file = path.join(root, "assets/two.png");
+    fs.writeFileSync(file, fs.readFileSync(file).subarray(0, 100));
+    const binding = await bind();
+    expect(dimensions(binding).status).not.toBe(PRODUCER_STATUS.PRODUCED);
+  });
+});

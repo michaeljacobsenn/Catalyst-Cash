@@ -84,13 +84,20 @@ export async function bindAssetUnits({
 } = {}) {
   const problems = [];
   const rosterProblems = [];
+  const suppliedIds = new Set(surfaceUnits.map((unit) => unit.id));
+  if (suppliedIds.size !== surfaceUnits.length) rosterProblems.push("supplied census unit ids are duplicated");
   if (inventory) {
+    if (!Number.isInteger(inventory.coverageUnitCount) || !Array.isArray(inventory.coverageUnitIds)) {
+      rosterProblems.push("census inventory lacks an explicit count or unit id roster");
+    }
     if (Number.isInteger(inventory.coverageUnitCount) && inventory.coverageUnitCount !== surfaceUnits.length) {
       rosterProblems.push(`the census counts ${inventory.coverageUnitCount} coverage unit(s) and`
         + ` ${surfaceUnits.length} were supplied`);
     }
     if (Array.isArray(inventory.coverageUnitIds)) {
       const known = new Set(inventory.coverageUnitIds);
+      if (known.size !== inventory.coverageUnitIds.length) rosterProblems.push("census inventory ids are duplicated");
+      if ([...known].some((id) => !suppliedIds.has(id))) rosterProblems.push("supplied units omit census roster ids");
       const unknown = surfaceUnits.filter((unit) => !known.has(unit.id));
       if (unknown.length > 0) {
         rosterProblems.push(`${unknown.length} supplied unit(s) are not in the census roster`);
