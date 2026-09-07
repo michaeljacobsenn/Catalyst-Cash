@@ -1,61 +1,74 @@
 // Whether the graphics that are not card art are actually there, are what they
-// claim to be, and can actually be reached.
+// claim to be, and can actually be drawn.
 //
-// F6 asks for the same discipline card art already has, applied to the four
-// families card art does not cover:
+// F6 asks for card art's discipline applied to the four families it does not
+// cover: loyalty logos, the bundled SVG fallbacks, the inline official brand
+// icons, and the domain-backed merchant/institution/issuer/ticker marks.
 //
-//  1. Loyalty logos — hashed WebP files the catalog advertises by URL.
-//  2. Bundled SVGs — the offline fallback shipped inside the app bundle.
-//  3. Official brand icons — inline path data with a colour plate, drawn by
-//     BrandMark rather than fetched.
-//  4. Domain-backed graphics — merchant, institution, issuer and ticker marks
-//     resolved remotely from a registered domain.
+// Two rules this file learned the hard way.
 //
-// Only the first two have bytes on disk. The third is data that renders without
-// a network, so it is checkable in full. The fourth is fetched at runtime from
-// a service this audit deliberately does not contact, so what is checkable is
-// the shape of the registry, never the availability of the image.
+// A structural smell test is not a check. Looking for a viewBox substring and
+// an http reference passed an unterminated SVG with invalid path data, and
+// passed a fallback whose only image was `href="missing.png"`. Renderability is
+// now answered by a real renderer, path data by a real grammar, and a reference
+// by an explicit local-resource policy: a bundled fallback may reach an
+// in-document fragment or a data URI and nothing else.
 //
-// Reachability is derived from what BrandMark actually does, not assumed. An
-// official icon suppresses the bundled fallback for the same merchant, so a
-// bundled file every one of its identifiers shadows is shipped and never drawn.
-// That is the same lesson the card-art audit learned in reverse: requiring a
-// placement nothing asks for invented failures, and ignoring precedence hides
-// real dead weight.
+// A missing capability is not a pass. Where no renderer is available the result
+// is unresolved, and unresolved is not clean.
 //
-// What this deliberately does not establish: that a logo depicts the right
-// brand, that it is the brand's current mark, that its licensing permits use,
-// or that a remotely resolved graphic will load for any user. Those are
-// reported as outstanding rather than granted from a hash.
+// Three kinds of answer, deliberately kept apart:
+//
+//   findings    byte and structure obligations — these fail the audit
+//   advisories  policy and review signals — naming, shadowing, contrast
+//   what is not establishable here at all — origin, licensing, delivery
+//
+// Reachability comes from what BrandMark does, not from an assumption: an
+// official icon suppresses the bundled fallback for the same merchant.
 //
 // Pure model with injected IO, so the checks are testable without a repository
 // and the CLI is the only part that touches disk.
 
-// sha256 truncated to 12 hex characters, the same naming the card-art build uses.
-const HASHED_LOYALTY_NAME = /^(?<slug>[a-z0-9-]+)\.(?<hash>[0-9a-f]{12})\.webp$/;
+const HASHED_NAME = /^(?<slug>[a-z0-9-]+)\.(?<hash>[0-9a-f]{12})\.webp$/;
+const SAFE_ASSET_NAME = /^[a-z0-9][a-z0-9.@-]*\.webp$/;
 const BARE_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const SVG_VIEW_BOX = /viewBox\s*=\s*"([^"]+)"/;
 const HEX_COLOUR = /^#([0-9a-f]{6})$/i;
-// A non-text graphic needs 3:1 against its own plate to stay distinguishable.
-export const MINIMUM_GRAPHIC_CONTRAST = 3;
+const SVG_REFERENCE = /(?:xlink:href|href|src)\s*=\s*["']([^"']*)["']/gi;
+const CSS_REFERENCE = /url\(\s*["']?([^"')]+)/gi;
+const LOYALTY_PATH = "/img/loyalty-logos/";
+const SERVED_ORIGIN = "https://catalystcash.app";
+// A non-text graphic below this is worth a look. It is a review signal, not a
+// universal rule: a brand mark's applicable criterion depends on the role it
+// plays where it is rendered.
+export const GRAPHIC_CONTRAST_REVIEW_RATIO = 3;
 
 export const BRAND_ASSET_FINDING = Object.freeze({
   MISSING_FILE: "MISSING_FILE",
   IDENTITY_MISMATCH: "IDENTITY_MISMATCH",
-  MUTABLE_ASSET_URL: "MUTABLE_ASSET_URL",
-  UNSERVED_LOCAL_PATH: "UNSERVED_LOCAL_PATH",
   UNDECODABLE: "UNDECODABLE",
   DECODE_UNVERIFIED: "DECODE_UNVERIFIED",
+  UNVERIFIABLE_ASSET_ORIGIN: "UNVERIFIABLE_ASSET_ORIGIN",
+  UNSERVED_LOCAL_PATH: "UNSERVED_LOCAL_PATH",
   BUNDLED_DISAGREES_WITH_RELEASE: "BUNDLED_DISAGREES_WITH_RELEASE",
-  SHADOWED_BUNDLED_ASSET: "SHADOWED_BUNDLED_ASSET",
-  UNREADABLE_BUNDLED_ASSET: "UNREADABLE_BUNDLED_ASSET",
+  INVENTORY_UNREADABLE: "INVENTORY_UNREADABLE",
   NO_VIEW_BOX: "NO_VIEW_BOX",
   EXTERNAL_REFERENCE: "EXTERNAL_REFERENCE",
+  UNRESOLVED_LOCAL_REFERENCE: "UNRESOLVED_LOCAL_REFERENCE",
   EMBEDDED_SCRIPT: "EMBEDDED_SCRIPT",
+  UNRENDERABLE: "UNRENDERABLE",
+  RENDERS_BLANK: "RENDERS_BLANK",
+  RENDER_UNVERIFIED: "RENDER_UNVERIFIED",
   ICON_SHAPE_INVALID: "ICON_SHAPE_INVALID",
-  ICON_CONTRAST_BELOW_MINIMUM: "ICON_CONTRAST_BELOW_MINIMUM",
+  ICON_PATH_INVALID: "ICON_PATH_INVALID",
   DOMAIN_SHAPE_INVALID: "DOMAIN_SHAPE_INVALID",
   DANGLING_DOMAIN_METADATA: "DANGLING_DOMAIN_METADATA",
+});
+
+export const BRAND_ASSET_ADVISORY = Object.freeze({
+  MUTABLE_ASSET_URL: "MUTABLE_ASSET_URL",
+  SHADOWED_BUNDLED_ASSET: "SHADOWED_BUNDLED_ASSET",
+  ICON_CONTRAST_FOR_REVIEW: "ICON_CONTRAST_FOR_REVIEW",
 });
 
 function relativeLuminance(colour) {
@@ -77,166 +90,291 @@ export function contrastRatio(foreground, background) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** The file name a catalog logo URL points at, or null when it has none. */
-export function assetFileName(url) {
+const PATH_ARGUMENTS = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+const NUMBER_AT = /^[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/;
+
+/**
+ * Consume one command's arguments, repeated as many times as the data repeats.
+ *
+ * The arc command is why this is a scanner and not a number count. Its two
+ * flags are single characters and are commonly written with no separator at
+ * all — `a4.59 4.59 0 004.613 4.494` is rx ry rotation, flag 0, flag 0, then
+ * x y. Counting numbers reads `004.613` as one value and calls three perfectly
+ * good brand icons broken.
+ */
+function consumesPathArguments(text, command) {
+  const expected = PATH_ARGUMENTS[command.toLowerCase()];
+  const arc = command.toLowerCase() === "a";
+  let rest = text.replace(/^[\s,]+/, "");
+  if (expected === 0) return rest.length === 0;
+  if (rest.length === 0) return false;
+  while (rest.length > 0) {
+    for (let index = 0; index < expected; index += 1) {
+      rest = rest.replace(/^[\s,]+/, "");
+      if (arc && (index === 3 || index === 4)) {
+        if (rest[0] !== "0" && rest[0] !== "1") return false;
+        rest = rest.slice(1);
+        continue;
+      }
+      const number = NUMBER_AT.exec(rest);
+      if (!number) return false;
+      rest = rest.slice(number[0].length);
+    }
+    rest = rest.replace(/^[\s,]+/, "");
+  }
+  return true;
+}
+
+/**
+ * Whether `d` is SVG path data a renderer will actually draw.
+ *
+ * A renderer that meets invalid path data skips the path and produces a blank
+ * image rather than an error, so "it rendered" does not mean "it drew". The
+ * grammar is checked here and the blank result is checked separately.
+ */
+export function isValidPathData(value) {
+  const text = String(value ?? "").trim();
+  if (!text || !/^[Mm]/.test(text)) return false;
+  if (/[^MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]/.test(text)) return false;
+  for (const segment of text.match(/[A-Za-z][^A-Za-z]*/g) || []) {
+    if (PATH_ARGUMENTS[segment[0].toLowerCase()] === undefined) return false;
+    if (!consumesPathArguments(segment.slice(1), segment[0])) return false;
+  }
+  return true;
+}
+
+/**
+ * Where a loyalty logo URL can be checked, if anywhere.
+ *
+ * A file name alone says nothing about an arbitrary origin: a hash in the name
+ * of a URL this repository does not serve proves only that somebody wrote a
+ * hash-shaped string.
+ */
+export function classifyLoyaltyLogoUrl(url) {
   const text = String(url || "").trim();
-  if (!text) return null;
-  const name = text.split("?")[0].split("#")[0].split("/").pop();
-  return name || null;
+  const served = `${SERVED_ORIGIN}${LOYALTY_PATH}`;
+  const name = text.startsWith(LOYALTY_PATH) ? text.slice(LOYALTY_PATH.length)
+    : text.startsWith(served) ? text.slice(served.length)
+    : null;
+  if (name == null) return { location: "UNVERIFIABLE", name: null };
+  if (!SAFE_ASSET_NAME.test(name)) return { location: "UNVERIFIABLE", name: null };
+  return { location: text.startsWith(LOYALTY_PATH) ? "SITE_RELATIVE" : "SERVED", name };
 }
 
-function auditLoyaltyLogos({ released, bundled, files, readAsset, bundledAssetIds }, finding) {
-  const rows = [];
-  const claimed = new Map();
-  for (const program of released) {
-    const name = assetFileName(program.logoUrl);
-    const row = { id: program.id, file: name, origin: "release", findings: [] };
-    rows.push(row);
-    if (!name) continue;
-    claimed.set(name, program.id);
-    const parsed = HASHED_LOYALTY_NAME.exec(name);
-    if (!parsed) {
-      // A mutable name is cached forever under bytes that can change beneath it.
-      row.findings.push(finding(BRAND_ASSET_FINDING.MUTABLE_ASSET_URL, `${name} is not content-addressed`));
-      continue;
-    }
-    const asset = readAsset(name);
-    if (!asset) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.MISSING_FILE, `${name} is advertised and absent`));
-      continue;
-    }
-    row.decode = asset.decode;
-    if (asset.hash !== parsed.groups.hash) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.IDENTITY_MISMATCH, `${name} holds ${asset.hash}`));
-    }
-    if (asset.decode === "CORRUPT") row.findings.push(finding(BRAND_ASSET_FINDING.UNDECODABLE, name));
-    else if (asset.decode === "UNVERIFIED") row.findings.push(finding(BRAND_ASSET_FINDING.DECODE_UNVERIFIED, name));
+/** Presence, identity and decode for one named file, whatever its naming policy. */
+function checkAsset(name, readAsset, finding) {
+  const asset = readAsset(name);
+  if (!asset) {
+    finding(BRAND_ASSET_FINDING.MISSING_FILE, `${name} is advertised and absent`);
+    return null;
   }
-  for (const program of bundled) {
-    const name = assetFileName(program.logoUrl);
-    if (!name) continue;
-    const row = { id: program.id, file: name, origin: "bundled", findings: [] };
+  const parsed = HASHED_NAME.exec(name);
+  if (parsed && asset.hash !== parsed.groups.hash) {
+    finding(BRAND_ASSET_FINDING.IDENTITY_MISMATCH, `${name} holds ${asset.hash}`);
+  }
+  if (asset.decode === "CORRUPT") finding(BRAND_ASSET_FINDING.UNDECODABLE, name);
+  else if (asset.decode !== "DECODED") finding(BRAND_ASSET_FINDING.DECODE_UNVERIFIED, name);
+  return asset;
+}
+
+function auditLoyaltyLogos({ released, bundledCatalog, bundledAssets, files, readAsset }, record) {
+  const rows = [];
+  const claimed = new Set();
+  const bundledFileFor = new Map((bundledAssets.entries || []).map((entry) => [entry.catalogId, entry.file]));
+
+  const auditClaim = (program, origin) => {
+    const row = { id: program.id, origin, findings: [], advisories: [] };
     rows.push(row);
-    if (!HASHED_LOYALTY_NAME.test(name)) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.MUTABLE_ASSET_URL, `${name} is not content-addressed`));
+    const finding = record.finding(row);
+    const { location, name } = classifyLoyaltyLogoUrl(program.logoUrl);
+    row.file = name;
+    if (location === "UNVERIFIABLE") {
+      // Nothing in this repository serves it, so nothing here can establish it.
+      finding(BRAND_ASSET_FINDING.UNVERIFIABLE_ASSET_ORIGIN, `${program.id} points at ${program.logoUrl}`);
+      return row;
     }
-    // A site-relative path is served by the marketing site, not by the app. The
-    // resolver falls back to the image the bundle carries; where it carries
-    // none, nothing on the app origin can answer the request.
-    if (String(program.logoUrl).startsWith("/") && !bundledAssetIds.has(program.id)) {
-      row.findings.push(finding(
-        BRAND_ASSET_FINDING.UNSERVED_LOCAL_PATH,
-        `${program.id} advertises ${program.logoUrl} and the app bundles no logo for it`,
-      ));
+    claimed.add(name);
+    if (!HASHED_NAME.test(name)) {
+      record.advisory(row)(BRAND_ASSET_ADVISORY.MUTABLE_ASSET_URL, `${name} is not content-addressed`);
     }
-    const asset = readAsset(name);
-    if (!asset) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.MISSING_FILE, `${name} is advertised and absent`));
-      continue;
+    // Checked regardless of the naming policy: a mutable name is a caching
+    // question, not a reason to stop asking whether the file is there.
+    const asset = checkAsset(name, readAsset, finding);
+    if (asset) row.decode = asset.decode;
+    if (location === "SITE_RELATIVE" && !bundledFileFor.has(program.id)) {
+      // The marketing site serves this path and the app does not; with nothing
+      // in the bundle to fall back to, the app cannot answer the request.
+      finding(BRAND_ASSET_FINDING.UNSERVED_LOCAL_PATH,
+        `${program.id} advertises ${program.logoUrl} and the app bundles no logo for it`);
     }
-    row.decode = asset.decode;
-    const releasedName = assetFileName(released.find((entry) => entry.id === program.id)?.logoUrl);
-    const releasedAsset = releasedName ? readAsset(releasedName) : null;
-    // Offline and online users are shown the same program. Different bytes mean
+    return row;
+  };
+
+  for (const program of released) auditClaim(program, "release");
+  for (const program of bundledCatalog) {
+    const row = auditClaim(program, "bundled-catalog");
+    const releasedClaim = released.find((entry) => entry.id === program.id);
+    const releasedName = releasedClaim ? classifyLoyaltyLogoUrl(releasedClaim.logoUrl).name : null;
+    const here = row.file ? readAsset(row.file) : null;
+    const there = releasedName ? readAsset(releasedName) : null;
+    // Offline and online users are shown the same program; different bytes mean
     // they are shown different marks for it.
-    if (releasedAsset && releasedAsset.hash !== asset.hash) {
-      row.findings.push(finding(
-        BRAND_ASSET_FINDING.BUNDLED_DISAGREES_WITH_RELEASE,
-        `${name} differs from the released ${releasedName}`,
-      ));
+    if (here && there && here.hash !== there.hash) {
+      record.finding(row)(BRAND_ASSET_FINDING.BUNDLED_DISAGREES_WITH_RELEASE,
+        `${row.file} differs from the released ${releasedName}`);
     }
   }
-  // Kept for clients still holding an older release, never proposed for removal.
-  const retained = files.filter((name) => !claimed.has(name)
-    && !bundled.some((program) => assetFileName(program.logoUrl) === name)).sort();
-  return { rows, retained, releasedWithLogo: released.length, bundledWithLogo: rows.filter((row) => row.origin === "bundled").length };
+
+  // The files the app actually ships, read from the resolver's own inventory.
+  // A partially readable inventory is an error: silently dropping entries turns
+  // an unchecked asset into a clean one.
+  if (!bundledAssets.complete) {
+    const row = { id: "bundled-asset-inventory", origin: "bundle", findings: [], advisories: [] };
+    rows.push(row);
+    record.finding(row)(BRAND_ASSET_FINDING.INVENTORY_UNREADABLE, bundledAssets.reason || "inventory could not be read");
+  }
+  for (const entry of bundledAssets.entries || []) {
+    const row = { id: entry.catalogId, origin: "bundle", file: entry.file, findings: [], advisories: [] };
+    rows.push(row);
+    claimed.add(entry.file);
+    const asset = checkAsset(entry.file, readAsset, record.finding(row));
+    if (asset) row.decode = asset.decode;
+  }
+
+  // Files nothing currently advertises. Older clients may still hold their URLs,
+  // so they are retention candidates to preserve — not a measured rollback
+  // window, which would need to be established against what is deployed.
+  const retentionCandidates = files.filter((name) => !claimed.has(name)).sort();
+  return {
+    rows,
+    retentionCandidates,
+    releasedClaims: released.length,
+    bundledCatalogClaims: bundledCatalog.length,
+    bundledAssetCount: (bundledAssets.entries || []).length,
+  };
 }
 
-function auditBundledSvgs({ assets, readSvg, officialIconWins }, finding) {
-  const rows = [];
+/** An SVG fallback may reach an in-document fragment or a data URI, and nothing else. */
+function auditReferences(source, finding) {
+  const seen = new Set();
+  for (const pattern of [SVG_REFERENCE, CSS_REFERENCE]) {
+    for (const match of source.matchAll(pattern)) {
+      const reference = String(match[1] || "").trim();
+      if (!reference || seen.has(reference)) continue;
+      seen.add(reference);
+      if (reference.startsWith("#") || /^data:/i.test(reference)) continue;
+      if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(reference)) {
+        finding(BRAND_ASSET_FINDING.EXTERNAL_REFERENCE, `points outside the bundle at ${reference}`);
+      } else {
+        // A fallback that needs another file is not a fallback: the bundle
+        // carries the SVG and nothing beside it.
+        finding(BRAND_ASSET_FINDING.UNRESOLVED_LOCAL_REFERENCE, `depends on ${reference}, which the bundle does not carry`);
+      }
+    }
+  }
+}
+
+function auditRender(render, finding, subject) {
+  if (!render || render.status === "UNVERIFIED") {
+    finding(BRAND_ASSET_FINDING.RENDER_UNVERIFIED, `${subject} was not rendered: no renderer available`);
+    return;
+  }
+  if (render.status === "UNRENDERABLE") {
+    finding(BRAND_ASSET_FINDING.UNRENDERABLE, `${subject}: ${render.reason || "the renderer refused it"}`);
+    return;
+  }
+  // A renderer skips a path it cannot parse and returns an empty image rather
+  // than an error, so "it rendered" is not "it drew".
+  if (render.ink === 0) finding(BRAND_ASSET_FINDING.RENDERS_BLANK, `${subject} draws nothing`);
+}
+
+function auditBundledSvgs({ assets, readSvg, renderSvg, officialIconWins }, record) {
   const byFile = new Map();
   for (const [kind, identifiers] of Object.entries(assets)) {
     for (const [identifier, file] of Object.entries(identifiers)) {
       const key = `${kind}/${file}`;
-      if (!byFile.has(key)) byFile.set(key, { kind, file, identifiers: [], findings: [] });
+      if (!byFile.has(key)) byFile.set(key, { kind, file, identifiers: [], findings: [], advisories: [] });
       byFile.get(key).identifiers.push(identifier);
     }
   }
-  for (const row of byFile.values()) {
-    rows.push(row);
+  const rows = [...byFile.values()];
+  for (const row of rows) {
+    const finding = record.finding(row);
     const source = readSvg(row.kind, row.file);
     if (source == null) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.MISSING_FILE, `${row.kind}/${row.file} is referenced and absent`));
+      finding(BRAND_ASSET_FINDING.MISSING_FILE, `${row.kind}/${row.file} is referenced and absent`);
       continue;
     }
     const viewBox = SVG_VIEW_BOX.exec(source);
-    if (!viewBox) row.findings.push(finding(BRAND_ASSET_FINDING.NO_VIEW_BOX, `${row.file} has no viewBox and cannot scale`));
+    if (!viewBox) finding(BRAND_ASSET_FINDING.NO_VIEW_BOX, `${row.file} has no viewBox and cannot scale`);
     else row.viewBox = viewBox[1];
-    if (/<script/i.test(source)) row.findings.push(finding(BRAND_ASSET_FINDING.EMBEDDED_SCRIPT, row.file));
-    // A fallback that needs the network is not a fallback.
-    if (/(?:href|src|xlink:href)\s*=\s*["'](?:https?:)?\/\//i.test(source)
-      || /url\(\s*["']?(?:https?:)?\/\//i.test(source)) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.EXTERNAL_REFERENCE, `${row.file} points outside the bundle`));
-    }
+    if (/<script/i.test(source)) finding(BRAND_ASSET_FINDING.EMBEDDED_SCRIPT, row.file);
+    auditReferences(source, (code, detail) => finding(code, `${row.file} ${detail}`));
+    const render = renderSvg(source);
+    row.render = render?.status ?? "UNVERIFIED";
+    auditRender(render, finding, row.file);
     row.reachableIdentifiers = row.identifiers.filter((identifier) => !officialIconWins(row.kind, identifier));
     if (row.reachableIdentifiers.length === 0) {
-      row.findings.push(finding(
-        BRAND_ASSET_FINDING.SHADOWED_BUNDLED_ASSET,
-        `every identifier (${row.identifiers.sort().join(", ")}) resolves to an official icon instead`,
-      ));
+      record.advisory(row)(BRAND_ASSET_ADVISORY.SHADOWED_BUNDLED_ASSET,
+        `every identifier (${row.identifiers.slice().sort().join(", ")}) resolves to an official icon instead`);
     }
   }
   return { rows: rows.sort((a, b) => a.file.localeCompare(b.file)) };
 }
 
-function auditOfficialIcons({ icons }, finding) {
+function auditOfficialIcons({ icons, renderSvg }, record) {
   const rows = [];
   for (const [identifier, icon] of Object.entries(icons)) {
-    const row = { identifier, findings: [] };
+    const row = { identifier, findings: [], advisories: [] };
     rows.push(row);
+    const finding = record.finding(row);
     const viewBox = String(icon?.viewBox || "").trim().split(/\s+/).map(Number);
-    if (viewBox.length !== 4 || viewBox.some((value) => !Number.isFinite(value)) || viewBox[2] <= 0 || viewBox[3] <= 0) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} viewBox is ${icon?.viewBox}`));
-    }
-    if (typeof icon?.path !== "string" || icon.path.trim().length === 0 || !/^[Mm]/.test(icon.path.trim())) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} path does not start a subpath`));
-    }
+    const viewBoxValid = viewBox.length === 4 && viewBox.every(Number.isFinite) && viewBox[2] > 0 && viewBox[3] > 0;
+    if (!viewBoxValid) finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} viewBox is ${icon?.viewBox}`);
     if (!(Number(icon?.scale) > 0) || Number(icon?.scale) > 1) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} scale is ${icon?.scale}`));
+      finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} scale is ${icon?.scale}`);
+    }
+    if (!isValidPathData(icon?.path)) {
+      finding(BRAND_ASSET_FINDING.ICON_PATH_INVALID, `${identifier} path data is not drawable`);
+    } else if (viewBoxValid) {
+      // Drawn the way BrandMark draws it, so a path that parses and still paints
+      // nothing is caught.
+      const render = renderSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}">`
+        + `<path d="${icon.path}" fill="${icon.fill}"/></svg>`);
+      row.render = render?.status ?? "UNVERIFIED";
+      auditRender(render, finding, identifier);
     }
     const ratio = contrastRatio(icon?.fill, icon?.background);
     row.contrast = ratio == null ? null : Number(ratio.toFixed(2));
     if (ratio == null) {
-      row.findings.push(finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} fill or background is not a hex colour`));
-    } else if (ratio < MINIMUM_GRAPHIC_CONTRAST) {
-      row.findings.push(finding(
-        BRAND_ASSET_FINDING.ICON_CONTRAST_BELOW_MINIMUM,
-        `${identifier} draws ${icon.fill} on ${icon.background} at ${row.contrast}:1`,
-      ));
+      finding(BRAND_ASSET_FINDING.ICON_SHAPE_INVALID, `${identifier} fill or background is not a hex colour`);
+    } else if (ratio < GRAPHIC_CONTRAST_REVIEW_RATIO) {
+      record.advisory(row)(BRAND_ASSET_ADVISORY.ICON_CONTRAST_FOR_REVIEW,
+        `${identifier} draws ${icon.fill} on ${icon.background} at ${row.contrast}:1`);
     }
   }
   return { rows: rows.sort((a, b) => a.identifier.localeCompare(b.identifier)) };
 }
 
-function auditDomains({ domains, domainMetadata }, finding) {
+function auditDomains({ domains, domainMetadata }, record) {
   const rows = [];
   const inUse = new Set();
   for (const [kind, entries] of Object.entries(domains)) {
     for (const [identifier, domain] of Object.entries(entries)) {
       inUse.add(domain);
       if (BARE_DOMAIN.test(String(domain))) continue;
-      const row = { kind, identifier, domain, findings: [] };
+      const row = { kind, identifier, domain, findings: [], advisories: [] };
       rows.push(row);
-      // A scheme, a path or an uppercase host all mean the resolver builds a
-      // URL that is not the one the registry appears to promise.
-      row.findings.push(finding(BRAND_ASSET_FINDING.DOMAIN_SHAPE_INVALID, `${kind}:${identifier} maps to "${domain}"`));
+      // A scheme, a path or an uppercase host means the resolver builds a URL
+      // that is not the one the registry appears to promise.
+      record.finding(row)(BRAND_ASSET_FINDING.DOMAIN_SHAPE_INVALID, `${kind}:${identifier} maps to "${domain}"`);
     }
   }
   for (const domain of Object.keys(domainMetadata || {})) {
     if (inUse.has(domain)) continue;
-    const row = { kind: "metadata", identifier: domain, domain, findings: [] };
+    const row = { kind: "metadata", identifier: domain, domain, findings: [], advisories: [] };
     rows.push(row);
-    row.findings.push(finding(BRAND_ASSET_FINDING.DANGLING_DOMAIN_METADATA, `${domain} is described but never mapped to`));
+    record.finding(row)(BRAND_ASSET_FINDING.DANGLING_DOMAIN_METADATA, `${domain} is described but never mapped to`);
   }
   const counts = Object.fromEntries(Object.entries(domains).map(([kind, entries]) => [kind, Object.keys(entries).length]));
   return { rows, counts, total: Object.values(counts).reduce((sum, value) => sum + value, 0) };
@@ -245,8 +383,9 @@ function auditDomains({ domains, domainMetadata }, finding) {
 /**
  * Audit every non-card-art graphic family.
  *
- * `officialIconWins(kind, identifier)` must come from the real resolver: what
- * is reachable is a property of BrandMark, not of this file.
+ * `officialIconWins(kind, identifier)` and the bundled asset inventory must come
+ * from the real resolver and its real inputs: what is reachable, and which file
+ * is actually selected, are properties of the app rather than of this file.
  */
 export function buildBrandAssetIntegrityReport({
   loyalty,
@@ -256,36 +395,41 @@ export function buildBrandAssetIntegrityReport({
   domainMetadata,
 }) {
   const findings = [];
-  const record = (family) => (code, detail) => {
+  const advisories = [];
+  const collect = (list, family) => (row) => (code, detail) => {
     const entry = { family, code, detail };
-    findings.push(entry);
+    list.push(entry);
+    (list === findings ? row.findings : row.advisories).push(entry);
     return entry;
   };
+  const recorder = (family) => ({ finding: collect(findings, family), advisory: collect(advisories, family) });
   const families = {
-    loyaltyLogos: auditLoyaltyLogos(loyalty, record("loyaltyLogos")),
-    bundledSvgs: auditBundledSvgs(bundledSvgs, record("bundledSvgs")),
-    officialIcons: auditOfficialIcons({ icons: officialIcons }, record("officialIcons")),
-    domains: auditDomains({ domains, domainMetadata }, record("domains")),
+    loyaltyLogos: auditLoyaltyLogos(loyalty, recorder("loyaltyLogos")),
+    bundledSvgs: auditBundledSvgs(bundledSvgs, recorder("bundledSvgs")),
+    officialIcons: auditOfficialIcons(officialIcons, recorder("officialIcons")),
+    domains: auditDomains({ domains, domainMetadata }, recorder("domains")),
   };
   const rows = Object.values(families).flatMap((family) => family.rows);
-  const decodeUnverifiedCount = findings
-    .filter((entry) => entry.code === BRAND_ASSET_FINDING.DECODE_UNVERIFIED).length;
   return {
     families,
     findings,
+    advisories,
     findingCount: findings.length,
+    advisoryCount: advisories.length,
     // One broken subject commonly raises two or three assertions; a finding
     // count read as a count of broken graphics overstates it.
     affectedSubjectCount: rows.filter((row) => row.findings.length > 0).length,
     subjectCount: rows.length,
-    decodeUnverifiedCount,
-    // A decoder-unavailable environment must not certify success.
+    unverifiedCount: findings.filter((entry) => entry.code === BRAND_ASSET_FINDING.RENDER_UNVERIFIED
+      || entry.code === BRAND_ASSET_FINDING.DECODE_UNVERIFIED
+      || entry.code === BRAND_ASSET_FINDING.UNVERIFIABLE_ASSET_ORIGIN).length,
     integrityFullyVerified: findings.length === 0,
     notEstablishedHere: [
       "that a graphic depicts the correct brand, or the brand's current mark",
       "that its licensing permits the use this product makes of it",
-      "that a remotely resolved merchant, institution, issuer or ticker mark loads for any user",
+      "that a remotely resolved mark loads for any user — the domain count is shape coverage only, not registrability, identity or availability",
       "that the served copies match these bytes — this reads the repository, not a CDN",
+      "that unreferenced files constitute a rollback window; they are retention candidates measured here, not deployment state",
     ],
   };
 }

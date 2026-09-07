@@ -45,6 +45,7 @@ export const VERIFY_LANES = Object.freeze({
       "catalog:census:migration:check",
       "catalog:surfaces:floors:check",
       "card-art:integrity",
+      "brand-assets:integrity",
       "catalog:records:check",
       "catalog:record-evidence:check",
       "catalog:control:bindings:check",
