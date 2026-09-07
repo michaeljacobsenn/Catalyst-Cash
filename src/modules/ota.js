@@ -18,11 +18,10 @@
   } from "../../shared/recordCurrentnessRuntime.js";
   import { validateFinancialPolicyCatalog } from "../../shared/financialPolicy.js";
   import { validateFinancialSafetySupportResources } from "../../shared/financialSafetySupportResources.js";
-  import { injectOTAMerchants } from "./merchantDatabase.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
   import { injectMerchantIdentityRulesPayload } from "../../shared/merchantIdentityRulesOta.js";
   import { injectBrandAssetRegistryPayload } from "./brandAssets/brandAssetRegistryOta.js";
-  import { injectCardArtPayload, validateCardArtPayload } from "./cardArt/otaPayload.js";
+  import { validateCardArtPayload } from "./cardArt/otaPayload.js";
   import { injectIssuerCardPickerPayload } from "./issuerCardPickerOta.js";
   import { getBackendUrl } from "./backendUrl.js";
   import { log } from "./logger.js";
@@ -35,7 +34,6 @@
   import {
     OTA_CATALOG_FAILED_AT_KEY,
     OTA_VALUATIONS_METADATA_KEY,
-    applyRemoteRewardsPackage,
     injectCachedRewardsPackage,
     validateRewardsCatalogEnvelopeSections,
   } from "./ota/rewardsCatalogPackage.js";
@@ -470,30 +468,38 @@ async function shouldApplySection(payload, payloadKey, options = {}) {
 /**
  * Put back what this attempt applied, and report the failure honestly.
  *
- * Prevalidation refuses every candidate whose sections can be checked in
- * advance, so reaching here means an injector failed or threw on a payload that
- * passed its own validator. The sections before it are restored to the values
- * that were in force, monetary authorization is revoked, and the failing
- * section is named rather than reduced to a bare false.
+ * Every failure after the first injector runs arrives here: a section that
+ * threw or reported false, a monetary grant the runtime refused, revocation
+ * scheduling that would not arm, a durable cache write that failed, a floor
+ * that would not commit. They are one event — a candidate that will not be
+ * accepted after runtime state has already moved — so they get one treatment.
+ * The sections are restored to the values that were in force, the durable
+ * candidate write is undone, monetary authorization is revoked, and the stage
+ * that failed is named rather than reduced to a bare false.
  */
-async function abandonApplication(attempt, failedSection, error = null) {
+async function abandonApplication(attempt, failedSection, error = null, stage = "SECTION") {
   const rollback = await attempt.rollback();
   await revokeDecisionSensitiveCatalogState();
+  // Deliberately null rather than the previous digest: a restored runtime is
+  // worth re-applying the next time that release is offered, and claiming a
+  // digest the rollback may only partly have reached would be worse.
   appliedReleaseDigest = null;
-  log.error("ota", `Catalog application failed at ${failedSection || "an unnamed section"}`
-    + `${error ? ` (${error.message || error})` : ""}; restored ${rollback.restored.length} section(s),`
-    + ` ${rollback.failures.length} unrestored.`);
+  log.error("ota", `Catalog application abandoned at ${stage}`
+    + `${failedSection ? ` (${failedSection})` : ""}${error ? `: ${error.message || error}` : ""};`
+    + ` restored ${rollback.restored.length} section(s),`
+    + ` unrestored: ${rollback.complete ? "none" : rollback.unrestored.join(", ")}.`);
   return {
     accepted: false,
     hotApplied: false,
     catalogVersion: null,
     failedSection,
+    failedStage: stage,
     partialApplication: true,
     rollback,
   };
 }
 
-async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
+export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   // Admission runs before anything is revoked. Revoking first and refusing
   // second tore down live monetary authorization on the strength of an envelope
   // that was then discarded.
@@ -556,11 +562,14 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
       const valuationsAuthorized = envelope.VALUATIONS == null
         || await authorize("VALUATIONS");
       if (rewardsAuthorized && valuationsAuthorized) {
-        const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
-        if (!rewardsResult.applied) failedSection = failedSection || "REWARDS_CATALOG";
-        accepted = accepted && rewardsResult.applied;
-        hotApplied = hotApplied || rewardsResult.applied;
-        if (rewardsResult.applied) {
+        // The package applies the catalog, its evidence, the valuations and
+        // their metadata atomically, so the whole verified envelope is what the
+        // attempt records and what a rollback re-applies.
+        const applied = await attempt.applySection("REWARDS_CATALOG", envelope);
+        if (!applied) failedSection = failedSection || "REWARDS_CATALOG";
+        accepted = accepted && applied;
+        hotApplied = hotApplied || applied;
+        if (applied) {
           stageDecisionGrant("REWARDS_CATALOG");
           if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
         }
@@ -573,33 +582,26 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
     for (const payloadKey of asyncSectionKeys()) {
       if (envelope[payloadKey] == null) continue;
       if (!await authorize(payloadKey)) continue;
-      const applied = await attempt.actionFor(payloadKey).inject(envelope[payloadKey]);
+      const applied = await attempt.applySection(payloadKey, envelope[payloadKey]);
       if (!applied) failedSection = failedSection || payloadKey;
-      else attempt.recordApplied(payloadKey, envelope[payloadKey]);
       accepted = accepted && applied;
       hotApplied = hotApplied || applied;
       if (applied) stageDecisionGrant(payloadKey);
     }
 
-    if (envelope.MERCHANT_DATABASE != null) {
-      if (await authorize("MERCHANT_DATABASE")) {
-        if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
-          injectOTAMerchants(envelope.MERCHANT_DATABASE);
-          attempt.recordApplied("MERCHANT_DATABASE", envelope.MERCHANT_DATABASE);
-          hotApplied = true;
-          stageDecisionGrant("MERCHANT_DATABASE");
-        } else {
-          failedSection = failedSection || "MERCHANT_DATABASE";
-          accepted = false;
-        }
-      }
+    if (envelope.MERCHANT_DATABASE != null && await authorize("MERCHANT_DATABASE")) {
+      const applied = validateMerchantsPayload(envelope.MERCHANT_DATABASE)
+        && await attempt.applySection("MERCHANT_DATABASE", envelope.MERCHANT_DATABASE);
+      if (!applied) failedSection = failedSection || "MERCHANT_DATABASE";
+      accepted = accepted && applied;
+      hotApplied = hotApplied || applied;
+      if (applied) stageDecisionGrant("MERCHANT_DATABASE");
     }
 
     if (envelope.CARD_ART != null) {
       const applied = validateCardArtPayload(envelope.CARD_ART)
-        && await injectCardArtPayload(envelope.CARD_ART);
-      if (applied) attempt.recordApplied("CARD_ART", envelope.CARD_ART);
-      else failedSection = failedSection || "CARD_ART";
+        && await attempt.applySection("CARD_ART", envelope.CARD_ART);
+      if (!applied) failedSection = failedSection || "CARD_ART";
       accepted = accepted && applied;
       hotApplied = hotApplied || applied;
     }
@@ -608,10 +610,10 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
       const sectionPayload = envelope[handler.payloadKey];
       if (sectionPayload == null) continue;
       if (!await authorize(handler.payloadKey)) continue;
-      const action = attempt.actionFor(handler.payloadKey);
-      const applied = await (action ? action.inject(sectionPayload) : handler.inject(sectionPayload));
-      if (applied) attempt.recordApplied(handler.payloadKey, sectionPayload);
-      else failedSection = failedSection || handler.payloadKey;
+      // Through the attempt, so applying a section and restoring it are the
+      // same definition and no handler can apply without a rollback.
+      const applied = await attempt.applySection(handler.payloadKey, sectionPayload);
+      if (!applied) failedSection = failedSection || handler.payloadKey;
       accepted = accepted && applied;
       hotApplied = hotApplied || applied;
       if (applied) stageDecisionGrant(handler.payloadKey);
@@ -621,21 +623,23 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
 
     for (const payloadKey of pendingDecisionGrants) {
       if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
-        await revokeDecisionSensitiveCatalogState();
-        return { accepted: false, hotApplied: false, catalogVersion: null };
+        return abandonApplication(attempt, payloadKey, null, "DECISION_GRANT");
       }
     }
     if (pendingDecisionGrants.size > 0
       && !scheduleDecisionStateRevocation(envelope, options)) {
-      await revokeDecisionSensitiveCatalogState();
-      return { accepted: false, hotApplied: false, catalogVersion: null };
+      return abandonApplication(attempt, "RECORD_CURRENTNESS", null, "REVOCATION_SCHEDULE");
     }
 
     if (options.cache === true) {
-      localStorage.setItem(
-        OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
-        JSON.stringify(envelope),
-      );
+      // Before the floor, because this write is reversible and the floor is
+      // not. Caching after the commit point would leave a failure with nothing
+      // to roll back to.
+      try {
+        attempt.cacheCandidate(OTA_VERIFIED_CATALOG_ENVELOPE_KEY, JSON.stringify(envelope));
+      } catch (error) {
+        return abandonApplication(attempt, null, error, "CANDIDATE_CACHE");
+      }
     }
     // Committed only here, after every section applied and every decision grant
     // succeeded. Committing on a partial application would measure the next
@@ -649,21 +653,25 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
       // Without a durable floor the next session cannot order the release after
       // this one, so the update is refused rather than applied on a promise that
       // was never kept.
-      await revokeDecisionSensitiveCatalogState();
-      return {
-        accepted: false,
-        hotApplied: false,
-        catalogVersion: null,
-        admission: ADMISSION.ADMITTED,
-        floorCommit: commit.reason,
-      };
+      const abandoned = await abandonApplication(attempt, null, null, "FLOOR_COMMIT");
+      return { ...abandoned, admission: ADMISSION.ADMITTED, floorCommit: commit.reason };
     }
-    localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
-    attempt.commit();
+    // The commit point. The floor now names this release, so the previous one
+    // can no longer be restored: putting those sections back would leave the
+    // runtime below a floor that refuses to return to it. Anything that fails
+    // from here is reported against an accepted release, not rolled back.
     appliedReleaseDigest = admission.identity?.contentDigest ?? null;
+    attempt.commit();
+    try {
+      localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+    } catch (error) {
+      log.error("ota", `Accepted ${catalogVersion || "a release"}, but cleanup after the`
+        + ` commit failed: ${error?.message || error}. The floor has already advanced.`);
+      return { accepted: true, hotApplied, catalogVersion, unchanged: false, postCommitCleanup: "FAILED" };
+    }
     return { accepted: true, hotApplied, catalogVersion, unchanged: false };
   } catch (error) {
-    return abandonApplication(attempt, failedSection, error);
+    return abandonApplication(attempt, failedSection, error, "UNCAUGHT");
   }
 }
 
