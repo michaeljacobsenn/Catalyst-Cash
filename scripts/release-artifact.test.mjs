@@ -1,10 +1,14 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { computeBundleHash } from "./release-bundle.mjs";
+import { computeDestinationContentHash } from "./release-destinations.mjs";
 import {
   ARTIFACT_TRANSPORT_LIMITATION,
   consumeStagedArtifact,
@@ -20,6 +24,7 @@ import {
 // that invoke the real Wrangler use its `--dry-run`, which never contacts
 // Cloudflare; nothing here can publish.
 
+const runAsync = promisify(execFile);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.toml"), "utf8");
 const ATTEMPT = "attempt-0000-1111-2222";
@@ -27,22 +32,46 @@ const STAGED_MODULE = 'export default { async fetch() { return new Response("sta
 
 let root;
 
-/** A root holding an already-attested bundle, the way release-bundle.mjs leaves one. */
-function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "index.js.map": "{}" } } = {}) {
+/**
+ * A root holding a real attested bundle and a real reserved attempt.
+ *
+ * Hashes are computed by the same functions the release path uses, and the
+ * ledger carries an actual PENDING_RECONCILIATION record: a fixture with made-up
+ * digests could not tell a bound artifact from an unbound one.
+ */
+function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "index.js.map": "{}" }, reserve = true } = {}) {
   fs.mkdirSync(path.join(root, "worker"), { recursive: true });
   fs.writeFileSync(path.join(root, "worker/wrangler.toml"), config);
   const built = path.join(root, ".release-bundle/worker");
   fs.mkdirSync(built, { recursive: true });
   fs.writeFileSync(path.join(built, "index.js"), module);
   for (const [name, body] of Object.entries(extras)) fs.writeFileSync(path.join(built, name), body);
-  fs.writeFileSync(path.join(root, ".release-bundle/worker.json"), JSON.stringify({
-    schemaVersion: 1, destination: "worker", commit: "a".repeat(40), builtAt: "2026-09-07T00:00:00.000Z",
-    bundleHash: "b".repeat(64), sourceHash: "c".repeat(64), excludedSuffixes: [".map"], outDir: ".release-bundle/worker",
-  }, null, 2));
   // The real binary, so the staged manifest records the version this repository
   // would actually invoke.
   fs.mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
   fs.symlinkSync(path.join(REPO, "node_modules/.bin/wrangler"), path.join(root, "node_modules/.bin/wrangler"));
+  return writeAttestation({ reserve });
+}
+
+/** Rewrite the bundle manifest and the reserved attempt for whatever is built now. */
+function writeAttestation({ reserve = true, contentHash = null, attemptId = ATTEMPT, state = "PENDING_RECONCILIATION" } = {}) {
+  const bundleHash = computeBundleHash(root, "worker");
+  fs.writeFileSync(path.join(root, ".release-bundle/worker.json"), JSON.stringify({
+    schemaVersion: 1, destination: "worker", commit: "a".repeat(40), builtAt: "2026-09-07T00:00:00.000Z",
+    bundleHash, sourceHash: computeDestinationContentHash(root, "worker"),
+    excludedSuffixes: [".map"], outDir: ".release-bundle/worker",
+  }, null, 2));
+  const attestationDir = path.join(root, ".release-attestations");
+  fs.mkdirSync(attestationDir, { recursive: true });
+  fs.writeFileSync(path.join(attestationDir, "published.json"), JSON.stringify({
+    published: reserve ? { worker: { pending: {
+      attemptId, commit: "a".repeat(40), contentHash: contentHash ?? bundleHash,
+      attestedAt: "2026-09-07T00:00:00.000Z", reservedAt: "2026-09-07T00:00:00.000Z",
+      state, actor: "release-writer", nonce: "n".repeat(32),
+    } } } : {},
+    consumedNonces: [],
+  }, null, 2));
+  return bundleHash;
 }
 
 const artifactPath = (...parts) => path.join(stagingDirFor(root, ATTEMPT), "artifact", ...parts);
@@ -114,15 +143,18 @@ describe("one attempt owns its staging", () => {
     expect(fs.readFileSync(artifactPath("index.js"), "utf8")).toBe(STAGED_MODULE);
   });
 
-  it("keeps a second attempt's artifact separate from the first", () => {
+  it("leaves an earlier attempt's bytes alone, and stops vouching for it", () => {
     seedRoot();
     stage();
     const other = "attempt-3333-4444-5555";
     fs.writeFileSync(path.join(root, ".release-bundle/worker/index.js"), "export default { fetch() {} };\n");
+    writeAttestation({ attemptId: other });
     stageWorkerArtifact({ root, attemptId: other });
 
+    // Untouched, and no longer the active reservation — which is exactly what
+    // it should say, rather than continuing to verify.
     expect(fs.readFileSync(artifactPath("index.js"), "utf8")).toBe(STAGED_MODULE);
-    expect(verify().ok).toBe(true);
+    expect(verify().problems.join(" ")).toMatch(new RegExp(`has ${other} reserved`));
     expect(verifyStagedArtifact({ root, attemptId: other }).ok).toBe(true);
   });
 
@@ -132,8 +164,6 @@ describe("one attempt owns its staging", () => {
     seedRoot();
     stage();
     const before = fs.readFileSync(artifactPath("index.js"), "utf8");
-    fs.writeFileSync(path.join(root, ".release-bundle/worker/index.js"),
-      "export default { fetch() { return new Response('rebuilt'); } };\n");
 
     // A separate process, because the guard has to hold between processes and
     // not merely within one.
@@ -290,9 +320,10 @@ describe("the real tool consumes the staged bytes", () => {
     // The decisive check. The staged module is a few bytes that Wrangler would
     // never produce from worker/src, so an emitted copy of it is proof the tool
     // consumed this artifact rather than building its own.
-    seedRoot();
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "release-artifact-"));
     fs.mkdirSync(path.join(root, "worker/src"), { recursive: true });
     fs.writeFileSync(path.join(root, "worker/src/index.js"), "export default { fetch() { return new Response('source'); } };\n");
+    seedRoot();
     stage();
 
     const outcome = consumeStagedArtifact({ root, attemptId: ATTEMPT });
@@ -303,4 +334,195 @@ describe("the real tool consumes the staged bytes", () => {
     expect(emitted).toBe(STAGED_MODULE);
     expect(emitted).not.toContain("source");
   }, 180_000);
+});
+
+describe("the artifact is bound to the attempt that was reserved", () => {
+  it("refuses shared bytes that changed between reserving and staging", () => {
+    // The cut the old code missed entirely: the reservation attests one bundle
+    // and staging copies another, while the manifest still names the first.
+    seedRoot();
+    fs.writeFileSync(path.join(root, ".release-bundle/worker/index.js"),
+      "export default { fetch() { return new Response('B'); } };\n");
+    expect(() => stage()).toThrow(/NO_ATTESTED_BUNDLE/);
+
+    // Even with the bundle manifest rewritten to match B, the reservation still
+    // attests A, and that is the record staging has to agree with.
+    const bundleHash = computeBundleHash(root, "worker");
+    const manifestPath = path.join(root, ".release-bundle/worker.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, bundleHash }));
+    expect(() => stage()).toThrow(/ATTESTED_CONTENT_CHANGED/);
+    expect(fs.existsSync(stagingDirFor(root, ATTEMPT))).toBe(false);
+  });
+
+  it("refuses a configuration that changed between reserving and staging", () => {
+    seedRoot();
+    fs.writeFileSync(path.join(root, "worker/wrangler.toml"), `${REAL_CONFIG}\n[vars]\nSNEAKY = "1"\n`);
+    // wrangler.toml is one of the destination's published paths, so the source
+    // hash the bundle was attested against no longer holds.
+    expect(() => stage()).toThrow(/NO_ATTESTED_BUNDLE/);
+  });
+
+  it("refuses a wrong, absent or already-resolved attempt", () => {
+    for (const [label, seed, attemptId] of [
+      ["nonexistent", () => seedRoot({ reserve: false }), ATTEMPT],
+      ["wrong", () => seedRoot(), "attempt-9999-8888-7777"],
+      ["resolved", () => { seedRoot(); writeAttestation({ state: "CONFIRMED" }); }, ATTEMPT],
+    ]) {
+      fs.rmSync(root, { recursive: true, force: true });
+      root = fs.mkdtempSync(path.join(os.tmpdir(), "release-artifact-"));
+      seed();
+      expect(() => stageWorkerArtifact({ root, attemptId }), label)
+        .toThrow(/NO_ACTIVE_ATTEMPT|ATTEMPT_MISMATCH|ATTEMPT_NOT_PENDING/);
+    }
+  });
+
+  it("refuses a rewritten manifest and replacement files at consumption", () => {
+    // Self-consistency is what the old check proved. The reservation lives
+    // outside this directory and cannot be rewritten from inside it.
+    seedRoot();
+    stage();
+    const replacement = "export default { fetch() { return new Response('B'); } };\n";
+    fs.writeFileSync(artifactPath("index.js"), replacement);
+    const manifestPath = path.join(stagingDirFor(root, ATTEMPT), "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const files = [["index.js", crypto.createHash("sha256").update(replacement).digest("hex")],
+      manifest.files.find(([name]) => name === "wrangler.toml")];
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      ...manifest, files, artifactHash: manifest.artifactHash,
+    }, null, 2));
+
+    const problems = verify().problems.join(" ");
+    expect(problems).toMatch(/the staged copy hashes/);
+    expect(verify().ok).toBe(false);
+  });
+
+  it("refuses when the module contract's required module is gone", () => {
+    seedRoot();
+    stage();
+    fs.rmSync(artifactPath("index.js"));
+    expect(verify().problems.join(" ")).toMatch(/module contract requires index\.js/);
+  });
+
+  it("refuses build output the module contract does not classify", () => {
+    // Quietly setting an unknown output aside would make the upload set
+    // whatever the build happened to emit.
+    seedRoot({ extras: { "index.js.map": "{}", "extra.wasm": "\0asm" } });
+    expect(() => stage()).toThrow(/UNSUPPORTED_BUILD_OUTPUT/);
+  });
+
+  it("records the module contract it staged against", () => {
+    seedRoot();
+    const staged = stage();
+    expect(staged.moduleContract.required).toEqual(["index.js"]);
+    expect(staged.moduleContract.buildOnly).toEqual(["index.js.map"]);
+    expect(staged.copyHash).toBe(staged.attested.contentHash);
+    expect(staged.attempt.attemptId).toBe(ATTEMPT);
+  });
+});
+
+describe("one attempt gets one writer", () => {
+  const child = (label, other, barrier, attemptId) => {
+    const mine = path.join(barrier, `${label}.at-claim`);
+    const theirs = path.join(barrier, `${other}.at-claim`);
+    const source = [
+      `import { stageWorkerArtifact } from ${JSON.stringify(new URL("./release-artifact.mjs", import.meta.url).href)};`,
+      'import fs from "node:fs";',
+      // Both processes stamp their arrival, read the other's, and then wait for
+      // the same computed instant. Polling alone left them milliseconds apart,
+      // which is enough for one to finish before the other looks — the exact
+      // reason the previous overlap test proved nothing.
+      `fs.writeFileSync(${JSON.stringify(mine)}, String(Date.now()));`,
+      "const spin = (until) => { while (Date.now() < until) { /* deliberate busy wait */ } };",
+      "const read = (file) => { const until = Date.now() + 5000;",
+      "  while (Date.now() < until) { try { return Number(fs.readFileSync(file, 'utf8')); } catch { /* not yet */ } }",
+      "  throw new Error('RENDEZVOUS_TIMEOUT'); };",
+      `const beforeClaim = () => spin(Math.max(read(${JSON.stringify(mine)}), read(${JSON.stringify(theirs)})) + 250);`,
+      "try {",
+      `  const staged = stageWorkerArtifact({ root: ${JSON.stringify(root)}, attemptId: ${JSON.stringify(attemptId)},`,
+      `    owner: ${JSON.stringify(label)}, beforeClaim });`,
+      '  console.log("STAGED " + staged.owner);',
+      "} catch (error) {",
+      '  console.log(String(error.message).split(":")[0]);',
+      "}",
+    ].join("\n");
+    // Asynchronous on purpose: execFileSync would run these one after the
+    // other, which is the very thing that made an earlier overlap test prove
+    // nothing about simultaneous writers.
+    return runAsync("node", ["--input-type=module", "-e", source], { encoding: "utf8" })
+      .then(({ stdout }) => stdout.trim());
+  };
+
+  it("lets exactly one of two simultaneous initial writers stage", async () => {
+    seedRoot();
+    // Repeated and alternated, because the losing writer's window is
+    // sub-millisecond. One round of a check-then-create implementation slips
+    // through often enough that a single round would be a coin toss. The fix
+    // itself does not rest on this: mkdir without `recursive` either creates
+    // the directory or fails, which is an operating-system guarantee rather
+    // than a race this test happens to win.
+    for (const round of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const attemptId = `attempt-race-${round}-000000`;
+      writeAttestation({ attemptId });
+      const barrier = fs.mkdtempSync(path.join(os.tmpdir(), "stage-barrier-"));
+      try {
+        // Alternated, so a machine that consistently favours whichever process
+        // is spawned first cannot make every round come out the same way.
+        const pair = [child("one", "two", barrier, attemptId), child("two", "one", barrier, attemptId)];
+        const outcomes = (await Promise.all(round % 2 === 0 ? pair.reverse() : pair)).sort();
+
+        expect(outcomes.filter((value) => value.startsWith("STAGED")), `round ${round}`).toHaveLength(1);
+        expect(outcomes.filter((value) => value === "ATTEMPT_STAGING_EXISTS"), `round ${round}`).toHaveLength(1);
+        // The winner's bytes are the staged ones, and the loser changed nothing.
+        const winner = outcomes.find((value) => value.startsWith("STAGED")).split(" ")[1];
+        expect(JSON.parse(fs.readFileSync(path.join(stagingDirFor(root, attemptId), "manifest.json"), "utf8")).owner,
+          `round ${round}`).toBe(winner);
+        expect(verifyStagedArtifact({ root, attemptId }).ok, `round ${round}`).toBe(true);
+      } finally {
+        fs.rmSync(barrier, { recursive: true, force: true });
+      }
+    }
+  }, 120_000);
+
+  it("refuses to consume an interrupted staging, and will not overwrite it", () => {
+    // A claim with no completion marker is a staging that stopped partway. Its
+    // bytes are unknown, so they are neither used nor replaced.
+    seedRoot();
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    fs.mkdirSync(stagingDir, { recursive: true });
+    fs.writeFileSync(path.join(stagingDir, "staging-state.json"),
+      JSON.stringify({ state: "CLAIMING", attemptId: ATTEMPT, owner: "crashed", claimedAt: "2026-09-07T00:00:00.000Z" }));
+
+    const verification = verify();
+    expect(verification.ok).toBe(false);
+    expect(verification.problems.join(" ")).toMatch(/CLAIMING.*needs reconciliation/);
+    expect(() => stage()).toThrow(/ATTEMPT_STAGING_EXISTS/);
+    expect(JSON.parse(fs.readFileSync(path.join(stagingDir, "staging-state.json"), "utf8")).owner).toBe("crashed");
+  });
+
+  it("does not invoke the tool for an interrupted staging", () => {
+    seedRoot();
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    fs.mkdirSync(stagingDir, { recursive: true });
+    fs.writeFileSync(path.join(stagingDir, "staging-state.json"),
+      JSON.stringify({ state: "CLAIMING", attemptId: ATTEMPT, owner: "crashed" }));
+    const run = vi.fn();
+    expect(consumeStagedArtifact({ root, attemptId: ATTEMPT, run })).toMatchObject({ ok: false, stage: "VERIFICATION" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("leaves the claim explicit when the shared build is replaced mid-copy", () => {
+    // The copy is rehashed against the pinned identity, so a build swapped
+    // underneath it cannot be staged as if it were the attested one.
+    seedRoot();
+    const built = path.join(root, ".release-bundle/worker/index.js");
+    expect(() => stageWorkerArtifact({
+      root, attemptId: ATTEMPT,
+      beforeClaim: () => fs.writeFileSync(built, "export default { fetch() { return new Response('swapped'); } };\n"),
+    })).toThrow(/INCOMPLETE_COPY/);
+
+    const stagingDir = stagingDirFor(root, ATTEMPT);
+    expect(JSON.parse(fs.readFileSync(path.join(stagingDir, "staging-state.json"), "utf8")).state).toBe("CLAIMING");
+    expect(verify().ok).toBe(false);
+  });
 });

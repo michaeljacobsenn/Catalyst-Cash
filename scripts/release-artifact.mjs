@@ -45,19 +45,27 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { bundleSpecOf, readBundleManifest } from "./release-bundle.mjs";
+import { bundleSpecOf, resolveDeployableContent } from "./release-bundle.mjs";
+import { activeReleaseAttempt } from "./release-preflight.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRYPOINT = "index.js";
 const CONFIG_NAME = "wrangler.toml";
 const SOURCE_CONFIG = "worker/wrangler.toml";
 const MAIN_LINE = /^main\s*=.*$/gm;
+// The upload set, named rather than inferred. Anything the build emits that is
+// neither uploaded nor a known artefact of building is unsupported output, and
+// staging refuses it: quietly setting it aside would be a module contract that
+// says whatever the build happens to say.
+const REQUIRED_MODULES = ["index.js"];
+const NON_UPLOAD_OUTPUT = [/^index\.js\.map$/, /^README\.md$/];
+const STAGING_STATE = { CLAIMING: "CLAIMING", COMPLETE: "COMPLETE" };
 // Reported, not enforced: enforcement is the byte comparison below. These are
 // named so a reader of the manifest can see what the artifact commits to.
 const REPORTED_SETTINGS = ["name", "main", "compatibility_date", "compatibility_flags",
   "workers_dev", "preview_urls", "upload_source_maps"];
 
-export const STAGED_ARTIFACT_SCHEMA_VERSION = 1;
+export const STAGED_ARTIFACT_SCHEMA_VERSION = 2;
 export const ARTIFACT_TRANSPORT_LIMITATION =
   "offline consumption binding only: the tool is proven to consume and emit the attested"
   + " bytes, which is not proof of what a real upload transmits";
@@ -117,60 +125,173 @@ function wranglerVersion(root) {
   return String(result.stdout || "").trim().split("\n").pop()?.trim() || null;
 }
 
+function statePath(stagingDir) {
+  return path.join(stagingDir, "staging-state.json");
+}
+
+function readStagingState(stagingDir) {
+  try {
+    return JSON.parse(fs.readFileSync(statePath(stagingDir), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonAtomically(target, value) {
+  const temporary = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+  fs.renameSync(temporary, target);
+}
+
+/**
+ * Hash a copied build output the way the attestation hashed the original.
+ *
+ * Same exclusion rules, same flat names, so the result is directly comparable
+ * with the attested content hash rather than being a second opinion about it.
+ */
+function copiedBundleHash(stagingDir, excludeSuffixes) {
+  const entries = [];
+  for (const directory of ["artifact", "excluded"]) {
+    const absolute = path.join(stagingDir, directory);
+    if (!fs.existsSync(absolute)) continue;
+    for (const name of fs.readdirSync(absolute).sort()) {
+      // The staged configuration is written here, not produced by the build.
+      if (directory === "artifact" && name === CONFIG_NAME) continue;
+      if (excludeSuffixes.some((suffix) => name.endsWith(suffix))) continue;
+      entries.push([name, sha256(fs.readFileSync(path.join(absolute, name)))]);
+    }
+  }
+  return entries.length === 0 ? null : sha256Canonical(entries.sort());
+}
+
+/** Classify one build output. Unsupported output is a refusal, not a shrug. */
+export function classifyBuildOutput(name) {
+  if (REQUIRED_MODULES.includes(name)) return "UPLOAD";
+  if (NON_UPLOAD_OUTPUT.some((pattern) => pattern.test(name))) return "BUILD_ONLY";
+  return "UNSUPPORTED";
+}
+
+/**
+ * Claim this attempt's staging directory, exclusively.
+ *
+ * `mkdir` without `recursive` is the claim: it either creates the directory or
+ * fails because someone else already did. Checking for absence and then
+ * creating recursively is not a claim at all — two callers both see absence,
+ * both create, and both believe they own it.
+ */
+function claimStaging(root, attemptId, owner, now) {
+  const stagingDir = stagingDirFor(root, attemptId);
+  fs.mkdirSync(path.dirname(stagingDir), { recursive: true });
+  try {
+    fs.mkdirSync(stagingDir);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const held = readStagingState(stagingDir);
+    throw new Error(`ATTEMPT_STAGING_EXISTS: ${path.relative(root, stagingDir)} is held by`
+      + ` ${held?.owner ?? "an unrecorded owner"} in state ${held?.state ?? "UNKNOWN"};`
+      + " reconcile or abandon that attempt before staging another", { cause: error });
+  }
+  // Written before anything is copied, so an interrupted staging leaves a state
+  // that says so rather than a directory that merely looks unfinished.
+  writeJsonAtomically(statePath(stagingDir), { state: STAGING_STATE.CLAIMING, attemptId, owner, claimedAt: now });
+  return stagingDir;
+}
+
 /**
  * Copy the attested bundle into this attempt's staging directory.
  *
- * Copied, never rebuilt: the bundle the attestation verified is the artifact
- * that gets published, and nothing re-reads worker/src from here on.
+ * Bound at both ends. The build being copied is re-resolved against its own
+ * attestation, and that attestation is required to be the one the active
+ * release attempt reserved — a manifest agreeing with its own files proves only
+ * that somebody wrote both. The copy is then rehashed against the same pinned
+ * identity, so a shared build replaced mid-copy is caught rather than staged.
  */
-export function stageWorkerArtifact({ root = ROOT, attemptId, now = new Date().toISOString() } = {}) {
+export function stageWorkerArtifact({
+  root = ROOT,
+  attemptId,
+  now = new Date().toISOString(),
+  owner = `${process.pid}@${crypto.randomUUID()}`,
+  beforeClaim = null,
+} = {}) {
   const bundle = bundleSpecOf("worker");
-  const manifest = readBundleManifest(root, "worker");
-  if (!manifest) throw new Error(`NO_ATTESTED_BUNDLE: run \`npm run release:bundle -- worker\` first`);
-  const built = path.join(root, bundle.outDir);
-  if (!fs.existsSync(built)) throw new Error(`NO_ATTESTED_BUNDLE: ${bundle.outDir} is not there`);
-
-  const stagingDir = stagingDirFor(root, attemptId);
-  // One attempt owns its staging directory for the life of that attempt. A
-  // second build must not be able to replace the bytes a publish is about to
-  // consume.
-  if (fs.existsSync(stagingDir)) {
-    throw new Error(`ATTEMPT_STAGING_EXISTS: ${path.relative(root, stagingDir)} already exists;`
-      + " reconcile or abandon that attempt before staging another");
+  // Recomputes the built bundle and refuses a manifest that no longer describes
+  // it, rather than reading the manifest's claims.
+  const content = resolveDeployableContent(root, "worker");
+  if (content.reason !== null || content.kind !== "BUNDLE" || !content.hash) {
+    throw new Error(`NO_ATTESTED_BUNDLE: ${content.reason || "the worker bundle is not verifiable"}`);
   }
+  const attempt = activeReleaseAttempt({ root, destination: "worker" });
+  if (!attempt) throw new Error(`NO_ACTIVE_ATTEMPT: nothing is reserved for worker; reserve before staging`);
+  if (attempt.attemptId !== attemptId) {
+    throw new Error(`ATTEMPT_MISMATCH: worker has ${attempt.attemptId} reserved, not ${attemptId}`);
+  }
+  if (attempt.state !== "PENDING_RECONCILIATION") {
+    throw new Error(`ATTEMPT_NOT_PENDING: attempt ${attemptId} is ${attempt.state}`);
+  }
+  if (attempt.contentHash !== content.hash) {
+    // The bytes moved between the reservation and here.
+    throw new Error(`ATTESTED_CONTENT_CHANGED: attempt ${attemptId} reserved ${attempt.contentHash},`
+      + ` the built bundle is now ${content.hash}`);
+  }
+
+  const built = path.join(root, bundle.outDir);
+  const outputs = fs.readdirSync(built).sort();
+  const unsupported = outputs.filter((name) => classifyBuildOutput(name) === "UNSUPPORTED");
+  if (unsupported.length > 0) {
+    throw new Error(`UNSUPPORTED_BUILD_OUTPUT: ${unsupported.join(", ")};`
+      + " extend the module contract deliberately rather than shipping an unclassified set");
+  }
+  const missing = REQUIRED_MODULES.filter((name) => !outputs.includes(name));
+  if (missing.length > 0) throw new Error(`MISSING_REQUIRED_MODULE: ${missing.join(", ")}`);
+
+  if (beforeClaim) beforeClaim({ attemptId, owner });
+  const stagingDir = claimStaging(root, attemptId, owner, now);
   const artifactDir = path.join(stagingDir, "artifact");
   const excludedDir = path.join(stagingDir, "excluded");
-  fs.mkdirSync(artifactDir, { recursive: true });
-  fs.mkdirSync(excludedDir, { recursive: true });
-
-  // The upload set is the module and its configuration, and nothing else. The
-  // build's other output is kept beside it rather than deleted, so an
-  // unexpected file in the artifact directory is always a real finding.
-  for (const name of fs.readdirSync(built)) {
-    const isUploadable = name === ENTRYPOINT;
-    fs.copyFileSync(path.join(built, name), path.join(isUploadable ? artifactDir : excludedDir, name));
-  }
-  if (!fs.existsSync(path.join(artifactDir, ENTRYPOINT))) {
-    throw new Error(`NO_STAGED_ENTRYPOINT: the attested bundle has no ${ENTRYPOINT}`);
+  fs.mkdirSync(artifactDir);
+  fs.mkdirSync(excludedDir);
+  for (const name of outputs) {
+    const uploaded = classifyBuildOutput(name) === "UPLOAD";
+    fs.copyFileSync(path.join(built, name), path.join(uploaded ? artifactDir : excludedDir, name));
   }
   const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
   const stagedConfig = stagedConfigFrom(sourceConfig);
   fs.writeFileSync(path.join(artifactDir, CONFIG_NAME), stagedConfig);
+
+  // The copy, hashed the way the attestation hashed the original. A build
+  // replaced while this was copying does not survive this comparison.
+  const copyHash = copiedBundleHash(stagingDir, bundle.excludeSuffixes);
+  if (copyHash !== content.hash) {
+    throw new Error(`INCOMPLETE_COPY: the staged copy hashes ${copyHash}, not the attested ${content.hash};`
+      + ` ${path.relative(root, stagingDir)} is left for reconciliation`);
+  }
 
   const files = fileEntries(artifactDir);
   const staged = {
     schemaVersion: STAGED_ARTIFACT_SCHEMA_VERSION,
     destination: "worker",
     attemptId,
+    owner,
     stagedAt: now,
-    commit: manifest.commit ?? null,
     entrypoint: ENTRYPOINT,
     files,
     artifactHash: sha256Canonical(files),
-    // What the attestation said, carried alongside so the two can be compared
-    // without re-deriving either.
-    attestedBundleHash: manifest.bundleHash,
-    attestedSourceHash: manifest.sourceHash,
+    // The identity this artifact is pinned to. Checked against the ledger, not
+    // against itself.
+    attempt: {
+      attemptId: attempt.attemptId,
+      commit: attempt.commit,
+      contentHash: attempt.contentHash,
+      reservedAt: attempt.reservedAt,
+      nonce: attempt.nonce,
+    },
+    attested: { contentHash: content.hash, sourceHash: content.sourceHash, commit: content.commit ?? null },
+    copyHash,
+    moduleContract: {
+      required: [...REQUIRED_MODULES],
+      buildOnly: outputs.filter((name) => classifyBuildOutput(name) === "BUILD_ONLY"),
+      excludeSuffixes: [...bundle.excludeSuffixes],
+    },
     config: {
       name: CONFIG_NAME,
       sourcePath: SOURCE_CONFIG,
@@ -180,14 +301,15 @@ export function stageWorkerArtifact({ root = ROOT, attemptId, now = new Date().t
     },
     tooling: { wrangler: wranglerVersion(root), node: process.version },
     sourceMapPolicy: {
-      // wrangler.toml does not set upload_source_maps, so maps are not
-      // deployed; they are kept out of the artifact directory entirely.
       uploadSourceMaps: false,
       excludedFromArtifact: fs.readdirSync(excludedDir).sort(),
     },
     limitation: ARTIFACT_TRANSPORT_LIMITATION,
   };
-  fs.writeFileSync(path.join(stagingDir, "manifest.json"), `${JSON.stringify(staged, null, 2)}\n`);
+  writeJsonAtomically(path.join(stagingDir, "manifest.json"), staged);
+  // Last, and atomically: until this lands, the directory says CLAIMING and no
+  // consumer will touch it.
+  writeJsonAtomically(statePath(stagingDir), { state: STAGING_STATE.COMPLETE, attemptId, owner, claimedAt: now, completedAt: now });
   return staged;
 }
 
@@ -201,6 +323,21 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   const stagingDir = stagingDirFor(root, attemptId);
   const problems = [];
   const add = (problem) => problems.push(problem);
+  const state = readStagingState(stagingDir);
+  if (!state) {
+    return { ok: false, problems: [`no staging state in ${path.relative(root, stagingDir)}`], manifest: null, stagingDir };
+  }
+  if (state.state !== STAGING_STATE.COMPLETE) {
+    // Claimed and not finished. Partly written bytes are never consumed, and
+    // never overwritten either: this needs a person.
+    return {
+      ok: false,
+      problems: [`staging is ${state.state}, not ${STAGING_STATE.COMPLETE};`
+        + ` ${path.relative(root, stagingDir)} was interrupted and needs reconciliation`],
+      manifest: null,
+      stagingDir,
+    };
+  }
   let manifest = null;
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(stagingDir, "manifest.json"), "utf8"));
@@ -250,6 +387,25 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   const installed = wranglerVersion(root);
   if (installed !== manifest.tooling?.wrangler) {
     add(`wrangler is ${installed}, not the ${manifest.tooling?.wrangler} this artifact was staged for`);
+  }
+
+  // Continuity, not self-consistency. A rewritten manifest with matching
+  // replacement files agrees with itself perfectly; what it cannot do is agree
+  // with the reservation recorded outside this directory.
+  const attempt = activeReleaseAttempt({ root, destination: "worker" });
+  if (!attempt) add("no attempt is reserved for worker; this artifact is not the active release");
+  else if (attempt.attemptId !== attemptId) add(`worker has ${attempt.attemptId} reserved, not ${attemptId}`);
+  else if (attempt.state !== "PENDING_RECONCILIATION") add(`attempt ${attemptId} is ${attempt.state}`);
+  else if (attempt.contentHash !== manifest.attested?.contentHash) {
+    add(`the reserved attempt attests ${attempt.contentHash}, the artifact claims ${manifest.attested?.contentHash}`);
+  }
+  const bundle = bundleSpecOf("worker");
+  const copyHash = copiedBundleHash(stagingDir, manifest.moduleContract?.excludeSuffixes ?? bundle.excludeSuffixes);
+  if (copyHash !== manifest.attested?.contentHash) {
+    add(`the staged copy hashes ${copyHash}, not the attested ${manifest.attested?.contentHash}`);
+  }
+  for (const required of manifest.moduleContract?.required ?? REQUIRED_MODULES) {
+    if (!actualByPath.has(required)) add(`the module contract requires ${required}, which is not staged`);
   }
   return { ok: problems.length === 0, problems, manifest, stagingDir, verifiedAt: now };
 }

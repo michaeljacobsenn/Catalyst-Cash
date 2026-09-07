@@ -646,6 +646,21 @@ export function reserveAttestation({
   });
 }
 
+/**
+ * The attempt a destination currently has reserved, or null.
+ *
+ * A narrow locked read, so a caller that must bind its own work to the active
+ * reservation reads the ledger through the module that owns it rather than
+ * parsing the file itself.
+ */
+export function activeReleaseAttempt({ root = ROOT, destination, attestationDir = attestationDirectory(root) } = {}) {
+  const ledgerPath = path.join(attestationDir, "published.json");
+  return withLedgerLock(attestationDir, () => {
+    const pending = readLedger(ledgerPath).published[destination]?.pending || null;
+    return pending ? { ...pending } : null;
+  });
+}
+
 export function confirmPublish({
   root = ROOT,
   destination,
