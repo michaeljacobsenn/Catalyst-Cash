@@ -318,6 +318,47 @@ export function reservationFacts({ directory }) {
   })));
 }
 
+/**
+ * The ledger's bytes and, when they are valid, what they say — without changing
+ * either.
+ *
+ * A backup has to be able to copy state that is broken; refusing to read a
+ * corrupt ledger would mean the one moment you most want a copy is the moment
+ * you cannot take one. So an unreadable ledger comes back as bytes plus the
+ * reason it could not be interpreted, and the caller decides. Nothing here
+ * expires a lease or writes anything: `budgetState` marks expiry and persists
+ * it, which is a mutation a capture must not make.
+ */
+export function readBudgetForCapture({ directory }) {
+  return withBudgetLock(directory, () => {
+    const target = ledgerPathFor(directory);
+    let bytes = null;
+    try {
+      bytes = fs.readFileSync(target);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        return { present: true, bytes: null, reservations: null, spent: null, problem: `cannot read ledger (${error.code})` };
+      }
+      return { present: false, bytes: null, reservations: [], spent: 0, problem: null };
+    }
+    try {
+      const ledger = readBudget(directory);
+      return {
+        present: true,
+        bytes,
+        spent: ledger.spent,
+        reservations: ledger.reservations.map((entry) => ({
+          token: entry.token, requestId: entry.requestId, runnerId: entry.runnerId,
+          estimate: entry.estimate, status: entry.status, actualCost: entry.actualCost,
+        })),
+        problem: null,
+      };
+    } catch (error) {
+      return { present: true, bytes, reservations: null, spent: null, problem: error?.message || String(error) };
+    }
+  });
+}
+
 /** Invalid state throws. Unknown allowance is null; unknown spending remains held. */
 export function budgetState({ directory, limit, now = Date.now() }) {
   if (!validTime(now)) throw new Error("INVALID_REQUEST: invalid budget clock");
