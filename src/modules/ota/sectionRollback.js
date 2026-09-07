@@ -16,6 +16,16 @@
 // already moved runtime state; a ledger written only on success skips exactly
 // those sections, which are the ones most likely to need putting back.
 //
+// What a rollback restores to is the last *committed* release, and the ledger
+// holding it moves only at the commit point. Writing it during application made
+// a rejected candidate the baseline: when restoring the accepted payload threw,
+// the failure was reported but the candidate stayed in the ledger, and the next
+// attempt restored to the release this client had already refused.
+//
+// A restore that fails leaves the section in neither state. That is tracked as
+// unresolved rather than smoothed over: a later attempt tries to resolve it,
+// and no rollback reports itself complete while any section is still unknown.
+//
 // The attempt also owns the durable candidate cache. Writing the candidate is
 // reversible and advancing the accepted-release floor is not, so the write
 // happens first and an abandoned application puts the previous bytes back.
@@ -117,28 +127,34 @@ export function rollbackCapableSectionKeys() {
   return Object.keys(sectionActions()).sort();
 }
 
-// What is currently applied, per section. Only ever written after an injector
-// reported success, so it never claims more than the runtime holds.
-const appliedPayloads = new Map();
+// The payloads of the last release this client fully accepted, per section.
+// Written only at the commit point, so nothing a refused candidate applied can
+// become the baseline a later rollback restores to.
+const committedPayloads = new Map();
+
+// Sections whose live state could not be put back, and why. Neither the
+// committed payload nor the candidate's — unknown.
+const unresolvedSections = new Map();
 
 export function __resetSectionLedgerForTests() {
-  appliedPayloads.clear();
+  committedPayloads.clear();
+  unresolvedSections.clear();
 }
 
 /**
  * Begin one application attempt.
  *
- * `applySection` runs a section's injector and marks it; `cacheCandidate`
+ * `applySection` runs a section's injector and stages it; `cacheCandidate`
  * writes the durable candidate; `rollback` puts back everything this attempt
- * touched, including that write; `commit` keeps it.
+ * touched, including that write; `commit` promotes the staged payloads.
  */
 export function beginSectionAttempt({ actions } = {}) {
   actions = { ...sectionActions(), ...(actions || {}) };
-  const restorePoint = new Map(appliedPayloads);
+  // Attempt-local. Nothing here reaches the committed ledger until commit().
+  const staged = new Map();
   // Every section whose injector was entered, in application order — not only
   // the ones that finished.
   const touched = [];
-  const applied = new Set();
   let cacheSnapshot = null;
 
   function restoreCache() {
@@ -170,8 +186,9 @@ export function beginSectionAttempt({ actions } = {}) {
       if (!touched.includes(payloadKey)) touched.push(payloadKey);
       const ok = Boolean(await action.inject(payload));
       if (ok) {
-        applied.add(payloadKey);
-        appliedPayloads.set(payloadKey, payload);
+        staged.set(payloadKey, payload);
+        // Live state is known again, whatever an earlier attempt left behind.
+        unresolvedSections.delete(payloadKey);
       }
       return ok;
     },
@@ -182,29 +199,36 @@ export function beginSectionAttempt({ actions } = {}) {
       localStorage.setItem(key, value);
     },
 
-    touchedSections: () => [...touched],
-
     async rollback() {
       const restored = [];
       const failures = [];
       // Reverse order, so a section that was applied later is undone first.
-      for (const payloadKey of [...touched].reverse()) {
+      // Sections a previous attempt could not restore are retried as well: their
+      // live state is unknown, and this is the next chance to make it known.
+      const pending = [...touched].reverse();
+      for (const payloadKey of unresolvedSections.keys()) {
+        if (!pending.includes(payloadKey)) pending.push(payloadKey);
+      }
+      for (const payloadKey of pending) {
         const action = actions[payloadKey];
         try {
-          if (restorePoint.has(payloadKey)) {
+          if (!action) throw new Error("no rollback action is registered");
+          if (committedPayloads.has(payloadKey)) {
             // The payload this runtime last accepted. Re-injecting it is not a
             // new trust decision.
-            const restoredOk = await action.inject(restorePoint.get(payloadKey));
-            if (restoredOk === false) throw new Error("previous payload no longer applies");
-            appliedPayloads.set(payloadKey, restorePoint.get(payloadKey));
+            const restoredOk = await action.inject(committedPayloads.get(payloadKey));
+            if (restoredOk === false) throw new Error("committed payload no longer applies");
           } else {
-            // Nothing was applied here before, so bundled is the valid state.
+            // Nothing was committed here, so bundled is the valid state.
             await action.reset();
-            appliedPayloads.delete(payloadKey);
           }
+          unresolvedSections.delete(payloadKey);
           restored.push(payloadKey);
         } catch (error) {
-          failures.push({ payloadKey, reason: error?.message || String(error) });
+          const reason = error?.message || String(error);
+          // Not the committed payload and not reliably the candidate's either.
+          unresolvedSections.set(payloadKey, reason);
+          failures.push({ payloadKey, reason });
         }
       }
       const cacheFailure = restoreCache();
@@ -218,12 +242,23 @@ export function beginSectionAttempt({ actions } = {}) {
         restored: restored.sort(),
         failures,
         unrestored: failures.map((entry) => entry.payloadKey).sort(),
-        complete: failures.length === 0,
+        unresolved: [...unresolvedSections.keys()].sort(),
+        // Never true while a section is still in an unknown state, including one
+        // stranded by an earlier attempt.
+        complete: failures.length === 0 && unresolvedSections.size === 0,
       };
     },
+    /** The commit point: staged payloads become the baseline a rollback uses. */
     commit() {
+      for (const [payloadKey, payload] of staged) committedPayloads.set(payloadKey, payload);
       cacheSnapshot = null;
-      return { committed: [...applied] };
+      const unresolved = [...unresolvedSections.keys()].sort();
+      if (unresolved.length > 0) {
+        // Accepting is still right — refusing every future release over one
+        // stranded section would be worse — but it is not a clean acceptance.
+        log.warn("ota", `Accepted a release while ${unresolved.join(", ")} remain in an unknown state.`);
+      }
+      return { committed: [...staged.keys()], unresolved };
     },
   };
 }

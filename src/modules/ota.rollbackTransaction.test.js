@@ -534,3 +534,144 @@ describe("the rewards package is one section to the rollback", () => {
     expect(isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")).toBe(false);
   });
 });
+
+describe("a failed restoration never becomes the next restore point", () => {
+  /**
+   * Card art that applies once and cannot be put back.
+   *
+   * A fresh instance is passed per attempt, so the first inject is that
+   * attempt's application and anything after it is the rollback restoring the
+   * committed payload. The reset throws too, so the first-release case — where
+   * restoring means returning to bundled — fails the same way.
+   */
+  function cardArtThatCannotRestore() {
+    const real = sectionAction("CARD_ART");
+    let calls = 0;
+    return {
+      CARD_ART: {
+        inject: async (payload) => {
+          calls += 1;
+          if (calls > 1) throw new Error("restore injector faulted");
+          return real.inject(payload);
+        },
+        reset: async () => { throw new Error("restore reset faulted"); },
+      },
+    };
+  }
+
+  /** Card art that cannot be applied or restored at all. */
+  function cardArtStillBroken() {
+    return {
+      CARD_ART: {
+        inject: async () => { throw new Error("still faulted"); },
+        reset: async () => { throw new Error("still faulted"); },
+      },
+    };
+  }
+
+  /**
+   * The later section that abandons the attempt. It faults before mutating and
+   * only on the way in, so it restores cleanly and leaves card art as the one
+   * section whose state is in question.
+   */
+  function brandRegistryThatFaultsOnce() {
+    const real = sectionAction("BRAND_ASSET_REGISTRY");
+    let calls = 0;
+    return {
+      BRAND_ASSET_REGISTRY: {
+        inject: async (payload) => {
+          calls += 1;
+          if (calls === 1) throw new Error("faulted after prevalidation");
+          return real.inject(payload);
+        },
+        reset: real.reset,
+      },
+    };
+  }
+
+  const cardArtRelease = (day, accent, hash, domain) => release({
+    day,
+    sections: { CARD_ART: cardArt(accent, hash), BRAND_ASSET_REGISTRY: brandAssets(domain) },
+  });
+
+  it("restores the accepted release after an earlier restoration failed", async () => {
+    const accepted = await cardArtRelease(30, "#aaaaaa", "aaaaaaaaaaaa", "accepted.example.com");
+    expect((await accept(accepted, { cache: true })).accepted).toBe(true);
+    const acceptedBytes = storage.get(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+    const acceptedFloor = storage.get(ACCEPTED_RELEASE_FLOOR_KEY);
+
+    const rejected = await cardArtRelease(20, "#bbbbbb", "bbbbbbbbbbbb", "candidate-b.example.com");
+    const stranded = await accept(rejected, {
+      cache: true,
+      sectionActions: { ...cardArtThatCannotRestore(), ...brandRegistryThatFaultsOnce() },
+    });
+    expect(stranded.accepted).toBe(false);
+    expect(stranded.rollback.complete).toBe(false);
+    expect(stranded.rollback.unresolved).toEqual(["CARD_ART"]);
+    // The restore could not run, so the rejected candidate's art is still live.
+    // That is the honest state, and it must not be mistaken for an accepted one.
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#bbbbbb");
+
+    const next = await cardArtRelease(10, "#cccccc", "cccccccccccc", "candidate-c.example.com");
+    const recovered = await accept(next, { cache: true, sectionActions: brandRegistryThatFaultsOnce() });
+
+    expect(recovered.accepted).toBe(false);
+    // The last committed release, not the candidate the previous attempt could
+    // not undo. Writing the ledger during application made the rejected
+    // candidate the baseline this rollback would have restored to.
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#aaaaaa");
+    expect(getBrandAssetRegistry().domains.merchant.teststore).toBe("accepted.example.com");
+    expect(recovered.rollback.complete).toBe(true);
+    expect(recovered.rollback.unresolved).toEqual([]);
+    expect(storage.get(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(acceptedBytes);
+    expect(storage.get(ACCEPTED_RELEASE_FLOOR_KEY)).toBe(acceptedFloor);
+  });
+
+  it("returns to bundled after a failed reset, not to the rejected candidate", async () => {
+    const rejected = await cardArtRelease(20, "#bbbbbb", "bbbbbbbbbbbb", "candidate-b.example.com");
+    const stranded = await accept(rejected, {
+      cache: true,
+      sectionActions: { ...cardArtThatCannotRestore(), ...brandRegistryThatFaultsOnce() },
+    });
+    expect(stranded.rollback.unresolved).toEqual(["CARD_ART"]);
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#bbbbbb");
+
+    const next = await cardArtRelease(10, "#cccccc", "cccccccccccc", "candidate-c.example.com");
+    const recovered = await accept(next, { cache: true, sectionActions: brandRegistryThatFaultsOnce() });
+
+    expect(recovered.accepted).toBe(false);
+    // Nothing was ever committed, so bundled is the baseline — not the first
+    // candidate that failed to come back out.
+    expect(getActiveCardArtManifest()["Test Card"]).toBeUndefined();
+    expect(getBrandAssetRegistry().domains.merchant.teststore).toBeUndefined();
+    expect(recovered.rollback.complete).toBe(true);
+    expect(storage.get(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeUndefined();
+    expect(storage.get(ACCEPTED_RELEASE_FLOOR_KEY)).toBeUndefined();
+  });
+
+  it("carries an unresolved section forward until something can put it back", async () => {
+    const accepted = await cardArtRelease(30, "#aaaaaa", "aaaaaaaaaaaa", "accepted.example.com");
+    expect((await accept(accepted)).accepted).toBe(true);
+    const rejected = await cardArtRelease(20, "#bbbbbb", "bbbbbbbbbbbb", "candidate-b.example.com");
+    await accept(rejected, {
+      sectionActions: { ...cardArtThatCannotRestore(), ...brandRegistryThatFaultsOnce() },
+    });
+
+    // A candidate that carries no card art at all. The section is still in an
+    // unknown state, so no rollback may report itself complete.
+    const unrelated = await release({ day: 15, sections: { BRAND_ASSET_REGISTRY: brandAssets("candidate-d.example.com") } });
+    const stillBroken = await accept(unrelated, {
+      sectionActions: { ...cardArtStillBroken(), ...brandRegistryThatFaultsOnce() },
+    });
+    expect(stillBroken.rollback.complete).toBe(false);
+    expect(stillBroken.rollback.unresolved).toEqual(["CARD_ART"]);
+
+    // Once the injector works, a rollback that never applied card art still
+    // puts the committed payload back.
+    const healing = await release({ day: 12, sections: { BRAND_ASSET_REGISTRY: brandAssets("candidate-e.example.com") } });
+    const healed = await accept(healing, { sectionActions: brandRegistryThatFaultsOnce() });
+    expect(healed.rollback.complete).toBe(true);
+    expect(healed.rollback.restored).toContain("CARD_ART");
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#aaaaaa");
+  });
+});
