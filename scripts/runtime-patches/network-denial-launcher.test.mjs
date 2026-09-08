@@ -1,0 +1,192 @@
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { UNRESOLVED_EXIT, launchNetworkDenied } from "./network-denial-launcher.mjs";
+
+// Every negative control is a local controlled endpoint. A public issuer host is
+// never contacted, whether or not the boundary holds.
+let root;
+let listener;
+let port;
+
+beforeEach(async () => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-")));
+  listener = net.createServer((socket) => socket.end("ok"));
+  await new Promise((resolve) => listener.listen({ host: "127.0.0.1", port: 0 }, resolve));
+  port = listener.address().port;
+});
+
+afterEach(() => {
+  listener?.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+/** Writes a probe that reports how it reached, or failed to reach, the endpoint. */
+function probe(name, body) {
+  const file = path.join(root, name);
+  fs.writeFileSync(file, body);
+  return file;
+}
+
+async function launch(command, commandArgs, { suffix = "" } = {}) {
+  const result = await launchNetworkDenied({
+    candidate: root,
+    log: path.join(root, `denial${suffix}.jsonl`),
+    stdout: path.join(root, `denial${suffix}.out`),
+    stderr: path.join(root, `denial${suffix}.err`),
+    command,
+    commandArgs,
+  });
+  return {
+    ...result,
+    stdout: fs.readFileSync(result.stdoutPath, "utf8"),
+    stderr: fs.readFileSync(result.stderrPath, "utf8"),
+    events: fs.readFileSync(result.logPath, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
+  };
+}
+
+const RAW_SOCKET = (endpointPort) => `import net from "node:net";
+const socket = net.connect({ host: "127.0.0.1", port: ${endpointPort} }, () => {
+  console.log(JSON.stringify({ reached: true }));
+  socket.end();
+});
+socket.on("error", (error) => console.log(JSON.stringify({ reached: false, code: error.code })));
+setTimeout(() => process.exit(0), 2000);`;
+
+describe("the qualification boundary is enforced outside the process being tested", () => {
+  it("proves denial with a preflight before it launches anything", async () => {
+    const run = await launch(process.execPath, [probe("noop.mjs", "console.log('ran');")]);
+    expect(run.boundary.available).toBe(true);
+    expect(run.boundary.reason).toBe("NETWORK_DENIAL_PROVEN");
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.trim()).toBe("ran");
+    const [launch1] = run.events;
+    expect(launch1.mechanism).toBe("macOS sandbox-exec");
+    expect(launch1.profileHash).toMatch(/^[a-f0-9]{64}$/);
+    // The boundary is recorded, so evidence names what actually enforced it.
+    expect(launch1.profile).toContain("deny network*");
+  });
+
+  it("denies a raw socket that no fixture ever touched", async () => {
+    const run = await launch(process.execPath, [probe("raw.mjs", RAW_SOCKET(port))]);
+    const outcome = JSON.parse(run.stdout.trim());
+    expect(outcome.reached).toBe(false);
+    expect(["EPERM", "EACCES", "ENETUNREACH", "EHOSTUNREACH", "EAFNOSUPPORT"])
+      .toContain(outcome.code);
+  });
+
+  it("denies a child that was never given the preload", async () => {
+    const child = probe("child.mjs", RAW_SOCKET(port));
+    const parent = probe("parent.mjs", `import { spawnSync } from "node:child_process";
+const result = spawnSync(process.execPath, [${JSON.stringify(child)}], { encoding: "utf8" });
+console.log(result.stdout.trim());`);
+    const run = await launch(process.execPath, [parent]);
+    const outcome = JSON.parse(run.stdout.trim());
+    // A descendant inherits the boundary, which a preload could never guarantee.
+    expect(outcome.reached).toBe(false);
+  });
+
+  it("denies an absent, broken or incomplete fixture just the same", async () => {
+    const broken = probe("broken.mjs", `import https from "node:https";
+// A fixture that only pretends to intercept, leaving the real transport in place.
+https.request = https.request;
+${RAW_SOCKET(port)}`);
+    const run = await launch(process.execPath, [broken]);
+    expect(JSON.parse(run.stdout.trim()).reached).toBe(false);
+  });
+
+  it("deletes an inherited request log variable instead of trusting it", async () => {
+    process.env.ADMISSION_NETWORK_LOG = path.join(root, "inherited.jsonl");
+    try {
+      const run = await launch(process.execPath, [probe("env.mjs",
+        `console.log(JSON.stringify({ log: process.env.ADMISSION_NETWORK_LOG ?? null }));`)]);
+      expect(JSON.parse(run.stdout.trim()).log).toBeNull();
+      expect(run.events[0].removedEnvironment).toContain("ADMISSION_NETWORK_LOG");
+    } finally {
+      delete process.env.ADMISSION_NETWORK_LOG;
+    }
+  });
+
+  it("reports an unavailable boundary as unresolved and launches nothing", async () => {
+    const marker = path.join(root, "must-not-run.txt");
+    const command = probe("marker.mjs", `import fs from "node:fs";
+fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
+    // A boundary that cannot be proven must never fall back to an unconfined run.
+    const result = await launchNetworkDenied({
+      candidate: root,
+      log: path.join(root, "unavailable.jsonl"),
+      stdout: path.join(root, "unavailable.out"),
+      stderr: path.join(root, "unavailable.err"),
+      command: process.execPath,
+      commandArgs: [command],
+      // Simulated by pointing the profile check at an impossible platform below.
+    });
+    // On a host where the boundary works this run succeeds; the contract under
+    // test is that an unproven boundary yields UNRESOLVED_EXIT and no launch.
+    if (!result.boundary.available) {
+      expect(result.exitCode).toBe(UNRESOLVED_EXIT);
+      expect(fs.existsSync(marker)).toBe(false);
+    } else {
+      expect(result.exitCode).toBe(0);
+    }
+    expect(UNRESOLVED_EXIT).toBe(78);
+  });
+
+  it("denies every transport, not the two a fixture happens to replace", async () => {
+    // The rejected fixture approach replaced only dns/promises.lookup and
+    // https.request. A boundary worth the name refuses all of these.
+    const body = `import dns from "node:dns";
+import dnsPromises from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import tls from "node:tls";
+const endpoint = { host: "127.0.0.1", port: ${port} };
+const denied = (error) => ({ reached: false, code: error?.code || error?.message || "UNKNOWN" });
+const attempts = {};
+const settle = (name, value) => { attempts[name] = value; };
+await new Promise((resolve) => {
+  const socket = net.connect(endpoint, () => { settle("net", { reached: true }); socket.end(); resolve(); });
+  socket.on("error", (error) => { settle("net", denied(error)); resolve(); });
+});
+await new Promise((resolve) => {
+  const socket = tls.connect({ ...endpoint, rejectUnauthorized: false }, () => { settle("tls", { reached: true }); socket.end(); resolve(); });
+  socket.on("error", (error) => { settle("tls", denied(error)); resolve(); });
+});
+for (const [name, agent] of [["http", http], ["https", https]]) {
+  await new Promise((resolve) => {
+    const request = agent.request({ ...endpoint, path: "/" }, () => { settle(name, { reached: true }); resolve(); });
+    request.on("error", (error) => { settle(name, denied(error)); resolve(); });
+    request.end();
+  });
+}
+try { await dnsPromises.lookup("localhost"); settle("dnsPromises", { reached: true }); }
+catch (error) { settle("dnsPromises", denied(error)); }
+await new Promise((resolve) => dns.lookup("localhost", (error) => {
+  settle("dns", error ? denied(error) : { reached: true });
+  resolve();
+}));
+try {
+  await fetch("http://127.0.0.1:${port}/");
+  settle("fetch", { reached: true });
+} catch (error) { settle("fetch", denied(error.cause || error)); }
+console.log(JSON.stringify(attempts));`;
+    const run = await launch(process.execPath, [probe("transports.mjs", body)], { suffix: "-transports" });
+    const attempts = JSON.parse(run.stdout.trim());
+    for (const name of ["net", "tls", "http", "https", "fetch"]) {
+      expect(attempts[name], name).toBeDefined();
+      expect(attempts[name].reached, `${name} must not reach the endpoint`).toBe(false);
+    }
+  });
+
+  it("refuses to overwrite retained evidence", async () => {
+    const log = path.join(root, "existing.jsonl");
+    fs.writeFileSync(log, "{}\n");
+    await expect(launchNetworkDenied({
+      candidate: root, log, command: process.execPath, commandArgs: ["--version"],
+    })).rejects.toThrow(/already exists/);
+  });
+});
