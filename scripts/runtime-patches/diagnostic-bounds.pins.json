@@ -1,0 +1,30 @@
+{
+  "run.mjs": {
+    "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
+    "after": "eda1db4f5aa2b1d7dcb7710943bbb6d591db993dc77ccec22773f3972c96229e"
+  },
+  "lib/secure-transport.mjs": {
+    "before": "25e02028ff71b2a8639de4d68a8f3c5f84d3cba9761f4d3d12359d5ba270669f",
+    "after": "ce7b469fec0afba759ab2a9788ec0c323b9fbc4634d547029b23534d135011fb"
+  },
+  "lib/fetch.mjs": {
+    "before": "310a173dadb6c688bf9da46513567382172c101f89498994e049ecffe200bba5",
+    "after": "c03d80de10338b33572103bda1768623f0d3055c235a9ea08fc889b096f214f0"
+  },
+  "lib/diagnostic-control.mjs": {
+    "before": null,
+    "after": "b420d706ed46d8e5cdb161085ab9ecd185f4f60bac1d38749e523a6064554fe8"
+  },
+  "test/run-capture.test.mjs": {
+    "before": "8211269c7eef847e8736cd4e909c1fd56ab948129a7123df513c20650b76df1d",
+    "after": "b0ab22cc789c6757b4f2e72f6337f437b4f49672a72422fb17bc5154669bd8ae"
+  },
+  "test/diagnostic-entry.test.mjs": {
+    "before": null,
+    "after": "b65db18d90033108ade4061a307c1b49870b9253da44045a6e9e1cf8ad351753"
+  },
+  "test/fixtures/diagnostic-network.mjs": {
+    "before": null,
+    "after": "3abf85d9f8daf78386db327c839550c87622402619a1bc83e92e76bbe35466c9"
+  }
+}

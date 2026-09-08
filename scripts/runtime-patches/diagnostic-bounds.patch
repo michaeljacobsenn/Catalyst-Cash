@@ -1,0 +1,561 @@
+--- a/run.mjs
++++ b/run.mjs
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env node
++import { createDiagnosticControl } from "./lib/diagnostic-control.mjs";
+ 
+ import fs from "node:fs";
+ import os from "node:os";
+@@ -87,6 +88,7 @@
+   const options = {
+     mode: "FULL",
+     manifestPath: null,
++    diagnosticOutput: null,
+     releaseBundlePath: null,
+     releaseBindingPath: null,
+     expectedAppCommit: null,
+@@ -97,6 +99,7 @@
+   };
+   const valuedArguments = new Set([
+     "--manifest",
++    "--diagnostic-output",
+     "--release-bundle",
+     "--release-binding",
+     "--expected-app-commit",
+@@ -133,6 +136,7 @@
+     const value = argv[index + 1];
+     if (!value || value.startsWith("--")) runError("RUN_ARGUMENT_INVALID", argument + " requires a value");
+     index += 1;
++    if (argument === "--diagnostic-output") options.diagnosticOutput = value;
+     if (argument === "--manifest") options.manifestPath = value;
+     if (argument === "--release-bundle") options.releaseBundlePath = value;
+     if (argument === "--release-binding") options.releaseBindingPath = value;
+@@ -167,6 +171,7 @@
+     }
+   }
+   if (options.help) return options;
++  if (options.diagnosticOutput && !diagnostic) runError("DIAGNOSTIC_MODE_REQUIRED", "--diagnostic-output requires --diagnostic");
+   if (coverageSync && (diagnostic || options.only || options.limit > 0)) {
+     runError("RUN_ARGUMENT_INVALID", "--coverage-sync cannot be combined with diagnostic network scope");
+   }
+@@ -278,6 +283,7 @@
+     mode,
+     canonicalStateRoot = STATE_ROOT,
+     temporaryRoot = os.tmpdir(),
++    diagnosticOutput = null,
+     clock,
+     prepareManifest,
+     ledgerOptions = {},
+@@ -295,8 +301,16 @@
+     runError("RUN_MODE_INVALID", "ledger options must be an object");
+   }
+   const isolated = mode === "DIAGNOSTIC";
++  if (diagnosticOutput && (!isolated || path.resolve(diagnosticOutput).split(path.sep).includes("Prompts"))) {
++    runError("DIAGNOSTIC_ROOT_UNSAFE", "retained output must be diagnostic and outside Prompts");
++  }
++  if (diagnosticOutput) {
++    const parent = fs.realpathSync(path.dirname(path.resolve(diagnosticOutput)));
++    if (parent !== path.dirname(path.resolve(diagnosticOutput))) runError("DIAGNOSTIC_ROOT_UNSAFE", "symlinked output parent");
++    fs.mkdirSync(path.resolve(diagnosticOutput), { mode: 0o700 });
++  }
+   const stateRoot = isolated
+-    ? fs.mkdtempSync(path.join(path.resolve(temporaryRoot), "catalyst-catalog-diagnostic-"))
++    ? diagnosticOutput ? path.resolve(diagnosticOutput) : fs.mkdtempSync(path.join(path.resolve(temporaryRoot), "catalyst-catalog-diagnostic-"))
+     : path.resolve(canonicalStateRoot);
+   fs.mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+   const lock = new AtomicRunLock(stateRoot);
+@@ -339,7 +353,7 @@
+           ledger.close();
+         } finally {
+           lock.release();
+-          if (isolated) removeIsolatedDiagnosticRoot(stateRoot, temporaryRoot);
++          if (isolated && !diagnosticOutput) removeIsolatedDiagnosticRoot(stateRoot, temporaryRoot);
+         }
+       },
+     };
+@@ -1055,6 +1069,7 @@
+   const context = openRunLedger(manifest, {
+     mode: options.mode,
+     canonicalStateRoot: STATE_ROOT,
++    diagnosticOutput: options.diagnosticOutput,
+     ledgerOptions: {
+       watcherTransportRuntimePackageRootHash: runtimePackageIntegrity.rootHash,
+     },
+@@ -1068,7 +1083,9 @@
+       }),
+   });
+   manifest = context.manifest;
+-  const transportProvenanceContext = loadWatcherTransportProvenanceContext({
++  const transportProvenanceContext = options.mode === "DIAGNOSTIC"
++    ? { available: false, reasonCode: "DIAGNOSTIC_UNSIGNED", runtimePackageRootHash: runtimePackageIntegrity.rootHash }
++    : loadWatcherTransportProvenanceContext({
+     stateRoot: context.stateRoot,
+     forbiddenRoots: [path.join(context.stateRoot, "artifacts")],
+     runtimePackageRootHash: runtimePackageIntegrity.rootHash,
+@@ -1111,7 +1128,9 @@
+     });
+     const publisher = context.publisher;
+     publisher.begin(attempt.attemptId);
+-    const requestScheduler = createHostRequestScheduler();
++    const diagnostic = runKind === "DIAGNOSTIC" ? createDiagnosticControl(context.stateRoot) : null;
++    const requestScheduler = createHostRequestScheduler(diagnostic
++      ? { minimumDelayMs: 2000, maximumDelayMs: 2000, random: () => 0 } : {});
+     const conditionalCache = createPersistentConditionalRequestCache({
+       stateRoot: context.stateRoot,
+     });
+@@ -1121,7 +1140,7 @@
+       (source) => host(source.urls[0].url),
+       async (source) => {
+         try {
+-          results.push(await observeSource(
++          results.push(await (diagnostic ? diagnostic.source(source.sourceId, () => observeSource(
+             ledger,
+             attempt.attemptId,
+             attempt.registryHash,
+@@ -1129,7 +1148,8 @@
+             requestScheduler,
+             conditionalCache,
+             transportProvenanceContext,
+-          ));
++          )) : observeSource(ledger, attempt.attemptId, attempt.registryHash, source,
++            requestScheduler, conditionalCache, transportProvenanceContext)));
+         } catch (error) {
+           const evidence = {
+             extractHash: null,
+@@ -1179,7 +1199,7 @@
+           });
+         }
+       },
+-      { minimumDelayMs: 0, maximumDelayMs: 0 },
++      { minimumDelayMs: 0, maximumDelayMs: 0, ...(diagnostic ? { hostConcurrency: 2 } : {}) },
+     );
+ 
+     conditionalCache.persist();
+@@ -1266,7 +1286,7 @@
+     process.stdout.write(output);
+     process.stdout.write(
+       runKind === "DIAGNOSTIC"
+-        ? "Artifacts were isolated and removed after this diagnostic run.\n"
++        ? options.diagnosticOutput ? "Retained diagnostic artifacts: " + context.stateRoot + "\n" : "Artifacts were isolated and removed after this diagnostic run.\n"
+         : "Artifacts: " + published.artifactPath + "\n",
+     );
+     process.stdout.write("Capture retention: " + JSON.stringify(captureRetention) + "\n");
+--- a/lib/secure-transport.mjs
++++ b/lib/secure-transport.mjs
+@@ -1,3 +1,4 @@
++import { diagnosticContext } from "./diagnostic-control.mjs";
+ import { createHash } from "node:crypto";
+ import dns from "node:dns/promises";
+ import https from "node:https";
+@@ -753,6 +754,23 @@
+ }
+ 
+ async function performPinnedHop(parsed, pinned, sourceUrl, { timeoutMs, maximumBytes, conditionalHeaders: requestValidators }) {
++  const diagnostic = diagnosticContext();
++  const slot = diagnostic ? await diagnostic.enter(parsed.href, diagnostic.sourceId, diagnostic.deadlineAt) : null;
++  let requestHandle;
++  let responseHandle;
++  let timer;
++  let result;
++  let failure;
++  try {
++  if (diagnostic) {
++    timeoutMs = Math.min(15000, diagnostic.deadlineAt - Date.now());
++    if (timeoutMs <= 0) throw new Error("DIAGNOSTIC_SOURCE_DEADLINE");
++    timer = setTimeout(() => {
++      const error = new Error("FETCH_TIMEOUT");
++      requestHandle?.destroy(error);
++      responseHandle?.destroy(error);
++    }, timeoutMs);
++  }
+   const response = await new Promise((resolve, reject) => {
+     const request = https.request({
+       protocol: "https:",
+@@ -775,20 +793,23 @@
+       },
+       timeout: timeoutMs,
+     }, resolve);
++    requestHandle = request;
+     request.on("timeout", () => request.destroy(new Error("FETCH_TIMEOUT")));
+     request.on("error", reject);
+     request.end();
+   });
++  responseHandle = response;
+   response.setTimeout(timeoutMs, () => response.destroy(new Error("FETCH_TIMEOUT")));
+   const status = Number(response.statusCode || 0);
+   if ([301, 302, 303, 307, 308].includes(status)) {
+     const location = response.headers.location;
+     await readResponseBytes(response, Math.min(maximumBytes, 64 * 1024));
+     if (typeof location !== "string" || !location) throw new Error("FETCH_REDIRECT_INVALID");
+-    return { status, redirect: new URL(location, parsed).href };
++    result = { status, redirect: new URL(location, parsed).href };
++    return result;
+   }
+   const bytes = await readResponseBytes(response, maximumBytes);
+-  return {
++  result = {
+     status,
+     redirect: null,
+     contentType: responseContentType(response.headers),
+@@ -798,6 +819,9 @@
+     lastModified: firstHeaderValue(response.headers["last-modified"]) || null,
+     retryAfter: firstHeaderValue(response.headers["retry-after"]) || null,
+   };
++  return result;
++  } catch (error) { failure = error; throw error; }
++  finally { clearTimeout(timer); slot?.finish(result, failure); }
+ }
+ 
+ export async function fetchPinnedHttps(
+@@ -816,6 +840,14 @@
+   redirectCount = 0,
+   redirectHosts = [],
+ ) {
++  const diagnostic = diagnosticContext();
++  if (diagnostic) {
++    timeoutMs = Math.min(timeoutMs, 15000);
++    totalTimeoutMs = Math.min(totalTimeoutMs, 45000);
++    deadlineAt = Math.min(deadlineAt ?? Infinity, diagnostic.deadlineAt);
++    retryOptions = { ...retryOptions, maximumAttempts: Math.min(retryOptions.maximumAttempts ?? 4, 4),
++      baseDelayMs: 1000, maximumDelayMs: 5000, jitterRatio: 0 };
++  }
+   if (redirectCount > MAX_REDIRECTS) throw new Error("FETCH_REDIRECT_LIMIT");
+   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
+     !Number.isSafeInteger(totalTimeoutMs) || totalTimeoutMs < 1 || totalTimeoutMs > 300_000 ||
+@@ -843,7 +875,17 @@
+       : { ...retryOptions, clock: retryOptions.clock ?? clock, maximumAttempts: 1 },
+     deadlineAt: effectiveDeadlineAt,
+     operation: async (requestValidators) => {
+-      const pinned = await resolvePublicAddress(parsed.hostname);
++      let dnsTimer;
++      let pinned;
++      try {
++        pinned = diagnostic ? await Promise.race([
++          resolvePublicAddress(parsed.hostname),
++          new Promise((_, reject) => {
++            dnsTimer = setTimeout(() => reject(new Error("DIAGNOSTIC_SOURCE_DEADLINE")),
++              Math.max(0, effectiveDeadlineAt - Date.now()));
++          }),
++        ]) : await resolvePublicAddress(parsed.hostname);
++      } finally { clearTimeout(dnsTimer); }
+       return performPinnedHop(parsed, pinned, sourceUrl, {
+         timeoutMs: remainingTimeoutMs,
+         maximumBytes,
+--- a/lib/fetch.mjs
++++ b/lib/fetch.mjs
+@@ -1,3 +1,4 @@
++import { diagnosticContext } from "./diagnostic-control.mjs";
+ import { setTimeout as sleep } from "node:timers/promises";
+ 
+ import { isThinExtract, looksBlocked, normalizeHtml } from "./content.mjs";
+@@ -471,6 +472,12 @@
+   { requestScheduler = null, conditionalCache = null, retryOptions = {} } = {},
+ ) {
+   const url = sourceUrl.url;
++  if (diagnosticContext() && (source.fetchMode === "RENDERED" || source.fetchMode === "AGENT"
++    || selectorsFor(source, sourceUrl).length > 0)) {
++    return { status: 0, finalUrl: url, redirectHosts: [], contentType: "",
++      body: "", bytes: Buffer.alloc(0), mode: "diagnostic",
++      error: "DIAGNOSTIC_RENDERED_UNRESOLVED", transport: null };
++  }
+   if (source.fetchMode === "AGENT") {
+     return {
+       status: 0,
+@@ -511,6 +518,7 @@
+       retryOptions,
+     });
+     if (looksBlocked(initial.status, initial.body) || isThinExtract(normalizeHtml(initial.body, source.recipe), source.recipe)) {
++      if (diagnosticContext()) return { ...initial, error: "DIAGNOSTIC_RENDERED_UNRESOLVED", status: 0 };
+       const rendered = await fetchRendered(url, source, sourceUrl, {
+         requestScheduler,
+         conditionalCache,
+--- /dev/null
++++ b/lib/diagnostic-control.mjs
+@@ -0,0 +1,76 @@
++import fs from "node:fs";
++import crypto from "node:crypto";
++import path from "node:path";
++import { AsyncLocalStorage } from "node:async_hooks";
++
++const context = new AsyncLocalStorage();
++export const diagnosticContext = () => context.getStore() || null;
++
++// One run-owned admission gate. Every retry and redirect reaches it immediately
++// before https.request. Reservations are synchronous and durable before I/O.
++export function createDiagnosticControl(directory) {
++  const journal = path.join(directory, "diagnostic-requests.jsonl");
++  const captures = path.join(directory, "diagnostic-http");
++  fs.mkdirSync(captures, { mode: 0o700 });
++  let count = 0;
++  let active = 0;
++  const starts = new Map();
++  const wakeups = new Set();
++  function record(event) {
++    const fd = fs.openSync(journal, "a", 0o600);
++    try { fs.writeSync(fd, JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); fs.fsyncSync(fd); }
++    finally { fs.closeSync(fd); }
++  }
++  record({ type: "LIMITS", requests: 40, concurrency: 2, hostStartIntervalMs: 2000,
++    requestTimeoutMs: 15000, sourceTimeoutMs: 45000, maximumRetries: 3, paidExecution: false });
++  async function enter(url, sourceId, deadlineAt) {
++    const hostname = new URL(url).hostname;
++    for (;;) {
++      const now = Date.now();
++      if (now >= deadlineAt) throw new Error("DIAGNOSTIC_SOURCE_DEADLINE");
++      if (count >= 40) throw new Error("DIAGNOSTIC_REQUEST_LIMIT");
++      const delay = Math.max(0, (starts.get(hostname) ?? -Infinity) + 2000 - now);
++      if (active < 2 && delay === 0) {
++        const id = ++count;
++        active += 1;
++        starts.set(hostname, now);
++        try { record({ type: "STARTED", id, sourceId, url, active }); }
++        catch (error) { active -= 1; throw error; }
++        let finished = false;
++        return {
++          finish(result, error) {
++            if (finished) return;
++            finished = true;
++            try {
++              let bodyHash = null;
++              if (result?.bytes) {
++                // Captures are named by request identity; never replace prior bytes.
++                fs.writeFileSync(path.join(captures, id + ".bin"), result.bytes, { flag: "wx", mode: 0o600 });
++                bodyHash = crypto.createHash("sha256").update(result.bytes).digest("hex");
++              }
++              record({ type: error ? "ERROR" : "FINISHED", id, sourceId, url,
++                status: result?.status ?? null, response: result ? { ...result, bytes: undefined } : null,
++                bodyHash, capturedByteLength: result?.bytes?.length ?? null, error: error?.message ?? null });
++            } finally {
++              active -= 1;
++              for (const wake of wakeups) wake();
++            }
++          },
++        };
++      }
++      await new Promise((resolve) => {
++        let timer;
++        const wake = () => { clearTimeout(timer); wakeups.delete(wake); resolve(); };
++        wakeups.add(wake);
++        timer = setTimeout(wake, Math.min(deadlineAt - now, delay || 45000));
++      });
++    }
++  }
++  return {
++    enter,
++    source(sourceId, operation) {
++      const value = { enter, sourceId, deadlineAt: Date.now() + 45000 };
++      return context.run(value, operation);
++    },
++  };
++}
+--- a/test/run-capture.test.mjs
++++ b/test/run-capture.test.mjs
+@@ -214,6 +214,7 @@
+   assert.deepEqual(parseRunArguments(governedArguments), {
+     mode: "FULL",
+     manifestPath: null,
++    diagnosticOutput: null,
+     releaseBundlePath: "/trusted/release",
+     releaseBindingPath: "/trusted/release-binding.json",
+     expectedAppCommit,
+--- /dev/null
++++ b/test/diagnostic-entry.test.mjs
+@@ -0,0 +1,164 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { spawn } from "node:child_process";
++import test from "node:test";
++import { fileURLToPath } from "node:url";
++import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++function watcherManifest() {
++  const scope = "offer-a";
++  return {
++    schemaVersion: 1,
++    generatedAt: "2026-07-25T12:00:00.000Z",
++    catalogVersion: "diagnostic-isolation-test",
++    inventoryOriginHash: sha256Hex("inventory"),
++    surfaceContractHash: sha256Hex("surface-contract"),
++    componentCensusHash: sha256Hex("component-census"),
++    componentsDiscovered: 1,
++    surfaces: [{
++      surfaceId: "PUBLIC_OFFERS",
++      inventoryVersion: "test",
++      inventoryHash: hashJson({ entries: [scope] }),
++      inventoryCount: 1,
++      evidenceClass: "FINANCIAL",
++      maintenanceAdapter: "offer-adapter",
++      expansionCadenceDays: 7,
++      tightSlaDays: 1,
++      slowSlaDays: 7,
++      owner: "catalog-writer",
++      lifecycleFields: [],
++      sourcePolicy: {
++        requiredOfficialSources: 1,
++        officialOnly: true,
++        allowSingleSourceException: false,
++      },
++      classificationStatus: "MIGRATION_REQUIRED",
++      active: true,
++    }],
++    sources: [{
++      sourceId: "issuer-offer-a",
++      fetchMode: "HTTP",
++      recipe: {
++        version: "test",
++        minChars: 1,
++        selectors: [],
++        dropPatterns: [],
++        attributeAllowlist: [],
++        expectedContentType: "HTML",
++      },
++      urls: [{
++        url: "https://issuer.example/offer-a",
++        role: "PRIMARY",
++        allowedHosts: ["issuer.example"],
++        selector: null,
++        contentType: "HTML",
++      }],
++      facts: [{
++        factId: scope,
++        surfaceId: "PUBLIC_OFFERS",
++        assertions: [
++          { field: "canonicalEntityId", operator: "IDENTITY", value: scope, unit: null, scope },
++          { field: "amount", operator: "EQUALS", value: 100, unit: "USD", scope },
++        ],
++        requiredSourceRoles: ["PRIMARY"],
++        lifecycleFields: [],
++      }],
++      probation: { requiredSuccesses: 2, successfulNights: 0 },
++      singleSourceException: null,
++      metadata: {},
++      active: true,
++    }],
++  };
++}
++
++async function run(t, paths, { interrupt = false, rendered = false } = {}) {
++  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "diagnostic-entry-")));
++  t.after(() => {
++    // The runtime deliberately seals capture/artifact directories. Unseal only
++    // this disposable test root so cleanup can remove its children.
++    function unseal(p) {
++      if (fs.lstatSync(p).isDirectory()) {
++        fs.chmodSync(p, 0o700);
++        for (const name of fs.readdirSync(p)) unseal(path.join(p,name));
++      }
++    }
++    unseal(dir);
++    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
++  });
++  const manifest = watcherManifest();
++  const original = manifest.sources[0];
++  manifest.sources = paths.map((pathname, i) => ({ ...original,
++    sourceId: "source-" + i, fetchMode: rendered ? "RENDERED" : "HTTP",
++    urls: (Array.isArray(pathname) ? pathname : [pathname]).map((p, j) => ({ ...original.urls[0],
++      role: j === 0 ? "PRIMARY" : "TERMS", url: "https://issuer" + (i % 2) + ".example/" + p,
++      allowedHosts: ["issuer0.example", "issuer1.example"] })),
++  }));
++  const manifestPath = path.join(dir, "manifest.json");
++  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
++  const output = path.join(dir, "retained");
++  const log = path.join(dir, "http.jsonl");
++  const child = spawn(process.execPath, ["--import", path.join(ROOT, "test/fixtures/diagnostic-network.mjs"),
++    path.join(ROOT, "run.mjs"), "--diagnostic", "--manifest", manifestPath,
++    "--limit", String(paths.length), "--diagnostic-output", output],
++    { cwd: ROOT, env: { ...process.env, DIAGNOSTIC_FIXTURE_LOG: log }, stdio: ["ignore", "pipe", "pipe"] });
++  let stdout = "", stderr = "";
++  child.stdout.on("data", b => { stdout += b; });
++  child.stderr.on("data", b => { stderr += b; });
++  let poll;
++  if (interrupt) poll = setInterval(() => {
++    if (fs.existsSync(log)) child.kill("SIGKILL");
++  }, 20);
++  const guard = setTimeout(() => child.kill("SIGKILL"), 100000);
++  const code = await new Promise(resolve => child.on("exit", resolve));
++  clearTimeout(guard); clearInterval(poll);
++  if (!interrupt) assert.equal(code, 0, stderr + stdout);
++  const events = fs.readFileSync(path.join(output, "diagnostic-requests.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
++  const requests = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [];
++  return { output, events, requests, stdout };
++}
++test("real diagnostic entry shares 40 slots across retries and concurrent sources", { timeout: 100000 }, async t => {
++  const r = await run(t, Array.from({length:20}, () => "retry"));
++  assert.equal(r.requests.length, 40);
++  const starts = r.events.filter(e => e.type === "STARTED");
++  assert.equal(starts.length, 40);
++  assert.equal(new Set(starts.map(e => e.id)).size, 40);
++  assert.ok(starts.every(e => e.active <= 2));
++  for (const host of new Set(r.requests.map(e => e.host))) {
++    const rows = r.requests.filter(e => e.host === host);
++    for (let i=1;i<rows.length;i++) assert.ok(rows[i].at-rows[i-1].at >= 1995);
++  }
++  assert.ok(fs.existsSync(path.join(r.output,"catalog-control.sqlite")));
++});
++test("redirect hops share request accounting", { timeout: 20000 }, async t => {
++  const r = await run(t, ["redirect"]);
++  assert.ok(r.requests.some(e => e.path === "/final"));
++  assert.equal(r.requests.length, r.events.filter(e => e.type === "STARTED").length);
++});
++test("rendered acquisition is unresolved and makes no request", async t => {
++  const r = await run(t, ["render"], { rendered:true });
++  assert.equal(r.requests.length,0);
++});
++test("stalled body is bounded by request and source deadlines", { timeout: 60000 }, async t => {
++  const r = await run(t, ["stall"]);
++  const starts = r.events.filter(e => e.type === "STARTED");
++  const errors = r.events.filter(e => e.type === "ERROR");
++  assert.ok(starts.length <= 4);
++  assert.ok(errors.length > 0);
++  assert.ok(Date.parse(errors.at(-1).at)-Date.parse(starts[0].at) < 46000);
++  for(const e of errors) assert.ok(Date.parse(e.at)-Date.parse(starts.find(s=>s.id===e.id).at)<16000);
++});
++test("interruption retains unfinished request accounting", { timeout: 15000 }, async t => {
++  const r = await run(t, ["stall"], { interrupt:true });
++  assert.equal(r.requests.length,1);
++  assert.equal(r.events.filter(e=>e.type==="STARTED").length,1);
++  assert.equal(r.events.filter(e=>e.type==="FINISHED").length,0);
++});
++
++test("multiple URLs per source share the gate", { timeout: 20000 }, async t => {
++  const r = await run(t, [["first", "second"]]);
++  assert.ok(r.requests.some(e => e.path === "/first"));
++  assert.ok(r.requests.some(e => e.path === "/second"));
++  assert.equal(r.requests.length,r.events.filter(e=>e.type==="STARTED").length);
++});
+--- /dev/null
++++ b/test/fixtures/diagnostic-network.mjs
+@@ -0,0 +1,31 @@
++// Controlled network seam for child-process diagnostic entry tests only.
++// No sockets are opened: public DNS and HTTPS are replaced before run.mjs loads.
++import https from "node:https";
++import dns from "node:dns/promises";
++import { EventEmitter } from "node:events";
++import { PassThrough } from "node:stream";
++import fs from "node:fs";
++dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
++let count = 0;
++https.request = (options, callback) => {
++  const req = new EventEmitter();
++  req.end = () => {
++    count += 1;
++    fs.appendFileSync(process.env.DIAGNOSTIC_FIXTURE_LOG, JSON.stringify({
++      at: Date.now(), host: options.hostname, path: options.path, count,
++    }) + "\n");
++    const response = new PassThrough();
++    response.setTimeout = () => response;
++    response.statusCode = options.path.includes("retry") ? 503
++      : options.path.includes("redirect") ? 302 : 200;
++    response.headers = { "content-type": "text/html", etag: '"fixture"' };
++    if (response.statusCode === 302) response.headers.location = "/final";
++    req.destroy = (error) => { response.destroy(error); req.emit("error", error); };
++    queueMicrotask(() => {
++      callback(response);
++      if (!options.path.includes("stall")) response.end("<html><body>offer-a 100 USD public program terms " + "terms ".repeat(100) + "</body></html>");
++    });
++  };
++  req.destroy = (error) => req.emit("error", error);
++  return req;
++};
