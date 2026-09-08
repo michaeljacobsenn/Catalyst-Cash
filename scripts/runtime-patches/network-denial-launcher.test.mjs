@@ -32,12 +32,13 @@ function probe(name, body) {
 }
 
 async function launch(command, commandArgs, { suffix = "", entry = commandArgs.find((argument) => argument.startsWith(root + path.sep)) } = {}) {
+  const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-outputs-"));
   const result = await launchNetworkDenied({
     candidate: root,
     entry,
-    log: path.join(root, `denial${suffix}.jsonl`),
-    stdout: path.join(root, `denial${suffix}.out`),
-    stderr: path.join(root, `denial${suffix}.err`),
+    log: path.join(outputRoot, `denial${suffix}.jsonl`),
+    stdout: path.join(outputRoot, `denial${suffix}.out`),
+    stderr: path.join(outputRoot, `denial${suffix}.err`),
     command,
     commandArgs,
   });
@@ -119,9 +120,9 @@ fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
     const result = await launchNetworkDenied({
       candidate: root,
       entry: command,
-      log: path.join(root, "unavailable.jsonl"),
-      stdout: path.join(root, "unavailable.out"),
-      stderr: path.join(root, "unavailable.err"),
+      log: path.join(os.tmpdir(), `network-denial-unavailable-${process.pid}.jsonl`),
+      stdout: path.join(os.tmpdir(), `network-denial-unavailable-${process.pid}.out`),
+      stderr: path.join(os.tmpdir(), `network-denial-unavailable-${process.pid}.err`),
       command: process.execPath,
       commandArgs: [command],
       // Simulated by pointing the profile check at an impossible platform below.
@@ -184,12 +185,42 @@ console.log(JSON.stringify(attempts));`;
     }
   });
 
-  it("refuses to overwrite retained evidence", async () => {
+  it("accepts explicit external outputs", async () => {
+    const entry = probe("external-entry.mjs", "console.log('external');");
+    const run = await launch(process.execPath, [entry], { suffix: "-external" });
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.trim()).toBe("external");
+  });
+
+  it("refuses candidate output paths before mutation", async () => {
     const entry = probe("existing-entry.mjs", "console.log('not run');");
-    const log = path.join(root, "existing.jsonl");
-    fs.writeFileSync(log, "{}\n");
+    const before = fs.readdirSync(root).sort();
+    for (const option of ["log", "stdout", "stderr"]) {
+      await expect(launchNetworkDenied({
+        candidate: root, entry, [option]: path.join(root, `${option}.jsonl`),
+        command: process.execPath, commandArgs: [entry],
+      })).rejects.toThrow(new RegExp(`${option}.*outside`));
+    }
+    expect(fs.readdirSync(root).sort()).toEqual(before);
+  });
+
+  it("refuses output through a symlinked parent", async () => {
+    const entry = probe("symlink-entry.mjs", "console.log('not run');");
+    const outsideParent = fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-link-"));
+    const link = path.join(outsideParent, "candidate-link");
+    fs.symlinkSync(root, link, "dir");
     await expect(launchNetworkDenied({
-      candidate: root, entry, log, command: process.execPath, commandArgs: [entry],
-    })).rejects.toThrow(/already exists/);
+      candidate: root, entry, log: path.join(link, "refused.jsonl"), command: process.execPath, commandArgs: [entry],
+    })).rejects.toThrow(/outside/);
+    fs.rmSync(outsideParent, { recursive: true, force: true });
+  });
+
+  it("uses independent external defaults when outputs are omitted", async () => {
+    const entry = probe("default-entry.mjs", "console.log('default');");
+    const first = await launchNetworkDenied({ candidate: root, cwd: root, entry, command: process.execPath, commandArgs: [entry] });
+    const second = await launchNetworkDenied({ candidate: root, cwd: root, entry, command: process.execPath, commandArgs: [entry] });
+    expect(first.logPath).not.toBe(second.logPath);
+    expect(first.logPath.startsWith(root + path.sep)).toBe(false);
+    expect(second.logPath.startsWith(root + path.sep)).toBe(false);
   });
 });

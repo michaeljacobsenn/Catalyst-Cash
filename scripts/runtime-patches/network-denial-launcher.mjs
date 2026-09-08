@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
+import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -38,7 +39,7 @@ function valueAfter(args, flag, required = true) {
 function parseArguments(argv) {
   const separator = argv.indexOf("--");
   if (separator < 0 || separator === argv.length - 1) {
-    fail("usage: --candidate DIR --entry FILE --log FILE [--cwd DIR] -- COMMAND [ARGS...]");
+    fail("usage: --candidate DIR --entry FILE [--log FILE] [--cwd DIR] -- COMMAND [ARGS...]");
   }
   const options = argv.slice(0, separator);
   const command = argv[separator + 1];
@@ -46,10 +47,10 @@ function parseArguments(argv) {
   return {
     candidate: valueAfter(options, "--candidate"),
     entry: valueAfter(options, "--entry"),
-    cwd: valueAfter(options, "--cwd", false),
+    cwd: valueAfter(options, "--cwd"),
     log: valueAfter(options, "--log"),
-    stdout: valueAfter(options, "--stdout", false),
-    stderr: valueAfter(options, "--stderr", false),
+    stdout: valueAfter(options, "--stdout"),
+    stderr: valueAfter(options, "--stderr"),
     command,
     commandArgs,
   };
@@ -75,14 +76,62 @@ function realFile(file, label) {
 }
 
 function within(root, candidate) {
-  return candidate === root || candidate.startsWith(root + path.sep);
+  const relative = path.relative(root, candidate);
+  return relative === "" || (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative));
 }
 
-function prepareOutput(file, fallback, label) {
-  const resolved = path.resolve(file || fallback);
-  fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
-  if (fs.existsSync(resolved)) fail(`${label} already exists: ${resolved}`);
-  return resolved;
+function validateOutputDestination(file, candidateRoot, label) {
+  const resolved = path.resolve(file);
+  let current = resolved;
+  const missing = [];
+  for (;;) {
+    try {
+      fs.lstatSync(current);
+      break;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      missing.unshift(path.basename(current));
+      current = path.dirname(current);
+    }
+  }
+  // Resolve the existing ancestor before appending not-yet-created components.
+  // lstat also detects dangling symlinks, whose realpath fails closed.
+  const canonical = path.join(fs.realpathSync(current), ...missing);
+  if (within(candidateRoot, resolved) || within(candidateRoot, canonical)) {
+    fail(`${label} must be outside --candidate: ${resolved}`);
+  }
+  if (!missing.length) fail(`${label} already exists: ${resolved}`);
+  if (!fs.statSync(current).isDirectory()) fail(`${label} parent must be a directory`);
+  return canonical;
+}
+
+function prepareOutputs(candidateRoot, log, stdout, stderr) {
+  const supplied = [log, stdout, stderr];
+  const labels = ["--log", "--stdout", "--stderr"];
+  // No mutation until every explicit destination and default base is validated.
+  const destinations = supplied.map((file, index) => file == null ? null
+    : validateOutputDestination(file, candidateRoot, labels[index]));
+  const needsDefaults = destinations.includes(null);
+  let runDirectory;
+  if (needsDefaults) {
+    const temporaryRoot = fs.realpathSync(os.tmpdir());
+    if (within(candidateRoot, temporaryRoot)) fail("default output directory must be outside --candidate");
+    runDirectory = path.join(temporaryRoot, `network-denial-output-${crypto.randomUUID()}`);
+    const names = ["network-denial.jsonl", "network-denial.stdout", "network-denial.stderr"];
+    for (let index = 0; index < destinations.length; index++) {
+      destinations[index] ??= validateOutputDestination(path.join(runDirectory, names[index]), candidateRoot, labels[index]);
+    }
+  }
+  if (new Set(destinations).size !== destinations.length) fail("output destinations must be distinct");
+  for (const destination of destinations) {
+    if (destinations.some((other) => other !== destination && within(other, destination))) {
+      fail("output destinations must not be ancestors of one another");
+    }
+  }
+  // Exclusive allocation: a concurrent run can never reuse this directory.
+  if (runDirectory) fs.mkdirSync(runDirectory, { mode: 0o700 });
+  for (const destination of destinations) fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
+  return destinations;
 }
 
 function cleanEnvironment() {
@@ -164,17 +213,7 @@ export async function launchNetworkDenied({
     // Tooling such as the host Node binary is permitted; the candidate and cwd
     // remain the binding recorded in the qualification evidence.
   }
-  const logPath = prepareOutput(log, path.join(workingDirectory, "network-denial.jsonl"), "--log");
-  const stdoutPath = prepareOutput(
-    stdout,
-    path.join(path.dirname(logPath), path.basename(logPath) + ".stdout"),
-    "--stdout",
-  );
-  const stderrPath = prepareOutput(
-    stderr,
-    path.join(path.dirname(logPath), path.basename(logPath) + ".stderr"),
-    "--stderr",
-  );
+  const [logPath, stdoutPath, stderrPath] = prepareOutputs(candidateRoot, log, stdout, stderr);
   const { environment, removed } = cleanEnvironment();
   const events = {
     schemaVersion: 1,
