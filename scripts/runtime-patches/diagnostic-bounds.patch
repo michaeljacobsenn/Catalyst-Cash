@@ -559,3 +559,50 @@
 +  req.destroy = (error) => req.emit("error", error);
 +  return req;
 +};
+diff -ruN --exclude=node_modules /Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/lib/retention.mjs /tmp/a2runtime-edit.oHhF1v/lib/retention.mjs
+--- a/lib/retention.mjs	2026-07-29 02:43:54
++++ b/lib/retention.mjs	2026-09-08 07:40:20
+@@ -172,6 +172,27 @@
+   return { attemptIds, captureMetadataPaths, captureObjectHashes, packetPaths, unsafe };
+ }
+ 
++function unresolvedInflightAttemptIds(root) {
++  const protectedNames = new Set();
++  if (!fs.existsSync(root)) return protectedNames;
++  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
++    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
++    const journal = path.join(root, entry.name, "diagnostic-requests.jsonl");
++    if (!fs.existsSync(journal)) continue;
++    const open = new Set();
++    for (const line of fs.readFileSync(journal, "utf8").split("\n")) {
++      if (!line.trim()) continue;
++      let event;
++      try { event = JSON.parse(line); } catch { protectedNames.add(entry.name); break; }
++      if (!Number.isInteger(event.id)) continue;
++      if (event.type === "STARTED") open.add(event.id);
++      if (["FINISHED", "ERROR", "CANCELLED"].includes(event.type)) open.delete(event.id);
++    }
++    if (open.size > 0) protectedNames.add(entry.name);
++  }
++  return protectedNames;
++}
++
+ function pruneDirectories(root, cutoffMs, protectedNames) {
+   let removed = 0;
+   let unsafe = 0;
+@@ -415,10 +436,13 @@
+     nowMs - diagnosticRetentionDays * DAY_MS,
+     normalized.attemptIds,
+   );
++  const inflightRoot = path.join(absolute, "artifacts", "inflight");
++  const unresolvedInflight = unresolvedInflightAttemptIds(inflightRoot);
++  const inflightPins = new Set([...normalized.attemptIds, ...unresolvedInflight]);
+   const inflight = pruneDirectories(
+-    path.join(absolute, "artifacts", "inflight"),
++    inflightRoot,
+     nowMs - inflightRetentionDays * DAY_MS,
+-    normalized.attemptIds,
++    inflightPins,
+   );
+   const gatewayResults = GATEWAY_PACKET_NAMESPACES.map((namespace) =>
+     pruneFiles(

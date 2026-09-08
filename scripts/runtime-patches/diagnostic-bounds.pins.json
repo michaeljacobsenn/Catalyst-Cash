@@ -23,6 +23,10 @@
     "before": null,
     "after": "b65db18d90033108ade4061a307c1b49870b9253da44045a6e9e1cf8ad351753"
   },
+  "lib/retention.mjs": {
+    "before": "3cd89d976d1a137f1f5f0b66ee7776730366e5a4f986214ed72d8dce15c1bcd8",
+    "after": "5bd440ed308b1740ce39324b6c301d11d5cb7031fb0f3b383cd82cf0979716f5"
+  },
   "test/fixtures/diagnostic-network.mjs": {
     "before": null,
     "after": "3abf85d9f8daf78386db327c839550c87622402619a1bc83e92e76bbe35466c9"
