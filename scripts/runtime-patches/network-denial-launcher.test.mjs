@@ -1,7 +1,9 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { UNRESOLVED_EXIT, launchNetworkDenied } from "./network-denial-launcher.mjs";
@@ -23,6 +25,21 @@ afterEach(() => {
   listener?.close();
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+
+function inventory(directory) {
+  const records = [];
+  const visit = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const absolute = path.join(current, entry.name);
+      const relative = path.relative(directory, absolute);
+      if (entry.isDirectory()) visit(absolute);
+      else records.push({ relative, hash: crypto.createHash("sha256").update(fs.readFileSync(absolute)).digest("hex") });
+    }
+  };
+  visit(directory);
+  return records;
+}
 
 /** Writes a probe that reports how it reached, or failed to reach, the endpoint. */
 function probe(name, body) {
@@ -222,5 +239,44 @@ console.log(JSON.stringify(attempts));`;
     expect(first.logPath).not.toBe(second.logPath);
     expect(first.logPath.startsWith(root + path.sep)).toBe(false);
     expect(second.logPath.startsWith(root + path.sep)).toBe(false);
+  });
+
+  it("keeps default-output execution successful without candidate inventory drift", async () => {
+    const entry = probe("default-success.mjs", "console.log('default-success');");
+    const before = inventory(root);
+    const first = await launchNetworkDenied({ candidate: root, cwd: root, entry, command: process.execPath, commandArgs: [entry] });
+    expect(first.exitCode).toBe(0);
+    expect(fs.readFileSync(first.stdoutPath, "utf8").trim()).toBe("default-success");
+    expect(inventory(root)).toEqual(before);
+  });
+
+  it("preserves existing external evidence and does not launch the child", async () => {
+    const entry = probe("must-not-launch.mjs", `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(path.join(root, "launched.txt"))}, "launched");`);
+    const evidence = path.join(os.tmpdir(), `network-denial-retained-${crypto.randomUUID()}.jsonl`);
+    const bytes = "retained evidence\\n";
+    fs.writeFileSync(evidence, bytes);
+    await expect(launchNetworkDenied({ candidate: root, entry, log: evidence, command: process.execPath, commandArgs: [entry] })).rejects.toThrow(/already exists/);
+    expect(fs.readFileSync(evidence, "utf8")).toBe(bytes);
+    expect(fs.existsSync(path.join(root, "launched.txt"))).toBe(false);
+    fs.rmSync(evidence, { force: true });
+  });
+
+  it("catches unsafe baseline defaults in a disposable comparison fixture", async () => {
+    const baseline = path.join(os.tmpdir(), `network-denial-baseline-${crypto.randomUUID()}.mjs`);
+    const runner = path.join(os.tmpdir(), `network-denial-baseline-runner-${crypto.randomUUID()}.mjs`);
+    const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-baseline-fixture-")));
+    const entry = path.join(fixture, "entry.mjs");
+    fs.writeFileSync(entry, "console.log('baseline');");
+    const baselineSource = spawnSync("git", ["show", "9b289ab7:scripts/runtime-patches/network-denial-launcher.mjs"], { encoding: "utf8" });
+    expect(baselineSource.status).toBe(0);
+    fs.writeFileSync(baseline, baselineSource.stdout);
+    fs.writeFileSync(runner, `import { launchNetworkDenied } from ${JSON.stringify(baseline)};\nconst result = await launchNetworkDenied({ candidate: ${JSON.stringify(fixture)}, cwd: ${JSON.stringify(fixture)}, entry: ${JSON.stringify(entry)}, command: process.execPath, commandArgs: [${JSON.stringify(entry)}] });\nprocess.exitCode = result.exitCode;`);
+    const result = spawnSync(process.execPath, [runner], { cwd: process.cwd(), encoding: "utf8" });
+    expect(result.status).toBe(0);
+    const created = fs.readdirSync(fixture).filter((name) => name.startsWith("network-denial"));
+    expect(created.length).toBeGreaterThan(0);
+    fs.rmSync(baseline, { force: true });
+    fs.rmSync(runner, { force: true });
+    fs.rmSync(fixture, { recursive: true, force: true });
   });
 });
