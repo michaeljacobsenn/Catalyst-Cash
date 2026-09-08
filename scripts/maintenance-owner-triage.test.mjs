@@ -193,3 +193,18 @@ describe("triage cannot move a count", () => {
     expect(() => triageMaintenanceOwnership({})).toThrow(/INVALID_COVERAGE/);
   });
 });
+
+describe("standing mandate ownership", () => {
+  it("separates one-time adoption from independent human review without changing coverage", () => {
+    const source = coverage([blockedOn("standing-policy-owner",
+      "A current signed owner mandate bound through protected release configuration.",
+      { surfaceId: "ISSUER_CARD_PICKER", assertion: "ADOPTED_BASELINE_INTEGRITY" })]);
+    const result = triageMaintenanceOwnership({ coverage: source });
+    expect(result.obligations[0]).toMatchObject({
+      accountableRole: "standing-policy-owner", producerAttributed: true,
+      settleableLocally: false, disposition: DISPOSITION.AWAITING_STANDING_POLICY_ADOPTION,
+    });
+    expect(source.receiptIssuableSurfaces).toBe(0);
+    expect(source.bundleIssuable).toBe(false);
+  });
+});

@@ -102,7 +102,7 @@ const ADAPTER_SPECS = [
   ["IDLE_CASH_RATE_POLICY", "rate-balance-fdic-relational-terms", ["external-source-lifecycle", "delivery-parity"]],
   ["INSTITUTION_IDENTITY_ALIASES", "alias-collision-telemetry-and-parity", ["derived-telemetry-fixtures", "delivery-parity"], { telemetryRequired: true }],
   ["ISSUER_BOOST_PROGRAMS", "issuer-boost-tier-and-eligibility", ["external-source-lifecycle", "delivery-parity"]],
-  ["ISSUER_CARD_PICKER", "curated-card-inventory-review-and-delivery-parity", ["business-parity-approval", "delivery-parity"]],
+  ["ISSUER_CARD_PICKER", "adopted-card-inventory-evaluation-and-delivery-parity", ["business-parity-approval", "delivery-parity"]],
   ["LEGACY_MERCHANT_CATEGORY_MAP", "legacy-map-parity-and-regression", ["derived-telemetry-fixtures", "delivery-parity"]],
   ["LOYALTY_PROGRAM_LOGO_ASSETS", "asset-byte-and-identity-parity", ["external-source-lifecycle", "assets", "delivery-parity"]],
   ["LOYALTY_PROGRAMS", "program-transfer-expiry-terms", ["external-source-lifecycle", "delivery-parity"]],

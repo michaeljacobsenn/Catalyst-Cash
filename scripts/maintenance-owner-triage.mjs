@@ -38,6 +38,7 @@ export const DISPOSITION = Object.freeze({
   AWAITING_APPROVED_BASELINE: "AWAITING_APPROVED_BASELINE",
   AWAITING_DELIVERY_OBSERVATION: "AWAITING_DELIVERY_OBSERVATION",
   AWAITING_HUMAN_APPROVAL: "AWAITING_HUMAN_APPROVAL",
+  AWAITING_STANDING_POLICY_ADOPTION: "AWAITING_STANDING_POLICY_ADOPTION",
   AWAITING_CONTRACT_DECISION: "AWAITING_CONTRACT_DECISION",
   UNCLASSIFIED: "UNCLASSIFIED",
 });
@@ -52,6 +53,10 @@ export const DISPOSITION = Object.freeze({
  * outside it. It does not say the role has approved anything.
  */
 export const ROLES = Object.freeze({
+  "standing-policy-owner": {
+    carries: "adopting or renewing an exact versioned mandate through protected release authority",
+    settleableLocally: false,
+  },
   "release-and-deployment-owner": {
     carries: "moving reviewed bytes into the release baseline, and observing what each destination actually serves",
     settleableLocally: false,
@@ -108,6 +113,7 @@ function attribute(row) {
 
 /** What the obligation is waiting on, read off the missing input rather than guessed. */
 function disposition(row, role) {
+  if (role === "standing-policy-owner") return DISPOSITION.AWAITING_STANDING_POLICY_ADOPTION;
   if (row.unmetInputs?.kind === "ABSENT_FROM_APPROVED_BASELINE"
     || row.unmetInputs?.kind === "DIFFERS_FROM_APPROVED_BASELINE") {
     return DISPOSITION.AWAITING_APPROVED_BASELINE;
