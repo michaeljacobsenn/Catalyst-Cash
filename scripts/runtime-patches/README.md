@@ -1,4 +1,4 @@
-# Bounded request admission and inflight accounting retention
+# Bounded request admission, inflight accounting retention, and accounting-gated publication
 
 This is a scoped patch to the existing source-watcher-v19 runtime, not a second runtime.
 The installed package at ~/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19
@@ -41,16 +41,16 @@ STARTED is fsynced before I/O, so a killed process still shows the reservation i
 SETTLED closes exactly one earlier STARTED and repeats its association. SETTLED records
 that this run's request allowance was reconciled for that request; it asserts nothing
 about ledger events, evidence packets or monetary budget, which keep their own pins.
-An HTTP response arriving is not by itself a settlement. Before the attempt commits, the
-journal is registered as a normal text artifact of that attempt, so publication still
-verifies an exact artifact inventory; an unsettled run never reaches that step.
+An HTTP response arriving is not by itself a settlement.
 
-## Retention of unresolved accounting
+## One authoritative validator
 
-`startup-recovery.mjs` fails an interrupted RUNNING attempt closed, after which
-`control-plane.retentionPins()` no longer pins it by state. `retention.mjs` therefore
-reads each inflight namespace's journal before pruning it, and preserves the namespace
-whenever the accounting is not provably settled:
+`lib/request-admission.mjs` owns the judgement. `validateAdmissionJournalText` returns
+null when every durably started request carries a valid, exactly associated settlement,
+and otherwise the single reason it is unresolved. `readAdmissionJournal` reads a journal
+once and judges exactly the bytes it read, so a caller can act on the same content the
+validator saw. `lib/retention.mjs` and run finalization both use it, so they can never
+disagree about whether accounting settled.
 
 - `openRequests` — a durable STARTED with no settlement.
 - `journalUnreadable` — unreadable, empty, torn (no final newline), oversized, symlinked
@@ -61,33 +61,56 @@ whenever the accounting is not provably settled:
   request id, a settlement without its start, or a duplicate settlement.
 - `associationInvalid` — a settlement whose source or URL differs from its start.
 
-Each retained namespace reports exactly one reason. `pruneOperationalArtifacts` returns
-these counts as `unresolvedInflight`, `retention-health.mjs` validates them and raises
-the blocking `RETENTION_UNRESOLVED_INFLIGHT` issue, and the run passes its own attempt
-through `activeAttemptIds` so a live journal is never reported as unresolved. Existing
-ledger, packet, capture and quota pins are unchanged and still apply independently.
+## Retention and finalization
+
+`startup-recovery.mjs` fails an interrupted RUNNING attempt closed, after which
+`control-plane.retentionPins()` no longer pins it by state. `retention.mjs` therefore
+reads each inflight namespace's journal before pruning it and preserves the namespace
+whenever the accounting is not provably settled, reporting exactly one reason for each.
+`pruneOperationalArtifacts` returns those counts as `unresolvedInflight`,
+`retention-health.mjs` validates them and raises the blocking
+`RETENTION_UNRESOLVED_INFLIGHT` issue, and the run passes its own attempt through
+`activeAttemptIds` so a live journal is never reported as unresolved.
+
+That exemption is a retention rule only. Before it commits, `run.mjs` reads its own
+journal through the same validator, ahead of governed-release checkpoints, artifact
+writes and the journal's own registration. Unresolved or missing accounting queues a
+CRITICAL `STATE_CORRUPT` control event, fails the attempt closed under
+`REQUEST_ACCOUNTING_UNRESOLVED`, and leaves the namespace in inflight holding only the
+journal: durable, explicitly unresolved, and never published. Registration records
+accounting that already settled; it never makes it settled. Existing ledger, packet,
+capture and quota pins are unchanged and still apply independently.
 
 ## Qualification
 
 Qualification uses the real run.mjs child-process entry point for the diagnostic path and
-the real `observeAdmittedSources` seam, ledger, publisher and transport for the governed
-FULL path. The test preloads replace DNS and HTTPS with controlled streams, so no sockets
-or live issuer requests are made. They do not bypass manifest, package integrity or
-ledger validation. Test copies generate their own package inventory and seal its manifest;
-this is test integrity metadata, not a signing/approval event or installation manifest.
+for governed FULL, plus the real `observeAdmittedSources` seam, ledger, publisher and
+transport for the gate's own contracts. The governed FULL fixture builds an actual
+synthetic release bundle, binding receipt and matching record release, registers them
+through the runtime's own `--coverage-sync` and `tools/sync-record-release.mjs`, and
+then runs FULL: every governance check runs unchanged. The test preloads replace DNS and
+HTTPS with controlled streams, so no sockets or live issuer requests are made, and inject
+a one-shot settlement-write fault. They do not bypass manifest, package integrity,
+governance or ledger validation. Test copies generate their own package inventory and
+seal its manifest; this is test integrity metadata, not a signing/approval event or
+installation manifest.
 
-Run the existing runtime syntax verifier and these Node tests in the isolated patched copy:
+Run the existing runtime syntax verifier and these Node tests in the isolated patched copy,
+with CC_REPO pointing at the app checkout that provides the release builder (the governed
+entry tests skip themselves when it is absent):
 test/diagnostic-entry.test.mjs, test/full-admission-entry.test.mjs,
+test/full-governed-entry.test.mjs, test/governed-release.test.mjs,
 test/retention-inflight-accounting.test.mjs, test/retention.test.mjs,
 test/retention-health.test.mjs, test/startup-recovery.test.mjs,
 test/run-capture.test.mjs, test/runtime-package-manifest.test.mjs,
 test/secure-transport.test.mjs, test/transport-cache.test.mjs.
 The installed runtime package manifest must not be silently restamped to install the patch.
 
-This patch qualifies the shared admission gate and inflight accounting retention. It does
-not qualify aggregate daily/monthly request budgets, due scheduling or discovery; those
-remain A5 and A2 discovery obligations. No app/shared/worker source changes: app-wide
-lanes are not meaningful qualification for this unapplied external-runtime patch.
+This patch qualifies the shared admission gate, inflight accounting retention and
+accounting-gated publication through the real governed FULL and diagnostic entries. It
+does not qualify aggregate daily/monthly request budgets, due scheduling or discovery;
+those remain A5 and A2 discovery obligations. No app/shared/worker source changes:
+app-wide lanes are not meaningful qualification for this unapplied external-runtime patch.
 
 Cohort: REWARDS_CATALOG has 167 source-debt records with zero associated candidate URLs.
 159 candidate entries / 130 unique URLs belong to other records. A live batch still

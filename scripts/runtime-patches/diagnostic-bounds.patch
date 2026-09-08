@@ -1,6 +1,6 @@
 diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
---- a/lib/fetch.mjs	2026-09-08 09:29:03
-+++ b/lib/fetch.mjs	2026-09-08 09:29:03
+--- a/lib/fetch.mjs	2026-09-08 10:19:26
++++ b/lib/fetch.mjs	2026-09-08 10:19:27
 @@ -1,3 +1,4 @@
 +import { diagnosticContext } from "./request-admission.mjs";
  import { setTimeout as sleep } from "node:timers/promises";
@@ -29,8 +29,8 @@ diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
          conditionalCache,
 diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 --- a/lib/request-admission.mjs	1969-12-31 19:00:00
-+++ b/lib/request-admission.mjs	2026-09-08 09:29:03
-@@ -0,0 +1,108 @@
++++ b/lib/request-admission.mjs	2026-09-08 10:19:27
+@@ -0,0 +1,202 @@
 +import fs from "node:fs";
 +import crypto from "node:crypto";
 +import path from "node:path";
@@ -39,6 +39,15 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 +// The journal is JSON lines under a registrable artifact name so the exclusive
 +// attempt namespace it lives in can be published without an unregistered file.
 +export const REQUEST_JOURNAL_NAME = "request-admission.txt";
++export const ADMISSION_JOURNAL_MAX_BYTES = 8 * 1024 * 1024;
++// One reason per namespace, in the order retention and finalization report them.
++export const ADMISSION_UNRESOLVED_REASONS = Object.freeze([
++  "associationInvalid",
++  "journalUnreadable",
++  "lifecycleInvalid",
++  "openRequests",
++  "schemaUnsupported",
++]);
 +export const ADMISSION_LIMITS = Object.freeze({
 +  requests: 40,
 +  concurrency: 2,
@@ -139,9 +148,94 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 +    },
 +  };
 +}
++
++function isPlainObject(value) {
++  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
++}
++
++/**
++ * The authoritative reading of one request journal, shared by run finalization
++ * and by retention so they can never disagree about whether accounting settled.
++ *
++ * Returns null when every durably started request carries a valid, exactly
++ * associated settlement, and otherwise the single reason the accounting is
++ * unresolved. Anything unreadable, unsupported or ambiguous is unresolved: a
++ * reader that cannot understand accounting has not established that it settled.
++ */
++export function validateAdmissionJournalText(text) {
++  if (typeof text !== "string") return "journalUnreadable";
++  // Every record is fsynced with its terminating newline, so a missing final
++  // newline is a torn append and the accounting it describes is unknown.
++  if (text === "" || !text.endsWith("\n")) return "journalUnreadable";
++  const open = new Map();
++  const seen = new Set();
++  let index = 0;
++  let started = 0;
++  for (const line of text.slice(0, -1).split("\n")) {
++    index += 1;
++    let event;
++    try {
++      event = JSON.parse(line);
++    } catch {
++      return "journalUnreadable";
++    }
++    if (!isPlainObject(event) || typeof event.type !== "string") return "journalUnreadable";
++    if (event.type === "LIMITS") {
++      if (index !== 1) return "lifecycleInvalid";
++      continue;
++    }
++    if (index === 1) return "lifecycleInvalid";
++    if (event.type !== "STARTED" && event.type !== "SETTLED") return "schemaUnsupported";
++    if (!Number.isInteger(event.id) || event.id < 1 ||
++      typeof event.sourceId !== "string" || event.sourceId === "" ||
++      typeof event.url !== "string" || event.url === "") {
++      return "schemaUnsupported";
++    }
++    const association = event.sourceId + "\u0000" + event.url;
++    if (event.type === "STARTED") {
++      started += 1;
++      // Request identity is the run's own monotonic reservation counter.
++      if (event.id !== started || seen.has(event.id)) return "lifecycleInvalid";
++      seen.add(event.id);
++      open.set(event.id, association);
++      continue;
++    }
++    if (!open.has(event.id)) return "lifecycleInvalid";
++    if (open.get(event.id) !== association) return "associationInvalid";
++    open.delete(event.id);
++  }
++  return open.size > 0 ? "openRequests" : null;
++}
++
++/**
++ * Reads a journal once and validates exactly the bytes that were read, so a
++ * caller can act on the same content the validator judged. `present` is false
++ * only when no journal exists at all; that is the absence of accounting, not
++ * evidence that any accounting settled.
++ */
++export function readAdmissionJournal(journalPath) {
++  let stat;
++  try {
++    stat = fs.lstatSync(journalPath);
++  } catch (error) {
++    return error?.code === "ENOENT"
++      ? { present: false, reasonCode: null, text: null }
++      : { present: true, reasonCode: "journalUnreadable", text: null };
++  }
++  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > ADMISSION_JOURNAL_MAX_BYTES) {
++    return { present: true, reasonCode: "journalUnreadable", text: null };
++  }
++  let text;
++  try {
++    text = fs.readFileSync(journalPath, "utf8");
++  } catch {
++    return { present: true, reasonCode: "journalUnreadable", text: null };
++  }
++  return { present: true, reasonCode: validateAdmissionJournalText(text), text };
++}
 diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
---- a/lib/retention-health.mjs	2026-09-08 09:29:03
-+++ b/lib/retention-health.mjs	2026-09-08 09:29:03
+--- a/lib/retention-health.mjs	2026-09-08 10:19:26
++++ b/lib/retention-health.mjs	2026-09-08 10:19:27
 @@ -35,10 +35,20 @@
    "removedRollbackBundles",
    "retainedBytes",
@@ -194,96 +288,30 @@ diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
    if (capture.quota.status === "HARD_EXCEEDED") issues.push("CAPTURE_HARD_QUOTA_EXCEEDED");
    if (operational.quota.status === "SOFT_EXCEEDED") issues.push("OPERATIONAL_SOFT_QUOTA_EXCEEDED");
 diff -ruN a/lib/retention.mjs b/lib/retention.mjs
---- a/lib/retention.mjs	2026-09-08 09:29:03
-+++ b/lib/retention.mjs	2026-09-08 09:29:03
-@@ -7,6 +7,8 @@
- const CAPTURE_METADATA_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\.[a-f0-9]{64}\.json$/;
- const MEBIBYTE = 1024 * 1024;
- const GIBIBYTE = 1024 * MEBIBYTE;
-+const ADMISSION_JOURNAL_NAME = "request-admission.txt";
-+const ADMISSION_JOURNAL_MAX_BYTES = 8 * MEBIBYTE;
- const GATEWAY_PACKET_NAMESPACES = Object.freeze([
-   "verified",
-   "verified-control",
-@@ -172,6 +174,105 @@
+--- a/lib/retention.mjs	2026-09-08 10:19:26
++++ b/lib/retention.mjs	2026-09-08 10:19:27
+@@ -1,6 +1,12 @@
+ import fs from "node:fs";
+ import path from "node:path";
+ 
++import {
++  ADMISSION_UNRESOLVED_REASONS,
++  REQUEST_JOURNAL_NAME,
++  readAdmissionJournal,
++} from "./request-admission.mjs";
++
+ const DAY_MS = 86400000;
+ const HASH_RE = /^[a-f0-9]{64}$/;
+ const SAFE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+@@ -172,6 +178,35 @@
    return { attemptIds, captureMetadataPaths, captureObjectHashes, packetPaths, unsafe };
  }
  
 +// A namespace is resolved only when every durably started request carries a
-+// valid, exactly associated settlement. Anything unreadable, unsupported or
-+// ambiguous keeps the namespace and reports why: retention must never resolve
-+// accounting it cannot read. A settlement closes the run's request allowance
++// valid, exactly associated settlement. The judgement itself belongs to the
++// admission module, so retention and run finalization can never disagree about
++// whether accounting settled. A settlement closes the run's request allowance
 +// only; it is not evidence that a ledger event or monetary budget settled.
-+const UNRESOLVED_INFLIGHT_REASONS = Object.freeze([
-+  "associationInvalid",
-+  "journalUnreadable",
-+  "lifecycleInvalid",
-+  "openRequests",
-+  "schemaUnsupported",
-+]);
-+
-+function isPlainObject(value) {
-+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-+}
-+
-+function admissionJournalReason(journal) {
-+  let stat;
-+  try {
-+    stat = fs.lstatSync(journal);
-+  } catch (error) {
-+    return error?.code === "ENOENT" ? null : "journalUnreadable";
-+  }
-+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > ADMISSION_JOURNAL_MAX_BYTES) {
-+    return "journalUnreadable";
-+  }
-+  let text;
-+  try {
-+    text = fs.readFileSync(journal, "utf8");
-+  } catch {
-+    return "journalUnreadable";
-+  }
-+  // Every record is fsynced with its terminating newline, so a missing final
-+  // newline is a torn append and the accounting it describes is unknown.
-+  if (text === "" || !text.endsWith("\n")) return "journalUnreadable";
-+  const open = new Map();
-+  const seen = new Set();
-+  let index = 0;
-+  let started = 0;
-+  for (const line of text.slice(0, -1).split("\n")) {
-+    index += 1;
-+    let event;
-+    try {
-+      event = JSON.parse(line);
-+    } catch {
-+      return "journalUnreadable";
-+    }
-+    if (!isPlainObject(event) || typeof event.type !== "string") return "journalUnreadable";
-+    if (event.type === "LIMITS") {
-+      if (index !== 1) return "lifecycleInvalid";
-+      continue;
-+    }
-+    if (index === 1) return "lifecycleInvalid";
-+    if (event.type !== "STARTED" && event.type !== "SETTLED") return "schemaUnsupported";
-+    if (!Number.isInteger(event.id) || event.id < 1 ||
-+      typeof event.sourceId !== "string" || event.sourceId === "" ||
-+      typeof event.url !== "string" || event.url === "") {
-+      return "schemaUnsupported";
-+    }
-+    const association = event.sourceId + "\u0000" + event.url;
-+    if (event.type === "STARTED") {
-+      started += 1;
-+      // Request identity is the run's own monotonic reservation counter.
-+      if (event.id !== started || seen.has(event.id)) return "lifecycleInvalid";
-+      seen.add(event.id);
-+      open.set(event.id, association);
-+      continue;
-+    }
-+    if (!open.has(event.id)) return "lifecycleInvalid";
-+    if (open.get(event.id) !== association) return "associationInvalid";
-+    open.delete(event.id);
-+  }
-+  return open.size > 0 ? "openRequests" : null;
-+}
 +
 +function unresolvedInflightNamespaces(root, activeAttemptIds) {
 +  const unresolved = new Map();
@@ -295,15 +323,15 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
 +    if (!entry.isDirectory() || fs.lstatSync(directory).isSymbolicLink()) continue;
 +    // The attempt this process is running owns a journal that is still open.
 +    if (activeAttemptIds.has(entry.name)) continue;
-+    const reason = admissionJournalReason(path.join(directory, ADMISSION_JOURNAL_NAME));
-+    if (reason) unresolved.set(entry.name, reason);
++    const journal = readAdmissionJournal(path.join(directory, REQUEST_JOURNAL_NAME));
++    if (journal.present && journal.reasonCode) unresolved.set(entry.name, journal.reasonCode);
 +  }
 +  return unresolved;
 +}
 +
 +function unresolvedInflightReport(unresolved) {
 +  const report = { namespaces: unresolved.size };
-+  for (const reason of UNRESOLVED_INFLIGHT_REASONS) report[reason] = 0;
++  for (const reason of ADMISSION_UNRESOLVED_REASONS) report[reason] = 0;
 +  for (const reason of unresolved.values()) report[reason] += 1;
 +  return report;
 +}
@@ -311,7 +339,7 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
  function pruneDirectories(root, cutoffMs, protectedNames) {
    let removed = 0;
    let unsafe = 0;
-@@ -364,6 +465,7 @@
+@@ -364,6 +399,7 @@
      softQuotaBytes = 1 * GIBIBYTE,
      hardQuotaBytes = 2 * GIBIBYTE,
      pins = {},
@@ -319,7 +347,7 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
    } = {},
  ) {
    const nowMs = now.getTime();
-@@ -380,11 +482,24 @@
+@@ -380,11 +416,24 @@
    const normalized = normalizedPins(absolute, pins);
    const latest = latestProtectedAttempt(absolute);
    if (latest.attemptId) normalized.attemptIds.add(latest.attemptId);
@@ -345,7 +373,7 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
    if (unsafePins > 0) {
      const retainedBytes = operationalUsage(absolute);
      return {
-@@ -399,6 +514,7 @@
+@@ -399,6 +448,7 @@
          rollbackBundles: 0,
        },
        missingPins: pinState.missing + packetMissing,
@@ -353,7 +381,7 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
        unsafeEntries: unsafePins,
        pruneDeferred: true,
        retainedBytes,
-@@ -416,9 +532,9 @@
+@@ -416,9 +466,9 @@
      normalized.attemptIds,
    );
    const inflight = pruneDirectories(
@@ -365,7 +393,7 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
    );
    const gatewayResults = GATEWAY_PACKET_NAMESPACES.map((namespace) =>
      pruneFiles(
-@@ -440,6 +556,7 @@
+@@ -440,6 +490,7 @@
        rollbackBundles: rollback.retainedPins,
      },
      missingPins: pinState.missing + packetMissing,
@@ -374,8 +402,8 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
        attempts.unsafe +
        diagnostics.unsafe +
 diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
---- a/lib/secure-transport.mjs	2026-09-08 09:29:03
-+++ b/lib/secure-transport.mjs	2026-09-08 09:29:03
+--- a/lib/secure-transport.mjs	2026-09-08 10:19:26
++++ b/lib/secure-transport.mjs	2026-09-08 10:19:27
 @@ -1,3 +1,4 @@
 +import { admissionContext } from "./request-admission.mjs";
  import { createHash } from "node:crypto";
@@ -476,15 +504,19 @@ diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
          timeoutMs: remainingTimeoutMs,
          maximumBytes,
 diff -ruN a/run.mjs b/run.mjs
---- a/run.mjs	2026-09-08 09:29:03
-+++ b/run.mjs	2026-09-08 09:29:03
-@@ -1,4 +1,5 @@
+--- a/run.mjs	2026-09-08 10:19:26
++++ b/run.mjs	2026-09-08 10:19:26
+@@ -1,4 +1,9 @@
  #!/usr/bin/env node
-+import { createRequestAdmissionControl, REQUEST_JOURNAL_NAME } from "./lib/request-admission.mjs";
++import {
++  REQUEST_JOURNAL_NAME,
++  createRequestAdmissionControl,
++  readAdmissionJournal,
++} from "./lib/request-admission.mjs";
  
  import fs from "node:fs";
  import os from "node:os";
-@@ -87,6 +88,7 @@
+@@ -87,6 +92,7 @@
    const options = {
      mode: "FULL",
      manifestPath: null,
@@ -492,7 +524,7 @@ diff -ruN a/run.mjs b/run.mjs
      releaseBundlePath: null,
      releaseBindingPath: null,
      expectedAppCommit: null,
-@@ -97,6 +99,7 @@
+@@ -97,6 +103,7 @@
    };
    const valuedArguments = new Set([
      "--manifest",
@@ -500,7 +532,7 @@ diff -ruN a/run.mjs b/run.mjs
      "--release-bundle",
      "--release-binding",
      "--expected-app-commit",
-@@ -133,6 +136,7 @@
+@@ -133,6 +140,7 @@
      const value = argv[index + 1];
      if (!value || value.startsWith("--")) runError("RUN_ARGUMENT_INVALID", argument + " requires a value");
      index += 1;
@@ -508,7 +540,7 @@ diff -ruN a/run.mjs b/run.mjs
      if (argument === "--manifest") options.manifestPath = value;
      if (argument === "--release-bundle") options.releaseBundlePath = value;
      if (argument === "--release-binding") options.releaseBindingPath = value;
-@@ -167,6 +171,7 @@
+@@ -167,6 +175,7 @@
      }
    }
    if (options.help) return options;
@@ -516,7 +548,7 @@ diff -ruN a/run.mjs b/run.mjs
    if (coverageSync && (diagnostic || options.only || options.limit > 0)) {
      runError("RUN_ARGUMENT_INVALID", "--coverage-sync cannot be combined with diagnostic network scope");
    }
-@@ -278,6 +283,7 @@
+@@ -278,6 +287,7 @@
      mode,
      canonicalStateRoot = STATE_ROOT,
      temporaryRoot = os.tmpdir(),
@@ -524,7 +556,7 @@ diff -ruN a/run.mjs b/run.mjs
      clock,
      prepareManifest,
      ledgerOptions = {},
-@@ -295,8 +301,16 @@
+@@ -295,8 +305,16 @@
      runError("RUN_MODE_INVALID", "ledger options must be an object");
    }
    const isolated = mode === "DIAGNOSTIC";
@@ -542,7 +574,7 @@ diff -ruN a/run.mjs b/run.mjs
      : path.resolve(canonicalStateRoot);
    fs.mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
    const lock = new AtomicRunLock(stateRoot);
-@@ -339,7 +353,7 @@
+@@ -339,7 +357,7 @@
            ledger.close();
          } finally {
            lock.release();
@@ -551,7 +583,7 @@ diff -ruN a/run.mjs b/run.mjs
          }
        },
      };
-@@ -1055,6 +1069,7 @@
+@@ -1055,6 +1073,7 @@
    const context = openRunLedger(manifest, {
      mode: options.mode,
      canonicalStateRoot: STATE_ROOT,
@@ -559,7 +591,7 @@ diff -ruN a/run.mjs b/run.mjs
      ledgerOptions: {
        watcherTransportRuntimePackageRootHash: runtimePackageIntegrity.rootHash,
      },
-@@ -1068,7 +1083,9 @@
+@@ -1068,7 +1087,9 @@
        }),
    });
    manifest = context.manifest;
@@ -570,7 +602,7 @@ diff -ruN a/run.mjs b/run.mjs
      stateRoot: context.stateRoot,
      forbiddenRoots: [path.join(context.stateRoot, "artifacts")],
      runtimePackageRootHash: runtimePackageIntegrity.rootHash,
-@@ -1109,82 +1126,9 @@
+@@ -1109,82 +1130,39 @@
        epoch: new Date().toISOString().slice(0, 10),
        sourceIds: sources.map((source) => source.sourceId),
      });
@@ -652,10 +684,40 @@ diff -ruN a/run.mjs b/run.mjs
 -    conditionalCache.persist();
 -    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
 -
++    // Nothing this attempt did can settle its own accounting after the fact.
++    // The journal is read once, judged by the same validator retention uses,
++    // and only those exact bytes are registered. A missing, unreadable or
++    // unsettled journal fails the attempt closed, so the namespace stays in
++    // inflight, durable and explicitly unresolved, and never publishes. A
++    // settlement write that failed is a real loss, not a bookkeeping detail.
++    const accounting = readAdmissionJournal(path.join(attemptNamespace, REQUEST_JOURNAL_NAME));
++    if (!accounting.present) {
++      runError("REQUEST_ACCOUNTING_MISSING", "this attempt has no request accounting to verify");
++    }
++    if (accounting.reasonCode) {
++      // Durable and explicitly unresolved: the queued event and the failed
++      // attempt both survive this process, and the namespace stays in inflight.
++      ledger.enqueueControlEvent({
++        category: "STATE_CORRUPT",
++        severity: "CRITICAL",
++        sourceId: null,
++        factId: null,
++        surfaceId: null,
++        payload: {
++          reasonCode: "REQUEST_ACCOUNTING_UNRESOLVED",
++          accounting: accounting.reasonCode,
++          attemptId: attempt.attemptId,
++        },
++      });
++      runError(
++        "REQUEST_ACCOUNTING_UNRESOLVED",
++        "request accounting is unresolved (" + accounting.reasonCode + "); refusing to commit",
++      );
++    }
      if (runKind === "FULL") {
        recordGovernedReleaseCheckpoints({
          ledger,
-@@ -1201,6 +1145,7 @@
+@@ -1201,6 +1179,7 @@
      });
      operationalRetention = pruneOperationalArtifacts(context.stateRoot, new Date(), {
        pins: retentionPins,
@@ -663,23 +725,17 @@ diff -ruN a/run.mjs b/run.mjs
        softQuotaBytes: RETENTION_QUOTAS.operationalSoftBytes,
        hardQuotaBytes: RETENTION_QUOTAS.operationalHardBytes,
      });
-@@ -1246,6 +1191,15 @@
+@@ -1246,6 +1225,9 @@
      });
      publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
      publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
-+    // Seal the durable request journal as a registered artifact of this exact
-+    // attempt. Until this runs the namespace holds unregistered accounting and
-+    // retention keeps it; an unsettled journal can never reach publication.
-+    publisher.writeArtifact(
-+      attempt.attemptId,
-+      REQUEST_JOURNAL_NAME,
-+      fs.readFileSync(path.join(attemptNamespace, REQUEST_JOURNAL_NAME), "utf8"),
-+      "text/plain",
-+    );
++    // Only the exact bytes the validator judged are registered. Registration
++    // records accounting that already settled; it never makes it settled.
++    publisher.writeArtifact(attempt.attemptId, REQUEST_JOURNAL_NAME, accounting.text, "text/plain");
      ledger.commitAttempt(
        attempt.attemptId,
        buildAttemptCommitSummary(summary),
-@@ -1266,7 +1220,7 @@
+@@ -1266,7 +1248,7 @@
      process.stdout.write(output);
      process.stdout.write(
        runKind === "DIAGNOSTIC"
@@ -688,7 +744,7 @@ diff -ruN a/run.mjs b/run.mjs
          : "Artifacts: " + published.artifactPath + "\n",
      );
      process.stdout.write("Capture retention: " + JSON.stringify(captureRetention) + "\n");
-@@ -1289,6 +1243,105 @@
+@@ -1289,6 +1271,105 @@
        ledger = null;
      }
    }
@@ -796,8 +852,8 @@ diff -ruN a/run.mjs b/run.mjs
  const executedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;
 diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 --- a/test/diagnostic-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/diagnostic-entry.test.mjs	2026-09-08 09:29:03
-@@ -0,0 +1,183 @@
++++ b/test/diagnostic-entry.test.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,289 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
 +import os from "node:os";
@@ -805,7 +861,9 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +import { spawn } from "node:child_process";
 +import test from "node:test";
 +import { fileURLToPath } from "node:url";
-+import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import { AttemptPublisher, CatalogLedger, hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import { pruneOperationalArtifacts } from "../lib/retention.mjs";
++import { reconcileStartupAttempts } from "../lib/startup-recovery.mjs";
 +import { REQUEST_JOURNAL_NAME } from "../lib/request-admission.mjs";
 +const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 +function watcherManifest() {
@@ -888,7 +946,7 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  throw new Error("no request admission journal under " + output);
 +}
 +
-+async function run(t, paths, { interrupt = false, rendered = false } = {}) {
++async function run(t, paths, { interrupt = false, rendered = false, settlementFault = null } = {}) {
 +  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "diagnostic-entry-")));
 +  t.after(() => {
 +    // The runtime deliberately seals capture/artifact directories. Unseal only
@@ -915,9 +973,12 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  const output = path.join(dir, "retained");
 +  const log = path.join(dir, "http.jsonl");
 +  const child = spawn(process.execPath, ["--import", path.join(ROOT, "test/fixtures/diagnostic-network.mjs"),
++    "--import", path.join(ROOT, "test/fixtures/settlement-fault.mjs"),
 +    path.join(ROOT, "run.mjs"), "--diagnostic", "--manifest", manifestPath,
 +    "--limit", String(paths.length), "--diagnostic-output", output],
-+    { cwd: ROOT, env: { ...process.env, DIAGNOSTIC_FIXTURE_LOG: log }, stdio: ["ignore", "pipe", "pipe"] });
++    { cwd: ROOT, env: { ...process.env, DIAGNOSTIC_FIXTURE_LOG: log,
++      ...(settlementFault ? { ADMISSION_SETTLEMENT_FAULT: settlementFault } : {}) },
++      stdio: ["ignore", "pipe", "pipe"] });
 +  let stdout = "", stderr = "";
 +  child.stdout.on("data", b => { stdout += b; });
 +  child.stderr.on("data", b => { stderr += b; });
@@ -928,11 +989,17 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  const guard = setTimeout(() => child.kill("SIGKILL"), 100000);
 +  const code = await new Promise(resolve => child.on("exit", resolve));
 +  clearTimeout(guard); clearInterval(poll);
-+  if (!interrupt) assert.equal(code, 0, stderr + stdout);
++  if (!interrupt && !settlementFault) assert.equal(code, 0, stderr + stdout);
 +  const { journal, namespace } = locateJournal(output);
-+  const events = fs.readFileSync(journal, "utf8").trim().split("\n").map(JSON.parse);
++  const rawJournal = fs.readFileSync(journal, "utf8");
++  // A torn append leaves a line that is not a record; keep it out of `events`
++  // and let the test read the raw bytes when that is what it is asserting.
++  const events = rawJournal.trim().split("\n").flatMap(line => {
++    try { return [JSON.parse(line)]; } catch { return []; }
++  });
 +  const requests = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [];
-+  return { output, events, requests, stdout, journal, namespace };
++  return { output, events, rawJournal, requests, stdout, stderr, code, journal, namespace,
++    namespaceEntries: fs.readdirSync(path.dirname(journal)).sort() };
 +}
 +test("real diagnostic entry shares 40 slots across retries and concurrent sources", { timeout: 100000 }, async t => {
 +  const r = await run(t, Array.from({length:20}, () => "retry"));
@@ -981,27 +1048,127 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  assert.ok(r.requests.some(e => e.path === "/second"));
 +  assert.equal(r.requests.length,r.events.filter(e=>e.type==="STARTED").length);
 +});
++
++test("a lost settlement write keeps the attempt unresolved and out of publication", { timeout: 30000 }, async t => {
++  const r = await run(t, ["first"], { settlementFault: "eio" });
++  // The request really happened and its reservation is durable.
++  assert.equal(r.requests.length, 1);
++  assert.equal(r.events.filter(e => e.type === "STARTED").length, 1);
++  assert.equal(r.events.filter(e => e.type === "SETTLED").length, 0);
++  // The run refuses to complete rather than publishing accounting it cannot show.
++  assert.notEqual(r.code, 0);
++  assert.match(r.stderr, /request accounting is unresolved \(openRequests\)/);
++  assert.equal(r.namespace, "inflight");
++  // Nothing was registered: the namespace holds only the unresolved journal.
++  assert.deepEqual(r.namespaceEntries, [REQUEST_JOURNAL_NAME]);
++
++  // The condition is durable: the attempt is failed closed under its exact code
++  // and the unresolved accounting is queued as pending control work.
++  const ledger = new CatalogLedger(path.join(r.output, "catalog-control.sqlite"));
++  try {
++    const attemptId = path.basename(path.dirname(r.journal));
++    const attempt = ledger.getAttempt(attemptId);
++    assert.equal(attempt.state, "FAILED");
++    assert.equal(attempt.error_code, "REQUEST_ACCOUNTING_UNRESOLVED");
++    assert.equal(attempt.published_at, null);
++    const queued = ledger.db.prepare(
++      "SELECT payload_json FROM events WHERE category='STATE_CORRUPT' AND status='PENDING'",
++    ).all().map((row) => JSON.parse(row.payload_json));
++    assert.ok(queued.some((payload) => payload.reasonCode === "REQUEST_ACCOUNTING_UNRESOLVED"
++      && payload.accounting === "openRequests" && payload.attemptId === attemptId));
++  } finally {
++    ledger.close();
++  }
++});
++
++test("a torn settlement record is unreadable accounting, not a completed run", { timeout: 30000 }, async t => {
++  const r = await run(t, ["first"], { settlementFault: "torn" });
++  assert.equal(r.requests.length, 1);
++  assert.notEqual(r.code, 0);
++  assert.match(r.stderr, /request accounting is unresolved \(journalUnreadable\)/);
++  assert.equal(r.namespace, "inflight");
++  assert.deepEqual(r.namespaceEntries, [REQUEST_JOURNAL_NAME]);
++  // The torn bytes are preserved exactly as written, not repaired or discarded.
++  assert.ok(!r.rawJournal.endsWith("\n"));
++  assert.ok(r.rawJournal.includes('"type":"SETTLED"'));
++  assert.equal(r.events.filter(e => e.type === "SETTLED").length, 0);
++});
++
++test("recovery and repeated retention never settle or erase a lost request", { timeout: 30000 }, async t => {
++  const r = await run(t, ["first"], { settlementFault: "eio" });
++  assert.equal(r.namespace, "inflight");
++  const attemptId = path.basename(path.dirname(r.journal));
++  const namespace = path.dirname(r.journal);
++  const before = fs.readFileSync(r.journal);
++
++  // Two independent recoveries over the same durable state, exactly as two
++  // later runs would perform them.
++  const observed = [];
++  for (let pass = 0; pass < 2; pass += 1) {
++    const ledger = new CatalogLedger(path.join(r.output, "catalog-control.sqlite"));
++    try {
++      const publisher = new AttemptPublisher(path.join(r.output, "artifacts"), ledger);
++      const recovery = reconcileStartupAttempts({ ledger, publisher });
++      // The attempt was already failed closed, so recovery has nothing to redo.
++      assert.deepEqual(recovery.interruptedFailed, []);
++      assert.deepEqual(recovery.unpublishedRecovered, []);
++      const pins = ledger.retentionPins();
++      // The failed attempt still carries its own open control work, so the
++      // existing ledger pin holds independently of any accounting judgement.
++      assert.ok(pins.attemptIds.includes(attemptId));
++      const stale = new Date(Date.now() - 8 * 86400000);
++      fs.utimesSync(namespace, stale, stale);
++      observed.push(pruneOperationalArtifacts(r.output, new Date(), { pins }));
++      // And once that ledger work is eventually closed, the unresolved request
++      // alone still keeps the namespace: neither pin depends on the other.
++      fs.utimesSync(namespace, stale, stale);
++      observed.push(pruneOperationalArtifacts(r.output, new Date(), {
++        pins: { ...pins, attemptIds: pins.attemptIds.filter((id) => id !== attemptId) },
++      }));
++    } finally {
++      ledger.close();
++    }
++  }
++
++  assert.deepEqual(observed[2], observed[0], "repeated retention reaches the same conclusion");
++  assert.deepEqual(observed[3], observed[1]);
++  for (const result of observed) {
++    assert.equal(result.removedInflight, 0);
++    assert.equal(result.unresolvedInflight.namespaces, 1);
++    assert.equal(result.unresolvedInflight.openRequests, 1);
++  }
++  assert.equal(observed[0].retainedPins.attemptIds, 1, "the ledger pin is reported on its own");
++  assert.equal(observed[1].retainedPins.attemptIds, 0);
++  assert.equal(fs.existsSync(namespace), true);
++  assert.deepEqual(fs.readFileSync(r.journal), before, "the lost request is never rewritten");
++  assert.deepEqual(fs.readdirSync(namespace), [REQUEST_JOURNAL_NAME]);
++});
 diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-network.mjs
 --- a/test/fixtures/admission-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/admission-network.mjs	2026-09-08 09:29:03
-@@ -0,0 +1,38 @@
-+// Controlled in-process network seam for admission-gate tests. No sockets are
-+// opened: public DNS and HTTPS are replaced with deterministic streams.
++++ b/test/fixtures/admission-network.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,53 @@
++// Controlled network seam for admission-gate tests. No sockets are opened:
++// public DNS and HTTPS are replaced with deterministic streams.
++//
++// In-process tests call installControlledNetwork(t). Child-process tests preload
++// this module and set ADMISSION_NETWORK_LOG, which installs the same seam before
++// run.mjs loads and appends one line per request to that file.
 +import dns from "node:dns/promises";
++import fs from "node:fs";
 +import https from "node:https";
 +import { EventEmitter } from "node:events";
 +import { PassThrough } from "node:stream";
 +
 +const realRequest = https.request;
 +const realLookup = dns.lookup;
++const DEFAULT_BODY = "offer-a 100 USD public program terms " + "terms ".repeat(100);
 +
-+export function installControlledNetwork(t, { body = "offer-a 100 USD public program terms " + "terms ".repeat(100) } = {}) {
-+  const calls = [];
++function install(record, body) {
 +  dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
 +  https.request = (options, callback) => {
 +    const request = new EventEmitter();
 +    request.end = () => {
-+      calls.push({ at: Date.now(), host: options.hostname, path: options.path });
++      record({ at: Date.now(), host: options.hostname, path: options.path });
 +      const response = new PassThrough();
 +      response.setTimeout = () => response;
 +      response.statusCode = options.path.includes("retry") ? 503
@@ -1017,15 +1184,25 @@ diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-networ
 +    request.destroy = (error) => request.emit("error", error);
 +    return request;
 +  };
++}
++
++export function installControlledNetwork(t, { body = DEFAULT_BODY } = {}) {
++  const calls = [];
++  install((call) => calls.push(call), body);
 +  t.after(() => {
 +    https.request = realRequest;
 +    dns.lookup = realLookup;
 +  });
 +  return calls;
 +}
++
++if (process.env.ADMISSION_NETWORK_LOG) {
++  const log = process.env.ADMISSION_NETWORK_LOG;
++  install((call) => fs.appendFileSync(log, JSON.stringify(call) + "\n"), DEFAULT_BODY);
++}
 diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-network.mjs
 --- a/test/fixtures/diagnostic-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 09:29:03
++++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 10:19:26
 @@ -0,0 +1,31 @@
 +// Controlled network seam for child-process diagnostic entry tests only.
 +// No sockets are opened: public DNS and HTTPS are replaced before run.mjs loads.
@@ -1058,9 +1235,42 @@ diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-netw
 +  req.destroy = (error) => req.emit("error", error);
 +  return req;
 +};
+diff -ruN a/test/fixtures/settlement-fault.mjs b/test/fixtures/settlement-fault.mjs
+--- a/test/fixtures/settlement-fault.mjs	1969-12-31 19:00:00
++++ b/test/fixtures/settlement-fault.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,29 @@
++// Controlled storage faults for accounting tests, enabled only by
++// ADMISSION_SETTLEMENT_FAULT so the preload is inert otherwise. Both faults hit
++// the first journal write that carries a settlement, once; every other write,
++// before and after, succeeds normally.
++//
++//   eio  — the write fails with a transient device error.
++//   torn — the write lands short, leaving the record without its newline,
++//          exactly as a power loss mid-append would.
++import fs from "node:fs";
++
++const mode = process.env.ADMISSION_SETTLEMENT_FAULT;
++if (mode) {
++  const realWriteSync = fs.writeSync;
++  let injected = false;
++  fs.writeSync = function (...args) {
++    const payload = typeof args[1] === "string" ? args[1] : null;
++    if (!injected && payload && payload.includes('"type":"SETTLED"')) {
++      injected = true;
++      if (mode === "torn") {
++        const partial = payload.slice(0, Math.max(1, Math.floor(payload.length / 2)));
++        return realWriteSync.call(this, args[0], partial, ...args.slice(2));
++      }
++      const error = new Error("EIO: i/o error, write");
++      error.code = "EIO";
++      throw error;
++    }
++    return realWriteSync.apply(this, args);
++  };
++}
 diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.mjs
 --- a/test/full-admission-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/full-admission-entry.test.mjs	2026-09-08 09:29:03
++++ b/test/full-admission-entry.test.mjs	2026-09-08 10:19:26
 @@ -0,0 +1,300 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1362,9 +1572,1095 @@ diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.
 +  assert.throws(() => context.publisher.begin(attempt.attemptId),
 +    (error) => error.code === "ATTEMPT_NOT_RUNNING");
 +});
+diff -ruN a/test/full-governed-entry.test.mjs b/test/full-governed-entry.test.mjs
+--- a/test/full-governed-entry.test.mjs	1969-12-31 19:00:00
++++ b/test/full-governed-entry.test.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,236 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import test from "node:test";
++import { spawnSync } from "node:child_process";
++import { fileURLToPath } from "node:url";
++
++import { CatalogLedger } from "../lib/control-plane.mjs";
++import { REQUEST_JOURNAL_NAME } from "../lib/request-admission.mjs";
++import { pruneOperationalArtifacts } from "../lib/retention.mjs";
++import {
++  GOVERNED_RELEASE_FIXTURE_AVAILABLE,
++  MIGRATION_SOURCE_URL,
++  writeGovernedReleaseFixture,
++} from "./helpers/governed-release-fixture.mjs";
++import { writeGovernedRecordRelease } from "./helpers/governed-record-fixture.mjs";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++const APP_COMMIT = "a".repeat(40);
++// A FULL run has no configured heartbeat destination here, so the runtime's own
++// "delivery was not sent" exit code is the successful outcome.
++const FULL_WITHOUT_DELIVERY = 4;
++
++function unseal(target) {
++  const stat = fs.lstatSync(target);
++  if (stat.isSymbolicLink()) return;
++  if (!stat.isDirectory()) {
++    fs.chmodSync(target, 0o600);
++    return;
++  }
++  fs.chmodSync(target, 0o700);
++  for (const entry of fs.readdirSync(target)) unseal(path.join(target, entry));
++}
++
++function fixtureRoot(t) {
++  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "full-governed-entry-")));
++  t.after(() => {
++    unseal(root);
++    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
++  });
++  return root;
++}
++
++/**
++ * Registers a real governed release and its matching record release into a
++ * disposable state root, exactly as the operator tooling does, then returns the
++ * arguments a governed FULL entry needs. Nothing is registered by hand: every
++ * step runs through the runtime's own CLI.
++ */
++async function governedState(t) {
++  const root = fixtureRoot(t);
++  const stateRoot = path.join(root, "state");
++  fs.mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
++  const generatedAt = new Date(Date.now() - 30_000).toISOString();
++  const verifiedAt = new Date(Date.now() - 15_000).toISOString();
++  const { bundleRoot, bindingPath } = await writeGovernedReleaseFixture({
++    root,
++    releaseId: "full-governed-entry",
++    appSnapshotCommit: APP_COMMIT,
++    generatedAt,
++    verifiedAt,
++  });
++  const trust = [
++    "--release-bundle", bundleRoot,
++    "--release-binding", bindingPath,
++    "--expected-app-commit", APP_COMMIT,
++    "--max-bundle-age-seconds", "600",
++  ];
++  const invoke = (args, extraEnv = {}) => spawnSync(process.execPath, args, {
++    cwd: ROOT,
++    env: { ...process.env, WATCHER_STATE_DIR: stateRoot, ...extraEnv },
++    encoding: "utf8",
++  });
++
++  const sync = invoke([path.join(ROOT, "run.mjs"), "--coverage-sync", ...trust]);
++  assert.equal(sync.status, 0, sync.stderr);
++
++  const ledger = new CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"));
++  let activeSurfaceIds;
++  try {
++    activeSurfaceIds = ledger.db.prepare(
++      "SELECT surface_id FROM surfaces WHERE active=1 ORDER BY surface_id",
++    ).all().map((row) => row.surface_id);
++  } finally {
++    ledger.close();
++  }
++  assert.ok(activeSurfaceIds.length > 1);
++
++  const recordDirectory = path.join(root, "record-release");
++  writeGovernedRecordRelease({
++    directory: recordDirectory,
++    externalSurfaceId: activeSurfaceIds[0],
++    nonExternalSurfaceIds: activeSurfaceIds.slice(1),
++    sourceUrl: MIGRATION_SOURCE_URL,
++    appSnapshotCommit: APP_COMMIT,
++    releaseId: "full-governed-entry-records",
++    generatedAt,
++  });
++  const recordSync = invoke([
++    path.join(ROOT, "tools/sync-record-release.mjs"),
++    "--release", recordDirectory,
++    "--expected-app-commit", APP_COMMIT,
++    "--max-age-seconds", "600",
++  ]);
++  assert.equal(recordSync.status, 0, recordSync.stderr);
++
++  let httpLogs = 0;
++  const runFull = ({ settlementFault = null } = {}) => {
++    httpLogs += 1;
++    const httpLog = path.join(root, "http-" + httpLogs + ".jsonl");
++    const preloads = ["--import", path.join(ROOT, "test/fixtures/admission-network.mjs")];
++    if (settlementFault) preloads.push("--import", path.join(ROOT, "test/fixtures/settlement-fault.mjs"));
++    const result = invoke([...preloads, path.join(ROOT, "run.mjs"), ...trust], {
++      ADMISSION_NETWORK_LOG: httpLog,
++      ...(settlementFault ? { ADMISSION_SETTLEMENT_FAULT: settlementFault } : {}),
++    });
++    return {
++      ...result,
++      requests: fs.existsSync(httpLog)
++        ? fs.readFileSync(httpLog, "utf8").trim().split("\n").map((line) => JSON.parse(line))
++        : [],
++    };
++  };
++  return { root, stateRoot, runFull };
++}
++
++function namespaces(stateRoot) {
++  const found = { inflight: [], attempts: [] };
++  for (const namespace of Object.keys(found)) {
++    const base = path.join(stateRoot, "artifacts", namespace);
++    if (!fs.existsSync(base)) continue;
++    for (const attemptId of fs.readdirSync(base).sort()) {
++      found[namespace].push({
++        attemptId,
++        entries: fs.readdirSync(path.join(base, attemptId)).sort(),
++      });
++    }
++  }
++  return found;
++}
++
++function attemptRow(stateRoot, attemptId) {
++  const ledger = new CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"));
++  try {
++    return {
++      attempt: ledger.getAttempt(attemptId),
++      corruptEvents: ledger.db.prepare(
++        "SELECT payload_json FROM events WHERE category='STATE_CORRUPT' AND status='PENDING'",
++      ).all().map((row) => JSON.parse(row.payload_json)),
++      pins: ledger.retentionPins(),
++    };
++  } finally {
++    ledger.close();
++  }
++}
++
++test("a governed FULL entry registers and publishes its own request accounting", {
++  skip: !GOVERNED_RELEASE_FIXTURE_AVAILABLE && "governed release builder is unavailable",
++  timeout: 180000,
++}, async (t) => {
++  const { stateRoot, runFull } = await governedState(t);
++
++  const full = runFull();
++  assert.equal(full.status, FULL_WITHOUT_DELIVERY, full.stderr);
++  assert.match(full.stdout, /\(FULL\)/);
++  // Real governed admission: the source was fetched through the gate, and no
++  // request escaped the controlled transport.
++  assert.equal(full.requests.length, 1);
++  assert.equal(full.requests[0].host, new URL(MIGRATION_SOURCE_URL).hostname);
++
++  const after = namespaces(stateRoot);
++  assert.equal(after.inflight.length, 0, "a completed attempt leaves nothing staged");
++  assert.equal(after.attempts.length, 1);
++  const published = after.attempts[0];
++  assert.ok(published.entries.includes(REQUEST_JOURNAL_NAME));
++
++  const { attempt } = attemptRow(stateRoot, published.attemptId);
++  assert.equal(attempt.state, "COMMITTED");
++  assert.ok(attempt.published_at);
++  // The journal reached publication as a registered artifact, not a stray file:
++  // publication verifies the namespace against the exact artifact manifest.
++  const ledger = new CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"));
++  try {
++    const registered = ledger.verifyPublishedAttempt(published.attemptId);
++    assert.ok(registered.artifacts.some((artifact) => artifact.name === REQUEST_JOURNAL_NAME));
++  } finally {
++    ledger.close();
++  }
++});
++
++test("a governed FULL entry refuses to publish accounting it lost", {
++  skip: !GOVERNED_RELEASE_FIXTURE_AVAILABLE && "governed release builder is unavailable",
++  timeout: 180000,
++}, async (t) => {
++  const { stateRoot, runFull } = await governedState(t);
++
++  const good = runFull();
++  assert.equal(good.status, FULL_WITHOUT_DELIVERY, good.stderr);
++  const publishedAttemptId = namespaces(stateRoot).attempts[0].attemptId;
++
++  const faulted = runFull({ settlementFault: "eio" });
++  assert.equal(faulted.status, 1);
++  assert.match(faulted.stderr, /request accounting is unresolved \(openRequests\)/);
++  assert.equal(faulted.requests.length, 1, "the request really happened");
++
++  const after = namespaces(stateRoot);
++  assert.equal(after.attempts.length, 1, "the earlier publication is untouched");
++  assert.equal(after.attempts[0].attemptId, publishedAttemptId);
++  assert.equal(after.inflight.length, 1);
++  const staged = after.inflight[0];
++  // Governed checkpoints, artifacts and the journal registration are all
++  // downstream of the accounting check, so none of them ran.
++  assert.deepEqual(staged.entries, [REQUEST_JOURNAL_NAME]);
++
++  const { attempt, corruptEvents, pins } = attemptRow(stateRoot, staged.attemptId);
++  assert.equal(attempt.state, "FAILED");
++  assert.equal(attempt.error_code, "REQUEST_ACCOUNTING_UNRESOLVED");
++  assert.equal(attempt.published_at, null);
++  assert.ok(corruptEvents.some((payload) =>
++    payload.reasonCode === "REQUEST_ACCOUNTING_UNRESOLVED"
++    && payload.accounting === "openRequests"
++    && payload.attemptId === staged.attemptId));
++
++  // Retention agrees with finalization and keeps the namespace, whether or not
++  // any independent ledger pin also happens to cover it.
++  const namespaceRoot = path.join(stateRoot, "artifacts", "inflight", staged.attemptId);
++  const stale = new Date(Date.now() - 8 * 86400000);
++  fs.utimesSync(namespaceRoot, stale, stale);
++  const retention = pruneOperationalArtifacts(stateRoot, new Date(), {
++    pins: { ...pins, attemptIds: pins.attemptIds.filter((id) => id !== staged.attemptId) },
++  });
++  assert.equal(retention.removedInflight, 0);
++  assert.equal(retention.unresolvedInflight.openRequests, 1);
++  assert.equal(fs.existsSync(namespaceRoot), true);
++});
+diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
+--- a/test/governed-release.test.mjs	2026-09-08 10:19:26
++++ b/test/governed-release.test.mjs	2026-09-08 10:19:26
+@@ -16,6 +16,13 @@
+ } from "../lib/control-plane.mjs";
+ import { evaluateOperationalCurrentnessScore } from "../lib/currentness-score.mjs";
+ import {
++  APP_ROOT,
++  CONTRACT_HELPERS,
++  COVERAGE_EXPORT_MODULE,
++  RELEASE_MODULE,
++  fixtureDocuments,
++} from "./helpers/governed-release-fixture.mjs";
++import {
+   buildGovernedWatcherManifest,
+   loadCoverageRoster,
+   readGovernedReleaseBundle,
+@@ -25,12 +32,6 @@
+   verifyRegisteredGovernedRelease,
+ } from "../lib/governed-release.mjs";
+ 
+-const APP_ROOT = path.resolve(
+-  process.env.CC_REPO || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "catalog-control-app-v19"),
+-);
+-const RELEASE_MODULE = path.join(APP_ROOT, "scripts", "catalog-control-release.mjs");
+-const CONTRACT_HELPERS = path.join(APP_ROOT, "scripts", "catalog-maintenance-adapter-contracts.mjs");
+-const COVERAGE_EXPORT_MODULE = path.join(APP_ROOT, "scripts", "catalog-coverage-export.mjs");
+ const WORKER_CONTROL_CONTRACT = path.join(
+   APP_ROOT,
+   "worker",
+@@ -40,244 +41,6 @@
+ );
+ const NOW = "2026-07-25T12:00:00.000Z";
+ const COMMIT = "a".repeat(40);
+-
+-function fixtureDocuments(sha256Canonical) {
+-  const surfaces = [];
+-  const censusSurfaces = [];
+-  const unitIds = [];
+-  const factUnitIds = [];
+-  const deterministicUnitIds = [];
+-  const derivedUnitIds = [];
+-  const replicaUnitIds = [];
+-  const assetUnitIds = [];
+-  const surfaceRoleBindings = [];
+-  for (let index = 0; index < 41; index += 1) {
+-    const id = index === 18
+-      ? "LOYALTY_PROGRAM_LOGO_ASSETS"
+-      : index === 19
+-        ? "LOYALTY_PROGRAMS"
+-        : "SURFACE_" + String(index).padStart(2, "0");
+-    const unitId = "cu:" + sha256Canonical({ id, index });
+-    const role = index === 0
+-      ? "CANONICAL_FACT"
+-      : index === 1
+-        ? "DERIVED"
+-        : index === 2
+-          ? "ASSET"
+-          : "CANONICAL_DETERMINISTIC";
+-    const canonicalUnitId = ["DERIVED", "ASSET"].includes(role) ? null : unitId;
+-    const semanticIdentityHash = sha256Canonical({ id, index, semantic: true });
+-    const unitValueHash = sha256Canonical({ id, index, value: true });
+-    const unitHash = sha256Canonical([unitId]);
+-    const surfaceFactUnitIds = role === "CANONICAL_FACT" ? [unitId] : [];
+-    const surfaceDeterministicUnitIds = role === "CANONICAL_DETERMINISTIC" ? [unitId] : [];
+-    const surfaceDerivedUnitIds = role === "DERIVED" ? [unitId] : [];
+-    const surfaceReplicaUnitIds = role === "REPLICA" ? [unitId] : [];
+-    const surfaceAssetUnitIds = role === "ASSET" ? [unitId] : [];
+-    const surfaceRoleCounts = {
+-      ASSET: surfaceAssetUnitIds.length,
+-      CANONICAL_DETERMINISTIC: surfaceDeterministicUnitIds.length,
+-      CANONICAL_FACT: surfaceFactUnitIds.length,
+-      DERIVED: surfaceDerivedUnitIds.length,
+-      REPLICA: surfaceReplicaUnitIds.length,
+-    };
+-    const surfaceRoleBindingHash = sha256Canonical({ id, unitId, role, canonicalUnitId });
+-    const signal = "input:fixture-" + index;
+-    const signalMetric = index === 0
+-      ? {
+-          signal,
+-          origins: [{
+-            entityValueHashes: Object.fromEntries(Array.from(
+-              { length: 1_001 },
+-              (_, entityIndex) => [
+-                `$/entity-${String(entityIndex).padStart(4, "0")}`,
+-                sha256Canonical({ id, entityIndex }),
+-              ],
+-            )),
+-          }],
+-        }
+-      : { signal };
+-    const execution = {
+-      upkeepExecutor: "deterministic-watcher",
+-      expansionExecutor: "ai-research",
+-      aiResearchPolicy: "delta-only",
+-      closurePolicy: "review-gated",
+-      activationPolicy: "active",
+-    };
+-    const surface = {
+-      id,
+-      name: "Fixture surface " + index,
+-      classification: "external",
+-      risk: "high",
+-      owner: "catalog-control",
+-      maintenanceAdapter: "fixture-adapter-" + index,
+-      evidenceClass: "official-primary",
+-      inventory: { kind: "table", enumerator: "fixture" },
+-      sources: {
+-        minimumPrimarySources: 1,
+-        officialOnly: true,
+-        singleSourcePolicy: "documented-tight-fallback",
+-      },
+-      freshness: { tightDays: 7, slowDays: 30 },
+-      expansion: { frontier: ["official fixture directory"], cadenceDays: 7 },
+-      delivery: ["app-bundle"],
+-      lifecycleFields: [],
+-      signals: [signal],
+-      execution,
+-      factSchema: null,
+-      lifecycleSchema: [],
+-    };
+-    const metric = {
+-      metricVersion: "fixture-metric-v1",
+-      entityCount: 1,
+-      entityHash: sha256Canonical([id]),
+-      identityCollisionCount: 0,
+-      identityCollisionHash: sha256Canonical([]),
+-      coverageUnitCount: 1,
+-      coverageUnitHash: unitHash,
+-      coverageUnitIds: [unitId],
+-      factUnitCount: surfaceFactUnitIds.length,
+-      factUnitHash: sha256Canonical(surfaceFactUnitIds),
+-      factUnitIds: surfaceFactUnitIds,
+-      deterministicUnitCount: surfaceDeterministicUnitIds.length,
+-      deterministicUnitHash: sha256Canonical(surfaceDeterministicUnitIds),
+-      deterministicUnitIds: surfaceDeterministicUnitIds,
+-      derivedUnitCount: surfaceDerivedUnitIds.length,
+-      derivedUnitHash: sha256Canonical(surfaceDerivedUnitIds),
+-      derivedUnitIds: surfaceDerivedUnitIds,
+-      replicaUnitCount: surfaceReplicaUnitIds.length,
+-      replicaUnitHash: sha256Canonical(surfaceReplicaUnitIds),
+-      replicaUnitIds: surfaceReplicaUnitIds,
+-      roleCounts: surfaceRoleCounts,
+-      roleBindingHash: surfaceRoleBindingHash,
+-      assetUnitCount: surfaceAssetUnitIds.length,
+-      assetUnitHash: sha256Canonical(surfaceAssetUnitIds),
+-      assetUnitIds: surfaceAssetUnitIds,
+-      coverageUnits: [{
+-        id: unitId,
+-        role,
+-        canonicalUnitId,
+-        semanticIdentityHash,
+-        valueHash: unitValueHash,
+-        signal,
+-        origin: "fixture-" + index + ".json",
+-        entityPath: "$/fixture",
+-      }],
+-      valueHash: sha256Canonical({ id }),
+-      signalCount: 1,
+-      componentCount: 1,
+-      componentPaths: ["fixture-" + index + ".json"],
+-      signals: [signalMetric],
+-    };
+-    surfaces.push(surface);
+-    censusSurfaces.push({
+-      id,
+-      classification: surface.classification,
+-      risk: surface.risk,
+-      owner: surface.owner,
+-      execution,
+-      lifecycleFields: [],
+-      lifecycleSchema: [],
+-      signals: [signal],
+-      signalCount: 1,
+-      inventoryCount: 1,
+-      coverageUnitCount: 1,
+-      coverageUnitHash: unitHash,
+-      coverageUnitIds: [unitId],
+-      factUnitCount: surfaceFactUnitIds.length,
+-      factUnitHash: sha256Canonical(surfaceFactUnitIds),
+-      factUnitIds: surfaceFactUnitIds,
+-      deterministicUnitCount: surfaceDeterministicUnitIds.length,
+-      deterministicUnitHash: sha256Canonical(surfaceDeterministicUnitIds),
+-      deterministicUnitIds: surfaceDeterministicUnitIds,
+-      derivedUnitCount: surfaceDerivedUnitIds.length,
+-      derivedUnitHash: sha256Canonical(surfaceDerivedUnitIds),
+-      derivedUnitIds: surfaceDerivedUnitIds,
+-      replicaUnitCount: surfaceReplicaUnitIds.length,
+-      replicaUnitHash: sha256Canonical(surfaceReplicaUnitIds),
+-      replicaUnitIds: surfaceReplicaUnitIds,
+-      roleCounts: surfaceRoleCounts,
+-      roleBindingHash: surfaceRoleBindingHash,
+-      assetUnitCount: surfaceAssetUnitIds.length,
+-      assetUnitHash: sha256Canonical(surfaceAssetUnitIds),
+-      assetUnitIds: surfaceAssetUnitIds,
+-      inventoryMetric: metric,
+-    });
+-    unitIds.push(unitId);
+-    if (role === "CANONICAL_FACT") factUnitIds.push(id + "::" + unitId);
+-    if (role === "CANONICAL_DETERMINISTIC") deterministicUnitIds.push(id + "::" + unitId);
+-    if (role === "DERIVED") derivedUnitIds.push(id + "::" + unitId);
+-    if (role === "REPLICA") replicaUnitIds.push(id + "::" + unitId);
+-    if (role === "ASSET") assetUnitIds.push(id + "::" + unitId);
+-    surfaceRoleBindings.push([id, surfaceRoleBindingHash]);
+-  }
+-  surfaces.sort((left, right) => left.id.localeCompare(right.id));
+-  censusSurfaces.sort((left, right) => left.id.localeCompare(right.id));
+-  unitIds.sort((left, right) => left.localeCompare(right));
+-  factUnitIds.sort((left, right) => left.localeCompare(right));
+-  deterministicUnitIds.sort((left, right) => left.localeCompare(right));
+-  derivedUnitIds.sort((left, right) => left.localeCompare(right));
+-  replicaUnitIds.sort((left, right) => left.localeCompare(right));
+-  assetUnitIds.sort((left, right) => left.localeCompare(right));
+-  surfaceRoleBindings.sort(([left], [right]) => left.localeCompare(right));
+-  const roleCounts = {
+-    ASSET: assetUnitIds.length,
+-    CANONICAL_DETERMINISTIC: deterministicUnitIds.length,
+-    CANONICAL_FACT: factUnitIds.length,
+-    DERIVED: derivedUnitIds.length,
+-    REPLICA: replicaUnitIds.length,
+-  };
+-  const roleBindingHash = sha256Canonical(surfaceRoleBindings);
+-  const contract = { contractVersion: "fixture-v41", surfaces };
+-  const census = {
+-    censusSchemaVersion: 9,
+-    inventoryMetricVersion: "fixture-metric-v1",
+-    inventoryFormula: "fixture",
+-    inventoryHash: sha256Canonical(censusSurfaces.map((surface) => surface.inventoryMetric.entityHash)),
+-    coverageUnitCount: unitIds.length,
+-    coverageUnitHash: sha256Canonical(unitIds),
+-    factUnitCount: factUnitIds.length,
+-    factUnitHash: sha256Canonical(factUnitIds),
+-    deterministicUnitCount: deterministicUnitIds.length,
+-    deterministicUnitHash: sha256Canonical(deterministicUnitIds),
+-    derivedUnitCount: derivedUnitIds.length,
+-    derivedUnitHash: sha256Canonical(derivedUnitIds),
+-    replicaUnitCount: replicaUnitIds.length,
+-    replicaUnitHash: sha256Canonical(replicaUnitIds),
+-    roleCounts,
+-    roleBindingHash,
+-    assetUnitCount: assetUnitIds.length,
+-    assetUnitHash: sha256Canonical(assetUnitIds),
+-    identityCollisionCount: 0,
+-    identityCollisionHash: sha256Canonical([]),
+-    reachabilityHash: sha256Canonical({ graph: "fixture" }),
+-    contractVersion: contract.contractVersion,
+-    surfaceCount: surfaces.length,
+-    discoveredSignalCount: surfaces.length,
+-    semanticTableCount: surfaces.length,
+-    semanticClaimCount: 0,
+-    ownedSemanticTableCount: surfaces.length,
+-    exemptSemanticTableCount: 0,
+-    exemptionDebtCount: 0,
+-    currentnessBlockingExemptionCount: 0,
+-    exemptionDebts: [],
+-    componentCount: surfaces.length,
+-    importEdgeCount: 0,
+-    classifications: { external: surfaces.length },
+-    surfaces: censusSurfaces,
+-    inventoryComponents: [],
+-    semanticTables: [],
+-    signals: [],
+-    components: [],
+-    imports: [],
+-  };
+-  return {
+-    contract,
+-    contractBytes: Buffer.from(JSON.stringify(contract, null, 2) + "\n"),
+-    census,
+-    fullCensusBytes: Buffer.from(JSON.stringify(census, null, 2) + "\n"),
+-  };
+-}
+ 
+ test("watcher heartbeat identity exactly matches the Worker receiver contract", async () => {
+   const workerContract = await import(pathToFileURL(WORKER_CONTROL_CONTRACT).href);
+diff -ruN a/test/helpers/governed-record-fixture.mjs b/test/helpers/governed-record-fixture.mjs
+--- a/test/helpers/governed-record-fixture.mjs	1969-12-31 19:00:00
++++ b/test/helpers/governed-record-fixture.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,213 @@
++import { hashJson } from "../../lib/control-plane.mjs";
++import { buildRecordReleaseFixture, writeRecordReleaseFixture } from "./record-release-v2.mjs";
++
++// A record release that matches an already-registered governed census: one
++// external record surface carrying the fetchable watcher source, and every
++// other governed surface declared non-external. Shapes follow the record
++// contract the runtime validates; nothing here is a real record or evidence.
++const SOURCE_AUTHORITY = "official-issuer-product-pages";
++
++function planRecord({
++  surfaceId,
++  recordId,
++  sourceCandidates,
++  evidenceDebtReasonCodes,
++}) {
++  const assertion = {
++    proofUnit: "record:/value",
++    fieldPath: "/value",
++    fieldPattern: "/value",
++    role: "SOURCE_FACT",
++    type: "string",
++    value: recordId,
++    valueHash: hashJson(recordId),
++  };
++  return {
++    surfaceId,
++    recordId,
++    recordValueHash: hashJson({ value: recordId }),
++    adapterId: "test-record-adapter",
++    adapterContractHash: "b".repeat(64),
++    proofTargetHash: hashJson([assertion]),
++    sourceAuthority: SOURCE_AUTHORITY,
++    minimumAuthoritativeSources: 1,
++    additionalSourceRule: "only-when-one-source-does-not-cover-all-required-fields",
++    requiredFieldPolicy: "surface-contract-lifecycle-schema",
++    freshnessSlaDays: 1,
++    tombstone: false,
++    sourcePresenceState: sourceCandidates.length > 0
++      ? "URL_PRESENT"
++      : "SOURCE_DISCOVERY_REQUIRED",
++    watchState: sourceCandidates.length > 0
++      ? "DETERMINISTIC_EXTRACTION_READY"
++      : "SOURCE_DISCOVERY_REQUIRED",
++    controlRoute: sourceCandidates.length > 0
++      ? "DETERMINISTIC_WATCHER"
++      : "SOURCE_DISCOVERY_QUEUE",
++    transportEligible: sourceCandidates.length > 0,
++    deterministicExtractionEligible: sourceCandidates.length > 0,
++    automaticMonetaryGuidanceEligible: false,
++    evidenceDebtReasonCodes,
++    recordIdentity: {
++      mode: "DETERMINISTIC_DATASET_ROW_V1",
++      canonicalEntityId: surfaceId + ":" + recordId,
++      identityProofUnit: null,
++      runtimeAssertion: null,
++      scopeAnchorFields: [],
++      datasetRowIdentity: {
++        strategy: "CANONICAL_RECORD_ID_AND_TYPED_KEY_FIELDS_V1",
++        canonicalRecordId: recordId,
++        keyFields: [{
++          proofUnit: assertion.proofUnit,
++          fieldPath: assertion.fieldPath,
++          fieldPattern: assertion.fieldPattern,
++          type: assertion.type,
++          value: assertion.value,
++          valueHash: assertion.valueHash,
++        }],
++      },
++      htmlStructuralScopeRequired: false,
++      deterministicDatasetRowIdentity: true,
++      identityPolicyHash: hashJson(["identity", recordId]),
++      errors: [],
++    },
++    requiredBindingProofUnits: [assertion.proofUnit],
++    sourceSiblingRosters: sourceCandidates.map((source) => ({
++      url: source.url,
++      siblings: [],
++    })),
++    sourceCandidates,
++    requiredAssertions: [assertion],
++  };
++}
++
++export function buildRecordWatchPlan({ externalSurfaceId, nonExternalSurfaceIds, sourceUrl, generatedAt }) {
++  const source = {
++    url: sourceUrl,
++    hostname: new URL(sourceUrl).hostname,
++    descriptorAvailable: true,
++    extractionAlgorithm: "JSON_POINTER_V1",
++    captureKind: "WATCHER_RAW_RESPONSE_BYTES",
++    captureMediaType: "application/json",
++    watcherExtractionAlgorithm: "WATCHER_STRICT_JSON_ROOT_CANONICAL_V1",
++    descriptorSupported: true,
++    watcherCompatible: true,
++    assertionBindingSupported: true,
++    capabilityReasonCode: null,
++    coveredProofUnits: ["record:/value"],
++  };
++  const records = [
++    planRecord({
++      surfaceId: externalSurfaceId,
++      recordId: "governed-record:discovery",
++      sourceCandidates: [],
++      evidenceDebtReasonCodes: ["SOURCE_DISCOVERY_REQUIRED"],
++    }),
++    planRecord({
++      surfaceId: externalSurfaceId,
++      recordId: "governed-record:registered",
++      sourceCandidates: [source],
++      evidenceDebtReasonCodes: ["RECEIPT_MISSING"],
++    }),
++  ];
++  const counts = {
++    watchableRecordCount: 1,
++    deterministicExtractionEligibleRecordCount: 1,
++    sourceCandidateRecordCount: 1,
++    sourceDiscoveryDebtCount: 1,
++    sourceDescriptorDebtRecordCount: 0,
++    fieldBindingDebtRecordCount: 0,
++    evidenceDebtRecordCount: 2,
++    automaticMonetaryGuidanceEligibleRecordCount: 0,
++    tombstoneCount: 0,
++    requiredAssertionCount: 2,
++    monetaryAssertionCount: 0,
++    lifecycleAssertionCount: 0,
++    sourceCandidateCount: 1,
++    uniqueSourceUrlCount: 1,
++  };
++  const surfaceSummaries = [{
++    surfaceId: externalSurfaceId,
++    sourceAuthority: SOURCE_AUTHORITY,
++    minimumAuthoritativeSources: 1,
++    additionalSourceRule: "only-when-one-source-does-not-cover-all-required-fields",
++    requiredFieldPolicy: "surface-contract-lifecycle-schema",
++    freshnessSlaDays: 1,
++    recordDenominator: 2,
++    watchableRecords: 1,
++    deterministicExtractionEligibleRecords: 1,
++    sourceCandidateRecords: 1,
++    sourceDiscoveryDebt: 1,
++    sourceDescriptorDebt: 0,
++    fieldBindingDebt: 0,
++    evidenceDebtRecords: 2,
++    automaticMonetaryGuidanceEligibleRecords: 0,
++    requiredAssertionCount: 2,
++    monetaryAssertionCount: 0,
++    lifecycleAssertionCount: 0,
++    sourceCandidateCount: 1,
++    emptyActiveFrontier: false,
++    weeklyExpansionRequired: false,
++    expansionGateState: "NOT_APPLICABLE",
++  }];
++  const base = {
++    schemaVersion: 2,
++    type: "catalog-record-watch-plan",
++    generatedAt,
++    recordMetricVersion: "catalog-governed-entry-fixture",
++    registryVersion: "catalog-governed-entry-fixture",
++    recordContractHash: "c".repeat(64),
++    typedAdapterContractHash: "b".repeat(64),
++    maintainedSurfaceCount: 1 + nonExternalSurfaceIds.length,
++    externalSurfaceCount: 1,
++    nonExternalSurfaceCount: nonExternalSurfaceIds.length,
++    recordCount: records.length,
++    counts,
++    surfaceSummaries,
++    records,
++    recordSetHash: hashJson(records),
++    sourceUrlSetHash: hashJson([sourceUrl]),
++  };
++  return { ...base, planCanonicalHash: hashJson(base) };
++}
++
++export function writeGovernedRecordRelease({
++  directory, externalSurfaceId, nonExternalSurfaceIds, sourceUrl, appSnapshotCommit, releaseId, generatedAt,
++}) {
++  const plan = buildRecordWatchPlan({ externalSurfaceId, nonExternalSurfaceIds, sourceUrl, generatedAt });
++  const controlContractHash = "6".repeat(64);
++  const enforcementBundleHash = "7".repeat(64);
++  const release = buildRecordReleaseFixture({
++    plan,
++    candidateSafeServing: {
++      scope: "AUTOMATIC_MONETARY_GUIDANCE",
++      candidateEnforced: true,
++      numerator: plan.recordCount,
++      denominator: plan.recordCount,
++      percent: 100,
++      receiptBacked: 0,
++      controlledUnverified: plan.recordCount,
++      uncontrolled: 0,
++      controlSurfaceCount: 1,
++      controlSurfaceDenominator: 1,
++      controlContractHash,
++      enforcementBundleHash,
++      bindingErrors: [],
++      surfaceSummaries: [{
++        surfaceId: externalSurfaceId,
++        controlMode: "USER_CONFIRMATION_BOUNDARY",
++        active: true,
++        denominator: plan.recordCount,
++        receiptBacked: 0,
++        controlledUnverified: plan.recordCount,
++        uncontrolled: 0,
++      }],
++    },
++    appSnapshotCommit,
++    releaseId,
++    generatedAt,
++    nonExternalSurfaceIds,
++  });
++  writeRecordReleaseFixture(directory, release);
++  return { directory, plan, release };
++}
+diff -ruN a/test/helpers/governed-release-fixture.mjs b/test/helpers/governed-release-fixture.mjs
+--- a/test/helpers/governed-release-fixture.mjs	1969-12-31 19:00:00
++++ b/test/helpers/governed-release-fixture.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,350 @@
++import fs from "node:fs";
++import path from "node:path";
++import { fileURLToPath, pathToFileURL } from "node:url";
++
++// The app modules that actually produce a governed release. Tests that need a
++// real bundle build one here rather than hand-writing release bytes.
++export const APP_ROOT = path.resolve(
++  process.env.CC_REPO || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "catalog-control-app-v19"),
++);
++export const RELEASE_MODULE = path.join(APP_ROOT, "scripts", "catalog-control-release.mjs");
++export const CONTRACT_HELPERS = path.join(APP_ROOT, "scripts", "catalog-maintenance-adapter-contracts.mjs");
++export const COVERAGE_EXPORT_MODULE = path.join(APP_ROOT, "scripts", "catalog-coverage-export.mjs");
++export const GOVERNED_RELEASE_FIXTURE_AVAILABLE =
++  fs.existsSync(RELEASE_MODULE) && fs.existsSync(CONTRACT_HELPERS) && fs.existsSync(COVERAGE_EXPORT_MODULE);
++export const MIGRATION_SOURCE_URL =
++  "https://www.chase.com/personal/credit-cards/education/basics/how-credit-cards-work";
++
++export async function loadReleaseModules() {
++  const stamp = "?fixture=" + Date.now();
++  return {
++    releaseApi: await import(pathToFileURL(RELEASE_MODULE).href + stamp),
++    helpers: await import(pathToFileURL(CONTRACT_HELPERS).href + stamp),
++    coverageApi: await import(pathToFileURL(COVERAGE_EXPORT_MODULE).href + stamp),
++  };
++}
++
++export { fixtureDocuments };
++
++/**
++ * Builds one migration coverage record whose single watcher source is the only
++ * fetchable source in the governed manifest, so a FULL run has real work.
++ */
++export function migrationRecord({ fixture, roleAwareCoverage, now }) {
++  const migrationCensusSurface = fixture.census.surfaces.find(
++    (surface) => surface.factUnitCount === 1,
++  );
++  const migrationSurface = fixture.contract.surfaces.find(
++    (surface) => surface.id === migrationCensusSurface.id,
++  );
++  const migrationUnit = migrationCensusSurface.inventoryMetric.coverageUnits[0];
++  return {
++    surfaceId: migrationSurface.id,
++    record: {
++      coverageUnitId: migrationUnit.id,
++      role: migrationUnit.role,
++      canonicalUnitId: migrationUnit.canonicalUnitId,
++      semanticIdentityHash: migrationUnit.semanticIdentityHash,
++      valueHash: migrationUnit.valueHash,
++      state: roleAwareCoverage ? "evidence-debt" : "migration-debt",
++      facts: null,
++      factValueHash: null,
++      lifecycle: null,
++      lifecycleValueHash: null,
++      sources: [{
++        sourceId: "migration-source-fixture",
++        role: "secondary",
++        registryId: "migration-registry-fixture",
++        url: MIGRATION_SOURCE_URL,
++        ...(roleAwareCoverage ? { documentRoles: [], coveredPaths: [] } : {}),
++        watcher: {
++          domainPolicy: "exact-host:www.chase.com",
++          fetchMode: "http",
++          urls: [MIGRATION_SOURCE_URL],
++          recipe: { minChars: 32, dropPatterns: [] },
++          boundFacts: [{
++            factId: "migration-source." + migrationUnit.id,
++            surface: migrationSurface.id,
++            tokens: ["chase"],
++            verifiedAt: null,
++          }],
++        },
++      }],
++      assertions: [],
++      adapterProofRefs: [],
++      ...(roleAwareCoverage
++        ? { evidenceBindings: [], evidenceDisposition: "unverified", automaticGuidanceEligible: false }
++        : {}),
++      debt: [{
++        code: "MISSING_TYPED_COVERAGE_RECORD",
++        path: null,
++        reason: "migration fixture",
++        owner: "catalog-control",
++        openedAt: now,
++      }],
++    },
++  };
++}
++
++/** Writes a real governed release bundle and its binding receipt under `root`. */
++export async function writeGovernedReleaseFixture({ root, releaseId, appSnapshotCommit, generatedAt, verifiedAt }) {
++  const { releaseApi, helpers, coverageApi } = await loadReleaseModules();
++  const fixture = fixtureDocuments(helpers.sha256Canonical);
++  const { surfaceId, record } = migrationRecord({
++    fixture,
++    roleAwareCoverage: coverageApi.CATALOG_COVERAGE_EXPORT_SCHEMA_VERSION >= 5,
++    now: generatedAt,
++  });
++  const built = await releaseApi.buildCatalogControlReleaseArtifacts({
++    ...fixture,
++    recordsBySurface: { [surfaceId]: [record] },
++    migrationDescriptorCounts: { candidate: 1, mapped: 1, coverageUnits: 1 },
++    releaseId,
++    appSnapshotCommit,
++    generatedAt,
++  });
++  const bundleRoot = path.join(root, "bundle");
++  const bindingPath = path.join(root, "binding.json");
++  releaseApi.writeCatalogControlReleaseAtomically(bundleRoot, built.files);
++  const binding = await releaseApi.buildCatalogControlReleaseBindingReceipt(built.files, { verifiedAt });
++  releaseApi.writeCatalogControlReleaseBindingAtomically(bindingPath, binding.receipt);
++  return { bundleRoot, bindingPath, built, fixture, surfaceId };
++}
++
++function fixtureDocuments(sha256Canonical) {
++  const surfaces = [];
++  const censusSurfaces = [];
++  const unitIds = [];
++  const factUnitIds = [];
++  const deterministicUnitIds = [];
++  const derivedUnitIds = [];
++  const replicaUnitIds = [];
++  const assetUnitIds = [];
++  const surfaceRoleBindings = [];
++  for (let index = 0; index < 41; index += 1) {
++    const id = index === 18
++      ? "LOYALTY_PROGRAM_LOGO_ASSETS"
++      : index === 19
++        ? "LOYALTY_PROGRAMS"
++        : "SURFACE_" + String(index).padStart(2, "0");
++    const unitId = "cu:" + sha256Canonical({ id, index });
++    const role = index === 0
++      ? "CANONICAL_FACT"
++      : index === 1
++        ? "DERIVED"
++        : index === 2
++          ? "ASSET"
++          : "CANONICAL_DETERMINISTIC";
++    const canonicalUnitId = ["DERIVED", "ASSET"].includes(role) ? null : unitId;
++    const semanticIdentityHash = sha256Canonical({ id, index, semantic: true });
++    const unitValueHash = sha256Canonical({ id, index, value: true });
++    const unitHash = sha256Canonical([unitId]);
++    const surfaceFactUnitIds = role === "CANONICAL_FACT" ? [unitId] : [];
++    const surfaceDeterministicUnitIds = role === "CANONICAL_DETERMINISTIC" ? [unitId] : [];
++    const surfaceDerivedUnitIds = role === "DERIVED" ? [unitId] : [];
++    const surfaceReplicaUnitIds = role === "REPLICA" ? [unitId] : [];
++    const surfaceAssetUnitIds = role === "ASSET" ? [unitId] : [];
++    const surfaceRoleCounts = {
++      ASSET: surfaceAssetUnitIds.length,
++      CANONICAL_DETERMINISTIC: surfaceDeterministicUnitIds.length,
++      CANONICAL_FACT: surfaceFactUnitIds.length,
++      DERIVED: surfaceDerivedUnitIds.length,
++      REPLICA: surfaceReplicaUnitIds.length,
++    };
++    const surfaceRoleBindingHash = sha256Canonical({ id, unitId, role, canonicalUnitId });
++    const signal = "input:fixture-" + index;
++    const signalMetric = index === 0
++      ? {
++          signal,
++          origins: [{
++            entityValueHashes: Object.fromEntries(Array.from(
++              { length: 1_001 },
++              (_, entityIndex) => [
++                `$/entity-${String(entityIndex).padStart(4, "0")}`,
++                sha256Canonical({ id, entityIndex }),
++              ],
++            )),
++          }],
++        }
++      : { signal };
++    const execution = {
++      upkeepExecutor: "deterministic-watcher",
++      expansionExecutor: "ai-research",
++      aiResearchPolicy: "delta-only",
++      closurePolicy: "review-gated",
++      activationPolicy: "active",
++    };
++    const surface = {
++      id,
++      name: "Fixture surface " + index,
++      classification: "external",
++      risk: "high",
++      owner: "catalog-control",
++      maintenanceAdapter: "fixture-adapter-" + index,
++      evidenceClass: "official-primary",
++      inventory: { kind: "table", enumerator: "fixture" },
++      sources: {
++        minimumPrimarySources: 1,
++        officialOnly: true,
++        singleSourcePolicy: "documented-tight-fallback",
++      },
++      freshness: { tightDays: 7, slowDays: 30 },
++      expansion: { frontier: ["official fixture directory"], cadenceDays: 7 },
++      delivery: ["app-bundle"],
++      lifecycleFields: [],
++      signals: [signal],
++      execution,
++      factSchema: null,
++      lifecycleSchema: [],
++    };
++    const metric = {
++      metricVersion: "fixture-metric-v1",
++      entityCount: 1,
++      entityHash: sha256Canonical([id]),
++      identityCollisionCount: 0,
++      identityCollisionHash: sha256Canonical([]),
++      coverageUnitCount: 1,
++      coverageUnitHash: unitHash,
++      coverageUnitIds: [unitId],
++      factUnitCount: surfaceFactUnitIds.length,
++      factUnitHash: sha256Canonical(surfaceFactUnitIds),
++      factUnitIds: surfaceFactUnitIds,
++      deterministicUnitCount: surfaceDeterministicUnitIds.length,
++      deterministicUnitHash: sha256Canonical(surfaceDeterministicUnitIds),
++      deterministicUnitIds: surfaceDeterministicUnitIds,
++      derivedUnitCount: surfaceDerivedUnitIds.length,
++      derivedUnitHash: sha256Canonical(surfaceDerivedUnitIds),
++      derivedUnitIds: surfaceDerivedUnitIds,
++      replicaUnitCount: surfaceReplicaUnitIds.length,
++      replicaUnitHash: sha256Canonical(surfaceReplicaUnitIds),
++      replicaUnitIds: surfaceReplicaUnitIds,
++      roleCounts: surfaceRoleCounts,
++      roleBindingHash: surfaceRoleBindingHash,
++      assetUnitCount: surfaceAssetUnitIds.length,
++      assetUnitHash: sha256Canonical(surfaceAssetUnitIds),
++      assetUnitIds: surfaceAssetUnitIds,
++      coverageUnits: [{
++        id: unitId,
++        role,
++        canonicalUnitId,
++        semanticIdentityHash,
++        valueHash: unitValueHash,
++        signal,
++        origin: "fixture-" + index + ".json",
++        entityPath: "$/fixture",
++      }],
++      valueHash: sha256Canonical({ id }),
++      signalCount: 1,
++      componentCount: 1,
++      componentPaths: ["fixture-" + index + ".json"],
++      signals: [signalMetric],
++    };
++    surfaces.push(surface);
++    censusSurfaces.push({
++      id,
++      classification: surface.classification,
++      risk: surface.risk,
++      owner: surface.owner,
++      execution,
++      lifecycleFields: [],
++      lifecycleSchema: [],
++      signals: [signal],
++      signalCount: 1,
++      inventoryCount: 1,
++      coverageUnitCount: 1,
++      coverageUnitHash: unitHash,
++      coverageUnitIds: [unitId],
++      factUnitCount: surfaceFactUnitIds.length,
++      factUnitHash: sha256Canonical(surfaceFactUnitIds),
++      factUnitIds: surfaceFactUnitIds,
++      deterministicUnitCount: surfaceDeterministicUnitIds.length,
++      deterministicUnitHash: sha256Canonical(surfaceDeterministicUnitIds),
++      deterministicUnitIds: surfaceDeterministicUnitIds,
++      derivedUnitCount: surfaceDerivedUnitIds.length,
++      derivedUnitHash: sha256Canonical(surfaceDerivedUnitIds),
++      derivedUnitIds: surfaceDerivedUnitIds,
++      replicaUnitCount: surfaceReplicaUnitIds.length,
++      replicaUnitHash: sha256Canonical(surfaceReplicaUnitIds),
++      replicaUnitIds: surfaceReplicaUnitIds,
++      roleCounts: surfaceRoleCounts,
++      roleBindingHash: surfaceRoleBindingHash,
++      assetUnitCount: surfaceAssetUnitIds.length,
++      assetUnitHash: sha256Canonical(surfaceAssetUnitIds),
++      assetUnitIds: surfaceAssetUnitIds,
++      inventoryMetric: metric,
++    });
++    unitIds.push(unitId);
++    if (role === "CANONICAL_FACT") factUnitIds.push(id + "::" + unitId);
++    if (role === "CANONICAL_DETERMINISTIC") deterministicUnitIds.push(id + "::" + unitId);
++    if (role === "DERIVED") derivedUnitIds.push(id + "::" + unitId);
++    if (role === "REPLICA") replicaUnitIds.push(id + "::" + unitId);
++    if (role === "ASSET") assetUnitIds.push(id + "::" + unitId);
++    surfaceRoleBindings.push([id, surfaceRoleBindingHash]);
++  }
++  surfaces.sort((left, right) => left.id.localeCompare(right.id));
++  censusSurfaces.sort((left, right) => left.id.localeCompare(right.id));
++  unitIds.sort((left, right) => left.localeCompare(right));
++  factUnitIds.sort((left, right) => left.localeCompare(right));
++  deterministicUnitIds.sort((left, right) => left.localeCompare(right));
++  derivedUnitIds.sort((left, right) => left.localeCompare(right));
++  replicaUnitIds.sort((left, right) => left.localeCompare(right));
++  assetUnitIds.sort((left, right) => left.localeCompare(right));
++  surfaceRoleBindings.sort(([left], [right]) => left.localeCompare(right));
++  const roleCounts = {
++    ASSET: assetUnitIds.length,
++    CANONICAL_DETERMINISTIC: deterministicUnitIds.length,
++    CANONICAL_FACT: factUnitIds.length,
++    DERIVED: derivedUnitIds.length,
++    REPLICA: replicaUnitIds.length,
++  };
++  const roleBindingHash = sha256Canonical(surfaceRoleBindings);
++  const contract = { contractVersion: "fixture-v41", surfaces };
++  const census = {
++    censusSchemaVersion: 9,
++    inventoryMetricVersion: "fixture-metric-v1",
++    inventoryFormula: "fixture",
++    inventoryHash: sha256Canonical(censusSurfaces.map((surface) => surface.inventoryMetric.entityHash)),
++    coverageUnitCount: unitIds.length,
++    coverageUnitHash: sha256Canonical(unitIds),
++    factUnitCount: factUnitIds.length,
++    factUnitHash: sha256Canonical(factUnitIds),
++    deterministicUnitCount: deterministicUnitIds.length,
++    deterministicUnitHash: sha256Canonical(deterministicUnitIds),
++    derivedUnitCount: derivedUnitIds.length,
++    derivedUnitHash: sha256Canonical(derivedUnitIds),
++    replicaUnitCount: replicaUnitIds.length,
++    replicaUnitHash: sha256Canonical(replicaUnitIds),
++    roleCounts,
++    roleBindingHash,
++    assetUnitCount: assetUnitIds.length,
++    assetUnitHash: sha256Canonical(assetUnitIds),
++    identityCollisionCount: 0,
++    identityCollisionHash: sha256Canonical([]),
++    reachabilityHash: sha256Canonical({ graph: "fixture" }),
++    contractVersion: contract.contractVersion,
++    surfaceCount: surfaces.length,
++    discoveredSignalCount: surfaces.length,
++    semanticTableCount: surfaces.length,
++    semanticClaimCount: 0,
++    ownedSemanticTableCount: surfaces.length,
++    exemptSemanticTableCount: 0,
++    exemptionDebtCount: 0,
++    currentnessBlockingExemptionCount: 0,
++    exemptionDebts: [],
++    componentCount: surfaces.length,
++    importEdgeCount: 0,
++    classifications: { external: surfaces.length },
++    surfaces: censusSurfaces,
++    inventoryComponents: [],
++    semanticTables: [],
++    signals: [],
++    components: [],
++    imports: [],
++  };
++  return {
++    contract,
++    contractBytes: Buffer.from(JSON.stringify(contract, null, 2) + "\n"),
++    census,
++    fullCensusBytes: Buffer.from(JSON.stringify(census, null, 2) + "\n"),
++  };
++}
 diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
---- a/test/retention-health.test.mjs	2026-09-08 09:29:03
-+++ b/test/retention-health.test.mjs	2026-09-08 09:29:03
+--- a/test/retention-health.test.mjs	2026-09-08 10:19:26
++++ b/test/retention-health.test.mjs	2026-09-08 10:19:26
 @@ -75,6 +75,14 @@
      removedRollbackBundles: 0,
      retainedPins: { attemptIds: 0, gatewayPackets: 0, rollbackBundles: 0 },
@@ -1382,8 +2678,8 @@ diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
      retainedBytes: {
 diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-inflight-accounting.test.mjs
 --- a/test/retention-inflight-accounting.test.mjs	1969-12-31 19:00:00
-+++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 09:29:03
-@@ -0,0 +1,256 @@
++++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 10:19:26
+@@ -0,0 +1,302 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
 +import os from "node:os";
@@ -1391,7 +2687,11 @@ diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-infligh
 +import test from "node:test";
 +
 +import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
-+import { REQUEST_JOURNAL_NAME, createRequestAdmissionControl } from "../lib/request-admission.mjs";
++import {
++  REQUEST_JOURNAL_NAME,
++  createRequestAdmissionControl,
++  readAdmissionJournal,
++} from "../lib/request-admission.mjs";
 +import { retentionIssueCodes } from "../lib/retention-health.mjs";
 +import { pruneOperationalArtifacts } from "../lib/retention.mjs";
 +import { openRunLedger } from "../run.mjs";
@@ -1640,9 +2940,51 @@ diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-infligh
 +  assert.deepEqual(events.map((event) => event.type), ["LIMITS", "STARTED"]);
 +  assert.equal(events[1].sourceId, "issuer-offer-a");
 +});
++
++test("the active-attempt exemption is a retention rule, never a settlement", (t) => {
++  const root = fixture(t);
++  const directory = inflight(root, "running-now", LIMITS + STARTED);
++
++  // Retention exempts the attempt this process is running, so its live journal
++  // is not reported as unresolved while work is still in flight.
++  const exempted = prune(root, {
++    pins: { attemptIds: ["running-now"] },
++    activeAttemptIds: ["running-now"],
++  });
++  assert.equal(exempted.unresolvedInflight.namespaces, 0);
++
++  // The same bytes, read through the validator run finalization uses, are
++  // unresolved. The exemption never becomes a claim that accounting settled.
++  const finalization = readAdmissionJournal(path.join(directory, REQUEST_JOURNAL_NAME));
++  assert.equal(finalization.present, true);
++  assert.equal(finalization.reasonCode, "openRequests");
++
++  // Retention and finalization agree once the attempt is no longer running.
++  assert.equal(prune(root).unresolvedInflight.openRequests, 1);
++  assert.equal(exists(root, "running-now"), true);
++});
++
++test("finalization reads a journal once and judges exactly the bytes it read", (t) => {
++  const root = fixture(t);
++  const settled = inflight(root, "settled", LIMITS + STARTED + SETTLED);
++  const missing = inflight(root, "no-journal", null);
++
++  const valid = readAdmissionJournal(path.join(settled, REQUEST_JOURNAL_NAME));
++  assert.equal(valid.reasonCode, null);
++  assert.equal(valid.text, LIMITS + STARTED + SETTLED);
++
++  // Absent accounting is not a settled run; the caller decides what that means.
++  const absent = readAdmissionJournal(path.join(missing, REQUEST_JOURNAL_NAME));
++  assert.deepEqual(absent, { present: false, reasonCode: null, text: null });
++
++  fs.symlinkSync(path.join(settled, REQUEST_JOURNAL_NAME), path.join(missing, REQUEST_JOURNAL_NAME));
++  const linked = readAdmissionJournal(path.join(missing, REQUEST_JOURNAL_NAME));
++  assert.equal(linked.reasonCode, "journalUnreadable");
++  assert.equal(linked.text, null);
++});
 diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
---- a/test/retention.test.mjs	2026-09-08 09:29:03
-+++ b/test/retention.test.mjs	2026-09-08 09:29:03
+--- a/test/retention.test.mjs	2026-09-08 10:19:26
++++ b/test/retention.test.mjs	2026-09-08 10:19:26
 @@ -98,6 +98,14 @@
      removedInflight: 0,
      removedGatewayPackets: 2,
@@ -1659,8 +3001,8 @@ diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
        attemptIds: 1,
        gatewayPackets: 0,
 diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
---- a/test/run-capture.test.mjs	2026-09-08 09:29:03
-+++ b/test/run-capture.test.mjs	2026-09-08 09:29:03
+--- a/test/run-capture.test.mjs	2026-09-08 10:19:26
++++ b/test/run-capture.test.mjs	2026-09-08 10:19:26
 @@ -214,6 +214,7 @@
    assert.deepEqual(parseRunArguments(governedArguments), {
      mode: "FULL",
@@ -1670,8 +3012,8 @@ diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
      releaseBindingPath: "/trusted/release-binding.json",
      expectedAppCommit,
 diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manifest.test.mjs
---- a/test/runtime-package-manifest.test.mjs	2026-09-08 09:29:03
-+++ b/test/runtime-package-manifest.test.mjs	2026-09-08 09:29:03
+--- a/test/runtime-package-manifest.test.mjs	2026-09-08 10:19:26
++++ b/test/runtime-package-manifest.test.mjs	2026-09-08 10:19:26
 @@ -127,7 +127,8 @@
      "parseRunArguments(process.argv.slice(2))",
      "readGovernedReleaseBundle({",
