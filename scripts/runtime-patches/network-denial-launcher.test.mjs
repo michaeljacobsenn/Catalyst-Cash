@@ -31,9 +31,10 @@ function probe(name, body) {
   return file;
 }
 
-async function launch(command, commandArgs, { suffix = "" } = {}) {
+async function launch(command, commandArgs, { suffix = "", entry = commandArgs.find((argument) => argument.startsWith(root + path.sep)) } = {}) {
   const result = await launchNetworkDenied({
     candidate: root,
+    entry,
     log: path.join(root, `denial${suffix}.jsonl`),
     stdout: path.join(root, `denial${suffix}.out`),
     stderr: path.join(root, `denial${suffix}.err`),
@@ -117,6 +118,7 @@ fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
     // A boundary that cannot be proven must never fall back to an unconfined run.
     const result = await launchNetworkDenied({
       candidate: root,
+      entry: command,
       log: path.join(root, "unavailable.jsonl"),
       stdout: path.join(root, "unavailable.out"),
       stderr: path.join(root, "unavailable.err"),
@@ -183,10 +185,11 @@ console.log(JSON.stringify(attempts));`;
   });
 
   it("refuses to overwrite retained evidence", async () => {
+    const entry = probe("existing-entry.mjs", "console.log('not run');");
     const log = path.join(root, "existing.jsonl");
     fs.writeFileSync(log, "{}\n");
     await expect(launchNetworkDenied({
-      candidate: root, log, command: process.execPath, commandArgs: ["--version"],
+      candidate: root, entry, log, command: process.execPath, commandArgs: [entry],
     })).rejects.toThrow(/already exists/);
   });
 });

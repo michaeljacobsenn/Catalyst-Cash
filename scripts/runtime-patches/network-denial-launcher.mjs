@@ -38,13 +38,14 @@ function valueAfter(args, flag, required = true) {
 function parseArguments(argv) {
   const separator = argv.indexOf("--");
   if (separator < 0 || separator === argv.length - 1) {
-    fail("usage: --candidate DIR --log FILE [--cwd DIR] -- COMMAND [ARGS...]");
+    fail("usage: --candidate DIR --entry FILE --log FILE [--cwd DIR] -- COMMAND [ARGS...]");
   }
   const options = argv.slice(0, separator);
   const command = argv[separator + 1];
   const commandArgs = argv.slice(separator + 2);
   return {
     candidate: valueAfter(options, "--candidate"),
+    entry: valueAfter(options, "--entry"),
     cwd: valueAfter(options, "--cwd", false),
     log: valueAfter(options, "--log"),
     stdout: valueAfter(options, "--stdout", false),
@@ -139,6 +140,7 @@ function writeJsonLine(file, record) {
 
 export async function launchNetworkDenied({
   candidate,
+  entry,
   cwd,
   log,
   stdout,
@@ -146,10 +148,18 @@ export async function launchNetworkDenied({
   command,
   commandArgs = [],
 } = {}) {
+  if (!command) fail("command is required");
+  if (!Array.isArray(commandArgs) || commandArgs.some((argument) => typeof argument !== "string")) {
+    fail("command arguments must be strings");
+  }
   const candidateRoot = realDirectory(candidate, "--candidate");
+  const entryPath = realFile(entry, "--entry");
+  if (!within(candidateRoot, entryPath)) fail("--entry must be inside --candidate");
   const workingDirectory = realDirectory(cwd || candidateRoot, "--cwd");
-  if (!within(candidateRoot, workingDirectory)) fail("--cwd must be inside --candidate");
   const commandPath = command.startsWith("/") ? realFile(command, "command") : command;
+  if (!commandArgs.some((argument) => path.resolve(workingDirectory, argument) === entryPath)) {
+    fail("command arguments must include the exact candidate entry");
+  }
   if (commandPath && commandPath.startsWith("/") && !within(candidateRoot, commandPath)) {
     // Tooling such as the host Node binary is permitted; the candidate and cwd
     // remain the binding recorded in the qualification evidence.
@@ -165,6 +175,7 @@ export async function launchNetworkDenied({
     profile: PROFILE,
     profileHash: PROFILE_HASH,
     candidateRoot,
+    entry: entryPath,
     cwd: workingDirectory,
     command: [command, ...commandArgs],
     removedEnvironment: removed,
