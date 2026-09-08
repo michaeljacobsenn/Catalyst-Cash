@@ -1,3 +1,5 @@
+import { loadProtectedStandingAuthority, requireProtectedStandingBaseline } from "./catalog-standing-release.mjs";
+import { assertionAuthority } from "./catalog-maintenance-authority-modes.mjs";
 // Executable proof producers for the 22 non-external maintenance surfaces.
 //
 // A producer either runs a real check and reports what it found, or declares
@@ -360,9 +362,41 @@ function verifyAssetDimensions(context, { verifier }) {
 // Every assertion the class policies can ask for. Anything absent from this map
 // would be an unhandled assertion, which the coverage builder treats as a hard
 // error rather than silently skipping.
+function verifyStandingBaseline(context) {
+  const verifier = "standing-baseline-integrity-v1";
+  try {
+    const target = context.target;
+    for (const file of target.fileBindings) {
+      if (sha256Bytes(fs.readFileSync(path.join(context.root, file.relativePath))) !== file.bytesHash) {
+        return failed("Adopted input bytes changed during evaluation.", verifier);
+      }
+    }
+    const authority = requireProtectedStandingBaseline({
+      capability: context.standingAuthority, root: context.root, now: context.observedAt,
+      surfaceId: target.surfaceId, maintenanceClass: target.maintenanceClass,
+      maintainedValueHash: target.maintainedValueHash, gateContractHash: target.gateContractHash,
+      artifactHash: target.standingArtifactHash,
+    });
+    return { ...produced("Exact adopted baseline remains unchanged; no new owner adoption or source verification.", verifier),
+      authority };
+  } catch (error) {
+    return blocked(String(error.message), "standing-policy-owner",
+      "A current signed owner mandate bound through protected release configuration.");
+  }
+}
+
 export const ASSERTION_PRODUCERS = Object.freeze({
+  ADOPTED_BASELINE_INTEGRITY: verifyStandingBaseline,
+  SCHEDULED_MACHINE_EVALUATION: (context) => {
+    const integrity = verifyStandingBaseline(context);
+    if (integrity.status !== PRODUCER_STATUS.PRODUCED) return integrity;
+    const evaluated = verifyBoundTests(context, { verifier: "scheduled-machine-evaluation-v1" });
+    return { ...evaluated, ...(evaluated.status === PRODUCER_STATUS.PRODUCED
+      ? { authority: integrity.authority } : {}) };
+  },
   APPROVED_CONFIG_HASH: (context) =>
-    verifyApprovedInputs(context, { verifier: "maintenance-approved-input-hash-v1" }),
+    assertionAuthority(context.target) === "STANDING_MANDATE" ? verifyStandingBaseline(context)
+      : verifyApprovedInputs(context, { verifier: "maintenance-approved-input-hash-v1" }),
   CANONICAL_INPUT_HASH: (context) =>
     verifyApprovedInputs(context, { verifier: "maintenance-canonical-input-hash-v1" }),
   CANONICAL_RECORD_IDENTITY_PARITY: (context) =>
@@ -382,12 +416,14 @@ export const ASSERTION_PRODUCERS = Object.freeze({
   ASSET_BYTE_HASH: (context) => verifyAssetByteHash(context, { verifier: "asset-byte-hash-v1" }),
   ASSET_DIMENSIONS_WHEN_RASTER: (context) =>
     verifyAssetDimensions(context, { verifier: "asset-raster-dimensions-v1" }),
-  ASSET_IDENTITY: () => blocked(
+  ASSET_IDENTITY: (context) => assertionAuthority(context.target) === "STANDING_MANDATE"
+    ? verifyStandingBaseline(context) : blocked(
     "Identity is a judgement about which product an image depicts. No local check decides it.",
     "catalog-asset-approver",
     "Recorded human review of the candidate contact sheet.",
   ),
-  ASSET_SOURCE_APPROVAL: () => blocked(
+  ASSET_SOURCE_APPROVAL: (context) => assertionAuthority(context.target) === "STANDING_MANDATE"
+    ? verifyStandingBaseline(context) : blocked(
     "Source approval is a human authority, not a property of the bytes.",
     "catalog-asset-approver",
     "A recorded approval naming the actor and the approved source.",
@@ -513,7 +549,7 @@ export function resolveApprovedBaseline(root, ref = "origin/main") {
   };
 }
 
-function targetsFromInternals(root) {
+function targetsFromInternals(root, standingAuthority) {
   const policyContract = buildNonExternalMaintenanceContract({ root });
   if (policyContract.errors.length > 0) {
     throw new Error(`non-external policy contract is invalid: ${policyContract.errors.join(", ")}`);
@@ -521,7 +557,7 @@ function targetsFromInternals(root) {
   const policy = JSON.parse(fs.readFileSync(
     path.join(root, "catalog/non-external-maintenance-policies.json"), "utf8"));
   const contract = JSON.parse(fs.readFileSync(path.join(root, "catalog/surface-contract.json"), "utf8"));
-  const targetSet = buildNonExternalMaintenanceTargetSet({ root, policyContract, policy });
+  const targetSet = buildNonExternalMaintenanceTargetSet({ root, policyContract, policy, standingAuthority });
   const requirements = describeNonExternalMaintenanceProofRequirements(targetSet);
   return { policyContract, policy, contract, targetSet, requirements };
 }
@@ -533,13 +569,17 @@ function targetsFromInternals(root) {
 export async function buildMaintenanceProofCoverage({
   root = ROOT,
   baselineRef = "origin/main",
+  observedAt = new Date().toISOString(),
   executeBoundTests = true,
   // Injected only by tests: a decoder stand-in, and a switch to skip decoding.
   assetDecoder = null,
   measureAssetDimensions = true,
 } = {}) {
   const baseline = resolveApprovedBaseline(root, baselineRef);
-  const { policy, contract, targetSet, requirements } = targetsFromInternals(root);
+  let standingAuthority = null;
+  try { standingAuthority = await loadProtectedStandingAuthority({ root, now: observedAt }); }
+  catch { /* Missing or invalid release authority is reported by each dependent producer. */ }
+  const { policy, contract, targetSet, requirements } = targetsFromInternals(root, standingAuthority);
   const censusResult = buildCatalogSurfaceCensus({ root });
   const census = summarizeCatalogSurfaceCensus(
     censusResult.contract,
@@ -648,7 +688,7 @@ export async function buildMaintenanceProofCoverage({
     const canonicalUnits = policyRow.canonicalSurfaceIds.flatMap((canonicalId) =>
       censusById.get(canonicalId)?.inventoryMetric?.coverageUnits || []);
     const outcome = producer({
-      root,
+      root, standingAuthority, observedAt,
       target: {
         ...requirement,
         canonicalSurfaceIds: policyRow.canonicalSurfaceIds,
@@ -712,6 +752,7 @@ export async function buildMaintenanceProofCoverage({
   return {
     schemaVersion: 1,
     type: "catalog-maintenance-proof-coverage",
+    observedAt,
     policyContractHash: targetSet.policyContractHash,
     targetSetHash: targetSet.targetSetHash,
     boundTestExecution: {
@@ -764,6 +805,10 @@ export async function buildMaintenanceProofCoverage({
  * unverified claim is the thing this whole subsystem exists to prevent.
  */
 export function buildProducedProofDocuments({ coverage, observedAt }) {
+  if (coverage.assertions.some((row) => row.authority)
+    && coverage.observedAt !== observedAt) {
+    throw new TypeError("producer evaluation time cannot be restamped");
+  }
   return coverage.assertions
     // A passing check on a human-approval class is not an emittable proof: the
     // bridge requires distinct reviewer and approver on every proof of that
@@ -781,6 +826,7 @@ export function buildProducedProofDocuments({ coverage, observedAt }) {
         result: "PASS",
         summary: row.summary,
         verifier: row.verifier,
+        ...(row.authority || {}),
       };
       return {
         surfaceId: row.surfaceId,

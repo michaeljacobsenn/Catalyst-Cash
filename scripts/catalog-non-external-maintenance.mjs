@@ -1,3 +1,4 @@
+import { versionedClassPolicies, assertionAuthority } from "./catalog-maintenance-authority-modes.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -190,8 +191,10 @@ function validateClassPolicies(policy, errors) {
   }
   for (const maintenanceClass of NON_EXTERNAL_CLASSES) {
     const actual = policy.classPolicies[maintenanceClass];
-    const expected = EXPECTED_CLASS_POLICIES[maintenanceClass];
-    if (!isPlainObject(actual) || !exactKeys(actual, CLASS_POLICY_KEYS)) {
+    const expected = (policy.schemaVersion === 2
+      ? versionedClassPolicies(EXPECTED_CLASS_POLICIES) : EXPECTED_CLASS_POLICIES)[maintenanceClass];
+    if (!isPlainObject(actual) || !exactKeys(actual, policy.schemaVersion === 2
+      ? [...CLASS_POLICY_KEYS, "assertionAuthority"] : CLASS_POLICY_KEYS)) {
       errors.push(maintenanceClass + ":CLASS_POLICY_SCHEMA_INVALID");
       continue;
     }
@@ -365,7 +368,7 @@ export function buildNonExternalMaintenanceContract({
       errors: ["NON_EXTERNAL_POLICY_REQUIRED"],
     };
   }
-  if (resolvedPolicy.schemaVersion !== 1) errors.push("NON_EXTERNAL_POLICY_SCHEMA_VERSION_UNSUPPORTED");
+  if (![1, 2].includes(resolvedPolicy.schemaVersion)) errors.push("NON_EXTERNAL_POLICY_SCHEMA_VERSION_UNSUPPORTED");
   if (!isNonBlank(resolvedPolicy.contractVersion, 128)) errors.push("NON_EXTERNAL_POLICY_VERSION_REQUIRED");
   if (resolvedPolicy.semantics?.nonExternalNeverInflatesRawBreadth !== true
     || resolvedPolicy.semantics?.evidenceDebtFailsClosed !== true
@@ -588,7 +591,7 @@ export function evaluateNonExternalMaintenance({
   let proofPackageError = null;
   if (!noProofPackage) {
     try {
-      proofPackage = resolveNonExternalMaintenanceProofBridge(receipts, { root });
+      proofPackage = resolveNonExternalMaintenanceProofBridge(receipts, { root, asOf });
     } catch {
       proofPackageError = "UNTRUSTED_MAINTENANCE_PROOF_PACKAGE";
     }
@@ -683,6 +686,11 @@ export function evaluateNonExternalMaintenance({
       surface.errors.length > 0 && !surface.errors.includes("MAINTENANCE_RECEIPT_MISSING")).length,
     classSummaries,
     surfaces,
+    verifiedAssertionObservations: (proofPackage?.proofs || []).map(({ document }) => ({
+      surfaceId: document.surfaceId, assertion: document.assertion, evaluatedAt: document.observedAt,
+      authorityMode: assertionAuthority({ ...document,
+        reviewerApproverRequired: resolvedPolicy.classPolicies[document.maintenanceClass].reviewerApproverRequired }),
+    })),
     errors: [...new Set(errors)].sort(),
   };
 }
