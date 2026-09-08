@@ -1,24 +1,23 @@
 #!/usr/bin/env node
 /**
- * Fixture-only official-index source discovery for unbound catalog records.
+ * Planning half of official-index source discovery for unbound catalog records.
  *
- * Discovery proposes candidate URLs. It supplies no verified evidence, binds
- * nothing to a record, and never reassigns a URL that already belongs to
- * another record. Every proposal is a starting point for the separate
- * record-level qualification step, which needs captures, extraction and the
- * existing evidence validator.
+ * This module decides, from local data only, which records have an established
+ * issuer identity and which declared official index roots a bounded batch may
+ * name. It opens no connection and proposes no candidate.
  *
- * `fetchIndex` is injected. The only supported production binding is the
- * runtime's admitted transport, so index retrieval and link following stay
- * under the run's request ceiling, host pacing, deadlines and redirect
- * accounting. Tests bind a controlled fixture; nothing here opens a socket.
+ * Execution lives in the watcher runtime's lib/official-index-discovery.mjs,
+ * where every request, retry and redirect is reserved by the existing admission
+ * controller before I/O. The batch this module emits is data the runtime
+ * validates against its own copy of the allowlist and cohort; nothing here is
+ * an authority the runtime takes on trust.
  */
 import crypto from "node:crypto";
 
 export const DISCOVERY_SCHEMA_VERSION = 1;
-export const DISCOVERY_STATUSES = Object.freeze(["AMBIGUOUS", "CANDIDATE", "UNRESOLVED"]);
 export const ATTRIBUTION_BASES = Object.freeze([
   "RECORD_ID_ISSUER_IDENTITY_TOKEN",
+  "LOCAL_IDENTITY_SEED",
 ]);
 
 // Words that carry no product identity and would otherwise match everything.
@@ -48,8 +47,9 @@ export function identityTokens(text) {
 }
 
 function validateAllowlist(allowlist) {
-  if (!allowlist || typeof allowlist !== "object" || !Array.isArray(allowlist.issuers)) {
-    fail("DISCOVERY_ALLOWLIST_INVALID", "allowlist must declare an issuers array");
+  if (!allowlist || typeof allowlist !== "object" || !Array.isArray(allowlist.issuers)
+    || allowlist.issuers.length === 0) {
+    fail("DISCOVERY_ALLOWLIST_INVALID", "allowlist must declare at least one issuer");
   }
   const seen = new Set();
   for (const issuer of allowlist.issuers) {
@@ -85,8 +85,33 @@ function safeUrl(value) {
   return parsed;
 }
 
-/** Attributes a record to one issuer, or to none when identity is not established. */
-export function attributeIssuer(recordId, allowlist) {
+/**
+ * Attributes a record to one issuer.
+ *
+ * A provenance-bound local identity seed is preferred, because it comes from
+ * structured catalog data rather than the shape of the record id. An issuer the
+ * seed names but this allowlist does not declare has no official index to
+ * search, which is a different outcome from having no identity at all.
+ */
+export function attributeIssuer(recordId, allowlist, seed = null) {
+  if (seed) {
+    if (seed.recordId !== recordId) {
+      fail("DISCOVERY_SEED_INVALID", "seed identity differs from the record it was offered for");
+    }
+    if (seed.status !== "ISSUER_IDENTITY_SEEDED") {
+      return { issuerId: null, reasonCode: seed.status, seedReasonCodes: seed.reasonCodes };
+    }
+    const declared = allowlist.issuers.find((issuer) =>
+      (issuer.rosterLabels || []).includes(seed.issuerLabel));
+    if (!declared) {
+      return {
+        issuerId: null,
+        reasonCode: "ISSUER_HAS_NO_DECLARED_OFFICIAL_INDEX",
+        issuerLabel: seed.issuerLabel,
+      };
+    }
+    return { issuerId: declared.issuerId, reasonCode: null, basis: ATTRIBUTION_BASES[1] };
+  }
   const tokens = new Set(identityTokens(recordId));
   const matches = allowlist.issuers.filter((issuer) =>
     issuer.identityTokens.some((phrase) =>
@@ -107,7 +132,7 @@ export function attributeIssuer(recordId, allowlist) {
  * whose issuer identity is not established stay in the cohort as UNRESOLVED
  * rather than being guessed into a batch.
  */
-export function planDiscoveryBatch({ cohort, allowlist, maxIndexRequests }) {
+export function planDiscoveryBatch({ cohort, allowlist, maxIndexRequests, seeds = [] }) {
   validateAllowlist(allowlist);
   if (!cohort || !Array.isArray(cohort.records) || cohort.records.length === 0) {
     fail("DISCOVERY_COHORT_INVALID", "cohort must list records");
@@ -115,10 +140,11 @@ export function planDiscoveryBatch({ cohort, allowlist, maxIndexRequests }) {
   if (!Number.isSafeInteger(maxIndexRequests) || maxIndexRequests < 1 || maxIndexRequests > 40) {
     fail("DISCOVERY_BUDGET_INVALID", "maxIndexRequests must be within the run request ceiling");
   }
+  const seedByRecord = new Map(seeds.map((seed) => [seed.recordId, seed]));
   const attributed = new Map();
   const unattributed = [];
   for (const record of cohort.records) {
-    const attribution = attributeIssuer(record.recordId, allowlist);
+    const attribution = attributeIssuer(record.recordId, allowlist, seedByRecord.get(record.recordId) || null);
     if (!attribution.issuerId) {
       unattributed.push({ recordId: record.recordId, reasonCode: attribution.reasonCode });
       continue;
@@ -158,6 +184,8 @@ export function planDiscoveryBatch({ cohort, allowlist, maxIndexRequests }) {
     type: "official-index-discovery-batch",
     surfaceId: cohort.surfaceId,
     cohortRecordCount: cohort.records.length,
+    // A planning bound on how many roots this batch may name. It is not an HTTP
+    // allowance: the admission controller owns every reservation at execution.
     maxIndexRequests,
     plannedIndexRequests: planned,
     issuers: batch,
@@ -166,153 +194,24 @@ export function planDiscoveryBatch({ cohort, allowlist, maxIndexRequests }) {
     live: false,
     suppliesEvidence: false,
   };
-  return { ...manifest, batchCanonicalHash: hash(JSON.stringify(manifest)) };
+  return { ...manifest, batchCanonicalHash: batchIntegrityHash(manifest) };
 }
 
-/** Extracts same-authority links from one index document. */
-export function extractIndexLinks(html, { baseUrl, allowedHosts, rootPrefixes }) {
-  if (typeof html !== "string") return [];
-  const base = safeUrl(baseUrl);
-  if (!base) fail("DISCOVERY_URL_UNSAFE", "index base URL is not a plain public HTTPS document");
-  const found = new Map();
-  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-    let resolved;
-    try {
-      resolved = new URL(match[1], base);
-    } catch {
-      continue;
-    }
-    const candidate = safeUrl(resolved.href);
-    if (!candidate || !allowedHosts.includes(candidate.hostname)) continue;
-    if (!rootPrefixes.some((prefix) => candidate.href.startsWith(prefix))) continue;
-    const text = match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    // First occurrence wins, so the document order is the reproducible order.
-    if (!found.has(candidate.href)) found.set(candidate.href, { url: candidate.href, text });
-  }
-  return [...found.values()];
-}
-
-function statusFor(matches) {
-  if (matches.length === 0) return "UNRESOLVED";
-  return matches.length === 1 ? "CANDIDATE" : "AMBIGUOUS";
-}
-
-/**
- * Executes one planned batch through the injected admitted fetch and proposes
- * candidates. Reserved URLs already belong to other records and are never
- * reassigned; a record whose only match is reserved stays unresolved.
- */
-export async function runDiscoveryBatch({ batch, allowlist, fetchIndex, reservedUrls = [] }) {
-  validateAllowlist(allowlist);
-  if (typeof fetchIndex !== "function") {
-    fail("DISCOVERY_TRANSPORT_REQUIRED", "runDiscoveryBatch requires an admitted fetch");
-  }
-  const reserved = new Set(reservedUrls);
-  const proposals = [];
-  const indexes = [];
-  let requests = 0;
-  for (const issuer of batch.issuers) {
-    const declared = allowlist.issuers.find((entry) => entry.issuerId === issuer.issuerId);
-    const links = new Map();
-    for (const root of issuer.indexRoots) {
-      if (requests >= batch.maxIndexRequests) break;
-      requests += 1;
-      const response = await fetchIndex(root);
-      const chain = [root, ...(response?.redirectChain || [])];
-      const finalUrl = safeUrl(response?.finalUrl || root);
-      // Redirects count against the same ceiling and re-check authority.
-      requests += (response?.redirectChain || []).length;
-      const record = {
-        issuerId: issuer.issuerId,
-        root,
-        discoveredFrom: chain,
-        status: response?.status ?? 0,
-        finalUrl: finalUrl ? finalUrl.href : null,
-        retrievalHash: hash(`${chain.join("\n")}\n${response?.status ?? 0}`),
-        contentHash: typeof response?.body === "string" ? hash(response.body) : null,
-        authorityHeld: Boolean(finalUrl) && declared.allowedHosts.includes(finalUrl.hostname),
-      };
-      indexes.push(record);
-      if (!record.authorityHeld || record.status !== 200 || typeof response.body !== "string") continue;
-      for (const link of extractIndexLinks(response.body, {
-        baseUrl: record.finalUrl,
-        allowedHosts: declared.allowedHosts,
-        rootPrefixes: declared.indexRoots,
-      })) {
-        if (!links.has(link.url)) {
-          links.set(link.url, { ...link, discoveredFrom: [...chain, record.finalUrl], indexHash: record.contentHash });
-        }
-      }
-    }
-    for (const record of issuer.records) {
-      const tokens = new Set(record.productTokens);
-      const matches = [...links.values()].filter((link) => {
-        const linkTokens = new Set([...identityTokens(link.text), ...identityTokens(link.url)]);
-        return tokens.size > 0 && [...tokens].every((token) => linkTokens.has(token));
-      });
-      const usable = matches.filter((link) => !reserved.has(link.url));
-      const withheld = matches.filter((link) => reserved.has(link.url));
-      proposals.push({
-        recordId: record.recordId,
-        issuerId: issuer.issuerId,
-        attributionBasis: record.attributionBasis,
-        productClues: record.productTokens,
-        status: statusFor(usable),
-        candidateUrls: usable.map((link) => ({
-          url: link.url,
-          linkText: link.text,
-          discoveredFrom: link.discoveredFrom,
-          indexContentHash: link.indexHash,
-        })),
-        withheldUrls: withheld.map((link) => ({
-          url: link.url,
-          reasonCode: "URL_BOUND_TO_ANOTHER_RECORD",
-        })),
-        reasonCodes: [
-          ...(usable.length === 0 && withheld.length === 0 ? ["NO_MATCHING_OFFICIAL_INDEX_ENTRY"] : []),
-          ...(usable.length === 0 && withheld.length > 0 ? ["ONLY_MATCH_BELONGS_TO_ANOTHER_RECORD"] : []),
-          ...(usable.length > 1 ? ["MULTIPLE_OFFICIAL_INDEX_ENTRIES"] : []),
-        ],
-        // Discovery proposes. Qualification is a separate step.
-        evidence: null,
-        verified: false,
-      });
-    }
-  }
-  for (const entry of batch.unresolved) {
-    proposals.push({
-      recordId: entry.recordId,
-      issuerId: null,
-      attributionBasis: null,
-      productClues: identityTokens(entry.recordId),
-      status: "UNRESOLVED",
-      candidateUrls: [],
-      withheldUrls: [],
-      reasonCodes: [entry.reasonCode],
-      evidence: null,
-      verified: false,
-    });
-  }
-  proposals.sort((left, right) => left.recordId.localeCompare(right.recordId));
-  const result = {
-    schemaVersion: DISCOVERY_SCHEMA_VERSION,
-    type: "official-index-discovery-result",
-    surfaceId: batch.surfaceId,
-    batchCanonicalHash: batch.batchCanonicalHash,
-    indexRequests: requests,
-    maxIndexRequests: batch.maxIndexRequests,
-    indexes,
-    proposals,
-    counts: Object.fromEntries(DISCOVERY_STATUSES.map((status) =>
-      [status, proposals.filter((proposal) => proposal.status === status).length])),
-    live: false,
-    suppliesEvidence: false,
-  };
-  if (result.proposals.length !== batch.cohortRecordCount) {
-    fail("DISCOVERY_COHORT_INVALID", "every cohort record must receive exactly one proposal", {
-      proposals: result.proposals.length,
-      cohortRecordCount: batch.cohortRecordCount,
-    });
-  }
-  return { ...result, resultCanonicalHash: hash(JSON.stringify(result)) };
+// The batch's integrity hash. The runtime recomputes this from the batch it
+// actually receives, so this value is a convenience for the planner's own
+// reproducibility checks and never an authority on the other side.
+function batchIntegrityHash(manifest) {
+  const { batchCanonicalHash: _claimed, ...content } = manifest;
+  return hash(JSON.stringify({
+    schemaVersion: content.schemaVersion,
+    type: content.type,
+    surfaceId: content.surfaceId,
+    cohortRecordCount: content.cohortRecordCount,
+    maxIndexRequests: content.maxIndexRequests,
+    plannedIndexRequests: content.plannedIndexRequests,
+    issuers: content.issuers,
+    unresolved: content.unresolved,
+    live: content.live,
+    suppliesEvidence: content.suppliesEvidence,
+  }));
 }

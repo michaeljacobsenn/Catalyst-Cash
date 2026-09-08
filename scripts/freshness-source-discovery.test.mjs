@@ -1,243 +1,144 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { buildLocalIdentitySeeds } from "./freshness-identity-seeds.mjs";
 import {
   attributeIssuer,
-  extractIndexLinks,
   identityTokens,
   planDiscoveryBatch,
-  runDiscoveryBatch,
 } from "./freshness-source-discovery.mjs";
 
+const ROOT = path.resolve(".");
 const ALLOWLIST = JSON.parse(fs.readFileSync(
   path.resolve("scripts/discovery/official-root-allowlist.json"), "utf8",
 ));
+
+// The runtime owns execution. When a runtime copy is available the planner is
+// checked against the exact validator that will judge its batch; the local
+// checks stand on their own when it is not.
+const RUNTIME_ROOT = path.resolve(
+  process.env.CC_WATCHER_RUNTIME
+  || path.join(os.homedir(), ".codex", "automations", "catalyst-cash-catalog-refresh", "source-watcher-v19"),
+);
+const RUNTIME_DISCOVERY = path.join(RUNTIME_ROOT, "lib/official-index-discovery.mjs");
+const runtimeAvailable = fs.existsSync(RUNTIME_DISCOVERY);
 
 function cohort(recordIds) {
   return { surfaceId: "REWARDS_CATALOG", records: recordIds.map((recordId) => ({ recordId })) };
 }
 
-function indexPage(links) {
-  const anchors = links
-    .map(([href, text]) => `<a class="tile" href="${href}">${text}</a>`)
-    .join("");
-  return `<html><body>${anchors}</body></html>`;
-}
-
-function transport(pages) {
-  const seen = [];
-  const fetchIndex = async (url) => {
-    seen.push(url);
-    const page = pages[url];
-    if (!page) return { status: 404, finalUrl: url, redirectChain: [], body: null };
-    return { status: 200, finalUrl: page.finalUrl || url, redirectChain: page.redirectChain || [], body: page.body };
+function seed(recordId, issuerLabel, overrides = {}) {
+  return {
+    recordId,
+    basis: "LOCAL_IDENTITY_SEED",
+    status: "ISSUER_IDENTITY_SEEDED",
+    reasonCodes: [],
+    issuerLabel,
+    variant: "PERSONAL",
+    lifecycle: "LISTED",
+    ...overrides,
   };
-  return { fetchIndex, seen };
 }
 
-describe("official-index discovery proposes candidates without supplying evidence", () => {
-  it("attributes an issuer only from an identity token in the record id", () => {
-    expect(attributeIssuer("rewards-card:chase-sapphire-preferred", ALLOWLIST).issuerId).toBe("chase");
-    expect(attributeIssuer("rewards-card:american-express-green-card", ALLOWLIST).issuerId)
-      .toBe("american-express");
-    const guessed = attributeIssuer("rewards-card:cash-magnet-card", ALLOWLIST);
-    expect(guessed.issuerId).toBeNull();
-    expect(guessed.reasonCode).toBe("ISSUER_IDENTITY_NOT_ESTABLISHED");
+describe("discovery planning decides scope from local data only", () => {
+  it("prefers a provenance-bound seed over the shape of the record id", () => {
+    // "Cash Magnet Card" carries no issuer token at all.
+    expect(attributeIssuer("rewards-card:cash-magnet-card", ALLOWLIST).issuerId).toBeNull();
+    const attributed = attributeIssuer(
+      "rewards-card:cash-magnet-card", ALLOWLIST, seed("rewards-card:cash-magnet-card", "American Express"),
+    );
+    expect(attributed.issuerId).toBe("american-express");
+    expect(attributed.basis).toBe("LOCAL_IDENTITY_SEED");
   });
 
-  it("keeps unattributed records in the cohort instead of guessing them into a batch", () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort([
-        "rewards-card:chase-sapphire-preferred",
-        "rewards-card:chase-freedom-unlimited",
-        "rewards-card:citi-double-cash-card",
-        "rewards-card:amazon-visa",
-      ]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 8,
+  it("separates an unseeded record from one whose issuer has no declared index", () => {
+    const unnamed = attributeIssuer("rewards-card:brex-card", ALLOWLIST, {
+      recordId: "rewards-card:brex-card",
+      status: "ISSUER_IDENTITY_NOT_ESTABLISHED",
+      reasonCodes: ["ROSTER_ISSUER_UNNAMED"],
     });
-    expect(batch.issuers.map((issuer) => issuer.issuerId)).toEqual(["chase", "citi"]);
+    expect(unnamed.issuerId).toBeNull();
+    expect(unnamed.reasonCode).toBe("ISSUER_IDENTITY_NOT_ESTABLISHED");
+    expect(unnamed.seedReasonCodes).toEqual(["ROSTER_ISSUER_UNNAMED"]);
+
+    const undeclared = attributeIssuer(
+      "rewards-card:barclays-view-mastercard", ALLOWLIST,
+      seed("rewards-card:barclays-view-mastercard", "Barclays"),
+    );
+    expect(undeclared.issuerId).toBeNull();
+    expect(undeclared.reasonCode).toBe("ISSUER_HAS_NO_DECLARED_OFFICIAL_INDEX");
+    expect(undeclared.issuerLabel).toBe("Barclays");
+  });
+
+  it("refuses a seed offered for a different record", () => {
+    expect(() => attributeIssuer(
+      "rewards-card:amazon-visa", ALLOWLIST, seed("rewards-card:cash-magnet-card", "American Express"),
+    )).toThrow(/seed identity differs/);
+  });
+
+  it("plans a reproducible bounded batch and defers the remainder explicitly", () => {
+    const records = [
+      "rewards-card:cash-magnet-card",
+      "rewards-card:amazon-visa",
+      "rewards-card:brex-card",
+    ];
+    const seeds = [
+      seed("rewards-card:cash-magnet-card", "American Express"),
+      seed("rewards-card:amazon-visa", "Chase"),
+      { recordId: "rewards-card:brex-card", status: "ISSUER_IDENTITY_NOT_ESTABLISHED", reasonCodes: ["ROSTER_ISSUER_UNNAMED"] },
+    ];
+    const batch = planDiscoveryBatch({ cohort: cohort(records), allowlist: ALLOWLIST, maxIndexRequests: 8, seeds });
+    expect(batch.issuers.map((issuer) => issuer.issuerId).sort()).toEqual(["american-express", "chase"]);
     expect(batch.unresolved).toEqual([
-      { recordId: "rewards-card:amazon-visa", reasonCode: "ISSUER_IDENTITY_NOT_ESTABLISHED" },
+      { recordId: "rewards-card:brex-card", reasonCode: "ISSUER_IDENTITY_NOT_ESTABLISHED" },
     ]);
     expect(batch.live).toBe(false);
     expect(batch.suppliesEvidence).toBe(false);
-    // The plan is reproducible from its inputs alone.
+    // The plan is a function of its inputs, not of their order.
     expect(planDiscoveryBatch({
-      cohort: cohort([
-        "rewards-card:citi-double-cash-card",
-        "rewards-card:chase-freedom-unlimited",
-        "rewards-card:amazon-visa",
-        "rewards-card:chase-sapphire-preferred",
-      ]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 8,
+      cohort: cohort([...records].reverse()), allowlist: ALLOWLIST, maxIndexRequests: 8, seeds: [...seeds].reverse(),
     }).batchCanonicalHash).toBe(batch.batchCanonicalHash);
   });
 
-  it("bounds planned index requests and defers the remainder explicitly", () => {
+  it("bounds planned roots and rejects a bound outside the request ceiling", () => {
     const batch = planDiscoveryBatch({
-      cohort: cohort(["rewards-card:chase-sapphire-preferred", "rewards-card:citi-double-cash-card"]),
+      cohort: cohort(["rewards-card:cash-magnet-card", "rewards-card:amazon-visa"]),
       allowlist: ALLOWLIST,
       maxIndexRequests: 2,
+      seeds: [seed("rewards-card:cash-magnet-card", "American Express"), seed("rewards-card:amazon-visa", "Chase")],
     });
     expect(batch.plannedIndexRequests).toBe(2);
-    expect(batch.issuers.map((issuer) => issuer.issuerId)).toEqual(["chase"]);
     expect(batch.unresolved).toEqual([
-      { recordId: "rewards-card:citi-double-cash-card", reasonCode: "OUTSIDE_BOUNDED_BATCH" },
+      { recordId: "rewards-card:amazon-visa", reasonCode: "OUTSIDE_BOUNDED_BATCH" },
     ]);
     expect(() => planDiscoveryBatch({
-      cohort: cohort(["rewards-card:chase-sapphire-preferred"]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 41,
+      cohort: cohort(["rewards-card:amazon-visa"]), allowlist: ALLOWLIST, maxIndexRequests: 41,
     })).toThrow(/maxIndexRequests/);
-  });
-
-  it("follows only plain public HTTPS links inside the declared authority", () => {
-    const links = extractIndexLinks(indexPage([
-      ["/personal/credit-cards/sapphire-preferred", "Sapphire Preferred"],
-      ["https://www.chase.com/personal/credit-cards/freedom-unlimited", "Freedom Unlimited"],
-      ["http://www.chase.com/personal/credit-cards/insecure", "Insecure"],
-      ["https://partner.example.com/personal/credit-cards/off-authority", "Off authority"],
-      ["https://www.chase.com/personal/checking/not-an-index-root", "Wrong section"],
-      ["https://redacted-userinfo@www.chase.com/personal/credit-cards/userinfo", "Userinfo"],
-      ["https://www.chase.com:8443/personal/credit-cards/nonstandard-port", "Non-standard port"],
-    ]), {
-      baseUrl: "https://www.chase.com/personal/credit-cards/",
-      allowedHosts: ["www.chase.com", "creditcards.chase.com"],
-      rootPrefixes: ["https://www.chase.com/personal/credit-cards/", "https://creditcards.chase.com/"],
-    });
-    expect(links.map((link) => link.url)).toEqual([
-      "https://www.chase.com/personal/credit-cards/sapphire-preferred",
-      "https://www.chase.com/personal/credit-cards/freedom-unlimited",
-    ]);
-  });
-
-  it("emits exactly one attributed proposal per cohort record", async () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort([
-        "rewards-card:chase-sapphire-preferred",
-        "rewards-card:chase-freedom-unlimited",
-        "rewards-card:amazon-visa",
-      ]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 2,
-    });
-    const { fetchIndex, seen } = transport({
-      "https://www.chase.com/personal/credit-cards/": {
-        body: indexPage([
-          ["/personal/credit-cards/sapphire-preferred", "Sapphire Preferred Credit Card"],
-          ["/personal/credit-cards/freedom-unlimited", "Freedom Unlimited Credit Card"],
-        ]),
-      },
-      "https://creditcards.chase.com/": { body: indexPage([]) },
-    });
-    const result = await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, fetchIndex });
-
-    expect(seen).toEqual(["https://www.chase.com/personal/credit-cards/", "https://creditcards.chase.com/"]);
-    expect(result.indexRequests).toBe(2);
-    expect(result.proposals).toHaveLength(3);
-    expect(result.counts).toEqual({ CANDIDATE: 2, AMBIGUOUS: 0, UNRESOLVED: 1 });
-
-    const sapphire = result.proposals.find((p) => p.recordId === "rewards-card:chase-sapphire-preferred");
-    expect(sapphire.status).toBe("CANDIDATE");
-    expect(sapphire.candidateUrls[0].url)
-      .toBe("https://www.chase.com/personal/credit-cards/sapphire-preferred");
-    expect(sapphire.candidateUrls[0].discoveredFrom)
-      .toEqual(["https://www.chase.com/personal/credit-cards/", "https://www.chase.com/personal/credit-cards/"]);
-    expect(sapphire.candidateUrls[0].indexContentHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(sapphire.attributionBasis).toBe("RECORD_ID_ISSUER_IDENTITY_TOKEN");
-    // Discovery proposes; it never claims evidence.
-    expect(sapphire.evidence).toBeNull();
-    expect(sapphire.verified).toBe(false);
-    expect(result.suppliesEvidence).toBe(false);
-
-    const unattributed = result.proposals.find((p) => p.recordId === "rewards-card:amazon-visa");
-    expect(unattributed.status).toBe("UNRESOLVED");
-    expect(unattributed.reasonCodes).toEqual(["ISSUER_IDENTITY_NOT_ESTABLISHED"]);
-  });
-
-  it("never reassigns a URL that already belongs to another record", async () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort(["rewards-card:citi-double-cash-card"]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 1,
-    });
-    const reserved = "https://www.citi.com/credit-cards/citi-double-cash-credit-card";
-    const { fetchIndex } = transport({
-      "https://www.citi.com/credit-cards/": {
-        body: indexPage([[reserved, "Citi Double Cash Card"]]),
-      },
-    });
-    const result = await runDiscoveryBatch({
-      batch, allowlist: ALLOWLIST, fetchIndex, reservedUrls: [reserved],
-    });
-    const proposal = result.proposals[0];
-    expect(proposal.status).toBe("UNRESOLVED");
-    expect(proposal.candidateUrls).toEqual([]);
-    expect(proposal.withheldUrls).toEqual([{ url: reserved, reasonCode: "URL_BOUND_TO_ANOTHER_RECORD" }]);
-    expect(proposal.reasonCodes).toEqual(["ONLY_MATCH_BELONGS_TO_ANOTHER_RECORD"]);
-  });
-
-  it("counts redirects against the ceiling and refuses an off-authority landing", async () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort(["rewards-card:citi-double-cash-card"]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 1,
-    });
-    const { fetchIndex } = transport({
-      "https://www.citi.com/credit-cards/": {
-        body: indexPage([["https://www.citi.com/credit-cards/double-cash", "Citi Double Cash Card"]]),
-        finalUrl: "https://offers.partner.example/citi",
-        redirectChain: ["https://offers.partner.example/citi"],
-      },
-    });
-    const result = await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, fetchIndex });
-    expect(result.indexes[0].authorityHeld).toBe(false);
-    expect(result.indexes[0].discoveredFrom)
-      .toEqual(["https://www.citi.com/credit-cards/", "https://offers.partner.example/citi"]);
-    expect(result.indexRequests).toBe(2);
-    expect(result.proposals[0].status).toBe("UNRESOLVED");
-    expect(result.proposals[0].reasonCodes).toEqual(["NO_MATCHING_OFFICIAL_INDEX_ENTRY"]);
-  });
-
-  it("reports more than one official entry as ambiguous rather than choosing", async () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort(["rewards-card:citi-double-cash-card"]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 1,
-    });
-    const { fetchIndex } = transport({
-      "https://www.citi.com/credit-cards/": {
-        body: indexPage([
-          ["/credit-cards/citi-double-cash-card", "Citi Double Cash Card"],
-          ["/credit-cards/citi-double-cash-card-offer", "Citi Double Cash Card offer"],
-        ]),
-      },
-    });
-    const result = await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, fetchIndex });
-    expect(result.proposals[0].status).toBe("AMBIGUOUS");
-    expect(result.proposals[0].candidateUrls).toHaveLength(2);
-    expect(result.proposals[0].reasonCodes).toEqual(["MULTIPLE_OFFICIAL_INDEX_ENTRIES"]);
-  });
-
-  it("requires an injected admitted transport and a complete cohort", async () => {
-    const batch = planDiscoveryBatch({
-      cohort: cohort(["rewards-card:citi-double-cash-card"]),
-      allowlist: ALLOWLIST,
-      maxIndexRequests: 1,
-    });
-    await expect(runDiscoveryBatch({ batch, allowlist: ALLOWLIST }))
-      .rejects.toThrow(/admitted fetch/);
-    const { fetchIndex } = transport({});
-    await expect(runDiscoveryBatch({
-      batch: { ...batch, cohortRecordCount: 2 }, allowlist: ALLOWLIST, fetchIndex,
-    })).rejects.toThrow(/exactly one proposal/);
   });
 
   it("keeps identity tokens free of words that would match every product", () => {
     expect(identityTokens("rewards-card:chase-sapphire-preferred-credit-card"))
       .toEqual(["chase", "preferred", "sapphire"]);
+  });
+
+  it.skipIf(!runtimeAvailable)("emits a batch the runtime validator accepts unchanged", async () => {
+    const runtime = await import(pathToFileURL(RUNTIME_DISCOVERY).href);
+    const records = ["rewards-card:cash-magnet-card", "rewards-card:brex-card"];
+    const seeds = (await buildLocalIdentitySeeds({ root: ROOT, recordIds: records })).seeds;
+    const scope = cohort(records);
+    const batch = planDiscoveryBatch({ cohort: scope, allowlist: ALLOWLIST, maxIndexRequests: 2, seeds });
+
+    // Both sides compute the same integrity over the same bytes.
+    expect(runtime.batchIntegrityHash(batch)).toBe(batch.batchCanonicalHash);
+    expect(runtime.validateDiscoveryBatch({ batch, allowlist: ALLOWLIST, cohort: scope })).toBe(batch);
+
+    // And the runtime refuses a batch whose scope was widened after planning.
+    const widened = structuredClone(batch);
+    widened.issuers[0].indexRoots = ["https://outside.example/"];
+    expect(() => runtime.validateDiscoveryBatch({ batch: widened, allowlist: ALLOWLIST, cohort: scope }))
+      .toThrow(/integrity hash|declared scope/);
   });
 });
