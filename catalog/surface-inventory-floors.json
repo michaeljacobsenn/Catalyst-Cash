@@ -3,8 +3,8 @@
   "metricVersion": "catalog-semantic-entities-v9",
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
-  "contractVersion": "2026-09-07.1",
-  "acceptedInventoryHash": "6b7f833b91509f0e64ae14ee99f2b769cd2273171d41c18b8b1c777829e16dec",
+  "contractVersion": "2026-09-08.1",
+  "acceptedInventoryHash": "3efea39465955ec381b18d2d4a55e83d56ea7ad3bd54a3e867f61acdd8bd2bad",
   "acceptedCoverageUnitCount": 15432,
   "acceptedCoverageUnitHash": "4641b517ee430edd5b4b7e4f89e1c2f3bf797ea7022277185dfef9d00f1d6953",
   "acceptedFactUnitCount": 2519,
@@ -22298,7 +22298,7 @@
                 "zz03wERIu7O5agPr",
                 "ZzJKl8ZdxwnoUbNl"
               ],
-              "acceptedValueHash": "c7af583ecbcf4a7b4a15ac4eca72077e829b6502019c04d95d1f1c251de1c6d8"
+              "acceptedValueHash": "766414440d6a0d7bbcb7e1fa2361528ab2acaaabab64f6ecd482653dae20e823"
             }
           ]
         },

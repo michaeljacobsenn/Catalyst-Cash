@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   buildNonExternalMaintenanceContract,
-  evaluateNonExternalMaintenance,
+  evaluateNonExternalMaintenance as evaluateMaintenance,
 } from "./catalog-non-external-maintenance.mjs";
 import {
   buildNonExternalMaintenanceProofBridge,
@@ -29,11 +29,15 @@ const CONTRACT = JSON.parse(
   fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"),
 );
 const POLICY = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/non-external-maintenance-policies.json"), "utf8"),
+  fs.readFileSync(path.join(ROOT, "catalog/non-external-maintenance-policies-v1.json"), "utf8"),
 );
 const SEMANTIC_REGISTRY = JSON.parse(
   fs.readFileSync(path.join(ROOT, "catalog/stale-table-registry.json"), "utf8"),
 );
+
+function evaluateNonExternalMaintenance(options) {
+  return evaluateMaintenance({ policy: POLICY, ...options });
+}
 
 let TARGET_SET;
 let PROOF_REQUIREMENTS;

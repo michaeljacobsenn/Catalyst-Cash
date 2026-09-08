@@ -16,7 +16,7 @@
     "ASSET": "byte-integrity-identity-license-and-delivery",
     "DERIVED_DELIVERY": "deterministic-derivation-and-delivery-parity",
     "DETERMINISTIC_POLICY": "deterministic-regression-and-parity",
-    "EDITORIAL_OR_BUSINESS": "named-reviewer-approver-and-delivery-parity",
+    "EDITORIAL_OR_BUSINESS": "adopted-baseline-machine-evaluation-and-delivery-parity",
     "EXTERNAL_RECORD": "surface-policy-receipt-and-required-field-validation",
     "INACTIVE_FUTURE": "kill-switch-and-zero-active-record-assertion",
     "REPLICA": "canonical-record-value-and-delivery-parity"
@@ -310,7 +310,7 @@
       "recordSelectorId": "ai-provider-pricing-v1",
       "sourcePolicy": { "authority": "official-provider-pricing", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
-    { "surfaceId": "APP_RUNTIME_CONFIG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "APP_RUNTIME_CONFIG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     {
       "surfaceId": "BANK_CATALOG",
       "maintenanceClass": "EXTERNAL_RECORD",
@@ -331,7 +331,7 @@
       "sourcePolicy": { "authority": "official-provider-account-or-support-route", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
     { "surfaceId": "CARD_ART", "maintenanceClass": "ASSET", "maintenanceGate": "byte-integrity-identity-license-and-delivery" },
-    { "surfaceId": "CARD_PRODUCT_VISUAL_THEMES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "CARD_PRODUCT_VISUAL_THEMES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     { "surfaceId": "CATALOG_ENDPOINT_ALLOWLIST", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
     { "surfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE", "maintenanceClass": "DERIVED_DELIVERY", "maintenanceGate": "deterministic-derivation-and-delivery-parity" },
     {
@@ -372,7 +372,7 @@
       "recordSelectorId": "issuer-boost-tiers-v1",
       "sourcePolicy": { "authority": "official-issuer-program-rules", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
-    { "surfaceId": "ISSUER_CARD_PICKER", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "ISSUER_CARD_PICKER", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     { "surfaceId": "LEGACY_MERCHANT_CATEGORY_MAP", "maintenanceClass": "REPLICA", "maintenanceGate": "canonical-record-value-and-delivery-parity" },
     {
       "surfaceId": "LOYALTY_PROGRAMS",
@@ -391,7 +391,7 @@
     },
     { "surfaceId": "MERCHANT_DATABASE", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
     { "surfaceId": "MERCHANT_IDENTITY_RULES", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
-    { "surfaceId": "NEGOTIATION_TEMPLATES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "NEGOTIATION_TEMPLATES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     {
       "surfaceId": "PLAID_COST_AND_ACCESS_POLICY",
       "maintenanceClass": "EXTERNAL_RECORD",
@@ -399,8 +399,8 @@
       "recordSelectorId": "plaid-cost-access-v1",
       "sourcePolicy": { "authority": "official-plaid-pricing-or-status-documentation", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
-    { "surfaceId": "PLAN_CATALOG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
-    { "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "PLAN_CATALOG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
+    { "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     {
       "surfaceId": "PUBLIC_CARD_INCENTIVES",
       "maintenanceClass": "EXTERNAL_RECORD",
@@ -460,7 +460,7 @@
       "recordSelectorId": "tax-policy-records-v1",
       "sourcePolicy": { "authority": "official-federal-or-state-tax-authority", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
-    { "surfaceId": "VALUATIONS", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "VALUATIONS", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "adopted-baseline-machine-evaluation-and-delivery-parity" },
     { "surfaceId": "VALUATIONS_METADATA", "maintenanceClass": "REPLICA", "maintenanceGate": "canonical-record-value-and-delivery-parity" }
   ]
 }

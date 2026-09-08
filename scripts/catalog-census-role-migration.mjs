@@ -12,7 +12,7 @@ import {
 import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v26.1.json";
+const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v27.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -190,6 +190,12 @@ const MIGRATION_CHAIN_POLICIES = Object.freeze({
     artifactCanonicalHash: "ec7683f55b0e96f723f075620c10b14428bed97ef533f91468dacaec6f59d9a2",
     reproducedAtCommit: "6c576b85c4c88fc469d990ff628c3ce0b6b1ba2c",
   }),
+  "catalog-census-role-migration-v27.1": Object.freeze({
+  "artifactPath": "catalog/census-role-migration-v26.1.json",
+  "rawSha256": "a92c13fef3388897115ee04827da910e90dbfef6faf74258972bc1424d4f4ed9",
+  "artifactCanonicalHash": "f2b6eba6bf3fc22e77b4e906727fe54e163ed8afe98282b661ed269ff1d13174",
+  "reproducedAtCommit": "0420b7f29ff0f5322b3a080e262e6d32530e9add"
+}),
   "catalog-census-role-migration-v26.1": Object.freeze({
     artifactPath: "catalog/census-role-migration-v25.1.json",
     rawSha256: "3d1dd8668415f08b8f9c8323c520ef785b3933b0a1c6e5c196889a8dd17a1328",

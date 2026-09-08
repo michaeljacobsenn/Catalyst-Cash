@@ -473,7 +473,7 @@ describe("rejections the plan requires", () => {
     // Delivery parity on an editorial surface may well pass on the machine side;
     // the approval assertions specifically must stay blocked.
     const approvalRows = coverage.assertions.filter((row) =>
-      row.assertion === "APPROVED_ARTIFACT_HASH" || row.assertion === "SCHEDULED_REVIEW");
+      ["ADOPTED_BASELINE_INTEGRITY", "SCHEDULED_MACHINE_EVALUATION"].includes(row.assertion));
     expect(approvalRows.length).toBeGreaterThan(0);
     expect(approvalRows.every((row) => row.status === PRODUCER_STATUS.BLOCKED)).toBe(true);
   });
