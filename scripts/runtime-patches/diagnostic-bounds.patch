@@ -1,8 +1,486 @@
---- a/run.mjs
-+++ b/run.mjs
+diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
+--- a/lib/fetch.mjs	2026-09-08 09:29:03
++++ b/lib/fetch.mjs	2026-09-08 09:29:03
+@@ -1,3 +1,4 @@
++import { diagnosticContext } from "./request-admission.mjs";
+ import { setTimeout as sleep } from "node:timers/promises";
+ 
+ import { isThinExtract, looksBlocked, normalizeHtml } from "./content.mjs";
+@@ -471,6 +472,12 @@
+   { requestScheduler = null, conditionalCache = null, retryOptions = {} } = {},
+ ) {
+   const url = sourceUrl.url;
++  if (diagnosticContext() && (source.fetchMode === "RENDERED" || source.fetchMode === "AGENT"
++    || selectorsFor(source, sourceUrl).length > 0)) {
++    return { status: 0, finalUrl: url, redirectHosts: [], contentType: "",
++      body: "", bytes: Buffer.alloc(0), mode: "diagnostic",
++      error: "DIAGNOSTIC_RENDERED_UNRESOLVED", transport: null };
++  }
+   if (source.fetchMode === "AGENT") {
+     return {
+       status: 0,
+@@ -511,6 +518,7 @@
+       retryOptions,
+     });
+     if (looksBlocked(initial.status, initial.body) || isThinExtract(normalizeHtml(initial.body, source.recipe), source.recipe)) {
++      if (diagnosticContext()) return { ...initial, error: "DIAGNOSTIC_RENDERED_UNRESOLVED", status: 0 };
+       const rendered = await fetchRendered(url, source, sourceUrl, {
+         requestScheduler,
+         conditionalCache,
+diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
+--- a/lib/request-admission.mjs	1969-12-31 19:00:00
++++ b/lib/request-admission.mjs	2026-09-08 09:29:03
+@@ -0,0 +1,108 @@
++import fs from "node:fs";
++import crypto from "node:crypto";
++import path from "node:path";
++import { AsyncLocalStorage } from "node:async_hooks";
++
++// The journal is JSON lines under a registrable artifact name so the exclusive
++// attempt namespace it lives in can be published without an unregistered file.
++export const REQUEST_JOURNAL_NAME = "request-admission.txt";
++export const ADMISSION_LIMITS = Object.freeze({
++  requests: 40,
++  concurrency: 2,
++  hostStartIntervalMs: 2000,
++  requestTimeoutMs: 15000,
++  sourceTimeoutMs: 45000,
++  maximumRetries: 3,
++  paidExecution: false,
++});
++
++const context = new AsyncLocalStorage();
++
++// Every admitted entry point sees this. Rendered and agent acquisition stay
++// unresolved only under the diagnostic entry, so that path reads its own store.
++export const admissionContext = () => context.getStore() || null;
++export const diagnosticContext = () => {
++  const store = context.getStore();
++  return store && store.kind === "DIAGNOSTIC" ? store : null;
++};
++
++// One run-owned admission gate. Every retry and redirect reaches it immediately
++// before https.request. Reservations are synchronous and durable before I/O.
++//
++// SETTLED closes the request slot this journal opened. It records that this
++// run's request allowance was reconciled for that exact request; it asserts
++// nothing about ledger events, evidence packets or monetary budget, which keep
++// their own pins. An HTTP response arriving is never by itself a settlement.
++export function createRequestAdmissionControl(namespace, { kind, captureRoot = null } = {}) {
++  if (kind !== "DIAGNOSTIC" && kind !== "FULL") throw new Error("ADMISSION_KIND_INVALID");
++  const journal = path.join(namespace, REQUEST_JOURNAL_NAME);
++  if (fs.existsSync(journal)) throw new Error("ADMISSION_JOURNAL_EXISTS");
++  if (captureRoot) fs.mkdirSync(captureRoot, { mode: 0o700 });
++  let count = 0;
++  let active = 0;
++  const starts = new Map();
++  const wakeups = new Set();
++  function record(event) {
++    const fd = fs.openSync(journal, "a", 0o600);
++    try { fs.writeSync(fd, JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); fs.fsyncSync(fd); }
++    finally { fs.closeSync(fd); }
++  }
++  record({ type: "LIMITS", kind, ...ADMISSION_LIMITS });
++  async function enter(url, sourceId, deadlineAt) {
++    const hostname = new URL(url).hostname;
++    for (;;) {
++      const now = Date.now();
++      if (now >= deadlineAt) throw new Error("ADMISSION_SOURCE_DEADLINE");
++      if (count >= ADMISSION_LIMITS.requests) throw new Error("ADMISSION_REQUEST_LIMIT");
++      const delay = Math.max(0,
++        (starts.get(hostname) ?? -Infinity) + ADMISSION_LIMITS.hostStartIntervalMs - now);
++      if (active < ADMISSION_LIMITS.concurrency && delay === 0) {
++        const id = ++count;
++        active += 1;
++        starts.set(hostname, now);
++        try { record({ type: "STARTED", id, sourceId, url, active }); }
++        catch (error) { active -= 1; throw error; }
++        let settled = false;
++        return {
++          finish(result, error) {
++            if (settled) return;
++            settled = true;
++            try {
++              let bodyHash = null;
++              if (result?.bytes) {
++                bodyHash = crypto.createHash("sha256").update(result.bytes).digest("hex");
++                // Captures are named by request identity; never replace prior bytes.
++                if (captureRoot) {
++                  fs.writeFileSync(path.join(captureRoot, id + ".bin"), result.bytes, { flag: "wx", mode: 0o600 });
++                }
++              }
++              record({ type: "SETTLED", id, sourceId, url,
++                outcome: error ? "ERROR" : "FINISHED",
++                status: result?.status ?? null, response: result ? { ...result, bytes: undefined } : null,
++                bodyHash, capturedByteLength: result?.bytes?.length ?? null, error: error?.message ?? null });
++            } finally {
++              active -= 1;
++              for (const wake of wakeups) wake();
++            }
++          },
++        };
++      }
++      await new Promise((resolve) => {
++        let timer;
++        const wake = () => { clearTimeout(timer); wakeups.delete(wake); resolve(); };
++        wakeups.add(wake);
++        timer = setTimeout(wake, Math.min(deadlineAt - now, delay || ADMISSION_LIMITS.sourceTimeoutMs));
++      });
++    }
++  }
++  return {
++    kind,
++    enter,
++    journalPath: journal,
++    startedCount: () => count,
++    source(sourceId, operation) {
++      const value = { kind, enter, sourceId, deadlineAt: Date.now() + ADMISSION_LIMITS.sourceTimeoutMs };
++      return context.run(value, operation);
++    },
++  };
++}
+diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
+--- a/lib/retention-health.mjs	2026-09-08 09:29:03
++++ b/lib/retention-health.mjs	2026-09-08 09:29:03
+@@ -35,10 +35,20 @@
+   "removedRollbackBundles",
+   "retainedBytes",
+   "retainedPins",
++  "unresolvedInflight",
+   "unsafeEntries",
+ ].sort();
+ const CAPTURE_PIN_KEYS = ["metadataFiles", "objectHashes"].sort();
+ const OPERATIONAL_PIN_KEYS = ["attemptIds", "gatewayPackets", "rollbackBundles"].sort();
++// Each retained namespace carries exactly one reason, so the reasons sum to it.
++const UNRESOLVED_INFLIGHT_KEYS = [
++  "associationInvalid",
++  "journalUnreadable",
++  "lifecycleInvalid",
++  "namespaces",
++  "openRequests",
++  "schemaUnsupported",
++].sort();
+ const CAPTURE_BYTE_KEYS = ["attemptMetadata", "captureObjects", "total"].sort();
+ const OPERATIONAL_BYTE_KEYS = [
+   "attemptArtifacts",
+@@ -58,6 +68,7 @@
+   OPERATIONAL_SOFT_QUOTA_EXCEEDED: "HIGH",
+   RETENTION_PIN_MISSING: "CRITICAL",
+   RETENTION_PRUNE_DEFERRED: "HIGH",
++  RETENTION_UNRESOLVED_INFLIGHT: "HIGH",
+   RETENTION_UNSAFE_ENTRY: "HIGH",
+ });
+ 
+@@ -152,6 +163,13 @@
+   assertCount(operational.removedGatewayPackets, "operational.removedGatewayPackets");
+   assertCount(operational.removedRollbackBundles, "operational.removedRollbackBundles");
+   assertCountRecord(operational.retainedPins, OPERATIONAL_PIN_KEYS, "operational.retainedPins");
++  assertCountRecord(operational.unresolvedInflight, UNRESOLVED_INFLIGHT_KEYS, "operational.unresolvedInflight");
++  const unresolvedReasons = UNRESOLVED_INFLIGHT_KEYS
++    .filter((key) => key !== "namespaces")
++    .reduce((sum, key) => sum + operational.unresolvedInflight[key], 0);
++  if (operational.unresolvedInflight.namespaces !== unresolvedReasons) {
++    fail("SCHEMA_INVALID", "operational.unresolvedInflight.namespaces does not match its exact reasons");
++  }
+   assertCount(operational.missingPins, "operational.missingPins");
+   assertCount(operational.unsafeEntries, "operational.unsafeEntries");
+   assertBoolean(operational.pruneDeferred, "operational.pruneDeferred");
+@@ -165,6 +183,7 @@
+   if (capture.missingPins + operational.missingPins > 0) issues.push("RETENTION_PIN_MISSING");
+   if (capture.unsafeEntries + operational.unsafeEntries > 0) issues.push("RETENTION_UNSAFE_ENTRY");
+   if (capture.objectPruneDeferred || operational.pruneDeferred) issues.push("RETENTION_PRUNE_DEFERRED");
++  if (operational.unresolvedInflight.namespaces > 0) issues.push("RETENTION_UNRESOLVED_INFLIGHT");
+   if (capture.quota.status === "SOFT_EXCEEDED") issues.push("CAPTURE_SOFT_QUOTA_EXCEEDED");
+   if (capture.quota.status === "HARD_EXCEEDED") issues.push("CAPTURE_HARD_QUOTA_EXCEEDED");
+   if (operational.quota.status === "SOFT_EXCEEDED") issues.push("OPERATIONAL_SOFT_QUOTA_EXCEEDED");
+diff -ruN a/lib/retention.mjs b/lib/retention.mjs
+--- a/lib/retention.mjs	2026-09-08 09:29:03
++++ b/lib/retention.mjs	2026-09-08 09:29:03
+@@ -7,6 +7,8 @@
+ const CAPTURE_METADATA_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\.[a-f0-9]{64}\.json$/;
+ const MEBIBYTE = 1024 * 1024;
+ const GIBIBYTE = 1024 * MEBIBYTE;
++const ADMISSION_JOURNAL_NAME = "request-admission.txt";
++const ADMISSION_JOURNAL_MAX_BYTES = 8 * MEBIBYTE;
+ const GATEWAY_PACKET_NAMESPACES = Object.freeze([
+   "verified",
+   "verified-control",
+@@ -172,6 +174,105 @@
+   return { attemptIds, captureMetadataPaths, captureObjectHashes, packetPaths, unsafe };
+ }
+ 
++// A namespace is resolved only when every durably started request carries a
++// valid, exactly associated settlement. Anything unreadable, unsupported or
++// ambiguous keeps the namespace and reports why: retention must never resolve
++// accounting it cannot read. A settlement closes the run's request allowance
++// only; it is not evidence that a ledger event or monetary budget settled.
++const UNRESOLVED_INFLIGHT_REASONS = Object.freeze([
++  "associationInvalid",
++  "journalUnreadable",
++  "lifecycleInvalid",
++  "openRequests",
++  "schemaUnsupported",
++]);
++
++function isPlainObject(value) {
++  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
++}
++
++function admissionJournalReason(journal) {
++  let stat;
++  try {
++    stat = fs.lstatSync(journal);
++  } catch (error) {
++    return error?.code === "ENOENT" ? null : "journalUnreadable";
++  }
++  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > ADMISSION_JOURNAL_MAX_BYTES) {
++    return "journalUnreadable";
++  }
++  let text;
++  try {
++    text = fs.readFileSync(journal, "utf8");
++  } catch {
++    return "journalUnreadable";
++  }
++  // Every record is fsynced with its terminating newline, so a missing final
++  // newline is a torn append and the accounting it describes is unknown.
++  if (text === "" || !text.endsWith("\n")) return "journalUnreadable";
++  const open = new Map();
++  const seen = new Set();
++  let index = 0;
++  let started = 0;
++  for (const line of text.slice(0, -1).split("\n")) {
++    index += 1;
++    let event;
++    try {
++      event = JSON.parse(line);
++    } catch {
++      return "journalUnreadable";
++    }
++    if (!isPlainObject(event) || typeof event.type !== "string") return "journalUnreadable";
++    if (event.type === "LIMITS") {
++      if (index !== 1) return "lifecycleInvalid";
++      continue;
++    }
++    if (index === 1) return "lifecycleInvalid";
++    if (event.type !== "STARTED" && event.type !== "SETTLED") return "schemaUnsupported";
++    if (!Number.isInteger(event.id) || event.id < 1 ||
++      typeof event.sourceId !== "string" || event.sourceId === "" ||
++      typeof event.url !== "string" || event.url === "") {
++      return "schemaUnsupported";
++    }
++    const association = event.sourceId + "\u0000" + event.url;
++    if (event.type === "STARTED") {
++      started += 1;
++      // Request identity is the run's own monotonic reservation counter.
++      if (event.id !== started || seen.has(event.id)) return "lifecycleInvalid";
++      seen.add(event.id);
++      open.set(event.id, association);
++      continue;
++    }
++    if (!open.has(event.id)) return "lifecycleInvalid";
++    if (open.get(event.id) !== association) return "associationInvalid";
++    open.delete(event.id);
++  }
++  return open.size > 0 ? "openRequests" : null;
++}
++
++function unresolvedInflightNamespaces(root, activeAttemptIds) {
++  const unresolved = new Map();
++  if (!fs.existsSync(root)) return unresolved;
++  const rootStat = fs.lstatSync(root);
++  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return unresolved;
++  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
++    const directory = path.join(root, entry.name);
++    if (!entry.isDirectory() || fs.lstatSync(directory).isSymbolicLink()) continue;
++    // The attempt this process is running owns a journal that is still open.
++    if (activeAttemptIds.has(entry.name)) continue;
++    const reason = admissionJournalReason(path.join(directory, ADMISSION_JOURNAL_NAME));
++    if (reason) unresolved.set(entry.name, reason);
++  }
++  return unresolved;
++}
++
++function unresolvedInflightReport(unresolved) {
++  const report = { namespaces: unresolved.size };
++  for (const reason of UNRESOLVED_INFLIGHT_REASONS) report[reason] = 0;
++  for (const reason of unresolved.values()) report[reason] += 1;
++  return report;
++}
++
+ function pruneDirectories(root, cutoffMs, protectedNames) {
+   let removed = 0;
+   let unsafe = 0;
+@@ -364,6 +465,7 @@
+     softQuotaBytes = 1 * GIBIBYTE,
+     hardQuotaBytes = 2 * GIBIBYTE,
+     pins = {},
++    activeAttemptIds = [],
+   } = {},
+ ) {
+   const nowMs = now.getTime();
+@@ -380,11 +482,24 @@
+   const normalized = normalizedPins(absolute, pins);
+   const latest = latestProtectedAttempt(absolute);
+   if (latest.attemptId) normalized.attemptIds.add(latest.attemptId);
++  const active = new Set();
++  let unsafeActive = 0;
++  if (Array.isArray(activeAttemptIds)) {
++    for (const value of activeAttemptIds) {
++      if (typeof value === "string" && SAFE_NAME_RE.test(value)) active.add(value);
++      else unsafeActive += 1;
++    }
++  } else {
++    unsafeActive += 1;
++  }
++  const inflightRoot = path.join(absolute, "artifacts", "inflight");
++  const unresolvedInflightByName = unresolvedInflightNamespaces(inflightRoot, active);
++  const unresolvedInflight = unresolvedInflightReport(unresolvedInflightByName);
+   const pinState = existingAttemptPins(absolute, normalized.attemptIds);
+   const packetMissing = [...normalized.packetPaths]
+     .filter((packetPath) => !fs.existsSync(packetPath))
+     .length;
+-  const unsafePins = normalized.unsafe + latest.unsafe;
++  const unsafePins = normalized.unsafe + latest.unsafe + unsafeActive;
+   if (unsafePins > 0) {
+     const retainedBytes = operationalUsage(absolute);
+     return {
+@@ -399,6 +514,7 @@
+         rollbackBundles: 0,
+       },
+       missingPins: pinState.missing + packetMissing,
++      unresolvedInflight,
+       unsafeEntries: unsafePins,
+       pruneDeferred: true,
+       retainedBytes,
+@@ -416,9 +532,9 @@
+     normalized.attemptIds,
+   );
+   const inflight = pruneDirectories(
+-    path.join(absolute, "artifacts", "inflight"),
++    inflightRoot,
+     nowMs - inflightRetentionDays * DAY_MS,
+-    normalized.attemptIds,
++    new Set([...normalized.attemptIds, ...unresolvedInflightByName.keys()]),
+   );
+   const gatewayResults = GATEWAY_PACKET_NAMESPACES.map((namespace) =>
+     pruneFiles(
+@@ -440,6 +556,7 @@
+       rollbackBundles: rollback.retainedPins,
+     },
+     missingPins: pinState.missing + packetMissing,
++    unresolvedInflight,
+     unsafeEntries:
+       attempts.unsafe +
+       diagnostics.unsafe +
+diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
+--- a/lib/secure-transport.mjs	2026-09-08 09:29:03
++++ b/lib/secure-transport.mjs	2026-09-08 09:29:03
+@@ -1,3 +1,4 @@
++import { admissionContext } from "./request-admission.mjs";
+ import { createHash } from "node:crypto";
+ import dns from "node:dns/promises";
+ import https from "node:https";
+@@ -753,6 +754,23 @@
+ }
+ 
+ async function performPinnedHop(parsed, pinned, sourceUrl, { timeoutMs, maximumBytes, conditionalHeaders: requestValidators }) {
++  const admission = admissionContext();
++  const slot = admission ? await admission.enter(parsed.href, admission.sourceId, admission.deadlineAt) : null;
++  let requestHandle;
++  let responseHandle;
++  let timer;
++  let result;
++  let failure;
++  try {
++  if (admission) {
++    timeoutMs = Math.min(15000, admission.deadlineAt - Date.now());
++    if (timeoutMs <= 0) throw new Error("ADMISSION_SOURCE_DEADLINE");
++    timer = setTimeout(() => {
++      const error = new Error("FETCH_TIMEOUT");
++      requestHandle?.destroy(error);
++      responseHandle?.destroy(error);
++    }, timeoutMs);
++  }
+   const response = await new Promise((resolve, reject) => {
+     const request = https.request({
+       protocol: "https:",
+@@ -775,20 +793,23 @@
+       },
+       timeout: timeoutMs,
+     }, resolve);
++    requestHandle = request;
+     request.on("timeout", () => request.destroy(new Error("FETCH_TIMEOUT")));
+     request.on("error", reject);
+     request.end();
+   });
++  responseHandle = response;
+   response.setTimeout(timeoutMs, () => response.destroy(new Error("FETCH_TIMEOUT")));
+   const status = Number(response.statusCode || 0);
+   if ([301, 302, 303, 307, 308].includes(status)) {
+     const location = response.headers.location;
+     await readResponseBytes(response, Math.min(maximumBytes, 64 * 1024));
+     if (typeof location !== "string" || !location) throw new Error("FETCH_REDIRECT_INVALID");
+-    return { status, redirect: new URL(location, parsed).href };
++    result = { status, redirect: new URL(location, parsed).href };
++    return result;
+   }
+   const bytes = await readResponseBytes(response, maximumBytes);
+-  return {
++  result = {
+     status,
+     redirect: null,
+     contentType: responseContentType(response.headers),
+@@ -798,6 +819,9 @@
+     lastModified: firstHeaderValue(response.headers["last-modified"]) || null,
+     retryAfter: firstHeaderValue(response.headers["retry-after"]) || null,
+   };
++  return result;
++  } catch (error) { failure = error; throw error; }
++  finally { clearTimeout(timer); slot?.finish(result, failure); }
+ }
+ 
+ export async function fetchPinnedHttps(
+@@ -816,6 +840,14 @@
+   redirectCount = 0,
+   redirectHosts = [],
+ ) {
++  const admission = admissionContext();
++  if (admission) {
++    timeoutMs = Math.min(timeoutMs, 15000);
++    totalTimeoutMs = Math.min(totalTimeoutMs, 45000);
++    deadlineAt = Math.min(deadlineAt ?? Infinity, admission.deadlineAt);
++    retryOptions = { ...retryOptions, maximumAttempts: Math.min(retryOptions.maximumAttempts ?? 4, 4),
++      baseDelayMs: 1000, maximumDelayMs: 5000, jitterRatio: 0 };
++  }
+   if (redirectCount > MAX_REDIRECTS) throw new Error("FETCH_REDIRECT_LIMIT");
+   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
+     !Number.isSafeInteger(totalTimeoutMs) || totalTimeoutMs < 1 || totalTimeoutMs > 300_000 ||
+@@ -843,7 +875,17 @@
+       : { ...retryOptions, clock: retryOptions.clock ?? clock, maximumAttempts: 1 },
+     deadlineAt: effectiveDeadlineAt,
+     operation: async (requestValidators) => {
+-      const pinned = await resolvePublicAddress(parsed.hostname);
++      let dnsTimer;
++      let pinned;
++      try {
++        pinned = admission ? await Promise.race([
++          resolvePublicAddress(parsed.hostname),
++          new Promise((_, reject) => {
++            dnsTimer = setTimeout(() => reject(new Error("ADMISSION_SOURCE_DEADLINE")),
++              Math.max(0, effectiveDeadlineAt - Date.now()));
++          }),
++        ]) : await resolvePublicAddress(parsed.hostname);
++      } finally { clearTimeout(dnsTimer); }
+       return performPinnedHop(parsed, pinned, sourceUrl, {
+         timeoutMs: remainingTimeoutMs,
+         maximumBytes,
+diff -ruN a/run.mjs b/run.mjs
+--- a/run.mjs	2026-09-08 09:29:03
++++ b/run.mjs	2026-09-08 09:29:03
 @@ -1,4 +1,5 @@
  #!/usr/bin/env node
-+import { createDiagnosticControl } from "./lib/diagnostic-control.mjs";
++import { createRequestAdmissionControl, REQUEST_JOURNAL_NAME } from "./lib/request-admission.mjs";
  
  import fs from "node:fs";
  import os from "node:os";
@@ -92,46 +570,116 @@
      stateRoot: context.stateRoot,
      forbiddenRoots: [path.join(context.stateRoot, "artifacts")],
      runtimePackageRootHash: runtimePackageIntegrity.rootHash,
-@@ -1111,7 +1128,9 @@
+@@ -1109,82 +1126,9 @@
+       epoch: new Date().toISOString().slice(0, 10),
+       sourceIds: sources.map((source) => source.sourceId),
      });
-     const publisher = context.publisher;
-     publisher.begin(attempt.attemptId);
+-    const publisher = context.publisher;
+-    publisher.begin(attempt.attemptId);
 -    const requestScheduler = createHostRequestScheduler();
-+    const diagnostic = runKind === "DIAGNOSTIC" ? createDiagnosticControl(context.stateRoot) : null;
-+    const requestScheduler = createHostRequestScheduler(diagnostic
-+      ? { minimumDelayMs: 2000, maximumDelayMs: 2000, random: () => 0 } : {});
-     const conditionalCache = createPersistentConditionalRequestCache({
-       stateRoot: context.stateRoot,
-     });
-@@ -1121,7 +1140,7 @@
-       (source) => host(source.urls[0].url),
-       async (source) => {
-         try {
+-    const conditionalCache = createPersistentConditionalRequestCache({
+-      stateRoot: context.stateRoot,
+-    });
+-    const results = [];
+-    await runPerHost(
+-      sources,
+-      (source) => host(source.urls[0].url),
+-      async (source) => {
+-        try {
 -          results.push(await observeSource(
-+          results.push(await (diagnostic ? diagnostic.source(source.sourceId, () => observeSource(
-             ledger,
-             attempt.attemptId,
-             attempt.registryHash,
-@@ -1129,7 +1148,8 @@
-             requestScheduler,
-             conditionalCache,
-             transportProvenanceContext,
+-            ledger,
+-            attempt.attemptId,
+-            attempt.registryHash,
+-            source,
+-            requestScheduler,
+-            conditionalCache,
+-            transportProvenanceContext,
 -          ));
-+          )) : observeSource(ledger, attempt.attemptId, attempt.registryHash, source,
-+            requestScheduler, conditionalCache, transportProvenanceContext)));
-         } catch (error) {
-           const evidence = {
-             extractHash: null,
-@@ -1179,7 +1199,7 @@
-           });
-         }
-       },
+-        } catch (error) {
+-          const evidence = {
+-            extractHash: null,
+-            finalHost: host(source.urls[0].url),
+-            httpStatus: 0,
+-            contentType: "UNKNOWN",
+-            recipeVersion: source.recipe.version,
+-            redirectHosts: [host(source.urls[0].url)],
+-            documents: [],
+-            bindings: source.facts.map((fact) => ({
+-              factId: fact.factId,
+-              ok: false,
+-              missingAssertions: ["sourceUnavailable"],
+-            })),
+-            passes: [],
+-          };
+-          const failedAt = new Date().toISOString();
+-          evidence.passes.push({
+-            phase: "FIRST_PASS",
+-            retrievedAt: failedAt,
+-            observedHash: null,
+-            outcome: "FAILED",
+-            failures: [{
+-              role: "PRIMARY",
+-              code: "SOURCE_HANDLER_FAILED",
+-              httpStatus: 0,
+-              finalHost: host(source.urls[0].url),
+-            }],
+-          });
+-          ledger.recordObservation(attempt.attemptId, {
+-            sourceId: source.sourceId,
+-            status: "FETCH_ERROR",
+-            observedHash: null,
+-            observedAt: failedAt,
+-            evidence,
+-            queueItems: [],
+-          });
+-          results.push({
+-            sourceId: source.sourceId,
+-            status: "FETCH_ERROR",
+-            observedHash: null,
+-            bindingMisses: source.facts.length,
+-            evidenceHash: hashJson(evidence),
+-            captureMetadataHash: null,
+-            errorCode: "SOURCE_HANDLER_FAILED",
+-            transport: summarizeDocumentTransport([]),
+-          });
+-        }
+-      },
 -      { minimumDelayMs: 0, maximumDelayMs: 0 },
-+      { minimumDelayMs: 0, maximumDelayMs: 0, ...(diagnostic ? { hostConcurrency: 2 } : {}) },
-     );
+-    );
++    const { publisher, attemptNamespace, results, transport } =
++      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext });
  
-     conditionalCache.persist();
-@@ -1266,7 +1286,7 @@
+-    conditionalCache.persist();
+-    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
+-
+     if (runKind === "FULL") {
+       recordGovernedReleaseCheckpoints({
+         ledger,
+@@ -1201,6 +1145,7 @@
+     });
+     operationalRetention = pruneOperationalArtifacts(context.stateRoot, new Date(), {
+       pins: retentionPins,
++      activeAttemptIds: [attempt.attemptId],
+       softQuotaBytes: RETENTION_QUOTAS.operationalSoftBytes,
+       hardQuotaBytes: RETENTION_QUOTAS.operationalHardBytes,
+     });
+@@ -1246,6 +1191,15 @@
+     });
+     publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
+     publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
++    // Seal the durable request journal as a registered artifact of this exact
++    // attempt. Until this runs the namespace holds unregistered accounting and
++    // retention keeps it; an unsettled journal can never reach publication.
++    publisher.writeArtifact(
++      attempt.attemptId,
++      REQUEST_JOURNAL_NAME,
++      fs.readFileSync(path.join(attemptNamespace, REQUEST_JOURNAL_NAME), "utf8"),
++      "text/plain",
++    );
+     ledger.commitAttempt(
+       attempt.attemptId,
+       buildAttemptCommitSummary(summary),
+@@ -1266,7 +1220,7 @@
      process.stdout.write(output);
      process.stdout.write(
        runKind === "DIAGNOSTIC"
@@ -140,227 +688,116 @@
          : "Artifacts: " + published.artifactPath + "\n",
      );
      process.stdout.write("Capture retention: " + JSON.stringify(captureRetention) + "\n");
---- a/lib/secure-transport.mjs
-+++ b/lib/secure-transport.mjs
-@@ -1,3 +1,4 @@
-+import { diagnosticContext } from "./diagnostic-control.mjs";
- import { createHash } from "node:crypto";
- import dns from "node:dns/promises";
- import https from "node:https";
-@@ -753,6 +754,23 @@
- }
- 
- async function performPinnedHop(parsed, pinned, sourceUrl, { timeoutMs, maximumBytes, conditionalHeaders: requestValidators }) {
-+  const diagnostic = diagnosticContext();
-+  const slot = diagnostic ? await diagnostic.enter(parsed.href, diagnostic.sourceId, diagnostic.deadlineAt) : null;
-+  let requestHandle;
-+  let responseHandle;
-+  let timer;
-+  let result;
-+  let failure;
-+  try {
-+  if (diagnostic) {
-+    timeoutMs = Math.min(15000, diagnostic.deadlineAt - Date.now());
-+    if (timeoutMs <= 0) throw new Error("DIAGNOSTIC_SOURCE_DEADLINE");
-+    timer = setTimeout(() => {
-+      const error = new Error("FETCH_TIMEOUT");
-+      requestHandle?.destroy(error);
-+      responseHandle?.destroy(error);
-+    }, timeoutMs);
-+  }
-   const response = await new Promise((resolve, reject) => {
-     const request = https.request({
-       protocol: "https:",
-@@ -775,20 +793,23 @@
-       },
-       timeout: timeoutMs,
-     }, resolve);
-+    requestHandle = request;
-     request.on("timeout", () => request.destroy(new Error("FETCH_TIMEOUT")));
-     request.on("error", reject);
-     request.end();
-   });
-+  responseHandle = response;
-   response.setTimeout(timeoutMs, () => response.destroy(new Error("FETCH_TIMEOUT")));
-   const status = Number(response.statusCode || 0);
-   if ([301, 302, 303, 307, 308].includes(status)) {
-     const location = response.headers.location;
-     await readResponseBytes(response, Math.min(maximumBytes, 64 * 1024));
-     if (typeof location !== "string" || !location) throw new Error("FETCH_REDIRECT_INVALID");
--    return { status, redirect: new URL(location, parsed).href };
-+    result = { status, redirect: new URL(location, parsed).href };
-+    return result;
+@@ -1289,6 +1243,105 @@
+       ledger = null;
+     }
    }
-   const bytes = await readResponseBytes(response, maximumBytes);
--  return {
-+  result = {
-     status,
-     redirect: null,
-     contentType: responseContentType(response.headers),
-@@ -798,6 +819,9 @@
-     lastModified: firstHeaderValue(response.headers["last-modified"]) || null,
-     retryAfter: firstHeaderValue(response.headers["retry-after"]) || null,
-   };
-+  return result;
-+  } catch (error) { failure = error; throw error; }
-+  finally { clearTimeout(timer); slot?.finish(result, failure); }
++}
++
++/**
++ * Observes every scoped source under one run-owned admission gate.
++ *
++ * The gate is constructed only after `publisher.begin` has created this
++ * attempt's exclusive inflight namespace, and is bound to that namespace, so
++ * the request journal it writes shares the namespace's exact lifetime. FULL
++ * and DIAGNOSTIC share the same ceilings; the caller's governance, overlay and
++ * recovery decisions have already been made before this runs.
++ */
++export async function observeAdmittedSources({
++  context, ledger, attempt, runKind, sources, transportProvenanceContext,
++}) {
++  const publisher = context.publisher;
++  // The admission gate owns the exclusive inflight namespace this attempt just
++  // created, so its request journal shares that namespace's exact lifetime.
++  const attemptNamespace = publisher.begin(attempt.attemptId);
++  const admission = createRequestAdmissionControl(attemptNamespace, {
++    kind: runKind,
++    // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
++    // capture path and adds no unregistered bytes to its namespace.
++    captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,
++  });
++  const requestScheduler = createHostRequestScheduler(
++    { minimumDelayMs: 2000, maximumDelayMs: 2000, random: () => 0 });
++  const conditionalCache = createPersistentConditionalRequestCache({
++    stateRoot: context.stateRoot,
++  });
++  const results = [];
++  await runPerHost(
++    sources,
++    (source) => host(source.urls[0].url),
++    async (source) => {
++      try {
++        results.push(await admission.source(source.sourceId, () => observeSource(
++          ledger,
++          attempt.attemptId,
++          attempt.registryHash,
++          source,
++          requestScheduler,
++          conditionalCache,
++          transportProvenanceContext,
++        )));
++      } catch (error) {
++        const evidence = {
++          extractHash: null,
++          finalHost: host(source.urls[0].url),
++          httpStatus: 0,
++          contentType: "UNKNOWN",
++          recipeVersion: source.recipe.version,
++          redirectHosts: [host(source.urls[0].url)],
++          documents: [],
++          bindings: source.facts.map((fact) => ({
++            factId: fact.factId,
++            ok: false,
++            missingAssertions: ["sourceUnavailable"],
++          })),
++          passes: [],
++        };
++        const failedAt = new Date().toISOString();
++        evidence.passes.push({
++          phase: "FIRST_PASS",
++          retrievedAt: failedAt,
++          observedHash: null,
++          outcome: "FAILED",
++          failures: [{
++            role: "PRIMARY",
++            code: "SOURCE_HANDLER_FAILED",
++            httpStatus: 0,
++            finalHost: host(source.urls[0].url),
++          }],
++        });
++        ledger.recordObservation(attempt.attemptId, {
++          sourceId: source.sourceId,
++          status: "FETCH_ERROR",
++          observedHash: null,
++          observedAt: failedAt,
++          evidence,
++          queueItems: [],
++        });
++        results.push({
++          sourceId: source.sourceId,
++          status: "FETCH_ERROR",
++          observedHash: null,
++          bindingMisses: source.facts.length,
++          evidenceHash: hashJson(evidence),
++          captureMetadataHash: null,
++          errorCode: "SOURCE_HANDLER_FAILED",
++          transport: summarizeDocumentTransport([]),
++        });
++      }
++    },
++    { minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },
++  );
++
++  conditionalCache.persist();
++  const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
++  return { publisher, admission, attemptNamespace, requestScheduler, results, transport };
  }
  
- export async function fetchPinnedHttps(
-@@ -816,6 +840,14 @@
-   redirectCount = 0,
-   redirectHosts = [],
- ) {
-+  const diagnostic = diagnosticContext();
-+  if (diagnostic) {
-+    timeoutMs = Math.min(timeoutMs, 15000);
-+    totalTimeoutMs = Math.min(totalTimeoutMs, 45000);
-+    deadlineAt = Math.min(deadlineAt ?? Infinity, diagnostic.deadlineAt);
-+    retryOptions = { ...retryOptions, maximumAttempts: Math.min(retryOptions.maximumAttempts ?? 4, 4),
-+      baseDelayMs: 1000, maximumDelayMs: 5000, jitterRatio: 0 };
-+  }
-   if (redirectCount > MAX_REDIRECTS) throw new Error("FETCH_REDIRECT_LIMIT");
-   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000 ||
-     !Number.isSafeInteger(totalTimeoutMs) || totalTimeoutMs < 1 || totalTimeoutMs > 300_000 ||
-@@ -843,7 +875,17 @@
-       : { ...retryOptions, clock: retryOptions.clock ?? clock, maximumAttempts: 1 },
-     deadlineAt: effectiveDeadlineAt,
-     operation: async (requestValidators) => {
--      const pinned = await resolvePublicAddress(parsed.hostname);
-+      let dnsTimer;
-+      let pinned;
-+      try {
-+        pinned = diagnostic ? await Promise.race([
-+          resolvePublicAddress(parsed.hostname),
-+          new Promise((_, reject) => {
-+            dnsTimer = setTimeout(() => reject(new Error("DIAGNOSTIC_SOURCE_DEADLINE")),
-+              Math.max(0, effectiveDeadlineAt - Date.now()));
-+          }),
-+        ]) : await resolvePublicAddress(parsed.hostname);
-+      } finally { clearTimeout(dnsTimer); }
-       return performPinnedHop(parsed, pinned, sourceUrl, {
-         timeoutMs: remainingTimeoutMs,
-         maximumBytes,
---- a/lib/fetch.mjs
-+++ b/lib/fetch.mjs
-@@ -1,3 +1,4 @@
-+import { diagnosticContext } from "./diagnostic-control.mjs";
- import { setTimeout as sleep } from "node:timers/promises";
- 
- import { isThinExtract, looksBlocked, normalizeHtml } from "./content.mjs";
-@@ -471,6 +472,12 @@
-   { requestScheduler = null, conditionalCache = null, retryOptions = {} } = {},
- ) {
-   const url = sourceUrl.url;
-+  if (diagnosticContext() && (source.fetchMode === "RENDERED" || source.fetchMode === "AGENT"
-+    || selectorsFor(source, sourceUrl).length > 0)) {
-+    return { status: 0, finalUrl: url, redirectHosts: [], contentType: "",
-+      body: "", bytes: Buffer.alloc(0), mode: "diagnostic",
-+      error: "DIAGNOSTIC_RENDERED_UNRESOLVED", transport: null };
-+  }
-   if (source.fetchMode === "AGENT") {
-     return {
-       status: 0,
-@@ -511,6 +518,7 @@
-       retryOptions,
-     });
-     if (looksBlocked(initial.status, initial.body) || isThinExtract(normalizeHtml(initial.body, source.recipe), source.recipe)) {
-+      if (diagnosticContext()) return { ...initial, error: "DIAGNOSTIC_RENDERED_UNRESOLVED", status: 0 };
-       const rendered = await fetchRendered(url, source, sourceUrl, {
-         requestScheduler,
-         conditionalCache,
---- /dev/null
-+++ b/lib/diagnostic-control.mjs
-@@ -0,0 +1,76 @@
-+import fs from "node:fs";
-+import crypto from "node:crypto";
-+import path from "node:path";
-+import { AsyncLocalStorage } from "node:async_hooks";
-+
-+const context = new AsyncLocalStorage();
-+export const diagnosticContext = () => context.getStore() || null;
-+
-+// One run-owned admission gate. Every retry and redirect reaches it immediately
-+// before https.request. Reservations are synchronous and durable before I/O.
-+export function createDiagnosticControl(directory) {
-+  const journal = path.join(directory, "diagnostic-requests.jsonl");
-+  const captures = path.join(directory, "diagnostic-http");
-+  fs.mkdirSync(captures, { mode: 0o700 });
-+  let count = 0;
-+  let active = 0;
-+  const starts = new Map();
-+  const wakeups = new Set();
-+  function record(event) {
-+    const fd = fs.openSync(journal, "a", 0o600);
-+    try { fs.writeSync(fd, JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); fs.fsyncSync(fd); }
-+    finally { fs.closeSync(fd); }
-+  }
-+  record({ type: "LIMITS", requests: 40, concurrency: 2, hostStartIntervalMs: 2000,
-+    requestTimeoutMs: 15000, sourceTimeoutMs: 45000, maximumRetries: 3, paidExecution: false });
-+  async function enter(url, sourceId, deadlineAt) {
-+    const hostname = new URL(url).hostname;
-+    for (;;) {
-+      const now = Date.now();
-+      if (now >= deadlineAt) throw new Error("DIAGNOSTIC_SOURCE_DEADLINE");
-+      if (count >= 40) throw new Error("DIAGNOSTIC_REQUEST_LIMIT");
-+      const delay = Math.max(0, (starts.get(hostname) ?? -Infinity) + 2000 - now);
-+      if (active < 2 && delay === 0) {
-+        const id = ++count;
-+        active += 1;
-+        starts.set(hostname, now);
-+        try { record({ type: "STARTED", id, sourceId, url, active }); }
-+        catch (error) { active -= 1; throw error; }
-+        let finished = false;
-+        return {
-+          finish(result, error) {
-+            if (finished) return;
-+            finished = true;
-+            try {
-+              let bodyHash = null;
-+              if (result?.bytes) {
-+                // Captures are named by request identity; never replace prior bytes.
-+                fs.writeFileSync(path.join(captures, id + ".bin"), result.bytes, { flag: "wx", mode: 0o600 });
-+                bodyHash = crypto.createHash("sha256").update(result.bytes).digest("hex");
-+              }
-+              record({ type: error ? "ERROR" : "FINISHED", id, sourceId, url,
-+                status: result?.status ?? null, response: result ? { ...result, bytes: undefined } : null,
-+                bodyHash, capturedByteLength: result?.bytes?.length ?? null, error: error?.message ?? null });
-+            } finally {
-+              active -= 1;
-+              for (const wake of wakeups) wake();
-+            }
-+          },
-+        };
-+      }
-+      await new Promise((resolve) => {
-+        let timer;
-+        const wake = () => { clearTimeout(timer); wakeups.delete(wake); resolve(); };
-+        wakeups.add(wake);
-+        timer = setTimeout(wake, Math.min(deadlineAt - now, delay || 45000));
-+      });
-+    }
-+  }
-+  return {
-+    enter,
-+    source(sourceId, operation) {
-+      const value = { enter, sourceId, deadlineAt: Date.now() + 45000 };
-+      return context.run(value, operation);
-+    },
-+  };
-+}
---- a/test/run-capture.test.mjs
-+++ b/test/run-capture.test.mjs
-@@ -214,6 +214,7 @@
-   assert.deepEqual(parseRunArguments(governedArguments), {
-     mode: "FULL",
-     manifestPath: null,
-+    diagnosticOutput: null,
-     releaseBundlePath: "/trusted/release",
-     releaseBindingPath: "/trusted/release-binding.json",
-     expectedAppCommit,
---- /dev/null
-+++ b/test/diagnostic-entry.test.mjs
-@@ -0,0 +1,164 @@
+ const executedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;
+diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
+--- a/test/diagnostic-entry.test.mjs	1969-12-31 19:00:00
++++ b/test/diagnostic-entry.test.mjs	2026-09-08 09:29:03
+@@ -0,0 +1,183 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
 +import os from "node:os";
@@ -369,6 +806,7 @@
 +import test from "node:test";
 +import { fileURLToPath } from "node:url";
 +import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import { REQUEST_JOURNAL_NAME } from "../lib/request-admission.mjs";
 +const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 +function watcherManifest() {
 +  const scope = "offer-a";
@@ -436,6 +874,20 @@
 +  };
 +}
 +
++// The gate owns the attempt namespace, so the journal travels with it: inflight
++// while the run is unresolved, and the published diagnostics namespace after.
++function locateJournal(output) {
++  for (const namespace of ["inflight", "diagnostics"]) {
++    const root = path.join(output, "artifacts", namespace);
++    if (!fs.existsSync(root)) continue;
++    for (const attemptId of fs.readdirSync(root)) {
++      const journal = path.join(root, attemptId, REQUEST_JOURNAL_NAME);
++      if (fs.existsSync(journal)) return { journal, namespace };
++    }
++  }
++  throw new Error("no request admission journal under " + output);
++}
++
 +async function run(t, paths, { interrupt = false, rendered = false } = {}) {
 +  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "diagnostic-entry-")));
 +  t.after(() => {
@@ -477,9 +929,10 @@
 +  const code = await new Promise(resolve => child.on("exit", resolve));
 +  clearTimeout(guard); clearInterval(poll);
 +  if (!interrupt) assert.equal(code, 0, stderr + stdout);
-+  const events = fs.readFileSync(path.join(output, "diagnostic-requests.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
++  const { journal, namespace } = locateJournal(output);
++  const events = fs.readFileSync(journal, "utf8").trim().split("\n").map(JSON.parse);
 +  const requests = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [];
-+  return { output, events, requests, stdout };
++  return { output, events, requests, stdout, journal, namespace };
 +}
 +test("real diagnostic entry shares 40 slots across retries and concurrent sources", { timeout: 100000 }, async t => {
 +  const r = await run(t, Array.from({length:20}, () => "retry"));
@@ -488,6 +941,8 @@
 +  assert.equal(starts.length, 40);
 +  assert.equal(new Set(starts.map(e => e.id)).size, 40);
 +  assert.ok(starts.every(e => e.active <= 2));
++  assert.equal(r.events[0].type, "LIMITS");
++  assert.equal(r.namespace, "diagnostics");
 +  for (const host of new Set(r.requests.map(e => e.host))) {
 +    const rows = r.requests.filter(e => e.host === host);
 +    for (let i=1;i<rows.length;i++) assert.ok(rows[i].at-rows[i-1].at >= 1995);
@@ -506,17 +961,18 @@
 +test("stalled body is bounded by request and source deadlines", { timeout: 60000 }, async t => {
 +  const r = await run(t, ["stall"]);
 +  const starts = r.events.filter(e => e.type === "STARTED");
-+  const errors = r.events.filter(e => e.type === "ERROR");
++  const errors = r.events.filter(e => e.type === "SETTLED" && e.outcome === "ERROR");
 +  assert.ok(starts.length <= 4);
 +  assert.ok(errors.length > 0);
 +  assert.ok(Date.parse(errors.at(-1).at)-Date.parse(starts[0].at) < 46000);
 +  for(const e of errors) assert.ok(Date.parse(e.at)-Date.parse(starts.find(s=>s.id===e.id).at)<16000);
 +});
-+test("interruption retains unfinished request accounting", { timeout: 15000 }, async t => {
++test("interruption retains unfinished request accounting in the inflight namespace", { timeout: 15000 }, async t => {
 +  const r = await run(t, ["stall"], { interrupt:true });
 +  assert.equal(r.requests.length,1);
++  assert.equal(r.namespace,"inflight");
 +  assert.equal(r.events.filter(e=>e.type==="STARTED").length,1);
-+  assert.equal(r.events.filter(e=>e.type==="FINISHED").length,0);
++  assert.equal(r.events.filter(e=>e.type==="SETTLED").length,0);
 +});
 +
 +test("multiple URLs per source share the gate", { timeout: 20000 }, async t => {
@@ -525,8 +981,51 @@
 +  assert.ok(r.requests.some(e => e.path === "/second"));
 +  assert.equal(r.requests.length,r.events.filter(e=>e.type==="STARTED").length);
 +});
---- /dev/null
-+++ b/test/fixtures/diagnostic-network.mjs
+diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-network.mjs
+--- a/test/fixtures/admission-network.mjs	1969-12-31 19:00:00
++++ b/test/fixtures/admission-network.mjs	2026-09-08 09:29:03
+@@ -0,0 +1,38 @@
++// Controlled in-process network seam for admission-gate tests. No sockets are
++// opened: public DNS and HTTPS are replaced with deterministic streams.
++import dns from "node:dns/promises";
++import https from "node:https";
++import { EventEmitter } from "node:events";
++import { PassThrough } from "node:stream";
++
++const realRequest = https.request;
++const realLookup = dns.lookup;
++
++export function installControlledNetwork(t, { body = "offer-a 100 USD public program terms " + "terms ".repeat(100) } = {}) {
++  const calls = [];
++  dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
++  https.request = (options, callback) => {
++    const request = new EventEmitter();
++    request.end = () => {
++      calls.push({ at: Date.now(), host: options.hostname, path: options.path });
++      const response = new PassThrough();
++      response.setTimeout = () => response;
++      response.statusCode = options.path.includes("retry") ? 503
++        : options.path.includes("redirect") ? 302 : 200;
++      response.headers = { "content-type": "text/html", etag: '"fixture"' };
++      if (response.statusCode === 302) response.headers.location = "/final";
++      request.destroy = (error) => { response.destroy(error); request.emit("error", error); };
++      queueMicrotask(() => {
++        callback(response);
++        if (!options.path.includes("stall")) response.end("<html><body>" + body + "</body></html>");
++      });
++    };
++    request.destroy = (error) => request.emit("error", error);
++    return request;
++  };
++  t.after(() => {
++    https.request = realRequest;
++    dns.lookup = realLookup;
++  });
++  return calls;
++}
+diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-network.mjs
+--- a/test/fixtures/diagnostic-network.mjs	1969-12-31 19:00:00
++++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 09:29:03
 @@ -0,0 +1,31 @@
 +// Controlled network seam for child-process diagnostic entry tests only.
 +// No sockets are opened: public DNS and HTTPS are replaced before run.mjs loads.
@@ -559,50 +1058,627 @@
 +  req.destroy = (error) => req.emit("error", error);
 +  return req;
 +};
-diff -ruN --exclude=node_modules /Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/lib/retention.mjs /tmp/a2runtime-edit.oHhF1v/lib/retention.mjs
---- a/lib/retention.mjs	2026-07-29 02:43:54
-+++ b/lib/retention.mjs	2026-09-08 07:40:20
-@@ -172,6 +172,27 @@
-   return { attemptIds, captureMetadataPaths, captureObjectHashes, packetPaths, unsafe };
- }
- 
-+function unresolvedInflightAttemptIds(root) {
-+  const protectedNames = new Set();
-+  if (!fs.existsSync(root)) return protectedNames;
-+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
-+    const journal = path.join(root, entry.name, "diagnostic-requests.jsonl");
-+    if (!fs.existsSync(journal)) continue;
-+    const open = new Set();
-+    for (const line of fs.readFileSync(journal, "utf8").split("\n")) {
-+      if (!line.trim()) continue;
-+      let event;
-+      try { event = JSON.parse(line); } catch { protectedNames.add(entry.name); break; }
-+      if (!Number.isInteger(event.id)) continue;
-+      if (event.type === "STARTED") open.add(event.id);
-+      if (["FINISHED", "ERROR", "CANCELLED"].includes(event.type)) open.delete(event.id);
-+    }
-+    if (open.size > 0) protectedNames.add(entry.name);
+diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.mjs
+--- a/test/full-admission-entry.test.mjs	1969-12-31 19:00:00
++++ b/test/full-admission-entry.test.mjs	2026-09-08 09:29:03
+@@ -0,0 +1,300 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import test from "node:test";
++
++import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import {
++  ADMISSION_LIMITS,
++  REQUEST_JOURNAL_NAME,
++  createRequestAdmissionControl,
++} from "../lib/request-admission.mjs";
++import { pruneOperationalArtifacts } from "../lib/retention.mjs";
++import { observeAdmittedSources, openRunLedger } from "../run.mjs";
++import { installControlledNetwork } from "./fixtures/admission-network.mjs";
++
++// A FULL run reaches the gate with no configured transport signer in this
++// fixture. That is an existing supported state, not manufactured provenance.
++const PROVENANCE = Object.freeze({
++  available: false,
++  reasonCode: "TRANSPORT_PROVENANCE_SIGNER_UNCONFIGURED",
++  runtimePackageRootHash: "7".repeat(64),
++});
++
++function makeRemovable(target) {
++  if (!fs.existsSync(target)) return;
++  const stat = fs.lstatSync(target);
++  if (stat.isSymbolicLink()) return;
++  if (!stat.isDirectory()) {
++    fs.chmodSync(target, 0o600);
++    return;
 +  }
-+  return protectedNames;
++  fs.chmodSync(target, 0o700);
++  for (const entry of fs.readdirSync(target)) makeRemovable(path.join(target, entry));
 +}
 +
- function pruneDirectories(root, cutoffMs, protectedNames) {
-   let removed = 0;
-   let unsafe = 0;
-@@ -415,10 +436,13 @@
-     nowMs - diagnosticRetentionDays * DAY_MS,
-     normalized.attemptIds,
-   );
-+  const inflightRoot = path.join(absolute, "artifacts", "inflight");
-+  const unresolvedInflight = unresolvedInflightAttemptIds(inflightRoot);
-+  const inflightPins = new Set([...normalized.attemptIds, ...unresolvedInflight]);
-   const inflight = pruneDirectories(
--    path.join(absolute, "artifacts", "inflight"),
-+    inflightRoot,
-     nowMs - inflightRetentionDays * DAY_MS,
--    normalized.attemptIds,
-+    inflightPins,
-   );
-   const gatewayResults = GATEWAY_PACKET_NAMESPACES.map((namespace) =>
-     pruneFiles(
++function fixture(t) {
++  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "catalog-full-admission-")));
++  const open = [];
++  // Every run lock must be released before the state root is removed.
++  t.after(() => {
++    for (const context of open.reverse()) {
++      try { context.close(); } catch { /* already closed by the test */ }
++    }
++    makeRemovable(root);
++    fs.rmSync(root, { recursive: true, force: true });
++  });
++  return { root, track: (context) => { open.push(context); return context; } };
++}
++
++function source(index, paths) {
++  const scope = "offer-" + index;
++  return {
++    sourceId: "issuer-source-" + index,
++    fetchMode: "HTTP",
++    recipe: {
++      version: "test", minChars: 1, selectors: [], dropPatterns: [],
++      attributeAllowlist: [], expectedContentType: "HTML",
++    },
++    urls: paths.map((name, position) => ({
++      url: "https://issuer" + (index % 2) + ".example/" + name,
++      role: position === 0 ? "PRIMARY" : "TERMS",
++      allowedHosts: ["issuer0.example", "issuer1.example"],
++      selector: null,
++      contentType: "HTML",
++    })),
++    facts: [{
++      factId: scope,
++      surfaceId: "PUBLIC_OFFERS",
++      assertions: [
++        { field: "canonicalEntityId", operator: "IDENTITY", value: scope, unit: null, scope },
++        { field: "amount", operator: "EQUALS", value: 100, unit: "USD", scope },
++      ],
++      requiredSourceRoles: ["PRIMARY"],
++      lifecycleFields: [],
++    }],
++    probation: { requiredSuccesses: 2, successfulNights: 0 },
++    singleSourceException: null,
++    metadata: {},
++    active: true,
++  };
++}
++
++function manifest(sources) {
++  return {
++    schemaVersion: 1,
++    generatedAt: "2026-09-08T12:00:00.000Z",
++    catalogVersion: "full-admission-test",
++    inventoryOriginHash: sha256Hex("inventory"),
++    surfaceContractHash: sha256Hex("surface-contract"),
++    componentCensusHash: sha256Hex("component-census"),
++    componentsDiscovered: 1,
++    surfaces: [{
++      surfaceId: "PUBLIC_OFFERS",
++      inventoryVersion: "test",
++      inventoryHash: hashJson({ entries: sources.map((item) => item.sourceId) }),
++      inventoryCount: sources.length,
++      evidenceClass: "FINANCIAL",
++      maintenanceAdapter: "offer-adapter",
++      expansionCadenceDays: 7,
++      tightSlaDays: 1,
++      slowSlaDays: 7,
++      owner: "catalog-writer",
++      lifecycleFields: [],
++      sourcePolicy: { requiredOfficialSources: 1, officialOnly: true, allowSingleSourceException: false },
++      classificationStatus: "MIGRATION_REQUIRED",
++      active: true,
++    }],
++    sources,
++  };
++}
++
++/** Synchronizes the manifest the way COVERAGE_SYNC does, then opens FULL. */
++function openFull({ root, track }, sources, { synchronize = true } = {}) {
++  if (synchronize) {
++    openRunLedger(manifest(sources), { mode: "COVERAGE_SYNC", canonicalStateRoot: root }).close();
++  }
++  return track(openRunLedger(manifest(sources), { mode: "FULL", canonicalStateRoot: root }));
++}
++
++function beginFullAttempt(context, sources) {
++  return context.ledger.beginAttempt({
++    runKind: "FULL",
++    epoch: new Date().toISOString().slice(0, 10),
++    sourceIds: sources.map((item) => item.sourceId),
++  });
++}
++
++function readJournal(root, attemptId, namespace = "inflight") {
++  const journal = path.join(root, "artifacts", namespace, attemptId, REQUEST_JOURNAL_NAME);
++  return fs.readFileSync(journal, "utf8").trim().split("\n").map((line) => JSON.parse(line));
++}
++
++test("a FULL gate exists only for an already-begun exclusive attempt namespace", (t) => {
++  const state = fixture(t);
++  const root = state.root;
++  const sources = [source(0, ["a"])];
++  const context = openFull(state, sources);
++  const attempt = beginFullAttempt(context, sources);
++  const namespace = path.join(context.publisher.root, "inflight", attempt.attemptId);
++
++  assert.throws(() => createRequestAdmissionControl(namespace, { kind: "FULL" }),
++    (error) => error.code === "ENOENT",
++    "the gate cannot be constructed before publisher.begin creates the namespace");
++
++  assert.equal(context.publisher.begin(attempt.attemptId), namespace);
++  const admission = createRequestAdmissionControl(namespace, { kind: "FULL" });
++  assert.equal(admission.journalPath, path.join(namespace, REQUEST_JOURNAL_NAME));
++  assert.throws(() => createRequestAdmissionControl(namespace, { kind: "FULL" }),
++    /ADMISSION_JOURNAL_EXISTS/, "one namespace admits exactly one gate");
++  assert.throws(() => createRequestAdmissionControl(namespace, { kind: "PROBE" }),
++    /ADMISSION_KIND_INVALID/);
++
++  const limits = readJournal(root, attempt.attemptId)[0];
++  assert.equal(limits.type, "LIMITS");
++  assert.equal(limits.kind, "FULL");
++  for (const [key, value] of Object.entries(ADMISSION_LIMITS)) assert.equal(limits[key], value);
++});
++
++test("a governed FULL run shares 40 request starts across sources, URLs, retries and redirects",
++  { timeout: 180000 }, async (t) => {
++    const state = fixture(t);
++    const root = state.root;
++    const calls = installControlledNetwork(t);
++    // 18 retrying sources exhaust the allowance; the rest must fail closed.
++    const sources = [
++      ...Array.from({ length: 18 }, (_, index) => source(index, ["retry"])),
++      source(18, ["redirect"]),
++      source(19, ["first", "second"]),
++    ];
++    const context = openFull(state, sources);
++      const attempt = beginFullAttempt(context, sources);
++
++    const observed = await observeAdmittedSources({
++      context,
++      ledger: context.ledger,
++      attempt,
++      runKind: "FULL",
++      sources,
++      transportProvenanceContext: PROVENANCE,
++    });
++
++    assert.equal(calls.length, ADMISSION_LIMITS.requests,
++      "no request may reach the transport outside the run allowance");
++    const events = readJournal(root, attempt.attemptId);
++    const started = events.filter((event) => event.type === "STARTED");
++    const settled = events.filter((event) => event.type === "SETTLED");
++    assert.equal(started.length, ADMISSION_LIMITS.requests);
++    assert.equal(new Set(started.map((event) => event.id)).size, ADMISSION_LIMITS.requests);
++    assert.equal(settled.length, ADMISSION_LIMITS.requests, "a completed run settles every start");
++    assert.ok(started.every((event) => event.active <= ADMISSION_LIMITS.concurrency));
++    for (const host of new Set(calls.map((call) => call.host))) {
++      const rows = calls.filter((call) => call.host === host);
++      for (let index = 1; index < rows.length; index += 1) {
++        assert.ok(rows[index].at - rows[index - 1].at >= ADMISSION_LIMITS.hostStartIntervalMs - 5,
++          "same-host starts stay paced");
++      }
++    }
++
++    // The allowance is exhausted, not bypassed: every source still returns a
++    // recorded outcome and the run continues.
++    assert.equal(observed.results.length, sources.length);
++    assert.ok(observed.results.some((result) => result.status === "FETCH_ERROR"));
++    assert.equal(new Set(observed.results.map((result) => result.sourceId)).size, sources.length);
++
++    // No raw capture bytes are added to a FULL attempt namespace.
++    const namespaceEntries = fs.readdirSync(path.join(root, "artifacts", "inflight", attempt.attemptId));
++    assert.deepEqual(namespaceEntries, [REQUEST_JOURNAL_NAME]);
++  });
++
++test("a stalled FULL source is bounded by the request and source deadlines",
++  { timeout: 120000 }, async (t) => {
++    const state = fixture(t);
++    const root = state.root;
++    installControlledNetwork(t);
++    const sources = [source(0, ["stall"])];
++    const context = openFull(state, sources);
++      const attempt = beginFullAttempt(context, sources);
++
++    const startedAt = Date.now();
++    await observeAdmittedSources({
++      context, ledger: context.ledger, attempt, runKind: "FULL", sources,
++      transportProvenanceContext: PROVENANCE,
++    });
++    const elapsed = Date.now() - startedAt;
++    assert.ok(elapsed < ADMISSION_LIMITS.sourceTimeoutMs + 6000, "elapsed " + elapsed);
++
++    const events = readJournal(root, attempt.attemptId);
++    const started = events.filter((event) => event.type === "STARTED");
++    const errors = events.filter((event) => event.type === "SETTLED" && event.outcome === "ERROR");
++    assert.ok(started.length <= ADMISSION_LIMITS.maximumRetries + 1);
++    assert.ok(errors.length > 0);
++    for (const error of errors) {
++      const start = started.find((event) => event.id === error.id);
++      assert.ok(Date.parse(error.at) - Date.parse(start.at) < ADMISSION_LIMITS.requestTimeoutMs + 1000);
++    }
++  });
++
++test("interruption, restart and retention preserve FULL accounting without replay",
++  { timeout: 60000 }, async (t) => {
++    const state = fixture(t);
++    const root = state.root;
++    const calls = installControlledNetwork(t);
++    const sources = [source(0, ["a"])];
++
++    const first = openFull(state, sources);
++    const interrupted = beginFullAttempt(first, sources);
++    const namespace = first.publisher.begin(interrupted.attemptId);
++    const admission = createRequestAdmissionControl(namespace, { kind: "FULL" });
++    // A reservation is durable before I/O; the process never settles it.
++    await admission.enter("https://issuer0.example/a", "issuer-source-0", Date.now() + 45000);
++    const interruptedBytes = fs.readFileSync(path.join(namespace, REQUEST_JOURNAL_NAME));
++    first.close();
++
++    const restarted = openFull(state, sources, { synchronize: false });
++    assert.deepEqual(restarted.startupRecovery.interruptedFailed, [interrupted.attemptId]);
++    assert.equal(restarted.ledger.getAttempt(interrupted.attemptId).error_code, "RUN_INTERRUPTED");
++
++    const resumed = beginFullAttempt(restarted, sources);
++    const observed = await observeAdmittedSources({
++      context: restarted, ledger: restarted.ledger, attempt: resumed, runKind: "FULL", sources,
++      transportProvenanceContext: PROVENANCE,
++    });
++    assert.equal(observed.results.length, 1);
++
++    // The interrupted namespace is untouched and its own request stays unsettled.
++    assert.deepEqual(fs.readFileSync(path.join(namespace, REQUEST_JOURNAL_NAME)), interruptedBytes);
++    const resumedEvents = readJournal(root, resumed.attemptId);
++    const resumedStarts = resumedEvents.filter((event) => event.type === "STARTED");
++    // The abandoned reservation is neither retried nor re-settled: this attempt
++    // opens its own allowance at 1 and every transport call belongs to it.
++    assert.equal(resumedStarts[0].id, 1);
++    assert.equal(resumedStarts.length, calls.length);
++    assert.equal(resumedStarts.length,
++      resumedEvents.filter((event) => event.type === "SETTLED").length);
++
++    const pins = restarted.ledger.retentionPins();
++    assert.ok(!pins.attemptIds.includes(interrupted.attemptId));
++    restarted.close();
++
++    const stale = new Date(Date.now() - 8 * 86400000);
++    fs.utimesSync(namespace, stale, stale);
++    const retention = pruneOperationalArtifacts(root, new Date(), {
++      pins, activeAttemptIds: [resumed.attemptId],
++    });
++    assert.equal(fs.existsSync(namespace), true, "unsettled FULL accounting is never pruned");
++    assert.equal(retention.unresolvedInflight.openRequests, 1);
++    assert.equal(retention.removedInflight, 0);
++  });
++
++test("a FULL gate refuses an attempt that governance already closed", (t) => {
++  const state = fixture(t);
++  const root = state.root;
++  const sources = [source(0, ["a"])];
++  const context = openFull(state, sources);
++  const attempt = beginFullAttempt(context, sources);
++  context.ledger.failAttempt(attempt.attemptId, "RUN_INTERRUPTED");
++  assert.throws(() => context.publisher.begin(attempt.attemptId),
++    (error) => error.code === "ATTEMPT_NOT_RUNNING");
++});
+diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
+--- a/test/retention-health.test.mjs	2026-09-08 09:29:03
++++ b/test/retention-health.test.mjs	2026-09-08 09:29:03
+@@ -75,6 +75,14 @@
+     removedRollbackBundles: 0,
+     retainedPins: { attemptIds: 0, gatewayPackets: 0, rollbackBundles: 0 },
+     missingPins: 0,
++    unresolvedInflight: {
++      namespaces: 0,
++      associationInvalid: 0,
++      journalUnreadable: 0,
++      lifecycleInvalid: 0,
++      openRequests: 0,
++      schemaUnsupported: 0,
++    },
+     unsafeEntries: 0,
+     pruneDeferred: false,
+     retainedBytes: {
+diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-inflight-accounting.test.mjs
+--- a/test/retention-inflight-accounting.test.mjs	1969-12-31 19:00:00
++++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 09:29:03
+@@ -0,0 +1,256 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import test from "node:test";
++
++import { hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import { REQUEST_JOURNAL_NAME, createRequestAdmissionControl } from "../lib/request-admission.mjs";
++import { retentionIssueCodes } from "../lib/retention-health.mjs";
++import { pruneOperationalArtifacts } from "../lib/retention.mjs";
++import { openRunLedger } from "../run.mjs";
++
++const DAY_MS = 86400000;
++const NOW = new Date("2026-09-08T12:00:00.000Z");
++const EIGHT_DAYS_AGO = new Date(NOW.getTime() - 8 * DAY_MS);
++
++function makeRemovable(target) {
++  if (!fs.existsSync(target)) return;
++  const stat = fs.lstatSync(target);
++  if (stat.isSymbolicLink()) return;
++  if (!stat.isDirectory()) {
++    fs.chmodSync(target, 0o600);
++    return;
++  }
++  fs.chmodSync(target, 0o700);
++  for (const entry of fs.readdirSync(target)) makeRemovable(path.join(target, entry));
++}
++
++function fixture(t) {
++  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "catalog-inflight-accounting-")));
++  t.after(() => {
++    makeRemovable(root);
++    fs.rmSync(root, { recursive: true, force: true });
++  });
++  return root;
++}
++
++function age(target, when = EIGHT_DAYS_AGO) {
++  fs.utimesSync(target, when, when);
++}
++
++/** Stages an inflight namespace whose journal bytes are exactly `body`. */
++function inflight(root, attemptId, body) {
++  const directory = path.join(root, "artifacts", "inflight", attemptId);
++  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
++  if (body !== null) fs.writeFileSync(path.join(directory, REQUEST_JOURNAL_NAME), body, { mode: 0o600 });
++  age(directory);
++  return directory;
++}
++
++function line(event) {
++  return JSON.stringify({ ...event, at: NOW.toISOString() }) + "\n";
++}
++
++const LIMITS = line({
++  type: "LIMITS", kind: "FULL", requests: 40, concurrency: 2, hostStartIntervalMs: 2000,
++  requestTimeoutMs: 15000, sourceTimeoutMs: 45000, maximumRetries: 3, paidExecution: false,
++});
++const STARTED = line({ type: "STARTED", id: 1, sourceId: "issuer-offer-a", url: "https://issuer.example/a", active: 1 });
++const SETTLED = line({
++  type: "SETTLED", id: 1, sourceId: "issuer-offer-a", url: "https://issuer.example/a",
++  outcome: "FINISHED", status: 200, response: { status: 200 }, bodyHash: "a".repeat(64),
++  capturedByteLength: 12, error: null,
++});
++
++function prune(root, options = {}) {
++  return pruneOperationalArtifacts(root, NOW, options);
++}
++
++function exists(root, attemptId) {
++  return fs.existsSync(path.join(root, "artifacts", "inflight", attemptId));
++}
++
++test("unresolved inflight admission accounting survives expiry and is reported by reason", (t) => {
++  const root = fixture(t);
++  const cases = [
++    ["open-request", LIMITS + STARTED, "openRequests"],
++    ["torn-json", LIMITS + STARTED + '{"type":"SETT', "journalUnreadable"],
++    ["null-record", LIMITS + "null\n", "journalUnreadable"],
++    ["array-record", LIMITS + "[1,2]\n", "journalUnreadable"],
++    ["missing-final-newline", LIMITS + STARTED.trimEnd(), "journalUnreadable"],
++    ["empty-journal", "", "journalUnreadable"],
++    ["string-id", LIMITS + line({ type: "STARTED", id: "1", sourceId: "s", url: "https://issuer.example/a" }), "schemaUnsupported"],
++    ["unknown-type", LIMITS + line({ type: "UNKNOWN", id: 1, sourceId: "s", url: "https://issuer.example/a" }), "schemaUnsupported"],
++    ["legacy-finished", LIMITS + STARTED + line({ type: "FINISHED", id: 1, sourceId: "issuer-offer-a", url: "https://issuer.example/a" }), "schemaUnsupported"],
++    ["missing-limits", STARTED + SETTLED, "lifecycleInvalid"],
++    ["settle-before-start", LIMITS + SETTLED, "lifecycleInvalid"],
++    ["duplicate-settlement", LIMITS + STARTED + SETTLED + SETTLED, "lifecycleInvalid"],
++    ["reused-id", LIMITS + STARTED + SETTLED + STARTED, "lifecycleInvalid"],
++    ["non-monotonic-id", LIMITS + line({ type: "STARTED", id: 7, sourceId: "s", url: "https://issuer.example/a" }), "lifecycleInvalid"],
++    ["url-mismatch", LIMITS + STARTED + line({
++      type: "SETTLED", id: 1, sourceId: "issuer-offer-a", url: "https://issuer.example/other", outcome: "FINISHED",
++    }), "associationInvalid"],
++    ["source-mismatch", LIMITS + STARTED + line({
++      type: "SETTLED", id: 1, sourceId: "issuer-offer-b", url: "https://issuer.example/a", outcome: "FINISHED",
++    }), "associationInvalid"],
++  ];
++  for (const [attemptId, body] of cases) inflight(root, attemptId, body);
++  inflight(root, "fully-settled", LIMITS + STARTED + SETTLED);
++  inflight(root, "no-journal", null);
++
++  const result = prune(root);
++
++  for (const [attemptId] of cases) {
++    assert.equal(exists(root, attemptId), true, attemptId + " must be preserved");
++  }
++  assert.equal(exists(root, "fully-settled"), false, "a valid settled journal must not pin its namespace");
++  assert.equal(exists(root, "no-journal"), false, "a namespace without admission accounting keeps existing rules");
++  assert.equal(result.removedInflight, 2);
++  assert.deepEqual(result.unresolvedInflight, {
++    namespaces: cases.length,
++    associationInvalid: 2,
++    journalUnreadable: 5,
++    lifecycleInvalid: 5,
++    openRequests: 1,
++    schemaUnsupported: 3,
++  });
++  assert.equal(result.pruneDeferred, false);
++});
++
++test("an unresolved namespace surfaces a blocking retention issue and repeats identically", (t) => {
++  const root = fixture(t);
++  inflight(root, "interrupted-attempt", LIMITS + STARTED);
++  const first = prune(root);
++  const second = prune(root);
++  assert.deepEqual(second, first);
++  assert.equal(first.unresolvedInflight.openRequests, 1);
++  assert.ok(retentionIssueCodes(captureFixture(), first).includes("RETENTION_UNRESOLVED_INFLIGHT"));
++  assert.ok(!retentionIssueCodes(captureFixture(), prune(fixture(t))).includes("RETENTION_UNRESOLVED_INFLIGHT"));
++  assert.equal(exists(root, "interrupted-attempt"), true);
++});
++
++function captureFixture() {
++  return {
++    removedAttempts: 0,
++    removedMetadataFiles: 0,
++    removedObjects: 0,
++    retainedPins: { metadataFiles: 0, objectHashes: 0 },
++    missingPins: 0,
++    unsafeEntries: 0,
++    objectPruneDeferred: false,
++    retainedBytes: { attemptMetadata: 0, captureObjects: 0, total: 0 },
++    quota: { status: "WITHIN_LIMIT", softQuotaBytes: 1_000, hardQuotaBytes: 2_000, overageBytes: 0 },
++  };
++}
++
++test("independent ledger pins and the running attempt stay separate from admission accounting", (t) => {
++  const root = fixture(t);
++  inflight(root, "ledger-pinned", LIMITS + STARTED + SETTLED);
++  inflight(root, "running-now", LIMITS + STARTED);
++  inflight(root, "abandoned", LIMITS + STARTED + SETTLED);
++  const result = prune(root, {
++    // Exactly what ledger.retentionPins() reports while this attempt runs.
++    pins: { attemptIds: ["ledger-pinned", "running-now"] },
++    activeAttemptIds: ["running-now"],
++  });
++  assert.equal(exists(root, "ledger-pinned"), true, "an existing ledger pin must still retain its namespace");
++  assert.equal(exists(root, "running-now"), true, "the running attempt keeps its own ledger state pin");
++  assert.equal(exists(root, "abandoned"), false, "settled accounting adds no pin of its own");
++  assert.equal(result.unresolvedInflight.namespaces, 0, "a live journal is not unresolved accounting");
++  assert.equal(result.retainedPins.attemptIds, 2);
++  assert.equal(result.removedInflight, 1);
++
++  const unsafeActive = prune(root, { activeAttemptIds: ["../escape"] });
++  assert.equal(unsafeActive.pruneDeferred, true);
++  assert.equal(unsafeActive.unsafeEntries, 1);
++  assert.equal(unsafeActive.removedInflight, 0);
++});
++
++test("an unreadable or replaced journal never resolves accounting", (t) => {
++  const root = fixture(t);
++  const symlinked = inflight(root, "symlinked-journal", null);
++  fs.symlinkSync(path.join(root, "elsewhere.txt"), path.join(symlinked, REQUEST_JOURNAL_NAME));
++  fs.writeFileSync(path.join(root, "elsewhere.txt"), LIMITS + STARTED + SETTLED);
++  age(symlinked);
++
++  const directory = inflight(root, "directory-journal", null);
++  fs.mkdirSync(path.join(directory, REQUEST_JOURNAL_NAME));
++  age(directory);
++
++  const result = prune(root);
++  assert.equal(exists(root, "symlinked-journal"), true);
++  assert.equal(exists(root, "directory-journal"), true);
++  assert.equal(result.unresolvedInflight.journalUnreadable, 2);
++});
++
++function watcherManifest() {
++  return {
++    schemaVersion: 1,
++    generatedAt: "2026-09-08T12:00:00.000Z",
++    catalogVersion: "inflight-accounting-test",
++    inventoryOriginHash: sha256Hex("inventory"),
++    surfaceContractHash: sha256Hex("surface-contract"),
++    componentCensusHash: sha256Hex("component-census"),
++    componentsDiscovered: 1,
++    surfaces: [{
++      surfaceId: "INFLIGHT_TEST_SURFACE",
++      inventoryVersion: "test",
++      inventoryHash: hashJson({ entries: [] }),
++      inventoryCount: 0,
++      evidenceClass: "DERIVED",
++      maintenanceAdapter: "inflight-test-adapter",
++      expansionCadenceDays: 7,
++      tightSlaDays: 1,
++      slowSlaDays: 7,
++      owner: "catalog-writer",
++      lifecycleFields: [],
++      sourcePolicy: { requiredOfficialSources: 0, officialOnly: false, allowSingleSourceException: false },
++      classificationStatus: "OWNED",
++      active: true,
++    }],
++    sources: [],
++  };
++}
++
++test("real interruption, recovery and repeated recovery keep the started request pinned", async (t) => {
++  const root = fixture(t);
++  const first = openRunLedger(watcherManifest(), { mode: "COVERAGE_SYNC", canonicalStateRoot: root });
++  const attempt = first.ledger.beginAttempt({
++    runKind: "DIAGNOSTIC", epoch: "inflight-accounting", sourceIds: [],
++  });
++  const namespace = first.publisher.begin(attempt.attemptId);
++  const admission = createRequestAdmissionControl(namespace, { kind: "FULL" });
++  await admission.enter("https://issuer.example/a", "issuer-offer-a", Date.now() + 45000);
++  first.close();
++
++  // Startup recovery fails the interrupted attempt closed, which drops its
++  // ledger state pin. Only the journal still records the unsettled request.
++  const recovered = openRunLedger(watcherManifest(), { mode: "COVERAGE_SYNC", canonicalStateRoot: root });
++  assert.deepEqual(recovered.startupRecovery.interruptedFailed, [attempt.attemptId]);
++  let pins = recovered.ledger.retentionPins();
++  recovered.close();
++  assert.ok(!pins.attemptIds.includes(attempt.attemptId),
++    "the failed attempt must no longer be pinned by ledger state");
++
++  age(path.join(root, "artifacts", "inflight", attempt.attemptId));
++  const result = prune(root, { pins });
++  assert.equal(exists(root, attempt.attemptId), true);
++  assert.equal(result.removedInflight, 0);
++  assert.equal(result.unresolvedInflight.openRequests, 1);
++
++  // A second recovery must not silently resolve or duplicate the accounting.
++  const again = openRunLedger(watcherManifest(), { mode: "COVERAGE_SYNC", canonicalStateRoot: root });
++  assert.deepEqual(again.startupRecovery.interruptedFailed, []);
++  pins = again.ledger.retentionPins();
++  again.close();
++  age(path.join(root, "artifacts", "inflight", attempt.attemptId));
++  const repeated = prune(root, { pins });
++  assert.equal(exists(root, attempt.attemptId), true);
++  assert.equal(repeated.unresolvedInflight.openRequests, 1);
++
++  const journal = fs.readFileSync(path.join(root, "artifacts", "inflight", attempt.attemptId, REQUEST_JOURNAL_NAME), "utf8");
++  const events = journal.trim().split("\n").map((item) => JSON.parse(item));
++  assert.deepEqual(events.map((event) => event.type), ["LIMITS", "STARTED"]);
++  assert.equal(events[1].sourceId, "issuer-offer-a");
++});
+diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
+--- a/test/retention.test.mjs	2026-09-08 09:29:03
++++ b/test/retention.test.mjs	2026-09-08 09:29:03
+@@ -98,6 +98,14 @@
+     removedInflight: 0,
+     removedGatewayPackets: 2,
+     removedRollbackBundles: 1,
++    unresolvedInflight: {
++      namespaces: 0,
++      associationInvalid: 0,
++      journalUnreadable: 0,
++      lifecycleInvalid: 0,
++      openRequests: 0,
++      schemaUnsupported: 0,
++    },
+     retainedPins: {
+       attemptIds: 1,
+       gatewayPackets: 0,
+diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
+--- a/test/run-capture.test.mjs	2026-09-08 09:29:03
++++ b/test/run-capture.test.mjs	2026-09-08 09:29:03
+@@ -214,6 +214,7 @@
+   assert.deepEqual(parseRunArguments(governedArguments), {
+     mode: "FULL",
+     manifestPath: null,
++    diagnosticOutput: null,
+     releaseBundlePath: "/trusted/release",
+     releaseBindingPath: "/trusted/release-binding.json",
+     expectedAppCommit,
+diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manifest.test.mjs
+--- a/test/runtime-package-manifest.test.mjs	2026-09-08 09:29:03
++++ b/test/runtime-package-manifest.test.mjs	2026-09-08 09:29:03
+@@ -127,7 +127,8 @@
+     "parseRunArguments(process.argv.slice(2))",
+     "readGovernedReleaseBundle({",
+     "openRunLedger(manifest,",
+-    "createHostRequestScheduler()",
++    "createHostRequestScheduler(",
++    "createRequestAdmissionControl(",
+   ]) {
+     assert.ok(
+       source.indexOf(laterOperation) > integrityCall,

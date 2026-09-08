@@ -1,34 +1,62 @@
 {
-  "run.mjs": {
-    "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
-    "after": "eda1db4f5aa2b1d7dcb7710943bbb6d591db993dc77ccec22773f3972c96229e"
+  "lib/fetch.mjs": {
+    "before": "310a173dadb6c688bf9da46513567382172c101f89498994e049ecffe200bba5",
+    "after": "ca52de61f8ed876dc8718767c7d9a57068bcffafe9f9ed055d42f904ef5c47c5"
+  },
+  "lib/request-admission.mjs": {
+    "before": null,
+    "after": "d115e2cab6142ad9c9d47c2234a97d275b1ed72561e5604bc7f44bde35f6f2ae"
+  },
+  "lib/retention-health.mjs": {
+    "before": "84b0e9c4d23ebcda4908c89d381baf0fab8d49fb320083e883fd0b2d8f5040e7",
+    "after": "64123a6dedcb27de7ae0191cbe9541747b129a0255309d20cb99b62799608771"
+  },
+  "lib/retention.mjs": {
+    "before": "3cd89d976d1a137f1f5f0b66ee7776730366e5a4f986214ed72d8dce15c1bcd8",
+    "after": "3c5fa7e8d0ff485dbfca071d42e9011a5c8cf7f2e6fcee0a77f66aff0c7f5517"
   },
   "lib/secure-transport.mjs": {
     "before": "25e02028ff71b2a8639de4d68a8f3c5f84d3cba9761f4d3d12359d5ba270669f",
-    "after": "ce7b469fec0afba759ab2a9788ec0c323b9fbc4634d547029b23534d135011fb"
+    "after": "3fd15e90823a5f77535b3590eced05a0aeabb6f579f14114bdd87423ff62625e"
   },
-  "lib/fetch.mjs": {
-    "before": "310a173dadb6c688bf9da46513567382172c101f89498994e049ecffe200bba5",
-    "after": "c03d80de10338b33572103bda1768623f0d3055c235a9ea08fc889b096f214f0"
+  "run.mjs": {
+    "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
+    "after": "c430bd07b77f085b9e7140524790c4f0642224b5b4a7a2a5c2a35baa49fd9e04"
   },
-  "lib/diagnostic-control.mjs": {
+  "test/diagnostic-entry.test.mjs": {
     "before": null,
-    "after": "b420d706ed46d8e5cdb161085ab9ecd185f4f60bac1d38749e523a6064554fe8"
+    "after": "79d3453e133159af29f231eef178768de868fe7e49228017980fb5d3f0e975e3"
+  },
+  "test/fixtures/admission-network.mjs": {
+    "before": null,
+    "after": "b3bbc38a793e61e2c9ec1a79f5ac6970fa328d8380b4dbb6e1e6972fc51eab40"
+  },
+  "test/fixtures/diagnostic-network.mjs": {
+    "before": null,
+    "after": "3abf85d9f8daf78386db327c839550c87622402619a1bc83e92e76bbe35466c9"
+  },
+  "test/full-admission-entry.test.mjs": {
+    "before": null,
+    "after": "30fc70bf92afde0c266adea85ca67365e46f7414b72d4606dca5b21ec76070b4"
+  },
+  "test/retention-health.test.mjs": {
+    "before": "ecf23bf169f383e5896a2019184158f99920b02d5cb78f2e81d5942bd71e1298",
+    "after": "084987d14d4bd96f61b52228c7952f222b02a79eaae00a7d36f53b1a74511ee7"
+  },
+  "test/retention-inflight-accounting.test.mjs": {
+    "before": null,
+    "after": "8022f33a5b2af19e39cd24b5105c055e668f009a19b1e3aa61d3783491a72108"
+  },
+  "test/retention.test.mjs": {
+    "before": "591c20f111928c7c374b5cd00f42da3446fa31b3c6510a3238a4e33d088395f4",
+    "after": "ac1211a68a02c6d84287ae18b21f37e69294f41bd422f4142154e370a7be9371"
   },
   "test/run-capture.test.mjs": {
     "before": "8211269c7eef847e8736cd4e909c1fd56ab948129a7123df513c20650b76df1d",
     "after": "b0ab22cc789c6757b4f2e72f6337f437b4f49672a72422fb17bc5154669bd8ae"
   },
-  "test/diagnostic-entry.test.mjs": {
-    "before": null,
-    "after": "b65db18d90033108ade4061a307c1b49870b9253da44045a6e9e1cf8ad351753"
-  },
-  "lib/retention.mjs": {
-    "before": "3cd89d976d1a137f1f5f0b66ee7776730366e5a4f986214ed72d8dce15c1bcd8",
-    "after": "5bd440ed308b1740ce39324b6c301d11d5cb7031fb0f3b383cd82cf0979716f5"
-  },
-  "test/fixtures/diagnostic-network.mjs": {
-    "before": null,
-    "after": "3abf85d9f8daf78386db327c839550c87622402619a1bc83e92e76bbe35466c9"
+  "test/runtime-package-manifest.test.mjs": {
+    "before": "27cc30f6668f6bc3c84707933bf6b25adec93884dead58b46a04e49243ebd065",
+    "after": "fbc28a9d333c8577ba4b315c3d1a122e66a41f1fe0dd24bce3f3db1c36427b3d"
   }
 }

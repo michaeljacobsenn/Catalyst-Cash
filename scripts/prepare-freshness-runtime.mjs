@@ -78,10 +78,13 @@ export async function prepareFreshnessRuntime({ source, output }) {
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
     patchHash: hash(patchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
     installed: false, scheduled: false, paidExecution: false,
-    qualification: "DIAGNOSTIC_PATCH_ONLY; normal-path aggregate budgets and discovery remain unqualified",
+    qualification: "SHARED_ADMISSION_AND_INFLIGHT_RETENTION; aggregate daily/monthly budgets, due scheduling and source discovery remain unqualified",
     validationCommands: [
       "node tools/verify-syntax.mjs",
-      "node --test test/diagnostic-entry.test.mjs test/run-capture.test.mjs test/secure-transport.test.mjs test/transport-cache.test.mjs",
+      "node --test test/diagnostic-entry.test.mjs test/full-admission-entry.test.mjs"
+        + " test/retention-inflight-accounting.test.mjs test/retention.test.mjs test/retention-health.test.mjs"
+        + " test/startup-recovery.test.mjs test/run-capture.test.mjs test/runtime-package-manifest.test.mjs"
+        + " test/secure-transport.test.mjs test/transport-cache.test.mjs",
     ],
     cutover: "Requires explicit installation authority, qualified normal path and exact candidate hash. Preserve installed package; select candidate through protected configuration only after authorization.",
     rollback: "Keep the pinned input package intact; reverse the authorized configuration selection. Never restore operational ledgers from this package.",
