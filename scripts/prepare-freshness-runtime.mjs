@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
+const VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
+const MANIFEST = "runtime-package-manifest-v19.1.json";
+const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+function fail(message) { throw new Error("runtime candidate: " + message); }
+function requirePins(root, pins, phase) {
+  for (const [relative, pin] of Object.entries(pins)) {
+    const file = path.join(root, relative);
+    const expected = pin[phase];
+    if (expected === null ? fs.existsSync(file) : !fs.existsSync(file)
+      || hash(fs.readFileSync(file)) !== expected) fail("PIN_MISMATCH:" + phase + ":" + relative);
+  }
+}
+function canonicalDirectory(directory) {
+  const resolved = path.resolve(directory);
+  if (fs.realpathSync(resolved) !== resolved || !fs.lstatSync(resolved).isDirectory()) fail("UNSAFE_DIRECTORY");
+  return resolved;
+}
+
+/** Builds an inactive artifact only; never installs dependencies or changes the installed runtime. */
+export async function prepareFreshnessRuntime({ source, output }) {
+  const sourceRoot = canonicalDirectory(source);
+  const outputRoot = path.resolve(output);
+  canonicalDirectory(path.dirname(outputRoot));
+  if (outputRoot.split(path.sep).includes("Prompts")
+    || outputRoot === sourceRoot || outputRoot.startsWith(sourceRoot + path.sep)
+    || fs.existsSync(outputRoot)) fail("OUTPUT_MUST_BE_NEW_AND_OUTSIDE_SOURCE_AND_PROMPTS");
+  const verifierPath = path.join(sourceRoot, "lib/runtime-package-integrity.mjs");
+  if (fs.lstatSync(verifierPath).isSymbolicLink()
+    || hash(fs.readFileSync(verifierPath)) !== VERIFIER_HASH) fail("UNTRUSTED_VERIFIER");
+  const verifier = await import(pathToFileURL(verifierPath).href);
+  const input = verifier.verifyRuntimePackageIntegrity({ root: sourceRoot });
+  if (input.rootHash !== BASE_HASH) fail("UNPINNED_BASE_PACKAGE");
+  const patchPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.patch");
+  const pinPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.pins.json");
+  const patchBytes = fs.readFileSync(patchPath);
+  const pinBytes = fs.readFileSync(pinPath);
+  const pins = JSON.parse(pinBytes);
+  requirePins(sourceRoot, pins, "before");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, MANIFEST)));
+  fs.mkdirSync(outputRoot, { mode: 0o700 });
+  const candidateRoot = path.join(outputRoot, "runtime");
+  fs.mkdirSync(candidateRoot, { mode: 0o700 });
+  // Exclusive output retains a partial candidate on failure, never overwrites another run.
+  fs.writeFileSync(path.join(outputRoot, "status.json"),
+    JSON.stringify({ status: "PREPARING", active: false, inputRootHash: input.rootHash }) + "\n", { flag: "wx" });
+  for (const entry of manifest.files) {
+    const destination = path.join(candidateRoot, entry.path);
+    fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
+    const bytes = fs.readFileSync(path.join(sourceRoot, entry.path));
+    if (bytes.length !== entry.byteLength || hash(bytes) !== entry.sha256) fail("INPUT_CHANGED:" + entry.path);
+    fs.writeFileSync(destination, bytes, { flag: "wx", mode: 0o600 });
+  }
+  fs.writeFileSync(path.join(candidateRoot, MANIFEST), fs.readFileSync(path.join(sourceRoot, MANIFEST)),
+    { flag: "wx", mode: 0o400 });
+  if (verifier.verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash !== BASE_HASH) fail("COPY_DRIFT");
+  // Apply the already pinned patch bytes, not a path that could change after it was read.
+  execFileSync("git", ["apply", "-p1", "-"], { cwd: candidateRoot, input: patchBytes, stdio: ["pipe", "pipe", "pipe"] });
+  requirePins(candidateRoot, pins, "after");
+  const outputManifest = verifier.buildRuntimePackageManifest(candidateRoot);
+  fs.chmodSync(path.join(candidateRoot, MANIFEST), 0o600);
+  fs.writeFileSync(path.join(candidateRoot, MANIFEST), JSON.stringify(outputManifest, null, 2) + "\n");
+  for (const entry of outputManifest.files) fs.chmodSync(path.join(candidateRoot, entry.path), 0o400);
+  fs.chmodSync(path.join(candidateRoot, MANIFEST), 0o400);
+  const verified = verifier.verifyRuntimePackageIntegrity({ root: candidateRoot });
+  if (verifier.verifyRuntimePackageIntegrity({ root: sourceRoot }).rootHash !== BASE_HASH) fail("SOURCE_CHANGED");
+  const result = {
+    schemaVersion: 1, type: "inactive-freshness-runtime-candidate", status: "INACTIVE",
+    sourceRoot, candidateRoot, inputRootHash: input.rootHash, outputRootHash: verified.rootHash,
+    inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
+    patchHash: hash(patchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
+    installed: false, scheduled: false, paidExecution: false,
+    qualification: "DIAGNOSTIC_PATCH_ONLY; normal-path aggregate budgets and discovery remain unqualified",
+    validationCommands: [
+      "node tools/verify-syntax.mjs",
+      "node --test test/diagnostic-entry.test.mjs test/run-capture.test.mjs test/secure-transport.test.mjs test/transport-cache.test.mjs",
+    ],
+    cutover: "Requires explicit installation authority, qualified normal path and exact candidate hash. Preserve installed package; select candidate through protected configuration only after authorization.",
+    rollback: "Keep the pinned input package intact; reverse the authorized configuration selection. Never restore operational ledgers from this package.",
+  };
+  fs.writeFileSync(path.join(outputRoot, "candidate.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
+  fs.writeFileSync(path.join(outputRoot, "status.json"), JSON.stringify({ status: "INACTIVE", active: false }) + "\n");
+  return result;
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args.length !== 4 || args[0] !== "--source" || args[2] !== "--output") {
+    throw new Error("Usage: prepare-freshness-runtime.mjs --source PINNED_PACKAGE --output NEW_DIRECTORY");
+  }
+  console.log(JSON.stringify(await prepareFreshnessRuntime({ source: args[1], output: args[3] }), null, 2));
+}
