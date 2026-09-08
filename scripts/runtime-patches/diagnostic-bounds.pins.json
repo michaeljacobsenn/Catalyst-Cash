@@ -3,6 +3,10 @@
     "before": "310a173dadb6c688bf9da46513567382172c101f89498994e049ecffe200bba5",
     "after": "ca52de61f8ed876dc8718767c7d9a57068bcffafe9f9ed055d42f904ef5c47c5"
   },
+  "lib/official-index-discovery.mjs": {
+    "before": null,
+    "after": "0565b2d45c943297537b6462488af87a708bcb5973404304b728fee7dc78284a"
+  },
   "lib/request-admission.mjs": {
     "before": null,
     "after": "71b8fd98bb7704266979ed81b34a3acbff816d056bced6a6e4c6d22e51ebd8bf"
@@ -21,15 +25,19 @@
   },
   "run.mjs": {
     "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
-    "after": "93ed3f832c0939aecd1c8eae38267385ee0036028e522cae2750a9c3ed04ad78"
+    "after": "04909c9a372d432de58072ea1f4f748228c34807e0f6602d5a7be0673195e6b7"
   },
   "test/diagnostic-entry.test.mjs": {
     "before": null,
     "after": "2fb534f098983cded3ad909d0133c25174bc483e5bfbf828e891d2d8644d3e98"
   },
+  "test/discovery-entry.test.mjs": {
+    "before": null,
+    "after": "c1726ec2827ab793499a04176906cfa3c946a8ea1863c23ffcc04b0a33102863"
+  },
   "test/fixtures/admission-network.mjs": {
     "before": null,
-    "after": "385a74dd6d13e6f4b62a2a0f3ae9252c67eb21bd992c1cd2c0429184c4e075bd"
+    "after": "77e5442ae27964145946e873868a85ddb12d5d7041d362f6f4c69aa13ccdf389"
   },
   "test/fixtures/diagnostic-network.mjs": {
     "before": null,
@@ -59,6 +67,10 @@
     "before": null,
     "after": "8d10a04808591226b08f0b4dfe74b76fd8776918ae1e908d58f712186a42cc7a"
   },
+  "test/official-index-discovery.test.mjs": {
+    "before": null,
+    "after": "e9222111290ad9ed4a48e81a3e6106e063099f202cd8a527347559c9ce0ea963"
+  },
   "test/retention-health.test.mjs": {
     "before": "ecf23bf169f383e5896a2019184158f99920b02d5cb78f2e81d5942bd71e1298",
     "after": "084987d14d4bd96f61b52228c7952f222b02a79eaae00a7d36f53b1a74511ee7"
@@ -78,5 +90,9 @@
   "test/runtime-package-manifest.test.mjs": {
     "before": "27cc30f6668f6bc3c84707933bf6b25adec93884dead58b46a04e49243ebd065",
     "after": "fbc28a9d333c8577ba4b315c3d1a122e66a41f1fe0dd24bce3f3db1c36427b3d"
+  },
+  "tools/discover-official-index.mjs": {
+    "before": null,
+    "after": "729eebc0fb49d6c15491753be627a0fd6ebad72d66ae374b0cb8fec781a61c11"
   }
 }

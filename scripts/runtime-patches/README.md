@@ -1,4 +1,4 @@
-# Bounded request admission, inflight accounting retention, and accounting-gated publication
+# Bounded request admission, inflight accounting retention, accounting-gated publication, and admitted index discovery
 
 This is a scoped patch to the existing source-watcher-v19 runtime, not a second runtime.
 The installed package at ~/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19
@@ -81,6 +81,41 @@ journal: durable, explicitly unresolved, and never published. Registration recor
 accounting that already settled; it never makes it settled. Existing ledger, packet,
 capture and quota pins are unchanged and still apply independently.
 
+## Official-index discovery
+
+`lib/official-index-discovery.mjs` executes one discovery batch, and
+`tools/discover-official-index.mjs` is its entry. A batch is data produced
+elsewhere: everything it claims is checked against this package's own copy of
+the allowlist and the exact cohort before any transport is touched, so a
+substituted root, a renamed issuer, a duplicated record or a record from
+outside the cohort is refused rather than fetched. Integrity is recomputed from
+the batch actually received; a hash a caller carried along establishes nothing.
+
+The module keeps no request ledger. `createAdmittedIndexFetch` binds retrieval
+to `fetchPinnedHttps` with the issuer's declared hosts and the same host
+scheduler the normal entry uses, so the admission controller reserves every
+request, retry and redirect before I/O and owns the ceiling, pacing and
+deadlines. `maxIndexRequests` in a batch is only a planning bound on how many
+roots it may name. When the controller's allowance runs out the fetch throws,
+the batch stops, and the partial result keeps everything already found; any
+other transport failure is one unreachable root and the rest still run.
+
+Authority is checked at every hop — each URL in the chain and each host the
+transport reports — so a redirect that leaves the declared hosts cannot be
+redeemed by landing back on them.
+
+Execution binds to an exclusive attempt namespace, so the request journal
+shares that namespace's lifetime and the run finalizes through the same
+accounting assertion every other entry uses: unresolved accounting queues its
+`STATE_CORRUPT` event, fails the attempt closed and publishes nothing, leaving
+the namespace holding only its journal.
+
+Discovery proposes candidates. Every proposal carries `evidence: null` and
+`verified: false`, a URL that already belongs to another record is withheld
+rather than reassigned, and more than one match is reported as ambiguous rather
+than chosen. This is a diagnostic entry: it creates no governed release, no
+evidence and no record binding.
+
 ## Qualification
 
 Qualification uses the real run.mjs child-process entry point for the diagnostic path and
@@ -98,18 +133,23 @@ installation manifest.
 Run the existing runtime syntax verifier and these Node tests in the isolated patched copy,
 with CC_REPO pointing at the app checkout that provides the release builder (the governed
 entry tests skip themselves when it is absent):
-test/diagnostic-entry.test.mjs, test/full-admission-entry.test.mjs,
-test/full-governed-entry.test.mjs, test/governed-release.test.mjs,
+test/diagnostic-entry.test.mjs, test/discovery-entry.test.mjs,
+test/full-admission-entry.test.mjs, test/full-governed-entry.test.mjs,
+test/governed-release.test.mjs, test/official-index-discovery.test.mjs,
 test/retention-inflight-accounting.test.mjs, test/retention.test.mjs,
 test/retention-health.test.mjs, test/startup-recovery.test.mjs,
 test/run-capture.test.mjs, test/runtime-package-manifest.test.mjs,
 test/secure-transport.test.mjs, test/transport-cache.test.mjs.
 The installed runtime package manifest must not be silently restamped to install the patch.
 
-This patch qualifies the shared admission gate, inflight accounting retention and
-accounting-gated publication through the real governed FULL and diagnostic entries. It
-does not qualify aggregate daily/monthly request budgets, due scheduling or discovery;
-those remain A5 and A2 discovery obligations. No app/shared/worker source changes:
+test/fixtures/admission-network.mjs replaces DNS and HTTPS on import, so a preload
+can never be silently inert and an unlogged run still opens no socket.
+
+This patch qualifies the shared admission gate, inflight accounting retention,
+accounting-gated publication and admitted official-index discovery through the real
+governed FULL, diagnostic and discovery entries. It does not qualify aggregate
+daily/monthly request budgets, due scheduling, live acquisition or record-level
+source qualification; those remain A5, A2 and A3 obligations. No app/shared/worker source changes:
 app-wide lanes are not meaningful qualification for this unapplied external-runtime patch.
 
 Cohort: REWARDS_CATALOG has 167 source-debt records with zero associated candidate URLs.

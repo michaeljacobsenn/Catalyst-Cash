@@ -78,13 +78,14 @@ export async function prepareFreshnessRuntime({ source, output }) {
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
     patchHash: hash(patchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
     installed: false, scheduled: false, paidExecution: false,
-    qualification: "SHARED_ADMISSION_RETENTION_AND_ACCOUNTING_GATED_PUBLICATION; aggregate daily/monthly budgets, due scheduling and source discovery remain unqualified",
+    qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_AND_ADMITTED_INDEX_DISCOVERY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
     validationCommands: [
       "node tools/verify-syntax.mjs",
       // CC_REPO must name the app checkout that provides the release builder;
       // the governed entry tests skip themselves when it is absent.
-      "CC_REPO=<app-checkout> node --test test/diagnostic-entry.test.mjs test/full-admission-entry.test.mjs"
-        + " test/full-governed-entry.test.mjs test/governed-release.test.mjs"
+      "CC_REPO=<app-checkout> node --test test/diagnostic-entry.test.mjs test/discovery-entry.test.mjs"
+        + " test/full-admission-entry.test.mjs test/full-governed-entry.test.mjs"
+        + " test/governed-release.test.mjs test/official-index-discovery.test.mjs"
         + " test/retention-inflight-accounting.test.mjs test/retention.test.mjs test/retention-health.test.mjs"
         + " test/startup-recovery.test.mjs test/run-capture.test.mjs test/runtime-package-manifest.test.mjs"
         + " test/secure-transport.test.mjs test/transport-cache.test.mjs",

@@ -1,6 +1,6 @@
 diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
---- a/lib/fetch.mjs	2026-09-08 10:19:26
-+++ b/lib/fetch.mjs	2026-09-08 10:19:27
+--- a/lib/fetch.mjs	2026-09-08 11:20:09
++++ b/lib/fetch.mjs	2026-09-08 11:20:09
 @@ -1,3 +1,4 @@
 +import { diagnosticContext } from "./request-admission.mjs";
  import { setTimeout as sleep } from "node:timers/promises";
@@ -27,9 +27,455 @@ diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
        const rendered = await fetchRendered(url, source, sourceUrl, {
          requestScheduler,
          conditionalCache,
+diff -ruN a/lib/official-index-discovery.mjs b/lib/official-index-discovery.mjs
+--- a/lib/official-index-discovery.mjs	1969-12-31 19:00:00
++++ b/lib/official-index-discovery.mjs	2026-09-08 11:20:09
+@@ -0,0 +1,442 @@
++import crypto from "node:crypto";
++
++import { createHostRequestScheduler, fetchPinnedHttps } from "./secure-transport.mjs";
++
++/**
++ * Execution half of official-index source discovery.
++ *
++ * A batch arrives as data. Everything it claims is checked against this
++ * package's own copy of the allowlist and the exact cohort before any transport
++ * is touched, so a substituted root or a swapped record is refused rather than
++ * fetched. Integrity is recomputed from the batch actually received; a matching
++ * hash a caller carried along establishes nothing on its own.
++ *
++ * This module keeps no request ledger. `createAdmittedIndexFetch` binds
++ * retrieval to `fetchPinnedHttps`, so the run's admission controller reserves
++ * every request, retry and redirect before I/O and owns the ceiling, host
++ * pacing and deadlines. When that allowance runs out the fetch throws and
++ * discovery stops with the partial results it already has.
++ *
++ * Discovery proposes candidates. It supplies no verified evidence, binds
++ * nothing to a record, and never reassigns a URL that already belongs to
++ * another record.
++ */
++export const DISCOVERY_SCHEMA_VERSION = 1;
++export const DISCOVERY_STATUSES = Object.freeze(["AMBIGUOUS", "CANDIDATE", "UNRESOLVED"]);
++export const ATTRIBUTION_BASES = Object.freeze([
++  "RECORD_ID_ISSUER_IDENTITY_TOKEN",
++  "LOCAL_IDENTITY_SEED",
++]);
++export const DISCOVERY_SOURCE_ID = "official-index-discovery";
++// Only the controller's own limits end a batch. Any other transport failure is
++// one unreachable root, and the remaining roots still get their chance.
++const ALLOWANCE_EXHAUSTED = new Set([
++  "ADMISSION_REQUEST_LIMIT",
++  "ADMISSION_SOURCE_DEADLINE",
++]);
++const MAXIMUM_INDEX_BYTES = 2 * 1024 * 1024;
++
++// Words that carry no product identity and would otherwise match everything.
++const GENERIC_TOKENS = new Set([
++  "card", "cards", "credit", "creditcard", "the", "a", "an", "and", "of", "for",
++  "rewards", "reward", "visa", "mastercard", "signature", "world", "elite",
++  "business", "personal", "apply", "learn", "more", "view", "details", "terms",
++]);
++
++const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
++
++function fail(code, message, details) {
++  const error = new Error(message);
++  error.code = code;
++  if (details) error.details = details;
++  throw error;
++}
++
++export function identityTokens(text) {
++  if (typeof text !== "string") return [];
++  return [...new Set(
++    text.toLowerCase()
++      .replace(/^rewards-card:/, "")
++      .split(/[^a-z0-9]+/)
++      .filter((token) => token.length > 1 && !GENERIC_TOKENS.has(token)),
++  )].sort();
++}
++
++function validateAllowlist(allowlist) {
++  if (!allowlist || typeof allowlist !== "object" || !Array.isArray(allowlist.issuers)
++    || allowlist.issuers.length === 0) {
++    fail("DISCOVERY_ALLOWLIST_INVALID", "allowlist must declare at least one issuer");
++  }
++  const seen = new Set();
++  for (const issuer of allowlist.issuers) {
++    if (typeof issuer.issuerId !== "string" || issuer.issuerId === "" || seen.has(issuer.issuerId)) {
++      fail("DISCOVERY_ALLOWLIST_INVALID", "issuerId must be present and unique");
++    }
++    seen.add(issuer.issuerId);
++    if (!Array.isArray(issuer.allowedHosts) || issuer.allowedHosts.length === 0
++      || !Array.isArray(issuer.indexRoots) || issuer.indexRoots.length === 0) {
++      fail("DISCOVERY_ALLOWLIST_INVALID", `issuer ${issuer.issuerId} is incomplete`);
++    }
++    for (const root of issuer.indexRoots) {
++      const parsed = safeUrl(root);
++      if (!parsed || !issuer.allowedHosts.includes(parsed.hostname)) {
++        fail("DISCOVERY_ALLOWLIST_INVALID", `index root is outside its declared hosts: ${root}`);
++      }
++    }
++  }
++  return allowlist;
++}
++
++function safeUrl(value) {
++  let parsed;
++  try {
++    parsed = new URL(value);
++  } catch {
++    return null;
++  }
++  // Only plain public HTTPS documents are ever followed.
++  if (parsed.protocol !== "https:" || parsed.username || parsed.password
++    || parsed.port !== "" || parsed.hash !== "") return null;
++  return parsed;
++}
++
++/**
++ * Binds index retrieval to the run's admission controller. Every hop inside
++ * fetchPinnedHttps reserves its slot before opening a socket, so redirects and
++ * retries are accounted by the controller and not by this module.
++ */
++export function createAdmittedIndexFetch({
++  maximumBytes = MAXIMUM_INDEX_BYTES,
++  // The same host scheduler the normal entry uses, so index retrieval inherits
++  // the run's pacing and its bounded per-hop retries rather than new ones.
++  requestScheduler = createHostRequestScheduler({
++    minimumDelayMs: 2000, maximumDelayMs: 2000, random: () => 0,
++  }),
++} = {}) {
++  return async (url, { allowedHosts }) => {
++    // The transport enforces the issuer's declared hosts on every hop it takes,
++    // so an off-authority redirect is refused before its body is ever read.
++    const response = await fetchPinnedHttps(url, { url, allowedHosts }, {
++      maximumBytes,
++      requestScheduler,
++    });
++    return {
++      status: response.status,
++      finalUrl: response.finalUrl,
++      redirectChain: response.finalUrl === url ? [] : [response.finalUrl],
++      visitedHosts: response.redirectHosts,
++      body: response.bytes.toString("utf8"),
++    };
++  };
++}
++
++// Integrity is always recomputed from the batch's own content. A caller can
++// carry any hash it likes; only the recomputed one is believed. Exported so a
++// planner on the other side of the package boundary can be checked against the
++// exact bytes this module will judge.
++export function batchIntegrityHash(manifest) {
++  const { batchCanonicalHash: _claimed, ...content } = manifest;
++  return hash(JSON.stringify({
++    schemaVersion: content.schemaVersion,
++    type: content.type,
++    surfaceId: content.surfaceId,
++    cohortRecordCount: content.cohortRecordCount,
++    maxIndexRequests: content.maxIndexRequests,
++    plannedIndexRequests: content.plannedIndexRequests,
++    issuers: content.issuers,
++    unresolved: content.unresolved,
++    live: content.live,
++    suppliesEvidence: content.suppliesEvidence,
++  }));
++}
++
++/**
++ * Everything a batch claims is checked against the allowlist and the cohort
++ * before any transport is touched. A substituted root, a renamed issuer, a
++ * dropped record or a duplicated entry is refused here, not discovered by a
++ * fetch that has already happened.
++ */
++export function validateDiscoveryBatch({ batch, allowlist, cohort }) {
++  validateAllowlist(allowlist);
++  if (!batch || typeof batch !== "object" || Array.isArray(batch)) {
++    fail("DISCOVERY_BATCH_INVALID", "batch must be an object");
++  }
++  if (batch.schemaVersion !== DISCOVERY_SCHEMA_VERSION
++    || batch.type !== "official-index-discovery-batch"
++    || batch.live !== false || batch.suppliesEvidence !== false) {
++    fail("DISCOVERY_BATCH_INVALID", "batch identity is unsupported");
++  }
++  if (!Array.isArray(batch.issuers) || !Array.isArray(batch.unresolved)) {
++    fail("DISCOVERY_BATCH_INVALID", "batch must declare issuers and unresolved records");
++  }
++  if (!Number.isSafeInteger(batch.maxIndexRequests) || batch.maxIndexRequests < 1
++    || batch.maxIndexRequests > 40) {
++    fail("DISCOVERY_BATCH_INVALID", "batch.maxIndexRequests is outside the planning bound");
++  }
++  if (batchIntegrityHash(batch) !== batch.batchCanonicalHash) {
++    fail("DISCOVERY_BATCH_TAMPERED", "batch content does not match its own integrity hash");
++  }
++  if (!cohort || !Array.isArray(cohort.records) || cohort.records.length === 0) {
++    fail("DISCOVERY_COHORT_INVALID", "cohort must list records");
++  }
++  if (batch.surfaceId !== cohort.surfaceId) {
++    fail("DISCOVERY_BATCH_INVALID", "batch surface differs from the cohort surface");
++  }
++  const cohortIds = cohort.records.map((record) => record.recordId);
++  const cohortSet = new Set(cohortIds);
++  if (cohortSet.size !== cohortIds.length) {
++    fail("DISCOVERY_COHORT_INVALID", "cohort record identities must be unique");
++  }
++  if (batch.cohortRecordCount !== cohortIds.length) {
++    fail("DISCOVERY_BATCH_INVALID", "batch cohort size differs from the cohort");
++  }
++  const seen = new Set();
++  let planned = 0;
++  for (const issuer of batch.issuers) {
++    const declared = allowlist.issuers.find((entry) => entry.issuerId === issuer.issuerId);
++    if (!declared) {
++      fail("DISCOVERY_BATCH_UNAUTHORIZED", `issuer is not declared: ${issuer.issuerId}`);
++    }
++    if (!Array.isArray(issuer.indexRoots) || issuer.indexRoots.length === 0
++      || new Set(issuer.indexRoots).size !== issuer.indexRoots.length) {
++      fail("DISCOVERY_BATCH_INVALID", `issuer index roots are invalid: ${issuer.issuerId}`);
++    }
++    for (const root of issuer.indexRoots) {
++      if (!declared.indexRoots.includes(root)) {
++        fail("DISCOVERY_BATCH_UNAUTHORIZED", `index root is outside the declared scope: ${root}`);
++      }
++    }
++    planned += issuer.indexRoots.length;
++    if (!Array.isArray(issuer.records) || issuer.records.length === 0) {
++      fail("DISCOVERY_BATCH_INVALID", `issuer has no records: ${issuer.issuerId}`);
++    }
++    for (const record of issuer.records) {
++      if (!cohortSet.has(record.recordId)) {
++        fail("DISCOVERY_BATCH_UNAUTHORIZED", `record is outside the cohort: ${record.recordId}`);
++      }
++      if (seen.has(record.recordId)) {
++        fail("DISCOVERY_BATCH_INVALID", `record appears more than once: ${record.recordId}`);
++      }
++      seen.add(record.recordId);
++      if (!ATTRIBUTION_BASES.includes(record.attributionBasis)) {
++        fail("DISCOVERY_BATCH_INVALID", `record attribution basis is unsupported: ${record.recordId}`);
++      }
++    }
++  }
++  if (planned !== batch.plannedIndexRequests || planned > batch.maxIndexRequests) {
++    fail("DISCOVERY_BATCH_INVALID", "planned index roots do not match the batch bound");
++  }
++  for (const entry of batch.unresolved) {
++    if (!cohortSet.has(entry.recordId)) {
++      fail("DISCOVERY_BATCH_UNAUTHORIZED", `unresolved record is outside the cohort: ${entry.recordId}`);
++    }
++    if (seen.has(entry.recordId)) {
++      fail("DISCOVERY_BATCH_INVALID", `record appears more than once: ${entry.recordId}`);
++    }
++    seen.add(entry.recordId);
++  }
++  if (seen.size !== cohortSet.size) {
++    fail("DISCOVERY_BATCH_INVALID", "batch does not account for every cohort record");
++  }
++  return batch;
++}
++
++/** Extracts same-authority links from one index document. */
++export function extractIndexLinks(html, { baseUrl, allowedHosts, rootPrefixes }) {
++  if (typeof html !== "string") return [];
++  const base = safeUrl(baseUrl);
++  if (!base) fail("DISCOVERY_URL_UNSAFE", "index base URL is not a plain public HTTPS document");
++  const found = new Map();
++  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
++    let resolved;
++    try {
++      resolved = new URL(match[1], base);
++    } catch {
++      continue;
++    }
++    const candidate = safeUrl(resolved.href);
++    if (!candidate || !allowedHosts.includes(candidate.hostname)) continue;
++    if (!rootPrefixes.some((prefix) => candidate.href.startsWith(prefix))) continue;
++    const text = match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
++    // First occurrence wins, so the document order is the reproducible order.
++    if (!found.has(candidate.href)) found.set(candidate.href, { url: candidate.href, text });
++  }
++  return [...found.values()];
++}
++
++function statusFor(matches) {
++  if (matches.length === 0) return "UNRESOLVED";
++  return matches.length === 1 ? "CANDIDATE" : "AMBIGUOUS";
++}
++
++/**
++ * Executes one validated batch through the admitted fetch and proposes
++ * candidates.
++ *
++ * The batch is validated against the allowlist and the exact cohort before any
++ * transport is touched. Reserved URLs already belong to other records and are
++ * never reassigned; a record whose only match is reserved stays unresolved.
++ *
++ * This function keeps no request ledger of its own. `fetchIndex` must be bound
++ * to the runtime's admission controller, which reserves every request, retry
++ * and redirect before I/O; when that allowance runs out the fetch throws and
++ * discovery stops with the partial results it already has, rather than
++ * continuing under a count it invented.
++ */
++export async function runDiscoveryBatch({ batch, allowlist, cohort, fetchIndex, reservedUrls = [] }) {
++  validateDiscoveryBatch({ batch, allowlist, cohort });
++  if (typeof fetchIndex !== "function") {
++    fail("DISCOVERY_TRANSPORT_REQUIRED", "runDiscoveryBatch requires an admitted fetch");
++  }
++  const reserved = new Set(reservedUrls);
++  const proposals = [];
++  const indexes = [];
++  const linksByIssuer = new Map();
++  let rootsAttempted = 0;
++  let stoppedReasonCode = null;
++  for (const issuer of batch.issuers) {
++    const declared = allowlist.issuers.find((entry) => entry.issuerId === issuer.issuerId);
++    const links = new Map();
++    linksByIssuer.set(issuer.issuerId, links);
++    for (const root of issuer.indexRoots) {
++      if (stoppedReasonCode) break;
++      rootsAttempted += 1;
++      let response;
++      try {
++        response = await fetchIndex(root, { allowedHosts: declared.allowedHosts });
++      } catch (error) {
++        const reasonCode = String(error?.code || error?.message || "INDEX_FETCH_FAILED");
++        indexes.push({
++          issuerId: issuer.issuerId,
++          root,
++          discoveredFrom: [root],
++          status: 0,
++          finalUrl: null,
++          retrievalHash: hash(`${root}\n0\n${reasonCode}`),
++          contentHash: null,
++          authorityHeld: false,
++          reasonCode,
++        });
++        // When the controller's allowance is gone the batch stops and keeps
++        // what it has. Any other failure is one unreachable root.
++        if (ALLOWANCE_EXHAUSTED.has(reasonCode)) {
++          stoppedReasonCode = reasonCode;
++          break;
++        }
++        continue;
++      }
++      const chain = [root, ...(response?.redirectChain || [])];
++      const finalUrl = safeUrl(response?.finalUrl || root);
++      // Authority is checked at every hop, not only where the chain landed.
++      // The transport reports the hosts it visited; a fixture reports the URL
++      // chain. Both must stay inside the issuer's declared hosts.
++      const offAuthority = chain.some((hop) => {
++        const parsed = safeUrl(hop);
++        return !parsed || !declared.allowedHosts.includes(parsed.hostname);
++      }) || (response?.visitedHosts || [])
++        .some((host) => !declared.allowedHosts.includes(host));
++      const authorityHeld = !offAuthority
++        && Boolean(finalUrl) && declared.allowedHosts.includes(finalUrl.hostname);
++      const record = {
++        issuerId: issuer.issuerId,
++        root,
++        discoveredFrom: chain,
++        status: response?.status ?? 0,
++        finalUrl: finalUrl ? finalUrl.href : null,
++        retrievalHash: hash(`${chain.join("\n")}\n${response?.status ?? 0}`),
++        contentHash: typeof response?.body === "string" ? hash(response.body) : null,
++        authorityHeld,
++        reasonCode: authorityHeld ? null : "REDIRECT_LEFT_DECLARED_AUTHORITY",
++      };
++      indexes.push(record);
++      if (!authorityHeld || record.status !== 200 || typeof response.body !== "string") continue;
++      for (const link of extractIndexLinks(response.body, {
++        baseUrl: record.finalUrl,
++        allowedHosts: declared.allowedHosts,
++        rootPrefixes: declared.indexRoots,
++      })) {
++        if (!links.has(link.url)) {
++          links.set(link.url, { ...link, discoveredFrom: chain, indexHash: record.contentHash });
++        }
++      }
++    }
++  }
++  for (const issuer of batch.issuers) {
++    const links = linksByIssuer.get(issuer.issuerId) || new Map();
++    for (const record of issuer.records) {
++      const tokens = new Set(record.productTokens);
++      const matches = [...links.values()].filter((link) => {
++        const linkTokens = new Set([...identityTokens(link.text), ...identityTokens(link.url)]);
++        return tokens.size > 0 && [...tokens].every((token) => linkTokens.has(token));
++      });
++      const usable = matches.filter((link) => !reserved.has(link.url));
++      const withheld = matches.filter((link) => reserved.has(link.url));
++      proposals.push({
++        recordId: record.recordId,
++        issuerId: issuer.issuerId,
++        attributionBasis: record.attributionBasis,
++        productClues: record.productTokens,
++        status: statusFor(usable),
++        candidateUrls: usable.map((link) => ({
++          url: link.url,
++          linkText: link.text,
++          discoveredFrom: link.discoveredFrom,
++          indexContentHash: link.indexHash,
++        })),
++        withheldUrls: withheld.map((link) => ({
++          url: link.url,
++          reasonCode: "URL_BOUND_TO_ANOTHER_RECORD",
++        })),
++        reasonCodes: [
++          ...(usable.length === 0 && withheld.length === 0
++            ? [stoppedReasonCode ? "BATCH_STOPPED_BEFORE_RESOLUTION" : "NO_MATCHING_OFFICIAL_INDEX_ENTRY"]
++            : []),
++          ...(usable.length === 0 && withheld.length > 0 ? ["ONLY_MATCH_BELONGS_TO_ANOTHER_RECORD"] : []),
++          ...(usable.length > 1 ? ["MULTIPLE_OFFICIAL_INDEX_ENTRIES"] : []),
++        ],
++        // Discovery proposes. Qualification is a separate step.
++        evidence: null,
++        verified: false,
++      });
++    }
++  }
++  for (const entry of batch.unresolved) {
++    proposals.push({
++      recordId: entry.recordId,
++      issuerId: null,
++      attributionBasis: null,
++      productClues: identityTokens(entry.recordId),
++      status: "UNRESOLVED",
++      candidateUrls: [],
++      withheldUrls: [],
++      reasonCodes: [entry.reasonCode],
++      evidence: null,
++      verified: false,
++    });
++  }
++  proposals.sort((left, right) => left.recordId.localeCompare(right.recordId));
++  const result = {
++    schemaVersion: DISCOVERY_SCHEMA_VERSION,
++    type: "official-index-discovery-result",
++    surfaceId: batch.surfaceId,
++    batchCanonicalHash: batch.batchCanonicalHash,
++    plannedIndexRoots: batch.plannedIndexRequests,
++    rootsAttempted,
++    rootsCompleted: indexes.filter((index) => index.authorityHeld).length,
++    partial: Boolean(stoppedReasonCode),
++    stoppedReasonCode,
++    indexes,
++    proposals,
++    counts: Object.fromEntries(DISCOVERY_STATUSES.map((status) =>
++      [status, proposals.filter((proposal) => proposal.status === status).length])),
++    live: false,
++    suppliesEvidence: false,
++  };
++  if (result.proposals.length !== batch.cohortRecordCount) {
++    fail("DISCOVERY_COHORT_INVALID", "every cohort record must receive exactly one proposal", {
++      proposals: result.proposals.length,
++      cohortRecordCount: batch.cohortRecordCount,
++    });
++  }
++  return { ...result, resultCanonicalHash: hash(JSON.stringify(result)) };
++}
 diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 --- a/lib/request-admission.mjs	1969-12-31 19:00:00
-+++ b/lib/request-admission.mjs	2026-09-08 10:19:27
++++ b/lib/request-admission.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,202 @@
 +import fs from "node:fs";
 +import crypto from "node:crypto";
@@ -234,8 +680,8 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 +  return { present: true, reasonCode: validateAdmissionJournalText(text), text };
 +}
 diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
---- a/lib/retention-health.mjs	2026-09-08 10:19:26
-+++ b/lib/retention-health.mjs	2026-09-08 10:19:27
+--- a/lib/retention-health.mjs	2026-09-08 11:20:09
++++ b/lib/retention-health.mjs	2026-09-08 11:20:09
 @@ -35,10 +35,20 @@
    "removedRollbackBundles",
    "retainedBytes",
@@ -288,8 +734,8 @@ diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
    if (capture.quota.status === "HARD_EXCEEDED") issues.push("CAPTURE_HARD_QUOTA_EXCEEDED");
    if (operational.quota.status === "SOFT_EXCEEDED") issues.push("OPERATIONAL_SOFT_QUOTA_EXCEEDED");
 diff -ruN a/lib/retention.mjs b/lib/retention.mjs
---- a/lib/retention.mjs	2026-09-08 10:19:26
-+++ b/lib/retention.mjs	2026-09-08 10:19:27
+--- a/lib/retention.mjs	2026-09-08 11:20:09
++++ b/lib/retention.mjs	2026-09-08 11:20:09
 @@ -1,6 +1,12 @@
  import fs from "node:fs";
  import path from "node:path";
@@ -402,8 +848,8 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
        attempts.unsafe +
        diagnostics.unsafe +
 diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
---- a/lib/secure-transport.mjs	2026-09-08 10:19:26
-+++ b/lib/secure-transport.mjs	2026-09-08 10:19:27
+--- a/lib/secure-transport.mjs	2026-09-08 11:20:09
++++ b/lib/secure-transport.mjs	2026-09-08 11:20:09
 @@ -1,3 +1,4 @@
 +import { admissionContext } from "./request-admission.mjs";
  import { createHash } from "node:crypto";
@@ -504,8 +950,8 @@ diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
          timeoutMs: remainingTimeoutMs,
          maximumBytes,
 diff -ruN a/run.mjs b/run.mjs
---- a/run.mjs	2026-09-08 10:19:26
-+++ b/run.mjs	2026-09-08 10:19:26
+--- a/run.mjs	2026-09-08 11:20:09
++++ b/run.mjs	2026-09-08 11:20:09
 @@ -1,4 +1,9 @@
  #!/usr/bin/env node
 +import {
@@ -583,7 +1029,52 @@ diff -ruN a/run.mjs b/run.mjs
          }
        },
      };
-@@ -1055,6 +1073,7 @@
+@@ -1008,6 +1026,44 @@
+   ].join("\n") + "\n";
+ }
+ 
++/**
++ * Nothing an attempt did can settle its own accounting after the fact.
++ *
++ * The journal is read once, judged by the same validator retention uses, and
++ * the exact bytes that were read are returned so the caller registers what was
++ * judged. A missing, unreadable or unsettled journal fails the attempt closed,
++ * so the namespace stays in inflight, durable and explicitly unresolved, and
++ * never publishes. A settlement write that failed is a real loss, not a
++ * bookkeeping detail.
++ */
++export function assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace }) {
++  const accounting = readAdmissionJournal(path.join(attemptNamespace, REQUEST_JOURNAL_NAME));
++  if (!accounting.present) {
++    runError("REQUEST_ACCOUNTING_MISSING", "this attempt has no request accounting to verify");
++  }
++  if (accounting.reasonCode) {
++    // Durable and explicitly unresolved: the queued event and the failed
++    // attempt both survive this process, and the namespace stays in inflight.
++    ledger.enqueueControlEvent({
++      category: "STATE_CORRUPT",
++      severity: "CRITICAL",
++      sourceId: null,
++      factId: null,
++      surfaceId: null,
++      payload: {
++        reasonCode: "REQUEST_ACCOUNTING_UNRESOLVED",
++        accounting: accounting.reasonCode,
++        attemptId: attempt.attemptId,
++      },
++    });
++    runError(
++      "REQUEST_ACCOUNTING_UNRESOLVED",
++      "request accounting is unresolved (" + accounting.reasonCode + "); refusing to commit",
++    );
++  }
++  return accounting;
++}
++
+ async function main() {
+   const runtimePackageIntegrity = verifyRuntimePackageIntegrity({ root: HERE });
+   const started = Date.now();
+@@ -1055,6 +1111,7 @@
    const context = openRunLedger(manifest, {
      mode: options.mode,
      canonicalStateRoot: STATE_ROOT,
@@ -591,7 +1082,7 @@ diff -ruN a/run.mjs b/run.mjs
      ledgerOptions: {
        watcherTransportRuntimePackageRootHash: runtimePackageIntegrity.rootHash,
      },
-@@ -1068,7 +1087,9 @@
+@@ -1068,7 +1125,9 @@
        }),
    });
    manifest = context.manifest;
@@ -602,7 +1093,7 @@ diff -ruN a/run.mjs b/run.mjs
      stateRoot: context.stateRoot,
      forbiddenRoots: [path.join(context.stateRoot, "artifacts")],
      runtimePackageRootHash: runtimePackageIntegrity.rootHash,
-@@ -1109,82 +1130,39 @@
+@@ -1109,82 +1168,10 @@
        epoch: new Date().toISOString().slice(0, 10),
        sourceIds: sources.map((source) => source.sourceId),
      });
@@ -684,40 +1175,11 @@ diff -ruN a/run.mjs b/run.mjs
 -    conditionalCache.persist();
 -    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
 -
-+    // Nothing this attempt did can settle its own accounting after the fact.
-+    // The journal is read once, judged by the same validator retention uses,
-+    // and only those exact bytes are registered. A missing, unreadable or
-+    // unsettled journal fails the attempt closed, so the namespace stays in
-+    // inflight, durable and explicitly unresolved, and never publishes. A
-+    // settlement write that failed is a real loss, not a bookkeeping detail.
-+    const accounting = readAdmissionJournal(path.join(attemptNamespace, REQUEST_JOURNAL_NAME));
-+    if (!accounting.present) {
-+      runError("REQUEST_ACCOUNTING_MISSING", "this attempt has no request accounting to verify");
-+    }
-+    if (accounting.reasonCode) {
-+      // Durable and explicitly unresolved: the queued event and the failed
-+      // attempt both survive this process, and the namespace stays in inflight.
-+      ledger.enqueueControlEvent({
-+        category: "STATE_CORRUPT",
-+        severity: "CRITICAL",
-+        sourceId: null,
-+        factId: null,
-+        surfaceId: null,
-+        payload: {
-+          reasonCode: "REQUEST_ACCOUNTING_UNRESOLVED",
-+          accounting: accounting.reasonCode,
-+          attemptId: attempt.attemptId,
-+        },
-+      });
-+      runError(
-+        "REQUEST_ACCOUNTING_UNRESOLVED",
-+        "request accounting is unresolved (" + accounting.reasonCode + "); refusing to commit",
-+      );
-+    }
++    const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
      if (runKind === "FULL") {
        recordGovernedReleaseCheckpoints({
          ledger,
-@@ -1201,6 +1179,7 @@
+@@ -1201,6 +1188,7 @@
      });
      operationalRetention = pruneOperationalArtifacts(context.stateRoot, new Date(), {
        pins: retentionPins,
@@ -725,7 +1187,7 @@ diff -ruN a/run.mjs b/run.mjs
        softQuotaBytes: RETENTION_QUOTAS.operationalSoftBytes,
        hardQuotaBytes: RETENTION_QUOTAS.operationalHardBytes,
      });
-@@ -1246,6 +1225,9 @@
+@@ -1246,6 +1234,9 @@
      });
      publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
      publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
@@ -735,7 +1197,7 @@ diff -ruN a/run.mjs b/run.mjs
      ledger.commitAttempt(
        attempt.attemptId,
        buildAttemptCommitSummary(summary),
-@@ -1266,7 +1248,7 @@
+@@ -1266,7 +1257,7 @@
      process.stdout.write(output);
      process.stdout.write(
        runKind === "DIAGNOSTIC"
@@ -744,7 +1206,7 @@ diff -ruN a/run.mjs b/run.mjs
          : "Artifacts: " + published.artifactPath + "\n",
      );
      process.stdout.write("Capture retention: " + JSON.stringify(captureRetention) + "\n");
-@@ -1289,6 +1271,105 @@
+@@ -1289,6 +1280,105 @@
        ledger = null;
      }
    }
@@ -852,7 +1314,7 @@ diff -ruN a/run.mjs b/run.mjs
  const executedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;
 diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 --- a/test/diagnostic-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/diagnostic-entry.test.mjs	2026-09-08 10:19:26
++++ b/test/diagnostic-entry.test.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,289 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1143,16 +1605,388 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  assert.deepEqual(fs.readFileSync(r.journal), before, "the lost request is never rewritten");
 +  assert.deepEqual(fs.readdirSync(namespace), [REQUEST_JOURNAL_NAME]);
 +});
+diff -ruN a/test/discovery-entry.test.mjs b/test/discovery-entry.test.mjs
+--- a/test/discovery-entry.test.mjs	1969-12-31 19:00:00
++++ b/test/discovery-entry.test.mjs	2026-09-08 11:20:09
+@@ -0,0 +1,367 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import test from "node:test";
++import { spawn } from "node:child_process";
++import { fileURLToPath } from "node:url";
++
++import { CatalogLedger, hashJson, sha256Hex } from "../lib/control-plane.mjs";
++import { DEFAULT_BODY, fixtureDocument } from "./fixtures/admission-network.mjs";
++import { ADMISSION_LIMITS, REQUEST_JOURNAL_NAME } from "../lib/request-admission.mjs";
++import { batchIntegrityHash } from "../lib/official-index-discovery.mjs";
++import { pruneOperationalArtifacts } from "../lib/retention.mjs";
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++
++const ALLOWLIST = {
++  issuers: [{
++    issuerId: "chase",
++    rosterLabels: ["Chase"],
++    allowedHosts: ["www.chase.com", "creditcards.chase.com"],
++    indexRoots: ["https://www.chase.com/personal/credit-cards/", "https://creditcards.chase.com/"],
++  }],
++};
++
++// Twenty-one roots that each take a redirect hop: forty reservations fit inside
++// the controller's ceiling and the twenty-first root cannot open at all.
++const BOUNDARY_ROOTS = Array.from({ length: 21 }, (_, index) =>
++  `https://${index % 2 === 0 ? "www.chase.com/personal/credit-cards" : "creditcards.chase.com"}/boundary-${index}/`);
++
++const COHORT = {
++  surfaceId: "REWARDS_CATALOG",
++  records: [{ recordId: "rewards-card:chase-freedom-unlimited" }],
++  // A URL that already belongs to another record can only ever be withheld.
++  excludedOtherRecords: [{
++    recordId: "rewards-card:chase-freedom-flex",
++    sourceCandidates: [{ url: "https://creditcards.chase.com/chase-freedom-unlimited" }],
++  }],
++};
++
++function batch({ indexRoots = ALLOWLIST.issuers[0].indexRoots, maxIndexRequests = null } = {}) {
++  const manifest = {
++    schemaVersion: 1,
++    type: "official-index-discovery-batch",
++    surfaceId: "REWARDS_CATALOG",
++    cohortRecordCount: 1,
++    maxIndexRequests: maxIndexRequests ?? indexRoots.length,
++    plannedIndexRequests: indexRoots.length,
++    issuers: [{
++      issuerId: "chase",
++      records: [{
++        recordId: "rewards-card:chase-freedom-unlimited",
++        attributionBasis: "LOCAL_IDENTITY_SEED",
++        productTokens: ["chase", "freedom", "unlimited"],
++      }],
++      indexRoots,
++    }],
++    unresolved: [],
++    live: false,
++    suppliesEvidence: false,
++  };
++  return { ...manifest, batchCanonicalHash: batchIntegrityHash(manifest) };
++}
++
++function watcherManifest() {
++  return {
++    schemaVersion: 1,
++    generatedAt: "2026-09-08T12:00:00.000Z",
++    catalogVersion: "discovery-entry-test",
++    inventoryOriginHash: sha256Hex("inventory"),
++    surfaceContractHash: sha256Hex("surface-contract"),
++    componentCensusHash: sha256Hex("component-census"),
++    componentsDiscovered: 1,
++    surfaces: [{
++      surfaceId: "REWARDS_CATALOG", inventoryVersion: "test", inventoryHash: hashJson({ entries: [] }),
++      inventoryCount: 0, evidenceClass: "DERIVED", maintenanceAdapter: "discovery-test-adapter",
++      expansionCadenceDays: 7, tightSlaDays: 1, slowSlaDays: 7, owner: "catalog-writer",
++      lifecycleFields: [],
++      sourcePolicy: { requiredOfficialSources: 0, officialOnly: false, allowSingleSourceException: false },
++      classificationStatus: "OWNED", active: true,
++    }],
++    sources: [],
++  };
++}
++
++function unseal(target) {
++  const stat = fs.lstatSync(target);
++  if (stat.isSymbolicLink()) return;
++  if (!stat.isDirectory()) {
++    fs.chmodSync(target, 0o600);
++    return;
++  }
++  fs.chmodSync(target, 0o700);
++  for (const entry of fs.readdirSync(target)) unseal(path.join(target, entry));
++}
++
++async function discover(t, {
++  indexRoots, force = null, settlementFault = null, interrupt = false, body = null,
++  allowlist = ALLOWLIST, maxIndexRequests = null, recordRequests = true,
++} = {}) {
++  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "discovery-entry-")));
++  t.after(() => {
++    unseal(dir);
++    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
++  });
++  const write = (name, value) => {
++    const target = path.join(dir, name);
++    fs.writeFileSync(target, JSON.stringify(value, null, 2));
++    return target;
++  };
++  const output = path.join(dir, "retained");
++  const log = path.join(dir, "http.jsonl");
++  const preloads = ["--import", path.join(ROOT, "test/fixtures/admission-network.mjs")];
++  if (settlementFault) preloads.push("--import", path.join(ROOT, "test/fixtures/settlement-fault.mjs"));
++  const child = spawn(process.execPath, [
++    ...preloads,
++    path.join(ROOT, "tools/discover-official-index.mjs"),
++    "--batch", write("batch.json", batch({ indexRoots, maxIndexRequests })),
++    "--allowlist", write("allowlist.json", allowlist),
++    "--cohort", write("cohort.json", COHORT),
++    "--manifest", write("manifest.json", watcherManifest()),
++    "--output", output,
++  ], {
++    cwd: ROOT,
++    env: {
++      ...process.env,
++      ...(recordRequests ? { ADMISSION_NETWORK_LOG: log } : {}),
++      ...(body ? { ADMISSION_NETWORK_BODY: body } : {}),
++      ...(force ? { ADMISSION_NETWORK_FORCE: force } : {}),
++      ...(settlementFault ? { ADMISSION_SETTLEMENT_FAULT: settlementFault } : {}),
++    },
++    stdio: ["ignore", "pipe", "pipe"],
++  });
++  let stdout = "", stderr = "";
++  child.stdout.on("data", (chunk) => { stdout += chunk; });
++  child.stderr.on("data", (chunk) => { stderr += chunk; });
++  let poll;
++  if (interrupt) poll = setInterval(() => { if (fs.existsSync(log)) child.kill("SIGKILL"); }, 20);
++  const guard = setTimeout(() => child.kill("SIGKILL"), 120000);
++  const code = await new Promise((resolve) => child.on("exit", resolve));
++  clearTimeout(guard);
++  clearInterval(poll);
++  const namespaces = {};
++  for (const namespace of ["inflight", "diagnostics"]) {
++    const base = path.join(output, "artifacts", namespace);
++    if (!fs.existsSync(base)) continue;
++    for (const attemptId of fs.readdirSync(base)) {
++      namespaces[namespace] = { attemptId, entries: fs.readdirSync(path.join(base, attemptId)).sort() };
++    }
++  }
++  return {
++    code, stdout, stderr, output, namespaces,
++    requests: fs.existsSync(log)
++      ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
++      : [],
++    summary: stdout.trim() ? JSON.parse(stdout) : null,
++  };
++}
++
++function publishedResult(run) {
++  const { attemptId } = run.namespaces.diagnostics;
++  return JSON.parse(fs.readFileSync(
++    path.join(run.output, "artifacts", "diagnostics", attemptId, "discovery-result.json"), "utf8",
++  ));
++}
++
++test("a discovery entry retrieves its declared roots through the admitted gate", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, {
++    body: '<a href="https://www.chase.com/personal/credit-cards/freedom-unlimited">Chase Freedom Unlimited</a>',
++  });
++  assert.equal(run.code, 0, run.stderr);
++  assert.equal(run.requests.length, 2, "one request per declared root, through the controller");
++  assert.deepEqual([...new Set(run.requests.map((request) => request.host))].sort(),
++    ["creditcards.chase.com", "www.chase.com"]);
++
++  const result = publishedResult(run);
++  assert.equal(result.partial, false);
++  assert.equal(result.plannedIndexRoots, 2);
++  assert.equal(result.rootsAttempted, 2);
++  assert.equal(result.counts.CANDIDATE, 1);
++  const proposal = result.proposals[0];
++  assert.equal(proposal.recordId, "rewards-card:chase-freedom-unlimited");
++  assert.equal(proposal.attributionBasis, "LOCAL_IDENTITY_SEED");
++  assert.equal(proposal.candidateUrls[0].url,
++    "https://www.chase.com/personal/credit-cards/freedom-unlimited");
++  // A retained provenance reference, not evidence.
++  assert.match(proposal.candidateUrls[0].indexContentHash, /^[a-f0-9]{64}$/);
++  assert.deepEqual(proposal.candidateUrls[0].discoveredFrom,
++    ["https://www.chase.com/personal/credit-cards/"]);
++  assert.equal(proposal.evidence, null);
++  assert.equal(proposal.verified, false);
++  assert.equal(result.suppliesEvidence, false);
++
++  // The attempt published its own request accounting alongside the proposal.
++  assert.equal(run.namespaces.inflight, undefined);
++  assert.deepEqual(run.namespaces.diagnostics.entries, [
++    REQUEST_JOURNAL_NAME, "discovery-result.json", "run-summary.json", "work-plan.json",
++  ].sort());
++  const journal = fs.readFileSync(path.join(
++    run.output, "artifacts", "diagnostics", run.namespaces.diagnostics.attemptId, REQUEST_JOURNAL_NAME,
++  ), "utf8").trim().split("\n").map((line) => JSON.parse(line));
++  assert.equal(journal[0].type, "LIMITS");
++  assert.equal(journal.filter((event) => event.type === "STARTED").length, 2);
++  assert.equal(journal.filter((event) => event.type === "SETTLED").length, 2);
++  assert.ok(journal.slice(1).every((event) => event.sourceId === "official-index-discovery"));
++});
++
++test("a URL that belongs to another record is withheld, never proposed", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, {
++    indexRoots: ["https://creditcards.chase.com/"],
++    body: '<a href="https://creditcards.chase.com/chase-freedom-unlimited">Chase Freedom Unlimited</a>',
++  });
++  assert.equal(run.code, 0, run.stderr);
++  const proposal = publishedResult(run).proposals[0];
++  assert.equal(proposal.status, "UNRESOLVED");
++  assert.deepEqual(proposal.candidateUrls, []);
++  assert.deepEqual(proposal.withheldUrls, [{
++    url: "https://creditcards.chase.com/chase-freedom-unlimited",
++    reasonCode: "URL_BOUND_TO_ANOTHER_RECORD",
++  }]);
++});
++
++test("redirects and retries are reserved by the controller before I/O", { timeout: 120000 }, async (t) => {
++  const redirected = await discover(t, { indexRoots: ["https://www.chase.com/personal/credit-cards/"], force: "redirect" });
++  assert.equal(redirected.code, 0, redirected.stderr);
++  // The redirect hop opened its own request, and the gate recorded both.
++  assert.equal(redirected.requests.length, 2);
++  const redirectJournal = fs.readFileSync(path.join(
++    redirected.output, "artifacts", "diagnostics",
++    redirected.namespaces.diagnostics.attemptId, REQUEST_JOURNAL_NAME,
++  ), "utf8").trim().split("\n").map((line) => JSON.parse(line));
++  assert.equal(redirectJournal.filter((event) => event.type === "STARTED").length, 2);
++
++  const retried = await discover(t, { indexRoots: ["https://www.chase.com/personal/credit-cards/"], force: "retry" });
++  assert.equal(retried.code, 0, retried.stderr);
++  // Every retry attempt is its own reservation, bounded by the hop ceiling.
++  assert.equal(retried.requests.length, ADMISSION_LIMITS.maximumRetries + 1);
++  const result = publishedResult(retried);
++  assert.equal(result.indexes[0].status, 503);
++  assert.equal(result.proposals[0].status, "UNRESOLVED");
++});
++
++test("a transport failure leaves an honest unresolved proposal, not a candidate", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, {
++    indexRoots: ["https://www.chase.com/personal/credit-cards/"],
++    force: "stall",
++  });
++  assert.equal(run.code, 0, run.stderr);
++  const result = publishedResult(run);
++  assert.equal(result.rootsCompleted, 0);
++  assert.equal(result.indexes[0].authorityHeld, false);
++  assert.equal(result.proposals[0].status, "UNRESOLVED");
++  assert.equal(result.proposals[0].candidateUrls.length, 0);
++});
++
++test("a discovery entry that loses a settlement refuses to publish", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, {
++    indexRoots: ["https://www.chase.com/personal/credit-cards/"],
++    settlementFault: "eio",
++  });
++  assert.notEqual(run.code, 0);
++  assert.match(run.stderr, /request accounting is unresolved \(openRequests\)/);
++  assert.equal(run.namespaces.diagnostics, undefined, "nothing may publish");
++  // The namespace holds only the unresolved journal: no result, no work plan.
++  assert.deepEqual(run.namespaces.inflight.entries, [REQUEST_JOURNAL_NAME]);
++
++  const ledger = new CatalogLedger(path.join(run.output, "catalog-control.sqlite"));
++  let pins;
++  try {
++    const attempt = ledger.getAttempt(run.namespaces.inflight.attemptId);
++    assert.equal(attempt.state, "FAILED");
++    assert.equal(attempt.error_code, "REQUEST_ACCOUNTING_UNRESOLVED");
++    assert.equal(attempt.published_at, null);
++    pins = ledger.retentionPins();
++  } finally {
++    ledger.close();
++  }
++  // Retention keeps the namespace on the accounting alone.
++  const namespace = path.join(run.output, "artifacts", "inflight", run.namespaces.inflight.attemptId);
++  const stale = new Date(Date.now() - 8 * 86400000);
++  fs.utimesSync(namespace, stale, stale);
++  const retention = pruneOperationalArtifacts(run.output, new Date(), {
++    pins: { ...pins, attemptIds: pins.attemptIds.filter((id) => id !== run.namespaces.inflight.attemptId) },
++  });
++  assert.equal(retention.removedInflight, 0);
++  assert.equal(retention.unresolvedInflight.openRequests, 1);
++});
++
++test("an interrupted discovery entry publishes nothing and keeps its reservation", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, {
++    indexRoots: ["https://www.chase.com/personal/credit-cards/"],
++    force: "stall",
++    interrupt: true,
++  });
++  assert.notEqual(run.code, 0);
++  assert.equal(run.namespaces.diagnostics, undefined);
++  assert.deepEqual(run.namespaces.inflight.entries, [REQUEST_JOURNAL_NAME]);
++  const journal = fs.readFileSync(path.join(
++    run.output, "artifacts", "inflight", run.namespaces.inflight.attemptId, REQUEST_JOURNAL_NAME,
++  ), "utf8").trim().split("\n").map((line) => JSON.parse(line));
++  assert.equal(journal.filter((event) => event.type === "STARTED").length, 1);
++  assert.equal(journal.filter((event) => event.type === "SETTLED").length, 0);
++});
++
++test("an unauthorized batch is refused before the ledger or the transport opens", { timeout: 60000 }, async (t) => {
++  const run = await discover(t, { indexRoots: ["https://outside.example/"] });
++  assert.notEqual(run.code, 0);
++  assert.match(run.stderr, /DISCOVERY_BATCH_UNAUTHORIZED|index root is outside the declared scope/);
++  assert.deepEqual(run.requests, []);
++  assert.equal(fs.existsSync(path.join(run.output, "artifacts")), false);
++});
++
++
++test("the controller's last available slot ends the batch with partial results", { timeout: 180000 }, async (t) => {
++  const allowlist = {
++    issuers: [{
++      ...ALLOWLIST.issuers[0],
++      indexRoots: BOUNDARY_ROOTS,
++    }],
++  };
++  const run = await discover(t, {
++    indexRoots: BOUNDARY_ROOTS,
++    force: "redirect",
++    allowlist,
++    maxIndexRequests: BOUNDARY_ROOTS.length,
++  });
++  assert.equal(run.code, 0, run.stderr);
++  // Exactly the controller's ceiling reached the transport, and not one more.
++  assert.equal(run.requests.length, ADMISSION_LIMITS.requests);
++
++  const result = publishedResult(run);
++  assert.equal(result.partial, true);
++  assert.equal(result.stoppedReasonCode, "ADMISSION_REQUEST_LIMIT");
++  assert.equal(result.plannedIndexRoots, BOUNDARY_ROOTS.length);
++  assert.equal(result.rootsAttempted, ADMISSION_LIMITS.requests / 2 + 1,
++    "the root that could not reserve its slot is still attempted and recorded");
++  assert.equal(result.rootsCompleted, ADMISSION_LIMITS.requests / 2);
++  assert.equal(result.indexes.at(-1).reasonCode, "ADMISSION_REQUEST_LIMIT");
++
++  // A partial batch still accounts for every cohort record and still publishes
++  // its own resolved accounting.
++  assert.equal(result.proposals.length, 1);
++  assert.equal(result.proposals[0].status, "UNRESOLVED");
++  assert.ok(result.proposals[0].reasonCodes.includes("BATCH_STOPPED_BEFORE_RESOLUTION"));
++  assert.equal(run.namespaces.inflight, undefined);
++  const journal = fs.readFileSync(path.join(
++    run.output, "artifacts", "diagnostics", run.namespaces.diagnostics.attemptId, REQUEST_JOURNAL_NAME,
++  ), "utf8").trim().split("\n").map((line) => JSON.parse(line));
++  assert.equal(journal.filter((event) => event.type === "STARTED").length, ADMISSION_LIMITS.requests);
++  assert.equal(journal.filter((event) => event.type === "SETTLED").length, ADMISSION_LIMITS.requests);
++});
++
++test("the controlled network preload is never silently inert", { timeout: 60000 }, async (t) => {
++  // A preload that only replaced the network when a log was configured would
++  // let an unlogged run reach the real internet. Nothing here may open a socket
++  // whether or not requests are being recorded.
++  const run = await discover(t, {
++    indexRoots: ["https://www.chase.com/personal/credit-cards/"],
++    recordRequests: false,
++  });
++  assert.equal(run.code, 0, run.stderr);
++  const result = publishedResult(run);
++  assert.equal(result.indexes[0].status, 200);
++  assert.equal(result.indexes[0].finalUrl, "https://www.chase.com/personal/credit-cards/");
++  // The body is exactly the fixture's, so no live document was retrieved.
++  assert.equal(result.indexes[0].contentHash, sha256Hex(fixtureDocument(DEFAULT_BODY)));
++});
 diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-network.mjs
 --- a/test/fixtures/admission-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/admission-network.mjs	2026-09-08 10:19:26
-@@ -0,0 +1,53 @@
++++ b/test/fixtures/admission-network.mjs	2026-09-08 11:20:09
+@@ -0,0 +1,74 @@
 +// Controlled network seam for admission-gate tests. No sockets are opened:
 +// public DNS and HTTPS are replaced with deterministic streams.
 +//
-+// In-process tests call installControlledNetwork(t). Child-process tests preload
-+// this module and set ADMISSION_NETWORK_LOG, which installs the same seam before
-+// run.mjs loads and appends one line per request to that file.
++// Importing this module replaces the network. A preload can never be silently
++// inert: ADMISSION_NETWORK_LOG only decides whether requests are also recorded.
++// In-process tests call installControlledNetwork(t) to take the calls directly
++// and to restore the real modules when the test ends.
 +import dns from "node:dns/promises";
 +import fs from "node:fs";
 +import https from "node:https";
@@ -1161,7 +1995,25 @@ diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-networ
 +
 +const realRequest = https.request;
 +const realLookup = dns.lookup;
-+const DEFAULT_BODY = "offer-a 100 USD public program terms " + "terms ".repeat(100);
++export const DEFAULT_BODY = "offer-a 100 USD public program terms " + "terms ".repeat(100);
++
++// Child-process tests force one behaviour for every request, because the URLs a
++// discovery batch may name come from the allowlist and cannot encode it.
++const forced = process.env.ADMISSION_NETWORK_FORCE || "";
++
++function behaviour(requestPath) {
++  // A forced redirect is one hop: its own target answers normally, so a test
++  // sees exactly one redirect rather than the transport's redirect ceiling.
++  if (requestPath === "/final") return 200;
++  const subject = forced || requestPath;
++  if (subject.includes("retry")) return 503;
++  if (subject.includes("redirect")) return 302;
++  return 200;
++}
++
++export function fixtureDocument(body) {
++  return `<html><body>${body}</body></html>`;
++}
 +
 +function install(record, body) {
 +  dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
@@ -1171,14 +2023,15 @@ diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-networ
 +      record({ at: Date.now(), host: options.hostname, path: options.path });
 +      const response = new PassThrough();
 +      response.setTimeout = () => response;
-+      response.statusCode = options.path.includes("retry") ? 503
-+        : options.path.includes("redirect") ? 302 : 200;
++      response.statusCode = behaviour(options.path);
 +      response.headers = { "content-type": "text/html", etag: '"fixture"' };
 +      if (response.statusCode === 302) response.headers.location = "/final";
 +      request.destroy = (error) => { response.destroy(error); request.emit("error", error); };
 +      queueMicrotask(() => {
 +        callback(response);
-+        if (!options.path.includes("stall")) response.end("<html><body>" + body + "</body></html>");
++        if (!(forced || options.path).includes("stall")) {
++          response.end(fixtureDocument(body));
++        }
 +      });
 +    };
 +    request.destroy = (error) => request.emit("error", error);
@@ -1196,13 +2049,14 @@ diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-networ
 +  return calls;
 +}
 +
-+if (process.env.ADMISSION_NETWORK_LOG) {
-+  const log = process.env.ADMISSION_NETWORK_LOG;
-+  install((call) => fs.appendFileSync(log, JSON.stringify(call) + "\n"), DEFAULT_BODY);
-+}
++const log = process.env.ADMISSION_NETWORK_LOG;
++install(
++  log ? (call) => fs.appendFileSync(log, JSON.stringify(call) + "\n") : () => {},
++  process.env.ADMISSION_NETWORK_BODY || DEFAULT_BODY,
++);
 diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-network.mjs
 --- a/test/fixtures/diagnostic-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 10:19:26
++++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,31 @@
 +// Controlled network seam for child-process diagnostic entry tests only.
 +// No sockets are opened: public DNS and HTTPS are replaced before run.mjs loads.
@@ -1237,7 +2091,7 @@ diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-netw
 +};
 diff -ruN a/test/fixtures/settlement-fault.mjs b/test/fixtures/settlement-fault.mjs
 --- a/test/fixtures/settlement-fault.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/settlement-fault.mjs	2026-09-08 10:19:26
++++ b/test/fixtures/settlement-fault.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,29 @@
 +// Controlled storage faults for accounting tests, enabled only by
 +// ADMISSION_SETTLEMENT_FAULT so the preload is inert otherwise. Both faults hit
@@ -1270,7 +2124,7 @@ diff -ruN a/test/fixtures/settlement-fault.mjs b/test/fixtures/settlement-fault.
 +}
 diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.mjs
 --- a/test/full-admission-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/full-admission-entry.test.mjs	2026-09-08 10:19:26
++++ b/test/full-admission-entry.test.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,300 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1574,7 +2428,7 @@ diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.
 +});
 diff -ruN a/test/full-governed-entry.test.mjs b/test/full-governed-entry.test.mjs
 --- a/test/full-governed-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/full-governed-entry.test.mjs	2026-09-08 10:19:26
++++ b/test/full-governed-entry.test.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,236 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1813,8 +2667,8 @@ diff -ruN a/test/full-governed-entry.test.mjs b/test/full-governed-entry.test.mj
 +  assert.equal(fs.existsSync(namespaceRoot), true);
 +});
 diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
---- a/test/governed-release.test.mjs	2026-09-08 10:19:26
-+++ b/test/governed-release.test.mjs	2026-09-08 10:19:26
+--- a/test/governed-release.test.mjs	2026-09-08 11:20:09
++++ b/test/governed-release.test.mjs	2026-09-08 11:20:09
 @@ -16,6 +16,13 @@
  } from "../lib/control-plane.mjs";
  import { evaluateOperationalCurrentnessScore } from "../lib/currentness-score.mjs";
@@ -2089,7 +2943,7 @@ diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
    const workerContract = await import(pathToFileURL(WORKER_CONTROL_CONTRACT).href);
 diff -ruN a/test/helpers/governed-record-fixture.mjs b/test/helpers/governed-record-fixture.mjs
 --- a/test/helpers/governed-record-fixture.mjs	1969-12-31 19:00:00
-+++ b/test/helpers/governed-record-fixture.mjs	2026-09-08 10:19:26
++++ b/test/helpers/governed-record-fixture.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,213 @@
 +import { hashJson } from "../../lib/control-plane.mjs";
 +import { buildRecordReleaseFixture, writeRecordReleaseFixture } from "./record-release-v2.mjs";
@@ -2306,7 +3160,7 @@ diff -ruN a/test/helpers/governed-record-fixture.mjs b/test/helpers/governed-rec
 +}
 diff -ruN a/test/helpers/governed-release-fixture.mjs b/test/helpers/governed-release-fixture.mjs
 --- a/test/helpers/governed-release-fixture.mjs	1969-12-31 19:00:00
-+++ b/test/helpers/governed-release-fixture.mjs	2026-09-08 10:19:26
++++ b/test/helpers/governed-release-fixture.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,350 @@
 +import fs from "node:fs";
 +import path from "node:path";
@@ -2658,9 +3512,280 @@ diff -ruN a/test/helpers/governed-release-fixture.mjs b/test/helpers/governed-re
 +    fullCensusBytes: Buffer.from(JSON.stringify(census, null, 2) + "\n"),
 +  };
 +}
+diff -ruN a/test/official-index-discovery.test.mjs b/test/official-index-discovery.test.mjs
+--- a/test/official-index-discovery.test.mjs	1969-12-31 19:00:00
++++ b/test/official-index-discovery.test.mjs	2026-09-08 11:20:09
+@@ -0,0 +1,267 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++
++import {
++  batchIntegrityHash,
++  extractIndexLinks,
++  identityTokens,
++  runDiscoveryBatch,
++  validateDiscoveryBatch,
++} from "../lib/official-index-discovery.mjs";
++
++const ALLOWLIST = {
++  issuers: [{
++    issuerId: "citi",
++    rosterLabels: ["Citi"],
++    allowedHosts: ["www.citi.com"],
++    indexRoots: ["https://www.citi.com/credit-cards/"],
++  }, {
++    issuerId: "chase",
++    rosterLabels: ["Chase"],
++    allowedHosts: ["www.chase.com", "creditcards.chase.com"],
++    indexRoots: ["https://www.chase.com/personal/credit-cards/", "https://creditcards.chase.com/"],
++  }],
++};
++
++const COHORT = {
++  surfaceId: "REWARDS_CATALOG",
++  records: [{ recordId: "rewards-card:citi-double-cash-card" }],
++};
++
++function indexPage(links) {
++  const anchors = links.map(([href, text]) => `<a href="${href}">${text}</a>`).join("");
++  return `<html><body>${anchors}</body></html>`;
++}
++
++function transport(handler) {
++  const calls = [];
++  return {
++    calls,
++    fetchIndex: async (url, options) => {
++      calls.push({ url, allowedHosts: options?.allowedHosts });
++      return handler(url, calls.length);
++    },
++  };
++}
++
++test("a batch is refused before any transport when it leaves its declared scope", async () => {
++  const valid = plannedBatch();
++  const substituted = structuredClone(valid);
++  substituted.issuers[0].indexRoots = ["https://outside.example/"];
++  const { calls, fetchIndex } = transport(() => ({ status: 200, finalUrl: "https://www.citi.com/credit-cards/", body: "" }));
++  await assert.rejects(
++    () => runDiscoveryBatch({ batch: substituted, allowlist: ALLOWLIST, cohort: COHORT, fetchIndex }),
++    (error) => ["DISCOVERY_BATCH_TAMPERED", "DISCOVERY_BATCH_UNAUTHORIZED"].includes(error.code),
++  );
++  assert.deepEqual(calls, [], "nothing may be fetched for a batch that failed validation");
++});
++
++test("integrity is recomputed, so a retained hash cannot vouch for altered content", () => {
++  const valid = plannedBatch();
++  const altered = structuredClone(valid);
++  // Keep the original hash and change only content the hash covers.
++  altered.plannedIndexRequests = 1;
++  altered.issuers[0].records[0].recordId = "rewards-card:citi-premier-card";
++  assert.equal(altered.batchCanonicalHash, valid.batchCanonicalHash);
++  assert.throws(
++    () => validateDiscoveryBatch({ batch: altered, allowlist: ALLOWLIST, cohort: COHORT }),
++    (error) => error.code === "DISCOVERY_BATCH_TAMPERED",
++  );
++});
++
++test("a batch must account for the exact cohort exactly once", () => {
++  const twoRecords = {
++    surfaceId: "REWARDS_CATALOG",
++    records: [
++      { recordId: "rewards-card:citi-double-cash-card" },
++      { recordId: "rewards-card:chase-freedom-unlimited" },
++    ],
++  };
++  const batch = plannedBatch();
++  assert.throws(
++    () => validateDiscoveryBatch({ batch, allowlist: ALLOWLIST, cohort: twoRecords }),
++    (error) => error.code === "DISCOVERY_BATCH_INVALID",
++  );
++  assert.throws(
++    () => validateDiscoveryBatch({
++      batch, allowlist: ALLOWLIST,
++      cohort: { surfaceId: "REWARDS_CATALOG", records: [{ recordId: "rewards-card:other" }] },
++    }),
++    (error) => error.code === "DISCOVERY_BATCH_UNAUTHORIZED",
++  );
++  assert.throws(
++    () => validateDiscoveryBatch({
++      batch, allowlist: { issuers: [] }, cohort: COHORT,
++    }),
++    (error) => error.code === "DISCOVERY_ALLOWLIST_INVALID",
++  );
++});
++
++test("an off-authority hop cannot be redeemed by landing back on the issuer host", async () => {
++  const batch = plannedBatch();
++  const { fetchIndex } = transport(() => ({
++    status: 200,
++    finalUrl: "https://www.citi.com/credit-cards/",
++    // The landing is inside the authority, but a hop on the way out was not.
++    redirectChain: ["https://outside.example/hop", "https://www.citi.com/credit-cards/"],
++    body: indexPage([["/credit-cards/citi-double-cash-card", "Citi Double Cash Card"]]),
++  }));
++  const result = await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, cohort: COHORT, fetchIndex });
++  assert.equal(result.indexes[0].authorityHeld, false);
++  assert.equal(result.indexes[0].reasonCode, "REDIRECT_LEFT_DECLARED_AUTHORITY");
++  assert.equal(result.proposals[0].status, "UNRESOLVED");
++  assert.deepEqual(result.proposals[0].candidateUrls, []);
++});
++
++test("a visited host outside the declared authority is refused just as plainly", async () => {
++  const batch = plannedBatch();
++  const { fetchIndex } = transport(() => ({
++    status: 200,
++    finalUrl: "https://www.citi.com/credit-cards/",
++    redirectChain: [],
++    // What the real transport reports: the hosts it actually touched.
++    visitedHosts: ["www.citi.com", "cdn.partner.example"],
++    body: indexPage([["/credit-cards/citi-double-cash-card", "Citi Double Cash Card"]]),
++  }));
++  const result = await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, cohort: COHORT, fetchIndex });
++  assert.equal(result.indexes[0].authorityHeld, false);
++  assert.equal(result.proposals[0].status, "UNRESOLVED");
++});
++
++test("the issuer's declared hosts are handed to the transport for every root", async () => {
++  const batch = plannedBatch();
++  const { calls, fetchIndex } = transport(() => ({
++    status: 200, finalUrl: "https://www.citi.com/credit-cards/", body: indexPage([]),
++  }));
++  await runDiscoveryBatch({ batch, allowlist: ALLOWLIST, cohort: COHORT, fetchIndex });
++  assert.deepEqual(calls, [{
++    url: "https://www.citi.com/credit-cards/",
++    allowedHosts: ["www.citi.com"],
++  }]);
++});
++
++test("the controller's exhausted allowance stops the batch and keeps partial results", async () => {
++  const batch = chaseBatch();
++  const { calls, fetchIndex } = transport((url, attempt) => {
++    if (attempt > 1) {
++      const error = new Error("admission request limit");
++      error.code = "ADMISSION_REQUEST_LIMIT";
++      throw error;
++    }
++    return {
++      status: 200,
++      finalUrl: "https://www.chase.com/personal/credit-cards/",
++      body: indexPage([["/personal/credit-cards/freedom-unlimited", "Chase Freedom Unlimited"]]),
++    };
++  });
++  const result = await runDiscoveryBatch({
++    batch, allowlist: ALLOWLIST, cohort: CHASE_COHORT, fetchIndex,
++  });
++  assert.equal(calls.length, 2, "the batch stops at the first refused reservation");
++  assert.equal(result.partial, true);
++  assert.equal(result.stoppedReasonCode, "ADMISSION_REQUEST_LIMIT");
++  assert.equal(result.rootsAttempted, 2);
++  assert.equal(result.rootsCompleted, 1);
++  // Work already done survives the stop.
++  assert.equal(result.proposals[0].status, "CANDIDATE");
++  // The helper keeps no request ledger of its own.
++  assert.equal(Object.hasOwn(result, "indexRequests"), false);
++  assert.equal(result.plannedIndexRoots, 2);
++});
++
++test("one unreachable root does not end the batch", async () => {
++  const batch = chaseBatch();
++  const { fetchIndex } = transport((url, attempt) => {
++    if (attempt === 1) {
++      const error = new Error("dns failed");
++      error.code = "FETCH_DNS_FAILED";
++      throw error;
++    }
++    return {
++      status: 200,
++      finalUrl: "https://creditcards.chase.com/",
++      body: indexPage([["https://creditcards.chase.com/freedom-unlimited", "Chase Freedom Unlimited"]]),
++    };
++  });
++  const result = await runDiscoveryBatch({
++    batch, allowlist: ALLOWLIST, cohort: CHASE_COHORT, fetchIndex,
++  });
++  assert.equal(result.partial, false);
++  assert.equal(result.stoppedReasonCode, null);
++  assert.equal(result.indexes[0].reasonCode, "FETCH_DNS_FAILED");
++  assert.equal(result.rootsAttempted, 2);
++  assert.equal(result.proposals[0].status, "CANDIDATE");
++});
++
++test("index links stay inside the declared hosts and root prefixes", () => {
++  const links = extractIndexLinks(indexPage([
++    ["/personal/credit-cards/sapphire-preferred", "Sapphire Preferred"],
++    ["http://www.chase.com/personal/credit-cards/insecure", "Insecure"],
++    ["https://partner.example.com/personal/credit-cards/off-authority", "Off authority"],
++    ["https://www.chase.com/personal/checking/not-an-index-root", "Wrong section"],
++  ]), {
++    baseUrl: "https://www.chase.com/personal/credit-cards/",
++    allowedHosts: ["www.chase.com", "creditcards.chase.com"],
++    rootPrefixes: ["https://www.chase.com/personal/credit-cards/", "https://creditcards.chase.com/"],
++  });
++  assert.deepEqual(links.map((link) => link.url),
++    ["https://www.chase.com/personal/credit-cards/sapphire-preferred"]);
++  assert.deepEqual(identityTokens("rewards-card:chase-sapphire-preferred-credit-card"),
++    ["chase", "preferred", "sapphire"]);
++});
++
++const CHASE_COHORT = {
++  surfaceId: "REWARDS_CATALOG",
++  records: [{ recordId: "rewards-card:chase-freedom-unlimited" }],
++};
++
++function plannedBatch() {
++  return signed({
++    schemaVersion: 1,
++    type: "official-index-discovery-batch",
++    surfaceId: "REWARDS_CATALOG",
++    cohortRecordCount: 1,
++    maxIndexRequests: 1,
++    plannedIndexRequests: 1,
++    issuers: [{
++      issuerId: "citi",
++      records: [{
++        recordId: "rewards-card:citi-double-cash-card",
++        attributionBasis: "LOCAL_IDENTITY_SEED",
++        productTokens: ["citi", "double", "cash"],
++      }],
++      indexRoots: ["https://www.citi.com/credit-cards/"],
++    }],
++    unresolved: [],
++    live: false,
++    suppliesEvidence: false,
++  });
++}
++
++function chaseBatch() {
++  return signed({
++    schemaVersion: 1,
++    type: "official-index-discovery-batch",
++    surfaceId: "REWARDS_CATALOG",
++    cohortRecordCount: 1,
++    maxIndexRequests: 2,
++    plannedIndexRequests: 2,
++    issuers: [{
++      issuerId: "chase",
++      records: [{
++        recordId: "rewards-card:chase-freedom-unlimited",
++        attributionBasis: "LOCAL_IDENTITY_SEED",
++        productTokens: ["chase", "freedom", "unlimited"],
++      }],
++      indexRoots: [
++        "https://www.chase.com/personal/credit-cards/",
++        "https://creditcards.chase.com/",
++      ],
++    }],
++    unresolved: [],
++    live: false,
++    suppliesEvidence: false,
++  });
++}
++
++const signed = (manifest) => ({ ...manifest, batchCanonicalHash: batchIntegrityHash(manifest) });
 diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
---- a/test/retention-health.test.mjs	2026-09-08 10:19:26
-+++ b/test/retention-health.test.mjs	2026-09-08 10:19:26
+--- a/test/retention-health.test.mjs	2026-09-08 11:20:09
++++ b/test/retention-health.test.mjs	2026-09-08 11:20:09
 @@ -75,6 +75,14 @@
      removedRollbackBundles: 0,
      retainedPins: { attemptIds: 0, gatewayPackets: 0, rollbackBundles: 0 },
@@ -2678,7 +3803,7 @@ diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
      retainedBytes: {
 diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-inflight-accounting.test.mjs
 --- a/test/retention-inflight-accounting.test.mjs	1969-12-31 19:00:00
-+++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 10:19:26
++++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 11:20:09
 @@ -0,0 +1,302 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -2983,8 +4108,8 @@ diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-infligh
 +  assert.equal(linked.text, null);
 +});
 diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
---- a/test/retention.test.mjs	2026-09-08 10:19:26
-+++ b/test/retention.test.mjs	2026-09-08 10:19:26
+--- a/test/retention.test.mjs	2026-09-08 11:20:09
++++ b/test/retention.test.mjs	2026-09-08 11:20:09
 @@ -98,6 +98,14 @@
      removedInflight: 0,
      removedGatewayPackets: 2,
@@ -3001,8 +4126,8 @@ diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
        attemptIds: 1,
        gatewayPackets: 0,
 diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
---- a/test/run-capture.test.mjs	2026-09-08 10:19:26
-+++ b/test/run-capture.test.mjs	2026-09-08 10:19:26
+--- a/test/run-capture.test.mjs	2026-09-08 11:20:09
++++ b/test/run-capture.test.mjs	2026-09-08 11:20:09
 @@ -214,6 +214,7 @@
    assert.deepEqual(parseRunArguments(governedArguments), {
      mode: "FULL",
@@ -3012,8 +4137,8 @@ diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
      releaseBindingPath: "/trusted/release-binding.json",
      expectedAppCommit,
 diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manifest.test.mjs
---- a/test/runtime-package-manifest.test.mjs	2026-09-08 10:19:26
-+++ b/test/runtime-package-manifest.test.mjs	2026-09-08 10:19:26
+--- a/test/runtime-package-manifest.test.mjs	2026-09-08 11:20:09
++++ b/test/runtime-package-manifest.test.mjs	2026-09-08 11:20:09
 @@ -127,7 +127,8 @@
      "parseRunArguments(process.argv.slice(2))",
      "readGovernedReleaseBundle({",
@@ -3024,3 +4149,146 @@ diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manife
    ]) {
      assert.ok(
        source.indexOf(laterOperation) > integrityCall,
+diff -ruN a/tools/discover-official-index.mjs b/tools/discover-official-index.mjs
+--- a/tools/discover-official-index.mjs	1969-12-31 19:00:00
++++ b/tools/discover-official-index.mjs	2026-09-08 11:20:09
+@@ -0,0 +1,139 @@
++#!/usr/bin/env node
++/**
++ * Runs one validated official-index discovery batch under the run's own
++ * admission gate.
++ *
++ * The batch, allowlist and cohort arrive as data and are validated against each
++ * other before any transport is touched. Execution binds to an exclusive
++ * attempt namespace, so the controller's durable request journal shares that
++ * namespace's exact lifetime and the run finalizes through the same accounting
++ * check every other entry uses: unresolved accounting refuses to publish.
++ *
++ * This is a diagnostic entry. It creates no governed release, no evidence and
++ * no record binding; the result is a proposal artifact and nothing more.
++ */
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++
++import { verifyRuntimePackageIntegrity } from "../lib/runtime-package-integrity.mjs";
++import {
++  DISCOVERY_SOURCE_ID,
++  createAdmittedIndexFetch,
++  runDiscoveryBatch,
++  validateDiscoveryBatch,
++} from "../lib/official-index-discovery.mjs";
++import { REQUEST_JOURNAL_NAME, createRequestAdmissionControl } from "../lib/request-admission.mjs";
++import { assertResolvedRequestAccounting, buildAttemptCommitSummary, openRunLedger } from "../run.mjs";
++
++const HERE = path.dirname(fileURLToPath(import.meta.url));
++const runtimePackageIntegrity = verifyRuntimePackageIntegrity({ root: path.resolve(HERE, "..") });
++
++function value(flag) {
++  const index = process.argv.indexOf(flag);
++  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : "";
++}
++
++function readJson(flag) {
++  const target = value(flag);
++  if (!target) throw new Error(`${flag} is required`);
++  return JSON.parse(fs.readFileSync(path.resolve(target), "utf8"));
++}
++
++const batch = readJson("--batch");
++const allowlist = readJson("--allowlist");
++const cohort = readJson("--cohort");
++const manifest = readJson("--manifest");
++const output = value("--output");
++if (!output) throw new Error("--output NEW_DIRECTORY is required");
++if (path.resolve(output).split(path.sep).includes("Prompts")) {
++  throw new Error("retained discovery output must be outside Prompts");
++}
++
++// Refuse an unauthorized or altered batch before opening anything at all.
++validateDiscoveryBatch({ batch, allowlist, cohort });
++
++const reservedUrls = [...new Set((cohort.excludedOtherRecords || [])
++  .flatMap((record) => (record.sourceCandidates || []).map((candidate) => candidate.url)))];
++
++const context = openRunLedger(manifest, {
++  mode: "DIAGNOSTIC",
++  diagnosticOutput: path.resolve(output),
++  temporaryRoot: os.tmpdir(),
++  ledgerOptions: { watcherTransportRuntimePackageRootHash: runtimePackageIntegrity.rootHash },
++});
++const { ledger, publisher } = context;
++let attempt = null;
++const started = Date.now();
++try {
++  attempt = ledger.beginAttempt({
++    runKind: "DIAGNOSTIC",
++    epoch: new Date().toISOString().slice(0, 10),
++    sourceIds: [],
++  });
++  const attemptNamespace = publisher.begin(attempt.attemptId);
++  const admission = createRequestAdmissionControl(attemptNamespace, {
++    kind: "DIAGNOSTIC",
++    captureRoot: path.join(context.stateRoot, "diagnostic-http"),
++  });
++  const result = await admission.source(DISCOVERY_SOURCE_ID, () => runDiscoveryBatch({
++    batch,
++    allowlist,
++    cohort,
++    fetchIndex: createAdmittedIndexFetch(),
++    reservedUrls,
++  }));
++
++  const summary = {
++    durationMs: Date.now() - started,
++    totals: {
++      proposals: result.proposals.length,
++      candidates: result.counts.CANDIDATE,
++      ambiguous: result.counts.AMBIGUOUS,
++      unresolved: result.counts.UNRESOLVED,
++      rootsAttempted: result.rootsAttempted,
++    },
++    fullCurrent: false,
++    backlogCount: 0,
++  };
++  // Accounting is judged before anything this run produced is recorded, so a
++  // run that lost a reservation leaves the namespace holding only its journal.
++  const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
++  publisher.writeArtifact(attempt.attemptId, "discovery-result.json", result);
++  publisher.writeArtifact(attempt.attemptId, "work-plan.json", {
++    schemaVersion: 1,
++    type: "official-index-discovery-work-plan",
++    batchCanonicalHash: batch.batchCanonicalHash,
++    plannedIndexRoots: batch.plannedIndexRequests,
++  });
++  publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
++  publisher.writeArtifact(attempt.attemptId, REQUEST_JOURNAL_NAME, accounting.text, "text/plain");
++  ledger.commitAttempt(attempt.attemptId, buildAttemptCommitSummary(summary));
++  const published = publisher.publish(attempt.attemptId);
++  process.stdout.write(JSON.stringify({
++    attemptId: attempt.attemptId,
++    artifactPath: published.artifactPath,
++    partial: result.partial,
++    stoppedReasonCode: result.stoppedReasonCode,
++    counts: result.counts,
++    rootsAttempted: result.rootsAttempted,
++    resultCanonicalHash: result.resultCanonicalHash,
++    live: false,
++    suppliesEvidence: false,
++  }, null, 2) + "\n");
++} catch (error) {
++  if (attempt) {
++    try {
++      ledger.failAttempt(
++        attempt.attemptId,
++        String(error?.code || "DISCOVERY_FAILED").replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 200),
++      );
++    } catch {
++      // Preserve the original failure.
++    }
++  }
++  throw error;
++} finally {
++  context.close();
++}
