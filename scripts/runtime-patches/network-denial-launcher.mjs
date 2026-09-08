@@ -165,8 +165,16 @@ export async function launchNetworkDenied({
     // remain the binding recorded in the qualification evidence.
   }
   const logPath = prepareOutput(log, path.join(workingDirectory, "network-denial.jsonl"), "--log");
-  const stdoutPath = prepareOutput(stdout, logPath + ".stdout", "--stdout");
-  const stderrPath = prepareOutput(stderr, logPath + ".stderr", "--stderr");
+  const stdoutPath = prepareOutput(
+    stdout,
+    path.join(path.dirname(logPath), path.basename(logPath) + ".stdout"),
+    "--stdout",
+  );
+  const stderrPath = prepareOutput(
+    stderr,
+    path.join(path.dirname(logPath), path.basename(logPath) + ".stderr"),
+    "--stderr",
+  );
   const { environment, removed } = cleanEnvironment();
   const events = {
     schemaVersion: 1,
