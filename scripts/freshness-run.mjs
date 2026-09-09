@@ -34,7 +34,9 @@
 
 import crypto from "node:crypto";
 
-import { reserveBudget, budgetState, reservationFacts, settleReservation } from "./freshness-budget-ledger.mjs";
+import {
+  budgetState, isBudgetLimit, reservationFacts, reserveBudget, settleReservation,
+} from "./freshness-budget-ledger.mjs";
 import {
   associationProblem,
   DONE,
@@ -76,6 +78,12 @@ function canonicalJson(value) {
 }
 
 /** What the work *is*, so changed work cannot inherit an unrelated result. */
+/** An aggregate reservation may only proceed on a request count the caller can vouch for. */
+function qualifiedAccounting(accounting) {
+  return Boolean(accounting) && typeof accounting === "object" && !Array.isArray(accounting)
+    && accounting.known === true && nonnegative(accounting.unresolvedRequests);
+}
+
 export function workRevision(candidate) {
   if (candidate?.revision !== undefined && candidate?.revision !== null) return String(candidate.revision);
   const work = { ...candidate };
@@ -176,6 +184,7 @@ export async function runFreshnessCycle({
   directory,
   runnerId,
   limit = null,
+  accounting = null,
   execute,
   now = Date.now(),
   batchSize = 10,
@@ -198,14 +207,30 @@ export async function runFreshnessCycle({
   }
 
   const recovered = await recoverKnownCosts({ directory, now });
-  const allowanceAvailable = nonnegative(limit);
+  const allowanceAvailable = isBudgetLimit(limit);
   const state = allowanceAvailable ? budgetState({ directory, limit, now }) : null;
+  // A period ceiling cannot be enforced against requests nobody can count. The
+  // ledger refuses such a reservation; the cycle refuses to select work at all,
+  // so an unknown count never even reaches the claim.
+  if (state?.periods && !qualifiedAccounting(accounting)) {
+    return summarise(null, [], recovered, durablePendingWork(directory),
+      { allowanceAvailable: false, executorCalls: 0, reconciliation: ["UNKNOWN_ACCOUNTING"] });
+  }
   const selection = selectFreshnessWork({
     candidates,
     now,
     batchSize,
     discoveryReserve,
-    allowance: allowanceAvailable ? { limit, spent: state.spent, reservedByOthers: state.outstanding } : null,
+    // The selector works in one scalar allowance and stays that way. An
+    // aggregate limit is presented as the allowance it actually grants next:
+    // what is already committed, plus whichever period has least room left.
+    allowance: allowanceAvailable
+      ? {
+        limit: state.periods ? state.spent + state.outstanding + state.periods.remaining : limit,
+        spent: state.spent,
+        reservedByOthers: state.outstanding,
+      }
+      : null,
   });
   if (!allowanceAvailable || selection.selected.length === 0) {
     return summarise(selection, [], recovered, durablePendingWork(directory),
@@ -221,7 +246,7 @@ export async function runFreshnessCycle({
     // that produced two executions and one charge. Unset in every other caller.
     if (beforeClaim) await beforeClaim(candidate);
     const reservation = reserveBudget({
-      directory, runnerId, requestId, estimate: candidate.estimatedCost, limit, now,
+      directory, runnerId, requestId, estimate: candidate.estimatedCost, limit, now, accounting,
       ...(leaseMs === undefined ? {} : { leaseMs }),
     });
     // The claim, not the token, decides whether this process may run the work.

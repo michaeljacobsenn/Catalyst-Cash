@@ -10,6 +10,11 @@ import { fileURLToPath } from "node:url";
 
 import { BUDGET_LOCK, holdsLock, unfinishedRestoreProblem, withLock } from "./freshness-state-locks.mjs";
 
+// Unchanged at 2 on purpose. Aggregate limits widen what `limit` may hold; they
+// add no key and change no existing meaning, so every ledger that was valid
+// before is still valid and reads identically. An aggregate ledger read by
+// older code fails its validation closed rather than being misread, which is
+// how this module already treats anything it cannot account for.
 export const BUDGET_LEDGER_SCHEMA_VERSION = 2;
 export const DEFAULT_RESERVATION_LEASE_MS = 15 * 60 * 1000;
 export const BUDGET_OUTCOME = Object.freeze({
@@ -21,7 +26,75 @@ export const BUDGET_OUTCOME = Object.freeze({
   CONFLICT: "CONFLICT",
   RESERVATION_COMPLETED: "RESERVATION_COMPLETED",
   PENDING_RECONCILIATION: "PENDING_RECONCILIATION",
+  UNKNOWN_ACCOUNTING: "UNKNOWN_ACCOUNTING",
 });
+
+/**
+ * The UTC day and month a moment belongs to.
+ *
+ * One function, used for every period decision this ledger makes, so the
+ * accounting and the rollover can never be computed two different ways. It is
+ * pure: no directory, no ambient clock, no local time zone. Nothing derived
+ * from it is stored, because each reservation already records `reservedAt` and
+ * its periods are read back from that — a stored copy could drift, this cannot.
+ */
+export function budgetPeriods(now) {
+  if (!validTime(now)) throw new Error("INVALID_REQUEST: invalid budget clock");
+  const iso = new Date(now).toISOString();
+  return { day: iso.slice(0, 10), month: iso.slice(0, 7) };
+}
+
+/**
+ * A limit is either the scalar allowance this ledger has always taken, or the
+ * daily and monthly request ceilings recurring upkeep runs under. Both are
+ * described once, here, so every caller agrees on what a limit is.
+ */
+function normalizeLimit(limit) {
+  if (nonnegative(limit)) return { kind: "scalar", total: limit };
+  if (limit && typeof limit === "object" && !Array.isArray(limit)
+    && Object.keys(limit).sort().join(",") === "daily,monthly"
+    && nonnegative(limit.daily) && nonnegative(limit.monthly)) {
+    return { kind: "aggregate", daily: limit.daily, monthly: limit.monthly };
+  }
+  return null;
+}
+
+/** Whether a value is a limit this ledger can enforce, in either shape. */
+export function isBudgetLimit(limit) {
+  return normalizeLimit(limit) !== null;
+}
+
+function sameLimit(left, right) {
+  const a = normalizeLimit(left);
+  const b = normalizeLimit(right);
+  if (a === null || b === null) return left === right;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * What a period has already committed: settled spend plus every hold still
+ * outstanding in it, including holds whose lease lapsed and whose real spend is
+ * therefore unknown. Unknown spend is charged, never forgiven.
+ */
+function periodUsage(ledger, key, field) {
+  const inPeriod = ledger.reservations.filter((entry) => budgetPeriods(Date.parse(entry.reservedAt))[field] === key);
+  return {
+    key,
+    spent: total(inPeriod.filter((entry) => entry.status === "SETTLED"), "actualCost"),
+    reserved: total(inPeriod.filter(active), "estimate"),
+  };
+}
+
+function aggregateStateOf(ledger, normalized, now) {
+  if (!normalized || normalized.kind !== "aggregate") return null;
+  const periods = budgetPeriods(now);
+  const day = { ...periodUsage(ledger, periods.day, "day"), limit: normalized.daily };
+  const month = { ...periodUsage(ledger, periods.month, "month"), limit: normalized.monthly };
+  for (const period of [day, month]) {
+    period.remaining = Math.max(0, period.limit - period.spent - period.reserved);
+  }
+  return { day, month, remaining: Math.min(day.remaining, month.remaining) };
+}
 
 const HELD = "HELD";
 const PENDING = BUDGET_OUTCOME.PENDING_RECONCILIATION;
@@ -104,8 +177,11 @@ function validateLedger(ledger) {
     if (entry.requestId === null) {
       if (entry.limit !== null) invalidLedger("invalid legacy request binding");
     } else {
-      if (!text(entry.requestId) || requests.has(entry.requestId) || !nonnegative(entry.limit)
-        || entry.estimate > entry.limit) invalidLedger("invalid or duplicate request binding");
+      const bound = normalizeLimit(entry.limit);
+      if (!text(entry.requestId) || requests.has(entry.requestId) || bound === null
+        || entry.estimate > (bound.kind === "scalar" ? bound.total : Math.min(bound.daily, bound.monthly))) {
+        invalidLedger("invalid or duplicate request binding");
+      }
       requests.add(entry.requestId);
     }
     if (entry.pendingAt !== null && (!isoTime(entry.pendingAt) || entry.pendingAt < entry.reservedAt)) {
@@ -230,12 +306,18 @@ function markExpired(ledger, now) {
   return count;
 }
 
-function stateOf(ledger, limit) {
+function stateOf(ledger, limit, now = Date.now()) {
   const outstanding = total(ledger.reservations.filter(active), "estimate");
   const pending = ledger.reservations.filter((entry) => entry.status === PENDING);
+  const normalized = normalizeLimit(limit);
+  const periods = aggregateStateOf(ledger, normalized, now);
   return {
-    spent: ledger.spent, outstanding,
-    remaining: nonnegative(limit) ? limit - ledger.spent - outstanding : null,
+    spent: ledger.spent, outstanding, periods,
+    // The scalar `remaining` every existing caller reads keeps its meaning. For
+    // an aggregate limit it is the tighter of the two periods, which is exactly
+    // how much this ledger will grant next.
+    remaining: periods ? periods.remaining
+      : normalized ? normalized.total - ledger.spent - outstanding : null,
     liveReservations: ledger.reservations.filter((entry) => entry.status === HELD).length,
     pendingReconciliation: pending.length, unknownSpendHeld: total(pending, "estimate"),
     recoveredCount: ledger.reservations.filter((entry) => entry.pendingAt !== null).length,
@@ -244,13 +326,50 @@ function stateOf(ledger, limit) {
   };
 }
 
+/**
+ * Which period, if any, the request would overrun. Reported by name so a caller
+ * can tell "today is full" from "this month is full" without recomputing it.
+ */
+function periodShortfall(state, cost) {
+  if (state.periods) {
+    if (cost > state.periods.day.remaining) return "daily";
+    if (cost > state.periods.month.remaining) return "monthly";
+    return null;
+  }
+  return cost > state.remaining ? "total" : null;
+}
+
+/**
+ * A scalar limit keeps its existing contract and needs no qualification. An
+ * aggregate limit requires the caller to state that the requests already made
+ * are known, and how many were started without a settlement that could be read
+ * back; those are charged as an additional debit, because a request that may
+ * have reached a source has to be paid for either way.
+ */
+function qualifyAccounting(normalized, accounting) {
+  if (normalized.kind !== "aggregate") return { known: true, unresolvedRequests: 0 };
+  if (!accounting || typeof accounting !== "object" || Array.isArray(accounting)
+    || accounting.known !== true || !nonnegative(accounting.unresolvedRequests)) {
+    return { known: false, unresolvedRequests: 0 };
+  }
+  return { known: true, unresolvedRequests: accounting.unresolvedRequests };
+}
+
 /** requestId identifies ONE work attempt. Retrying it never creates a new hold.
  * A returned token authorizes accounting only; it is not an execution deduper.
  */
 export function reserveBudget({
-  directory, runnerId, requestId, estimate, limit, now = Date.now(), leaseMs = DEFAULT_RESERVATION_LEASE_MS,
+  directory, runnerId, requestId, estimate, limit, now = Date.now(),
+  leaseMs = DEFAULT_RESERVATION_LEASE_MS, accounting = null,
 }) {
-  if (!nonnegative(limit)) return { granted: false, outcome: BUDGET_OUTCOME.NO_APPROVED_LIMIT };
+  const normalized = normalizeLimit(limit);
+  if (normalized === null) return { granted: false, outcome: BUDGET_OUTCOME.NO_APPROVED_LIMIT };
+  // A period ceiling is only meaningful if the requests already made against it
+  // are known. A caller that cannot say so is refused here, before any hold
+  // exists, rather than reserving against a count nobody can vouch for. The
+  // scalar path keeps its existing signature and its existing behaviour.
+  const qualified = qualifyAccounting(normalized, accounting);
+  if (!qualified.known) return { granted: false, outcome: BUDGET_OUTCOME.UNKNOWN_ACCOUNTING };
   if (!nonnegative(estimate) || !text(runnerId) || !text(requestId)
     || !validTime(now) || !validLease(leaseMs) || !validTime(now + leaseMs)) {
     return { granted: false, outcome: BUDGET_OUTCOME.INVALID_REQUEST };
@@ -260,10 +379,12 @@ export function reserveBudget({
     const ledger = readBudget(directory);
     const pendingNow = markExpired(ledger, now);
     const prior = ledger.reservations.find((entry) => entry.requestId === requestId);
-    const state = stateOf(ledger, limit);
+    const state = stateOf(ledger, limit, now);
+    const shortfall = periodShortfall(state, estimate + qualified.unresolvedRequests);
     if (prior) {
       if (pendingNow) writeBudget(directory, ledger);
-      if (prior.runnerId !== runnerId || prior.estimate !== estimate || prior.limit !== limit || prior.leaseMs !== leaseMs) {
+      if (prior.runnerId !== runnerId || prior.estimate !== estimate
+        || !sameLimit(prior.limit, limit) || prior.leaseMs !== leaseMs) {
         return { granted: false, outcome: BUDGET_OUTCOME.CONFLICT };
       }
       if (prior.status === HELD && state.remaining < 0) {
@@ -274,10 +395,10 @@ export function reserveBudget({
       return { granted: prior.status === HELD, outcome, token: prior.token, status: prior.status,
         replayed: true, remaining: state.remaining, pendingNow };
     }
-    if (estimate > state.remaining) {
+    if (shortfall) {
       if (pendingNow) writeBudget(directory, ledger);
       return { granted: false, outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT,
-        remaining: Math.max(0, state.remaining), pendingNow };
+        exceeded: shortfall, remaining: Math.max(0, state.remaining), pendingNow };
     }
     const token = crypto.randomUUID();
     ledger.reservations.push({
@@ -427,7 +548,7 @@ export function budgetState({ directory, limit, now = Date.now() }) {
     const ledger = readBudget(directory);
     const pendingNow = markExpired(ledger, now);
     if (pendingNow) writeBudget(directory, ledger);
-    return { ...stateOf(ledger, limit), pendingNow };
+    return { ...stateOf(ledger, limit, now), pendingNow };
   });
 }
 
