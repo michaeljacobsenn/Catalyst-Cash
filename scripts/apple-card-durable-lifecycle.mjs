@@ -536,7 +536,7 @@ export function unresolvedExposure(state) {
  * there is nothing else in the directory. Anything else — an altered document,
  * an extra file — belongs to something this run must not touch.
  */
-function candidateOutputState(directory, expectedDocuments) {
+function candidateOutputState(directory, expectedDocuments, { claimed = false } = {}) {
   if (!directory) return { state: "NONE" };
   if (!expectedDocuments) return { state: "UNVERIFIABLE" };
   let entries;
@@ -546,6 +546,9 @@ function candidateOutputState(directory, expectedDocuments) {
     if (error?.code === "ENOENT") return { state: "MISSING" };
     return { state: "FOREIGN", reason: "OUTPUT_DIRECTORY_UNREADABLE" };
   }
+  // The directory exists. Content can say whether it is intact; only a claim
+  // can say whether it is ours, and without one nothing here may be reclaimed.
+  if (!claimed) return { state: "FOREIGN", reason: "OUTPUT_DIRECTORY_NOT_CLAIMED" };
   const expectedNames = Object.keys(expectedDocuments);
   const unexpected = entries
     .map((entry) => entry.name)
@@ -576,7 +579,9 @@ function candidateOutputState(directory, expectedDocuments) {
     else if (expected.startsWith(actual)) partial.push(name);
     else return { state: "FOREIGN", reason: "CONTENT_DOES_NOT_MATCH_REGISTERED_CANDIDATE", entries: [name] };
   }
-  if (absent.length === expectedNames.length) return { state: "MISSING" };
+  // MISSING means the directory itself is gone. A claimed directory holding
+  // none of its documents is not missing: it is an allocation this system made
+  // and was interrupted before it could write anything, and it is recoverable.
   if (partial.length === 0 && absent.length === 0) return { state: "PRESENT" };
   return { state: "INCOMPLETE", complete, partial, absent };
 }
@@ -589,6 +594,121 @@ function candidateOutputState(directory, expectedDocuments) {
  * directory that already holds this exact candidate is already materialized; a
  * directory holding anything else belongs to something this run must not touch.
  */
+export const OUTPUT_CLAIM_DIRECTORY = "candidate-output-claims";
+const OUTPUT_CLAIM_TYPE = "catalog-record-candidate-output-claim";
+
+function claimRoot(state) {
+  return path.join(state.stateRoot, OUTPUT_CLAIM_DIRECTORY);
+}
+
+function outputPathError(code, message, directory) {
+  const error = new Error(message + ": " + directory);
+  error.code = code;
+  return error;
+}
+
+/**
+ * Refuse a path this run cannot reason about before it touches anything.
+ *
+ * A symlinked parent means the directory name does not identify the bytes it
+ * resolves to, and a symlinked output root would let a claim about one path
+ * authorize deletion in another. Content validation, however exact, must never
+ * be what authorizes following a link.
+ */
+function assertSafeOutputPath(directory) {
+  const resolved = path.resolve(directory);
+  const parent = path.dirname(resolved);
+  let realParent;
+  try {
+    realParent = fs.realpathSync(parent);
+  } catch {
+    throw outputPathError("CANDIDATE_OUTPUT_PATH_UNSAFE", "candidate output parent is not a real directory", parent);
+  }
+  if (realParent !== parent) {
+    throw outputPathError("CANDIDATE_OUTPUT_PATH_UNSAFE", "candidate output parent resolves elsewhere", parent);
+  }
+  let stat;
+  try {
+    stat = fs.lstatSync(resolved);
+  } catch (error) {
+    if (error?.code === "ENOENT") return { resolved, realParent, exists: false };
+    throw outputPathError("CANDIDATE_OUTPUT_PATH_UNSAFE", "candidate output path is unreadable", resolved);
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw outputPathError("CANDIDATE_OUTPUT_PATH_UNSAFE", "candidate output path is not a real directory", resolved);
+  }
+  return { resolved, realParent, exists: true };
+}
+
+/**
+ * Record, exclusively and durably, that this attempt allocated this directory.
+ *
+ * The claim is written from inside the writer's allocation hook, so it can only
+ * exist for a path this process created with an exclusive `mkdir`. It lives in
+ * the state root rather than in the output, which keeps the candidate document
+ * definition exactly as it is, and it binds the directory to the attempt, the
+ * registered record value and the digests of the documents that belong there.
+ */
+function writeOutputClaim(state, { attemptId, directory, realParent, validation, expected }) {
+  const root = claimRoot(state);
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const claim = {
+    schemaVersion: 1,
+    type: OUTPUT_CLAIM_TYPE,
+    attemptId,
+    stateRoot: state.stateRoot,
+    directory,
+    realParent,
+    recordValueHash: validation.recordValueHash,
+    evidenceRowsHash: validation.evidenceRowsHash,
+    documentHashes: Object.fromEntries(
+      Object.entries(expected).map(([name, body]) => [name, state.runtime.sha256Hex(body)])),
+    claimedAt: new Date().toISOString(),
+  };
+  const body = JSON.stringify(claim, null, 2) + "\n";
+  const file = path.join(root, attemptId + ".json");
+  const descriptor = fs.openSync(file, "wx", 0o600);
+  try {
+    fs.writeSync(descriptor, body);
+    fs.fsyncSync(descriptor);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+  return claim;
+}
+
+/**
+ * The claim, if any, that proves this state allocated this directory for
+ * exactly these documents. A claim that no longer describes the expected
+ * content, or whose parent has moved, proves nothing and is not returned.
+ */
+function findOutputClaim(state, directory, expected) {
+  const root = claimRoot(state);
+  let names;
+  try {
+    names = fs.readdirSync(root);
+  } catch {
+    return null;
+  }
+  const wanted = Object.fromEntries(
+    Object.entries(expected).map(([name, body]) => [name, state.runtime.sha256Hex(body)]));
+  for (const name of names.sort()) {
+    let claim;
+    try {
+      claim = JSON.parse(fs.readFileSync(path.join(root, name), "utf8"));
+    } catch {
+      continue;
+    }
+    if (claim?.type !== OUTPUT_CLAIM_TYPE
+      || claim.stateRoot !== state.stateRoot
+      || claim.directory !== directory) continue;
+    if (JSON.stringify(claim.documentHashes) !== JSON.stringify(wanted)) continue;
+    if (claim.realParent !== path.dirname(directory)) continue;
+    return claim;
+  }
+  return null;
+}
+
 function outputConflict(directory, existing) {
   const error = new Error(
     "candidate output path holds content this run did not write ("
@@ -609,25 +729,71 @@ function outputConflict(directory, existing) {
  */
 function reclaimOwnedPartialOutput(directory, existing) {
   const reclaimed = [...existing.complete, ...existing.partial].sort();
+  // Last check before the only destructive step in this module: every entry
+  // must still be an ordinary file at the moment it is removed.
+  for (const name of reclaimed) {
+    const file = path.join(directory, name);
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw outputPathError("CANDIDATE_OUTPUT_PATH_UNSAFE", "candidate output entry is not a real file", file);
+    }
+  }
   for (const name of reclaimed) fs.rmSync(path.join(directory, name));
   fs.rmdirSync(directory);
   return reclaimed;
 }
 
-function materializeCandidateOutput({ directory, validation, onFileWritten = null }) {
+/**
+ * Put the validated candidate on disk, after its registration is durable.
+ *
+ * Ownership is settled before content is even looked at. A directory that
+ * already exists is this system's only if a claim proves this state allocated
+ * it for exactly these documents; without that claim it belongs to somebody
+ * else no matter what it contains, including when it contains exactly the right
+ * bytes. A path that does not exist yet is safe to allocate, because the
+ * writer's `mkdir` is exclusive and cannot take over anything.
+ */
+function materializeCandidateOutput({
+  state, attemptId = null, directory, validation, onAllocated = null, onFileWritten = null,
+}) {
   const expected = catalogRecordCandidateDocuments(validation);
-  const existing = candidateOutputState(directory, expected);
-  if (existing.state === "PRESENT") {
-    return { directory, files: Object.keys(expected), reused: true, reclaimed: [] };
+  const safe = assertSafeOutputPath(directory);
+  const resolved = safe.resolved;
+  const claim = safe.exists ? findOutputClaim(state, resolved, expected) : null;
+  if (safe.exists && !claim) {
+    throw outputPathError(
+      "CANDIDATE_OUTPUT_UNCLAIMED",
+      "candidate output path exists and this state has no claim to it",
+      resolved);
   }
-  if (existing.state === "FOREIGN") throw outputConflict(directory, existing);
+  const existing = candidateOutputState(resolved, expected, { claimed: Boolean(claim) });
+  if (existing.state === "PRESENT") {
+    return { directory: resolved, files: Object.keys(expected), reused: true, reclaimed: [], claimed: true };
+  }
+  if (existing.state === "FOREIGN") throw outputConflict(resolved, existing);
   const reclaimed = existing.state === "INCOMPLETE"
-    ? reclaimOwnedPartialOutput(directory, existing)
+    ? reclaimOwnedPartialOutput(resolved, existing)
     : [];
   return {
-    ...writeCatalogRecordCandidate({ directory, validation, onFileWritten }),
+    ...writeCatalogRecordCandidate({
+      directory: resolved,
+      validation,
+      // The claim is written from inside the allocation hook, so it exists only
+      // for a directory this process exclusively created. A recovery reuses the
+      // claim the original attempt made and writes none.
+      onAllocated: attemptId
+        ? () => {
+          writeOutputClaim(state, {
+            attemptId, directory: resolved, realParent: safe.realParent, validation, expected,
+          });
+          onAllocated?.(resolved);
+        }
+        : onAllocated,
+      onFileWritten,
+    }),
     reused: false,
     reclaimed,
+    claimed: true,
   };
 }
 
@@ -677,8 +843,12 @@ async function rebuildRegisteredCandidate({ root, runtime, state, operationalCon
  * Re-materialize output for a registration whose recorded directory is gone or
  * only partly written, using the capability rebuilt above.
  */
-function repairRegisteredOutput({ registration, validation }) {
+function repairRegisteredOutput({ state, registration, validation }) {
   return materializeCandidateOutput({
+    state,
+    // A repair owns nothing new: it either finds the claim the original attempt
+    // made, or the path does not exist and is allocated exclusively.
+    attemptId: registration.repairClaimAttemptId ?? null,
     directory: registration.candidateDirectory,
     validation,
   });
@@ -710,7 +880,20 @@ async function inspectRegisteredOutputs({ root, runtime, state, operationalConte
       results.push({ entry, state: "UNVERIFIABLE", error });
       continue;
     }
-    results.push({ entry, validation, ...candidateOutputState(directory, expected) });
+    let safe;
+    try {
+      safe = assertSafeOutputPath(directory);
+    } catch (error) {
+      results.push({ entry, validation, state: "UNSAFE", error });
+      continue;
+    }
+    const claim = safe.exists ? findOutputClaim(state, safe.resolved, expected) : null;
+    results.push({
+      entry,
+      validation,
+      claim,
+      ...candidateOutputState(safe.resolved, expected, { claimed: Boolean(claim) }),
+    });
   }
   return results;
 }
@@ -796,6 +979,8 @@ export async function runDurableRecordCycle({
     const outputStates = await inspectRegisteredOutputs({
       root, runtime, state, operationalContext, registered,
     });
+    const unsafe = outputStates.find((item) => item.state === "UNSAFE");
+    if (unsafe) throw unsafe.error;
     const unverifiable = outputStates.find((item) => item.state === "UNVERIFIABLE");
     if (unverifiable) {
       const error = new Error(
@@ -809,6 +994,7 @@ export async function runDurableRecordCycle({
     const damaged = outputStates.find((item) => item.state === "MISSING" || item.state === "INCOMPLETE");
     if (damaged) {
       const repaired = repairRegisteredOutput({
+        state,
         registration: damaged.entry.document,
         validation: damaged.validation,
       });
@@ -952,15 +1138,21 @@ export async function runDurableRecordCycle({
       })
       : null;
     if (registration && registration.candidateDirectory) {
-      // Refuse before anything is committed if the intended path already holds
-      // content this run did not write, compared against the exact bytes this
-      // run's own capability would produce there.
-      const existing = candidateOutputState(
-        registration.candidateDirectory,
-        catalogRecordCandidateDocuments(evaluation.validation),
-      );
-      if (existing.state === "FOREIGN") {
-        throw outputConflict(registration.candidateDirectory, existing);
+      // Refuse before anything is committed if the intended path is unsafe, or
+      // already exists without a claim proving this state allocated it. A path
+      // that merely holds the right bytes is still somebody else's.
+      const expected = catalogRecordCandidateDocuments(evaluation.validation);
+      const safe = assertSafeOutputPath(registration.candidateDirectory);
+      if (safe.exists) {
+        const claim = findOutputClaim(state, safe.resolved, expected);
+        if (!claim) {
+          throw outputPathError(
+            "CANDIDATE_OUTPUT_UNCLAIMED",
+            "candidate output path exists and this state has no claim to it",
+            safe.resolved);
+        }
+        const existing = candidateOutputState(safe.resolved, expected, { claimed: true });
+        if (existing.state === "FOREIGN") throw outputConflict(safe.resolved, existing);
       }
     }
 
@@ -1035,10 +1227,15 @@ export async function runDurableRecordCycle({
     injectFault("materialize");
     const written = registration && registration.candidateDirectory
       ? materializeCandidateOutput({
+        state,
+        attemptId: attempt.attemptId,
         directory: registration.candidateDirectory,
         validation: evaluation.validation,
-        // `materialize-partial` stops the real writer between its real file
-        // writes, which is the only way to produce a genuinely partial output.
+        // `allocate` stops the writer immediately after the exclusive mkdir and
+        // the claim it records there; `materialize-partial` stops it between its
+        // real file writes. Both are states this system has to survive and
+        // neither can be produced from outside the writer.
+        onAllocated: fault === "allocate" ? () => injectFault("allocate") : null,
         onFileWritten: fault === "materialize-partial"
           ? (name) => { if (name === "candidate.json") injectFault("materialize-partial"); }
           : null,

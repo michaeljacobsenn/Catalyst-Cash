@@ -241,19 +241,28 @@ export function catalogRecordCandidateDocuments(validation) {
  * is newly allocated outside the operational checkout and every file is
  * exclusive; this function cannot publish, install, schedule, or overwrite.
  *
- * `onFileWritten` exists so qualification can interrupt the writer between its
- * real file writes; a partially written directory is a state this system has to
- * survive, and it cannot be produced from outside.
+ * `onAllocated` fires immediately after the exclusive `mkdir` and before any
+ * document is written. That instant is the only moment at which this process
+ * knows it, and nobody else, created the path, so it is where a caller records
+ * an ownership claim. `onFileWritten` fires after each document, so
+ * qualification can interrupt the writer between its real file writes; a
+ * partially written directory is a state this system has to survive, and
+ * neither hook can be simulated from outside.
  */
-export function writeCatalogRecordCandidate({ directory, validation, onFileWritten = null } = {}) {
+export function writeCatalogRecordCandidate({
+  directory,
+  validation,
+  onAllocated = null,
+  onFileWritten = null,
+} = {}) {
   if (!VALIDATED_CANDIDATES.has(validation)) {
     throw new TypeError("validation must be a branded catalog record candidate capability");
   }
   if (typeof directory !== "string" || directory.length === 0) {
     fail("candidate directory is required");
   }
-  if (onFileWritten !== null && typeof onFileWritten !== "function") {
-    fail("onFileWritten must be a function");
+  for (const [name, hook] of [["onAllocated", onAllocated], ["onFileWritten", onFileWritten]]) {
+    if (hook !== null && typeof hook !== "function") fail(name + " must be a function");
   }
   const internal = CANDIDATE_INTERNALS.get(validation);
   const resolved = path.resolve(directory);
@@ -263,6 +272,7 @@ export function writeCatalogRecordCandidate({ directory, validation, onFileWritt
     fail("candidate output must be new and outside the operational checkout and Prompts");
   }
   fs.mkdirSync(resolved, { mode: 0o700 });
+  onAllocated?.(resolved);
   const documents = catalogRecordCandidateDocuments(validation);
   for (const [name, body] of Object.entries(documents)) {
     fs.writeFileSync(path.join(resolved, name), body, { flag: "wx", mode: 0o600 });
