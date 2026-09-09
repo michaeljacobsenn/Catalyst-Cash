@@ -38,6 +38,7 @@ import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "../src/modules/rewardsEvidenceReceipt.js";
+import { overlayCatalogRecordRows } from "./catalog-record-proposed-records.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DAY_MS = 86_400_000;
@@ -453,8 +454,10 @@ export async function buildCatalogRecordEvidence(options = {}) {
     receiptBridge = null,
     inaccessibleRecords = [],
     maintenanceReceipts = [],
+    proposedRecords = [],
   } = options;
   if (!canonicalIso(asOf)) throw new TypeError("asOf must be a canonical ISO timestamp");
+  if (!Array.isArray(proposedRecords)) throw new TypeError("proposedRecords must be an array");
   const bridgeResolution = resolveCatalogRecordReceiptBridge(receiptBridge);
   const receiptBindings = bridgeResolution.bindings;
   const extraction = await extractCatalogRecordSelectors({ root });
@@ -465,7 +468,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
     contract,
     selectorResults: extraction.selectorResults,
   });
-  const rawRecords = validation.rows;
+  const rawRecords = overlayCatalogRecordRows(validation.rows, proposedRecords);
   const maintenanceReclassification = await auditRecordMaintenanceReclassification({
     root,
     registry: extraction.registry,

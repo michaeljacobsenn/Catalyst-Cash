@@ -35,6 +35,7 @@ import {
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const POINTER_ESCAPE_PATTERN = /~(?![01])/;
 
 export const PILOT_CREDIT_NOTICE = Object.freeze({
   authoritativeCredit: "NONE",
@@ -63,10 +64,29 @@ function isoAtOffset(baseIso, minutes) {
   return new Date(Date.parse(baseIso) + minutes * 60_000).toISOString();
 }
 
+export function resolveJsonPointerValue(value, fieldPath) {
+  if (typeof fieldPath !== "string" || !fieldPath.startsWith("/")) {
+    throw new TypeError("fieldPath must be an absolute record pointer");
+  }
+  if (POINTER_ESCAPE_PATTERN.test(fieldPath)) {
+    throw new TypeError("fieldPath contains an invalid pointer escape");
+  }
+  if (fieldPath === "/") return { found: true, value };
+  let current = value;
+  for (const encodedSegment of fieldPath.slice(1).split("/")) {
+    const segment = encodedSegment.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (current === null || typeof current !== "object" || !Object.hasOwn(current, segment)) {
+      return { found: false, value: undefined };
+    }
+    current = current[segment];
+  }
+  return { found: true, value: current };
+}
+
 // Resolve the real record, its real proof policy, and the real adapter contract
 // hash. Anything less and the packet would be proving something about a fixture
 // rather than about the catalog.
-export async function loadPilotContext({ root = ROOT, pilot = DEFAULT_PILOT } = {}) {
+export async function loadPilotContext({ root = ROOT, pilot = DEFAULT_PILOT, proposedValue } = {}) {
   const extraction = await extractCatalogRecordSelectors({ root });
   const contract = JSON.parse(fs.readFileSync(path.join(root, "catalog/surface-contract.json"), "utf8"));
   const validation = validateCatalogRecordResults({
@@ -85,9 +105,21 @@ export async function loadPilotContext({ root = ROOT, pilot = DEFAULT_PILOT } = 
     pins,
     externalSurfaceIds,
   });
-  const record = validation.rows.find((row) =>
+  const operationalRecord = validation.rows.find((row) =>
     row.surfaceId === pilot.surfaceId && row.recordId === pilot.recordId);
-  if (!record) throw new Error(`pilot record ${pilot.surfaceId}/${pilot.recordId} is not in the catalog`);
+  if (!operationalRecord) throw new Error(`pilot record ${pilot.surfaceId}/${pilot.recordId} is not in the catalog`);
+  const record = proposedValue === undefined
+    ? operationalRecord
+    : {
+      surfaceId: operationalRecord.surfaceId,
+      recordId: operationalRecord.recordId,
+      value: structuredClone(proposedValue),
+      lifecycle: structuredClone(operationalRecord.lifecycle || {}),
+      tombstone: operationalRecord.tombstone === true,
+    };
+  if (!record.value || typeof record.value !== "object" || Array.isArray(record.value)) {
+    throw new TypeError("proposedValue must be a record value object");
+  }
   const registrySurface = extraction.registry.surfaces
     .find((surface) => surface.surfaceId === pilot.surfaceId);
   const contractSurface = contract.surfaces.find((surface) => surface.id === pilot.surfaceId);
@@ -100,6 +132,12 @@ export async function loadPilotContext({ root = ROOT, pilot = DEFAULT_PILOT } = 
   return {
     root,
     record,
+    operationalRecord,
+    proposedRecords: proposedValue === undefined ? [] : [{
+      surfaceId: record.surfaceId,
+      recordId: record.recordId,
+      value: structuredClone(record.value),
+    }],
     proofPolicy,
     registrySurface,
     contractSurface,
@@ -130,15 +168,23 @@ export function pilotClock(context) {
   };
 }
 
+function valueForAssertion(record, assertion, overrides) {
+  const overrideKey = assertion.fieldPath.replace(/^\//, "");
+  if (Object.hasOwn(overrides, overrideKey)) return overrides[overrideKey];
+  const resolved = resolveJsonPointerValue(record.value, assertion.fieldPath);
+  if (!resolved.found) {
+    throw new Error(`record field is absent for ${assertion.fieldPath}`);
+  }
+  return resolved.value;
+}
+
 function extractTextFor(proofPolicy, record, overrides = {}, extraLines = []) {
   // The extract must literally contain every locator, so it is generated from
   // the record's own field values rather than hand-written. A borrowed or
   // fabricated value therefore cannot find a locator to hide behind.
   const lines = proofPolicy.requiredAssertions.map((assertion) => {
     const fieldName = assertion.fieldPath.replace(/^\//, "");
-    const value = Object.hasOwn(overrides, fieldName)
-      ? overrides[fieldName]
-      : record.value[fieldName];
+    const value = valueForAssertion(record, assertion, overrides);
     return `${fieldName}: ${String(value)}`;
   });
   // The capture declares which entity it describes. Two rows carrying the same
@@ -179,9 +225,7 @@ export function buildPilotPacket(context, {
   const assertions = proofPolicy.requiredAssertions
     .map((assertion) => {
       const fieldName = assertion.fieldPath.replace(/^\//, "");
-      const value = Object.hasOwn(extractOverrides, fieldName)
-        ? extractOverrides[fieldName]
-        : record.value[fieldName];
+      const value = valueForAssertion(record, assertion, extractOverrides);
       const locator = `${fieldName}: ${String(value)}`;
       return {
         // The parser is named in the binding. The bridge re-derives the value
@@ -306,10 +350,12 @@ export function buildPilotPacket(context, {
  * the delivered hashes, and the expiry — the exact things F3 requires proving.
  */
 export async function runIsolatedPilot(context, options = {}) {
-  const baseline = await buildCatalogRecordEvidence({
+  const evidenceOptions = {
     root: context.root,
     asOf: options.asOf || pilotClock(context).asOf,
-  });
+    proposedRecords: context.proposedRecords || [],
+  };
+  const baseline = await buildCatalogRecordEvidence(evidenceOptions);
   let bridge = null;
   let bridgeError = null;
   try {
@@ -324,11 +370,7 @@ export async function runIsolatedPilot(context, options = {}) {
   }
   const applied = bridgeError
     ? baseline
-    : await buildCatalogRecordEvidence({
-      root: context.root,
-      asOf: options.asOf || pilotClock(context).asOf,
-      receiptBridge: bridge,
-    });
+    : await buildCatalogRecordEvidence({ ...evidenceOptions, receiptBridge: bridge });
   const row = applied.rows.find((entry) =>
     entry.surfaceId === context.record.surfaceId && entry.recordId === context.record.recordId);
   const surface = applied.surfaceSummaries.find((entry) => entry.surfaceId === context.record.surfaceId);
