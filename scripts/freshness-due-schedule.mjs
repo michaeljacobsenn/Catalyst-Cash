@@ -28,6 +28,9 @@ import { NOT_SELECTED } from "./freshness-work-selection.mjs";
 export const DEFAULT_JITTER_MS = 0;
 export const MAXIMUM_JITTER_MS = 6 * 60 * 60 * 1000;
 
+/** The field a scheduled row carries its nominal occurrence in. */
+export const OCCURRENCE_FIELD = "occurrenceAt";
+
 export const SCHEDULE_REASON = Object.freeze({
   INVALID_DUE_AT: "INVALID_DUE_AT",
   INVALID_RETRY_AT: "INVALID_RETRY_AT",
@@ -63,11 +66,15 @@ export function normalizeQueueTimestamp(value) {
  * recompute it identically, so nothing has to be stored to keep it stable, and
  * the next occurrence gets its own offset rather than inheriting this one.
  */
+export function occurrenceKey(occurrenceAt) {
+  return Number.isSafeInteger(occurrenceAt) ? new Date(occurrenceAt).toISOString() : null;
+}
+
 export function scheduleJitterMs({ id, revision, occurrenceAt, jitterMs }) {
   if (!Number.isSafeInteger(jitterMs) || jitterMs <= 0) return 0;
   // Serialized rather than concatenated: an id or revision containing the
   // separator must not be able to collide with a different triple.
-  const seed = JSON.stringify([String(id), String(revision ?? ""), new Date(occurrenceAt).toISOString()]);
+  const seed = JSON.stringify([String(id), String(revision ?? ""), occurrenceKey(occurrenceAt)]);
   const digest = crypto.createHash("sha256").update(seed).digest();
   // 48 bits is far more range than any supported window and stays inside the
   // safe integer range, so the modulus is uniform enough and never wraps.
@@ -139,21 +146,30 @@ export function scheduleFreshnessWork({
     else row.dueAt = dueAt;
     if (times.retryNotBefore === null) delete row.retryNotBefore;
     else row.retryNotBefore = times.retryNotBefore;
+    // The occurrence travels with the row, so scheduling, reservation identity
+    // and the execution claim all name the same one. It is the nominal due
+    // instant: not now, not the jittered instant, not a retry backoff.
+    if (nominal === null) delete row[OCCURRENCE_FIELD];
+    else row[OCCURRENCE_FIELD] = nominal;
     scheduled.push(row);
 
-    if (times.retryNotBefore !== null && times.retryNotBefore > now) {
+    // Every applicable constraint has to be satisfied, so the moment this can
+    // run is the latest of them, not the first one that happens to be checked.
+    // Reporting a backoff that lapses in five seconds as the next eligible time
+    // for work that is not due for a minute is simply wrong.
+    const dueBlocks = dueAt !== null && dueAt > now && !candidate.pendingChange;
+    const backoffBlocks = times.retryNotBefore !== null && times.retryNotBefore > now;
+    if (dueBlocks || backoffBlocks) {
+      const boundary = Math.max(
+        dueBlocks ? dueAt : Number.NEGATIVE_INFINITY,
+        backoffBlocks ? times.retryNotBefore : Number.NEGATIVE_INFINITY,
+      );
       deferred.push({
         id: candidate.id,
-        reason: NOT_SELECTED.IN_RETRY_BACKOFF,
-        nextEligibleAt: new Date(times.retryNotBefore).toISOString(),
-      });
-      continue;
-    }
-    if (dueAt !== null && dueAt > now && !candidate.pendingChange) {
-      deferred.push({
-        id: candidate.id,
-        reason: NOT_SELECTED.NOT_YET_DUE,
-        nextEligibleAt: new Date(dueAt).toISOString(),
+        // The constraint that actually governs. On a tie the cadence is named,
+        // because that is the one that recurs.
+        reason: dueBlocks && boundary === dueAt ? NOT_SELECTED.NOT_YET_DUE : NOT_SELECTED.IN_RETRY_BACKOFF,
+        nextEligibleAt: new Date(boundary).toISOString(),
       });
       continue;
     }

@@ -37,7 +37,9 @@ import crypto from "node:crypto";
 import {
   budgetState, isBudgetLimit, reservationFacts, reserveBudget, settleReservation,
 } from "./freshness-budget-ledger.mjs";
-import { DEFAULT_JITTER_MS, scheduleFreshnessWork } from "./freshness-due-schedule.mjs";
+import {
+  DEFAULT_JITTER_MS, OCCURRENCE_FIELD, occurrenceKey, scheduleFreshnessWork,
+} from "./freshness-due-schedule.mjs";
 import {
   associationProblem,
   DONE,
@@ -54,7 +56,8 @@ import { selectFreshnessWork } from "./freshness-work-selection.mjs";
 
 // Fields that say when work is due or how often it has been tried. They change
 // without changing what the work is, so they are not part of its identity.
-const SCHEDULING_FIELDS = ["dueAt", "retryNotBefore", "retryCount", "pendingChange", "urgent"];
+const SCHEDULING_FIELDS = ["dueAt", "retryNotBefore", "retryCount", "pendingChange", "urgent",
+  OCCURRENCE_FIELD];
 
 export const RUN_OUTCOME = Object.freeze({
   EXECUTED: "EXECUTED",
@@ -92,9 +95,65 @@ export function workRevision(candidate) {
   return crypto.createHash("sha256").update(canonicalJson(work)).digest("hex").slice(0, 12);
 }
 
-/** The work attempt a candidate represents, stable across replays of that attempt. */
-export function workRequestId(candidate) {
+/**
+ * The identity of one work attempt, without an occurrence.
+ *
+ * This is the shape every execution record written before occurrences existed
+ * carries, so it stays exactly as it was and is still what an unscheduled
+ * caller gets.
+ */
+export function legacyWorkRequestId(candidate) {
   return `${candidate.id}#${Number(candidate.retryCount) || 0}@${workRevision(candidate)}`;
+}
+
+/**
+ * The work attempt a candidate represents, stable across replays of that
+ * attempt and distinct between occurrences of the same work.
+ *
+ * Without the occurrence, today's due date and tomorrow's produce the same
+ * string, so the second one is suppressed as already executed and never runs.
+ * The occurrence comes from the nominal due instant the scheduler recorded, so
+ * equivalent timestamp representations give the same identity and neither
+ * jitter nor a retry backoff can move it.
+ */
+export function workRequestId(candidate) {
+  const key = occurrenceKey(candidate?.[OCCURRENCE_FIELD]);
+  const base = legacyWorkRequestId(candidate);
+  return key === null ? base : `${base}~${key}`;
+}
+
+/**
+ * An execution record that already covers this attempt.
+ *
+ * The exact identity is checked first. Failing that, a record written before
+ * occurrences existed is honoured for the occurrences it could plausibly have
+ * covered — those due at or before the moment it was claimed — so migration
+ * cannot re-run work that already ran. A later occurrence is genuinely new work
+ * and is not blocked by it. Nothing historical is rewritten or discarded.
+ */
+/**
+ * The identity this cycle should reserve and claim under.
+ *
+ * Normally the occurrence identity. When a record written before occurrences
+ * existed already covers this occurrence, that record's own identity is used
+ * instead, so the reservation, the claim and the recovery all stay on the one
+ * identity the durable state already knows. Reserving under a new identity
+ * while the claim matched an old one would take a second hold for work that
+ * already has one.
+ */
+function effectiveRequestId(attempts, candidate) {
+  const requestId = workRequestId(candidate);
+  return existingAttempt(attempts, candidate, requestId)?.requestId ?? requestId;
+}
+
+function existingAttempt(attempts, candidate, requestId) {
+  const exact = attempts.find((entry) => entry.requestId === requestId);
+  if (exact) return exact;
+  const nominal = candidate?.[OCCURRENCE_FIELD];
+  if (!Number.isSafeInteger(nominal)) return null;
+  const legacy = attempts.find((entry) => entry.requestId === legacyWorkRequestId(candidate));
+  if (!legacy) return null;
+  return nominal <= Date.parse(legacy.startedAt) ? legacy : null;
 }
 
 /**
@@ -248,7 +307,7 @@ export async function runFreshnessCycle({
   const cycleAttempts = [];
   let executorCalls = 0;
   for (const candidate of selection.selected) {
-    const requestId = workRequestId(candidate);
+    const requestId = effectiveRequestId(attempts, candidate);
     // A rendezvous point for concurrency tests, and nothing else: it lets two
     // processes be released into the claim together, which is the interleaving
     // that produced two executions and one charge. Unset in every other caller.
@@ -260,7 +319,8 @@ export async function runFreshnessCycle({
     // The claim, not the token, decides whether this process may run the work.
     const claim = withExecutionLock(directory, () => {
       const journal = readJournal(directory);
-      const existing = journal.attempts.find((entry) => entry.requestId === requestId);
+      const existing = journal.attempts.find((entry) => entry.requestId === requestId)
+        ?? existingAttempt(journal.attempts, candidate, requestId);
       if (existing) return { claimed: false, existing };
       if (!reservation.granted) return { claimed: false, existing: null };
       journal.attempts.push({
