@@ -40,6 +40,10 @@ function stateRoot(prefix) {
   return path.join(directory, "state");
 }
 
+// The synthetic binding expires a day after the record's artifact date, so a
+// scenario about repeated work has to say which side of that expiry it is on.
+const BEFORE_EXPIRY = "2026-07-10T18:00:00.000Z";
+
 function cycle(state, { fixture = { "catch-all": "2.25" }, candidate = null, args = [], env = {} } = {}) {
   const invocation = ["--state-root", state, "--fixture", JSON.stringify(fixture), ...args];
   if (candidate) invocation.push("--candidate", candidate);
@@ -60,7 +64,7 @@ function cycle(state, { fixture = { "catch-all": "2.25" }, candidate = null, arg
 // Read the durable state the way an operator would: open it, look, close it.
 // Holding the ledger open across a child run would contend for the same file.
 function inspect(state) {
-  const opened = openDurableState({ runtime, stateRoot: state });
+  const opened = openDurableState({ runtime, stateRoot: state, lock: false });
   try {
     return inspectDurableState(opened);
   } finally {
@@ -151,12 +155,18 @@ describe("repeating completed work in the same state", () => {
   beforeAll(() => {
     state = stateRoot("durable-replay-");
     candidateRoot = path.dirname(state);
-    cycle(state, { candidate: path.join(candidateRoot, "candidate-1") });
+    cycle(state, {
+      candidate: path.join(candidateRoot, "candidate-1"),
+      args: ["--cycle-clock", BEFORE_EXPIRY],
+    });
     baseline = inspect(state);
   }, 180_000);
 
   it("performs no request and begins no attempt when the registered work is not due", () => {
-    const replay = cycle(state, { candidate: path.join(candidateRoot, "candidate-2") });
+    const replay = cycle(state, {
+      candidate: path.join(candidateRoot, "candidate-2"),
+      args: ["--cycle-clock", BEFORE_EXPIRY],
+    });
     expect(replay.status).toBe(0);
     expect(replay.result.outcome).toBe(OUT.ALREADY_COMPLETE_NOT_DUE);
     expect(replay.result.attemptId).toBe(null);
@@ -173,7 +183,7 @@ describe("repeating completed work in the same state", () => {
   it("re-checks on demand without registering the same candidate twice", () => {
     const recheck = cycle(state, {
       candidate: path.join(candidateRoot, "candidate-3"),
-      args: ["--recheck"],
+      args: ["--recheck", "--cycle-clock", BEFORE_EXPIRY],
     });
     expect(recheck.status).toBe(0);
     expect(recheck.result.outcome).toBe(OUT.ALREADY_REGISTERED_NO_CHANGE);

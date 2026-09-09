@@ -55,7 +55,14 @@ export const DURABLE_LIFECYCLE_OUTCOMES = Object.freeze({
   WITHHELD_EVIDENCE: "WITHHELD_EVIDENCE",
   WITHHELD_TRANSPORT_TEMPORARY: "WITHHELD_TRANSPORT_TEMPORARY",
   WITHHELD_SOURCE_BROKEN: "WITHHELD_SOURCE_BROKEN",
+  REPAIRED_CANDIDATE_OUTPUT: "REPAIRED_CANDIDATE_OUTPUT",
 });
+
+// How many retained unresolved namespaces this state may carry before a cycle
+// refuses to start new work. Every one of them is a request that was durably
+// started and never seen to settle; retrying past this point would keep
+// spending an allowance nobody can reconcile.
+export const MAXIMUM_UNRESOLVED_NAMESPACES = 3;
 
 // The runtime's own classification of a failed fetch. A 503 is a blocked or
 // unavailable response the run should come back to; only 404 and 410 say the
@@ -101,6 +108,7 @@ export async function loadDurableRuntime(root = resolveQualifiedRuntimeRoot()) {
   return {
     ...base,
     AttemptPublisher: controlPlane.AttemptPublisher,
+    AtomicRunLock: controlPlane.AtomicRunLock,
     sha256Hex: controlPlane.sha256Hex,
     hashJson: controlPlane.hashJson,
     reconcileStartupAttempts: recovery.reconcileStartupAttempts,
@@ -154,20 +162,80 @@ export function syntheticDurableManifest(runtime, source, { generatedAt } = {}) 
   };
 }
 
-export function openDurableState({ runtime, stateRoot } = {}) {
+function lockOwner(stateRoot) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(stateRoot, ".run-lock", "owner.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Open one durable state root, taking the runtime's own state-root run lock
+ * first.
+ *
+ * The lock is acquired before the ledger is opened and therefore before startup
+ * reconciliation, because reconciliation is a mutation: without ownership a
+ * second process will fail a live owner's attempt as interrupted and then
+ * finish its own cycle on top of it. `AtomicRunLock` refuses a contender rather
+ * than queueing it, and only takes over a lock that is both stale by its own
+ * window and owned by a dead process.
+ *
+ * `lock: false` is for reading a state root — an inspector must never be able
+ * to evict the owner it is looking at, and it mutates nothing.
+ */
+export function openDurableState({ runtime, stateRoot, lock = true, lockStaleMs = null, clock } = {}) {
   const resolved = path.resolve(stateRoot);
   fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
-  const { ledger } = runtime.openVerifiedRuntimeLedger(
-    path.join(resolved, "catalog-control.sqlite"),
-    { runtimePackageRoot: runtime.root },
-  );
+  const runLock = lock
+    ? new runtime.AtomicRunLock(resolved, {
+      ...(Number.isFinite(lockStaleMs) ? { staleMs: lockStaleMs } : {}),
+      ...(clock ? { clock } : {}),
+    })
+    : null;
+  const ownership = runLock ? runLock.acquire() : null;
+  let ledger;
+  try {
+    ({ ledger } = runtime.openVerifiedRuntimeLedger(
+      path.join(resolved, "catalog-control.sqlite"),
+      { runtimePackageRoot: runtime.root },
+    ));
+  } catch (error) {
+    try {
+      runLock?.release();
+    } catch {
+      // Preserve the original failure.
+    }
+    throw error;
+  }
   const publisher = new runtime.AttemptPublisher(path.join(resolved, "artifacts"), ledger);
   return {
     runtime,
     ledger,
     publisher,
     stateRoot: resolved,
-    close() { ledger.close(); },
+    lock: runLock,
+    ownership: ownership ? { acquiredAt: ownership.acquiredAt, held: true } : { held: false },
+    /**
+     * Ownership is re-read from disk, not remembered. A run that lost the lock
+     * mid-cycle must not commit or publish on top of whoever holds it now.
+     */
+    assertOwned(stage) {
+      if (!runLock) return;
+      const owner = lockOwner(resolved);
+      if (!owner || owner.token !== runLock.token) {
+        const error = new Error("run lock ownership was lost before " + stage);
+        error.code = "RUN_LOCK_LOST";
+        throw error;
+      }
+    },
+    close() {
+      try {
+        ledger.close();
+      } finally {
+        if (runLock?.token) runLock.release();
+      }
+    },
   };
 }
 
@@ -386,8 +454,16 @@ function registrationDocument({ evaluation, provenance, asOf, candidateDirectory
     captureReceiptHash: provenance.receiptHash,
     sourceId: provenance.sourceId,
     sourceRegistryHash: provenance.sourceRegistryHash,
+    sourceRole: provenance.sourceRole,
     requestedUrl: provenance.requestedUrl,
     finalUrl: provenance.finalUrl,
+    // The rest of the capture citation, so a later run can re-read the exact
+    // stored bytes through the runtime's own verification and rebuild the
+    // candidate capability instead of trusting this document's conclusions.
+    captureObjectHash: provenance.objectHash,
+    captureByteLength: provenance.byteLength,
+    captureRetrievedAt: provenance.retrievedAt,
+    captureSelectorRef: provenance.selectorRef,
     observedAt: evaluation.validation.observedAt,
     expiresAt: evaluation.validation.expiresAt,
     asOf,
@@ -399,6 +475,121 @@ function registrationDocument({ evaluation, provenance, asOf, candidateDirectory
     scheduled: false,
     paidExecution: false,
   };
+}
+
+/**
+ * Requests this state durably started and never saw settle, across every
+ * retained inflight namespace. Retention keeps these namespaces on purpose; the
+ * exposure they represent is real spent allowance and has to stay visible to
+ * whatever budgets requests later, not be written off because a new attempt
+ * succeeded afterwards.
+ */
+export function unresolvedExposure(state) {
+  const namespaces = inflightJournals(state).filter((journal) => journal.unresolvedReason !== null);
+  let requests = 0;
+  for (const journal of namespaces) {
+    const open = new Set();
+    for (const line of String(journal.text || "").split("\n").filter(Boolean)) {
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        // A torn record is accounting this state cannot read. It is counted as
+        // one unresolved request rather than skipped.
+        requests += 1;
+        continue;
+      }
+      if (event.type === "STARTED") open.add(event.id);
+      else if (event.type === "SETTLED") open.delete(event.id);
+    }
+    requests += open.size;
+  }
+  return {
+    namespaces: namespaces.length,
+    requests,
+    attemptIds: namespaces.map((journal) => journal.attemptId),
+    reasons: namespaces.map((journal) => journal.unresolvedReason),
+  };
+}
+
+function candidateOutputState(directory, recordValueHash) {
+  if (!directory) return { state: "NONE" };
+  const document = path.join(directory, "candidate.json");
+  if (!fs.existsSync(directory)) return { state: "MISSING" };
+  let parsed = null;
+  try {
+    parsed = JSON.parse(fs.readFileSync(document, "utf8"));
+  } catch {
+    return { state: "FOREIGN" };
+  }
+  return parsed?.recordValueHash === recordValueHash
+    ? { state: "PRESENT" }
+    : { state: "FOREIGN" };
+}
+
+/**
+ * Put the validated candidate on disk, after its registration is durable.
+ *
+ * The writer is still the only thing that produces output and still demands a
+ * branded capability and a new path, so this cannot overwrite anything. A
+ * directory that already holds this exact candidate is already materialized; a
+ * directory holding anything else belongs to something this run must not touch.
+ */
+function materializeCandidateOutput({ directory, validation }) {
+  const existing = candidateOutputState(directory, validation.recordValueHash);
+  if (existing.state === "PRESENT") return { directory, files: ["candidate.json", "status.json"], reused: true };
+  if (existing.state === "FOREIGN") {
+    const error = new Error("candidate output path holds content this run did not write: " + directory);
+    error.code = "CANDIDATE_OUTPUT_CONFLICT";
+    throw error;
+  }
+  return { ...writeCatalogRecordCandidate({ directory, validation }), reused: false };
+}
+
+/**
+ * Re-materialize output for a registration whose recorded directory is gone.
+ *
+ * Nothing is copied and nothing is trusted: the stored capture is re-read
+ * through `readVerifiedCandidateCapture`, the proposal is derived from those
+ * bytes again, and the candidate capability is validated again. A repair that
+ * cannot reproduce the registered record value hash refuses rather than writing
+ * something that merely looks right.
+ */
+async function repairRegisteredOutput({ root, runtime, state, operationalContext, registration }) {
+  const { ledger } = state;
+  const source = syntheticAppleCardSource(registration.requestedUrl, {
+    sourceId: registration.sourceId,
+  });
+  const citation = {
+    sourceId: registration.sourceId,
+    sourceRole: registration.sourceRole,
+    requestedUrl: registration.requestedUrl,
+    finalUrl: registration.finalUrl,
+    contentHash: registration.captureContentHash,
+    objectHash: registration.captureObjectHash,
+    byteLength: registration.captureByteLength,
+    retrievedAt: registration.captureRetrievedAt,
+    selectorRef: registration.captureSelectorRef,
+    receiptHash: registration.captureReceiptHash,
+  };
+  const verified = runtime.readVerifiedCandidateCapture(ledger, source, citation);
+  const evaluation = await evaluateCapturedRecord({
+    root,
+    operationalContext,
+    capture: { source, citation, receipt: verified.receipt, bytes: verified.bytes, accounting: null },
+    directory: undefined,
+  });
+  if (evaluation.outcome !== CONNECTED_CAPTURE_OUTCOMES.VERIFIED_CANDIDATE
+    || evaluation.validation.recordValueHash !== registration.recordValueHash) {
+    const error = new Error("stored capture no longer reproduces the registered candidate");
+    error.code = "CANDIDATE_REPAIR_MISMATCH";
+    throw error;
+  }
+  const written = materializeCandidateOutput({
+    directory: registration.candidateDirectory,
+    validation: evaluation.validation,
+  });
+  return { evaluation, written };
 }
 
 /**
@@ -417,9 +608,27 @@ export async function runDurableRecordCycle({
   candidateDirectory = null,
   recheck = false,
   crashOnUnresolvedAccounting = false,
+  cycleNow = null,
+  fault = null,
+  onAfterBegin = null,
   sourceId = SYNTHETIC_SOURCE_ID,
 } = {}) {
   const { ledger, publisher } = state;
+  // Ownership is asserted before anything reads or mutates durable state. The
+  // lock itself was taken when the state was opened, ahead of the ledger.
+  state.assertOwned("startup reconciliation");
+  const injectFault = (name) => {
+    if (fault !== name) return;
+    const error = new Error("injected qualification fault at " + name);
+    error.code = "FAULT_" + name.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    throw error;
+  };
+  // The cycle clock decides only whether work is due. It never reaches the
+  // evidence evaluator, the binding or any artifact, so no value of it can make
+  // historical synthetic evidence current or earn credit.
+  const cycleClock = cycleNow
+    ? { now: new Date(cycleNow).toISOString(), source: "supplied" }
+    : { now: new Date().toISOString(), source: "real" };
   const cleanups = [];
   const fixtureCalls = runtime.installControlledNetwork(
     { after: (fn) => cleanups.push(fn) },
@@ -435,20 +644,71 @@ export async function runDurableRecordCycle({
     const asOf = pilotClock(operationalContext).asOf;
     const source = syntheticAppleCardSource(declaredSourceUrl, { sourceId });
     ledger.syncManifest(syntheticDurableManifest(runtime, source));
+    const exposure = unresolvedExposure(state);
     const base = {
       credit: CONNECTED_CAPTURE_CREDIT_NOTICE,
       pilot: APPLE_CARD_PILOT,
       sourceId,
       declaredSourceUrl,
       asOf,
+      cycleClock,
+      ownership: state.ownership,
       recovery,
+      unresolvedExposure: exposure,
       operationalRecordValueHash: sha256Canonical(operationalContext.operationalRecord.value),
     };
     const registered = readRegisteredCandidates(state)
       .filter((entry) => entry.sha256Verified
         && entry.surfaceId === APPLE_CARD_PILOT.surfaceId
         && entry.recordId === APPLE_CARD_PILOT.recordId);
-    const covering = registered.find((entry) => Date.parse(asOf) < Date.parse(entry.expiresAt));
+
+    // Durable state that registered a candidate but has no output on disk is
+    // inconsistent, and repairing it is replay: it re-reads stored bytes and
+    // makes no request. That takes precedence over starting new work.
+    //
+    // A recorded output path that exists but holds something else is a
+    // different inconsistency, and not one this run may resolve by writing: it
+    // refuses and leaves those bytes exactly as they are.
+    const outputStates = registered.map((entry) => ({
+      entry,
+      ...candidateOutputState(entry.document.candidateDirectory, entry.recordValueHash),
+    }));
+    const foreign = outputStates.find((item) => item.state === "FOREIGN");
+    if (foreign) {
+      const error = new Error(
+        "registered candidate output path holds content this state did not write: "
+        + foreign.entry.document.candidateDirectory);
+      error.code = "CANDIDATE_OUTPUT_CONFLICT";
+      throw error;
+    }
+    const unmaterialized = outputStates.find((item) => item.state === "MISSING")?.entry;
+    if (unmaterialized) {
+      const repaired = await repairRegisteredOutput({
+        root, runtime, state, operationalContext, registration: unmaterialized.document,
+      });
+      return {
+        ...base,
+        outcome: DURABLE_LIFECYCLE_OUTCOMES.REPAIRED_CANDIDATE_OUTPUT,
+        reason: "REGISTERED_OUTPUT_WAS_MISSING",
+        replay: true,
+        retry: null,
+        attemptId: null,
+        accounting: null,
+        capture: null,
+        observation: null,
+        derived: repaired.evaluation.derived,
+        registration: {
+          ...unmaterialized.document,
+          attemptId: unmaterialized.attemptId,
+          directory: repaired.written.directory,
+          files: repaired.written.files,
+        },
+        retention: null,
+        fixtureCalls: fixtureCalls.map((call) => ({ host: call.host, path: call.path })),
+      };
+    }
+
+    const covering = registered.find((entry) => Date.parse(cycleClock.now) < Date.parse(entry.expiresAt));
     if (covering && !recheck) {
       // The work this cycle would do is already registered and has not expired.
       // Repeating it would spend a request and register a second copy of the
@@ -457,6 +717,11 @@ export async function runDurableRecordCycle({
         ...base,
         outcome: DURABLE_LIFECYCLE_OUTCOMES.ALREADY_COMPLETE_NOT_DUE,
         reason: "REGISTERED_CANDIDATE_NOT_EXPIRED",
+        // Replay: the conclusion already exists and no request is made. This is
+        // categorically different from the retry below, which does spend a
+        // request because the last one is unaccounted for.
+        replay: true,
+        retry: null,
         attemptId: null,
         accounting: null,
         capture: null,
@@ -472,12 +737,36 @@ export async function runDurableRecordCycle({
         fixtureCalls: fixtureCalls.map((call) => ({ host: call.host, path: call.path })),
       };
     }
+    // A prior request that was durably started and never settled does not make
+    // the work replayable: nothing knows whether it reached the source. The
+    // next cycle is a fresh, bounded retry that carries that exposure forward,
+    // and past the cap it refuses rather than spending another request.
+    const retry = exposure.namespaces > 0
+      ? {
+        authorized: exposure.namespaces < MAXIMUM_UNRESOLVED_NAMESPACES,
+        reason: "PRIOR_REQUEST_UNRESOLVED",
+        unresolvedNamespaces: exposure.namespaces,
+        unresolvedRequests: exposure.requests,
+        priorAttemptIds: exposure.attemptIds,
+        maximumUnresolvedNamespaces: MAXIMUM_UNRESOLVED_NAMESPACES,
+      }
+      : null;
+    if (retry && !retry.authorized) {
+      const error = new Error(
+        "this state carries " + exposure.namespaces + " unresolved request namespaces; refusing to start another");
+      error.code = "UNRESOLVED_EXPOSURE_LIMIT";
+      throw error;
+    }
     attempt = ledger.beginAttempt({
       runKind: "DIAGNOSTIC",
       epoch: new Date().toISOString().slice(0, 10),
       sourceIds: [sourceId],
     });
     const attemptNamespace = publisher.begin(attempt.attemptId);
+    // The exact window the review exploited: an attempt exists and is RUNNING,
+    // but nothing has been observed yet. Qualification pauses here to prove a
+    // contender cannot reach this state.
+    if (onAfterBegin) await onAfterBegin({ attemptId: attempt.attemptId, attemptNamespace });
     // The gate allocates its own capture root exclusively, so the parent must
     // already exist and the leaf must not: one attempt's raw diagnostic bodies
     // can never land in another's.
@@ -517,18 +806,30 @@ export async function runDurableRecordCycle({
       : null;
     const provenance = capture.citation ? captureProvenance(capture) : null;
     const decision = decide({ evaluation, provenance, registered, capture, runtime, observation });
-    const written = decision.outcome === DURABLE_LIFECYCLE_OUTCOMES.REGISTERED_CANDIDATE
-      && candidateDirectory
-      ? writeCatalogRecordCandidate({ directory: candidateDirectory, validation: evaluation.validation })
-      : null;
+    // The registration records the output path it intends to produce, and the
+    // output itself is written only after that registration is published. A
+    // failure anywhere in between therefore leaves no orphan directory, and the
+    // recorded intent is what lets a later cycle repair a missing one.
     const registration = decision.outcome === DURABLE_LIFECYCLE_OUTCOMES.REGISTERED_CANDIDATE
       ? registrationDocument({
         evaluation,
         provenance,
         asOf,
-        candidateDirectory: written?.directory ?? null,
+        candidateDirectory: candidateDirectory ? path.resolve(candidateDirectory) : null,
       })
       : null;
+    if (registration && registration.candidateDirectory) {
+      // Refuse before anything is committed if the intended path already holds
+      // content this run did not write.
+      const existing = candidateOutputState(
+        registration.candidateDirectory, registration.recordValueHash);
+      if (existing.state === "FOREIGN") {
+        const error = new Error(
+          "candidate output path holds content this run did not write: " + registration.candidateDirectory);
+        error.code = "CANDIDATE_OUTPUT_CONFLICT";
+        throw error;
+      }
+    }
 
     const retentionPins = ledger.retentionPins();
     const captureRetention = runtime.pruneUntrustedCaptures(state.stateRoot, new Date(), {
@@ -556,6 +857,8 @@ export async function runDurableRecordCycle({
       });
     }
 
+    state.assertOwned("artifact registration");
+    injectFault("artifact-write");
     if (registration) {
       publisher.writeArtifact(attempt.attemptId, CANDIDATE_ARTIFACT_NAME, registration);
     }
@@ -587,14 +890,30 @@ export async function runDurableRecordCycle({
     // Only the exact journal bytes the validator judged are registered.
     publisher.writeArtifact(
       attempt.attemptId, runtime.REQUEST_JOURNAL_NAME, accounting.text, "text/plain");
+    state.assertOwned("commit");
+    injectFault("commit");
     ledger.commitAttempt(attempt.attemptId, summary);
+    state.assertOwned("publication");
+    injectFault("publish");
     const published = publisher.publish(attempt.attemptId);
+    // Output is the last thing to appear. Everything above it is durable and
+    // recoverable; if this step fails, the next cycle repairs it from the
+    // published registration without making a request.
+    injectFault("materialize");
+    const written = registration && registration.candidateDirectory
+      ? materializeCandidateOutput({
+        directory: registration.candidateDirectory,
+        validation: evaluation.validation,
+      })
+      : null;
 
     return {
       ...base,
       outcome: decision.outcome,
       reason: decision.reason,
       fieldPath: decision.fieldPath ?? null,
+      replay: false,
+      retry,
       attemptId: attempt.attemptId,
       accounting: capture.accounting,
       capture: provenance,
@@ -692,8 +1011,23 @@ function argumentValue(args, flag) {
   const index = args.indexOf(flag);
   if (index < 0) return null;
   const value = args[index + 1];
-  if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
+  if (value === undefined || value.startsWith("--")) throw new Error(`${flag} requires a value`);
   return value;
+}
+
+/**
+ * Block this process at the handshake until it is released, so a qualification
+ * contender meets a genuinely live owner holding the lock. Synchronous on
+ * purpose: an owner that yielded here would not be holding anything.
+ */
+function pauseUntilReleased(handshake, timeoutMs = 120_000) {
+  fs.writeFileSync(handshake + ".ready", process.pid + "\n");
+  const deadline = Date.now() + timeoutMs;
+  const shared = new Int32Array(new SharedArrayBuffer(4));
+  while (!fs.existsSync(handshake + ".go")) {
+    if (Date.now() > deadline) throw new Error("paused owner was never released");
+    Atomics.wait(shared, 0, 0, 25);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -701,9 +1035,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const stateRoot = argumentValue(args, "--state-root");
   if (!stateRoot) throw new Error("--state-root is required");
   const fixtureArgument = argumentValue(args, "--fixture");
+  const lockStaleMsArgument = argumentValue(args, "--lock-stale-ms");
+  const pauseAfterBegin = argumentValue(args, "--pause-after-begin");
   const runtime = await loadDurableRuntime();
-  const state = openDurableState({ runtime, stateRoot });
+  let state = null;
   try {
+    state = openDurableState({
+      runtime,
+      stateRoot,
+      lockStaleMs: lockStaleMsArgument === null ? null : Number(lockStaleMsArgument),
+    });
     const result = await runDurableRecordCycle({
       runtime,
       state,
@@ -713,6 +1054,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       candidateDirectory: argumentValue(args, "--candidate"),
       recheck: args.includes("--recheck"),
       crashOnUnresolvedAccounting: args.includes("--crash-on-unresolved-accounting"),
+      cycleNow: argumentValue(args, "--cycle-clock"),
+      fault: argumentValue(args, "--fault"),
+      onAfterBegin: pauseAfterBegin ? () => pauseUntilReleased(pauseAfterBegin) : null,
     });
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     process.stdout.write("\nDURABLE RECORD CYCLE. Authoritative credit: NONE.\n");
@@ -720,6 +1064,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(String(error?.code || "RUN_FAILED") + ": " + String(error?.message || error) + "\n");
     process.exitCode = error instanceof DurableLifecycleCrash ? 70 : 1;
   } finally {
-    state.close();
+    state?.close();
   }
 }
