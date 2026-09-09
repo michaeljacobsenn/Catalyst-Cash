@@ -649,6 +649,23 @@ function assertSafeOutputPath(directory) {
  * definition exactly as it is, and it binds the directory to the attempt, the
  * registered record value and the digests of the documents that belong there.
  */
+function expectedDocumentHashes(state, expected) {
+  return Object.fromEntries(
+    Object.entries(expected).map(([name, body]) => [name, state.runtime.sha256Hex(body)]));
+}
+
+/**
+ * Whether a claim describes exactly this state, this directory and these
+ * documents. Anything else proves nothing, whoever wrote it.
+ */
+function claimDescribes(claim, state, directory, hashes) {
+  return claim?.type === OUTPUT_CLAIM_TYPE
+    && claim.stateRoot === state.stateRoot
+    && claim.directory === directory
+    && claim.realParent === path.dirname(directory)
+    && JSON.stringify(claim.documentHashes) === JSON.stringify(hashes);
+}
+
 function writeOutputClaim(state, { attemptId, directory, realParent, validation, expected }) {
   const root = claimRoot(state);
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -667,6 +684,23 @@ function writeOutputClaim(state, { attemptId, directory, realParent, validation,
   };
   const body = JSON.stringify(claim, null, 2) + "\n";
   const file = path.join(root, attemptId + ".json");
+  // Recovering an attempt's own partial output re-allocates the directory, so
+  // this attempt may already hold a claim for it. An existing claim that still
+  // describes exactly this directory and these documents is the ownership
+  // record and is kept; one that describes something else is not overwritten.
+  let existing = null;
+  try {
+    existing = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      throw outputPathError("CANDIDATE_OUTPUT_CLAIM_UNREADABLE", "existing output claim is unreadable", file);
+    }
+  }
+  if (existing) {
+    if (claimDescribes(existing, state, directory, claim.documentHashes)) return existing;
+    throw outputPathError(
+      "CANDIDATE_OUTPUT_CLAIM_CONFLICT", "an existing output claim describes different output", file);
+  }
   const descriptor = fs.openSync(file, "wx", 0o600);
   try {
     fs.writeSync(descriptor, body);
@@ -690,8 +724,7 @@ function findOutputClaim(state, directory, expected) {
   } catch {
     return null;
   }
-  const wanted = Object.fromEntries(
-    Object.entries(expected).map(([name, body]) => [name, state.runtime.sha256Hex(body)]));
+  const wanted = expectedDocumentHashes(state, expected);
   for (const name of names.sort()) {
     let claim;
     try {
@@ -699,12 +732,7 @@ function findOutputClaim(state, directory, expected) {
     } catch {
       continue;
     }
-    if (claim?.type !== OUTPUT_CLAIM_TYPE
-      || claim.stateRoot !== state.stateRoot
-      || claim.directory !== directory) continue;
-    if (JSON.stringify(claim.documentHashes) !== JSON.stringify(wanted)) continue;
-    if (claim.realParent !== path.dirname(directory)) continue;
-    return claim;
+    if (claimDescribes(claim, state, directory, wanted)) return claim;
   }
   return null;
 }
@@ -843,12 +871,20 @@ async function rebuildRegisteredCandidate({ root, runtime, state, operationalCon
  * Re-materialize output for a registration whose recorded directory is gone or
  * only partly written, using the capability rebuilt above.
  */
-function repairRegisteredOutput({ state, registration, validation }) {
+function repairRegisteredOutput({ state, registration, attemptId, validation }) {
+  if (typeof attemptId !== "string" || attemptId.length === 0) {
+    throw outputPathError(
+      "CANDIDATE_REPAIR_ATTEMPT_UNKNOWN",
+      "repair requires the attempt the ledger says registered this output",
+      registration.candidateDirectory);
+  }
   return materializeCandidateOutput({
     state,
-    // A repair owns nothing new: it either finds the claim the original attempt
-    // made, or the path does not exist and is allocated exclusively.
-    attemptId: registration.repairClaimAttemptId ?? null,
+    // The trusted identity is the attempt the ledger records as having
+    // published this registration, not anything the registration document says
+    // about itself. A repair that allocates the directory must record the claim
+    // under it, or the next cycle will correctly refuse its own output.
+    attemptId,
     directory: registration.candidateDirectory,
     validation,
   });
@@ -996,6 +1032,7 @@ export async function runDurableRecordCycle({
       const repaired = repairRegisteredOutput({
         state,
         registration: damaged.entry.document,
+        attemptId: damaged.entry.attemptId,
         validation: damaged.validation,
       });
       return {
