@@ -37,6 +37,7 @@ import crypto from "node:crypto";
 import {
   budgetState, isBudgetLimit, reservationFacts, reserveBudget, settleReservation,
 } from "./freshness-budget-ledger.mjs";
+import { DEFAULT_JITTER_MS, scheduleFreshnessWork } from "./freshness-due-schedule.mjs";
 import {
   associationProblem,
   DONE,
@@ -189,6 +190,7 @@ export async function runFreshnessCycle({
   now = Date.now(),
   batchSize = 10,
   discoveryReserve = 2,
+  jitterMs = DEFAULT_JITTER_MS,
   leaseMs,
   beforeClaim,
 } = {}) {
@@ -203,7 +205,7 @@ export async function runFreshnessCycle({
     // Both records are left exactly as they are, both holds stand, and no
     // unrelated work runs until a person has reconciled this.
     return summarise(null, [], [], durablePendingWork(directory),
-      { allowanceAvailable: nonnegative(limit), executorCalls: 0, reconciliation: problems });
+      { allowanceAvailable: isBudgetLimit(limit), executorCalls: 0, reconciliation: problems });
   }
 
   const recovered = await recoverKnownCosts({ directory, now });
@@ -214,10 +216,16 @@ export async function runFreshnessCycle({
   // so an unknown count never even reaches the claim.
   if (state?.periods && !qualifiedAccounting(accounting)) {
     return summarise(null, [], recovered, durablePendingWork(directory),
-      { allowanceAvailable: false, executorCalls: 0, reconciliation: ["UNKNOWN_ACCOUNTING"] });
+      { allowanceAvailable: false, executorCalls: 0, reconciliation: ["UNKNOWN_ACCOUNTING"],
+        schedule: scheduleFreshnessWork({ candidates, now, jitterMs }) });
   }
+  // Placing work on the clock happens before selection and before any
+  // reservation: a row whose timestamps cannot be read is refused here rather
+  // than treated as due, and the selector receives ordinary candidates whose
+  // cadence, backoff and priority rules are unchanged.
+  const schedule = scheduleFreshnessWork({ candidates, now, jitterMs });
   const selection = selectFreshnessWork({
-    candidates,
+    candidates: schedule.scheduled,
     now,
     batchSize,
     discoveryReserve,
@@ -234,7 +242,7 @@ export async function runFreshnessCycle({
   });
   if (!allowanceAvailable || selection.selected.length === 0) {
     return summarise(selection, [], recovered, durablePendingWork(directory),
-      { allowanceAvailable, executorCalls: 0, reconciliation: [] });
+      { allowanceAvailable, executorCalls: 0, reconciliation: [], schedule });
   }
 
   const cycleAttempts = [];
@@ -294,7 +302,7 @@ export async function runFreshnessCycle({
     cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTED, cost });
   }
   return summarise(selection, cycleAttempts, recovered, durablePendingWork(directory),
-    { allowanceAvailable: true, executorCalls, reconciliation: [] });
+    { allowanceAvailable: true, executorCalls, reconciliation: [], schedule });
 }
 
 function unclaimed(candidate, requestId, existing, reservation, runnerId) {
@@ -307,7 +315,8 @@ function unclaimed(candidate, requestId, existing, reservation, runnerId) {
   return { ...base, outcome: RUN_OUTCOME.SPEND_UNKNOWN };
 }
 
-function summarise(selection, cycleAttempts, recovered, pending, { allowanceAvailable, executorCalls, reconciliation }) {
+function summarise(selection, cycleAttempts, recovered, pending,
+  { allowanceAvailable, executorCalls, reconciliation, schedule = null }) {
   const all = [...recovered.map((entry) => ({ ...entry, id: entry.requestId.split("#")[0] })), ...cycleAttempts];
   const of = (outcome) => all.filter((entry) => entry.outcome === outcome).map((entry) => entry.id).sort();
   const idOf = (entry) => entry.requestId.split("#")[0];
@@ -336,6 +345,16 @@ function summarise(selection, cycleAttempts, recovered, pending, { allowanceAvai
     needsReconciliation,
     attempts: all,
     blocked: selection?.blocked ?? [],
+    // Local status for this cycle: why each candidate is waiting, which ones
+    // could not be read, how late the late ones are, and when there will next
+    // be something to do. Reported, not delivered anywhere.
+    schedule: {
+      jitterMs: schedule?.jitterMs ?? 0,
+      deferred: schedule?.deferred ?? [],
+      invalid: schedule?.invalid ?? [],
+      overdue: schedule?.overdue ?? [],
+      nextEligibleAt: schedule?.nextEligibleAt ?? null,
+    },
     // Nothing was due. Distinct from nothing needing attention.
     noWork: Boolean(selection?.noWork) && allowanceAvailable,
     // Nothing happened at all this cycle: no execution and no recovery.
