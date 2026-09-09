@@ -199,6 +199,7 @@ function extractTextFor(proofPolicy, record, overrides = {}, extraLines = []) {
  */
 export function buildPilotPacket(context, {
   clock = pilotClock(context),
+  capturedSource = null,
   extractOverrides = {},
   extraExtractLines = [],
   mutateBinding = null,
@@ -215,9 +216,27 @@ export function buildPilotPacket(context, {
   const url = new URL(sourceUrl);
   const boundHostname = hostname || url.hostname;
 
-  const extractText = extractTextFor(proofPolicy, record, extractOverrides, extraExtractLines);
+  // Two mutually exclusive origins for the proof bytes. Without `capturedSource`
+  // the harness fabricates an extract from the record, which is what the
+  // adversarial matrix needs and is why that mode earns no credit. With it, the
+  // bytes are whatever a controlled capture returned and the record was derived
+  // from them, so nothing here may regenerate or override them.
+  if (capturedSource
+    && (Object.keys(extractOverrides).length > 0 || extraExtractLines.length > 0)) {
+    throw new Error("captured source bytes cannot be overridden by the caller");
+  }
+  const extractText = capturedSource
+    ? capturedSource.extractText
+    : extractTextFor(proofPolicy, record, extractOverrides, extraExtractLines);
+  if (capturedSource && capturedSource.requestedUrl !== sourceUrl) {
+    throw new Error("captured source URL is not the record's declared source URL");
+  }
+  const finalUrl = capturedSource ? capturedSource.finalUrl : sourceUrl;
+  const redirectHosts = capturedSource ? [...capturedSource.redirectHosts] : [boundHostname];
   const extractBytes = Buffer.from(extractText, "utf8");
-  let captureBytes = Buffer.from(`<html><body><pre>${extractText}</pre></body></html>`, "utf8");
+  let captureBytes = capturedSource
+    ? Buffer.from(capturedSource.captureBytes)
+    : Buffer.from(`<html><body><pre>${extractText}</pre></body></html>`, "utf8");
   if (mutateCaptureBytes) captureBytes = mutateCaptureBytes(captureBytes);
   const contentHash = sha256Bytes(extractBytes);
   const captureHash = sha256Bytes(captureBytes);
@@ -225,8 +244,15 @@ export function buildPilotPacket(context, {
   const assertions = proofPolicy.requiredAssertions
     .map((assertion) => {
       const fieldName = assertion.fieldPath.replace(/^\//, "");
-      const value = valueForAssertion(record, assertion, extractOverrides);
-      const locator = `${fieldName}: ${String(value)}`;
+      // A captured binding cites the exact line the extractor resolved when the
+      // proposal was derived, so the locator is read from the source rather
+      // than composed from the value it is supposed to evidence.
+      const locator = capturedSource
+        ? capturedSource.locators[assertion.fieldPath]
+        : `${fieldName}: ${String(valueForAssertion(record, assertion, extractOverrides))}`;
+      if (typeof locator !== "string" || locator.length === 0) {
+        throw new Error(`captured source has no resolved locator for ${assertion.fieldPath}`);
+      }
       return {
         // The parser is named in the binding. The bridge re-derives the value
         // from the source bytes with it, so the locator can no longer stand in
@@ -258,11 +284,11 @@ export function buildPilotPacket(context, {
     sourceAuthority: context.registrySurface.sourcePolicy.authority,
     sources: [{
       url: sourceUrl,
-      finalUrl: sourceUrl,
+      finalUrl,
       contentHash,
       captureHash,
       observedAt: clock.observedAt,
-      redirectHosts: [boundHostname],
+      redirectHosts,
     }],
     assertions,
     officialHostAttestations: [{
