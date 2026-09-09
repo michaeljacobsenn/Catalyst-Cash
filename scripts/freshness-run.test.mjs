@@ -384,7 +384,8 @@ describe("the journal is state, not a hint", () => {
   it("names every outcome it can report", () => {
     expect(Object.keys(RUN_OUTCOME).sort()).toEqual([
       "ALREADY_EXECUTED", "CLAIMED_ELSEWHERE", "EXECUTED", "EXECUTOR_FAILED",
-      "NOT_RESERVED", "RECOVERED_SETTLEMENT", "SETTLEMENT_PENDING", "SPEND_UNKNOWN",
+      "LEGACY_OCCURRENCE_AMBIGUOUS", "NOT_RESERVED", "RECOVERED_SETTLEMENT",
+      "SETTLEMENT_PENDING", "SPEND_UNKNOWN",
     ]);
   });
 });

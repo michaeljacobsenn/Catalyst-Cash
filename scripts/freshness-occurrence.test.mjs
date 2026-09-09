@@ -212,45 +212,13 @@ describe("each nominal occurrence is its own work", () => {
   }, 120_000);
 });
 
-describe("records written before occurrences existed are honoured, not reinterpreted", () => {
+describe("records written before occurrences existed keep their own identity", () => {
   const legacyId = "record-a#0@rev-1";
 
-  /**
-   * A genuine pre-change record: a caller that schedules nothing produces the
-   * legacy identity through the real runner, with a real reservation and a real
-   * accounting association. Hand-writing one would fabricate a token the ledger
-   * never issued, which the runner rightly refuses.
-   */
-  async function withLegacyClaim(prefix) {
-    const state = directory(prefix);
-    const first = await cycle(state, { candidates: [candidate()] });
-    expect(first.executed).toEqual(["record-a"]);
-    expect(claims(state).map((entry) => entry.requestId)).toEqual([legacyId]);
-    return state;
-  }
-
-  it("does not re-execute an occurrence a legacy claim already covered", async () => {
-    const state = await withLegacyClaim("occurrence-legacy-covered-");
-    // Due before the legacy attempt was claimed: that attempt plausibly covered
-    // it, so it is not run again.
-    const { executed, summary } = await cycle(state, { candidates: [candidate({ dueAt: NOW - 1000 })] });
-    expect(executed).toEqual([]);
-    expect(summary.alreadyExecutedIds).toEqual(["record-a"]);
-    // The historical record is left exactly as it was.
-    expect(claims(state).map((entry) => entry.requestId)).toEqual([legacyId]);
-  }, 60_000);
-
-  it("still runs an occurrence that falls after the legacy claim was made", async () => {
-    const state = await withLegacyClaim("occurrence-legacy-later-");
-    const { executed } = await cycle(state, {
-      candidates: [candidate({ dueAt: NOW + DAY })], now: NOW + DAY,
-    });
-    expect(executed).toEqual(["record-a"]);
-    expect(claims(state).map((entry) => entry.requestId).sort())
-      .toEqual([legacyId, `${legacyId}~${new Date(NOW + DAY).toISOString()}`].sort());
-    expect(budgetState({ directory: state, limit: AGGREGATE, now: NOW + DAY }).spent).toBe(2);
-  }, 60_000);
-
+  // What such a record can and cannot settle is decided in
+  // freshness-legacy-ambiguity.test.mjs: it names no occurrence, so it cannot
+  // complete one, and an occurrence that would depend on it is refused as
+  // ambiguous rather than ordered against its claim time.
   it("leaves a caller that schedules nothing on the legacy identity", () => {
     expect(workRequestId(candidate())).toBe(legacyId);
   });

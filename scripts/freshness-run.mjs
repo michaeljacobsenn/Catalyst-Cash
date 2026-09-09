@@ -60,6 +60,7 @@ const SCHEDULING_FIELDS = ["dueAt", "retryNotBefore", "retryCount", "pendingChan
   OCCURRENCE_FIELD];
 
 export const RUN_OUTCOME = Object.freeze({
+  LEGACY_OCCURRENCE_AMBIGUOUS: "LEGACY_OCCURRENCE_AMBIGUOUS",
   EXECUTED: "EXECUTED",
   SETTLEMENT_PENDING: "SETTLEMENT_PENDING",
   RECOVERED_SETTLEMENT: "RECOVERED_SETTLEMENT",
@@ -132,28 +133,31 @@ export function workRequestId(candidate) {
  * and is not blocked by it. Nothing historical is rewritten or discarded.
  */
 /**
- * The identity this cycle should reserve and claim under.
+ * The record that already accounts for this exact occurrence, if there is one.
  *
- * Normally the occurrence identity. When a record written before occurrences
- * existed already covers this occurrence, that record's own identity is used
- * instead, so the reservation, the claim and the recovery all stay on the one
- * identity the durable state already knows. Reserving under a new identity
- * while the claim matched an old one would take a second hold for work that
- * already has one.
+ * Only an occurrence-bearing identity can answer this. A record written before
+ * occurrences existed names no occurrence, so no comparison against it — least
+ * of all a timestamp comparison — can establish which one it completed.
  */
-function effectiveRequestId(attempts, candidate) {
-  const requestId = workRequestId(candidate);
-  return existingAttempt(attempts, candidate, requestId)?.requestId ?? requestId;
+function existingAttempt(attempts, requestId) {
+  return attempts.find((entry) => entry.requestId === requestId) ?? null;
 }
 
-function existingAttempt(attempts, candidate, requestId) {
-  const exact = attempts.find((entry) => entry.requestId === requestId);
-  if (exact) return exact;
-  const nominal = candidate?.[OCCURRENCE_FIELD];
-  if (!Number.isSafeInteger(nominal)) return null;
-  const legacy = attempts.find((entry) => entry.requestId === legacyWorkRequestId(candidate));
-  if (!legacy) return null;
-  return nominal <= Date.parse(legacy.startedAt) ? legacy : null;
+/**
+ * A record whose work this occurrence cannot be told apart from.
+ *
+ * Ordering a nominal due time against a legacy claim time was never coverage:
+ * it reported every earlier occurrence as already executed, so two distinct
+ * occurrences were both called done and neither ever ran. An unbound legacy
+ * record makes every occurrence of its work identity ambiguous — earlier,
+ * later, or exactly equal, completed or interrupted — and ambiguity is refused
+ * rather than guessed. It is resolved by a person reconciling that record, not
+ * by this cycle inventing a binding for it.
+ */
+function ambiguousLegacyAttempt(attempts, candidate, requestId) {
+  if (!Number.isSafeInteger(candidate?.[OCCURRENCE_FIELD])) return null;
+  if (existingAttempt(attempts, requestId)) return null;
+  return attempts.find((entry) => entry.requestId === legacyWorkRequestId(candidate)) ?? null;
 }
 
 /**
@@ -307,7 +311,17 @@ export async function runFreshnessCycle({
   const cycleAttempts = [];
   let executorCalls = 0;
   for (const candidate of selection.selected) {
-    const requestId = effectiveRequestId(attempts, candidate);
+    const requestId = workRequestId(candidate);
+    // Refused before anything is reserved or claimed, so an ambiguous
+    // occurrence costs nothing and changes nothing.
+    const ambiguous = ambiguousLegacyAttempt(attempts, candidate, requestId);
+    if (ambiguous) {
+      cycleAttempts.push({
+        id: candidate.id, requestId, outcome: RUN_OUTCOME.LEGACY_OCCURRENCE_AMBIGUOUS,
+        reason: `occurrence cannot be distinguished from ${ambiguous.requestId}`, cost: null,
+      });
+      continue;
+    }
     // A rendezvous point for concurrency tests, and nothing else: it lets two
     // processes be released into the claim together, which is the interleaving
     // that produced two executions and one charge. Unset in every other caller.
@@ -319,8 +333,7 @@ export async function runFreshnessCycle({
     // The claim, not the token, decides whether this process may run the work.
     const claim = withExecutionLock(directory, () => {
       const journal = readJournal(directory);
-      const existing = journal.attempts.find((entry) => entry.requestId === requestId)
-        ?? existingAttempt(journal.attempts, candidate, requestId);
+      const existing = existingAttempt(journal.attempts, requestId);
       if (existing) return { claimed: false, existing };
       if (!reservation.granted) return { claimed: false, existing: null };
       journal.attempts.push({
@@ -381,6 +394,7 @@ function summarise(selection, cycleAttempts, recovered, pending,
   const of = (outcome) => all.filter((entry) => entry.outcome === outcome).map((entry) => entry.id).sort();
   const idOf = (entry) => entry.requestId.split("#")[0];
   const needsReconciliation = reconciliation.length > 0
+    || all.some((entry) => entry.outcome === RUN_OUTCOME.LEGACY_OCCURRENCE_AMBIGUOUS)
     || pending.unknownSpend.length > 0
     || pending.settlementPending.length > 0
     || pending.orphanReservations.length > 0;
@@ -393,6 +407,10 @@ function summarise(selection, cycleAttempts, recovered, pending,
     recoveredSettlementIds: of(RUN_OUTCOME.RECOVERED_SETTLEMENT),
     claimedElsewhereIds: of(RUN_OUTCOME.CLAIMED_ELSEWHERE),
     notReservedIds: of(RUN_OUTCOME.NOT_RESERVED),
+    // Occurrences that a record predating occurrence identity might or might
+    // not already cover. Nothing was reserved, claimed, executed or charged for
+    // these, and nothing was released; a person has to reconcile that record.
+    legacyAmbiguousIds: of(RUN_OUTCOME.LEGACY_OCCURRENCE_AMBIGUOUS),
     // Durable, not incidental: these come from what is persisted, so work this
     // cycle never looked at is still reported.
     settlementPendingIds: [...new Set(pending.settlementPending.map(idOf))].sort(),
