@@ -115,6 +115,7 @@ export async function loadDurableRuntime(root = resolveQualifiedRuntimeRoot()) {
     sha256Hex: controlPlane.sha256Hex,
     hashJson: controlPlane.hashJson,
     reconcileStartupAttempts: recovery.reconcileStartupAttempts,
+    readAdmissionJournal: admission.readAdmissionJournal,
     pruneOperationalArtifacts: retention.pruneOperationalArtifacts,
     pruneUntrustedCaptures: retention.pruneUntrustedCaptures,
     buildRetentionHealthReport: health.buildRetentionHealthReport,
@@ -305,13 +306,12 @@ function inflightJournals(state) {
     .filter((entry) => entry.isDirectory())
     .map((entry) => {
       const journalPath = path.join(root, entry.name, runtime.REQUEST_JOURNAL_NAME);
-      const text = fs.existsSync(journalPath) ? fs.readFileSync(journalPath, "utf8") : null;
+      const journal = runtime.readAdmissionJournal(journalPath);
       return {
         attemptId: entry.name,
-        text,
-        unresolvedReason: text === null
-          ? "journalUnreadable"
-          : runtime.validateAdmissionJournalText(text),
+        text: journal.text,
+        present: journal.present,
+        unresolvedReason: journal.present ? journal.reasonCode : "journalUnreadable",
       };
     })
     .sort((left, right) => (left.attemptId < right.attemptId ? -1 : 1));
@@ -487,37 +487,36 @@ function registrationDocument({ evaluation, provenance, asOf, candidateDirectory
 }
 
 /**
- * Requests this state durably started and never saw settle, across every
- * retained inflight namespace. Retention keeps these namespaces on purpose; the
- * exposure they represent is real spent allowance and has to stay visible to
- * whatever budgets requests later, not be written off because a new attempt
- * succeeded afterwards.
+ * Report retained request exposure without turning an unreadable journal into
+ * an exact debit. The runtime validator is authoritative: only an
+ * `openRequests` result establishes a readable, valid lifecycle whose started
+ * and unsettled request identities can be counted. Every other unresolved
+ * result is explicitly unknown, including a missing journal.
  */
 export function unresolvedExposure(state) {
-  const namespaces = inflightJournals(state).filter((journal) => journal.unresolvedReason !== null);
-  let requests = 0;
-  for (const journal of namespaces) {
+  const journals = inflightJournals(state);
+  const unresolved = journals.filter((journal) => journal.unresolvedReason !== null);
+  const known = unresolved.filter((journal) => journal.unresolvedReason === "openRequests");
+  const unknown = unresolved.filter((journal) => journal.unresolvedReason !== "openRequests");
+  let knownRequests = 0;
+  for (const journal of known) {
     const open = new Set();
-    for (const line of String(journal.text || "").split("\n").filter(Boolean)) {
-      let event;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        // A torn record is accounting this state cannot read. It is counted as
-        // one unresolved request rather than skipped.
-        requests += 1;
-        continue;
-      }
+    for (const line of journal.text.slice(0, -1).split("\n")) {
+      const event = JSON.parse(line);
       if (event.type === "STARTED") open.add(event.id);
       else if (event.type === "SETTLED") open.delete(event.id);
     }
-    requests += open.size;
+    knownRequests += open.size;
   }
   return {
-    namespaces: namespaces.length,
-    requests,
-    attemptIds: namespaces.map((journal) => journal.attemptId),
-    reasons: namespaces.map((journal) => journal.unresolvedReason),
+    namespaces: unresolved.length,
+    knownRequests,
+    unknownAccounting: {
+      namespaces: unknown.length,
+      reasons: unknown.map((journal) => journal.unresolvedReason),
+    },
+    attemptIds: unresolved.map((journal) => journal.attemptId),
+    reasons: unresolved.map((journal) => journal.unresolvedReason),
   };
 }
 
@@ -1099,18 +1098,26 @@ export async function runDurableRecordCycle({
     // and past the cap it refuses rather than spending another request.
     const retry = exposure.namespaces > 0
       ? {
-        authorized: exposure.namespaces < MAXIMUM_UNRESOLVED_NAMESPACES,
-        reason: "PRIOR_REQUEST_UNRESOLVED",
+        authorized: exposure.unknownAccounting.namespaces === 0
+          && exposure.namespaces < MAXIMUM_UNRESOLVED_NAMESPACES,
+        reason: exposure.unknownAccounting.namespaces > 0
+          ? "UNKNOWN_REQUEST_ACCOUNTING"
+          : "PRIOR_REQUEST_UNRESOLVED",
         unresolvedNamespaces: exposure.namespaces,
-        unresolvedRequests: exposure.requests,
+        unresolvedRequests: exposure.knownRequests,
+        unknownAccounting: exposure.unknownAccounting,
         priorAttemptIds: exposure.attemptIds,
         maximumUnresolvedNamespaces: MAXIMUM_UNRESOLVED_NAMESPACES,
       }
       : null;
     if (retry && !retry.authorized) {
       const error = new Error(
-        "this state carries " + exposure.namespaces + " unresolved request namespaces; refusing to start another");
-      error.code = "UNRESOLVED_EXPOSURE_LIMIT";
+        retry.reason === "UNKNOWN_REQUEST_ACCOUNTING"
+          ? "this state carries unknown request accounting; refusing to start another"
+          : "this state carries " + exposure.namespaces + " unresolved request namespaces; refusing to start another");
+      error.code = retry.reason === "UNKNOWN_REQUEST_ACCOUNTING"
+        ? "UNKNOWN_REQUEST_ACCOUNTING"
+        : "UNRESOLVED_EXPOSURE_LIMIT";
       throw error;
     }
     attempt = ledger.beginAttempt({

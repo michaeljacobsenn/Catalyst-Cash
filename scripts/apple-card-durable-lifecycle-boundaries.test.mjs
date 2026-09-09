@@ -171,9 +171,25 @@ describe("state-root ownership", () => {
     const handshake = path.join(base, "owner-handshake");
     const owner = pausedOwner(state, handshake);
     await waitForFile(handshake + ".ready");
-    const ownerAttempt = inspect(state).runningAttemptIds[0];
+    const beforeKill = inspect(state);
+    const ownerAttempt = beforeKill.runningAttemptIds[0];
     owner.child.kill("SIGKILL");
     await owner.exited;
+
+    // This lock test pauses before admission creates its journal. Seed the
+    // interrupted namespace with the runtime's valid empty accounting record so
+    // takeover remains focused on ownership/recovery; missing or malformed
+    // journal refusal is covered by the unknown-accounting cases below.
+    const journalPath = path.join(
+      state, "artifacts", "inflight", ownerAttempt, runtime.REQUEST_JOURNAL_NAME);
+    fs.writeFileSync(journalPath, JSON.stringify({
+      type: "LIMITS",
+      kind: "DIAGNOSTIC",
+      requests: 8,
+      concurrency: 2,
+      sourceTimeoutMs: 120000,
+      hostStartIntervalMs: 1000,
+    }) + "\n");
 
     // A dead owner is not automatically evictable: takeover is bounded by the
     // lock's own staleness window, so a crash cannot be raced immediately.
@@ -294,7 +310,11 @@ describe("interrupted requests are retried, not replayed", () => {
     });
     // The requests that were started and never settled stay visible: future
     // aggregate budgeting has to charge for them, not lose them.
-    expect(retry.result.unresolvedExposure.requests).toBe(1);
+    expect(retry.result.unresolvedExposure.knownRequests).toBe(1);
+    expect(retry.result.unresolvedExposure.unknownAccounting).toEqual({
+      namespaces: 0,
+      reasons: [],
+    });
     expect(retry.result.unresolvedExposure.attemptIds).toHaveLength(1);
     expect(retry.result.outcome).toBe(OUT.REGISTERED_CANDIDATE);
 
@@ -308,6 +328,84 @@ describe("interrupted requests are retried, not replayed", () => {
     expect(fs.existsSync(path.join(base, "candidate-2"))).toBe(false);
   }, 240_000);
 
+  it("refuses new work when retained accounting is unknown, without rewriting its journal", () => {
+    const cases = [
+      ["missing", "journalUnreadable", (journalPath) => fs.rmSync(journalPath)],
+      ["torn", "journalUnreadable", (journalPath) => fs.appendFileSync(journalPath, '{"type":"SETTLED"')],
+      ["null", "journalUnreadable", (journalPath) => fs.appendFileSync(journalPath, "null\n")],
+      ["unsupported", "schemaUnsupported", (journalPath) => fs.appendFileSync(journalPath, '{"type":"UNSUPPORTED"}\n')],
+      ["duplicate", "lifecycleInvalid", (journalPath) => fs.appendFileSync(journalPath,
+        '{"type":"STARTED","id":1,"sourceId":"synthetic-apple-card","url":"https://www.apple.com/legal/card"}\n')],
+      ["mismatched-settlement", "associationInvalid", (journalPath) => fs.appendFileSync(journalPath,
+        '{"type":"SETTLED","id":1,"sourceId":"synthetic-apple-card","url":"https://www.apple.com/wrong"}\n')],
+    ];
+    for (const [label, reasonCode, mutate] of cases) {
+      const base = workspace(`durable-unknown-${label}-`);
+      const state = path.join(base, "state");
+      const candidate = path.join(base, "candidate-1");
+      expect(cycle(state, { args: ["--crash-on-unresolved-accounting"],
+        env: { ADMISSION_SETTLEMENT_FAULT: "eio" } }).status).not.toBe(0);
+      const crashed = inspect(state);
+      const attemptId = crashed.inflightNamespaces[0];
+      const journalPath = path.join(state, "artifacts", "inflight", attemptId, runtime.REQUEST_JOURNAL_NAME);
+      mutate(journalPath);
+      const mutated = fs.existsSync(journalPath) ? fs.readFileSync(journalPath) : null;
+
+      const refused = cycle(state, { candidate });
+      expect(refused.status, label).not.toBe(0);
+      expect(refused.stderr, label).toContain("UNKNOWN_REQUEST_ACCOUNTING");
+      expect(fs.existsSync(candidate), label).toBe(false);
+      const after = inspect(state);
+      expect(after.attempts, label).toEqual({ RUNNING: 0, COMMITTED: 0, FAILED: 1 });
+      expect(after.inflightNamespaces, label).toContain(attemptId);
+      expect(after.inflightJournals.find((journal) => journal.attemptId === attemptId)
+        .unresolvedReason, label).toBe(reasonCode);
+      expect(fs.existsSync(journalPath) ? fs.readFileSync(journalPath) : null, label).toEqual(mutated);
+    }
+  }, 240_000);
+
+  it("permits safe completed replay while retaining unknown accounting", () => {
+    const base = workspace("durable-unknown-replay-");
+    const state = path.join(base, "state");
+    const candidate = path.join(base, "candidate-1");
+    const completed = cycle(state, {
+      candidate,
+      args: ["--cycle-clock", BEFORE_EXPIRY],
+    });
+    expect(completed.status).toBe(0);
+    expect(completed.result.outcome).toBe(OUT.REGISTERED_CANDIDATE);
+
+    const interrupted = cycle(state, {
+      args: ["--recheck", "--cycle-clock", BEFORE_EXPIRY, "--crash-on-unresolved-accounting"],
+      env: { ADMISSION_SETTLEMENT_FAULT: "eio" },
+    });
+    expect(interrupted.status).not.toBe(0);
+    const crashed = inspect(state);
+    const attemptId = crashed.runningAttemptIds[0];
+    const journalPath = path.join(state, "artifacts", "inflight", attemptId, runtime.REQUEST_JOURNAL_NAME);
+    fs.appendFileSync(journalPath,
+      '{"type":"SETTLED","id":1,"sourceId":"synthetic-apple-card","url":"https://www.apple.com/wrong"}\n');
+    const unknownBytes = fs.readFileSync(journalPath);
+
+    const replay = cycle(state, { args: ["--cycle-clock", BEFORE_EXPIRY] });
+    expect(replay.status).toBe(0);
+    expect(replay.result.outcome).toBe(OUT.ALREADY_COMPLETE_NOT_DUE);
+    expect(replay.result.replay).toBe(true);
+    expect(replay.result.retry).toBe(null);
+    expect(replay.result.attemptId).toBe(null);
+    expect(replay.result.fixtureCalls).toEqual([]);
+    expect(replay.result.unresolvedExposure.knownRequests).toBe(0);
+    expect(replay.result.unresolvedExposure.unknownAccounting).toEqual({
+      namespaces: 1,
+      reasons: ["associationInvalid"],
+    });
+    const after = inspect(state);
+    expect(after.attempts).toEqual({ RUNNING: 0, COMMITTED: 1, FAILED: 1 });
+    expect(after.inflightJournals.find((journal) => journal.attemptId === attemptId)
+      .unresolvedReason).toBe("associationInvalid");
+    expect(fs.readFileSync(journalPath)).toEqual(unknownBytes);
+  }, 180_000);
+
   it("reports a not-due cycle as replay with no retry", () => {
     const base = workspace("durable-replay-flag-");
     const state = path.join(base, "state");
@@ -319,7 +417,11 @@ describe("interrupted requests are retried, not replayed", () => {
     expect(replay.result.outcome).toBe(OUT.ALREADY_COMPLETE_NOT_DUE);
     expect(replay.result.replay).toBe(true);
     expect(replay.result.retry).toBe(null);
-    expect(replay.result.unresolvedExposure.requests).toBe(0);
+    expect(replay.result.unresolvedExposure.knownRequests).toBe(0);
+    expect(replay.result.unresolvedExposure.unknownAccounting).toEqual({
+      namespaces: 0,
+      reasons: [],
+    });
   }, 180_000);
 });
 
