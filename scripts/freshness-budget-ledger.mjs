@@ -85,6 +85,27 @@ function periodUsage(ledger, key, field) {
   };
 }
 
+/**
+ * Whether either period a held reservation was granted in is now overdrawn.
+ *
+ * `remaining` is deliberately clamped at zero, because it answers how much may
+ * still be granted and a negative allowance grants nothing. That makes it the
+ * wrong thing to ask whether a period has been *exceeded*: a day that is over
+ * by two reads the same as a day that is exactly full. This asks the signed
+ * question directly, against the reservation's own granting periods rather than
+ * whichever period the retry happens to fall in, because that is the allowance
+ * the hold was authorized against.
+ */
+function overdrawnGrantingPeriod(ledger, normalized, reservedAt) {
+  if (!normalized || normalized.kind !== "aggregate") return null;
+  const periods = budgetPeriods(Date.parse(reservedAt));
+  const day = periodUsage(ledger, periods.day, "day");
+  const month = periodUsage(ledger, periods.month, "month");
+  if (normalized.daily - day.spent - day.reserved < 0) return "daily";
+  if (normalized.monthly - month.spent - month.reserved < 0) return "monthly";
+  return null;
+}
+
 function aggregateStateOf(ledger, normalized, now) {
   if (!normalized || normalized.kind !== "aggregate") return null;
   const periods = budgetPeriods(now);
@@ -387,8 +408,17 @@ export function reserveBudget({
         || !sameLimit(prior.limit, limit) || prior.leaseMs !== leaseMs) {
         return { granted: false, outcome: BUDGET_OUTCOME.CONFLICT };
       }
-      if (prior.status === HELD && state.remaining < 0) {
-        return { granted: false, outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT, token: prior.token, remaining: 0 };
+      // Holding a reservation is not a standing authorization. Measured spend
+      // by other work can overdraw the period this hold was granted in, and a
+      // retry must not be waved through on the strength of a token issued when
+      // the allowance still existed. The hold itself is left exactly as it is,
+      // so it can still be settled or released.
+      const overdrawn = prior.status === HELD
+        ? overdrawnGrantingPeriod(ledger, normalized, prior.reservedAt)
+        : null;
+      if (prior.status === HELD && (state.remaining < 0 || overdrawn)) {
+        return { granted: false, outcome: BUDGET_OUTCOME.WOULD_EXCEED_LIMIT, token: prior.token,
+          remaining: 0, ...(overdrawn ? { exceeded: overdrawn } : {}) };
       }
       const outcome = prior.status === HELD ? BUDGET_OUTCOME.GRANTED
         : prior.status === PENDING ? PENDING : BUDGET_OUTCOME.RESERVATION_COMPLETED;

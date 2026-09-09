@@ -184,6 +184,31 @@ describe("interrupted reservations stay unresolved and block conservatively", ()
   });
 });
 
+describe("a held reservation cannot be replayed into an overdrawn period", () => {
+  it("refuses the retry once measured spend has overdrawn its granting day", () => {
+    const state = directory("budget-overdrawn-");
+    const limit = { daily: 1, monthly: 10 };
+    const now = at("2026-09-09T09:00:00.000Z");
+    const a = reserve(state, { requestId: "A", estimate: 1, limit, now });
+    expect(a.granted).toBe(true);
+    const b = reserve(state, { requestId: "B", estimate: 0, limit, now: now + 1000 });
+    expect(b.granted).toBe(true);
+
+    // B started two requests where it estimated none. The day is now overdrawn
+    // by more than A's own hold, so A's authorization no longer stands.
+    expect(settleReservation({ directory: state, token: b.token, actualCost: 2, now: now + 2000 }).settled).toBe(true);
+
+    const retry = reserve(state, { requestId: "A", estimate: 1, limit, now: now + 3000 });
+    expect(retry.granted).toBe(false);
+    expect(retry.outcome).toBe(BUDGET_OUTCOME.WOULD_EXCEED_LIMIT);
+    expect(retry.exceeded).toBe("daily");
+    // Refusing the replay must not strand the hold: it is still A's, and A can
+    // still be reconciled.
+    expect(retry.token).toBe(a.token);
+    expect(settleReservation({ directory: state, token: a.token, actualCost: 0, now: now + 4000 }).settled).toBe(true);
+  });
+});
+
 describe("unknown accounting refuses before any reservation is made", () => {
   it("refuses an aggregate reservation that cannot qualify its own accounting", () => {
     const state = directory("budget-unknown-");
