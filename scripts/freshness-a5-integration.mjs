@@ -61,11 +61,18 @@ export function exposureSourceId(requestId) {
   return `fx-${crypto.createHash("sha256").update(String(requestId)).digest("hex").slice(0, 40)}`;
 }
 
-/** The identities of holds that are still outstanding, in admitted-request form. */
-export function outstandingHoldSourceIds(directory) {
+/**
+ * Holds that are still outstanding, in admitted-request form, with what each
+ * one actually reserved.
+ *
+ * The estimate matters: one authorization can start several requests — every
+ * redirect hop and transport retry carries the same label — and a hold only
+ * pays for as many as it reserved.
+ */
+export function outstandingHolds(directory) {
   return reservationFacts({ directory })
     .filter((entry) => entry.status !== "SETTLED" && entry.status !== "RELEASED")
-    .map((entry) => exposureSourceId(entry.requestId));
+    .map((entry) => ({ sourceId: exposureSourceId(entry.requestId), estimate: entry.estimate }));
 }
 
 /**
@@ -101,7 +108,7 @@ export async function runQueuedFreshnessCycle({
   const queue = freshnessCandidatesFromQueue({ ledger: state.ledger, owner: queueOwner, now });
 
   const exposureNow = () => qualifiedRequestExposure({
-    runtime, state, holds: outstandingHoldSourceIds(freshnessDirectory),
+    runtime, state, holds: outstandingHolds(freshnessDirectory),
   });
   let lastExposure = exposureNow();
   const accounting = () => {
@@ -135,13 +142,24 @@ export async function runQueuedFreshnessCycle({
       // Measured, never estimated: every admitted start in this cycle's own
       // journal, redirects and retries included.
       const started = record?.accounting?.startedCount;
-      executed.push({ id: candidate.id, outcome: record?.outcome ?? null, started: started ?? null });
-      if (!Number.isSafeInteger(started)) {
-        // No countable accounting means no measurement, so nothing is settled
-        // and the hold stays outstanding for reconciliation.
-        return {};
+      const madeNoRequest = record?.accounting === null
+        && Array.isArray(record?.fixtureCalls) && record.fixtureCalls.length === 0;
+      executed.push({
+        id: candidate.id,
+        outcome: record?.outcome ?? null,
+        started: Number.isSafeInteger(started) ? started : (madeNoRequest ? 0 : null),
+      });
+      if (Number.isSafeInteger(started)) return { cost: started };
+      if (madeNoRequest) {
+        // A cycle that opened no admission namespace and touched the transport
+        // zero times spent nothing, and that is a measurement rather than an
+        // assumption. Settling it at zero releases the hold; leaving it unknown
+        // would strand the allowance and wedge the occurrence permanently,
+        // because a stranded claim is never retried.
+        return { cost: 0 };
       }
-      return { cost: started };
+      // Anything else really is unmeasured: the hold stays outstanding.
+      return {};
     },
   });
 
@@ -150,19 +168,28 @@ export async function runQueuedFreshnessCycle({
   // evidence packet, which is proof-path authority this integration does not
   // hold, so a finished occurrence is recorded in the execution journal and the
   // queue row simply stays claimed until its lease lapses.
+  //
+  // Every claimed row this cycle did not finish goes back, including the ones
+  // that never reached an attempt at all: deferred by the schedule, refused as
+  // unreadable, or dropped by the selector when the allowance ran out. Holding
+  // a lease on work this cycle declined to do would hide it from every other
+  // cycle for the length of the lease.
+  const finished = new Set(summary.attempts
+    .filter((attempt) => attempt.outcome === RUN_OUTCOME.EXECUTED
+      || attempt.outcome === RUN_OUTCOME.ALREADY_EXECUTED)
+    .map((attempt) => attempt.id));
   const deferred = [];
-  for (const attempt of summary.attempts) {
-    if (attempt.outcome === RUN_OUTCOME.EXECUTED || attempt.outcome === RUN_OUTCOME.ALREADY_EXECUTED) continue;
-    if (!queue.claimed.includes(attempt.id)) continue;
+  for (const eventId of queue.claimed) {
+    if (finished.has(eventId)) continue;
     try {
       releaseQueueClaim({
         ledger: state.ledger,
         owner: queueOwner,
-        eventId: attempt.id,
+        eventId,
         retryAt: new Date(now + 60_000).toISOString(),
         reasonCode: "FRESHNESS_CYCLE_INCOMPLETE",
       });
-      deferred.push(attempt.id);
+      deferred.push(eventId);
     } catch {
       // A row this cycle no longer owns is the queue's to resolve, not this
       // cycle's to force.
@@ -250,8 +277,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (args.includes("--crash-after-start")) process.env.ADMISSION_SETTLEMENT_FAULT = "eio";
   const runtime = await loadDurableRuntime();
   await loadQualifiedRuntime();
-  const state = openDurableState({ runtime, stateRoot });
+  let state = null;
   try {
+    // Inside the guard: a contender that cannot take the run lock has to report
+    // that as a reason, not as an uncaught stack.
+    state = openDurableState({ runtime, stateRoot });
     const seed = argumentValue(args, "--seed-queue");
     if (seed) seedQueuedWork({ state, count: Number(seed) });
     if (args.includes("--corrupt-accounting")) damageAccounting(state, "torn");
@@ -293,6 +323,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(`${String(error?.code || "RUN_FAILED")}: ${String(error?.message || error)}\n`);
     process.exitCode = 1;
   } finally {
-    state.close();
+    state?.close();
   }
 }

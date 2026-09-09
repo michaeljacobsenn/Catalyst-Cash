@@ -19,7 +19,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -28,7 +28,7 @@ import { budgetState } from "./freshness-budget-ledger.mjs";
 import { readExecutionJournal } from "./freshness-execution-journal.mjs";
 import { EXPOSURE_REASON, qualifiedRequestExposure } from "./freshness-exposure.mjs";
 import {
-  QUEUE_OWNER, runQueuedFreshnessCycle, openIntegrationState,
+  QUEUE_OWNER, openIntegrationState, outstandingHolds, runQueuedFreshnessCycle,
 } from "./freshness-a5-integration.mjs";
 import { freshnessCandidatesFromQueue } from "./freshness-queue-source.mjs";
 import { loadDurableRuntime } from "./apple-card-durable-lifecycle.mjs";
@@ -132,7 +132,17 @@ describe("queued work reaches an admitted request and settles what it measured",
     // the same queued work is the same occurrence.
     const [claim] = durable(space).claims;
     expect(claim.requestId).toMatch(/~\d{4}-\d{2}-\d{2}T/);
-    expect(claim.requestId.split("~")[1]).toBe(first.result.queue.candidates[0].occurrenceAt);
+    // Read from the events table, not from what the cycle said about itself: if
+    // the occurrence came from invocation time both sides would move together
+    // and the comparison would prove nothing.
+    const opened = openIntegrationState({ runtime, stateRoot: space.stateRoot, lock: false });
+    try {
+      const row = opened.ledger.db
+        .prepare("SELECT created_at FROM events WHERE category='SOURCE_CHANGED'").get();
+      expect(claim.requestId.split("~")[1]).toBe(row.created_at);
+    } finally {
+      opened.close();
+    }
   });
 
   it("settles the measured request starts rather than the estimate", () => {
@@ -207,9 +217,10 @@ describe("exposure is qualified by the canonical validator, never asserted", () 
 
     const next = cycle(space, { args: ["--seed-queue", "1"] });
     expect(next.result.exposure).toMatchObject({ known: true, unresolvedRequests: 1 });
-    // The open request is real spend that nobody reconciled, so it reduces what
-    // the day can still grant.
-    expect(next.result.exposure.uncovered).toBeGreaterThanOrEqual(0);
+    // The open request is real spend that nobody reconciled, and it is named by
+    // the hold that authorized it rather than left unattributed.
+    expect(next.result.exposure.covered).toBe(1);
+    expect(next.result.exposure.chargeable).toBe(0);
   }, 240_000);
 
   it("refuses before reservation and before acquisition when accounting is unreadable", () => {
@@ -267,7 +278,8 @@ describe("an open request already covered by a hold is not counted twice", () =>
     // Counted once: the open request is attributed to the hold that already
     // represents it, so the allowance is not reduced twice for one request.
     expect(exposure.covered).toBe(1);
-    expect(exposure.uncovered).toBe(0);
+    expect(exposure.overrun).toBe(0);
+    expect(exposure.chargeable).toBe(0);
     expect(exposure.unresolvedRequests).toBe(1);
   }, 240_000);
 
@@ -292,6 +304,125 @@ describe("the allowance still bounds acquisition", () => {
       .periods.day.remaining).toBe(0);
     // The rest stay queued rather than being consumed without allowance.
     expect(state.events).toHaveLength(3);
+  }, 240_000);
+});
+
+describe("a cycle that provably made no request strands nothing", () => {
+  it("settles a zero-request outcome instead of leaving the hold unknown", () => {
+    const space = workspace("a5-zero-request-");
+    // Two queued rows resolve to the same underlying record: the first executes
+    // it, the second finds nothing to do and touches the transport zero times.
+    const run = cycle(space, { args: ["--seed-queue", "2"] });
+    expect(run.status).toBe(0);
+    expect(run.result.executorCalls).toBe(2);
+    const zero = run.result.executed.find((entry) => entry.started === 0);
+    expect(zero).toBeDefined();
+
+    const state = durable(space);
+    // One request made, one charged, and no hold left outstanding: an allowance
+    // stranded here would never be recovered and the occurrence would wedge.
+    expect(state.captureReceipts).toBe(1);
+    expect(state.budget.spent).toBe(1);
+    expect(state.budget.outstanding).toBe(0);
+    expect(run.result.unknownSpendIds).toEqual([]);
+    expect(state.claims.every((entry) => entry.status === "SETTLED")).toBe(true);
+  }, 240_000);
+});
+
+describe("a hold covers only the requests it reserved", () => {
+  it("charges open requests beyond the hold's own estimate", () => {
+    const space = workspace("a5-overrun-hold-");
+    // One authorization, two admitted starts: what a redirect or a transport
+    // retry leaves behind, since every hop carries the same label. The journal
+    // is written in the shape the gate writes it; only the count differs from
+    // what any single fault can currently produce end to end.
+    const label = "fx-0000000000000000000000000000000000000000";
+    const attemptId = `diagnostic-${"a".repeat(8)}-0000-0000-0000-000000000000`;
+    const namespace = path.join(space.stateRoot, "artifacts", "inflight", attemptId);
+    fs.mkdirSync(namespace, { recursive: true, mode: 0o700 });
+    const at = new Date().toISOString();
+    const line = (id) => JSON.stringify({
+      type: "STARTED", id, sourceId: label, url: "https://www.apple.com/newsroom/", active: 1, at,
+    });
+    fs.writeFileSync(path.join(namespace, "request-admission.txt"),
+      `${JSON.stringify({ type: "LIMITS", kind: "DIAGNOSTIC", at })}\n${line(1)}\n${line(2)}\n`);
+
+    const opened = openIntegrationState({ runtime, stateRoot: space.stateRoot, lock: false });
+    try {
+      const exposure = qualifiedRequestExposure({
+        runtime, state: opened, holds: [{ sourceId: label, estimate: 1 }],
+      });
+      // The hold paid for one. The second start is exposure nothing reserved,
+      // and reporting it as zero would over-grant the day.
+      expect(exposure.known).toBe(true);
+      expect(exposure.covered).toBe(1);
+      expect(exposure.chargeable).toBe(1);
+      // With nothing reserved at all, neither is attributable and the whole
+      // figure is refused rather than guessed.
+      expect(qualifiedRequestExposure({ runtime, state: opened, holds: [] }).known).toBe(false);
+    } finally {
+      opened.close();
+    }
+  }, 240_000);
+});
+
+describe("claims this cycle declined to act on go back to the queue", () => {
+  it("releases a deferred row with the queue's own retry stamp", () => {
+    const space = workspace("a5-release-deferred-");
+    const run = cycle(space, { args: ["--seed-queue", "1", "--not-due"] });
+    expect(run.status).toBe(0);
+    expect(run.result.executorCalls).toBe(0);
+    expect(run.result.queue.deferred).toHaveLength(1);
+    const opened = openIntegrationState({ runtime, stateRoot: space.stateRoot, lock: false });
+    try {
+      const [row] = opened.ledger.listEvents({ statuses: ["PENDING", "CLAIMED"] })
+        .filter((event) => event.category === "SOURCE_CHANGED");
+      // Back in the queue, not held by a lease this cycle is not using.
+      expect(row.status).toBe("PENDING");
+      expect(row.leaseOwner).toBe(null);
+      // Carrying a retry stamp rather than being free to re-claim instantly.
+      expect(Number.isFinite(Date.parse(row.leaseUntil))).toBe(true);
+    } finally {
+      opened.close();
+    }
+  }, 240_000);
+});
+
+describe("two concurrent processes reach the claim together", () => {
+  it("lets exactly one execute and excludes the other for a named reason", async () => {
+    const space = workspace("a5-concurrent-");
+    expect(cycle(space, { args: ["--seed-queue", "1", "--seed-only"] }).status).toBe(0);
+    const started = ["a", "b"].map((suffix) => {
+      const child = spawn(process.execPath, [ENTRY,
+        "--state-root", space.stateRoot, "--freshness", space.freshness,
+        "--cycle-clock", BEFORE_EXPIRY, "--fixture", JSON.stringify({ "catch-all": "2.25" }),
+        "--runner", `runner-${suffix}`,
+      ], { cwd: HERE, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => { stdout += chunk; });
+      child.stderr.on("data", (chunk) => { stderr += chunk; });
+      return new Promise((resolve) => child.once("exit", (code) => resolve({ code, stdout, stderr })));
+    });
+    const outcomes = await Promise.all(started);
+    const executed = outcomes.filter((outcome) => {
+      const head = outcome.stdout.split("\nQUEUED FRESHNESS CYCLE")[0].trim();
+      return head.startsWith("{") && JSON.parse(head).executorCalls > 0;
+    });
+    expect(executed).toHaveLength(1);
+    // The other is excluded by an ownership or claim contract, not by silence.
+    const excluded = outcomes.filter((outcome) => !executed.includes(outcome));
+    for (const outcome of excluded) {
+      const head = outcome.stdout.split("\nQUEUED FRESHNESS CYCLE")[0].trim();
+      const reason = head.startsWith("{")
+        ? JSON.parse(head).queue.claimed.length === 0 ? "NO_CLAIM" : "CLAIMED_ELSEWHERE"
+        : outcome.stderr;
+      expect(String(reason)).toMatch(/NO_CLAIM|CLAIMED_ELSEWHERE|LOCK_HELD|LOCK_CORRUPT/);
+    }
+    const state = durable(space);
+    expect(state.captureReceipts).toBe(1);
+    expect(state.budget.spent).toBe(1);
+    expect(state.claims.filter((entry) => entry.status === "SETTLED")).toHaveLength(1);
   }, 240_000);
 });
 
