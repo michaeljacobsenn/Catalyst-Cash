@@ -204,16 +204,56 @@ function serializeJson(value) {
 }
 
 /**
+ * The exact bytes a branded candidate writes, keyed by file name.
+ *
+ * This is the single definition of what a candidate on disk is. The writer
+ * below produces these bytes and nothing else, so a verifier can compare a
+ * directory against them without a second implementation and without reading
+ * any claim out of the files it is checking. It needs the same branded
+ * capability the writer needs: bytes cannot be derived from an unvalidated
+ * candidate any more than they can be written from one.
+ */
+export function catalogRecordCandidateDocuments(validation) {
+  if (!VALIDATED_CANDIDATES.has(validation)) {
+    throw new TypeError("validation must be a branded catalog record candidate capability");
+  }
+  const internal = CANDIDATE_INTERNALS.get(validation);
+  return Object.freeze({
+    "candidate.json": serializeJson({
+      ...internal.metadata,
+      record: internal.record,
+    }),
+    "status.json": serializeJson({
+      schemaVersion: 1,
+      type: "catalog-record-candidate-status",
+      status: "INACTIVE",
+      active: false,
+      installed: false,
+      published: false,
+      scheduled: false,
+      paidExecution: false,
+    }),
+  });
+}
+
+/**
  * Write only a branded, independently re-evaluated candidate. The destination
  * is newly allocated outside the operational checkout and every file is
  * exclusive; this function cannot publish, install, schedule, or overwrite.
+ *
+ * `onFileWritten` exists so qualification can interrupt the writer between its
+ * real file writes; a partially written directory is a state this system has to
+ * survive, and it cannot be produced from outside.
  */
-export function writeCatalogRecordCandidate({ directory, validation } = {}) {
+export function writeCatalogRecordCandidate({ directory, validation, onFileWritten = null } = {}) {
   if (!VALIDATED_CANDIDATES.has(validation)) {
     throw new TypeError("validation must be a branded catalog record candidate capability");
   }
   if (typeof directory !== "string" || directory.length === 0) {
     fail("candidate directory is required");
+  }
+  if (onFileWritten !== null && typeof onFileWritten !== "function") {
+    fail("onFileWritten must be a function");
   }
   const internal = CANDIDATE_INTERNALS.get(validation);
   const resolved = path.resolve(directory);
@@ -223,27 +263,10 @@ export function writeCatalogRecordCandidate({ directory, validation } = {}) {
     fail("candidate output must be new and outside the operational checkout and Prompts");
   }
   fs.mkdirSync(resolved, { mode: 0o700 });
-  const documents = {
-    "candidate.json": {
-      ...internal.metadata,
-      record: internal.record,
-    },
-    "status.json": {
-      schemaVersion: 1,
-      type: "catalog-record-candidate-status",
-      status: "INACTIVE",
-      active: false,
-      installed: false,
-      published: false,
-      scheduled: false,
-      paidExecution: false,
-    },
-  };
-  for (const [name, document] of Object.entries(documents)) {
-    fs.writeFileSync(path.join(resolved, name), serializeJson(document), {
-      flag: "wx",
-      mode: 0o600,
-    });
+  const documents = catalogRecordCandidateDocuments(validation);
+  for (const [name, body] of Object.entries(documents)) {
+    fs.writeFileSync(path.join(resolved, name), body, { flag: "wx", mode: 0o600 });
+    onFileWritten?.(name);
   }
   return {
     directory: resolved,

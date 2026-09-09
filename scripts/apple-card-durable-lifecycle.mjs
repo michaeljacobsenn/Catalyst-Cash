@@ -38,7 +38,10 @@ import {
 import { APPLE_CARD_PILOT } from "./apple-card-rewards-pilot.mjs";
 import { loadPilotContext, pilotClock } from "./pilot-evidence-cycle.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { writeCatalogRecordCandidate } from "./catalog-record-candidate.mjs";
+import {
+  catalogRecordCandidateDocuments,
+  writeCatalogRecordCandidate,
+} from "./catalog-record-candidate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -221,7 +224,13 @@ export function openDurableState({ runtime, stateRoot, lock = true, lockStaleMs 
      * mid-cycle must not commit or publish on top of whoever holds it now.
      */
     assertOwned(stage) {
-      if (!runLock) return;
+      if (!runLock) {
+        // An inspection-only state exists so reading cannot evict an owner. It
+        // is not authority to mutate, and must never be mistaken for it.
+        const error = new Error("this state was opened for inspection only and cannot " + stage);
+        error.code = "RUN_LOCK_REQUIRED";
+        throw error;
+      }
       const owner = lockOwner(resolved);
       if (!owner || owner.token !== runLock.token) {
         const error = new Error("run lock ownership was lost before " + stage);
@@ -512,19 +521,64 @@ export function unresolvedExposure(state) {
   };
 }
 
-function candidateOutputState(directory, recordValueHash) {
+/**
+ * Compare a candidate directory against the exact bytes a branded capability
+ * would write there.
+ *
+ * Nothing is read out of the files as a claim about themselves: the expected
+ * content comes from the capability, which comes from the stored capture and
+ * the registration. A directory is PRESENT only when it holds exactly the
+ * expected names with exactly the expected bytes.
+ *
+ * An interrupted write leaves a prefix of a file it was appending, and leaves
+ * later files absent. That is the only damage this owns: every present entry is
+ * either byte-identical to what we would write or a strict prefix of it, and
+ * there is nothing else in the directory. Anything else — an altered document,
+ * an extra file — belongs to something this run must not touch.
+ */
+function candidateOutputState(directory, expectedDocuments) {
   if (!directory) return { state: "NONE" };
-  const document = path.join(directory, "candidate.json");
-  if (!fs.existsSync(directory)) return { state: "MISSING" };
-  let parsed = null;
+  if (!expectedDocuments) return { state: "UNVERIFIABLE" };
+  let entries;
   try {
-    parsed = JSON.parse(fs.readFileSync(document, "utf8"));
-  } catch {
-    return { state: "FOREIGN" };
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === "ENOENT") return { state: "MISSING" };
+    return { state: "FOREIGN", reason: "OUTPUT_DIRECTORY_UNREADABLE" };
   }
-  return parsed?.recordValueHash === recordValueHash
-    ? { state: "PRESENT" }
-    : { state: "FOREIGN" };
+  const expectedNames = Object.keys(expectedDocuments);
+  const unexpected = entries
+    .map((entry) => entry.name)
+    .filter((name) => !expectedNames.includes(name));
+  if (unexpected.length > 0) {
+    return { state: "FOREIGN", reason: "UNEXPECTED_ENTRY", entries: unexpected.sort() };
+  }
+  if (entries.some((entry) => !entry.isFile())) {
+    return { state: "FOREIGN", reason: "UNEXPECTED_ENTRY_TYPE" };
+  }
+  const complete = [];
+  const partial = [];
+  const absent = [];
+  for (const name of expectedNames) {
+    const file = path.join(directory, name);
+    let actual;
+    try {
+      actual = fs.readFileSync(file, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") {
+        absent.push(name);
+        continue;
+      }
+      return { state: "FOREIGN", reason: "OUTPUT_FILE_UNREADABLE", entries: [name] };
+    }
+    const expected = expectedDocuments[name];
+    if (actual === expected) complete.push(name);
+    else if (expected.startsWith(actual)) partial.push(name);
+    else return { state: "FOREIGN", reason: "CONTENT_DOES_NOT_MATCH_REGISTERED_CANDIDATE", entries: [name] };
+  }
+  if (absent.length === expectedNames.length) return { state: "MISSING" };
+  if (partial.length === 0 && absent.length === 0) return { state: "PRESENT" };
+  return { state: "INCOMPLETE", complete, partial, absent };
 }
 
 /**
@@ -535,15 +589,46 @@ function candidateOutputState(directory, recordValueHash) {
  * directory that already holds this exact candidate is already materialized; a
  * directory holding anything else belongs to something this run must not touch.
  */
-function materializeCandidateOutput({ directory, validation }) {
-  const existing = candidateOutputState(directory, validation.recordValueHash);
-  if (existing.state === "PRESENT") return { directory, files: ["candidate.json", "status.json"], reused: true };
-  if (existing.state === "FOREIGN") {
-    const error = new Error("candidate output path holds content this run did not write: " + directory);
-    error.code = "CANDIDATE_OUTPUT_CONFLICT";
-    throw error;
+function outputConflict(directory, existing) {
+  const error = new Error(
+    "candidate output path holds content this run did not write ("
+    + (existing.reason || existing.state) + "): " + directory);
+  error.code = "CANDIDATE_OUTPUT_CONFLICT";
+  error.entries = existing.entries || [];
+  return error;
+}
+
+/**
+ * Reclaim a directory this run proved is its own partial output.
+ *
+ * Every entry was checked byte-for-byte first: each is either exactly what the
+ * writer produces or a strict prefix of it, and nothing else is present. Only
+ * those files are removed, so no foreign byte can reach this path, and the
+ * writer then produces the whole output normally rather than a second
+ * implementation patching the gap.
+ */
+function reclaimOwnedPartialOutput(directory, existing) {
+  const reclaimed = [...existing.complete, ...existing.partial].sort();
+  for (const name of reclaimed) fs.rmSync(path.join(directory, name));
+  fs.rmdirSync(directory);
+  return reclaimed;
+}
+
+function materializeCandidateOutput({ directory, validation, onFileWritten = null }) {
+  const expected = catalogRecordCandidateDocuments(validation);
+  const existing = candidateOutputState(directory, expected);
+  if (existing.state === "PRESENT") {
+    return { directory, files: Object.keys(expected), reused: true, reclaimed: [] };
   }
-  return { ...writeCatalogRecordCandidate({ directory, validation }), reused: false };
+  if (existing.state === "FOREIGN") throw outputConflict(directory, existing);
+  const reclaimed = existing.state === "INCOMPLETE"
+    ? reclaimOwnedPartialOutput(directory, existing)
+    : [];
+  return {
+    ...writeCatalogRecordCandidate({ directory, validation, onFileWritten }),
+    reused: false,
+    reclaimed,
+  };
 }
 
 /**
@@ -555,7 +640,7 @@ function materializeCandidateOutput({ directory, validation }) {
  * cannot reproduce the registered record value hash refuses rather than writing
  * something that merely looks right.
  */
-async function repairRegisteredOutput({ root, runtime, state, operationalContext, registration }) {
+async function rebuildRegisteredCandidate({ root, runtime, state, operationalContext, registration }) {
   const { ledger } = state;
   const source = syntheticAppleCardSource(registration.requestedUrl, {
     sourceId: registration.sourceId,
@@ -585,11 +670,49 @@ async function repairRegisteredOutput({ root, runtime, state, operationalContext
     error.code = "CANDIDATE_REPAIR_MISMATCH";
     throw error;
   }
-  const written = materializeCandidateOutput({
+  return { evaluation, validation: evaluation.validation };
+}
+
+/**
+ * Re-materialize output for a registration whose recorded directory is gone or
+ * only partly written, using the capability rebuilt above.
+ */
+function repairRegisteredOutput({ registration, validation }) {
+  return materializeCandidateOutput({
     directory: registration.candidateDirectory,
-    validation: evaluation.validation,
+    validation,
   });
-  return { evaluation, written };
+}
+
+/**
+ * Classify every registered candidate's output against the bytes its own
+ * capability would produce. Expected content is rebuilt from the stored capture
+ * through the same validation the writer requires, so this cannot be satisfied
+ * by a file describing itself.
+ */
+async function inspectRegisteredOutputs({ root, runtime, state, operationalContext, registered }) {
+  const results = [];
+  for (const entry of registered) {
+    const directory = entry.document.candidateDirectory;
+    if (!directory) {
+      results.push({ entry, state: "NONE" });
+      continue;
+    }
+    let expected = null;
+    let validation = null;
+    try {
+      const rebuilt = await rebuildRegisteredCandidate({
+        root, runtime, state, operationalContext, registration: entry.document,
+      });
+      validation = rebuilt.validation;
+      expected = catalogRecordCandidateDocuments(validation);
+    } catch (error) {
+      results.push({ entry, state: "UNVERIFIABLE", error });
+      continue;
+    }
+    results.push({ entry, validation, ...candidateOutputState(directory, expected) });
+  }
+  return results;
 }
 
 /**
@@ -615,8 +738,9 @@ export async function runDurableRecordCycle({
 } = {}) {
   const { ledger, publisher } = state;
   // Ownership is asserted before anything reads or mutates durable state. The
-  // lock itself was taken when the state was opened, ahead of the ledger.
-  state.assertOwned("startup reconciliation");
+  // lock itself was taken when the state was opened, ahead of the ledger; a
+  // state opened for inspection has none and is refused here, not later.
+  state.assertOwned("run a durable cycle");
   const injectFault = (name) => {
     if (fault !== name) return;
     const error = new Error("injected qualification fault at " + name);
@@ -669,39 +793,48 @@ export async function runDurableRecordCycle({
     // A recorded output path that exists but holds something else is a
     // different inconsistency, and not one this run may resolve by writing: it
     // refuses and leaves those bytes exactly as they are.
-    const outputStates = registered.map((entry) => ({
-      entry,
-      ...candidateOutputState(entry.document.candidateDirectory, entry.recordValueHash),
-    }));
-    const foreign = outputStates.find((item) => item.state === "FOREIGN");
-    if (foreign) {
+    const outputStates = await inspectRegisteredOutputs({
+      root, runtime, state, operationalContext, registered,
+    });
+    const unverifiable = outputStates.find((item) => item.state === "UNVERIFIABLE");
+    if (unverifiable) {
       const error = new Error(
-        "registered candidate output path holds content this state did not write: "
-        + foreign.entry.document.candidateDirectory);
-      error.code = "CANDIDATE_OUTPUT_CONFLICT";
+        "registered candidate output cannot be verified: "
+        + String(unverifiable.error?.message || unverifiable.error));
+      error.code = "CANDIDATE_OUTPUT_UNVERIFIABLE";
       throw error;
     }
-    const unmaterialized = outputStates.find((item) => item.state === "MISSING")?.entry;
-    if (unmaterialized) {
-      const repaired = await repairRegisteredOutput({
-        root, runtime, state, operationalContext, registration: unmaterialized.document,
+    const foreign = outputStates.find((item) => item.state === "FOREIGN");
+    if (foreign) throw outputConflict(foreign.entry.document.candidateDirectory, foreign);
+    const damaged = outputStates.find((item) => item.state === "MISSING" || item.state === "INCOMPLETE");
+    if (damaged) {
+      const repaired = repairRegisteredOutput({
+        registration: damaged.entry.document,
+        validation: damaged.validation,
       });
       return {
         ...base,
         outcome: DURABLE_LIFECYCLE_OUTCOMES.REPAIRED_CANDIDATE_OUTPUT,
-        reason: "REGISTERED_OUTPUT_WAS_MISSING",
+        reason: damaged.state === "MISSING"
+          ? "REGISTERED_OUTPUT_WAS_MISSING"
+          : "REGISTERED_OUTPUT_WAS_INCOMPLETE",
+        repaired: {
+          state: damaged.state,
+          reclaimedFiles: repaired.reclaimed,
+          files: repaired.files,
+        },
         replay: true,
         retry: null,
         attemptId: null,
         accounting: null,
         capture: null,
         observation: null,
-        derived: repaired.evaluation.derived,
+        derived: damaged.validation ? { recordValueHash: damaged.validation.recordValueHash } : null,
         registration: {
-          ...unmaterialized.document,
-          attemptId: unmaterialized.attemptId,
-          directory: repaired.written.directory,
-          files: repaired.written.files,
+          ...damaged.entry.document,
+          attemptId: damaged.entry.attemptId,
+          directory: repaired.directory,
+          files: repaired.files,
         },
         retention: null,
         fixtureCalls: fixtureCalls.map((call) => ({ host: call.host, path: call.path })),
@@ -820,14 +953,14 @@ export async function runDurableRecordCycle({
       : null;
     if (registration && registration.candidateDirectory) {
       // Refuse before anything is committed if the intended path already holds
-      // content this run did not write.
+      // content this run did not write, compared against the exact bytes this
+      // run's own capability would produce there.
       const existing = candidateOutputState(
-        registration.candidateDirectory, registration.recordValueHash);
+        registration.candidateDirectory,
+        catalogRecordCandidateDocuments(evaluation.validation),
+      );
       if (existing.state === "FOREIGN") {
-        const error = new Error(
-          "candidate output path holds content this run did not write: " + registration.candidateDirectory);
-        error.code = "CANDIDATE_OUTPUT_CONFLICT";
-        throw error;
+        throw outputConflict(registration.candidateDirectory, existing);
       }
     }
 
@@ -904,6 +1037,11 @@ export async function runDurableRecordCycle({
       ? materializeCandidateOutput({
         directory: registration.candidateDirectory,
         validation: evaluation.validation,
+        // `materialize-partial` stops the real writer between its real file
+        // writes, which is the only way to produce a genuinely partial output.
+        onFileWritten: fault === "materialize-partial"
+          ? (name) => { if (name === "candidate.json") injectFault("materialize-partial"); }
+          : null,
       })
       : null;
 
