@@ -185,15 +185,32 @@ export function syntheticAppleCardSource(url, { sourceId = SYNTHETIC_SOURCE_ID }
   };
 }
 
-function readAdmissionAccounting(runtime, journalPath) {
+/**
+ * The gate's own journal, read back as measured accounting. Nothing here
+ * decides whether the accounting settled: that judgement is the runtime's
+ * `validateAdmissionJournalText`, over the exact bytes that were read.
+ */
+export function readAdmissionAccounting(runtime, journalPath) {
   const text = fs.readFileSync(journalPath, "utf8");
-  const records = text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const lines = text.split("\n").filter(Boolean);
+  const records = [];
+  let malformedLines = 0;
+  for (const line of lines) {
+    try {
+      records.push(JSON.parse(line));
+    } catch {
+      // A torn append is exactly what the validator is for. Reading it as far
+      // as it goes must never turn into an exception that hides the reason.
+      malformedLines += 1;
+    }
+  }
   const started = records.filter((record) => record.type === "STARTED");
   const settled = records.filter((record) => record.type === "SETTLED");
   return {
     journalPath,
     unresolvedReason: runtime.validateAdmissionJournalText(text),
     limits: records.find((record) => record.type === "LIMITS") || null,
+    malformedLines,
     startedCount: started.length,
     settledCount: settled.length,
     requests: started.map((start) => {
@@ -202,6 +219,7 @@ function readAdmissionAccounting(runtime, journalPath) {
         id: start.id,
         url: start.url,
         sourceId: start.sourceId,
+        at: start.at ?? null,
         outcome: close?.outcome ?? null,
         status: close?.status ?? null,
         bodyHash: close?.bodyHash ?? null,
@@ -217,6 +235,39 @@ function readAdmissionAccounting(runtime, journalPath) {
  * transport and candidate capture path, then read the persisted bytes back
  * through the runtime's own verification. Every request is journalled by the
  * gate; the journal is returned as measured accounting, not as a claim.
+ */
+export async function captureThroughAdmission({
+  runtime,
+  ledger,
+  admission,
+  source,
+  url,
+  role = "PRIMARY",
+} = {}) {
+  let citation = null;
+  let transportError = null;
+  let verified = null;
+  try {
+    citation = await admission.source(source.sourceId, () =>
+      runtime.captureCandidateSource(ledger, source, { role, url }));
+    verified = runtime.readVerifiedCandidateCapture(ledger, source, citation);
+  } catch (error) {
+    transportError = { code: error?.code || null, message: String(error?.message || error) };
+  }
+  return {
+    source,
+    citation,
+    transportError,
+    receipt: verified?.receipt ?? null,
+    bytes: verified?.bytes ?? null,
+    accounting: readAdmissionAccounting(runtime, admission.journalPath),
+  };
+}
+
+/**
+ * One controlled capture in a throwaway workspace, for callers that do not own
+ * a durable attempt. The durable lifecycle passes its own attempt-bound ledger
+ * and gate to `captureThroughAdmission` instead.
  */
 export async function captureSyntheticSource({
   runtime,
@@ -235,35 +286,18 @@ export async function captureSyntheticSource({
     path.join(stateRoot, "catalog-control.sqlite"),
     { runtimePackageRoot: runtime.root },
   );
-  let citation = null;
-  let transportError = null;
-  let verified = null;
-  let admission;
   try {
-    admission = runtime.createRequestAdmissionControl(namespace, {
+    const admission = runtime.createRequestAdmissionControl(namespace, {
       kind: "DIAGNOSTIC",
       captureRoot: path.join(workspace, "admission-captures"),
     });
-    citation = await admission.source(sourceId, () =>
-      runtime.captureCandidateSource(ledger, source, { role: "PRIMARY", url }));
-    verified = runtime.readVerifiedCandidateCapture(ledger, source, citation);
-  } catch (error) {
-    if (!admission) throw error;
-    transportError = { code: error?.code || null, message: String(error?.message || error) };
+    return await captureThroughAdmission({ runtime, ledger, admission, source, url });
   } finally {
     ledger.close();
   }
-  return {
-    source,
-    citation,
-    transportError,
-    receipt: verified?.receipt ?? null,
-    bytes: verified?.bytes ?? null,
-    accounting: readAdmissionAccounting(runtime, admission.journalPath),
-  };
 }
 
-function captureProvenance(capture) {
+export function captureProvenance(capture) {
   const receipt = capture.receipt;
   return {
     sourceId: receipt.sourceId,
@@ -339,6 +373,30 @@ export async function runConnectedAppleCardCapture({
         written: null,
       };
     }
+    return {
+      ...base,
+      ...await evaluateCapturedRecord({ root, operationalContext, capture, directory }),
+    };
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+  }
+}
+
+/**
+ * Everything that happens after bytes exist: restore the extract, derive the
+ * proposal, evaluate it, validate the candidate capability, and write the
+ * inactive candidate. Callers that own a durable attempt pass the same capture
+ * here rather than repeating any of this.
+ */
+export async function evaluateCapturedRecord({
+  root = ROOT,
+  operationalContext,
+  capture,
+  directory,
+} = {}) {
+  {
+    const operationalRecordValueHash = sha256Canonical(operationalContext.operationalRecord.value);
+    const base = { operationalRecordValueHash };
     const provenance = captureProvenance(capture);
     const capturedExtractHash = sha256Bytes(capture.bytes);
     if (capturedExtractHash !== provenance.contentHash) {
@@ -474,8 +532,6 @@ export async function runConnectedAppleCardCapture({
       bridge,
       written,
     };
-  } finally {
-    for (const cleanup of cleanups) cleanup();
   }
 }
 
