@@ -949,6 +949,7 @@ export async function runDurableRecordCycle({
   candidateDirectory = null,
   recheck = false,
   crashOnUnresolvedAccounting = false,
+  journalSourceId = null,
   cycleNow = null,
   fault = null,
   onAfterBegin = null,
@@ -1146,6 +1147,7 @@ export async function runDurableRecordCycle({
       admission,
       source,
       url: declaredSourceUrl,
+      journalSourceId,
     });
     const { observation } = observationFor({
       runtime,

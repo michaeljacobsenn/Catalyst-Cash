@@ -83,6 +83,17 @@ function canonicalJson(value) {
 }
 
 /** What the work *is*, so changed work cannot inherit an unrelated result. */
+/**
+ * The accounting figure for one reservation.
+ *
+ * A function is evaluated at each reservation rather than once per cycle,
+ * because exposure changes as this cycle's own requests start; a figure read at
+ * the top would be stale by the second candidate.
+ */
+function accountingNow(accounting) {
+  return typeof accounting === "function" ? accounting() : accounting;
+}
+
 /** An aggregate reservation may only proceed on a request count the caller can vouch for. */
 function qualifiedAccounting(accounting) {
   return Boolean(accounting) && typeof accounting === "object" && !Array.isArray(accounting)
@@ -277,7 +288,7 @@ export async function runFreshnessCycle({
   // A period ceiling cannot be enforced against requests nobody can count. The
   // ledger refuses such a reservation; the cycle refuses to select work at all,
   // so an unknown count never even reaches the claim.
-  if (state?.periods && !qualifiedAccounting(accounting)) {
+  if (state?.periods && !qualifiedAccounting(accountingNow(accounting))) {
     return summarise(null, [], recovered, durablePendingWork(directory),
       { allowanceAvailable: false, executorCalls: 0, reconciliation: ["UNKNOWN_ACCOUNTING"],
         schedule: scheduleFreshnessWork({ candidates, now, jitterMs }) });
@@ -327,7 +338,8 @@ export async function runFreshnessCycle({
     // that produced two executions and one charge. Unset in every other caller.
     if (beforeClaim) await beforeClaim(candidate);
     const reservation = reserveBudget({
-      directory, runnerId, requestId, estimate: candidate.estimatedCost, limit, now, accounting,
+      directory, runnerId, requestId, estimate: candidate.estimatedCost, limit, now,
+      accounting: accountingNow(accounting),
       ...(leaseMs === undefined ? {} : { leaseMs }),
     });
     // The claim, not the token, decides whether this process may run the work.
@@ -351,7 +363,7 @@ export async function runFreshnessCycle({
     let result;
     try {
       executorCalls += 1;
-      result = await execute(candidate);
+      result = await execute(candidate, { requestId, token: reservation.token });
     } catch (error) {
       // A failure is not a report that nothing was spent. The hold stays.
       cycleAttempts.push({ id: candidate.id, requestId, outcome: RUN_OUTCOME.EXECUTOR_FAILED,

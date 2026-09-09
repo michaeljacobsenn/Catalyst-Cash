@@ -243,12 +243,18 @@ export async function captureThroughAdmission({
   source,
   url,
   role = "PRIMARY",
+  // The label the admission journal records this request under. It defaults to
+  // the registry source, and exists because the two answer different questions:
+  // the registry says which document is being fetched, while the journal has to
+  // say which authorization the request was started under. Tying them together
+  // would force a new registry entry per authorization and churn the manifest.
+  journalSourceId = null,
 } = {}) {
   let citation = null;
   let transportError = null;
   let verified = null;
   try {
-    citation = await admission.source(source.sourceId, () =>
+    citation = await admission.source(journalSourceId ?? source.sourceId, () =>
       runtime.captureCandidateSource(ledger, source, { role, url }));
     verified = runtime.readVerifiedCandidateCapture(ledger, source, citation);
   } catch (error) {

@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+// Queue to recovery, offline, through the paths that already exist.
+//
+//   runtime events table          what work exists and when it became due
+//     -> freshnessCandidatesFromQueue
+//     -> qualifiedRequestExposure  what this state has started and not settled
+//     -> runFreshnessCycle         schedule, select, reserve, claim
+//     -> runDurableRecordCycle     one admitted A3 capture
+//     -> settleReservation         the requests actually started
+//
+// Lock order is declared here and enforced by construction: the runtime's
+// AtomicRunLock is taken when the A3 state opens and held for the whole cycle,
+// and `runFreshnessCycle` calls its executor outside both freshness locks, so a
+// freshness lock is never held while the runtime lock is acquired. Holding the
+// runtime lock across the cycle is also what makes the exposure figure stable:
+// no other process can start or settle a request in that state while this one
+// is deciding what it may reserve.
+//
+// Nothing here is a second queue, ledger, counter, scheduler or replay
+// authority. The events table decides what is due, the budget ledger decides
+// what may be spent, the execution journal decides what has already run, and
+// the admission journal decides what was actually requested.
+//
+// ZERO AUTHORITATIVE CREDIT and no acquisition: the transport is the runtime's
+// controlled fixture, and this is intended to run inside the kernel-denial
+// launcher on top of that.
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  buildSyntheticFixtureBody, loadQualifiedRuntime,
+} from "./apple-card-connected-capture.mjs";
+import {
+  loadDurableRuntime, openDurableState, runDurableRecordCycle,
+} from "./apple-card-durable-lifecycle.mjs";
+import { reservationFacts } from "./freshness-budget-ledger.mjs";
+import { exposureAccounting, qualifiedRequestExposure } from "./freshness-exposure.mjs";
+import { freshnessCandidatesFromQueue, releaseQueueClaim } from "./freshness-queue-source.mjs";
+import { RUN_OUTCOME, runFreshnessCycle } from "./freshness-run.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/** The configured actor whose capability covers the freshness queue categories. */
+export const QUEUE_OWNER = "catalog-daily-investigator";
+
+export { openDurableState as openIntegrationState };
+
+/**
+ * The source identity an admitted request is started under, derived from the
+ * reservation that authorized it.
+ *
+ * The runtime's id grammar does not admit a reservation identity verbatim, so
+ * this is a stable one-way derivation of it. Association needs no stored
+ * mapping: any known hold can be hashed and compared, and an admitted request
+ * naming something no hold hashes to is one this state cannot attribute.
+ */
+export function exposureSourceId(requestId) {
+  return `fx-${crypto.createHash("sha256").update(String(requestId)).digest("hex").slice(0, 40)}`;
+}
+
+/** The identities of holds that are still outstanding, in admitted-request form. */
+export function outstandingHoldSourceIds(directory) {
+  return reservationFacts({ directory })
+    .filter((entry) => entry.status !== "SETTLED" && entry.status !== "RELEASED")
+    .map((entry) => exposureSourceId(entry.requestId));
+}
+
+/**
+ * One integrated cycle.
+ *
+ * `accounting` is a function rather than a value on purpose. Exposure changes
+ * as this cycle's own requests start, and a figure read once at the top would
+ * be stale by the second candidate — the check-then-reserve race in another
+ * guise. It is recomputed inside each reservation, from A3 state this process
+ * holds the lock on, so what the ledger qualifies is what is true at that
+ * moment.
+ */
+export async function runQueuedFreshnessCycle({
+  root = ROOT,
+  runtime,
+  state,
+  freshnessDirectory,
+  runnerId = "freshness-runner",
+  limit,
+  now = Date.now(),
+  cycleNow = null,
+  jitterMs = 0,
+  fixtureBody = null,
+  queueOwner = QUEUE_OWNER,
+  executeRecordCycle = null,
+  crashOnUnresolvedAccounting = false,
+  // Accepted and ignored on purpose. Exposure on this path is qualified from A3
+  // state; a caller saying its accounting is known does not make it so.
+  callerAccounting = null,
+} = {}) {
+  void callerAccounting;
+  fs.mkdirSync(freshnessDirectory, { recursive: true, mode: 0o700 });
+  const queue = freshnessCandidatesFromQueue({ ledger: state.ledger, owner: queueOwner, now });
+
+  const exposureNow = () => qualifiedRequestExposure({
+    runtime, state, holds: outstandingHoldSourceIds(freshnessDirectory),
+  });
+  let lastExposure = exposureNow();
+  const accounting = () => {
+    lastExposure = exposureNow();
+    return exposureAccounting(lastExposure);
+  };
+
+  const executed = [];
+  const summary = await runFreshnessCycle({
+    directory: freshnessDirectory,
+    runnerId,
+    limit,
+    accounting,
+    now,
+    jitterMs,
+    candidates: queue.candidates,
+    execute: async (candidate, { requestId }) => {
+      const record = executeRecordCycle
+        ? await executeRecordCycle({ candidate, requestId })
+        : await runDurableRecordCycle({
+          root,
+          runtime,
+          state,
+          fixtureBody,
+          cycleNow,
+          crashOnUnresolvedAccounting,
+          // The A3 source registry stays exactly as it is; only the admission
+          // journal records which reservation authorized the request.
+          journalSourceId: exposureSourceId(requestId),
+        });
+      // Measured, never estimated: every admitted start in this cycle's own
+      // journal, redirects and retries included.
+      const started = record?.accounting?.startedCount;
+      executed.push({ id: candidate.id, outcome: record?.outcome ?? null, started: started ?? null });
+      if (!Number.isSafeInteger(started)) {
+        // No countable accounting means no measurement, so nothing is settled
+        // and the hold stays outstanding for reconciliation.
+        return {};
+      }
+      return { cost: started };
+    },
+  });
+
+  // The queue keeps whatever this cycle did not finish. Completion is not
+  // written back: acknowledging a maintenance event requires a registered
+  // evidence packet, which is proof-path authority this integration does not
+  // hold, so a finished occurrence is recorded in the execution journal and the
+  // queue row simply stays claimed until its lease lapses.
+  const deferred = [];
+  for (const attempt of summary.attempts) {
+    if (attempt.outcome === RUN_OUTCOME.EXECUTED || attempt.outcome === RUN_OUTCOME.ALREADY_EXECUTED) continue;
+    if (!queue.claimed.includes(attempt.id)) continue;
+    try {
+      releaseQueueClaim({
+        ledger: state.ledger,
+        owner: queueOwner,
+        eventId: attempt.id,
+        retryAt: new Date(now + 60_000).toISOString(),
+        reasonCode: "FRESHNESS_CYCLE_INCOMPLETE",
+      });
+      deferred.push(attempt.id);
+    } catch {
+      // A row this cycle no longer owns is the queue's to resolve, not this
+      // cycle's to force.
+    }
+  }
+
+  return {
+    ...summary,
+    queue: {
+      owner: queueOwner,
+      claimed: queue.claimed,
+      deferred,
+      candidates: queue.candidates.map((candidate) => ({
+        id: candidate.id,
+        occurrenceAt: new Date(candidate.dueAt).toISOString(),
+        estimatedCost: candidate.estimatedCost,
+        category: candidate.category,
+      })),
+    },
+    exposure: lastExposure,
+    executed,
+  };
+}
+
+/**
+ * Damage this state's accounting the way a real interruption would, for
+ * qualification. `torn` leaves a record the canonical validator cannot read;
+ * `foreign` leaves a well-formed open request started under an identity no hold
+ * in this state accounts for.
+ */
+export function damageAccounting(state, kind) {
+  const attemptId = `diagnostic-${crypto.randomUUID()}`;
+  const namespace = path.join(state.stateRoot, "artifacts", "inflight", attemptId);
+  fs.mkdirSync(namespace, { recursive: true, mode: 0o700 });
+  const limits = `${JSON.stringify({ type: "LIMITS", kind: "DIAGNOSTIC", at: new Date().toISOString() })}\n`;
+  const started = JSON.stringify({
+    type: "STARTED", id: 1, sourceId: "fx-not-a-hold-in-this-state",
+    url: "https://www.apple.com/newsroom/", active: 1, at: new Date().toISOString(),
+  });
+  fs.writeFileSync(
+    path.join(namespace, "request-admission.txt"),
+    kind === "torn" ? `${limits}${started.slice(0, started.length / 2)}` : `${limits}${started}\n`,
+    { mode: 0o600 },
+  );
+  return attemptId;
+}
+
+function argumentValue(args, flag) {
+  const index = args.indexOf(flag);
+  if (index < 0) return null;
+  const value = args[index + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`${flag} requires a value`);
+  return value;
+}
+
+/**
+ * Seed the queue with work, through the ledger's own enqueue path.
+ * Qualification input: it creates queue rows, and nothing else.
+ */
+export function seedQueuedWork({ state, count }) {
+  const seeded = [];
+  for (let index = 0; index < count; index += 1) {
+    const event = state.ledger.enqueueControlEvent({
+      category: "SOURCE_CHANGED",
+      severity: "MEDIUM",
+      sourceId: null,
+      factId: `fact-${index}`,
+      surfaceId: null,
+      payload: { reasonCode: "REFRESH_DUE" },
+    });
+    seeded.push(event?.eventId ?? null);
+  }
+  return seeded;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const stateRoot = argumentValue(args, "--state-root");
+  const freshnessDirectory = argumentValue(args, "--freshness");
+  if (!stateRoot || !freshnessDirectory) throw new Error("--state-root and --freshness are required");
+  const cycleNow = argumentValue(args, "--cycle-clock");
+  const daily = argumentValue(args, "--daily");
+  const limit = { daily: daily === null ? 10 : Number(daily), monthly: 100 };
+  const fixtureArgument = argumentValue(args, "--fixture");
+  if (args.includes("--crash-after-start")) process.env.ADMISSION_SETTLEMENT_FAULT = "eio";
+  const runtime = await loadDurableRuntime();
+  await loadQualifiedRuntime();
+  const state = openDurableState({ runtime, stateRoot });
+  try {
+    const seed = argumentValue(args, "--seed-queue");
+    if (seed) seedQueuedWork({ state, count: Number(seed) });
+    if (args.includes("--corrupt-accounting")) damageAccounting(state, "torn");
+    if (args.includes("--foreign-request")) damageAccounting(state, "foreign");
+    if (args.includes("--seed-only")) {
+      process.stdout.write(`${JSON.stringify({ seeded: Number(seed || 0) }, null, 2)}\n`);
+    } else {
+      // Read after any seeding: queue rows are stamped by the ledger's own
+      // clock, and a cycle clock taken before them would find its own input not
+      // yet due. `--cycle-clock` pins only the A3 evidence cycle.
+      const now = Date.now();
+      const result = await runQueuedFreshnessCycle({
+        runtime,
+        state,
+        freshnessDirectory,
+        runnerId: argumentValue(args, "--runner") || "freshness-runner",
+        limit,
+        // `--not-due` runs the cycle from an instant before the rows were
+        // queued, which is what "nothing is due yet" actually looks like.
+        now: now - (args.includes("--not-due") ? 60_000 : 0),
+        cycleNow,
+        crashOnUnresolvedAccounting: args.includes("--crash-after-start"),
+        callerAccounting: args.includes("--assert-known")
+          ? { known: true, unresolvedRequests: 0 }
+          : null,
+        fixtureBody: fixtureArgument === null
+          ? null
+          : await buildSyntheticFixtureBody({ overrides: JSON.parse(fixtureArgument) }),
+      });
+      const { attempts, ...reportable } = result;
+      process.stdout.write(`${JSON.stringify({ ...reportable, attempts }, null, 2)}\n`);
+      process.stdout.write("\nQUEUED FRESHNESS CYCLE. Authoritative credit: NONE.\n");
+      if (result.reconciliation.includes("UNKNOWN_ACCOUNTING")) {
+        process.stderr.write(`UNKNOWN_ACCOUNTING: ${result.exposure.reason} (${result.exposure.validatorReason ?? "n/a"})\n`);
+        process.exitCode = 1;
+      }
+    }
+  } catch (error) {
+    process.stderr.write(`${String(error?.code || "RUN_FAILED")}: ${String(error?.message || error)}\n`);
+    process.exitCode = 1;
+  } finally {
+    state.close();
+  }
+}
