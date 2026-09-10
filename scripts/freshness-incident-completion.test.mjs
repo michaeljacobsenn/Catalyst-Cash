@@ -24,20 +24,15 @@
 // human review, issuer verification or owner policy adoption.
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildSyntheticFixtureBody } from "./apple-card-connected-capture.mjs";
-import { APPLE_CARD_PILOT } from "./apple-card-rewards-pilot.mjs";
 import {
   loadDurableRuntime,
   openDurableState,
   runDurableRecordCycle,
-  syncSyntheticDurableManifest,
-  OUTPUT_CLAIM_DIRECTORY,
 } from "./apple-card-durable-lifecycle.mjs";
 import {
   INCIDENT_GATEWAY,
@@ -53,102 +48,21 @@ import {
   MAINTENANCE_RETENTION,
   runStateMaintenance,
 } from "./freshness-state-maintenance.mjs";
+import {
+  BASELINE_REQUEST,
+  BEFORE_EXPIRY,
+  JUDGE_REQUEST,
+  ROOT,
+  age,
+  cleanupWorkspaces,
+  durableFingerprint,
+  listing,
+  stateWithUpkeepIncident,
+} from "./freshness-incident-completion.test-fixture.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DAY_MS = 86_400_000;
-// The scheduling clock the rest of the A5 suites pin, so a settled record stays
-// settled and a replay is a replay rather than an expiry.
-const BEFORE_EXPIRY = "2026-07-10T18:00:00.000Z";
-const SURFACE_ID = "REWARDS_CATALOG_SYNTHETIC";
-const temporaryDirectories = [];
 let runtime;
 let gateways;
 let fixtureBody;
-
-function workspace(prefix) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-  temporaryDirectories.push(base);
-  return { base, stateRoot: path.join(base, "a3"), candidate: path.join(base, "candidate") };
-}
-
-function removeSealedTree(target) {
-  let entries;
-  try {
-    fs.chmodSync(target, 0o700);
-    entries = fs.readdirSync(target, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory() && !entry.isSymbolicLink()) removeSealedTree(path.join(target, entry.name));
-  }
-}
-
-function listing(directory) {
-  try {
-    return fs.readdirSync(directory).sort();
-  } catch {
-    return [];
-  }
-}
-
-function age(target, days) {
-  const when = new Date(Date.now() - days * DAY_MS);
-  fs.utimesSync(target, when, when);
-}
-
-/**
- * One synthetic surface checkpoint, written and recorded while the attempt that
- * produced it is still running. Fixture authority, stated as such: the status is
- * supplied by the case, and the inventory it reports is the surface's own.
- */
-function stageSurfaceCheckpoint(state, status) {
-  return ({ attemptId }) => {
-    const surface = state.ledger.surfaceSnapshot(SURFACE_ID);
-    const completedAt = new Date().toISOString();
-    const written = state.publisher.writeArtifact(attemptId, "surface-check.json", {
-      schemaVersion: 1,
-      attemptId,
-      surfaceId: surface.surfaceId,
-      inventory: { entries: [APPLE_CARD_PILOT.recordId] },
-      inventoryHash: surface.inventoryHash,
-      discoveredCount: surface.inventoryCount,
-      adapterVersion: surface.maintenanceAdapter,
-      status,
-      completedAt,
-    });
-    state.ledger.recordSurfaceCheckpoint(attemptId, {
-      surfaceId: surface.surfaceId,
-      inventoryHash: surface.inventoryHash,
-      adapterVersion: surface.maintenanceAdapter,
-      status,
-      completedAt,
-      evidenceHash: written.sha256,
-      discoveredCount: surface.inventoryCount,
-    });
-  };
-}
-
-/**
- * A disposable state carrying one maintenance row and, one cycle later, the
- * exact published proof that answers it.
- */
-async function stateWithUpkeepIncident(prefix, { withCandidate = false } = {}) {
-  const space = workspace(prefix);
-  const state = openDurableState({ runtime, stateRoot: space.stateRoot });
-  await syncSyntheticDurableManifest({ runtime, state, root: ROOT });
-  const first = await runDurableRecordCycle({
-    root: ROOT, runtime, state, fixtureBody, syncRegistry: false, cycleNow: BEFORE_EXPIRY,
-    candidateDirectory: withCandidate ? space.candidate : null,
-    onAfterBegin: stageSurfaceCheckpoint(state, "BLOCKED"),
-  });
-  const second = await runDurableRecordCycle({
-    root: ROOT, runtime, state, fixtureBody, syncRegistry: false, recheck: true,
-    cycleNow: BEFORE_EXPIRY,
-    onAfterBegin: stageSurfaceCheckpoint(state, "PASS"),
-  });
-  return { space, state, first, second };
-}
 
 function upkeepRow(state) {
   return openIncidents(state).find((event) => event.category === "SURFACE_UPKEEP_FAILED");
@@ -158,49 +72,13 @@ function baselineRow(state) {
   return openIncidents(state).find((event) => event.category === "NEW_BASELINE");
 }
 
-/** Everything a refusal must leave exactly as it found it. */
-function durableFingerprint(state) {
-  const stateRoot = state.stateRoot;
-  return {
-    database: fs.readFileSync(path.join(stateRoot, "catalog-control.sqlite")).length,
-    events: state.ledger.db
-      .prepare("SELECT event_id, status, disposition, payload_json, lease_owner FROM events ORDER BY event_id")
-      .all(),
-    packets: state.ledger.db.prepare("SELECT event_id, packet_hash FROM verified_packets ORDER BY event_id").all(),
-    attempts: Number(state.ledger.db.prepare("SELECT COUNT(*) AS count FROM attempts").get().count),
-    pins: state.ledger.retentionPins(),
-    gateway: listing(path.join(stateRoot, "gateway", "verified-control"))
-      .concat(listing(path.join(stateRoot, "gateway", "verified"))),
-  };
-}
-
-const JUDGE_REQUEST = Object.freeze({
-  actor: "catalog-maintenance-judge",
-  disposition: "AUDIT_PASSED",
-  resolutionCode: "SURFACE_CHECK_PASSED",
-});
-
-const BASELINE_REQUEST = Object.freeze({
-  reviewer: "catalog-daily-investigator",
-  actor: "catalog-sole-writer",
-  decision: "NO_MATERIAL_CHANGE",
-  disposition: "VERIFIED_NO_MATERIAL_CHANGE",
-  resolutionCode: "BASELINE_VERIFIED_NO_CHANGE",
-  values: {},
-});
-
 beforeAll(async () => {
   runtime = await loadDurableRuntime();
   gateways = await loadIncidentGateways(runtime);
   fixtureBody = await buildSyntheticFixtureBody({ root: ROOT, overrides: { "catch-all": "2.25" } });
 }, 300_000);
 
-afterAll(() => {
-  for (const created of temporaryDirectories) {
-    removeSealedTree(created);
-    fs.rmSync(created, { recursive: true, force: true });
-  }
-});
+afterAll(() => cleanupWorkspaces());
 
 describe("a supported incident completes the runtime's own submission, registration and acknowledgement", () => {
   let fixture;
@@ -209,7 +87,7 @@ describe("a supported incident completes the runtime's own submission, registrat
   let result;
 
   beforeAll(async () => {
-    fixture = await stateWithUpkeepIncident("incident-supported-");
+    fixture = await stateWithUpkeepIncident({ runtime, fixtureBody, prefix: "incident-supported-" });
     event = upkeepRow(fixture.state);
     // Read while the row is still open: completion closes it, and a closed row
     // offers nothing.
@@ -281,7 +159,7 @@ describe("acknowledgement happens only where the existing contract authorizes it
   let fixture;
 
   beforeAll(async () => {
-    fixture = await stateWithUpkeepIncident("incident-refusal-");
+    fixture = await stateWithUpkeepIncident({ runtime, fixtureBody, prefix: "incident-refusal-" });
   }, 600_000);
 
   afterAll(() => fixture?.state.close());
@@ -343,7 +221,7 @@ describe("restart preserves acknowledgement, ownership, accounting and replay", 
   let eventId;
 
   beforeAll(async () => {
-    fixture = await stateWithUpkeepIncident("incident-restart-", { withCandidate: true });
+    fixture = await stateWithUpkeepIncident({ runtime, fixtureBody, prefix: "incident-restart-", withCandidate: true });
     const event = upkeepRow(fixture.state);
     eventId = event.eventId;
     expect(completeIncident(fixture.state, gateways, event, JUDGE_REQUEST).acknowledged).toBe(true);
@@ -411,8 +289,8 @@ describe("what acknowledgement does to the sweeps that follow it", () => {
   let answered;
 
   beforeAll(async () => {
-    open = await stateWithUpkeepIncident("incident-retention-open-");
-    answered = await stateWithUpkeepIncident("incident-retention-ack-");
+    open = await stateWithUpkeepIncident({ runtime, fixtureBody, prefix: "incident-retention-open-" });
+    answered = await stateWithUpkeepIncident({ runtime, fixtureBody, prefix: "incident-retention-ack-" });
     const event = upkeepRow(answered.state);
     expect(completeIncident(answered.state, gateways, event, JUDGE_REQUEST).acknowledged).toBe(true);
   }, 900_000);
