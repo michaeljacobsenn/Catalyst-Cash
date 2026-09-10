@@ -20,12 +20,21 @@
 // `assertionsMatchExactScope` before anything can be registered, so a value
 // this module was handed cannot masquerade as source-extracted evidence.
 //
-// Refusal happens before mutation. Every check that can be made by reading is
-// made by reading — `assertObservationPromotable`, `verifyPacketForEvent`,
-// `discoverControlProofCandidates`, which itself validates every candidate it
-// returns — and only once all of them pass does anything claim a lease, write a
-// packet or acknowledge a row. A refused incident leaves the state byte for
-// byte as it was.
+// Preflight refusal and partial durable progress are different outcomes, and
+// the result says which one happened. Every check that can be made by reading
+// is made by reading — the stale-handle comparison, `assertObservationPromotable`,
+// `verifyPacketForEvent`, `discoverControlProofCandidates`, the surviving-packet
+// reader, and a preview of exactly which rows the queue would claim. A refusal
+// from any of those is a preflight refusal and writes nothing at all.
+//
+// Once the claim is taken, nothing that follows is undone by returning.
+// Releasing a lease is not a rollback: the maintenance claim has already
+// stamped `workflowPhase`, `proofReadyAt` and `proofCandidateSetHash` into the
+// row's payload, and the release moves `lease_until` and `updated_at` rather
+// than restoring them. A packet registered before a failed acknowledgement
+// stays registered. `durable` on every result reports exactly that, and a
+// retry reuses the surviving packet through the runtime's own reader instead
+// of regenerating bytes the immutable gateway would reject.
 //
 // This is not recurring work. It opens no admission namespace, begins no
 // attempt, touches no transport and consumes no allowance. It is invoked
@@ -64,6 +73,33 @@ export const INCIDENT_REFUSAL = Object.freeze({
   DISPOSITION_NOT_OFFERED: "DISPOSITION_NOT_OFFERED",
   EVENT_NOT_CLAIMED: "EVENT_NOT_CLAIMED",
   ALREADY_ACKNOWLEDGED: "ALREADY_ACKNOWLEDGED",
+  // The caller handed a snapshot that no longer describes the durable row.
+  STALE_EVENT_HANDLE: "STALE_EVENT_HANDLE",
+  // The queue would sweep companions in with the target, and it exposes no way
+  // to ask for one row. Named in full by `MISSING_TARGETED_CLAIM_INTERFACE`.
+  TARGETED_CLAIM_UNAVAILABLE: "TARGETED_CLAIM_UNAVAILABLE",
+  // A packet is already registered for this event and does not describe the
+  // requested disposition. Reusing it would misattribute somebody else's work.
+  REGISTERED_PACKET_CONFLICT: "REGISTERED_PACKET_CONFLICT",
+});
+
+/**
+ * The interface the sealed queue does not expose, stated exactly rather than
+ * worked around.
+ *
+ * Both claim entries — `CatalogLedger.claimPending` and
+ * `maintenance-queue.claimProofReadyMaintenanceWork` — select their candidates
+ * by ordering and take the first `limit` of them. Neither accepts an event id.
+ * Completing one row therefore either sweeps companions into the same claim, or
+ * refuses. Releasing a companion afterwards is not a rollback: the maintenance
+ * claim has already stamped `workflowPhase`, `proofReadyAt` and
+ * `proofCandidateSetHash` into its payload, and the release leaves those in
+ * place while moving `lease_until` and `updated_at`.
+ */
+export const MISSING_TARGETED_CLAIM_INTERFACE = Object.freeze({
+  contract: "lib/control-plane.mjs CatalogLedger.claimPending, "
+    + "lib/maintenance-queue.mjs claimProofReadyMaintenanceWork",
+  missing: "a claim entry that takes one event id and leases only that row",
 });
 
 const OPEN_STATUSES = Object.freeze(["PENDING", "CLAIMED"]);
@@ -85,13 +121,17 @@ export async function loadIncidentGateways(runtime) {
   ]);
   return Object.freeze({
     submitEvidencePacket: gateway.submitEvidencePacket,
+    readVerifiedEvidencePacket: gateway.readVerifiedEvidencePacket,
     verifyPacketForEvent: gateway.verifyPacketForEvent,
     submitControlPacket: control.submitControlPacket,
+    readVerifiedControlPacket: control.readVerifiedControlPacket,
     acknowledgeVerifiedControlPacket: control.acknowledgeVerifiedControlPacket,
     discoverControlProofCandidates: control.discoverControlProofCandidates,
     claimProofReadyMaintenanceWork: queue.claimProofReadyMaintenanceWork,
+    proofReadyMaintenanceWork: queue.proofReadyMaintenanceWork,
     CATALOG_ACTORS: roles.CATALOG_ACTORS,
     actorHasCapability: roles.actorHasCapability,
+    actorMayClaimEvent: roles.actorMayClaimEvent,
   });
 }
 
@@ -247,7 +287,16 @@ export function inspectIncident(state, gateways, staleEvent, request = null) {
   const event = state.ledger.getEvent(staleEvent?.eventId) || staleEvent;
   const gateway = gatewayFor(event);
   const now = state.ledger.clock();
-  const base = { eventId: event.eventId, category: event.category, status: event.status, gateway, attemptId: event.attemptId ?? null };
+  const base = {
+    eventId: event.eventId,
+    category: event.category,
+    status: event.status,
+    gateway,
+    attemptId: event.attemptId ?? null,
+    // Which identity fields the caller's snapshot disagrees with. Inspection
+    // itself always reads the durable row; completion refuses on any drift.
+    staleHandle: staleHandleDrift(staleEvent, event),
+  };
   if (!OPEN_STATUSES.includes(event.status)) {
     return { ...base, ready: false, refusal: refusal(INCIDENT_REFUSAL.ALREADY_ACKNOWLEDGED, "event is not open") };
   }
@@ -319,8 +368,118 @@ function isoSeconds(now) {
 }
 
 /**
- * Take the lease on exactly one event through the claim path the runtime
- * assigns to its kind, releasing anything else the claim swept up.
+ * The identity fields a caller's snapshot must still agree with.
+ *
+ * Status is deliberately absent: a row acknowledged since it was listed is not
+ * a stale handle, it is a closed row, and `inspectIncident` already says so.
+ * These are the fields that decide which gateway applies and what the packet
+ * binds to, so disagreeing on any of them means the caller is describing a
+ * different row than the one about to be mutated.
+ */
+const HANDLE_IDENTITY_FIELDS = Object.freeze([
+  "category", "surfaceId", "attemptId", "sourceId", "observationHash", "factId",
+]);
+
+export function staleHandleDrift(handle, current) {
+  if (!handle || !current) return [];
+  return HANDLE_IDENTITY_FIELDS.filter((field) =>
+    Object.hasOwn(handle, field) && (handle[field] ?? null) !== (current[field] ?? null));
+}
+
+/** The registration row the ledger holds for this event, or null. */
+function registeredPacketRow(state, eventId) {
+  return state.ledger.db
+    .prepare("SELECT * FROM verified_packets WHERE event_id=?").get(eventId) ?? null;
+}
+
+function registrationRecord(row, { reused }) {
+  return row === null ? null : Object.freeze({
+    path: row.packet_path,
+    packetHash: row.packet_hash,
+    packetType: row.packet_type,
+    actor: row.actor,
+    reused,
+  });
+}
+
+/**
+ * A packet that survived a failed acknowledgement, verified rather than assumed.
+ *
+ * Submission registers before acknowledgement, and the registration is
+ * immutable: `writeImmutableFile` refuses different bytes at the same path with
+ * `GATEWAY_CONFLICT`. A retry that regenerates the packet therefore fails as
+ * soon as the clock has moved past the second the first one recorded — the only
+ * thing that changed is `generatedAt`. So a retry must not regenerate. It reads
+ * the surviving packet back through the runtime's own reader, which revalidates
+ * it against the event and calls `verifyRegisteredPacket`, and resumes.
+ *
+ * Reuse is allowed only when the surviving packet describes the same work: same
+ * actor, and the same disposition and resolution — or, on the evidence gateway,
+ * the same reviewer, decision and observation. Anything else is a genuine
+ * conflict and is refused with the registration disclosed, because reusing it
+ * would attribute one actor's decision to another's request.
+ */
+function survivingRegistration(state, gateways, event, inspected, request) {
+  const row = registeredPacketRow(state, event.eventId);
+  if (row === null) return { row: null, reusable: false, conflict: null };
+  const gatewayRoot = path.join(state.stateRoot, "gateway");
+  let verified;
+  try {
+    verified = inspected.gateway === INCIDENT_GATEWAY.CONTROL
+      ? gateways.readVerifiedControlPacket(state.ledger, gatewayRoot, event.eventId)
+      : gateways.readVerifiedEvidencePacket(state.ledger, gatewayRoot, event.eventId);
+  } catch (error) {
+    return { row, reusable: false, conflict: refusalFrom(error) };
+  }
+  const packet = verified.packet;
+  const matches = inspected.gateway === INCIDENT_GATEWAY.CONTROL
+    ? packet.actor === request.actor
+      && packet.disposition === inspected.selected.disposition
+      && packet.resolutionCode === inspected.selected.resolutionCode
+    : packet.reviewer === request.reviewer
+      && packet.decision === request.decision
+      && packet.observationHash === event.observationHash;
+  if (!matches) {
+    return {
+      row,
+      reusable: false,
+      conflict: refusal(INCIDENT_REFUSAL.REGISTERED_PACKET_CONFLICT,
+        "a packet is already registered for this event and describes different work"),
+    };
+  }
+  return { row, reusable: true, conflict: null, packetHash: verified.packetHash };
+}
+
+/**
+ * Exactly which rows this owner's claim would take, read without taking any.
+ *
+ * For a maintenance row this is the queue's own lister — `claimProofReadyMaintenanceWork`
+ * iterates precisely `proofReadyMaintenanceWork(ledger, { owner, limit, now })`,
+ * so the preview and the claim cannot disagree. For a research row there is no
+ * exported lister, so the same selection `claimPending` performs is reproduced
+ * from the ledger's own `listEvents` and the roles module's own
+ * `actorMayClaimEvent`: a row is available when it is PENDING with no live
+ * retry stamp, or CLAIMED with an expired lease.
+ */
+export function claimableCandidates(state, gateways, event, owner) {
+  const now = state.ledger.clock();
+  if (gatewayFor(event) === INCIDENT_GATEWAY.CONTROL) {
+    return gateways.proofReadyMaintenanceWork(state.ledger, { owner, limit: 100, now })
+      .map((item) => item.event.eventId);
+  }
+  const nowMs = now.getTime();
+  return state.ledger.listEvents({ statuses: [...OPEN_STATUSES] })
+    .filter((row) => row.category === event.category)
+    .filter((row) => (row.status === "PENDING"
+      ? !row.leaseUntil || Date.parse(row.leaseUntil) <= nowMs
+      : Date.parse(row.leaseUntil || "") <= nowMs))
+    .filter((row) => gateways.actorMayClaimEvent(owner, row))
+    .map((row) => row.eventId);
+}
+
+/**
+ * Take the lease on one event through the claim path the runtime assigns to its
+ * kind, asking for a single row.
  *
  * The two paths are not interchangeable, and using the wrong one is why a
  * maintenance row looks unclaimable. A research row is claimed by
@@ -328,28 +487,35 @@ function isoSeconds(now) {
  * Judge only once the row carries the proof-ready control phase, and the only
  * thing that stamps that phase is `claimProofReadyMaintenanceWork`, which
  * stamps and claims in one transaction after re-deriving the proof candidates
- * itself. So the Judge's claim is the runtime's own, not a lease this module
- * arranges around it.
+ * itself.
  *
- * Neither path claims by id, so a companion row that came along is put straight
- * back, immediately reclaimable, rather than being held by a pass that is not
- * going to review it.
+ * Neither path claims by id. Asking for one row bounds what a lost race can
+ * disturb to one companion instead of a hundred, and that companion is
+ * reported rather than quietly released: the maintenance claim has already
+ * written its proof-ready payload, and releasing does not take it back.
  */
 function claimOne(state, gateways, event, owner) {
   const claimed = gatewayFor(event) === INCIDENT_GATEWAY.CONTROL
-    ? gateways.claimProofReadyMaintenanceWork(state.ledger, { owner, limit: 100 })
+    ? gateways.claimProofReadyMaintenanceWork(state.ledger, { owner, limit: 1 })
       .map((item) => item.event)
-    : state.ledger.claimPending({ owner, limit: 100, categories: [event.category] });
+    : state.ledger.claimPending({ owner, limit: 1, categories: [event.category] });
   const retryAt = state.ledger.clock().toISOString();
+  const companions = [];
   let held = false;
   for (const claim of claimed) {
     if (claim.eventId === event.eventId) {
       held = true;
       continue;
     }
-    state.ledger.releaseClaim(claim.eventId, { owner, retryAt, reasonCode: "NOT_SELECTED" });
+    companions.push(claim.eventId);
+    try {
+      state.ledger.releaseClaim(claim.eventId, { owner, retryAt, reasonCode: "NOT_SELECTED" });
+    } catch {
+      // A companion that cannot be released is still a companion this pass
+      // disturbed, and `companions` is what reports it.
+    }
   }
-  return held;
+  return { held, companions };
 }
 
 function releaseOne(state, eventId, owner) {
@@ -359,69 +525,164 @@ function releaseOne(state, eventId, owner) {
       retryAt: state.ledger.clock().toISOString(),
       reasonCode: "REVIEW_INCOMPLETE",
     });
+    return true;
   } catch {
     // A lease that is already gone is not a failure of the refusal.
+    return false;
   }
 }
 
 /**
- * Complete one incident, or refuse it without changing anything.
+ * Complete one incident, or refuse it.
  *
- * Ordering is the whole point. Every read-only check runs first; the lease, the
- * packet and the acknowledgement happen only after all of them have passed. A
- * failure after the lease is taken releases it again, so a refused pass leaves
- * no row held by a reviewer that is not coming back.
+ * Two kinds of outcome are kept apart, because conflating them is how a caller
+ * comes to believe nothing happened. A **preflight refusal** occurs before any
+ * write: the state is untouched. **Partial durable progress** is everything
+ * after the claim, and it is not undone by returning — releasing a lease is not
+ * a rollback, the maintenance claim's proof-ready payload stays written, and a
+ * registered packet stays registered. `durable` on the result says which of the
+ * two happened and exactly what persisted.
+ *
+ * Order: reject a stale handle, inspect the current durable row, recover or
+ * refuse an existing registration, confirm the queue can hand over this row
+ * alone, and only then claim, submit and acknowledge. A retry that finds its
+ * own surviving packet skips the claim entirely, so recovery disturbs nothing.
  */
-export function completeIncident(state, gateways, event, request) {
+export function completeIncident(state, gateways, handle, request) {
   state.assertOwned("complete an incident");
-  const inspected = inspectIncident(state, gateways, event, request);
-  if (!inspected.ready) return { ...inspected, acknowledged: false, submitted: null };
+  const durable = {
+    claimed: false, released: false, packetRegistered: false,
+    packetReused: false, acknowledged: false, companionsMutated: [],
+  };
+  const current = state.ledger.getEvent(handle?.eventId) ?? null;
+  const identity = {
+    eventId: handle?.eventId ?? null,
+    category: current?.category ?? handle?.category ?? null,
+    status: current?.status ?? null,
+    gateway: gatewayFor(current ?? handle),
+    attemptId: current?.attemptId ?? null,
+  };
+  if (current === null) {
+    return { ...identity, ready: false, acknowledged: false, submitted: null, durable,
+      refusal: refusal(INCIDENT_REFUSAL.STALE_EVENT_HANDLE, "no durable event carries this identity") };
+  }
+  const drift = staleHandleDrift(handle, current);
+  if (drift.length > 0) {
+    return { ...identity, ready: false, acknowledged: false, submitted: null, durable, drift,
+      refusal: refusal(INCIDENT_REFUSAL.STALE_EVENT_HANDLE,
+        "the supplied event differs from the durable row on " + drift.join(", ")) };
+  }
+  const inspected = inspectIncident(state, gateways, current, request);
+  if (!inspected.ready) return { ...inspected, acknowledged: false, submitted: null, durable };
   const gatewayRoot = path.join(state.stateRoot, "gateway");
   const owner = inspected.gateway === INCIDENT_GATEWAY.CONTROL ? request.actor : request.reviewer;
-  if (!claimOne(state, gateways, event, owner)) {
-    return { ...inspected, ready: false, acknowledged: false, submitted: null,
-      refusal: refusal(INCIDENT_REFUSAL.EVENT_NOT_CLAIMED, "this actor could not take the event lease") };
+
+  const surviving = survivingRegistration(state, gateways, current, inspected, request);
+  if (surviving.conflict) {
+    durable.packetRegistered = true;
+    return { ...inspected, ready: false, acknowledged: false,
+      submitted: registrationRecord(surviving.row, { reused: false }), durable,
+      refusal: surviving.conflict };
   }
+  if (!surviving.reusable) {
+    // The claim preflight, read-only. It runs only when a packet still has to
+    // be submitted, because submission is the one step that needs the lease.
+    let candidates;
+    try {
+      candidates = claimableCandidates(state, gateways, current, owner);
+    } catch (error) {
+      return { ...inspected, ready: false, acknowledged: false, submitted: null, durable,
+        refusal: refusalFrom(error) };
+    }
+    if (candidates.length !== 1 || candidates[0] !== current.eventId) {
+      return {
+        ...inspected,
+        ready: false,
+        acknowledged: false,
+        submitted: null,
+        durable,
+        wouldClaim: candidates,
+        missingInterface: MISSING_TARGETED_CLAIM_INTERFACE,
+        refusal: refusal(INCIDENT_REFUSAL.TARGETED_CLAIM_UNAVAILABLE,
+          // A lower bound: the queue's own lister caps at its maximum limit, so
+          // "at least" is the honest word when the cap is reached.
+          "the queue would claim at least " + candidates.length + " rows and cannot be asked for one"),
+      };
+    }
+    let claim;
+    try {
+      claim = claimOne(state, gateways, current, owner);
+    } catch (error) {
+      // An owner the queue refuses outright — an actor without the capability,
+      // or one this claim path does not serve — is a refusal, not an escape.
+      return { ...inspected, ready: false, acknowledged: false, submitted: null, durable,
+        refusal: refusalFrom(error) };
+    }
+    durable.companionsMutated = claim.companions;
+    if (!claim.held) {
+      return { ...inspected, ready: false, acknowledged: false, submitted: null, durable,
+        refusal: refusal(INCIDENT_REFUSAL.EVENT_NOT_CLAIMED, "this actor could not take the event lease") };
+    }
+    durable.claimed = true;
+  }
+
   try {
     if (inspected.gateway === INCIDENT_GATEWAY.CONTROL) {
-      const submitted = gateways.submitControlPacket(state.ledger, gatewayRoot, event.eventId, {
-        schemaVersion: 1,
-        packetType: "CONTROL_DISPOSITION",
-        eventId: event.eventId,
-        generatedAt: isoSeconds(state.ledger.clock()),
-        category: event.category,
-        surfaceId: event.surfaceId,
-        disposition: inspected.selected.disposition,
-        evidenceHashes: inspected.selected.evidenceHashes,
-        adapterResult: inspected.selected.adapterResult ?? null,
-        resolutionCode: inspected.selected.resolutionCode,
-        actor: request.actor,
-      });
+      const submitted = surviving.reusable
+        ? { path: surviving.row.packet_path, packetHash: surviving.packetHash, duplicate: true, reused: true }
+        : { ...gateways.submitControlPacket(state.ledger, gatewayRoot, current.eventId, {
+          schemaVersion: 1,
+          packetType: "CONTROL_DISPOSITION",
+          eventId: current.eventId,
+          generatedAt: isoSeconds(state.ledger.clock()),
+          category: current.category,
+          surfaceId: current.surfaceId,
+          disposition: inspected.selected.disposition,
+          evidenceHashes: inspected.selected.evidenceHashes,
+          adapterResult: inspected.selected.adapterResult ?? null,
+          resolutionCode: inspected.selected.resolutionCode,
+          actor: request.actor,
+        }), reused: false };
+      durable.packetRegistered = true;
+      durable.packetReused = surviving.reusable;
       const acknowledged = gateways.acknowledgeVerifiedControlPacket(
-        state.ledger, gatewayRoot, event.eventId, {
+        state.ledger, gatewayRoot, current.eventId, {
           actor: request.actor,
           disposition: inspected.selected.disposition,
           resolutionCode: inspected.selected.resolutionCode,
           evidencePacketHash: submitted.packetHash,
           acceptedObservationHash: null,
         });
-      return { ...inspected, acknowledged: true, submitted, event: acknowledged, refusal: null };
+      durable.acknowledged = true;
+      return { ...inspected, acknowledged: true, submitted, event: acknowledged, durable, refusal: null };
     }
-    const submitted = gateways.submitEvidencePacket(
-      state.ledger, gatewayRoot, event.eventId, inspected.packet);
-    const acknowledged = state.ledger.acknowledgeEvent(event.eventId, {
+    const submitted = surviving.reusable
+      ? { path: surviving.row.packet_path, packetHash: surviving.packetHash, duplicate: true, reused: true }
+      : { ...gateways.submitEvidencePacket(
+        state.ledger, gatewayRoot, current.eventId, inspected.packet), reused: false };
+    durable.packetRegistered = true;
+    durable.packetReused = surviving.reusable;
+    const acknowledged = state.ledger.acknowledgeEvent(current.eventId, {
       actor: request.actor,
       disposition: request.disposition,
       evidencePacketHash: submitted.packetHash,
-      acceptedObservationHash: acknowledgementAcceptsObservation(event, request.decision)
-        ? event.observationHash
+      acceptedObservationHash: acknowledgementAcceptsObservation(current, request.decision)
+        ? current.observationHash
         : null,
       resolutionCode: request.resolutionCode,
     });
-    return { ...inspected, acknowledged: true, submitted, event: acknowledged, refusal: null };
+    durable.acknowledged = true;
+    return { ...inspected, acknowledged: true, submitted, event: acknowledged, durable, refusal: null };
   } catch (error) {
-    releaseOne(state, event.eventId, owner);
-    return { ...inspected, ready: false, acknowledged: false, submitted: null, refusal: refusalFrom(error) };
+    // Report what is on disk, not what was intended. A packet registered before
+    // the acknowledgement failed is still registered, still pins its attempt,
+    // and is what the next retry will reuse.
+    const row = registeredPacketRow(state, current.eventId);
+    durable.packetRegistered = row !== null;
+    if (durable.claimed) durable.released = releaseOne(state, current.eventId, owner);
+    return { ...inspected, ready: false, acknowledged: false,
+      submitted: registrationRecord(row, { reused: durable.packetReused }), durable,
+      refusal: refusalFrom(error) };
   }
 }
 
@@ -470,6 +731,9 @@ export function buildIncidentCompletionReport(state, results, { checkedAt }) {
       attemptId: result.attemptId,
       acknowledged: result.acknowledged === true,
       refusal: result.refusal ?? null,
+      // What persisted, whatever the outcome. A refusal after the claim is not
+      // the same fact as a refusal before it.
+      durable: result.durable ?? null,
     })),
     acknowledged: results.filter((result) => result.acknowledged === true).length,
     refused: results.filter((result) => Boolean(result.refusal)).length,
