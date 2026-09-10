@@ -34,11 +34,12 @@ import {
   buildSyntheticFixtureBody, loadQualifiedRuntime,
 } from "./apple-card-connected-capture.mjs";
 import {
-  loadDurableRuntime, openDurableState, runDurableRecordCycle,
+  loadDurableRuntime, openDurableState, runDurableRecordCycle, syncSyntheticDurableManifest,
 } from "./apple-card-durable-lifecycle.mjs";
 import { reservationFacts } from "./freshness-budget-ledger.mjs";
 import { exposureAccounting, qualifiedRequestExposure } from "./freshness-exposure.mjs";
 import { freshnessCandidatesFromQueue, releaseQueueClaim } from "./freshness-queue-source.mjs";
+import { recurringCandidatesFromPolicy, recurringPoliciesFromRuntime } from "./freshness-recurring-schedule.mjs";
 import { RUN_OUTCOME, runFreshnessCycle } from "./freshness-run.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -102,10 +103,35 @@ export async function runQueuedFreshnessCycle({
   // Accepted and ignored on purpose. Exposure on this path is qualified from A3
   // state; a caller saying its accounting is known does not make it so.
   callerAccounting = null,
+  recurringPolicies = [],
+  recurringFromRuntime = false,
 } = {}) {
   void callerAccounting;
   fs.mkdirSync(freshnessDirectory, { recursive: true, mode: 0o700 });
-  const queue = freshnessCandidatesFromQueue({ ledger: state.ledger, owner: queueOwner, now });
+  let effectiveRecurringPolicies = recurringPolicies;
+  let recurringUnresolved = [];
+  if (recurringFromRuntime) {
+    await syncSyntheticDurableManifest({ runtime, state, root });
+    const resolved = recurringPoliciesFromRuntime({ ledger: state.ledger });
+    effectiveRecurringPolicies = resolved.policies;
+    recurringUnresolved = resolved.unresolved;
+  }
+  if (recurringFromRuntime && recurringUnresolved.length > 0) {
+    return {
+      allowanceAvailable: false,
+      executorCalls: 0,
+      selectedIds: [], executedIds: [], alreadyExecutedIds: [], recoveredSettlementIds: [],
+      claimedElsewhereIds: [], notReservedIds: [], legacyAmbiguousIds: [], settlementPendingIds: [],
+      unknownSpendIds: [], pending: { unknownSpend: [], settlementPending: [], orphanReservations: [] },
+      reconciliation: recurringUnresolved.map((entry) => entry.reason),
+      needsReconciliation: true, blocked: recurringUnresolved, noWork: true, idle: true,
+      settledCost: 0, queue: { owner: queueOwner, mode: "RECURRING_POLICY", claimed: [], deferred: [], candidates: [] },
+      exposure: null, executed: [],
+    };
+  }
+  const queue = (recurringFromRuntime || effectiveRecurringPolicies.length > 0)
+    ? { claimed: [], candidates: recurringCandidatesFromPolicy({ policies: effectiveRecurringPolicies, now }) }
+    : freshnessCandidatesFromQueue({ ledger: state.ledger, owner: queueOwner, now });
 
   const exposureNow = () => qualifiedRequestExposure({
     runtime, state, holds: outstandingHolds(freshnessDirectory),
@@ -134,6 +160,7 @@ export async function runQueuedFreshnessCycle({
           state,
           fixtureBody,
           cycleNow,
+          recheck: candidate.recurring === true,
           crashOnUnresolvedAccounting,
           // The A3 source registry stays exactly as it is; only the admission
           // journal records which reservation authorized the request.
@@ -200,6 +227,7 @@ export async function runQueuedFreshnessCycle({
     ...summary,
     queue: {
       owner: queueOwner,
+      mode: (recurringFromRuntime || effectiveRecurringPolicies.length > 0) ? "RECURRING_POLICY" : "INCIDENT_QUEUE",
       claimed: queue.claimed,
       deferred,
       candidates: queue.candidates.map((candidate) => ({
@@ -271,6 +299,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const freshnessDirectory = argumentValue(args, "--freshness");
   if (!stateRoot || !freshnessDirectory) throw new Error("--state-root and --freshness are required");
   const cycleNow = argumentValue(args, "--cycle-clock");
+  const recurringNow = argumentValue(args, "--recurring-now");
+  const recurringPolicy = argumentValue(args, "--recurring-policy");
+  const recurringFromRuntime = args.includes("--recurring");
   const daily = argumentValue(args, "--daily");
   const limit = { daily: daily === null ? 10 : Number(daily), monthly: 100 };
   const fixtureArgument = argumentValue(args, "--fixture");
@@ -292,7 +323,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       // Read after any seeding: queue rows are stamped by the ledger's own
       // clock, and a cycle clock taken before them would find its own input not
       // yet due. `--cycle-clock` pins only the A3 evidence cycle.
-      const now = Date.now();
+      const now = recurringNow === null ? Date.now() : Date.parse(recurringNow);
       const result = await runQueuedFreshnessCycle({
         runtime,
         state,
@@ -303,6 +334,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         // queued, which is what "nothing is due yet" actually looks like.
         now: now - (args.includes("--not-due") ? 60_000 : 0),
         cycleNow,
+        recurringPolicies: recurringPolicy === null ? [] : JSON.parse(recurringPolicy),
+        recurringFromRuntime,
         crashOnUnresolvedAccounting: args.includes("--crash-after-start"),
         callerAccounting: args.includes("--assert-known")
           ? { known: true, unresolvedRequests: 0 }

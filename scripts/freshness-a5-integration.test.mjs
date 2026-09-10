@@ -31,6 +31,7 @@ import {
   QUEUE_OWNER, openIntegrationState, outstandingHolds, runQueuedFreshnessCycle,
 } from "./freshness-a5-integration.mjs";
 import { freshnessCandidatesFromQueue } from "./freshness-queue-source.mjs";
+import { currentRecurringOccurrence, recurringCandidatesFromPolicy } from "./freshness-recurring-schedule.mjs";
 import { loadDurableRuntime } from "./apple-card-durable-lifecycle.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,13 @@ function removeSealedTree(target) {
 
 const BEFORE_EXPIRY = "2026-07-10T18:00:00.000Z";
 const AGGREGATE = { daily: 10, monthly: 100 };
+const RECURRING_POLICY = [{
+  sourceId: "synthetic-apple-card-rewards-fixture",
+  surfaceId: "REWARDS_CATALOG_SYNTHETIC",
+  cadenceDays: 1,
+  anchorAt: "2026-07-10T12:00:00.000Z",
+  category: "RECURRING_FRESHNESS",
+}];
 
 function cycle(space, { args = [], env = {} } = {}) {
   const argv = [
@@ -162,6 +170,47 @@ describe("queued work reaches an admitted request and settles what it measured",
     expect(state.claims[0].cost).toBe(2);
     expect(state.budget.spent).toBe(2);
   }, 240_000);
+});
+
+describe("policy-derived recurring work does not repurpose incidents", () => {
+  it("executes each current policy occurrence once and leaves incidents untouched", () => {
+    const space = workspace("a5-recurring-policy-");
+    const occurrenceA = "2026-07-10T12:00:00.000Z";
+    const occurrenceB = "2026-07-11T12:00:00.000Z";
+    const policy = JSON.stringify(RECURRING_POLICY);
+    const first = cycle(space, { args: ["--recurring-policy", policy, "--recurring-now", occurrenceA] });
+    expect(first.status).toBe(0);
+    expect(first.result.executorCalls).toBe(1);
+    const afterA = durable(space);
+    expect(afterA.events).toEqual([]);
+    const replayA = cycle(space, { args: ["--recurring-policy", policy, "--recurring-now", occurrenceA] });
+    expect(replayA.status).toBe(0);
+    expect(replayA.result.executorCalls).toBe(0);
+    const second = cycle(space, { args: ["--recurring-policy", policy, "--recurring-now", occurrenceB] });
+    expect(second.status).toBe(0);
+    expect(second.result.executorCalls).toBe(1);
+    const replayB = cycle(space, { args: ["--recurring-policy", policy, "--recurring-now", occurrenceB] });
+    expect(replayB.status).toBe(0);
+    expect(replayB.result.executorCalls).toBe(0);
+    const final = durable(space);
+    expect(final.events).toEqual([]);
+    expect(final.claims).toHaveLength(2);
+    expect(final.claims.map((claim) => claim.requestId)).toEqual([
+      expect.stringContaining(`~${occurrenceA}`), expect.stringContaining(`~${occurrenceB}`),
+    ]);
+    expect(final.budget.spent).toBe(2);
+  }, 240_000);
+
+  it("reports not-due work without a request and uses one latest overdue occurrence", () => {
+    const policy = RECURRING_POLICY[0];
+    expect(currentRecurringOccurrence(policy, Date.parse("2026-07-09T12:00:00.000Z")))
+      .toBe(policy.anchorAt);
+    const candidates = recurringCandidatesFromPolicy({
+      policies: [policy], now: Date.parse("2026-07-20T12:00:00.000Z"),
+    });
+    expect(candidates).toHaveLength(1);
+    expect(new Date(candidates[0].occurrenceAt).toISOString()).toBe("2026-07-20T12:00:00.000Z");
+  });
 });
 
 describe("replay, restart and contention consume one occurrence once", () => {

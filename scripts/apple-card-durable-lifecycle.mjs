@@ -134,6 +134,23 @@ export async function loadDurableRuntime(root = resolveQualifiedRuntimeRoot()) {
  * owner in the registry; it carries no facts and asserts nothing.
  */
 export function syntheticDurableManifest(runtime, source, { generatedAt } = {}) {
+  const registeredSource = {
+    ...source,
+    metadata: { synthetic: true },
+    facts: [{
+      factId: APPLE_CARD_PILOT.recordId,
+      surfaceId: SYNTHETIC_SURFACE_ID,
+      assertions: [{
+        field: "canonicalEntityId",
+        operator: "IDENTITY",
+        value: APPLE_CARD_PILOT.recordId,
+        unit: null,
+        scope: APPLE_CARD_PILOT.recordId,
+      }],
+      requiredSourceRoles: ["PRIMARY"],
+      lifecycleFields: [],
+    }],
+  };
   return {
     schemaVersion: 1,
     generatedAt: generatedAt || "2026-07-10T12:00:00.000Z",
@@ -162,8 +179,17 @@ export function syntheticDurableManifest(runtime, source, { generatedAt } = {}) 
       classificationStatus: "MIGRATION_REQUIRED",
       active: true,
     }],
-    sources: [source],
+    sources: [registeredSource],
   };
+}
+
+export async function syncSyntheticDurableManifest({ runtime, state, root = ROOT, sourceId = SYNTHETIC_SOURCE_ID } = {}) {
+  const operationalContext = await loadPilotContext({ root, pilot: APPLE_CARD_PILOT });
+  const sourceUrl = operationalContext.proofPolicy.sourceUrlValues[0];
+  state.ledger.syncManifest(syntheticDurableManifest(
+    runtime,
+    syntheticAppleCardSource(sourceUrl, { sourceId }),
+  ));
 }
 
 function lockOwner(stateRoot) {
@@ -396,7 +422,7 @@ function observationFor({ runtime, capture, accounting, attempt, snapshot, sourc
             retrievedAt: citation.retrievedAt,
             selectorRef: citation.selectorRef,
           }],
-          bindings: [],
+          bindings: [{ factId: APPLE_CARD_PILOT.recordId, ok: true, missingAssertions: [] }],
           passes: [{
             phase: "FIRST_PASS",
             retrievedAt: citation.retrievedAt,
@@ -426,7 +452,11 @@ function observationFor({ runtime, capture, accounting, attempt, snapshot, sourc
         recipeVersion: capture.source.recipe.version,
         redirectHosts: [],
         documents: [],
-        bindings: [],
+          bindings: [{
+            factId: APPLE_CARD_PILOT.recordId,
+            ok: false,
+            missingAssertions: ["sourceUnavailable"],
+          }],
         passes: [{
           phase: "FIRST_PASS",
           retrievedAt: withinWindow(request?.at),
@@ -445,8 +475,11 @@ function observationFor({ runtime, capture, accounting, attempt, snapshot, sourc
   };
 }
 
-function totalsFor(status) {
-  return Object.fromEntries(OBSERVATION_STATUS_NAMES.map((name) => [name, name === status ? 1 : 0]));
+function totalsFor(status, bindings = []) {
+  return Object.fromEntries(OBSERVATION_STATUS_NAMES.map((name) => [
+    name,
+    name === status ? 1 : (name === "BINDING_MISS" ? bindings.filter((binding) => !binding.ok).length : 0),
+  ]));
 }
 
 function registrationDocument({ evaluation, provenance, asOf, candidateDirectory }) {
@@ -1245,7 +1278,7 @@ export async function runDurableRecordCycle({
     const preview = ledger.previewAttemptCommitState(attempt.attemptId, { discoveredSurfaceIds });
     const summary = {
       durationMs: 1,
-      totals: totalsFor(observation.status),
+      totals: totalsFor(observation.status, observation.evidence.bindings),
       fullCurrent: preview.currentness.fullyCurrent,
       backlogCount: preview.currentness.openEventCount,
     };
