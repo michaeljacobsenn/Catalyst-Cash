@@ -113,7 +113,7 @@ function maintenanceError(code, message) {
  * before anyone noticed the inputs were nonsense. The bounds are the runtime's
  * own.
  */
-export function validateMaintenanceInputs({ now, diagnosticRetentionDays, maintenanceId = null }) {
+export function validateMaintenanceInputs({ now, diagnosticRetentionDays, maintenanceId = undefined }) {
   if (
     !Number.isInteger(diagnosticRetentionDays)
     || diagnosticRetentionDays < 1
@@ -129,7 +129,7 @@ export function validateMaintenanceInputs({ now, diagnosticRetentionDays, mainte
   // the health report is built, which is after both sweeps have deleted, so
   // leaving it to the runtime's schema check would mean refusing the run only
   // once the removals had already happened and then losing the report of them.
-  if (maintenanceId !== null && (typeof maintenanceId !== "string" || !SAFE_NAME_RE.test(maintenanceId))) {
+  if (maintenanceId !== undefined && (typeof maintenanceId !== "string" || !SAFE_NAME_RE.test(maintenanceId))) {
     throw maintenanceError("MAINTENANCE_ID_INVALID", "maintenance id is invalid");
   }
   return { now, diagnosticRetentionDays };
@@ -736,7 +736,11 @@ export function runStateMaintenance(state, {
   // they may consume is still on disk.
   const before = attemptReferences(state, { activeAttemptIds });
   const recovery = recover ? runtime.reconcileStartupAttempts({ ledger, publisher }) : null;
+  // Unknown accounting is a durable hold, not merely a report detail. Preserve
+  // its inflight namespace through the existing operational sweep so restart
+  // can still qualify the same unresolved exposure.
   const pins = ledger.retentionPins();
+  pins.attemptIds = [...new Set([...(pins.attemptIds || []), ...before.unresolved])];
   const capture = runtime.pruneUntrustedCaptures(state.stateRoot, new Date(now), { pins });
   const operational = runtime.pruneOperationalArtifacts(state.stateRoot, new Date(now), {
     pins,
