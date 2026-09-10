@@ -249,6 +249,24 @@ export function attemptReferences(state, { activeAttemptIds = [] } = {}) {
 }
 
 /**
+ * Both readings of the reference set, and never the weaker one.
+ *
+ * A hold is a hold whenever it was observed. Taking the union means a signal
+ * that existed before the pass began cannot be erased by the pass itself, and
+ * an attempt that only became referenced part-way through is still honoured.
+ * `states` comes from the later reading, because the ledger's own view of what
+ * finished is exactly what recovery is there to settle.
+ */
+function mergeReferences(before, after) {
+  return {
+    states: after.states,
+    pinned: new Set([...before.pinned, ...after.pinned]),
+    unresolved: new Set([...before.unresolved, ...after.unresolved]),
+    active: new Set([...before.active, ...after.active]),
+  };
+}
+
+/**
  * Why this attempt's residue may not be reclaimed, or null.
  *
  * Ownership is settled before anything else: an entry naming an attempt this
@@ -583,6 +601,9 @@ export function runStateMaintenance(state, {
   // unusable clock or window leaves the state byte-identical.
   validateMaintenanceInputs({ now, diagnosticRetentionDays });
   const { runtime, ledger, publisher } = state;
+  // Read before recovery and before either existing sweep, while every signal
+  // they may consume is still on disk.
+  const before = attemptReferences(state, { activeAttemptIds });
   const recovery = recover ? runtime.reconcileStartupAttempts({ ledger, publisher }) : null;
   const pins = ledger.retentionPins();
   const capture = runtime.pruneUntrustedCaptures(state.stateRoot, new Date(now), { pins });
@@ -590,7 +611,22 @@ export function runStateMaintenance(state, {
     pins,
     activeAttemptIds,
   });
-  const references = attemptReferences(state, { activeAttemptIds });
+  // The union of what was referenced before the existing sweeps ran and what is
+  // referenced after them, so the ordering of this pass is not load-bearing.
+  //
+  // The specific gap it closes: `pruneOperationalArtifacts` protects an inflight
+  // namespace whose journal is present and unresolved, but one carrying *no*
+  // journal is prunable there after its own window — and a journal nobody can
+  // read is exactly what this sweep treats as unknown accounting. Reading
+  // references only afterwards would let one sweep in this pass erase the
+  // signal the next one depends on.
+  //
+  // Stated honestly: that gap is not reachable in this state shape today,
+  // because every attempt that made a request also enqueues an incident row
+  // naming itself, which pins its namespace against the existing sweep for as
+  // long as the row stays open. The union is here so that fact is not something
+  // this module silently relies on.
+  const references = mergeReferences(before, attemptReferences(state, { activeAttemptIds }));
   const options = { now, diagnosticRetentionDays, references };
   const diagnosticCaptures = pruneAttemptCaptures(state, options);
   const outputClaims = pruneOutputClaims(state, options);

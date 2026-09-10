@@ -93,6 +93,10 @@ function listing(directory) {
   }
 }
 
+function captureRoot(space) {
+  return path.join(space.stateRoot, DIAGNOSTIC_CAPTURE_DIRECTORY);
+}
+
 function age(target, days) {
   const when = new Date(Date.now() - days * DAY_MS);
   fs.utimesSync(target, when, when);
@@ -275,5 +279,44 @@ describe("residue this package cannot attribute is reported, never deleted", () 
     expect(report.diagnosticCaptures.unattributed).toEqual(["1.bin"]);
     expect(report.diagnosticCaptures.unsafeEntries).toBe(0);
     expect(fs.existsSync(flat)).toBe(true);
+  }, 300_000);
+});
+
+describe("what the existing sweeps cannot reclaim, measured rather than asserted", () => {
+  it("keeps every attempt artifact pinned by its own open incident row", () => {
+    const space = workspace("boundary-incident-pin-");
+    expect(cycle(space, { candidate: space.candidate }).status).toBe(0);
+    const opened = openDurableState({ runtime, stateRoot: space.stateRoot, lock: false });
+    let pinned;
+    let openRows;
+    try {
+      pinned = opened.ledger.retentionPins().attemptIds;
+      openRows = opened.ledger.db.prepare(
+        "SELECT category, status, attempt_id FROM events WHERE attempt_id IS NOT NULL").all();
+    } finally {
+      opened.close();
+    }
+    // Every executed cycle enqueues a row naming itself, and that row is what
+    // pins the attempt. Nothing here acknowledges it -- acknowledgement needs a
+    // registered evidence packet and is authority this path does not hold.
+    expect(openRows.map((row) => row.status)).toContain("PENDING");
+    expect(pinned).toContain(openRows[0].attempt_id);
+
+    // Age everything the existing sweeps look at, then run a pass.
+    const attempts = path.join(space.stateRoot, "artifacts", "attempts");
+    for (const name of listing(attempts)) age(path.join(attempts, name), EXPIRED + 400);
+    for (const name of listing(captureRoot(space))) age(path.join(captureRoot(space), name), EXPIRED);
+    const report = maintain(space);
+
+    // The measured limitation: the existing sweep reclaims none of it, however
+    // old, because the pin outlives the window and only acknowledgement clears
+    // the pin.
+    expect(report.operational.removedAttempts).toBe(0);
+    expect(report.operational.retainedPins.attemptIds).toBeGreaterThan(0);
+    // The new sweeps are not held by that row, and do reclaim -- which is the
+    // whole difference the narrowing makes, and why it was narrowed.
+    expect(report.diagnosticCaptures.removed.length).toBeGreaterThan(0);
+    // Ownership of the surviving output is untouched by any of it.
+    expect(listing(path.join(space.stateRoot, OUTPUT_CLAIM_DIRECTORY)).length).toBe(1);
   }, 300_000);
 });
