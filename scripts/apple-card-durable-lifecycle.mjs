@@ -215,7 +215,15 @@ function lockOwner(stateRoot) {
  * `lock: false` is for reading a state root — an inspector must never be able
  * to evict the owner it is looking at, and it mutates nothing.
  */
-export function openDurableState({ runtime, stateRoot, lock = true, lockStaleMs = null, clock } = {}) {
+export function openDurableState({
+  runtime, stateRoot, lock = true, lockStaleMs = null, clock,
+  // Passed straight to the runtime's own `openVerifiedRuntimeLedger`, which is
+  // the only thing that decides what they mean. The default is no options at
+  // all, so every existing caller opens exactly the ledger it did before. A
+  // disposable qualification state uses this to supply a watcher transport
+  // trust policy; nothing operational is configured from here.
+  ledgerOptions = null,
+} = {}) {
   const resolved = path.resolve(stateRoot);
   fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
   const runLock = lock
@@ -229,7 +237,10 @@ export function openDurableState({ runtime, stateRoot, lock = true, lockStaleMs 
   try {
     ({ ledger } = runtime.openVerifiedRuntimeLedger(
       path.join(resolved, "catalog-control.sqlite"),
-      { runtimePackageRoot: runtime.root },
+      {
+        runtimePackageRoot: runtime.root,
+        ...(ledgerOptions === null ? {} : { ledgerOptions }),
+      },
     ));
   } catch (error) {
     try {
