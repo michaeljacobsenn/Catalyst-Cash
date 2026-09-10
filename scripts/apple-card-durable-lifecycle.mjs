@@ -981,6 +981,11 @@ export async function runDurableRecordCycle({
   fixtureBody = null,
   candidateDirectory = null,
   recheck = false,
+  // Whether this cycle owns the source registry. Standalone A3 qualification
+  // does; a caller scheduling from an established registry does not, and
+  // re-imposing the synthetic manifest there would deactivate every source
+  // absent from it and overwrite persisted surface cadence.
+  syncRegistry = true,
   crashOnUnresolvedAccounting = false,
   journalSourceId = null,
   cycleNow = null,
@@ -1019,7 +1024,7 @@ export async function runDurableRecordCycle({
     const declaredSourceUrl = operationalContext.proofPolicy.sourceUrlValues[0];
     const asOf = pilotClock(operationalContext).asOf;
     const source = syntheticAppleCardSource(declaredSourceUrl, { sourceId });
-    ledger.syncManifest(syntheticDurableManifest(runtime, source));
+    if (syncRegistry) ledger.syncManifest(syntheticDurableManifest(runtime, source));
     const exposure = unresolvedExposure(state);
     const base = {
       credit: CONNECTED_CAPTURE_CREDIT_NOTICE,

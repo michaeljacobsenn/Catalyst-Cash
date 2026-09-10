@@ -228,7 +228,13 @@ async function recoverKnownCosts({ directory, now }) {
  * only when selection happened to reach it made held money disappear from view
  * while it was still held.
  */
-function durablePendingWork(directory) {
+/**
+ * Work this state is still carrying, read from the journal and the ledger.
+ *
+ * Exported so a caller that refuses a cycle before selecting anything can
+ * report what is actually outstanding instead of an empty shape.
+ */
+export function durablePendingWork(directory) {
   const attempts = withExecutionLock(directory, () => readJournal(directory).attempts);
   const journalled = new Set(attempts.map((attempt) => attempt.token));
   const held = reservationFacts({ directory })

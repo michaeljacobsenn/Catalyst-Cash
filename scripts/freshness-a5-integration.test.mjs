@@ -178,6 +178,10 @@ describe("policy-derived recurring work does not repurpose incidents", () => {
     const occurrenceA = "2026-07-10T12:00:00.000Z";
     const occurrenceB = "2026-07-11T12:00:00.000Z";
     const policy = JSON.stringify(RECURRING_POLICY);
+    // The registry a recurring cycle schedules from is established beforehand,
+    // as explicit disposable fixture setup. A cycle that created it itself
+    // would be rewriting the authority it claims to read.
+    expect(cycle(space, { args: ["--seed-synthetic-registry"] }).status).toBe(0);
     const first = cycle(space, { args: ["--recurring-policy", policy, "--recurring-now", occurrenceA] });
     expect(first.status).toBe(0);
     expect(first.result.executorCalls).toBe(1);

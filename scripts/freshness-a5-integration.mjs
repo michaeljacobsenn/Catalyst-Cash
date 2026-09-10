@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildSyntheticFixtureBody, loadQualifiedRuntime,
 } from "./apple-card-connected-capture.mjs";
+import { SYNTHETIC_SOURCE_ID } from "./apple-card-connected-capture.mjs";
 import {
   loadDurableRuntime, openDurableState, runDurableRecordCycle, syncSyntheticDurableManifest,
 } from "./apple-card-durable-lifecycle.mjs";
@@ -40,7 +41,7 @@ import { reservationFacts } from "./freshness-budget-ledger.mjs";
 import { exposureAccounting, qualifiedRequestExposure } from "./freshness-exposure.mjs";
 import { freshnessCandidatesFromQueue, releaseQueueClaim } from "./freshness-queue-source.mjs";
 import { recurringCandidatesFromPolicy, recurringPoliciesFromRuntime } from "./freshness-recurring-schedule.mjs";
-import { RUN_OUTCOME, runFreshnessCycle } from "./freshness-run.mjs";
+import { RUN_OUTCOME, durablePendingWork, runFreshnessCycle } from "./freshness-run.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -105,34 +106,55 @@ export async function runQueuedFreshnessCycle({
   callerAccounting = null,
   recurringPolicies = [],
   recurringFromRuntime = false,
+  supportedSourceId = SYNTHETIC_SOURCE_ID,
 } = {}) {
   void callerAccounting;
   fs.mkdirSync(freshnessDirectory, { recursive: true, mode: 0o700 });
   let effectiveRecurringPolicies = recurringPolicies;
   let recurringUnresolved = [];
   if (recurringFromRuntime) {
-    await syncSyntheticDurableManifest({ runtime, state, root });
+    // Read, never write. The registry's source, fact and surface ownership and
+    // its persisted cadence are the authority this schedule derives from;
+    // synchronising a manifest here would deactivate every source absent from
+    // it, overwrite the cadence, and then "derive" policy from what the call
+    // had just imposed. Synthetic registry setup is explicit fixture work and
+    // lives outside any recurring cycle.
     const resolved = recurringPoliciesFromRuntime({ ledger: state.ledger });
     effectiveRecurringPolicies = resolved.policies;
     recurringUnresolved = resolved.unresolved;
   }
+  const recurringMode = recurringFromRuntime || effectiveRecurringPolicies.length > 0;
   if (recurringFromRuntime && recurringUnresolved.length > 0) {
-    return {
-      allowanceAvailable: false,
-      executorCalls: 0,
-      selectedIds: [], executedIds: [], alreadyExecutedIds: [], recoveredSettlementIds: [],
-      claimedElsewhereIds: [], notReservedIds: [], legacyAmbiguousIds: [], settlementPendingIds: [],
-      unknownSpendIds: [], pending: { unknownSpend: [], settlementPending: [], orphanReservations: [] },
+    return refusedCycle({
+      freshnessDirectory,
+      queueOwner,
       reconciliation: recurringUnresolved.map((entry) => entry.reason),
-      needsReconciliation: true, blocked: recurringUnresolved, noWork: true, idle: true,
-      settledCost: 0, queue: { owner: queueOwner, mode: "RECURRING_POLICY", claimed: [], deferred: [], candidates: [] },
-      exposure: null, executed: [],
-    };
+      blocked: recurringUnresolved,
+      unsupported: [],
+    });
   }
-  const queue = (recurringFromRuntime || effectiveRecurringPolicies.length > 0)
+  // Claimed once. Asking the queue twice would take a lease on the first call
+  // and then find nothing on the second.
+  const queue = recurringMode
     ? { claimed: [], candidates: recurringCandidatesFromPolicy({ policies: effectiveRecurringPolicies, now }) }
     : freshnessCandidatesFromQueue({ ledger: state.ledger, owner: queueOwner, now });
-
+  // The bounded implementation performs one record's capture. Work selected for
+  // any other source is refused here, before a reservation exists and before
+  // anything is requested, rather than being executed against a record it does
+  // not name.
+  const unsupported = recurringMode
+    ? queue.candidates.filter((candidate) => candidate.sourceId !== supportedSourceId)
+      .map((candidate) => ({ sourceId: candidate.sourceId, reason: "SOURCE_NOT_SUPPORTED" }))
+    : [];
+  if (unsupported.length > 0) {
+    return refusedCycle({
+      freshnessDirectory,
+      queueOwner,
+      reconciliation: unsupported.map((entry) => entry.reason),
+      blocked: unsupported,
+      unsupported,
+    });
+  }
   const exposureNow = () => qualifiedRequestExposure({
     runtime, state, holds: outstandingHolds(freshnessDirectory),
   });
@@ -161,6 +183,10 @@ export async function runQueuedFreshnessCycle({
           fixtureBody,
           cycleNow,
           recheck: candidate.recurring === true,
+          // Bound to the source this work was selected for, and forbidden from
+          // re-synchronising the registry it was scheduled from.
+          sourceId: candidate.sourceId ?? supportedSourceId,
+          syncRegistry: !candidate.recurring,
           crashOnUnresolvedAccounting,
           // The A3 source registry stays exactly as it is; only the admission
           // journal records which reservation authorized the request.
@@ -238,6 +264,7 @@ export async function runQueuedFreshnessCycle({
       })),
     },
     exposure: lastExposure,
+    unsupported,
     executed,
   };
 }
@@ -263,6 +290,37 @@ export function damageAccounting(state, kind) {
     { mode: 0o600 },
   );
   return attemptId;
+}
+
+/**
+ * A cycle that refused before selecting anything.
+ *
+ * `pending` is read from the execution journal and the budget ledger, because
+ * an unresolved policy says nothing about whether this state has outstanding
+ * work; reporting an empty shape here would claim otherwise.
+ */
+function refusedCycle({ freshnessDirectory, queueOwner, reconciliation, blocked, unsupported }) {
+  const pending = durablePendingWork(freshnessDirectory);
+  return {
+    allowanceAvailable: false,
+    executorCalls: 0,
+    selectedIds: [], executedIds: [], alreadyExecutedIds: [], recoveredSettlementIds: [],
+    claimedElsewhereIds: [], notReservedIds: [], legacyAmbiguousIds: [],
+    settlementPendingIds: [...new Set(pending.settlementPending.map((entry) => entry.requestId.split("#")[0]))].sort(),
+    unknownSpendIds: [...new Set(pending.unknownSpend.map((entry) => entry.requestId.split("#")[0]))].sort(),
+    pending,
+    pendingSource: "DURABLE",
+    reconciliation,
+    needsReconciliation: true,
+    blocked,
+    unsupported,
+    noWork: true,
+    idle: true,
+    settledCost: 0,
+    queue: { owner: queueOwner, mode: "RECURRING_POLICY", claimed: [], deferred: [], candidates: [] },
+    exposure: null,
+    executed: [],
+  };
 }
 
 function argumentValue(args, flag) {
@@ -317,7 +375,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (seed) seedQueuedWork({ state, count: Number(seed) });
     if (args.includes("--corrupt-accounting")) damageAccounting(state, "torn");
     if (args.includes("--foreign-request")) damageAccounting(state, "foreign");
-    if (args.includes("--seed-only")) {
+    if (args.includes("--seed-synthetic-registry")) {
+      // Explicit disposable fixture setup, and the only place synthetic
+      // registry initialization belongs. It is a separate action: no cycle runs
+      // in the same invocation, so it can never be part of recurring execution.
+      await syncSyntheticDurableManifest({ runtime, state });
+      process.stdout.write(`${JSON.stringify({ seededSyntheticRegistry: true }, null, 2)}\n`);
+    } else if (args.includes("--seed-only")) {
       process.stdout.write(`${JSON.stringify({ seeded: Number(seed || 0) }, null, 2)}\n`);
     } else {
       // Read after any seeding: queue rows are stamped by the ledger's own
