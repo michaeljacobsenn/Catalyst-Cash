@@ -187,23 +187,25 @@ describe("expired, unreferenced, owned artifacts are reclaimed", () => {
     expect(replay.result.outcome).toBe("ALREADY_COMPLETE_NOT_DUE");
   }, 300_000);
 
-  it("reclaims a claim once nothing registered names its directory any more", () => {
-    // The claim outlives the output, but not the registration. A diagnostic
-    // run publishes under artifacts/diagnostics, which the existing sweep
-    // prunes at the very window these sweeps share, so this is the state the
-    // system genuinely reaches once the attempt's incident pin clears — reached
-    // here by the same means, removing the published registration.
-    const published = path.join(space.stateRoot, "artifacts", "diagnostics");
-    for (const name of listing(published)) {
-      // Published artifacts are sealed read-only, which is why the runtime's
-      // own sweep unseals a tree before removing it.
-      removeSealedTree(path.join(published, name));
-      fs.rmSync(path.join(published, name), { recursive: true, force: true });
-    }
-    fs.rmSync(space.candidate, { recursive: true, force: true });
-    const orphaned = maintain(space);
-    expect(orphaned.outputClaims.removed).toEqual([`${attemptId}.json`]);
-    expect(listing(claimRoot(space))).toEqual([]);
+  it("reclaims a genuinely orphaned claim with no registration", () => {
+    const orphan = workspace("maintenance-orphan-");
+    expect(cycle(orphan, { candidate: orphan.candidate }).status).toBe(0);
+    const claims = listing(claimRoot(orphan));
+    expect(claims).toHaveLength(1);
+    // Explicit fixture removal of registration authority, not just its bytes.
+    // This is not an operational deregistration or an acknowledgement path.
+    const opened = openDurableState({ runtime, stateRoot: orphan.stateRoot });
+    try {
+      opened.ledger.db.prepare("DELETE FROM artifacts WHERE name = ?")
+        .run("catalog-record-candidate.json");
+    } finally { opened.close(); }
+    expect(inspect(orphan).registeredCandidates).toEqual([]);
+    fs.rmSync(orphan.candidate, { recursive: true, force: true });
+    age(path.join(claimRoot(orphan), claims[0]), MAINTENANCE_RETENTION.diagnosticRetentionDays + 5);
+    const orphaned = maintain(orphan);
+    expect(orphaned.outputClaims.removed).toEqual(claims);
+    expect(listing(claimRoot(orphan))).toEqual([]);
+    expect(maintain(orphan).outputClaims.removed).toEqual([]);
   }, 300_000);
 
   it("makes no request and leaves the ledger's own accounting alone", () => {

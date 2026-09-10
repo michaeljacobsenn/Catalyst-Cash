@@ -106,12 +106,12 @@ function maintenanceError(code, message) {
  * removed.
  *
  * This is a precondition of the pass, not a guard inside it. The age test is a
- * comparison, and every comparison against NaN is false, so an unvalidated
- * window does not weaken the test — it inverts it, and "not newer than the
- * cutoff" becomes true for bytes written a second ago. Validating late would
- * mean startup recovery and both existing sweeps had already mutated the state
- * before anyone noticed the inputs were nonsense, so nothing runs until this
- * has passed. The bounds are the runtime's own.
+ * comparison, and every comparison against NaN is false — so an unvalidated
+ * window does not weaken the test, it inverts it: "not newer than the cutoff"
+ * becomes true for bytes written a second ago. Validating late would mean
+ * startup recovery and both existing sweeps had already mutated the state
+ * before anyone noticed the inputs were nonsense. The bounds are the runtime's
+ * own.
  */
 export function validateMaintenanceInputs({ now, diagnosticRetentionDays, maintenanceId = null }) {
   if (
@@ -139,6 +139,7 @@ export function validateMaintenanceInputs({ now, diagnosticRetentionDays, mainte
 export const MAINTENANCE_REFUSAL = Object.freeze({
   ROOT_UNSAFE: "ROOT_UNSAFE",
   ROOT_UNREADABLE: "ROOT_UNREADABLE",
+  REFERENCES_UNKNOWN: "REFERENCES_UNKNOWN",
 });
 
 /**
@@ -276,9 +277,22 @@ export function attemptReferences(state, { activeAttemptIds = [] } = {}) {
  */
 function registeredOutputDirectories(state) {
   const directories = new Set();
-  for (const registered of readRegisteredCandidates(state)) {
-    const directory = registered.document?.candidateDirectory;
-    if (typeof directory === "string" && directory) directories.add(path.resolve(directory));
+  // Null means unknown, never an empty reference set. A damaged registration
+  // cannot tell us which directory it used to name, even by its attempt id:
+  // replay can reference output allocated by another attempt.
+  try {
+    for (const registered of readRegisteredCandidates(state)) {
+      if (registered.sha256Verified !== true || !registered.document
+        || typeof registered.document !== "object" || Array.isArray(registered.document)) return null;
+      const directory = registered.document.candidateDirectory;
+      // A verified registration with no materialized output has a null directory.
+      if (directory === null) continue;
+      if (typeof directory !== "string" || !path.isAbsolute(directory)) return null;
+      directories.add(path.resolve(directory));
+    }
+  } catch {
+    // Includes unreadable registration enumeration and malformed reader output.
+    return null;
   }
   return directories;
 }
@@ -295,7 +309,8 @@ function registeredOutputDirectories(state) {
 function mergeReferences(before, after) {
   return {
     states: after.states,
-    registeredDirectories: new Set([...before.registeredDirectories, ...after.registeredDirectories]),
+    registeredDirectories: before.registeredDirectories === null || after.registeredDirectories === null
+      ? null : new Set([...before.registeredDirectories, ...after.registeredDirectories]),
     pinned: new Set([...before.pinned, ...after.pinned]),
     unresolved: new Set([...before.unresolved, ...after.unresolved]),
     active: new Set([...before.active, ...after.active]),
@@ -517,6 +532,10 @@ export function pruneOutputClaims(state, {
   state.assertOwned("perform state maintenance");
   validateMaintenanceInputs({ now, diagnosticRetentionDays });
   const resolved = resolveOwnedRoot(state.stateRoot, OUTPUT_CLAIM_DIRECTORY);
+  if (resolved.deferred) return emptySweep(resolved);
+  if (!(references?.registeredDirectories instanceof Set)) {
+    return emptySweep({ ...resolved, deferred: true, reason: MAINTENANCE_REFUSAL.REFERENCES_UNKNOWN });
+  }
   if (!resolved.present) return emptySweep(resolved);
   const root = resolved.root;
   const cutoff = now - diagnosticRetentionDays * DAY_MS;
@@ -664,7 +683,8 @@ export function buildMaintenanceHealth(runtime, {
     },
     unsafePaths: {
       entries: unsafeEntries + capture.unsafeEntries + operational.unsafeEntries,
-      refusedRoots: sweeps.filter((sweep) => sweep.deferred).map((sweep) => sweep.root),
+      refusedRoots: sweeps.filter((sweep) => sweep.deferred
+        && sweep.reason !== MAINTENANCE_REFUSAL.REFERENCES_UNKNOWN).map((sweep) => sweep.root),
     },
     cleanupFailures,
     blockedByReference: {
