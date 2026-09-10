@@ -28,6 +28,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DIAGNOSTIC_CAPTURE_DIRECTORY,
   MAINTENANCE_RETENTION,
+  attemptReferences,
+  pruneAttemptCaptures,
+  pruneOutputClaims,
   runStateMaintenance,
 } from "./freshness-state-maintenance.mjs";
 import {
@@ -318,5 +321,118 @@ describe("what the existing sweeps cannot reclaim, measured rather than asserted
     expect(report.diagnosticCaptures.removed.length).toBeGreaterThan(0);
     // Ownership of the surviving output is untouched by any of it.
     expect(listing(path.join(space.stateRoot, OUTPUT_CLAIM_DIRECTORY)).length).toBe(1);
+  }, 300_000);
+});
+
+describe("every exported entry that deletes demands the run lock", () => {
+  it("refuses an inspection-only state in the sweeps, not only in the entry", () => {
+    const space = workspace("boundary-owned-sweeps-");
+    expect(cycle(space, { candidate: space.candidate }).status).toBe(0);
+    const before = census(space.stateRoot);
+    // Both sweeps are exported and both mutate. Reaching them directly with a
+    // state opened for inspection would reclaim files in a root a live process
+    // holds the lock on.
+    const opened = openDurableState({ runtime, stateRoot: space.stateRoot, lock: false });
+    try {
+      const references = attemptReferences(opened);
+      expect(() => pruneAttemptCaptures(opened, { references })).toThrow(/inspection only/);
+      expect(() => pruneOutputClaims(opened, { references })).toThrow(/inspection only/);
+    } finally {
+      opened.close();
+    }
+    expect(census(space.stateRoot)).toEqual(before);
+  }, 300_000);
+
+  it("refuses an unusable report identity before anything is removed", () => {
+    const space = workspace("boundary-report-id-");
+    expect(cycle(space, { candidate: space.candidate }).status).toBe(0);
+    for (const name of listing(captureRoot(space))) age(path.join(captureRoot(space), name), EXPIRED);
+    const before = census(space.stateRoot);
+    // The identity is only consumed when the health report is built, which is
+    // after both sweeps have deleted. Refusing there would mean refusing the
+    // run once the removals had happened, and losing the report of them.
+    for (const maintenanceId of ["", "../escape", "not a name", 7]) {
+      expect(() => maintain(space, { maintenanceId })).toThrow(/maintenance id/);
+      expect(census(space.stateRoot)).toEqual(before);
+    }
+    expect(maintain(space).diagnosticCaptures.removed.length).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+describe("a state that can never reclaim anything does not report itself healthy", () => {
+  it("treats an ownership record it cannot read as an issue, with no symlink in sight", () => {
+    const space = workspace("boundary-unreadable-clean-");
+    expect(cycle(space).status).toBe(0);
+    const claims = path.join(space.stateRoot, OUTPUT_CLAIM_DIRECTORY);
+    fs.mkdirSync(claims, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(claims, "diagnostic-unreadable.json"), "{ not json", { mode: 0o600 });
+    age(path.join(claims, "diagnostic-unreadable.json"), EXPIRED);
+    const report = maintain(space);
+    // Nothing unsafe, nothing deferred, nothing unresolved -- and yet this
+    // sweep will never reclaim that file however long it waits.
+    expect(report.outputClaims.retained)
+      .toContainEqual({ name: "diagnostic-unreadable.json", reason: "UNKNOWN_OWNERSHIP" });
+    expect(report.issues).toContain("RETENTION_UNSAFE_ENTRY");
+    expect(report.health.clean).toBe(false);
+    expect(report.health.unattributed.unreclaimable).toBeGreaterThan(0);
+    // And it is reported apart from growth a reference is holding, which will
+    // be released when the reference is.
+    expect(report.health.blockedByReference.total)
+      .toBe(report.diagnosticCaptures.retained.length + report.outputClaims.retained.length);
+  }, 300_000);
+
+  it("reads its own claims when the state root is reached by another name", () => {
+    const space = workspace("boundary-aliased-root-");
+    // The same root by two spellings: openDurableState resolves but does not
+    // canonicalize, so a claim written under one and read under the other was
+    // silently unreadable -- and the sweep then reclaimed nothing, forever,
+    // while reporting itself clean.
+    const real = path.join(space.base, "real");
+    fs.mkdirSync(real, { recursive: true });
+    const link = path.join(space.base, "link");
+    fs.symlinkSync(real, link);
+    const aliased = { ...space, stateRoot: path.join(link, "a3") };
+    expect(cycle(aliased, { candidate: space.candidate }).status).toBe(0);
+
+    const canonical = { ...space, stateRoot: path.join(real, "a3") };
+    const claims = listing(path.join(canonical.stateRoot, OUTPUT_CLAIM_DIRECTORY));
+    expect(claims.length).toBe(1);
+    const report = maintain(canonical);
+    // Read, understood, and retained for the right reason rather than because
+    // it could not be parsed.
+    expect(report.outputClaims.retained)
+      .toContainEqual({ name: claims[0], reason: "REPAIR_DEPENDENCY" });
+  }, 300_000);
+});
+
+describe("a removal that fails is recorded, not thrown", () => {
+  it("keeps sweeping when one directory cannot be reclaimed", () => {
+    const space = workspace("boundary-failure-");
+    expect(cycle(space, { candidate: space.candidate }).status).toBe(0);
+    const attemptId = listing(captureRoot(space))[0];
+    // Something the sweep cannot remove with the ownership rules it has: a
+    // nested directory it will not recurse into.
+    fs.mkdirSync(path.join(captureRoot(space), attemptId, "nested"), { mode: 0o700 });
+    age(path.join(captureRoot(space), attemptId), EXPIRED);
+
+    const report = maintain(space);
+    // Recorded as a failure to reclaim rather than propagated: the claim sweep
+    // still ran, and so did the health report.
+    expect(report.diagnosticCaptures.failures).toEqual([attemptId]);
+    expect(report.diagnosticCaptures.removed).toEqual([]);
+    expect(report.outputClaims.retained.length).toBeGreaterThan(0);
+    expect(report.health.cleanupFailures).toBe(1);
+    expect(report.issues).toContain("RETENTION_PRUNE_DEFERRED");
+    expect(fs.existsSync(path.join(captureRoot(space), attemptId))).toBe(true);
+  }, 300_000);
+
+  it("names the roots it refused in the health report", () => {
+    const space = workspace("boundary-refused-roots-");
+    expect(cycle(space).status).toBe(0);
+    const captures = captureRoot(space);
+    fs.rmSync(captures, { recursive: true, force: true });
+    fs.symlinkSync(space.base, captures);
+    const report = maintain(space);
+    expect(report.health.unsafePaths.refusedRoots).toContain(captures);
   }, 300_000);
 });

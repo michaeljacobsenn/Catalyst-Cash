@@ -426,7 +426,8 @@ describe("the local health report separates what a reader must not conflate", ()
     expect(health.unsafePaths.entries).toBeGreaterThan(0);
     expect(health.cleanupFailures).toBe(0);
     expect(health.blockedByReference.total).toBeGreaterThan(0);
-    expect(health.sweeps.outputClaims.blockedByReference.byReason.OUTPUT_PRESENT).toBeGreaterThan(0);
+    expect(health.sweeps.outputClaims.blockedByReference.byReason.REPAIR_DEPENDENCY)
+      .toBeGreaterThan(0);
 
     expect(health.issueCodes).toContain("RETENTION_UNSAFE_ENTRY");
     expect(health.issueCodes).toContain("RETENTION_UNRESOLVED_INFLIGHT");

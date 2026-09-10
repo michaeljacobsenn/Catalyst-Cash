@@ -160,10 +160,51 @@ describe("expired, unreferenced, owned artifacts are reclaimed", () => {
     expect(listing(diagnosticRoot(space))).not.toContain(attemptId);
   });
 
-  it("removes the claim whose output directory no longer exists", () => {
-    expect(report.outputClaims.removed).toEqual([`${attemptId}.json`]);
-    expect(listing(claimRoot(space))).toEqual([]);
+  it("keeps the claim its registration still depends on, output or no output", () => {
+    // Deciding a claim's fate on whether its directory exists right now was
+    // wrong in a way nothing could undo. A claim is only ever written from the
+    // writer's allocation hook, which fires only for a directory the writer
+    // exclusively created, so a claim deleted while its output was briefly
+    // absent could never be rewritten — and the restored output would be
+    // refused as unclaimed for good. The claim's lifetime belongs to the
+    // registration that still names the directory, not to a single lstat.
+    expect(report.outputClaims.removed).toEqual([]);
+    expect(report.outputClaims.retained)
+      .toContainEqual({ name: `${attemptId}.json`, reason: "REPAIR_DEPENDENCY" });
+    expect(listing(claimRoot(space))).toEqual([`${attemptId}.json`]);
   });
+
+  it("lets output come back after a sweep and still be recognised as its own", () => {
+    // The hazard itself: absent at the moment of the sweep, present again
+    // afterwards. The next cycle must accept the output rather than refuse it.
+    expect(fs.existsSync(space.candidate)).toBe(false);
+    const repair = cycle(space, { candidate: space.candidate });
+    expect(repair.status).toBe(0);
+    expect(repair.result.outcome).toBe("REPAIRED_CANDIDATE_OUTPUT");
+    expect(repair.result.fixtureCalls).toEqual([]);
+    const replay = cycle(space, { candidate: space.candidate });
+    expect(replay.status).toBe(0);
+    expect(replay.result.outcome).toBe("ALREADY_COMPLETE_NOT_DUE");
+  }, 300_000);
+
+  it("reclaims a claim once nothing registered names its directory any more", () => {
+    // The claim outlives the output, but not the registration. A diagnostic
+    // run publishes under artifacts/diagnostics, which the existing sweep
+    // prunes at the very window these sweeps share, so this is the state the
+    // system genuinely reaches once the attempt's incident pin clears — reached
+    // here by the same means, removing the published registration.
+    const published = path.join(space.stateRoot, "artifacts", "diagnostics");
+    for (const name of listing(published)) {
+      // Published artifacts are sealed read-only, which is why the runtime's
+      // own sweep unseals a tree before removing it.
+      removeSealedTree(path.join(published, name));
+      fs.rmSync(path.join(published, name), { recursive: true, force: true });
+    }
+    fs.rmSync(space.candidate, { recursive: true, force: true });
+    const orphaned = maintain(space);
+    expect(orphaned.outputClaims.removed).toEqual([`${attemptId}.json`]);
+    expect(listing(claimRoot(space))).toEqual([]);
+  }, 300_000);
 
   it("makes no request and leaves the ledger's own accounting alone", () => {
     expect(report.requests).toBe(0);
@@ -190,10 +231,11 @@ describe("age alone never proves eligibility", () => {
   const ageCaptures = () =>
     age(path.join(diagnosticRoot(space), attemptId), MAINTENANCE_RETENTION.diagnosticRetentionDays + 30);
 
-  it("keeps a claim whose output directory still exists", () => {
+  it("keeps a claim whose registration still names its directory", () => {
     const report = maintain(space);
     expect(report.outputClaims.removed).toEqual([]);
-    expect(report.outputClaims.retained).toContainEqual({ name: `${attemptId}.json`, reason: "OUTPUT_PRESENT" });
+    expect(report.outputClaims.retained)
+      .toContainEqual({ name: `${attemptId}.json`, reason: "REPAIR_DEPENDENCY" });
     expect(listing(claimRoot(space))).toEqual([`${attemptId}.json`]);
   });
 
@@ -340,7 +382,9 @@ describe("the local maintenance entry runs without acquisition", () => {
     const report = JSON.parse(head);
     expect(report.requests).toBe(0);
     expect(report.diagnosticCaptures.removed).toEqual([attemptId]);
-    expect(report.outputClaims.removed).toEqual([`${attemptId}.json`]);
+    // The claim stays: its registration still names the directory, so it is a
+    // repair dependency however long ago it was written.
+    expect(report.outputClaims.removed).toEqual([]);
     const after = inspect(space);
     // No attempt was begun, no namespace opened, no capture stored.
     expect(after.attempts.RUNNING).toBe(0);

@@ -58,6 +58,7 @@ import {
   inflightJournals,
   loadDurableRuntime,
   openDurableState,
+  readRegisteredCandidates,
 } from "./apple-card-durable-lifecycle.mjs";
 
 export const DIAGNOSTIC_CAPTURE_DIRECTORY = "diagnostic-http";
@@ -89,6 +90,7 @@ export const MAINTENANCE_RETAINED = Object.freeze({
   UNRESOLVED_ACCOUNTING: "UNRESOLVED_ACCOUNTING",
   IN_FLIGHT: "IN_FLIGHT",
   PINNED: "PINNED",
+  REPAIR_DEPENDENCY: "REPAIR_DEPENDENCY",
   OUTPUT_PRESENT: "OUTPUT_PRESENT",
   NOT_EXPIRED: "NOT_EXPIRED",
 });
@@ -111,7 +113,7 @@ function maintenanceError(code, message) {
  * before anyone noticed the inputs were nonsense, so nothing runs until this
  * has passed. The bounds are the runtime's own.
  */
-export function validateMaintenanceInputs({ now, diagnosticRetentionDays }) {
+export function validateMaintenanceInputs({ now, diagnosticRetentionDays, maintenanceId = null }) {
   if (
     !Number.isInteger(diagnosticRetentionDays)
     || diagnosticRetentionDays < 1
@@ -122,6 +124,13 @@ export function validateMaintenanceInputs({ now, diagnosticRetentionDays }) {
   }
   if (!Number.isSafeInteger(now) || Math.abs(now) > MAXIMUM_CLOCK_MS) {
     throw maintenanceError("MAINTENANCE_CLOCK_INVALID", "maintenance clock is invalid");
+  }
+  // The report identity is an input like any other. It is not consumed until
+  // the health report is built, which is after both sweeps have deleted, so
+  // leaving it to the runtime's schema check would mean refusing the run only
+  // once the removals had already happened and then losing the report of them.
+  if (maintenanceId !== null && (typeof maintenanceId !== "string" || !SAFE_NAME_RE.test(maintenanceId))) {
+    throw maintenanceError("MAINTENANCE_ID_INVALID", "maintenance id is invalid");
   }
   return { now, diagnosticRetentionDays };
 }
@@ -244,8 +253,34 @@ export function attemptReferences(state, { activeAttemptIds = [] } = {}) {
     pinned,
     unresolved,
     states,
+    registeredDirectories: registeredOutputDirectories(state),
     active: new Set(activeAttemptIds.filter((value) => typeof value === "string")),
   };
+}
+
+/**
+ * Every output directory a published registration still names.
+ *
+ * This is the repair dependency, and it is what a claim's lifetime is actually
+ * tied to. Deciding on whether the directory happens to exist right now was
+ * wrong in a way that could not be undone: output that is briefly absent — a
+ * volume not mounted, an operator moving it aside to look at it — would lose
+ * its claim, and when the output came back the next cycle would refuse it as
+ * CANDIDATE_OUTPUT_UNCLAIMED forever, because a claim is only ever written from
+ * the allocation hook and that hook only fires for a directory the writer
+ * exclusively created. Nothing could then rewrite it.
+ *
+ * So a claim survives as long as something registered still points at the
+ * directory it describes, present or not. It becomes reclaimable only when it
+ * is genuinely orphaned.
+ */
+function registeredOutputDirectories(state) {
+  const directories = new Set();
+  for (const registered of readRegisteredCandidates(state)) {
+    const directory = registered.document?.candidateDirectory;
+    if (typeof directory === "string" && directory) directories.add(path.resolve(directory));
+  }
+  return directories;
 }
 
 /**
@@ -260,6 +295,7 @@ export function attemptReferences(state, { activeAttemptIds = [] } = {}) {
 function mergeReferences(before, after) {
   return {
     states: after.states,
+    registeredDirectories: new Set([...before.registeredDirectories, ...after.registeredDirectories]),
     pinned: new Set([...before.pinned, ...after.pinned]),
     unresolved: new Set([...before.unresolved, ...after.unresolved]),
     active: new Set([...before.active, ...after.active]),
@@ -296,19 +332,32 @@ function attemptHold(name, references) {
  * because the journal is a registered artifact elsewhere.
  */
 function removeAttemptDirectory(directory) {
-  let entries;
+  // Every failure here is a failure to reclaim, never a failure of the pass.
+  // A read-only mount, an immutable flag or a directory that grew an entry
+  // between the check and the removal must be recorded and stepped over: one
+  // unremovable file previously propagated out of this sweep, skipped the claim
+  // sweep entirely and took the surrounding cycle down with it.
   try {
-    entries = fs.readdirSync(directory, { withFileTypes: true });
+    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const stat = fs.lstatSync(path.join(directory, entry.name));
+      if (stat.isSymbolicLink() || !stat.isFile()) return false;
+    }
+    for (const entry of entries) fs.rmSync(path.join(directory, entry.name));
+    fs.rmdirSync(directory);
+    return true;
   } catch {
     return false;
   }
-  for (const entry of entries) {
-    const stat = fs.lstatSync(path.join(directory, entry.name));
-    if (stat.isSymbolicLink() || !stat.isFile()) return false;
+}
+
+/** An entry's own type, or null when it cannot even be examined. */
+function entryStat(target) {
+  try {
+    return fs.lstatSync(target);
+  } catch {
+    return null;
   }
-  for (const entry of entries) fs.rmSync(path.join(directory, entry.name));
-  fs.rmdirSync(directory);
-  return true;
 }
 
 /**
@@ -324,6 +373,11 @@ export function pruneAttemptCaptures(state, {
   diagnosticRetentionDays = MAINTENANCE_RETENTION.diagnosticRetentionDays,
   references,
 } = {}) {
+  // Exported, and it deletes. Ownership is asserted here rather than only in
+  // the entry above, because an inspection-only state reaching this function
+  // directly would otherwise reclaim files in a root a live process holds the
+  // run lock on.
+  state.assertOwned("perform state maintenance");
   validateMaintenanceInputs({ now, diagnosticRetentionDays });
   const resolved = resolveOwnedRoot(state.stateRoot, DIAGNOSTIC_CAPTURE_DIRECTORY);
   if (!resolved.present) return emptySweep(resolved);
@@ -342,7 +396,11 @@ export function pruneAttemptCaptures(state, {
   }
   for (const entry of entries.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const target = path.join(root, entry.name);
-    const stat = fs.lstatSync(target);
+    const stat = entryStat(target);
+    if (!stat) {
+      unsafeEntries += 1;
+      continue;
+    }
     if (!stat.isSymbolicLink() && stat.isFile()) {
       // The shape the runtime's own `run.mjs` writes for a DIAGNOSTIC run: a
       // flat file at the capture root named by a per-run request counter. It
@@ -382,6 +440,32 @@ export function pruneAttemptCaptures(state, {
  * ownership — and an ownership record this state cannot read is exactly the
  * case where deleting is worse than keeping.
  */
+/**
+ * Whether two spellings name the same state root.
+ *
+ * `openDurableState` resolves but does not canonicalize, so the same root
+ * reached as `/tmp/x` and `/private/tmp/x` produces claims whose recorded
+ * `stateRoot` differs by string from the one reading them. A plain comparison
+ * made every claim unreadable, which is silent and permanent: the sweep would
+ * reclaim nothing and, before the issue codes below, report itself clean.
+ */
+function sameStateRoot(recorded, actual) {
+  if (typeof recorded !== "string") return false;
+  const left = path.resolve(recorded);
+  const right = path.resolve(actual);
+  if (left === right) return true;
+  const canonical = (value) => {
+    try {
+      return fs.realpathSync(value);
+    } catch {
+      return null;
+    }
+  };
+  const leftReal = canonical(left);
+  const rightReal = canonical(right);
+  return Boolean(leftReal) && leftReal === rightReal;
+}
+
 function readClaim(state, file, name) {
   let claim;
   try {
@@ -390,7 +474,7 @@ function readClaim(state, file, name) {
     return null;
   }
   if (claim?.type !== OUTPUT_CLAIM_TYPE) return null;
-  if (claim.stateRoot !== state.stateRoot) return null;
+  if (!sameStateRoot(claim.stateRoot, state.stateRoot)) return null;
   if (typeof claim.attemptId !== "string" || `${claim.attemptId}.json` !== name) return null;
   if (typeof claim.directory !== "string" || !path.isAbsolute(claim.directory)) return null;
   return claim;
@@ -426,6 +510,11 @@ export function pruneOutputClaims(state, {
   diagnosticRetentionDays = MAINTENANCE_RETENTION.diagnosticRetentionDays,
   references,
 } = {}) {
+  // Exported, and it deletes. Ownership is asserted here rather than only in
+  // the entry above, because an inspection-only state reaching this function
+  // directly would otherwise reclaim files in a root a live process holds the
+  // run lock on.
+  state.assertOwned("perform state maintenance");
   validateMaintenanceInputs({ now, diagnosticRetentionDays });
   const resolved = resolveOwnedRoot(state.stateRoot, OUTPUT_CLAIM_DIRECTORY);
   if (!resolved.present) return emptySweep(resolved);
@@ -443,8 +532,8 @@ export function pruneOutputClaims(state, {
   }
   for (const entry of entries.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const target = path.join(root, entry.name);
-    const stat = fs.lstatSync(target);
-    if (stat.isSymbolicLink() || !stat.isFile() || !entry.name.endsWith(".json")) {
+    const stat = entryStat(target);
+    if (!stat || stat.isSymbolicLink() || !stat.isFile() || !entry.name.endsWith(".json")) {
       unsafeEntries += 1;
       continue;
     }
@@ -456,6 +545,10 @@ export function pruneOutputClaims(state, {
     const hold = attemptHold(claim.attemptId, references);
     if (hold) {
       retained.push({ name: entry.name, reason: hold });
+      continue;
+    }
+    if (references.registeredDirectories.has(path.resolve(claim.directory))) {
+      retained.push({ name: entry.name, reason: MAINTENANCE_RETAINED.REPAIR_DEPENDENCY });
       continue;
     }
     if (claimedOutputPresent(claim)) {
@@ -507,6 +600,14 @@ const LOCAL_SWEEP_REASONS = new Set([
   MAINTENANCE_RETAINED.UNRESOLVED_ACCOUNTING,
 ]);
 
+// Growth this sweep can never reclaim, however long it waits, because it cannot
+// establish who owns it. That is a fault to report, not a quiet retention: a
+// state whose only residue is an unreadable claim reclaims nothing forever, and
+// reporting it clean is exactly the blindness the issue list exists to remove.
+const UNRECLAIMABLE_REASONS = new Set([
+  MAINTENANCE_RETAINED.UNKNOWN_OWNERSHIP,
+]);
+
 /**
  * One local health report over both the old and the new sweeps.
  *
@@ -534,8 +635,11 @@ export function buildMaintenanceHealth(runtime, {
   const deferred = sweeps.some((sweep) => sweep.deferred);
   const unresolvedLocal = sweeps.reduce((sum, sweep) =>
     sum + sweep.retained.filter((entry) => LOCAL_SWEEP_REASONS.has(entry.reason)).length, 0);
+  const unreclaimable = sweeps.reduce((sum, sweep) =>
+    sum + sweep.retained.filter((entry) => UNRECLAIMABLE_REASONS.has(entry.reason)).length
+    + sweep.unattributed.length, 0);
   const local = [];
-  if (unsafeEntries > 0) local.push("RETENTION_UNSAFE_ENTRY");
+  if (unsafeEntries > 0 || unreclaimable > 0) local.push("RETENTION_UNSAFE_ENTRY");
   if (deferred || cleanupFailures > 0) local.push("RETENTION_PRUNE_DEFERRED");
   if (unresolvedLocal > 0) local.push("RETENTION_UNRESOLVED_INFLIGHT");
   const issueCodes = [...new Set([...retention.issueCodes, ...local])].sort();
@@ -565,7 +669,14 @@ export function buildMaintenanceHealth(runtime, {
     cleanupFailures,
     blockedByReference: {
       total: diagnosticCaptures.retained.length + outputClaims.retained.length,
-      unattributed: diagnosticCaptures.unattributed.length + outputClaims.unattributed.length,
+    },
+    // Its own category. Residue nobody can attribute is not growth held by a
+    // reference: no reference exists, and nothing that happens later releases
+    // it. Folding it into the line above would conflate the two facts the
+    // report exists to keep apart.
+    unattributed: {
+      total: diagnosticCaptures.unattributed.length + outputClaims.unattributed.length,
+      unreclaimable,
     },
     issueCodes,
     severities: Object.fromEntries(issueCodes.map((code) => [code, runtime.retentionSeverity(code)])),
@@ -599,7 +710,7 @@ export function runStateMaintenance(state, {
   state.assertOwned("perform state maintenance");
   // Before recovery, before the existing sweeps, before anything writes. An
   // unusable clock or window leaves the state byte-identical.
-  validateMaintenanceInputs({ now, diagnosticRetentionDays });
+  validateMaintenanceInputs({ now, diagnosticRetentionDays, maintenanceId });
   const { runtime, ledger, publisher } = state;
   // Read before recovery and before either existing sweep, while every signal
   // they may consume is still on disk.
@@ -621,11 +732,14 @@ export function runStateMaintenance(state, {
   // references only afterwards would let one sweep in this pass erase the
   // signal the next one depends on.
   //
-  // Stated honestly: that gap is not reachable in this state shape today,
-  // because every attempt that made a request also enqueues an incident row
-  // naming itself, which pins its namespace against the existing sweep for as
-  // long as the row stays open. The union is here so that fact is not something
-  // this module silently relies on.
+  // Stated precisely, because it matters how narrow this is: the admission gate
+  // writes its journal's first line at construction, immediately after creating
+  // the capture root, so a namespace with a capture directory and no journal at
+  // all requires a crash between two consecutive synchronous writes. That is
+  // why no fault hook reproduces it. It is still reachable, and an attempt in
+  // that state carries no incident row to pin it, so the existing sweep would
+  // take its namespace at seven days and this one would then find nothing
+  // saying the accounting was never readable.
   const references = mergeReferences(before, attemptReferences(state, { activeAttemptIds }));
   const options = { now, diagnosticRetentionDays, references };
   const diagnosticCaptures = pruneAttemptCaptures(state, options);
