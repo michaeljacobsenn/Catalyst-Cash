@@ -28,7 +28,7 @@ import { budgetState } from "./freshness-budget-ledger.mjs";
 import { readExecutionJournal } from "./freshness-execution-journal.mjs";
 import { EXPOSURE_REASON, qualifiedRequestExposure } from "./freshness-exposure.mjs";
 import {
-  QUEUE_OWNER, openIntegrationState, outstandingHolds, runQueuedFreshnessCycle,
+  QUEUE_OWNER, openIntegrationState,
 } from "./freshness-a5-integration.mjs";
 import { freshnessCandidatesFromQueue } from "./freshness-queue-source.mjs";
 import { currentRecurringOccurrence, recurringCandidatesFromPolicy } from "./freshness-recurring-schedule.mjs";

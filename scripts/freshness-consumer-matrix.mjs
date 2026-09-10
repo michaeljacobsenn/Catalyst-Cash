@@ -14,7 +14,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { DECISION_SECTION_SURFACES } from "../shared/recordCurrentness.js";
@@ -23,6 +22,25 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, "..");
 
 export const RUNTIME_GATE = "isDecisionSectionRuntimeAuthorized";
+
+function sourceFiles(root) {
+  const files = [];
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })
+      .sort((left, right) => left.name.localeCompare(right.name))) {
+      const absolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(absolute);
+      else if (/\.(?:js|ts|tsx)$/.test(entry.name) && !entry.name.includes(".test.")) {
+        files.push(path.relative(root, absolute));
+      }
+    }
+  };
+  for (const directory of ["src", "worker", "shared"]) {
+    const absolute = path.join(root, directory);
+    if (fs.existsSync(absolute)) visit(absolute);
+  }
+  return files;
+}
 
 /**
  * How each payload key behaves when its gate closes.
@@ -62,16 +80,8 @@ export const CONSUMER_BEHAVIOUR = Object.freeze({
 
 /** Call sites of the shared capability gate, matched across line breaks. */
 export function findGateCallSites(root, payloadKeys) {
-  let files = [];
-  try {
-    files = execFileSync("grep", ["-rl", RUNTIME_GATE, "src", "worker", "shared",
-      "--include=*.ts", "--include=*.tsx", "--include=*.js"], { cwd: root, encoding: "utf8" })
-      .trim().split("\n").filter((entry) => entry && !entry.includes(".test."));
-  } catch {
-    files = [];
-  }
   const sites = new Map(payloadKeys.map((key) => [key, []]));
-  for (const relative of files) {
+  for (const relative of sourceFiles(root)) {
     const source = fs.readFileSync(path.join(root, relative), "utf8");
     for (const key of payloadKeys) {
       const pattern = new RegExp(`${RUNTIME_GATE}\\(\\s*["']${key}["']`, "g");

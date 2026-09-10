@@ -13,6 +13,7 @@ import { UNRESOLVED_EXIT, launchNetworkDenied } from "./network-denial-launcher.
 let root;
 let listener;
 let port;
+const macOS = process.platform === "darwin";
 
 beforeEach(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-")));
@@ -76,7 +77,7 @@ socket.on("error", (error) => console.log(JSON.stringify({ reached: false, code:
 setTimeout(() => process.exit(0), 2000);`;
 
 describe("the qualification boundary is enforced outside the process being tested", () => {
-  it("proves denial with a preflight before it launches anything", async () => {
+  it.skipIf(!macOS)("proves denial with a preflight before it launches anything", async () => {
     const run = await launch(process.execPath, [probe("noop.mjs", "console.log('ran');")]);
     expect(run.boundary.available).toBe(true);
     expect(run.boundary.reason).toBe("NETWORK_DENIAL_PROVEN");
@@ -89,7 +90,7 @@ describe("the qualification boundary is enforced outside the process being teste
     expect(launch1.profile).toContain("deny network*");
   });
 
-  it("denies a raw socket that no fixture ever touched", async () => {
+  it.skipIf(!macOS)("denies a raw socket that no fixture ever touched", async () => {
     const run = await launch(process.execPath, [probe("raw.mjs", RAW_SOCKET(port))]);
     const outcome = JSON.parse(run.stdout.trim());
     expect(outcome.reached).toBe(false);
@@ -97,7 +98,7 @@ describe("the qualification boundary is enforced outside the process being teste
       .toContain(outcome.code);
   });
 
-  it("denies a child that was never given the preload", async () => {
+  it.skipIf(!macOS)("denies a child that was never given the preload", async () => {
     const child = probe("child.mjs", RAW_SOCKET(port));
     const parent = probe("parent.mjs", `import { spawnSync } from "node:child_process";
 const result = spawnSync(process.execPath, [${JSON.stringify(child)}], { encoding: "utf8" });
@@ -108,7 +109,7 @@ console.log(result.stdout.trim());`);
     expect(outcome.reached).toBe(false);
   });
 
-  it("denies an absent, broken or incomplete fixture just the same", async () => {
+  it.skipIf(!macOS)("denies an absent, broken or incomplete fixture just the same", async () => {
     const broken = probe("broken.mjs", `import https from "node:https";
 // A fixture that only pretends to intercept, leaving the real transport in place.
 https.request = https.request;
@@ -117,7 +118,7 @@ ${RAW_SOCKET(port)}`);
     expect(JSON.parse(run.stdout.trim()).reached).toBe(false);
   });
 
-  it("deletes an inherited request log variable instead of trusting it", async () => {
+  it.skipIf(!macOS)("deletes an inherited request log variable instead of trusting it", async () => {
     process.env.ADMISSION_NETWORK_LOG = path.join(root, "inherited.jsonl");
     try {
       const run = await launch(process.execPath, [probe("env.mjs",
@@ -129,7 +130,7 @@ ${RAW_SOCKET(port)}`);
     }
   });
 
-  it("reports an unavailable boundary as unresolved and launches nothing", async () => {
+  it.skipIf(macOS)("reports an unsupported platform as unresolved and launches nothing", async () => {
     const marker = path.join(root, "must-not-run.txt");
     const command = probe("marker.mjs", `import fs from "node:fs";
 fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
@@ -144,18 +145,13 @@ fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
       commandArgs: [command],
       // Simulated by pointing the profile check at an impossible platform below.
     });
-    // On a host where the boundary works this run succeeds; the contract under
-    // test is that an unproven boundary yields UNRESOLVED_EXIT and no launch.
-    if (!result.boundary.available) {
-      expect(result.exitCode).toBe(UNRESOLVED_EXIT);
-      expect(fs.existsSync(marker)).toBe(false);
-    } else {
-      expect(result.exitCode).toBe(0);
-    }
+    expect(result.boundary).toMatchObject({ available: false, reason: "SANDBOX_EXEC_UNAVAILABLE" });
+    expect(result.exitCode).toBe(UNRESOLVED_EXIT);
+    expect(fs.existsSync(marker)).toBe(false);
     expect(UNRESOLVED_EXIT).toBe(78);
   });
 
-  it("denies every transport, not the two a fixture happens to replace", async () => {
+  it.skipIf(!macOS)("denies every transport, not the two a fixture happens to replace", async () => {
     // The rejected fixture approach replaced only dns/promises.lookup and
     // https.request. A boundary worth the name refuses all of these.
     const body = `import dns from "node:dns";
@@ -202,7 +198,7 @@ console.log(JSON.stringify(attempts));`;
     }
   });
 
-  it("accepts explicit external outputs", async () => {
+  it.skipIf(!macOS)("accepts explicit external outputs", async () => {
     const entry = probe("external-entry.mjs", "console.log('external');");
     const run = await launch(process.execPath, [entry], { suffix: "-external" });
     expect(run.exitCode).toBe(0);
@@ -241,7 +237,7 @@ console.log(JSON.stringify(attempts));`;
     expect(second.logPath.startsWith(root + path.sep)).toBe(false);
   });
 
-  it("keeps default-output execution successful without candidate inventory drift", async () => {
+  it.skipIf(!macOS)("keeps default-output execution successful without candidate inventory drift", async () => {
     const entry = probe("default-success.mjs", "console.log('default-success');");
     const before = inventory(root);
     const first = await launchNetworkDenied({ candidate: root, cwd: root, entry, command: process.execPath, commandArgs: [entry] });
@@ -261,7 +257,7 @@ console.log(JSON.stringify(attempts));`;
     fs.rmSync(evidence, { force: true });
   });
 
-  it("catches unsafe baseline defaults in a disposable comparison fixture", async () => {
+  it.skipIf(!macOS)("catches unsafe baseline defaults in a disposable comparison fixture", async () => {
     const baseline = path.join(os.tmpdir(), `network-denial-baseline-${crypto.randomUUID()}.mjs`);
     const runner = path.join(os.tmpdir(), `network-denial-baseline-runner-${crypto.randomUUID()}.mjs`);
     const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "network-denial-baseline-fixture-")));

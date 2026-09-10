@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -12,6 +11,14 @@ import {
 
 const ROOT = path.resolve(".");
 const AS_OF = new Date("2026-09-08T12:00:00.000Z");
+const COHORT_RECORD_IDS = [
+  "rewards-card:american-express-business-green-rewards-card",
+  "rewards-card:american-express-green-card",
+  "rewards-card:amazon-visa",
+  "rewards-card:brex-card",
+  "rewards-card:cash-magnet-card",
+  "rewards-card:choice-privileges-mastercard",
+];
 
 async function seedsFor(recordIds) {
   const report = await buildLocalIdentitySeeds({ root: ROOT, recordIds, asOf: AS_OF });
@@ -101,10 +108,7 @@ describe("local identity seeds come from structured catalog data", () => {
   });
 
   it("accounts for every requested record exactly once", async () => {
-    const cohort = JSON.parse(fs.readFileSync(path.resolve(
-      "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/diagnostic-correction-20260908/cohort-manifest.json",
-    ), "utf8"));
-    const recordIds = cohort.records.map((record) => record.recordId);
+    const recordIds = COHORT_RECORD_IDS;
     const report = await buildLocalIdentitySeeds({ root: ROOT, recordIds, asOf: AS_OF });
     expect(report.seeds).toHaveLength(recordIds.length);
     expect(new Set(report.seeds.map((seed) => seed.recordId)).size).toBe(recordIds.length);
