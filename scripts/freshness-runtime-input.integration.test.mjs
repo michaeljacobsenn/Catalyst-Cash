@@ -28,10 +28,13 @@ it("prepares through the real CLI without personal paths and exports identical i
     inputRootHash: "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32",
     outputRootHash: "74772591b078d3f35b1b075af1835dd6ba7ed12b597e045e9bf60e2e2d0f1eda",
   });
-  const before = hash(fs.readFileSync(input));
+  const archived = fs.readFileSync(input);
+  const before = hash(archived);
   const exported = path.join(root, "export.gz");
   await exportRuntimeInput(path.join(output, "base"), exported);
-  expect(hash(fs.readFileSync(exported))).toBe(before);
+  // gzip's OS header differs by host; the complete decoded inventory must not.
+  // Buffer.equals avoids enumerating millions of bytes in Vitest's deep matcher.
+  expect(gunzipSync(fs.readFileSync(exported)).equals(gunzipSync(archived))).toBe(true);
   expect(hash(fs.readFileSync(input))).toBe(before);
   const status = fs.readFileSync(path.join(output, "candidate/status.json"));
   const replay = spawnSync(process.execPath, [path.join(repo, "scripts/freshness-runtime-input.mjs"), "prepare", output], {
@@ -40,6 +43,16 @@ it("prepares through the real CLI without personal paths and exports identical i
   expect(replay.status).not.toBe(0);
   expect(fs.readFileSync(path.join(output, "candidate/status.json"))).toEqual(status);
 }, 40000);
+
+it("reproduces the hosted Linux gzip header difference without changing inventory bytes", () => {
+  const archived = fs.readFileSync(input);
+  const linux = Buffer.from(archived);
+  expect(archived[9]).toBe(19);
+  linux[9] = 3;
+  expect(hash(archived)).toBe("760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988");
+  expect(hash(linux)).toBe("7d5429176b07e48dd776abfa0de93107dedc01be8eff024361c0229a280d0869");
+  expect(gunzipSync(linux).equals(gunzipSync(archived))).toBe(true);
+});
 
 it("rejects changed content even when the archive retains the expected rootHash field", async () => {
   const files = JSON.parse(gunzipSync(fs.readFileSync(input)));
