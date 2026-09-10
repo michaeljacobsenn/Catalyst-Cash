@@ -119,6 +119,7 @@ export async function loadDurableRuntime(root = resolveQualifiedRuntimeRoot()) {
     pruneOperationalArtifacts: retention.pruneOperationalArtifacts,
     pruneUntrustedCaptures: retention.pruneUntrustedCaptures,
     buildRetentionHealthReport: health.buildRetentionHealthReport,
+    validateRetentionHealthReport: health.validateRetentionHealthReport,
     retentionIssueCodes: health.retentionIssueCodes,
     retentionSeverity: health.retentionSeverity,
     classifyObservation: content.classifyObservation,
