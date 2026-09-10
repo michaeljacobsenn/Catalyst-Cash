@@ -1,0 +1,61 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { exportRuntimeInput, prepareRuntimeInput } from "./freshness-runtime-input.mjs";
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const input = path.join(repo, "scripts/runtime-patches/base-runtime.json.gz");
+const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+let root;
+beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "runtime-input-integration-"))); });
+afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+it("prepares through the real CLI without personal paths and exports identical inventory bytes", async () => {
+  const output = path.join(root, "prepared");
+  const run = spawnSync(process.execPath, [path.join(repo, "scripts/freshness-runtime-input.mjs"), "prepare", output], {
+    cwd: root, env: { PATH: process.env.PATH, HOME: root }, encoding: "utf8", timeout: 30000,
+  });
+  expect(run.status, run.stderr).toBe(0);
+  const result = JSON.parse(run.stdout);
+  expect(result).toMatchObject({
+    status: "INACTIVE", installed: false, scheduled: false, paidExecution: false,
+    inputFileCount: 696,
+    inputRootHash: "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32",
+    outputRootHash: "74772591b078d3f35b1b075af1835dd6ba7ed12b597e045e9bf60e2e2d0f1eda",
+  });
+  const before = hash(fs.readFileSync(input));
+  const exported = path.join(root, "export.gz");
+  await exportRuntimeInput(path.join(output, "base"), exported);
+  expect(hash(fs.readFileSync(exported))).toBe(before);
+  expect(hash(fs.readFileSync(input))).toBe(before);
+  const status = fs.readFileSync(path.join(output, "candidate/status.json"));
+  const replay = spawnSync(process.execPath, [path.join(repo, "scripts/freshness-runtime-input.mjs"), "prepare", output], {
+    cwd: root, env: { PATH: process.env.PATH, HOME: root }, encoding: "utf8", timeout: 30000,
+  });
+  expect(replay.status).not.toBe(0);
+  expect(fs.readFileSync(path.join(output, "candidate/status.json"))).toEqual(status);
+}, 40000);
+
+it("rejects changed content even when the archive retains the expected rootHash field", async () => {
+  const files = JSON.parse(gunzipSync(fs.readFileSync(input)));
+  const entry = files.find(([name]) => name === "package.json");
+  entry[1] = Buffer.from("{}").toString("base64");
+  const altered = path.join(root, "altered.gz");
+  fs.writeFileSync(altered, gzipSync(JSON.stringify(files)));
+  const output = path.join(root, "refused");
+  await expect(prepareRuntimeInput(output, altered)).rejects.toThrow();
+  expect(fs.existsSync(path.join(output, "candidate"))).toBe(false);
+});
+
+it("refuses Prompts output through a symlinked parent before allocating anything", async () => {
+  const prompts = path.join(root, "Prompts");
+  fs.mkdirSync(prompts);
+  fs.symlinkSync(prompts, path.join(root, "alias"));
+  await expect(prepareRuntimeInput(path.join(root, "alias/new"))).rejects.toThrow("UNSAFE_RUNTIME_OUTPUT");
+  expect(fs.readdirSync(prompts)).toEqual([]);
+});
