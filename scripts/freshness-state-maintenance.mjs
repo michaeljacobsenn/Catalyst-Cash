@@ -48,6 +48,7 @@
 // transport bodies or an output claim, neither of which an acknowledgement
 // reads.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,6 +63,12 @@ import {
 export const DIAGNOSTIC_CAPTURE_DIRECTORY = "diagnostic-http";
 const OUTPUT_CLAIM_TYPE = "catalog-record-candidate-output-claim";
 const DAY_MS = 86_400_000;
+// The runtime's own bound on a retention window, reused rather than restated as
+// a different number.
+const MAXIMUM_RETENTION_DAYS = 3660;
+// The largest instant a Date can represent. Beyond it every derived cutoff is
+// meaningless.
+const MAXIMUM_CLOCK_MS = 8.64e15;
 
 // The runtime's own name rule for an attempt-scoped directory. An entry that
 // does not match it was not produced by an attempt of this state.
@@ -85,6 +92,105 @@ export const MAINTENANCE_RETAINED = Object.freeze({
   OUTPUT_PRESENT: "OUTPUT_PRESENT",
   NOT_EXPIRED: "NOT_EXPIRED",
 });
+
+function maintenanceError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+/**
+ * Refuse an unusable clock or window before anything can be recovered, swept or
+ * removed.
+ *
+ * This is a precondition of the pass, not a guard inside it. The age test is a
+ * comparison, and every comparison against NaN is false, so an unvalidated
+ * window does not weaken the test — it inverts it, and "not newer than the
+ * cutoff" becomes true for bytes written a second ago. Validating late would
+ * mean startup recovery and both existing sweeps had already mutated the state
+ * before anyone noticed the inputs were nonsense, so nothing runs until this
+ * has passed. The bounds are the runtime's own.
+ */
+export function validateMaintenanceInputs({ now, diagnosticRetentionDays }) {
+  if (
+    !Number.isInteger(diagnosticRetentionDays)
+    || diagnosticRetentionDays < 1
+    || diagnosticRetentionDays > MAXIMUM_RETENTION_DAYS
+  ) {
+    throw maintenanceError(
+      "MAINTENANCE_WINDOW_INVALID", "retention days must be bounded positive integers");
+  }
+  if (!Number.isSafeInteger(now) || Math.abs(now) > MAXIMUM_CLOCK_MS) {
+    throw maintenanceError("MAINTENANCE_CLOCK_INVALID", "maintenance clock is invalid");
+  }
+  return { now, diagnosticRetentionDays };
+}
+
+/** Why a whole sweep refused, rather than why one entry survived. */
+export const MAINTENANCE_REFUSAL = Object.freeze({
+  ROOT_UNSAFE: "ROOT_UNSAFE",
+  ROOT_UNREADABLE: "ROOT_UNREADABLE",
+});
+
+/**
+ * Resolve one cleanup root, and refuse it if it is not exactly where it claims
+ * to be.
+ *
+ * Validating the children of a root is worth nothing if the root itself was
+ * followed to get to them: `readdirSync` on a symlinked directory has already
+ * left the state root, and every per-entry `lstat` after that reports happily
+ * on somebody else's files. So the root is examined before it is read — never a
+ * symlink, always a directory — and then its resolved path is required to be
+ * exactly `<real state root>/<name>`. That one comparison also covers a
+ * symlinked ancestor, because `realpath` resolves the whole chain rather than
+ * the last component.
+ *
+ * A root that fails refuses the entire sweep. There is no partial pass: if the
+ * path cannot be trusted, neither can anything reached through it.
+ */
+export function resolveOwnedRoot(stateRoot, name) {
+  const nominal = path.join(stateRoot, name);
+  let stateReal;
+  try {
+    stateReal = fs.realpathSync(stateRoot);
+  } catch {
+    return { root: nominal, present: false, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNREADABLE };
+  }
+  let stat;
+  try {
+    stat = fs.lstatSync(nominal);
+  } catch (error) {
+    // Absent is not a refusal. There is simply nothing of this kind to sweep.
+    if (error?.code === "ENOENT") return { root: nominal, present: false, deferred: false, reason: null };
+    return { root: nominal, present: false, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNREADABLE };
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    return { root: nominal, present: false, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNSAFE };
+  }
+  let real;
+  try {
+    real = fs.realpathSync(nominal);
+  } catch {
+    return { root: nominal, present: false, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNREADABLE };
+  }
+  if (real !== path.join(stateReal, name)) {
+    return { root: nominal, present: false, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNSAFE };
+  }
+  return { root: real, present: true, deferred: false, reason: null };
+}
+
+function emptySweep(resolved) {
+  return {
+    root: resolved.root,
+    deferred: resolved.deferred,
+    reason: resolved.reason,
+    removed: [],
+    retained: [],
+    unattributed: [],
+    failures: [],
+    unsafeEntries: 0,
+  };
+}
 
 /**
  * Every attempt the ledger has recorded, and whether it is finished.
@@ -200,20 +306,35 @@ export function pruneAttemptCaptures(state, {
   diagnosticRetentionDays = MAINTENANCE_RETENTION.diagnosticRetentionDays,
   references,
 } = {}) {
-  const root = path.join(state.stateRoot, DIAGNOSTIC_CAPTURE_DIRECTORY);
+  validateMaintenanceInputs({ now, diagnosticRetentionDays });
+  const resolved = resolveOwnedRoot(state.stateRoot, DIAGNOSTIC_CAPTURE_DIRECTORY);
+  if (!resolved.present) return emptySweep(resolved);
+  const root = resolved.root;
   const cutoff = now - diagnosticRetentionDays * DAY_MS;
   const removed = [];
   const retained = [];
+  const unattributed = [];
+  const failures = [];
   let unsafeEntries = 0;
   let entries;
   try {
     entries = fs.readdirSync(root, { withFileTypes: true });
   } catch {
-    return { root, removed, retained, unsafeEntries };
+    return emptySweep({ ...resolved, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNREADABLE });
   }
   for (const entry of entries.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const target = path.join(root, entry.name);
     const stat = fs.lstatSync(target);
+    if (!stat.isSymbolicLink() && stat.isFile()) {
+      // The shape the runtime's own `run.mjs` writes for a DIAGNOSTIC run: a
+      // flat file at the capture root named by a per-run request counter. It
+      // carries no attempt id, so there is no accounting to check it against
+      // and no way to tell a settled body from an unsettled one. Reported, and
+      // never deleted — this package cannot attribute it, and unattributable is
+      // exactly the case where deleting is the wrong answer.
+      unattributed.push(entry.name);
+      continue;
+    }
     if (stat.isSymbolicLink() || !stat.isDirectory()) {
       unsafeEntries += 1;
       continue;
@@ -227,10 +348,12 @@ export function pruneAttemptCaptures(state, {
       retained.push({ name: entry.name, reason: MAINTENANCE_RETAINED.NOT_EXPIRED });
       continue;
     }
+    // Eligible, and the removal itself failed. That is a different fact from an
+    // entry that was never a candidate, and the health report keeps them apart.
     if (removeAttemptDirectory(target)) removed.push(entry.name);
-    else unsafeEntries += 1;
+    else failures.push(entry.name);
   }
-  return { root, removed, retained, unsafeEntries };
+  return { root, deferred: false, reason: null, removed, retained, unattributed, failures, unsafeEntries };
 }
 
 /**
@@ -285,16 +408,20 @@ export function pruneOutputClaims(state, {
   diagnosticRetentionDays = MAINTENANCE_RETENTION.diagnosticRetentionDays,
   references,
 } = {}) {
-  const root = path.join(state.stateRoot, OUTPUT_CLAIM_DIRECTORY);
+  validateMaintenanceInputs({ now, diagnosticRetentionDays });
+  const resolved = resolveOwnedRoot(state.stateRoot, OUTPUT_CLAIM_DIRECTORY);
+  if (!resolved.present) return emptySweep(resolved);
+  const root = resolved.root;
   const cutoff = now - diagnosticRetentionDays * DAY_MS;
   const removed = [];
   const retained = [];
+  const failures = [];
   let unsafeEntries = 0;
   let entries;
   try {
     entries = fs.readdirSync(root, { withFileTypes: true });
   } catch {
-    return { root, removed, retained, unsafeEntries };
+    return emptySweep({ ...resolved, deferred: true, reason: MAINTENANCE_REFUSAL.ROOT_UNREADABLE });
   }
   for (const entry of entries.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const target = path.join(root, entry.name);
@@ -321,10 +448,111 @@ export function pruneOutputClaims(state, {
       retained.push({ name: entry.name, reason: MAINTENANCE_RETAINED.NOT_EXPIRED });
       continue;
     }
-    fs.rmSync(target);
-    removed.push(entry.name);
+    try {
+      fs.rmSync(target);
+      removed.push(entry.name);
+    } catch {
+      failures.push(entry.name);
+    }
   }
-  return { root, removed, retained, unsafeEntries };
+  return {
+    root, deferred: false, reason: null, removed, retained, unattributed: [], failures, unsafeEntries,
+  };
+}
+
+/**
+ * One sweep, as the health report describes it.
+ *
+ * The five categories are kept apart on purpose, because they mean different
+ * things to whoever reads the report. Removal is the sweep working. A retained
+ * entry is growth this state is *choosing* to carry, and the reason says what
+ * would have to change for it to go. An unsafe path is something the sweep will
+ * never touch at all. A failure is an entry that was eligible and could not be
+ * removed. And a refused root is the sweep not running.
+ */
+function summarizeSweep(sweep) {
+  const byReason = {};
+  for (const entry of sweep.retained) byReason[entry.reason] = (byReason[entry.reason] ?? 0) + 1;
+  return {
+    root: sweep.root,
+    deferred: sweep.deferred,
+    reason: sweep.reason,
+    removed: sweep.removed.length,
+    blockedByReference: { total: sweep.retained.length, byReason },
+    unattributed: sweep.unattributed.length,
+    cleanupFailures: sweep.failures.length,
+    unsafeEntries: sweep.unsafeEntries,
+  };
+}
+
+const LOCAL_SWEEP_REASONS = new Set([
+  MAINTENANCE_RETAINED.UNRESOLVED_ACCOUNTING,
+]);
+
+/**
+ * One local health report over both the old and the new sweeps.
+ *
+ * The runtime's `buildRetentionHealthReport` is used exactly as it is, with its
+ * exact-key schema untouched, and carried whole. The new sweeps are reported
+ * beside it and their findings are folded into one issue list using the
+ * runtime's existing issue vocabulary rather than a private one — an unsafe
+ * path is an unsafe path, a refused sweep is a deferred prune, and residue held
+ * by unresolved accounting is unresolved inflight, whichever sweep found it. So
+ * `retentionSeverity` can grade every code this report emits.
+ *
+ * `maintenanceId` fills the runtime report's `attemptId` field. A maintenance
+ * pass is not an attempt and never becomes one; the field identifies the pass
+ * that produced the report, which is what that field is for.
+ */
+export function buildMaintenanceHealth(runtime, {
+  maintenanceId, checkedAt, capture, operational, diagnosticCaptures, outputClaims,
+}) {
+  const retention = runtime.buildRetentionHealthReport({
+    attemptId: maintenanceId, checkedAt, capture, operational,
+  });
+  const sweeps = [diagnosticCaptures, outputClaims];
+  const unsafeEntries = sweeps.reduce((sum, sweep) => sum + sweep.unsafeEntries, 0);
+  const cleanupFailures = sweeps.reduce((sum, sweep) => sum + sweep.failures.length, 0);
+  const deferred = sweeps.some((sweep) => sweep.deferred);
+  const unresolvedLocal = sweeps.reduce((sum, sweep) =>
+    sum + sweep.retained.filter((entry) => LOCAL_SWEEP_REASONS.has(entry.reason)).length, 0);
+  const local = [];
+  if (unsafeEntries > 0) local.push("RETENTION_UNSAFE_ENTRY");
+  if (deferred || cleanupFailures > 0) local.push("RETENTION_PRUNE_DEFERRED");
+  if (unresolvedLocal > 0) local.push("RETENTION_UNRESOLVED_INFLIGHT");
+  const issueCodes = [...new Set([...retention.issueCodes, ...local])].sort();
+  return {
+    schemaVersion: 1,
+    type: "catalog-state-maintenance-health",
+    maintenanceId,
+    checkedAt,
+    // The runtime's report, whole and unmodified, so its own validator still
+    // accepts it and the two can never drift apart.
+    retention,
+    sweeps: {
+      diagnosticCaptures: summarizeSweep(diagnosticCaptures),
+      outputClaims: summarizeSweep(outputClaims),
+    },
+    safeRetention: {
+      removed: diagnosticCaptures.removed.length + outputClaims.removed.length,
+    },
+    unresolvedAccounting: {
+      namespaces: operational.unresolvedInflight.namespaces,
+      residueHeld: unresolvedLocal,
+    },
+    unsafePaths: {
+      entries: unsafeEntries + capture.unsafeEntries + operational.unsafeEntries,
+      refusedRoots: sweeps.filter((sweep) => sweep.deferred).map((sweep) => sweep.root),
+    },
+    cleanupFailures,
+    blockedByReference: {
+      total: diagnosticCaptures.retained.length + outputClaims.retained.length,
+      unattributed: diagnosticCaptures.unattributed.length + outputClaims.unattributed.length,
+    },
+    issueCodes,
+    severities: Object.fromEntries(issueCodes.map((code) => [code, runtime.retentionSeverity(code)])),
+    clean: issueCodes.length === 0,
+  };
 }
 
 /**
@@ -346,10 +574,14 @@ export function runStateMaintenance(state, {
   diagnosticRetentionDays = MAINTENANCE_RETENTION.diagnosticRetentionDays,
   activeAttemptIds = [],
   recover = true,
+  maintenanceId = `maintenance-${crypto.randomUUID()}`,
 } = {}) {
   // Deleting is a mutation. An inspection-only state exists so that reading
   // cannot evict an owner, and it is never authority to reclaim anything.
   state.assertOwned("perform state maintenance");
+  // Before recovery, before the existing sweeps, before anything writes. An
+  // unusable clock or window leaves the state byte-identical.
+  validateMaintenanceInputs({ now, diagnosticRetentionDays });
   const { runtime, ledger, publisher } = state;
   const recovery = recover ? runtime.reconcileStartupAttempts({ ledger, publisher }) : null;
   const pins = ledger.retentionPins();
@@ -362,16 +594,24 @@ export function runStateMaintenance(state, {
   const options = { now, diagnosticRetentionDays, references };
   const diagnosticCaptures = pruneAttemptCaptures(state, options);
   const outputClaims = pruneOutputClaims(state, options);
+  const checkedAt = new Date(now).toISOString();
+  const health = buildMaintenanceHealth(runtime, {
+    maintenanceId, checkedAt, capture, operational, diagnosticCaptures, outputClaims,
+  });
   return {
     stateRoot: state.stateRoot,
-    checkedAt: new Date(now).toISOString(),
+    maintenanceId,
+    checkedAt,
     diagnosticRetentionDays,
     recovery,
     capture,
     operational,
     diagnosticCaptures,
     outputClaims,
-    issues: runtime.retentionIssueCodes(capture, operational),
+    // Both sweeps, old and new. Reporting only the old ones made a state that
+    // had stopped reclaiming anything look exactly like a healthy one.
+    issues: health.issueCodes,
+    health,
     // Stated, not assumed: this path opens no admission namespace and touches
     // no transport, so it can never consume an allowance.
     requests: 0,
