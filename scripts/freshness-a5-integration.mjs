@@ -40,6 +40,7 @@ import {
 import { reservationFacts } from "./freshness-budget-ledger.mjs";
 import { exposureAccounting, qualifiedRequestExposure } from "./freshness-exposure.mjs";
 import { freshnessCandidatesFromQueue, releaseQueueClaim } from "./freshness-queue-source.mjs";
+import { runStateMaintenance } from "./freshness-state-maintenance.mjs";
 import { recurringCandidatesFromPolicy, recurringPoliciesFromRuntime } from "./freshness-recurring-schedule.mjs";
 import { RUN_OUTCOME, durablePendingWork, runFreshnessCycle } from "./freshness-run.mjs";
 
@@ -107,9 +108,24 @@ export async function runQueuedFreshnessCycle({
   recurringPolicies = [],
   recurringFromRuntime = false,
   supportedSourceId = SYNTHETIC_SOURCE_ID,
+  maintain = false,
+  // Retention measures how long bytes have actually been on disk, so it reads
+  // the real clock. `now` is a scheduling instant and may be pinned to make an
+  // occurrence deterministic; using it here would make a state pinned to a past
+  // occurrence believe nothing had aged.
+  maintenanceNow = Date.now(),
 } = {}) {
   void callerAccounting;
   fs.mkdirSync(freshnessDirectory, { recursive: true, mode: 0o700 });
+  // Maintenance first, and deliberately before the schedule is consulted. It
+  // acquires nothing and requests nothing, so a state whose occurrence is
+  // already complete or not yet due still reclaims what it may — otherwise the
+  // only cycles that could ever tidy up are the ones that also did work, and a
+  // settled recurring policy would grow its residue forever. It runs before any
+  // attempt exists, so this cycle's own artifacts cannot be in scope.
+  const maintenance = maintain
+    ? runStateMaintenance(state, { now: maintenanceNow, activeAttemptIds: [] })
+    : null;
   let effectiveRecurringPolicies = recurringPolicies;
   let recurringUnresolved = [];
   if (recurringFromRuntime) {
@@ -131,6 +147,7 @@ export async function runQueuedFreshnessCycle({
       reconciliation: recurringUnresolved.map((entry) => entry.reason),
       blocked: recurringUnresolved,
       unsupported: [],
+      maintenance,
     });
   }
   // Claimed once. Asking the queue twice would take a lease on the first call
@@ -153,6 +170,7 @@ export async function runQueuedFreshnessCycle({
       reconciliation: unsupported.map((entry) => entry.reason),
       blocked: unsupported,
       unsupported,
+      maintenance,
     });
   }
   const exposureNow = () => qualifiedRequestExposure({
@@ -266,6 +284,7 @@ export async function runQueuedFreshnessCycle({
     exposure: lastExposure,
     unsupported,
     executed,
+    maintenance,
   };
 }
 
@@ -299,7 +318,9 @@ export function damageAccounting(state, kind) {
  * an unresolved policy says nothing about whether this state has outstanding
  * work; reporting an empty shape here would claim otherwise.
  */
-function refusedCycle({ freshnessDirectory, queueOwner, reconciliation, blocked, unsupported }) {
+function refusedCycle({
+  freshnessDirectory, queueOwner, reconciliation, blocked, unsupported, maintenance = null,
+}) {
   const pending = durablePendingWork(freshnessDirectory);
   return {
     allowanceAvailable: false,
@@ -320,6 +341,7 @@ function refusedCycle({ freshnessDirectory, queueOwner, reconciliation, blocked,
     queue: { owner: queueOwner, mode: "RECURRING_POLICY", claimed: [], deferred: [], candidates: [] },
     exposure: null,
     executed: [],
+    maintenance,
   };
 }
 
@@ -400,6 +422,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         cycleNow,
         recurringPolicies: recurringPolicy === null ? [] : JSON.parse(recurringPolicy),
         recurringFromRuntime,
+        // Explicit and local: maintenance is a thing this invocation was asked
+        // to do, never a side effect of scheduling.
+        maintain: args.includes("--maintain"),
         crashOnUnresolvedAccounting: args.includes("--crash-after-start"),
         callerAccounting: args.includes("--assert-known")
           ? { known: true, unresolvedRequests: 0 }

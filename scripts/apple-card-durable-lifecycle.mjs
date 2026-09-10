@@ -324,7 +324,7 @@ export function readRegisteredCandidates(state) {
   });
 }
 
-function inflightJournals(state) {
+export function inflightJournals(state) {
   const { runtime } = state;
   const root = path.join(state.stateRoot, "artifacts", "inflight");
   if (!fs.existsSync(root)) return [];
