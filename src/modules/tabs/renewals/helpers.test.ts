@@ -232,8 +232,10 @@ describe("renewals helpers", () => {
 
   it("rejects the unsigned bundled envelope as OTA while preserving local extraction", async () => {
     const envelope = getBundledCancellationLinksPayloadEnvelope();
+    // The clock must sit after the bundled payload's generatedAt (2026-09-11.1);
+    // an earlier clock reports generated_at_in_future before the signature check.
     const result = await validateCancellationLinksOtaEnvelope(envelope, {
-      now: new Date("2026-07-28T12:00:00.000Z"),
+      now: new Date("2026-09-12T12:00:00.000Z"),
     });
     const links = getCancellationLinksFromOtaEnvelope(envelope);
 

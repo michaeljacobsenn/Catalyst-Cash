@@ -145,9 +145,11 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
       .toHaveLength(5);
     expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
-    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(138);
+    // 134 active rows plus six retained tombstones: the 2026-09-11 supersession of
+    // the Sapphire Preferred and Hyatt Business offers retired two more ids.
+    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(140);
     expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
-      .toHaveLength(4);
+      .toHaveLength(6);
     expect(selectorResults["plaid-cost-access-v1"].tombstones["retired-plaid-incidents"])
       .toEqual(["plaid-incident:KI756737"]);
     expect(selectorResults["plaid-cost-access-v1"].records.find(

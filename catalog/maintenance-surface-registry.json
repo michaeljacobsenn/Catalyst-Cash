@@ -199,8 +199,8 @@
         { "file": "src/modules/publicWelcomeBonusCatalog.js", "binding": "RETIRED_PUBLIC_WELCOME_BONUS_IDS" }
       ],
       "idStrategy": "catalog row or retained tombstone id",
-      "expectedCount": 138,
-      "expectedIdHash": "87264e2b683a5f6d68d51216694b7e084f948aa97f31c650ff9fe1244879b77f",
+      "expectedCount": 140,
+      "expectedIdHash": "8212ea421ef2e118af22e045cbdf77602bf51ff8b63e8e55ec2a846ce20ca189",
       "exclusions": [],
       "tombstones": [
         {
@@ -210,9 +210,11 @@
             "bonus:amex-gold-100000-6000-180",
             "bonus:andrews-titanium-10000-1500-90",
             "bonus:barclays-princess-20000-1000-90",
+            "bonus:chase-sapphire-preferred-100000-5000-90",
+            "bonus:chase-world-of-hyatt-business-60000-5000-90",
             "bonus:us-bank-business-altitude-connect-75000-6000-180"
           ],
-          "expectedIdHash": "55a7849c1e11c4f1702ea9e7134cd980b736cbb554b8dbade1f52c8de0e51e37"
+          "expectedIdHash": "a61e196de346cb0d45acaffd9cd6b545a3febdd792252cc79a3aaf80f187525e"
         }
       ]
     },
