@@ -190,7 +190,7 @@ describe("caller-reported browser time is held to the same grant", () => {
     ledger.recordReportedBrowserSeconds(90, { surface: "storefront" });
     ledger.recordReportedBrowserSeconds(30, { surface: "pages" });
     expect(ledger.state().reportedBrowserSeconds).toBe(120);
-    expect(ledger.state().remainingBrowserSeconds).toBe(GRANT_CEILINGS.browserSeconds - 120);
+    expect(ledger.state().remainingReportedBrowserSeconds).toBe(GRANT_CEILINGS.browserSeconds - 120);
   });
 
   it("refuses browser time that would cross the granted thirty minutes", () => {
@@ -346,7 +346,8 @@ describe("the status CLI reports the ledger it was actually given", () => {
     const stale = path.join(directory, "stale-ledger.jsonl");
     fs.writeFileSync(stale, "");
     const state = JSON.parse(run(["--ledger", ledgerPath], { [LEDGER_ENVIRONMENT_VARIABLE]: stale }));
-    expect(state.ledgerPath).toBe(ledgerPath);
+    // Canonical, not as typed: exclusion keys on the ledger, not its spelling.
+    expect(state.ledgerPath).toBe(fs.realpathSync(ledgerPath));
     expect(state.starts).toBe(1);
   });
 });

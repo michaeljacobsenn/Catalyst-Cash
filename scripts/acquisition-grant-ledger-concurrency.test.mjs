@@ -14,6 +14,7 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +64,7 @@ function seedStarts(count) {
 const CHILD_SOURCE = `
 import fs from "node:fs";
 import https from "node:https";
+import os from "node:os";
 const [ledger, dir, id, moduleUrl] = process.argv.slice(1);
 let dispatched = 0;
 https.request = () => { dispatched += 1; return { offline: true }; };
@@ -111,7 +113,20 @@ function raceTwoProcesses() {
 }
 
 describe("two processes contending for the final start", () => {
-  it("admits exactly one and never crosses the ceiling", async () => {
+  it("admits exactly one and never crosses the ceiling, round after round", async () => {
+    // One round misses the parent's defect roughly one time in seven, so the
+    // guard runs several.
+    for (let round = 0; round < 4; round += 1) {
+      fs.rmSync(path.join(directory, "ready-0"), { force: true });
+      fs.rmSync(path.join(directory, "ready-1"), { force: true });
+      seedStarts(GRANT_CEILINGS.requestStarts - 1);
+      const rounds = await raceTwoProcesses();
+      for (const result of rounds) expect(result.parsed, result.err).not.toBeNull();
+      expect(rounds.filter((result) => result.parsed.outcome === "ADMITTED")).toHaveLength(1);
+      expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts);
+    }
+    fs.rmSync(path.join(directory, "ready-0"), { force: true });
+    fs.rmSync(path.join(directory, "ready-1"), { force: true });
     seedStarts(GRANT_CEILINGS.requestStarts - 1);
     const results = await raceTwoProcesses();
     for (const result of results) expect(result.parsed, result.err).not.toBeNull();
@@ -121,7 +136,7 @@ describe("two processes contending for the final start", () => {
     // refusals, and neither spends an allowance that is not there.
     expect(outcomes.filter((outcome) => outcome === "ADMITTED")).toHaveLength(1);
     expect(outcomes.filter((outcome) =>
-      outcome === "ACQUISITION_CEILING_REACHED" || outcome === "ACQUISITION_LOCK_UNAVAILABLE"))
+      outcome === "ACQUISITION_CEILING_REACHED" || outcome === "ACQUISITION_LOCK_HELD"))
       .toHaveLength(1);
     const final = readAcquisitionLedger(ledgerPath);
     expect(final.starts).toBe(GRANT_CEILINGS.requestStarts);
@@ -160,46 +175,138 @@ describe("two processes contending for the final start", () => {
   }, 60_000);
 });
 
-describe("a lock abandoned by a dead process does not strand the grant", () => {
-  it("breaks only a stale lock whose owner is gone, then admits normally", async () => {
-    seedStarts(10);
-    // A lock left by a process that no longer exists, aged past any sane hold.
-    // The directory's own mtime carries the age, because that is what `mkdir`
-    // stamps and what a contender can read before an owner record exists.
+describe("a lock left behind denies allowance rather than being broken", () => {
+  // Automatic breaking cannot be made safe: deciding a lock is stale and
+  // deleting it are separate steps, so two contenders both delete and the
+  // second removes the lock the first just took. An independent probe reached
+  // 301 against a 300 ceiling exactly that way. Denying is the conservative
+  // direction, and the only one a grant can afford.
+  function leaveLock(owner) {
     const lockPath = `${ledgerPath}.lock`;
     fs.mkdirSync(lockPath, { recursive: true });
-    fs.writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({
-      pid: 999_999_999,
-      at: new Date(Date.now() - 3_600_000).toISOString(),
-    }));
-    const longAgo = new Date(Date.now() - 3_600_000);
-    fs.utimesSync(lockPath, longAgo, longAgo);
+    if (owner) fs.writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify(owner));
+    return lockPath;
+  }
+
+  function attemptOneRequest() {
+    const request = https.request("https://127.0.0.1:1/", () => {});
+    request.on("error", () => {});
+    request.destroy();
+  }
+
+  const ABANDONED = [
+    ["aged, with a dead owner", { pid: 999_999_999, at: new Date(Date.now() - 3_600_000).toISOString() }, 3_600_000],
+    ["aged, with no owner record at all", null, 3_600_000],
+    ["aged, with a null owner record", null, 3_600_000],
+    ["fresh, owned by a live process", { pid: process.pid, at: new Date().toISOString() }, 0],
+  ];
+
+  for (const [description, owner, age] of ABANDONED) {
+    it(`refuses and names the lock when it is ${description}`, () => {
+      seedStarts(10);
+      const lockPath = leaveLock(owner);
+      if (age > 0) {
+        const then = new Date(Date.now() - age);
+        fs.utimesSync(lockPath, then, then);
+      }
+      installed = installAcquisitionAccounting({ ledgerPath, campaign: "after-crash" });
+      expect(() => attemptOneRequest()).toThrow(/holds the accounting lock/);
+      // Actionable, and conservative: no allowance was spent and the lock is
+      // still there for a person to inspect.
+      expect(installed.state().starts).toBe(10);
+      expect(fs.existsSync(lockPath)).toBe(true);
+    }, 30_000);
+  }
+
+  it("admits again once a person removes the lock", () => {
+    seedStarts(10);
+    const lockPath = leaveLock({ pid: 999_999_999, at: new Date().toISOString() });
     installed = installAcquisitionAccounting({ ledgerPath, campaign: "after-crash" });
-    const https = await import("node:https");
-    try {
-      const request = https.default.request("https://127.0.0.1:1/", () => {});
-      request.on("error", () => {});
-      request.destroy();
-    } catch {
-      // Only the accounting decision is under test.
-    }
+    expect(() => attemptOneRequest()).toThrow(/holds the accounting lock/);
+    fs.rmSync(lockPath, { recursive: true, force: true });
+    attemptOneRequest();
     expect(installed.state().starts).toBe(11);
   }, 30_000);
 
-  it("does not break a lock whose owner is this live process", () => {
-    seedStarts(10);
-    const lockPath = `${ledgerPath}.lock`;
-    fs.mkdirSync(lockPath, { recursive: true });
-    fs.writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({
-      pid: process.pid,
-      at: new Date().toISOString(),
-    }));
-    installed = installAcquisitionAccounting({ ledgerPath, campaign: "contended" });
-    // A live holder must be waited for and then refused, never stolen from.
-    expect(() => installed.state()).not.toThrow();
-    expect(() => installed.recordReportedBrowserSeconds(1)).toThrow(/lock/i);
+  it("never deletes a lock it did not create, however many processes contend", async () => {
+    // The reproduction the review executed: a pre-existing stale lock plus two
+    // contenders. Neither may take it, and neither may remove it.
+    seedStarts(GRANT_CEILINGS.requestStarts - 1);
+    const lockPath = leaveLock({ pid: 999_999_999, at: new Date(Date.now() - 3_600_000).toISOString() });
+    const then = new Date(Date.now() - 3_600_000);
+    fs.utimesSync(lockPath, then, then);
+    const results = await raceTwoProcesses();
+    for (const result of results) {
+      expect(result.parsed, result.err).not.toBeNull();
+      expect(result.parsed.outcome).toBe("ACQUISITION_LOCK_HELD");
+      expect(result.parsed.dispatched).toBe(0);
+    }
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts - 1);
+    expect(fs.existsSync(lockPath)).toBe(true);
     fs.rmSync(lockPath, { recursive: true, force: true });
-  }, 30_000);
+  }, 60_000);
+});
+
+describe("exclusion follows the ledger, not the way its path is spelled", () => {
+  it("gives two names for one ledger a single lock and a single count", async () => {
+    seedStarts(GRANT_CEILINGS.requestStarts - 1);
+    const alias = path.join(directory, "alias-ledger.jsonl");
+    fs.symlinkSync(ledgerPath, alias);
+    const results = await Promise.all([ledgerPath, alias].map((target) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          ["--input-type=module", "-e", CHILD_SOURCE, target, directory, String(target === alias ? 1 : 0), MODULE_URL],
+          { stdio: ["ignore", "pipe", "pipe"] },
+        );
+        let out = "";
+        let err = "";
+        child.stdout.on("data", (chunk) => { out += chunk; });
+        child.stderr.on("data", (chunk) => { err += chunk; });
+        child.on("error", reject);
+        child.on("close", () => {
+          let parsed = null;
+          try {
+            parsed = JSON.parse(out.trim());
+          } catch {
+            parsed = null;
+          }
+          resolve({ parsed, err: err.trim() });
+        });
+      })));
+    for (const result of results) expect(result.parsed, result.err).not.toBeNull();
+    expect(results.filter((result) => result.parsed.outcome === "ADMITTED")).toHaveLength(1);
+    // One ledger, one count, whichever name reached it.
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts);
+  }, 60_000);
+});
+
+describe("a caller's annotation cannot rewrite the record it annotates", () => {
+  it("refuses an annotation that would overwrite an authoritative field", () => {
+    seedStarts(0);
+    installed = installAcquisitionAccounting({ ledgerPath, campaign: "annotated" });
+    // Charging the ceiling for one figure and writing another is the exact
+    // shape of an accounting lie, so it is refused rather than sanitised.
+    expect(() => installed.recordReportedBrowserSeconds(1000, { seconds: 0 }))
+      .toThrow(/not a recordable field/);
+    expect(() => installed.recordReportedBrowserSeconds(500, { type: "START" }))
+      .toThrow(/not a recordable field/);
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(0);
+    expect(readAcquisitionLedger(ledgerPath).reportedBrowserSeconds).toBe(0);
+  });
+
+  it("refuses an unknown annotation instead of poisoning the rest of the grant", () => {
+    seedStarts(0);
+    installed = installAcquisitionAccounting({ ledgerPath, campaign: "annotated" });
+    // This once wrote a line the module's own validator rejected, after which
+    // every later admission and every future installation refused for good.
+    expect(() => installed.recordReportedBrowserSeconds(5, { note: "x" }))
+      .toThrow(/not a recordable field/);
+    expect(readAcquisitionLedger(ledgerPath).malformed).toBe(0);
+    installed.recordReportedBrowserSeconds(5, { surface: "pages" });
+    expect(installed.state().reportedBrowserSeconds).toBe(5);
+    expect(installed.state().malformedLines).toBe(0);
+  });
 });
 
 describe("accounting records are validated, not merely parsed", () => {
@@ -243,17 +350,24 @@ describe("accounting records are validated, not merely parsed", () => {
       .toThrow(/unreadable|refused/i);
   });
 
-  it("holds the original review reproduction to the ceiling", () => {
-    // The probe the independent review executed is retained beside the
-    // evidence. Its barrier now fires inside the lock, so the two processes
-    // resolve as a lock timeout rather than a double admission — different
-    // outcomes, same invariant, and the one that matters: the recorded count
-    // never passes the ceiling.
-    const probe = path.join(os.homedir(), "Desktop", "CatalystCash Docs", "Testing and QA",
-      "real-source-evidence-20260910", "offline-grant-race-probe.mjs");
-    expect(fs.existsSync(probe)).toBe(true);
-    // Retained unchanged: it is the executed reproduction, not a fixture.
-    expect(fs.readFileSync(probe, "utf8")).toContain("finalStarts");
+  it("rejects a total that is not a number, however finite each record is", () => {
+    // Two finite maxima sum to Infinity. A total that is not a number is
+    // unreadable accounting, not a very large allowance.
+    write([
+      { type: "BROWSER", at: new Date().toISOString(), campaign: "a", seconds: 1.7e308 },
+      { type: "BROWSER", at: new Date().toISOString(), campaign: "a", seconds: 1.7e308 },
+    ]);
+    const ledger = readAcquisitionLedger(ledgerPath);
+    expect(ledger.malformed).toBeGreaterThan(0);
+    expect(Number.isFinite(ledger.reportedBrowserSeconds)).toBe(true);
+    expect(() => installAcquisitionAccounting({ ledgerPath, campaign: "x" }))
+      .toThrow(/unreadable|refused/i);
+  });
+
+  it("rejects a timestamp that has the right shape but is not an instant", () => {
+    write([{ type: "START", at: "2026-99-99T99:99:99.999Z", campaign: "a" }]);
+    expect(readAcquisitionLedger(ledgerPath).malformed).toBe(1);
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(0);
   });
 
   it("counts a well-formed ledger exactly", () => {
@@ -286,6 +400,9 @@ describe("the local planning guard does not pretend to reserve across processes"
     const source = fs.readFileSync(
       fileURLToPath(new URL("./acquisition-grant-ledger.mjs", import.meta.url)), "utf8");
     expect(source).toMatch(/process-local/i);
-    expect(source).not.toMatch(/reserve\(\) holds .* across processes/i);
+    expect(source).toMatch(/only cross-process guarantee/i);
+    // The exact sentence the superseded contract used to make.
+    expect(source).not.toMatch(/is what makes the ceiling safe rather than merely observed/);
+    expect(source).not.toMatch(/\breserve\(/);
   });
 });

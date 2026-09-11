@@ -81,8 +81,37 @@ function fail(code, message) {
   return error;
 }
 
+/**
+ * Keep a caller's annotation to the fields it owns.
+ *
+ * Spreading `detail` after the authoritative fields let it overwrite them:
+ * reporting 1000 browser seconds with `{ seconds: 0 }` charged the ceiling for
+ * 1000 and wrote 0, and `{ type: "START" }` turned a browser report into a
+ * request start. Worse, an innocuous unknown key wrote a line this module's own
+ * validator rejects, which permanently refuses the rest of the grant. So an
+ * unexpected key is refused at the call, before anything is written.
+ */
+function validatedDetail(detail, allowed, field) {
+  if (detail === null || typeof detail !== "object" || Array.isArray(detail)) {
+    throw fail("ACQUISITION_DETAIL_INVALID", `${field} must be a plain object`);
+  }
+  const entries = Object.entries(detail);
+  for (const [key, value] of entries) {
+    if (!allowed.has(key)) {
+      throw fail("ACQUISITION_DETAIL_INVALID",
+        `${field}.${key} is not a recordable field (allowed: ${[...allowed].join(", ")})`);
+    }
+    if (value !== null && typeof value !== "string") {
+      throw fail("ACQUISITION_DETAIL_INVALID", `${field}.${key} must be a string or null`);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
 function appendRecord(ledgerPath, record) {
-  fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+  const directory = path.dirname(ledgerPath);
+  fs.mkdirSync(directory, { recursive: true });
+  const isNew = !fs.existsSync(ledgerPath);
   const descriptor = fs.openSync(ledgerPath, "a", 0o600);
   try {
     fs.writeSync(descriptor, `${JSON.stringify(record)}\n`);
@@ -90,10 +119,25 @@ function appendRecord(ledgerPath, record) {
   } finally {
     fs.closeSync(descriptor);
   }
+  if (!isNew) return;
+  // A file's own fsync does not make its directory entry durable, so the very
+  // first record of a ledger needs the parent synced too.
+  const directoryDescriptor = fs.openSync(directory, fs.constants.O_RDONLY);
+  try {
+    fs.fsyncSync(directoryDescriptor);
+  } catch {
+    // Directory fsync is not supported everywhere; the record itself is synced.
+  } finally {
+    fs.closeSync(directoryDescriptor);
+  }
 }
 
 const START_KEYS = new Set(["type", "at", "campaign", "host", "transport"]);
 const BROWSER_KEYS = new Set(["type", "at", "campaign", "seconds", "surface"]);
+// What a caller may contribute to a record. `type`, `at`, `campaign` and
+// `seconds` are this module's to decide, never a caller's to supply.
+const START_DETAIL_KEYS = new Set(["host", "transport"]);
+const BROWSER_DETAIL_KEYS = new Set(["surface"]);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
 /**
@@ -111,7 +155,11 @@ function validateRecord(record) {
   if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
   const own = (key) => Object.prototype.hasOwnProperty.call(record, key);
   const type = own("type") ? record.type : null;
+  // Shape and instant. "2026-99-99T99:99:99.999Z" has the right shape and is
+  // not a time, and accounting that cannot be placed in time is not accounting.
   if (!own("at") || typeof record.at !== "string" || !ISO.test(record.at)) return null;
+  const at = Date.parse(record.at);
+  if (!Number.isFinite(at) || new Date(at).toISOString() !== record.at) return null;
   if (!own("campaign") || typeof record.campaign !== "string" || record.campaign.length === 0) return null;
   const keys = Object.keys(record);
   if (type === START) {
@@ -139,56 +187,32 @@ function sleepBriefly(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
-function ownerIsGone(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return true;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    // EPERM means the process exists and belongs to somebody else.
-    return error?.code !== "EPERM";
-  }
-}
-
-function breakIfAbandoned(lockPath) {
-  // Age comes from the lock directory itself, set by `mkdir`, because the owner
-  // record is written a moment *after* the directory exists. Judging an
-  // unreadable owner record as abandoned made a lock look free during the
-  // window between those two steps, which is precisely when a contender
-  // arrives — and broke the exclusion this function exists to protect.
-  let heldSinceMs;
-  try {
-    heldSinceMs = fs.statSync(lockPath).mtimeMs;
-  } catch {
-    // Already gone; the caller's next `mkdir` decides the winner.
-    return false;
-  }
-  if (Date.now() - heldSinceMs <= LOCK_STALE_MS) return false;
-  let owner = null;
-  try {
-    owner = JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8"));
-  } catch {
-    // Past the window with no readable owner: a process that died before it
-    // could record itself.
-    owner = null;
-  }
-  // Both conditions, never either alone: past its window *and* with no live
-  // owner. A lock belonging to a running process is waited for, never stolen.
-  if (owner !== null && !ownerIsGone(owner.pid)) return false;
-  try {
-    fs.rmSync(lockPath, { recursive: true, force: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Run `critical` while holding exclusive ownership of one ledger.
  *
  * `mkdir` is the atomic primitive — the same exactly-one-writer-wins idiom this
  * repository already uses for immutable artifacts — so the winner is decided by
  * the filesystem rather than by any check this process performs.
+ *
+ * **A held lock is never broken automatically, and that is deliberate.** The
+ * obvious convenience — decide a lock is stale, delete it, take it — cannot be
+ * made safe here: deciding and deleting are separate steps, so two contenders
+ * that both judge the same abandoned lock will both delete, the second removing
+ * the lock the first just took, and both enter the critical section. An
+ * independent probe reached 301 starts against a 300 ceiling exactly that way.
+ * The same flaw runs in reverse on release, where an unconditional remove can
+ * delete somebody else's lock.
+ *
+ * So a lock left behind by a crash **denies** allowance until a person removes
+ * it. That is the conservative direction and the one this grant requires: a
+ * crash must never hand out allowance, and an operator clearing a lock they can
+ * see no process holding is a smaller risk than two processes silently sharing
+ * the last start. The refusal names the path so that is actionable.
+ *
+ * Because nothing ever removes a lock it did not create, the removal in
+ * `finally` is provably our own: no other process can have replaced the
+ * directory while we held it, since every other path to it is an exclusive
+ * `mkdir` that fails while it exists.
  */
 function withLedgerLock(ledgerPath, critical) {
   const lockPath = `${ledgerPath}.lock`;
@@ -200,10 +224,10 @@ function withLedgerLock(ledgerPath, critical) {
       break;
     } catch (error) {
       if (error?.code !== "EEXIST") throw error;
-      if (breakIfAbandoned(lockPath)) continue;
       if (Date.now() > deadline) {
-        throw fail("ACQUISITION_LOCK_UNAVAILABLE",
-          `another process holds the accounting lock at ${lockPath}`);
+        throw fail("ACQUISITION_LOCK_HELD",
+          `another process holds the accounting lock at ${lockPath};`
+          + " if no acquisition is running, remove that directory to release the grant");
       }
       sleepBriefly(5);
     }
@@ -216,8 +240,32 @@ function withLedgerLock(ledgerPath, critical) {
     try {
       fs.rmSync(lockPath, { recursive: true, force: true });
     } catch {
-      // A lock that cannot be removed is left for the staleness rule.
+      // Leaving it is the conservative failure: the next caller refuses rather
+      // than proceeding against accounting nobody is guarding.
     }
+  }
+}
+
+/**
+ * The ledger's canonical identity.
+ *
+ * Exclusion keyed on a path *spelling* is no exclusion at all: two names for one
+ * file — a symlink, a differently-spelled parent — yield two disjoint locks and
+ * both processes proceed. Symlinks are resolved so aliases share one lock. A
+ * hardlink to the same inode under a different name is not resolvable this way
+ * and remains the operator's responsibility, as the path pinning itself is.
+ */
+function canonicalLedgerPath(ledgerPath) {
+  const absolute = path.resolve(ledgerPath);
+  try {
+    return fs.realpathSync(absolute);
+  } catch {
+    // Not created yet: canonicalise the directory it will live in.
+  }
+  try {
+    return path.join(fs.realpathSync(path.dirname(absolute)), path.basename(absolute));
+  } catch {
+    return absolute;
   }
 }
 
@@ -252,6 +300,11 @@ export function readAcquisitionLedger(ledgerPath) {
     if (validated.kind === START) starts += 1;
     else reportedBrowserSeconds += validated.seconds;
   }
+  // Per-record finiteness is not enough: two finite maxima sum to Infinity, and
+  // a total that is not a number is unreadable accounting, not a large one.
+  if (!Number.isFinite(reportedBrowserSeconds)) {
+    return { records, malformed: malformed + 1, starts, reportedBrowserSeconds: 0 };
+  }
   return { records, malformed, starts, reportedBrowserSeconds };
 }
 
@@ -263,7 +316,8 @@ export function acquisitionState(ledgerPath) {
     remainingStarts: Math.max(0, GRANT_CEILINGS.requestStarts - ledger.starts),
     // Named for what it is: what callers reported, not what was measured.
     reportedBrowserSeconds: ledger.reportedBrowserSeconds,
-    remainingBrowserSeconds: Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds),
+    remainingReportedBrowserSeconds:
+      Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds),
     malformedLines: ledger.malformed,
     ceilings: GRANT_CEILINGS,
   };
@@ -286,7 +340,7 @@ export function installAcquisitionAccounting({
     throw fail("ACQUISITION_ACCOUNTING_ALREADY_INSTALLED",
       `accounting is already installed for ${activeInstallation}; restore it before installing again`);
   }
-  const resolved = path.resolve(ledgerPath);
+  const resolved = canonicalLedgerPath(ledgerPath);
   const opening = readAcquisitionLedger(resolved);
   if (opening.malformed > 0) {
     // Accounting nobody can read is not accounting that says the grant is
@@ -323,7 +377,14 @@ export function installAcquisitionAccounting({
         throw fail("ACQUISITION_CEILING_REACHED",
           `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
       }
-      appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, ...detail });
+      // Caller annotation first; this module's authoritative fields last, so
+      // they cannot be overwritten however the annotation is spelled.
+      appendRecord(resolved, {
+        ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
+        type: START,
+        at: new Date().toISOString(),
+        campaign,
+      });
     });
   };
 
@@ -422,6 +483,9 @@ export function installAcquisitionAccounting({
         throw fail("ACQUISITION_BROWSER_TIME_INVALID",
           "reported browser seconds must be a finite non-negative number");
       }
+      // Refused before the lock is taken, so a bad annotation cannot leave a
+      // line the validator will reject for the rest of the grant.
+      const safeDetail = validatedDetail(detail, BROWSER_DETAIL_KEYS, "browser detail");
       withLedgerLock(resolved, () => {
         const committed = readAcquisitionLedger(resolved);
         if (committed.malformed > 0) {
@@ -433,7 +497,11 @@ export function installAcquisitionAccounting({
             `recording ${seconds}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
         }
         appendRecord(resolved, {
-          type: BROWSER, at: new Date().toISOString(), campaign, seconds, ...detail,
+          ...safeDetail,
+          type: BROWSER,
+          at: new Date().toISOString(),
+          campaign,
+          seconds,
         });
       });
     },
@@ -447,6 +515,8 @@ export function installAcquisitionAccounting({
     restore() {
       if (activeInstallation === null) return;
       activeInstallation = null;
+      // Local plans belong to the installation that made them.
+      outstanding = 0;
       https.request = realRequest.https;
       http.request = realRequest.http;
       https.get = realGet.https;
@@ -471,7 +541,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(`${LEDGER_ENVIRONMENT_VARIABLE} or --ledger is required\n`);
     process.exitCode = 1;
   } else {
-    const state = acquisitionState(path.resolve(ledgerPath));
+    const state = acquisitionState(canonicalLedgerPath(ledgerPath));
     process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
     // Unreadable accounting is never reported as spare allowance.
     if (state.malformedLines > 0) process.exitCode = 1;

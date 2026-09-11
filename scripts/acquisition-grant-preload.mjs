@@ -2,10 +2,14 @@
 // ledger without changing the CLI.
 //
 // `node --import ./scripts/acquisition-grant-preload.mjs <script> ...` wraps the
-// process's outbound HTTPS before the script's first line runs, so every hop it
-// makes — including redirects it follows internally and retries it performs — is
-// counted once against the grant, and a request that would cross the ceiling
-// throws before its socket opens.
+// process's outbound HTTP entry points before the script's first line runs, so
+// each request the script issues — retries included — is counted once against
+// the grant, and a request that would cross the ceiling throws before its socket
+// opens.
+//
+// Redirects are counted only when the script follows them itself, a hop at a
+// time. A redirect `fetch` would follow internally is invisible to any wrapper,
+// which is why the ledger refuses that mode outright rather than miscounting it.
 
 import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 
