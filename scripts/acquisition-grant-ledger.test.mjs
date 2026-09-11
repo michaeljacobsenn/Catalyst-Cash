@@ -138,25 +138,25 @@ describe("the ceiling stops acquisition rather than reporting it afterwards", ()
     expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts);
   });
 
-  it("refuses a reservation whose worst case would cross the ceiling", () => {
+  it("refuses a local plan whose worst case would cross the ceiling", () => {
     fill(GRANT_CEILINGS.requestStarts - 4);
     const ledger = install();
-    expect(() => ledger.reserve(5, "a redirect chain")).toThrow(/would exceed the grant ceiling/);
+    expect(() => ledger.planLocalAllowance(5, "a redirect chain")).toThrow(/would exceed the grant ceiling/);
     // Exactly what fits is allowed.
-    expect(() => ledger.reserve(4, "a redirect chain").release()).not.toThrow();
+    expect(() => ledger.planLocalAllowance(4, "a redirect chain").release()).not.toThrow();
   });
 
-  it("holds outstanding reservations against later ones, and releases them", () => {
+  it("holds outstanding local plans against later ones, and releases them", () => {
     fill(GRANT_CEILINGS.requestStarts - 10);
     const ledger = install();
-    const held = ledger.reserve(6, "first acquisition");
-    expect(() => ledger.reserve(6, "second acquisition")).toThrow(/would exceed the grant ceiling/);
+    const held = ledger.planLocalAllowance(6, "first acquisition");
+    expect(() => ledger.planLocalAllowance(6, "second acquisition")).toThrow(/would exceed the grant ceiling/);
     held.release();
-    expect(() => ledger.reserve(6, "second acquisition").release()).not.toThrow();
+    expect(() => ledger.planLocalAllowance(6, "second acquisition").release()).not.toThrow();
     // Releasing twice must not hand the grant back twice.
     held.release();
-    const second = ledger.reserve(4, "third acquisition");
-    expect(() => ledger.reserve(7, "fourth acquisition")).toThrow(/would exceed the grant ceiling/);
+    const second = ledger.planLocalAllowance(4, "third acquisition");
+    expect(() => ledger.planLocalAllowance(7, "fourth acquisition")).toThrow(/would exceed the grant ceiling/);
     second.release();
   });
 });
@@ -175,34 +175,37 @@ describe("the count is cumulative across restarts and unreadable when torn", () 
   });
 
   it("refuses to resume against accounting it cannot read", () => {
+    // Two unreadable lines, not one: a record whose timestamp is not an ISO
+    // instant is no more countable than a torn append, and both must refuse
+    // rather than quietly become spare allowance.
     fs.writeFileSync(ledgerPath, `${JSON.stringify({ type: "START", at: "x", campaign: "seed" })}\n{"type":"START"\n`);
     expect(() => install()).toThrow(/unreadable lines; acquisition is refused/);
-    expect(acquisitionState(ledgerPath).malformedLines).toBe(1);
+    expect(acquisitionState(ledgerPath).malformedLines).toBe(2);
   });
 });
 
-describe("browser time is held to the same grant", () => {
-  it("accumulates active browser seconds in the same ledger", () => {
+describe("caller-reported browser time is held to the same grant", () => {
+  it("accumulates reported browser seconds in the same ledger", () => {
     const ledger = install();
-    ledger.recordBrowserSeconds(90, { surface: "storefront" });
-    ledger.recordBrowserSeconds(30, { surface: "pages" });
-    expect(ledger.state().browserSeconds).toBe(120);
+    ledger.recordReportedBrowserSeconds(90, { surface: "storefront" });
+    ledger.recordReportedBrowserSeconds(30, { surface: "pages" });
+    expect(ledger.state().reportedBrowserSeconds).toBe(120);
     expect(ledger.state().remainingBrowserSeconds).toBe(GRANT_CEILINGS.browserSeconds - 120);
   });
 
   it("refuses browser time that would cross the granted thirty minutes", () => {
     const ledger = install();
-    ledger.recordBrowserSeconds(GRANT_CEILINGS.browserSeconds - 10);
-    expect(() => ledger.recordBrowserSeconds(11)).toThrow(/granted 1800s of active browser time/);
-    expect(ledger.state().browserSeconds).toBe(GRANT_CEILINGS.browserSeconds - 10);
+    ledger.recordReportedBrowserSeconds(GRANT_CEILINGS.browserSeconds - 10);
+    expect(() => ledger.recordReportedBrowserSeconds(11)).toThrow(/granted 1800s of active browser time/);
+    expect(ledger.state().reportedBrowserSeconds).toBe(GRANT_CEILINGS.browserSeconds - 10);
   });
 
   it("rejects nonsense rather than recording it", () => {
     const ledger = install();
     for (const value of [Number.NaN, -1, "soon", Number.POSITIVE_INFINITY]) {
-      expect(() => ledger.recordBrowserSeconds(value)).toThrow(/browser seconds must be/);
+      expect(() => ledger.recordReportedBrowserSeconds(value)).toThrow(/browser seconds must be/);
     }
-    expect(ledger.state().browserSeconds).toBe(0);
+    expect(ledger.state().reportedBrowserSeconds).toBe(0);
   });
 });
 
@@ -298,7 +301,7 @@ describe("a ledger shared by more than one installation stays cumulative", () =>
     await attempt();
     expect(ledger.state().starts).toBe(4);
     // And a reservation weighs the same committed count.
-    expect(ledger.reserve(1, "probe").release()).toBeUndefined();
+    expect(ledger.planLocalAllowance(1, "probe").release()).toBeUndefined();
   });
 
   it("refuses once the committed count reaches the ceiling, whoever wrote it", async () => {

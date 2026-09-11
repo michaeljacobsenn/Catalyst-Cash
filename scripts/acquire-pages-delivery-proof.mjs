@@ -101,9 +101,14 @@ export async function acquirePagesDeliveryProof({
   for (const page of discovered.pages) {
     const url = canonicalPageUrl(page.canonicalPath, baseUrl);
     // Worst case for this page: the first hop plus its whole redirect bound.
+    // This is a local planning check — it stops this process beginning a page it
+    // cannot finish within the grant as it stands, and holds nothing another
+    // process would see. Per-start admission is what actually enforces the
+    // ceiling, and it is serialized.
     let hold;
     try {
-      hold = ledger.reserve(MAXIMUM_REDIRECTS + 1, `pages delivery proof ${page.canonicalPath}`);
+      hold = ledger.planLocalAllowance(
+        MAXIMUM_REDIRECTS + 1, `pages delivery proof ${page.canonicalPath}`);
     } catch (error) {
       findings.push({ canonicalPath: page.canonicalPath, code: error.code, message: error.message });
       break;

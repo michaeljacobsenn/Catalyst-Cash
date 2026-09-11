@@ -15,35 +15,43 @@
 // deliberately cannot be raised by argument or environment: a ceiling a caller
 // can lift is not a ceiling.
 //
-// Counting happens at the transport, not at the caller. Every Node HTTP entry
-// point is wrapped for the process — `https.request`, `https.get`,
-// `http.request`, `http.get` and `fetch` — so a retry a helper makes, or a
-// request from a script this file has never heard of, is counted exactly once
-// and cannot be missed by forgetting to thread an option through. `https.get`
-// and `http.get` are patched in their own right: Node's `get` closes over the
-// module-local `request` binding, so patching `request` alone does not reach it.
+// Counting happens at the transport, not at the caller. The Node HTTP entry
+// points this repository's acquisition scripts use are wrapped for the process —
+// `https.request`, `https.get`, `http.request`, `http.get` and `fetch` — so a
+// retry a helper makes is counted once and cannot be missed by forgetting to
+// thread an option through. `https.get` and `http.get` are patched in their own
+// right: Node's `get` closes over the module-local `request` binding, so
+// patching `request` alone does not reach it.
+//
+// That coverage is broad, not universal, and the difference matters. A child
+// process, a native addon, a raw `net`/`tls` socket or a transport that does not
+// route through those five entry points is not counted. Nothing here claims
+// otherwise, and no acquisition script in this repository uses one.
 //
 // Redirects are the case worth being exact about, because getting it wrong
 // under-reports. A redirect that `fetch` follows internally never re-enters
-// `globalThis.fetch`, so those hops are invisible here — three round trips
-// would record one start. Rather than quietly miscount, the wrapper refuses a
+// `globalThis.fetch`, so those hops would be invisible — three round trips
+// recording one start. Rather than quietly miscount, the wrapper refuses a
 // request whose redirect mode it cannot account for: a caller must pass
 // `redirect: "manual"` or `"error"` and follow the chain itself, where each hop
-// is a fresh call and is counted. That is why every campaign in this pass
-// follows redirects by hand.
+// is a fresh call and is counted.
 //
-// A request that would cross the ceiling throws before the socket is opened,
-// which is what "stop before an unknown count could overspend" has to mean.
+// **Admission is serialized across processes.** Checking the committed count,
+// validating it and appending the start happen inside an exclusive lock beside
+// the ledger, taken with the same `O_EXCL` create this repository already uses
+// wherever exactly one writer must win. Without it two processes could each read
+// the same final allowance and both proceed — a real read/read/append/append
+// interleaving, reproduced offline at 299 starts ending at 301 against a ceiling
+// of 300. Consumption is written before the transport runs, so an interrupted
+// request overcounts rather than undercounts, and a lock is broken only when it
+// is both older than its window and owned by a process that no longer exists.
 //
 // Two limits are stated rather than implied. The ceiling governs *the ledger it
 // is given*: pointing at a different path yields a different count, so pinning
 // the path for a pass is the operator's responsibility, not something this file
-// can enforce. And browser minutes are recorded only when a caller reports
-// them; nothing here instruments a browser, so a zero is the absence of a
-// report rather than proof that no browser ran.
-//
-// The ledger is append-only and fsynced. A start is recorded *before* the
-// request is issued, so a crash mid-request overcounts rather than undercounts.
+// can enforce. And browser time is a **caller-reported figure, not a measured
+// one** — nothing here instruments a browser, so a recorded zero means no
+// caller reported any, never that no browser ran.
 
 import fs from "node:fs";
 import http from "node:http";
@@ -84,6 +92,135 @@ function appendRecord(ledgerPath, record) {
   }
 }
 
+const START_KEYS = new Set(["type", "at", "campaign", "host", "transport"]);
+const BROWSER_KEYS = new Set(["type", "at", "campaign", "seconds", "surface"]);
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+/**
+ * Whether one parsed line is an accounting record this ledger recognises.
+ *
+ * Parsing as JSON is not the same as being accounting. A record with an
+ * unknown type, a missing timestamp, or `seconds` that is negative, NaN or
+ * non-finite would otherwise pass straight through — and the last of those is
+ * the dangerous one, because `total + NaN` is NaN and every ceiling comparison
+ * against NaN is false, so a single malformed line would silently remove the
+ * browser ceiling. Own-property checks are used throughout, so a
+ * `__proto__` key in the JSON cannot dress one record up as another.
+ */
+function validateRecord(record) {
+  if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
+  const own = (key) => Object.prototype.hasOwnProperty.call(record, key);
+  const type = own("type") ? record.type : null;
+  if (!own("at") || typeof record.at !== "string" || !ISO.test(record.at)) return null;
+  if (!own("campaign") || typeof record.campaign !== "string" || record.campaign.length === 0) return null;
+  const keys = Object.keys(record);
+  if (type === START) {
+    if (keys.some((key) => !START_KEYS.has(key))) return null;
+    return { kind: START };
+  }
+  if (type === BROWSER) {
+    if (keys.some((key) => !BROWSER_KEYS.has(key))) return null;
+    if (!own("seconds") || typeof record.seconds !== "number"
+      || !Number.isFinite(record.seconds) || record.seconds < 0) return null;
+    return { kind: BROWSER, seconds: record.seconds };
+  }
+  return null;
+}
+
+// How long a lock may be held before it is considered abandoned, and how long a
+// caller waits for one. The critical section is a bounded file read and one
+// append, so a hold outlasting the window means its owner died mid-section.
+const LOCK_STALE_MS = 30_000;
+const LOCK_WAIT_MS = 2_000;
+
+function sleepBriefly(milliseconds) {
+  // A real synchronous pause: the critical section must not be left by yielding
+  // to this process's own event loop while another process holds the lock.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+function ownerIsGone(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    // EPERM means the process exists and belongs to somebody else.
+    return error?.code !== "EPERM";
+  }
+}
+
+function breakIfAbandoned(lockPath) {
+  // Age comes from the lock directory itself, set by `mkdir`, because the owner
+  // record is written a moment *after* the directory exists. Judging an
+  // unreadable owner record as abandoned made a lock look free during the
+  // window between those two steps, which is precisely when a contender
+  // arrives — and broke the exclusion this function exists to protect.
+  let heldSinceMs;
+  try {
+    heldSinceMs = fs.statSync(lockPath).mtimeMs;
+  } catch {
+    // Already gone; the caller's next `mkdir` decides the winner.
+    return false;
+  }
+  if (Date.now() - heldSinceMs <= LOCK_STALE_MS) return false;
+  let owner = null;
+  try {
+    owner = JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8"));
+  } catch {
+    // Past the window with no readable owner: a process that died before it
+    // could record itself.
+    owner = null;
+  }
+  // Both conditions, never either alone: past its window *and* with no live
+  // owner. A lock belonging to a running process is waited for, never stolen.
+  if (owner !== null && !ownerIsGone(owner.pid)) return false;
+  try {
+    fs.rmSync(lockPath, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Run `critical` while holding exclusive ownership of one ledger.
+ *
+ * `mkdir` is the atomic primitive — the same exactly-one-writer-wins idiom this
+ * repository already uses for immutable artifacts — so the winner is decided by
+ * the filesystem rather than by any check this process performs.
+ */
+function withLedgerLock(ledgerPath, critical) {
+  const lockPath = `${ledgerPath}.lock`;
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+      fs.mkdirSync(lockPath);
+      break;
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      if (breakIfAbandoned(lockPath)) continue;
+      if (Date.now() > deadline) {
+        throw fail("ACQUISITION_LOCK_UNAVAILABLE",
+          `another process holds the accounting lock at ${lockPath}`);
+      }
+      sleepBriefly(5);
+    }
+  }
+  try {
+    fs.writeFileSync(path.join(lockPath, "owner.json"),
+      JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), { mode: 0o600 });
+    return critical();
+  } finally {
+    try {
+      fs.rmSync(lockPath, { recursive: true, force: true });
+    } catch {
+      // A lock that cannot be removed is left for the staleness rule.
+    }
+  }
+}
+
 export function readAcquisitionLedger(ledgerPath) {
   let text = "";
   try {
@@ -93,21 +230,29 @@ export function readAcquisitionLedger(ledgerPath) {
   }
   const records = [];
   let malformed = 0;
+  let starts = 0;
+  let reportedBrowserSeconds = 0;
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
+    let parsed;
     try {
-      records.push(JSON.parse(line));
+      parsed = JSON.parse(line);
     } catch {
       // A torn append is the one thing that must never be read as "cheaper than
       // it was". It is counted as an unreadable line and reported.
       malformed += 1;
+      continue;
     }
+    const validated = validateRecord(parsed);
+    if (validated === null) {
+      malformed += 1;
+      continue;
+    }
+    records.push(parsed);
+    if (validated.kind === START) starts += 1;
+    else reportedBrowserSeconds += validated.seconds;
   }
-  const starts = records.filter((record) => record.type === START).length;
-  const browserSeconds = records
-    .filter((record) => record.type === BROWSER)
-    .reduce((total, record) => total + Number(record.seconds || 0), 0);
-  return { records, malformed, starts, browserSeconds };
+  return { records, malformed, starts, reportedBrowserSeconds };
 }
 
 export function acquisitionState(ledgerPath) {
@@ -116,8 +261,9 @@ export function acquisitionState(ledgerPath) {
     ledgerPath,
     starts: ledger.starts,
     remainingStarts: Math.max(0, GRANT_CEILINGS.requestStarts - ledger.starts),
-    browserSeconds: ledger.browserSeconds,
-    remainingBrowserSeconds: Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.browserSeconds),
+    // Named for what it is: what callers reported, not what was measured.
+    reportedBrowserSeconds: ledger.reportedBrowserSeconds,
+    remainingBrowserSeconds: Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds),
     malformedLines: ledger.malformed,
     ceilings: GRANT_CEILINGS,
   };
@@ -126,11 +272,10 @@ export function acquisitionState(ledgerPath) {
 /**
  * Install cumulative accounting on this process's outbound HTTPS.
  *
- * `reserve` is what makes the ceiling safe rather than merely observed. A caller
- * about to perform one logical acquisition that may follow up to `worstCase`
- * hops holds that many starts before the first hop, so a redirect chain can
- * never discover halfway through that the grant is already spent. Unused
- * reservation is released when the caller closes the handle.
+ * Per-start admission is serialized across processes by a lock beside the
+ * ledger; that is the only cross-process guarantee. `planLocalAllowance` is a
+ * planning convenience within this process and is documented as such where it
+ * is defined.
  */
 export function installAcquisitionAccounting({
   ledgerPath = process.env[LEDGER_ENVIRONMENT_VARIABLE],
@@ -165,16 +310,21 @@ export function installAcquisitionAccounting({
    * costs a bounded file read per request and closes that.
    */
   const admit = (detail) => {
-    const committed = readAcquisitionLedger(resolved);
-    if (committed.malformed > 0) {
-      throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
-        `${resolved} became unreadable mid-pass; acquisition is refused`);
-    }
-    if (committed.starts >= GRANT_CEILINGS.requestStarts) {
-      throw fail("ACQUISITION_CEILING_REACHED",
-        `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
-    }
-    appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, ...detail });
+    // Read, validate, decide and append as one serialized step. Splitting them
+    // is exactly the interleaving that let two processes spend the same final
+    // start, and no amount of re-reading outside a lock closes it.
+    withLedgerLock(resolved, () => {
+      const committed = readAcquisitionLedger(resolved);
+      if (committed.malformed > 0) {
+        throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+          `${resolved} became unreadable mid-pass; acquisition is refused`);
+      }
+      if (committed.starts >= GRANT_CEILINGS.requestStarts) {
+        throw fail("ACQUISITION_CEILING_REACHED",
+          `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
+      }
+      appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, ...detail });
+    });
   };
 
   const hostOf = (input, options) => {
@@ -225,16 +375,29 @@ export function installAcquisitionAccounting({
   return Object.freeze({
     ledgerPath: resolved,
     state: () => acquisitionState(resolved),
-    /** Hold `worstCase` starts before a logical acquisition begins. */
-    reserve(worstCase, reason) {
+    /**
+     * A **process-local** planning check, and nothing more.
+     *
+     * It refuses to begin a logical acquisition this process cannot finish
+     * within the grant as it stands right now — which is what stops a redirect
+     * chain from discovering halfway through that the allowance is gone. It
+     * writes nothing, holds nothing durable, and another process may consume
+     * the same allowance a moment later. The only guarantee that crosses
+     * processes is per-start admission above, which is serialized.
+     *
+     * It is named `planLocalAllowance` rather than `reserve` because a method
+     * called reserve that reserves nothing outside its own process is worse
+     * than no method at all.
+     */
+    planLocalAllowance(worstCase, reason) {
       if (!Number.isSafeInteger(worstCase) || worstCase < 1) {
-        throw fail("ACQUISITION_RESERVATION_INVALID", "worst-case hop count must be a positive integer");
+        throw fail("ACQUISITION_PLAN_INVALID", "worst-case hop count must be a positive integer");
       }
       const committed = readAcquisitionLedger(resolved).starts;
       if (committed + outstanding + worstCase > GRANT_CEILINGS.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED",
-          `reserving ${worstCase} starts for ${reason} would exceed the grant ceiling`
-          + ` (${committed} consumed, ${outstanding} outstanding, ${GRANT_CEILINGS.requestStarts} granted)`);
+          `planning ${worstCase} starts for ${reason} would exceed the grant ceiling`
+          + ` (${committed} consumed, ${outstanding} planned locally, ${GRANT_CEILINGS.requestStarts} granted)`);
       }
       outstanding += worstCase;
       let open = true;
@@ -246,18 +409,33 @@ export function installAcquisitionAccounting({
         },
       };
     },
-    /** Active browser time, recorded in the same ledger and under the same stop rule. */
-    recordBrowserSeconds(seconds, detail = {}) {
-      const value = Number(seconds);
-      if (!Number.isFinite(value) || value < 0) {
-        throw fail("ACQUISITION_BROWSER_TIME_INVALID", "browser seconds must be a finite non-negative number");
+    /**
+     * Active browser time **as reported by a caller**, held to the same grant.
+     *
+     * Nothing here measures a browser. This records a figure somebody hands it,
+     * under the same ceiling and the same lock, and the state it returns is
+     * named `reportedBrowserSeconds` so a reader cannot mistake it for a
+     * measurement.
+     */
+    recordReportedBrowserSeconds(seconds, detail = {}) {
+      if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+        throw fail("ACQUISITION_BROWSER_TIME_INVALID",
+          "reported browser seconds must be a finite non-negative number");
       }
-      const current = readAcquisitionLedger(resolved).browserSeconds;
-      if (current + value > GRANT_CEILINGS.browserSeconds) {
-        throw fail("ACQUISITION_CEILING_REACHED",
-          `recording ${value}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
-      }
-      appendRecord(resolved, { type: BROWSER, at: new Date().toISOString(), campaign, seconds: value, ...detail });
+      withLedgerLock(resolved, () => {
+        const committed = readAcquisitionLedger(resolved);
+        if (committed.malformed > 0) {
+          throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+            `${resolved} became unreadable mid-pass; acquisition is refused`);
+        }
+        if (committed.reportedBrowserSeconds + seconds > GRANT_CEILINGS.browserSeconds) {
+          throw fail("ACQUISITION_CEILING_REACHED",
+            `recording ${seconds}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
+        }
+        appendRecord(resolved, {
+          type: BROWSER, at: new Date().toISOString(), campaign, seconds, ...detail,
+        });
+      });
     },
     /**
      * Return the process to uncounted transports.
@@ -293,6 +471,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(`${LEDGER_ENVIRONMENT_VARIABLE} or --ledger is required\n`);
     process.exitCode = 1;
   } else {
-    process.stdout.write(`${JSON.stringify(acquisitionState(path.resolve(ledgerPath)), null, 2)}\n`);
+    const state = acquisitionState(path.resolve(ledgerPath));
+    process.stdout.write(`${JSON.stringify(state, null, 2)}\n`);
+    // Unreadable accounting is never reported as spare allowance.
+    if (state.malformedLines > 0) process.exitCode = 1;
   }
 }

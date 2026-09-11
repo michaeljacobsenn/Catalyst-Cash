@@ -31,12 +31,12 @@ function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
-/** A ledger that records what was reserved without enforcing a real grant. */
+/** A ledger that records what was planned without enforcing a real grant. */
 function stubLedger({ refuseAfter = Infinity } = {}) {
   const reservations = [];
   return {
     reservations,
-    reserve(worstCase, reason) {
+    planLocalAllowance(worstCase, reason) {
       if (reservations.length >= refuseAfter) {
         throw Object.assign(new Error("grant ceiling reached"), { code: "ACQUISITION_CEILING_REACHED" });
       }
@@ -173,7 +173,7 @@ describe("redirects and unsafe destinations", () => {
 });
 
 describe("the grant governs the acquisition", () => {
-  it("reserves each page's worst-case chain before its first hop and releases it after", async () => {
+  it("plans each page's worst-case chain before its first hop and releases it after", async () => {
     const ledger = stubLedger();
     globalThis.fetch = async (url) => respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
     await acquirePagesDeliveryProof({
@@ -187,7 +187,7 @@ describe("the grant governs the acquisition", () => {
     }
   });
 
-  it("stops acquiring when the grant refuses the next reservation", async () => {
+  it("stops acquiring when the grant refuses the next local plan", async () => {
     const ledger = stubLedger({ refuseAfter: 1 });
     globalThis.fetch = async (url) => respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
     const result = await acquirePagesDeliveryProof({
