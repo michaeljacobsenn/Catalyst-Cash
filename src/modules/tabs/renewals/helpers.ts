@@ -142,9 +142,9 @@ export const CANCELLATION_LINKS = {
   "peacock": "https://www.peacocktv.com/account",
   "paramount+": "https://www.paramountplus.com/account/",
   "paramount plus": "https://www.paramountplus.com/account/",
-  "youtube premium": "https://www.youtube.com/paid_memberships",
+  "youtube premium": "https://support.google.com/youtube/answer/6308278",
   "youtube tv": "https://tv.youtube.com/welcome/",
-  "youtube music": "https://www.youtube.com/paid_memberships",
+  "youtube music": "https://support.google.com/youtube/answer/6308278",
   "crunchyroll": "https://www.crunchyroll.com/account/subscription",
   "funimation": "https://www.funimation.com/account/",
   "espn+": "https://support.espn.com/hc/en-us/articles/40377550796308-Cancelling-Your-ESPN-Select-or-Unlimited-Subscription",
@@ -162,7 +162,7 @@ export const CANCELLATION_LINKS = {
   "fubotv": "https://www.fubo.tv/account",
   "philo": "https://www.philo.com/account",
   "dazn": "https://www.dazn.com/account",
-  "spotify": "https://www.spotify.com/us/account/overview/",
+  "spotify": "https://support.spotify.com/us/article/cancel-premium/",
   "apple music": "https://apps.apple.com/account/subscriptions",
   "tidal": "https://account.tidal.com/subscription",
   "pandora": "https://www.pandora.com/account/settings",
@@ -337,8 +337,8 @@ export const CANCELLATION_LINKS = {
 };
 
 const CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION = 1;
-const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-07-27.1";
-const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-07-27T08:05:52.000Z";
+const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-09-11.1";
+const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-09-11T11:58:29.457Z";
 const CANCELLATION_LINKS_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 type CancellationLinksMap = Record<string, string>;

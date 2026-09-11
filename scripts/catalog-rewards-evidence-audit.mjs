@@ -1193,7 +1193,6 @@ function buildRewardsIdentityProof(cardName, normalizedText) {
   };
 }
 
-const MAX_MERGED_EVIDENCE_SECTION_CHARS = 24_000;
 
 function evidenceBlockContent(block) {
   const headingPrefix = normalizeEvidenceText((block.headings || []).join(" | "));
@@ -1228,13 +1227,23 @@ function isProductMarker(value, maxTokens = Number.POSITIVE_INFINITY) {
     && /\b(?:card|mastercard|visa)$/.test(marker);
 }
 
+// "World Elite" names a Mastercard network tier, not a product variant: the
+// issuer's own short heading ("Citi AAdvantage Platinum Select Card") must not
+// read as a sibling of "... Platinum Select World Elite Mastercard". "Elite"
+// stays a variant elsewhere (Citi Strata Elite vs Strata Premier).
+function productVariantTokens(normalizedText) {
+  const tokens = normalizedText.replace(/\bworld elite\b/g, "world").split(" ").filter(Boolean);
+  return [...new Set(tokens.filter((term) => PRODUCT_VARIANT_TERMS.has(term)))].sort();
+}
+
 function productFamilyIdentity(value) {
-  const tokens = normalizedProductMarker(value).split(" ").filter(Boolean);
+  const normalized = normalizedProductMarker(value);
+  const tokens = normalized.split(" ").filter(Boolean);
   return {
     core: [...new Set(tokens.filter((term) => (
       term.length >= 3 && !IDENTITY_STOP_WORDS.has(term) && !PRODUCT_VARIANT_TERMS.has(term)
     )))].sort(),
-    variants: [...new Set(tokens.filter((term) => PRODUCT_VARIANT_TERMS.has(term)))].sort(),
+    variants: productVariantTokens(normalized),
   };
 }
 
@@ -1275,9 +1284,7 @@ function productMarkerMatchesTarget(marker, cardName, allowSubset = false) {
   if (!allowSubset) return false;
   const markerTokens = new Set(normalizedMarker.split(" "));
   const targetTokens = new Set(target.split(" "));
-  const markerVariants = [...PRODUCT_VARIANT_TERMS].filter((term) => markerTokens.has(term));
-  const targetVariants = [...PRODUCT_VARIANT_TERMS].filter((term) => targetTokens.has(term));
-  if (canonicalJson(markerVariants) !== canonicalJson(targetVariants)) return false;
+  if (canonicalJson(productVariantTokens(normalizedMarker)) !== canonicalJson(productVariantTokens(target))) return false;
   const markerCore = [...markerTokens]
     .filter((term) => term.length >= 3 && !IDENTITY_STOP_WORDS.has(term) && !PRODUCT_VARIANT_TERMS.has(term));
   return markerCore.length > 0 && markerCore.every((term) => targetTokens.has(term));
@@ -1307,17 +1314,7 @@ function productRunEvidenceBlocks(blocks, cardName, allowSubset = false) {
   return result;
 }
 
-function titledDocumentEvidenceClauses(capture, cardName) {
-  const title = normalizeEvidenceText(capture.blocks?.[0]?.headings?.[0] || "");
-  if (!title || buildRewardsIdentityProof(cardName, title).status !== "PROVED") return [];
-  if (captureHasDifferentProductMarker(capture, cardName, true)) return [];
-  return String(capture.text || "").split(/\.(?=\s|$)/)
-    .map((clause) => normalizeEvidenceText([title, clause].filter(Boolean).join(" | ")))
-    .filter(Boolean)
-    .map((text) => ({ text, headings: [title] }));
-}
-
-function mergeAdjacentEvidenceSections(blocks) {
+function atomicEvidenceSections(blocks) {
   const sourceAtomic = Array.isArray(blocks) ? blocks : [];
   const atomic = sourceAtomic.map((block) => {
     const headings = Array.isArray(block?.headings) ? block.headings : [];
@@ -1328,38 +1325,8 @@ function mergeAdjacentEvidenceSections(blocks) {
       text: normalizeEvidenceText([headingContext, content].filter(Boolean).join(" | ")),
     };
   });
-  const merged = [];
-  for (let index = 0; index < sourceAtomic.length;) {
-    const headings = Array.isArray(sourceAtomic[index]?.headings) ? sourceAtomic[index].headings : [];
-    const headingKey = canonicalJson(headings);
-    const group = [];
-    while (index < sourceAtomic.length
-      && canonicalJson(Array.isArray(sourceAtomic[index]?.headings) ? sourceAtomic[index].headings : []) === headingKey) {
-      group.push(sourceAtomic[index]);
-      index += 1;
-    }
-    if (group.length < 2) continue;
-    const headingPrefix = normalizeEvidenceText(headings.join(" "));
-    let contents = [];
-    const flush = () => {
-      if (contents.length < 2) {
-        contents = [];
-        return;
-      }
-      const text = normalizeEvidenceText([headingPrefix, contents.join(" ")].filter(Boolean).join(" | "));
-      if (text) merged.push({ text, headings });
-      contents = [];
-    };
-    for (const block of group) {
-      const content = evidenceBlockContent(block);
-      const candidate = normalizeEvidenceText([headingPrefix, ...contents, content].filter(Boolean).join(" | "));
-      if (contents.length > 0 && candidate.length > MAX_MERGED_EVIDENCE_SECTION_CHARS) flush();
-      contents.push(content);
-    }
-    flush();
-  }
   const seen = new Set();
-  return [...atomic, ...merged].filter((block) => {
+  return atomic.filter((block) => {
     const key = stableHash({ headings: block.headings || [], text: block.text || "" });
     if (seen.has(key)) return false;
     seen.add(key);
@@ -1378,9 +1345,8 @@ export function evaluateNormalizedRewardsCapture(cardName, claims, capture, opti
   const candidateBlocks = targetMarkerPresent && differentProductMarkerPresent
     ? productRunEvidenceBlocks(capture.blocks, cardName, titleProvesTarget)
     : [
-        ...mergeAdjacentEvidenceSections(capture.blocks),
+        ...atomicEvidenceSections(capture.blocks),
         ...productRunEvidenceBlocks(capture.blocks, cardName, titleProvesTarget),
-        ...titledDocumentEvidenceClauses(capture, cardName),
       ];
   const identityScopedBlocks = candidateBlocks
     .filter((block) => blockCanProveProduct(cardName, block))

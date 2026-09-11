@@ -5,7 +5,12 @@ import net from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 
-export const REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v4";
+// v5: "World Elite" is a network tier in family matching. Separate fragments
+// inside a product run remain separate because adjacency and heading equality do
+// not establish that a rate belongs to a descriptor. The published receipt and
+// its runtime pin stay on v4 until a receipt is regenerated from v5 observations
+// that satisfy the release SLA.
+export const REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
 export const REWARDS_EVIDENCE_CAPTURE_VERSION = "rewards-normalized-capture-v3";
 export const MAX_NORMALIZED_CAPTURE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_TEXT_BYTES = 2 * 1024 * 1024;

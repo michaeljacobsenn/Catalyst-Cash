@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026-07-27.1",
-  "cancellationLinksHash": "487c5bbde23db25dac8f198bb1fe5a471b0af77a3e872906869dc8bdb295aa47",
-  "generatedAt": "2026-09-11T11:23:36.938Z",
+  "catalogVersion": "2026-09-11.1",
+  "cancellationLinksHash": "353bf691ff0152c0422a5cf1d970f05dd44032c9841f938c0f2af65ef2e4caa8",
+  "generatedAt": "2026-09-11T12:37:58.643Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -1038,6 +1038,24 @@
       ]
     },
     {
+      "url": "https://support.google.com/youtube/answer/6308278",
+      "aliases": [
+        "youtube music",
+        "youtube premium"
+      ],
+      "observedAt": "2026-09-11T11:58:29.141Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.google.com/youtube/answer/6308278",
+      "finalHost": "support.google.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.google.com"
+      ]
+    },
+    {
       "url": "https://support.rosettastone.com/cancel-your-subscription/",
       "aliases": [
         "rosetta stone"
@@ -1055,11 +1073,28 @@
       ]
     },
     {
+      "url": "https://support.spotify.com/us/article/cancel-premium/",
+      "aliases": [
+        "spotify"
+      ],
+      "observedAt": "2026-09-11T11:58:28.072Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.spotify.com/us/article/cancel-premium/",
+      "finalHost": "support.spotify.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.spotify.com"
+      ]
+    },
+    {
       "url": "https://support.wagwalking.com/en_us/what-is-wag-premium-pp-S1ZIz0mQ5",
       "aliases": [
         "wag"
       ],
-      "observedAt": "2026-07-27T08:15:16.206Z",
+      "observedAt": "2026-09-11T03:25:07.162Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2342,25 +2377,6 @@
       ]
     },
     {
-      "url": "https://www.spotify.com/us/account/overview/",
-      "aliases": [
-        "spotify"
-      ],
-      "observedAt": "2026-07-27T08:15:17.418Z",
-      "method": "HEAD",
-      "reachability": "REACHABLE",
-      "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://accounts.spotify.com/en/login",
-      "finalHost": "accounts.spotify.com",
-      "redirectCount": 2,
-      "redirectHosts": [
-        "www.spotify.com",
-        "accounts.spotify.com",
-        "accounts.spotify.com"
-      ]
-    },
-    {
       "url": "https://www.squarespace.com/account/billing",
       "aliases": [
         "squarespace"
@@ -2475,7 +2491,7 @@
         "walmart plus",
         "walmart+"
       ],
-      "observedAt": "2026-07-27T08:00:13.066Z",
+      "observedAt": "2026-09-11T03:25:19.459Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2502,27 +2518,6 @@
       "redirectCount": 0,
       "redirectHosts": [
         "www.ymca.org"
-      ]
-    },
-    {
-      "url": "https://www.youtube.com/paid_memberships",
-      "aliases": [
-        "youtube music",
-        "youtube premium"
-      ],
-      "observedAt": "2026-07-27T08:00:13.454Z",
-      "method": "HEAD",
-      "reachability": "REACHABLE",
-      "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
-      "finalHost": "accounts.google.com",
-      "redirectCount": 3,
-      "redirectHosts": [
-        "www.youtube.com",
-        "accounts.google.com",
-        "accounts.google.com",
-        "accounts.google.com"
       ]
     }
   ]

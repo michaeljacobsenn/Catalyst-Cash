@@ -15,11 +15,16 @@ import {
 } from "./catalog-record-evidence.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
+import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const AS_OF = REWARDS_EVIDENCE_RECEIPT.generatedAt;
 const RECEIPT_ROW_COUNT = Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length;
+// Pin the intentional mismatch rather than deriving the expectation from the
+// implementation under test: the published v4 receipt must establish no proof
+// after the verifier moves to v5.
+const EXPECTED_PARTIAL_ROW_COUNT = 0;
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 let cachedArtifact;
@@ -99,6 +104,12 @@ function fixture() {
 }
 
 describe("record-level catalog evidence", () => {
+  it("refuses the published v4 receipt under the v5 semantic verifier", () => {
+    expect(REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
+    expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v4");
+    expect(REWARDS_EVIDENCE_RECEIPT.rows).toHaveProperty("American Express Blue Business Cash Card");
+  });
+
   it("enumerates every external record exactly once and keeps all 41 surfaces registered", async () => {
     const artifact = await realArtifact();
     expect(artifact.errors).toEqual([]);
@@ -169,7 +180,7 @@ describe("record-level catalog evidence", () => {
     expect(artifact.serving.policyCovered).toBe(2024);
     expect(artifact.rows.every((row) =>
       !row.automaticMonetaryGuidanceEligible || row.state === "VERIFIED")).toBe(true);
-    expect(artifact.partialEvidenceRecordCount).toBe(RECEIPT_ROW_COUNT);
+    expect(artifact.partialEvidenceRecordCount).toBe(EXPECTED_PARTIAL_ROW_COUNT);
     expect(artifact.automaticMonetaryGuidance).toEqual({
       eligible: 0,
       verifiedButIneligible: 0,
@@ -203,10 +214,13 @@ describe("record-level catalog evidence", () => {
     const partial = rewardRows.filter((row) => row.partialEvidence);
     expect(rewardRows).toHaveLength(324);
     expect(verified).toHaveLength(0);
-    expect(partial).toHaveLength(RECEIPT_ROW_COUNT);
+    expect(partial).toHaveLength(EXPECTED_PARTIAL_ROW_COUNT);
     expect(partial.every((row) =>
       row.reasonCodes.includes("REQUIRED_RISK_FIELDS_INCOMPLETE")
       && row.reasonCodes.includes("OFFICIAL_HOST_ATTESTATION_INCOMPLETE"))).toBe(true);
+    expect(rewardRows.every((row) => row.reasonCodes.includes("REWARDS_EVIDENCE_ARTIFACT_STALE"))).toBe(true);
+    expect(rewardRows.filter((row) => row.reasonCodes.includes("REWARDS_RECEIPT_BINDING_INVALID")))
+      .toHaveLength(RECEIPT_ROW_COUNT);
     expect(rewardRows.every((row) => row.state === "EVIDENCE_DEBT")).toBe(true);
     expect(rewardRows.every((row) => !row.automaticMonetaryGuidanceEligible)).toBe(true);
   });
