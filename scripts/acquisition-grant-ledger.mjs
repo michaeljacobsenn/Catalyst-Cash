@@ -11,9 +11,9 @@
 //
 // So this is not a second budget beside those. Every pre-existing bound still
 // applies and none of them is raised here; this only refuses to let the pass as
-// a whole exceed what was granted. The ceilings are constants on purpose and
-// deliberately cannot be raised by argument or environment: a ceiling a caller
-// can lift is not a ceiling.
+// a whole exceed what was granted. The default ceilings remain constants. The
+// explicitly approved campaign extension is scoped by the imported authority;
+// callers cannot raise either ceiling by argument or environment.
 //
 // Counting happens at the transport, not at the caller. The Node HTTP entry
 // points this repository's acquisition scripts use are wrapped for the process —
@@ -59,12 +59,10 @@ import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { acquisitionCeilingsForLedger, ORIGINAL_ACQUISITION_CEILINGS } from "./acquisition-approved-extension.mjs";
 
-/** The granted ceilings. Not configurable, by design. */
-export const GRANT_CEILINGS = Object.freeze({
-  requestStarts: 300,
-  browserSeconds: 30 * 60,
-});
+/** Original ceilings; only the explicitly scoped approved extension differs. */
+export const GRANT_CEILINGS = ORIGINAL_ACQUISITION_CEILINGS;
 
 export const LEDGER_ENVIRONMENT_VARIABLE = "CC_ACQUISITION_LEDGER";
 
@@ -360,21 +358,22 @@ export function readAcquisitionLedger(ledgerPath) {
 
 export function acquisitionState(ledgerPath) {
   const ledger = readAcquisitionLedger(ledgerPath);
+  const ceilings = acquisitionCeilingsForLedger(ledgerPath);
   const accountingKnown = ledger.malformed === 0;
   return {
     ledgerPath,
     accountingKnown,
     starts: ledger.starts,
     remainingStarts: accountingKnown
-      ? Math.max(0, GRANT_CEILINGS.requestStarts - ledger.starts)
+      ? Math.max(0, ceilings.requestStarts - ledger.starts)
       : null,
     // Named for what it is: what callers reported, not what was measured.
     reportedBrowserSeconds: ledger.reportedBrowserSeconds,
     remainingReportedBrowserSeconds: accountingKnown
-      ? Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds)
+      ? Math.max(0, ceilings.browserSeconds - ledger.reportedBrowserSeconds)
       : null,
     malformedLines: ledger.malformed,
-    ceilings: GRANT_CEILINGS,
+    ceilings,
   };
 }
 
@@ -411,6 +410,7 @@ export function installAcquisitionAccounting({
     throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
       `${resolved} carries ${opening.malformed} unreadable lines; acquisition is refused`);
   }
+  acquisitionCeilingsForLedger(resolved);
   activeInstallation = resolved;
   let outstanding = 0;
   const realRequest = { https: https.request, http: http.request };
@@ -433,13 +433,14 @@ export function installAcquisitionAccounting({
     try {
       withLedgerLock(resolved, () => {
         const committed = readAcquisitionLedger(resolved);
+        const ceilings = acquisitionCeilingsForLedger(resolved);
         if (committed.malformed > 0) {
           throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
             `${resolved} became unreadable mid-pass; acquisition is refused`);
         }
-        if (committed.starts >= GRANT_CEILINGS.requestStarts) {
+        if (committed.starts >= ceilings.requestStarts) {
           throw fail("ACQUISITION_CEILING_REACHED",
-            `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
+            `grant ceiling of ${ceilings.requestStarts} request starts is exhausted`);
         }
         // Caller annotation first; this module's authoritative fields last, so
         // they cannot be overwritten however the annotation is spelled.
@@ -522,8 +523,10 @@ export function installAcquisitionAccounting({
         throw fail("ACQUISITION_PLAN_INVALID", "worst-case hop count must be a positive integer");
       }
       let ledger;
+      let ceilings;
       try {
         ledger = readAcquisitionLedger(resolved);
+        ceilings = acquisitionCeilingsForLedger(resolved);
       } catch (error) {
         throw normalizeAccountingFailure(error, "local allowance accounting");
       }
@@ -532,10 +535,10 @@ export function installAcquisitionAccounting({
           `${resolved} became unreadable mid-pass; local allowance is unknown`);
       }
       const committed = ledger.starts;
-      if (committed + outstanding + worstCase > GRANT_CEILINGS.requestStarts) {
+      if (committed + outstanding + worstCase > ceilings.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED",
           `planning ${worstCase} starts for ${reason} would exceed the grant ceiling`
-          + ` (${committed} consumed, ${outstanding} planned locally, ${GRANT_CEILINGS.requestStarts} granted)`);
+          + ` (${committed} consumed, ${outstanding} planned locally, ${ceilings.requestStarts} granted)`);
       }
       outstanding += worstCase;
       let open = true;
@@ -566,13 +569,14 @@ export function installAcquisitionAccounting({
       try {
         withLedgerLock(resolved, () => {
           const committed = readAcquisitionLedger(resolved);
+          const ceilings = acquisitionCeilingsForLedger(resolved);
           if (committed.malformed > 0) {
             throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
               `${resolved} became unreadable mid-pass; acquisition is refused`);
           }
-          if (committed.reportedBrowserSeconds + seconds > GRANT_CEILINGS.browserSeconds) {
+          if (committed.reportedBrowserSeconds + seconds > ceilings.browserSeconds) {
             throw fail("ACQUISITION_CEILING_REACHED",
-              `recording ${seconds}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
+              `recording ${seconds}s would exceed the granted ${ceilings.browserSeconds}s of active browser time`);
           }
           appendRecord(resolved, {
             ...safeDetail,

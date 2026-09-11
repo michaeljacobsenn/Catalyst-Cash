@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v4",
   "catalogVersion": "2026-07-27.1",
-  "generatedAt": "2026-09-11T00:16:46.156Z",
+  "generatedAt": "2026-09-11T04:11:52.171Z",
   "rewardsCatalogHash": "f7df5de03ea6805858bf1819de10c50068fbe11d83504131196fbe5637d67f96",
   "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7",
   "sourceRegistryHash": "46003503f43b00dbc80797ab367f1bf43525fa33510ad52f42fda89adeaf17f7",
@@ -22042,6 +22042,8 @@
     "unmatchedDebtCount": 104,
     "observedRowCount": 220,
     "fetchedThisRun": 8,
-    "replayedThisRun": 0
+    "replayedThisRun": 0,
+    "mergedApprovedSourceGroupCount": 8,
+    "mergedApprovedObservationCount": 0
   }
 }
