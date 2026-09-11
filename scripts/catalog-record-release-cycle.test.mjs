@@ -17,7 +17,9 @@ import {
   removeModelReplayFixture,
 } from "./catalog-model-replay-package.test-fixture.mjs";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const APP_COMMIT = "a".repeat(40);
 const BOOTSTRAP_AT = "2026-07-28T04:00:00.000Z";
 const FINAL_AT = "2026-07-28T05:00:00.000Z";
@@ -191,9 +193,9 @@ describe("record-control cycle release integration", () => {
     });
 
     expect(final.manifest).toMatchObject({
-      rawEvidenceBreadth: { numerator: 0, denominator: 2024, percent: 0 },
-      candidateSafeServing: { numerator: 2024, denominator: 2024, percent: 100 },
-      liveSafeServing: { numerator: 0, denominator: 2024, percent: 0, verified: false },
+      rawEvidenceBreadth: { numerator: 0, denominator: EXTERNAL_RECORD_COUNT, percent: 0 },
+      candidateSafeServing: { numerator: EXTERNAL_RECORD_COUNT, denominator: EXTERNAL_RECORD_COUNT, percent: 100 },
+      liveSafeServing: { numerator: 0, denominator: EXTERNAL_RECORD_COUNT, percent: 0, verified: false },
       maintenanceCurrentness: { currentSurfaceCount: 0, surfaceDenominator: 41, percent: 0 },
       operationalControlCoverage: {
         configuredSurfaceCount: 41,

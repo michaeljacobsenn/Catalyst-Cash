@@ -15,7 +15,11 @@ import {
   reconcileDerivedDecisionRecords,
 } from "./catalog-decision-payload-record-binding.mjs";
 
+import { adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The welcome-bonus selector keeps every retired id as a tombstone, so its
+// record count grows by exactly the adopted replacement identities.
+const WELCOME_BONUS_RECORD_COUNT = 138 + adoptedSupersessionTotals({ root: ROOT }).replacementRecordCount;
 const AS_OF = "2026-07-28T04:00:00.000Z";
 let CATALOG;
 let EVIDENCE;
@@ -125,7 +129,7 @@ describe("typed decision-payload record binding", () => {
     expect(reconcile("PUBLIC_WELCOME_BONUSES")).toMatchObject({
       exact: false,
       surfaceBindings: {
-        PUBLIC_WELCOME_BONUSES: { expectedRecordCount: 138, payloadRecordCount: 134 },
+        PUBLIC_WELCOME_BONUSES: { expectedRecordCount: WELCOME_BONUS_RECORD_COUNT, payloadRecordCount: 134 },
       },
     });
   });

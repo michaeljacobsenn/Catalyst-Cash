@@ -18,7 +18,9 @@ import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const AS_OF = REWARDS_EVIDENCE_RECEIPT.generatedAt;
 const RECEIPT_ROW_COUNT = Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length;
 // Pin the intentional mismatch rather than deriving the expectation from the
@@ -115,13 +117,13 @@ describe("record-level catalog evidence", () => {
     expect(artifact.errors).toEqual([]);
     expect(artifact.surfaceCount).toBe(41);
     expect(artifact.externalRecordSurfaceCount).toBe(19);
-    expect(artifact.externalRecordDenominator).toBe(2024);
-    expect(artifact.rows).toHaveLength(2024);
+    expect(artifact.externalRecordDenominator).toBe(EXTERNAL_RECORD_COUNT);
+    expect(artifact.rows).toHaveLength(EXTERNAL_RECORD_COUNT);
     expect(new Set(artifact.rows.map((row) => row.surfaceId + "\u0000" + row.recordId)).size)
-      .toBe(2024);
+      .toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.surfaceSummaries).toHaveLength(19);
     expect(artifact.surfaceSummaries.reduce((sum, surface) => sum + surface.denominator, 0))
-      .toBe(2024);
+      .toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.surfaceSummaries.find((surface) =>
       surface.surfaceId === "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG")).toMatchObject({
         denominator: 0,
@@ -137,7 +139,7 @@ describe("record-level catalog evidence", () => {
     expect(artifact.maintenanceReclassification).toMatchObject({
       reclassifiedUnitCount: 1654,
       sourceExternalRecordCount: 3678,
-      targetExternalRecordCount: 2024,
+      targetExternalRecordCount: EXTERNAL_RECORD_COUNT,
       errors: [],
     });
     expect(artifact.evidenceCurrentness).toEqual({
@@ -172,20 +174,20 @@ describe("record-level catalog evidence", () => {
   it("reports raw evidence, debt, inaccessible records, and serving disposition separately", async () => {
     const artifact = await realArtifact();
     const states = artifact.evidenceStateCounts;
-    expect(states.VERIFIED + states.EVIDENCE_DEBT + states.INACCESSIBLE).toBe(2024);
+    expect(states.VERIFIED + states.EVIDENCE_DEBT + states.INACCESSIBLE).toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.rawEvidence.numerator).toBe(states.VERIFIED);
-    expect(artifact.rawEvidence.denominator).toBe(2024);
+    expect(artifact.rawEvidence.denominator).toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.serving.receiptBacked).toBe(states.VERIFIED);
     expect(artifact.serving.withheld).toBe(states.EVIDENCE_DEBT + states.INACCESSIBLE);
-    expect(artifact.serving.policyCovered).toBe(2024);
+    expect(artifact.serving.policyCovered).toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.rows.every((row) =>
       !row.automaticMonetaryGuidanceEligible || row.state === "VERIFIED")).toBe(true);
     expect(artifact.partialEvidenceRecordCount).toBe(EXPECTED_PARTIAL_ROW_COUNT);
     expect(artifact.automaticMonetaryGuidance).toEqual({
       eligible: 0,
       verifiedButIneligible: 0,
-      withheldUnverified: 2024,
-      denominator: 2024,
+      withheldUnverified: EXTERNAL_RECORD_COUNT,
+      denominator: EXTERNAL_RECORD_COUNT,
     });
     expect(artifact.rows.every((row) =>
       row.servingDisposition === (row.state === "VERIFIED" ? "RECEIPT_BACKED" : "WITHHOLD")))

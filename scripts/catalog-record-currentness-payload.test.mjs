@@ -19,7 +19,11 @@ import {
 } from "./catalog-record-evidence.mjs";
 import { buildRecordCurrentnessPayload } from "./catalog-record-currentness-payload.mjs";
 
+import { adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The welcome-bonus selector keeps every retired id as a tombstone, so its
+// record count grows by exactly the adopted replacement identities.
+const WELCOME_BONUS_RECORD_COUNT = 138 + adoptedSupersessionTotals({ root: ROOT }).replacementRecordCount;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 const EARLIEST_EXPIRY = "2026-07-28T18:00:00.000Z";
 const DEFAULT_EXPIRY = "2026-07-29T03:00:00.000Z";
@@ -270,8 +274,8 @@ describe("record-currentness release payload builder", () => {
     });
     expect(section(payload, "PUBLIC_WELCOME_BONUSES")).toMatchObject({
       receiptBackedRecordCount: 0,
-      recordDenominator: 138,
-      withheldRecordCount: 138,
+      recordDenominator: WELCOME_BONUS_RECORD_COUNT,
+      withheldRecordCount: WELCOME_BONUS_RECORD_COUNT,
       current: false,
     });
   });

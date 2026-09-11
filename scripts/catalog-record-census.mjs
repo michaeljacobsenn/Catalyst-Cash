@@ -650,7 +650,7 @@ export async function buildCatalogRecordCensus({
 } = {}) {
   const { registry, selectorResults, errors: extractionErrors } = await extractCatalogRecordSelectors({ root });
   const contract = readJson(root, registry.surfaceContractPath);
-  const maintenanceReclassification = await auditRecordMaintenanceReclassification({ root, registry });
+  const maintenanceReclassification = await auditRecordMaintenanceReclassification({ root, registry, selectorResults });
   const validation = validateCatalogRecordResults({
     root,
     registry,

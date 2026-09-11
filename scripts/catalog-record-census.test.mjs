@@ -12,7 +12,9 @@ import {
   validateCatalogRecordResults,
 } from "./catalog-record-census.mjs";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
 let cachedCensus;
 let cachedExtraction;
@@ -28,12 +30,12 @@ function realExtraction() {
 }
 
 describe("record-level catalog census", () => {
-  it("classifies all 41 surfaces while deriving exactly 2,024 external records", async () => {
+  it("classifies all 41 surfaces while deriving exactly the chain-implied external records", async () => {
     const census = await realCensus();
     expect(census.errors).toEqual([]);
     expect(census.surfaceCount).toBe(41);
     expect(census.externalRecordSurfaceCount).toBe(19);
-    expect(census.externalRecordDenominator).toBe(2024);
+    expect(census.externalRecordDenominator).toBe(EXTERNAL_RECORD_COUNT);
     expect(census.nonExternalMaintenanceSurfaceCount).toBe(22);
     expect(census.nonExternalPolicyConfiguredSurfaceCount).toBe(22);
     expect(census.nonExternalMaintenanceContractHash).toMatch(/^[a-f0-9]{64}$/);
@@ -54,7 +56,7 @@ describe("record-level catalog census", () => {
     expect(census.maintenanceReclassification).toMatchObject({
       reclassifiedUnitCount: 1654,
       sourceExternalRecordCount: 3678,
-      targetExternalRecordCount: 2024,
+      targetExternalRecordCount: EXTERNAL_RECORD_COUNT,
       errors: [],
     });
   });
@@ -65,7 +67,7 @@ describe("record-level catalog census", () => {
       .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD")
       .reduce((sum, surface) => sum + registry.recordSelectors[surface.recordSelectorId].expectedCount, 0);
     expect(registry).not.toHaveProperty("aggregateExpectedCount");
-    expect(expected).toBe(2024);
+    expect(expected).toBe(EXTERNAL_RECORD_COUNT);
     expect((await realCensus()).externalRecordDenominator).toBe(expected);
     expect((await realCensus()).surfaceSummaries.reduce((sum, surface) => sum + surface.recordCount, 0))
       .toBe(expected);
@@ -127,7 +129,7 @@ describe("record-level catalog census", () => {
       contract: CONTRACT,
       selectorResults: missingOne,
     });
-    expect(validation.rows).toHaveLength(2023);
+    expect(validation.rows).toHaveLength(EXTERNAL_RECORD_COUNT - 1);
     expect(validation.rows.some((row) => row.recordId === removed.recordId)).toBe(false);
     expect(validation.errors).toContain("public-offers-v1:RECORD_COUNT_DRIFT:104/105");
     expect(validation.errors).toContain("public-offers-v1:RECORD_ID_HASH_DRIFT");

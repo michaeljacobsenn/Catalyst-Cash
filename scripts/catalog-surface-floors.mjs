@@ -13,12 +13,17 @@ import {
   COVERAGE_UNIT_ROLES,
   SURFACE_INVENTORY_METRIC_VERSION,
 } from "./catalog-surface-inventory.mjs";
-import { validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import {
+  DEFAULT_ARTIFACT_PATH as CHAINED_MIGRATION_ARTIFACT_PATH,
+  chainPolicyFor,
+  isChainedMigrationSchema,
+  validateCatalogCensusRoleMigration,
+} from "./catalog-census-role-migration.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
-const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v22.1.json";
-const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v21.1.json";
+// A floor ratchet may cite only the committed migration chain head; its
+// predecessor is resolved from that artifact's own committed chain policy.
 const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -275,12 +280,13 @@ export function buildCatalogFloorMigrationAuthorization({
   chainPolicy,
   resolveChainedArtifact = null,
 } = {}) {
-  if (artifact?.schemaVersion !== 4) {
+  if (!isChainedMigrationSchema(artifact?.schemaVersion)) {
     return {
       ok: false,
       errors: ["MIGRATION_ARTIFACT_INVALID artifact.schemaVersion:EXPECTED_4"],
       approvedCoverageRemovalCount: 0,
       approvedEntityRemovalCount: 0,
+      approvedFactRemovalCount: 0,
     };
   }
   const errors = validateCatalogCensusRoleMigration({
@@ -297,12 +303,13 @@ export function buildCatalogFloorMigrationAuthorization({
       errors: errors.map((error) => "MIGRATION_ARTIFACT_INVALID " + error),
       approvedCoverageRemovalCount: 0,
       approvedEntityRemovalCount: 0,
+      approvedFactRemovalCount: 0,
     };
   }
   const approvedCoverageRemovals = new Set();
   const approvedEntityRemovals = new Set();
-  for (const mapping of artifact.identityMappings) {
-    const source = mapping.source;
+  const approvedFactRemovals = new Set();
+  const approveRemoval = (source) => {
     approvedCoverageRemovals.add(
       source.surfaceId + ":" + digestEntityId(source.coverageUnitId)
     );
@@ -312,16 +319,45 @@ export function buildCatalogFloorMigrationAuthorization({
       source.origin,
       digestEntityId(source.entityPath),
     ].join(":"));
+  };
+  for (const mapping of artifact.identityMappings) {
+    approveRemoval(mapping.source);
+    // A canonical fact unit may leave the inventory only through a validated
+    // RECORD_TOMBSTONE identity mapping onto its own tombstone fact unit, so the
+    // retired identity stays in the census rather than disappearing.
+    if (mapping.reasons.includes("RECORD_TOMBSTONE")
+      && mapping.source.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
+      approvedFactRemovals.add(
+        mapping.source.surfaceId + ":" + digestEntityId(mapping.source.coverageUnitId)
+      );
+    }
+  }
+  // The retired record's delivery mirrors collapse onto the same tombstone; no
+  // other collapse mapping authorizes a floor removal.
+  for (const mapping of artifact.collapseMappings) {
+    if (mapping.reasons.includes("RECORD_TOMBSTONE")) approveRemoval(mapping.source);
+  }
+  // Index and mirror listings of a retired record id, validated by the migration
+  // to name a tombstoned id and to be absent from the current census.
+  for (const entry of artifact.delistedEntities || []) {
+    approvedEntityRemovals.add([
+      entry.surfaceId,
+      entry.signal,
+      entry.origin,
+      digestEntityId(entry.entityPath),
+    ].join(":"));
   }
   const authorization = Object.freeze({
     ok: true,
     errors: Object.freeze([]),
     approvedCoverageRemovalCount: approvedCoverageRemovals.size,
     approvedEntityRemovalCount: approvedEntityRemovals.size,
+    approvedFactRemovalCount: approvedFactRemovals.size,
   });
   VALIDATED_MIGRATION_AUTHORIZATIONS.set(authorization, {
     approvedCoverageRemovals,
     approvedEntityRemovals,
+    approvedFactRemovals,
   });
   return authorization;
 }
@@ -331,7 +367,9 @@ function migrationApproves(authorization, kind, id) {
   if (!approved) return false;
   const approvals = kind === "coverage"
     ? approved.approvedCoverageRemovals
-    : approved.approvedEntityRemovals;
+    : kind === "fact"
+      ? approved.approvedFactRemovals
+      : approved.approvedEntityRemovals;
   return approvals.has(id);
 }
 
@@ -485,7 +523,10 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
     }
     const factChanges = addedAndRemoved(digestEntityIds(metric.factUnitIds), floor.requiredFactUnitIds);
     for (const unitId of factChanges.removed) {
-      blockingErrors.push(`FACT_UNIT_REMOVED ${id}:${unitId}`);
+      const removalId = `${id}:${unitId}`;
+      if (!migrationApproves(migrationAuthorization, "fact", removalId)) {
+        blockingErrors.push(`FACT_UNIT_REMOVED ${removalId}`);
+      }
     }
     for (const unitId of factChanges.added) {
       pushAcceptance(acceptanceChanges, "FACT_UNIT_ADDED", `${id}:${unitId}`);
@@ -716,9 +757,9 @@ export function runSurfaceInventoryFloorCheck({
       const artifact = JSON.parse(
         fs.readFileSync(path.join(root, CHAINED_MIGRATION_ARTIFACT_PATH), "utf8"),
       );
-      const predecessorRawBytes = fs.readFileSync(
-        path.join(root, CHAINED_PREDECESSOR_ARTIFACT_PATH),
-      );
+      const headPolicy = chainPolicyFor(artifact?.migrationId);
+      if (!headPolicy) throw new Error("chain head has no committed chain policy");
+      const predecessorRawBytes = fs.readFileSync(path.join(root, headPolicy.artifactPath));
       const predecessorArtifact = JSON.parse(predecessorRawBytes.toString("utf8"));
       migrationAuthorization = buildCatalogFloorMigrationAuthorization({
         artifact,

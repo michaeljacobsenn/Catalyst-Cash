@@ -18,7 +18,10 @@ import {
   removeModelReplayFixture,
 } from "./catalog-model-replay-package.test-fixture.mjs";
 
+import { adoptedExternalRecordCount, adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
+const RETIRED = adoptedSupersessionTotals({ root: ROOT }).retiredRecordCount;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 const APP_COMMIT = "a".repeat(40);
 const tempDirectories = [];
@@ -64,23 +67,23 @@ describe("lean record-level governed release", () => {
       type: "catalog-record-release-bundle",
       rawEvidenceBreadth: {
         numerator: 0,
-        denominator: 2024,
+        denominator: EXTERNAL_RECORD_COUNT,
         percent: 0,
         fullCurrent: false,
       },
       candidateSafeServing: {
         candidateEnforced: true,
-        numerator: 2024,
-        denominator: 2024,
+        numerator: EXTERNAL_RECORD_COUNT,
+        denominator: EXTERNAL_RECORD_COUNT,
         percent: 100,
         receiptBacked: 0,
-        withheld: 2024,
+        withheld: EXTERNAL_RECORD_COUNT,
         bindingErrors: [],
       },
       liveSafeServing: {
         verified: false,
         numerator: 0,
-        denominator: 2024,
+        denominator: EXTERNAL_RECORD_COUNT,
         percent: 0,
         reasonCodes: ["LIVE_RELEASE_NOT_VERIFIED"],
       },
@@ -100,7 +103,7 @@ describe("lean record-level governed release", () => {
         externalSurfaceDenominator: 19,
         nonExternalConfiguredSurfaceCount: 22,
         nonExternalSurfaceDenominator: 22,
-        sourceDiscoveryDebtRecordCount: 1097,
+        sourceDiscoveryDebtRecordCount: 1097 + RETIRED,
         recordControlReceiptPresent: false,
         recordControlReceiptCanonicalHash: null,
         watcherRegistryHash: null,
@@ -129,7 +132,7 @@ describe("lean record-level governed release", () => {
     expect(status.maintenanceClassSummaries.EXTERNAL_RECORD).toMatchObject({
       surfaceCount: 19,
       verifiedRecords: 0,
-      recordDenominator: 2024,
+      recordDenominator: EXTERNAL_RECORD_COUNT,
     });
     expect(status.maintenanceClassSummaries.REPLICA).toMatchObject({
       surfaceCount: 2,
@@ -155,14 +158,14 @@ describe("lean record-level governed release", () => {
       .toBe(built.manifest.publicCatalogCanonicalHash);
     expect(built.manifest.recordContractHash)
       .toBe(built.documents["record-evidence.json"].recordContractHash);
-    expect(built.documents["record-census.json"].externalRecordDenominator).toBe(2024);
-    expect(built.documents["record-evidence.json"].rows).toHaveLength(2024);
+    expect(built.documents["record-census.json"].externalRecordDenominator).toBe(EXTERNAL_RECORD_COUNT);
+    expect(built.documents["record-evidence.json"].rows).toHaveLength(EXTERNAL_RECORD_COUNT);
     expect(built.documents["record-watch-plan.json"]).toMatchObject({
       externalSurfaceCount: 19,
-      recordCount: 2024,
+      recordCount: EXTERNAL_RECORD_COUNT,
       counts: {
         watchableRecordCount: 927,
-        sourceDiscoveryDebtCount: 1097,
+        sourceDiscoveryDebtCount: 1097 + RETIRED,
         uniqueSourceUrlCount: 480,
       },
     });

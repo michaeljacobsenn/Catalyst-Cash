@@ -8,7 +8,12 @@ import {
   validateCatalogRecordWatchPlan,
 } from "./catalog-record-watch-plan.mjs";
 
+import { adoptedExternalRecordCount, adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
+// Each retired record stays as a tombstone: one lifecycle assertion, two evidence
+// debt codes and a discovery-required watch state per retired identity.
+const RETIRED = adoptedSupersessionTotals({ root: ROOT }).retiredRecordCount;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 let cachedPlan;
 
@@ -21,29 +26,31 @@ async function realPlan() {
 }
 
 describe("catalog record watch plan", () => {
-  it("derives the complete transport frontier from the typed 2,024-record contract", async () => {
+  it("derives the complete transport frontier from the typed chain-implied record contract", async () => {
     const plan = await realPlan();
     expect(plan).toMatchObject({
       schemaVersion: 1,
       type: "catalog-record-watch-plan",
       generatedAt: GENERATED_AT,
       externalSurfaceCount: 19,
-      recordCount: 2024,
+      recordCount: EXTERNAL_RECORD_COUNT,
       counts: {
         watchableRecordCount: 927,
-        sourceDiscoveryDebtCount: 1097,
-        evidenceDebtRecordCount: 1210,
-        tombstoneCount: 5,
-        requiredAssertionCount: 10401,
-        monetaryAssertionCount: 1745,
-        lifecycleAssertionCount: 1504,
+        sourceDiscoveryDebtCount: 1097 + RETIRED,
+        evidenceDebtRecordCount: 1210 + RETIRED,
+        tombstoneCount: 5 + RETIRED,
+        // 10401 at v19.1 + 2 monetary facts added by the accepted Southwest
+        // Priority correction (gas, dining) + one lifecycle assertion per tombstone.
+        requiredAssertionCount: 10403 + RETIRED,
+        monetaryAssertionCount: 1747,
+        lifecycleAssertionCount: 1504 + RETIRED,
         sourceCandidateCount: 1035,
         uniqueSourceUrlCount: 480,
       },
     });
     expect(plan.surfaceSummaries).toHaveLength(19);
     expect(plan.surfaceSummaries.reduce((sum, surface) =>
-      sum + surface.recordDenominator, 0)).toBe(2024);
+      sum + surface.recordDenominator, 0)).toBe(EXTERNAL_RECORD_COUNT);
     expect(plan.surfaceSummaries.find((surface) =>
       surface.surfaceId === "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG")).toMatchObject({
         recordDenominator: 0,

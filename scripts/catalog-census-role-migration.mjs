@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import crypto from "node:crypto";
+import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,9 @@ import {
 import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v27.1.json";
+// The committed chain head. Adopting a successor migration means moving this
+// path forward in the same change that adds the successor's chain policy.
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v27.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -31,9 +34,11 @@ const REASONS = new Set([
   "CONTENT_PRESERVED_IDENTITY_CHANGE",
   "CONTROL_FLOW_NOT_EXTERNAL_FACT",
   "EXPLICIT_FACT_RECLASSIFICATION",
+  "EVIDENCED_FACT_REFRESH",
   "EXTRACTED_DERIVED_IMPLEMENTATION",
   "FAIL_CLOSED_REPLACEMENT",
   "LIFECYCLE_TOMBSTONE",
+  "RECORD_TOMBSTONE",
   "ROLE_METADATA_CONTENT_UPDATED",
   "SAME_BINDING_REPLICA",
   "SEMANTIC_OWNER_CORRECTION",
@@ -47,7 +52,24 @@ const ADDITION_REASONS = new Set([
   "NEW_FAIL_CLOSED_CLAIM",
   "NEW_REPLICA_UNIT",
   "NEW_SEMANTIC_SENTINEL",
+  // A canonical fact record that replaces a record retired in the same
+  // migration. Never assigned automatically: the builder assigns it only to the
+  // units the caller names as superseding records, and validation ties every
+  // such addition to a RECORD_TOMBSTONE mapping in the same table.
+  "NEW_SUPERSEDING_RECORD",
 ]);
+// Offer supersession is expressed with existing unit identities only:
+//   retired record fact unit  $/@id=<id>   --identity (RECORD_TOMBSTONE)-->  tombstone fact unit  $/@value=<id>
+//   retired record delivery units          --collapse (RECORD_TOMBSTONE)-->   the same tombstone fact unit
+//   superseding record units               --addition-->  NEW_SUPERSEDING_RECORD / delivery
+// The tombstone keeps the retired identity in the census, so a superseded record
+// never disappears, and the superseding record carries no inherited evidence.
+const SUPERSESSION_SOURCE_PATH = /^\$\/@id=(.+)$/;
+const SUPERSESSION_TOMBSTONE_PATH = /^\$\/@value=(.+)$/;
+// Evidence-backed value refreshes of canonical facts keep their identity and cite
+// the retained evidence artifact that proves the new value; the migration records
+// identity continuity, the cited artifact carries the factual proof.
+const EVIDENCE_REFERENCE_PATTERN = /\bevidence:[a-z0-9][a-z0-9.-]*#[a-f0-9]{64}\b/;
 const GROUP_FIELDS = [
   "sourceSurfaceId",
   "targetSurfaceId",
@@ -150,6 +172,16 @@ const PREDECESSOR_ATTESTATION_KEYS = [
   "reproducedTargetSnapshotHash",
 ];
 const V4_TOP_KEYS = [...V3_TOP_KEYS, "predecessorAttestation"];
+// Schema 5 is schema 4 plus `delistedEntities`: index and mirror entities (a
+// baseline rowIds value, a module declaration entry) that name a record id
+// retired by this same migration and therefore leave every listing except the
+// tombstone. They are not coverage units, so no unit mapping can cite them.
+const V5_TOP_KEYS = [...V4_TOP_KEYS, "delistedEntities"];
+const DELISTED_ENTITY_KEYS = ["surfaceId", "signal", "origin", "entityPath", "retiredRecordId"];
+const CHAINED_SCHEMA_VERSIONS = new Set([4, 5]);
+export function isChainedMigrationSchema(schemaVersion) {
+  return CHAINED_SCHEMA_VERSIONS.has(schemaVersion);
+}
 // Each chained migration pins its own immediate predecessor. Policies are keyed by
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
@@ -196,6 +228,14 @@ const MIGRATION_CHAIN_POLICIES = Object.freeze({
   "artifactCanonicalHash": "f2b6eba6bf3fc22e77b4e906727fe54e163ed8afe98282b661ed269ff1d13174",
   "reproducedAtCommit": "0420b7f29ff0f5322b3a080e262e6d32530e9add"
 }),
+  // v28.1 (offer supersession: Sapphire Preferred and Hyatt Business) chains to
+  // v27.1; it becomes the head only when DEFAULT_ARTIFACT_PATH moves to it.
+  "catalog-census-role-migration-v28.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v27.1.json",
+    rawSha256: "0d233c5fe19b009348d94ff318bd3f44e2cdc5fdc93a629abff75d8ac0b11a40",
+    artifactCanonicalHash: "99a20e67411a3a5a36e882cc5ba1e77248b2ef9458bc8d7460dc20d5d57628fb",
+    reproducedAtCommit: "d7c0829e57cc6f97b36f4e7a9fe6634412ad0c69",
+  }),
   "catalog-census-role-migration-v26.1": Object.freeze({
     artifactPath: "catalog/census-role-migration-v25.1.json",
     rawSha256: "3d1dd8668415f08b8f9c8323c520ef785b3933b0a1c6e5c196889a8dd17a1328",
@@ -209,7 +249,7 @@ const RUNTIME_BINDING_TRANSITION_MIGRATION_ID = "catalog-census-role-migration-v
 
 const CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "reproducedAtCommit"];
 
-function chainPolicyFor(migrationId) {
+export function chainPolicyFor(migrationId) {
   return typeof migrationId === "string" && Object.hasOwn(MIGRATION_CHAIN_POLICIES, migrationId)
     ? MIGRATION_CHAIN_POLICIES[migrationId]
     : null;
@@ -444,7 +484,11 @@ function mappingReasons(source, target) {
   return [...new Set(reasons)].sort();
 }
 
-function additionReason(target) {
+function additionReason(target, supersedingRecordIdentities = new Set()) {
+  if (supersedingRecordIdentities.has(endpointIdentity(target))
+    && target.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
+    return "NEW_SUPERSEDING_RECORD";
+  }
   if (target.signal.startsWith("semantic-registry:")) return "NEW_SEMANTIC_SENTINEL";
   if (target.signal.startsWith("table:src/modules/nearbyMerchants.ts#TRUSTED_")) {
     return "NEW_DETERMINISTIC_POLICY_UNIT";
@@ -595,6 +639,8 @@ export function buildCatalogCensusRoleMigrationArtifact({
   predecessorAttestation = null,
   identityRemaps = [],
   collapseRemaps = [],
+  supersedingRecords = [],
+  delistedEntities = [],
 }) {
   if (!sourceSummary || !targetSummary) throw new TypeError("sourceSummary and targetSummary are required");
   if (!COMMIT_PATTERN.test(sourceCommit || "") || !COMMIT_PATTERN.test(targetBaseCommit || "")) {
@@ -689,8 +735,12 @@ export function buildCatalogCensusRoleMigrationArtifact({
     );
   }
 
+  const supersedingRecordIdentities = new Set(supersedingRecords.map((selector) => {
+    const [identity] = selectUniqueEndpoint(unmatchedTarget, selector, "SUPERSEDING_RECORD");
+    return identity;
+  }));
   const additions = [...unmatchedTarget.values()]
-    .map((target) => ({ target, reason: additionReason(target) }))
+    .map((target) => ({ target, reason: additionReason(target, supersedingRecordIdentities) }))
     .sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
   identityMappings.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
   collapseMappings.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
@@ -698,8 +748,12 @@ export function buildCatalogCensusRoleMigrationArtifact({
   unchanged.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
 
   const chained = predecessorAttestation !== null;
+  const delisted = [...delistedEntities]
+    .map((entry) => ({ ...entry }))
+    .sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
+  if (delisted.length > 0 && !chained) throw new TypeError("delistedEntities require a chained migration");
   const artifact = {
-    schemaVersion: chained ? 4 : 3,
+    schemaVersion: delisted.length > 0 ? 5 : chained ? 4 : 3,
     type: "catalog-census-role-migration",
     migrationId,
     ...(chained ? { predecessorAttestation: { ...predecessorAttestation } } : {}),
@@ -726,6 +780,7 @@ export function buildCatalogCensusRoleMigrationArtifact({
     identityMappings,
     collapseMappings,
     additions,
+    ...(delisted.length > 0 ? { delistedEntities: delisted } : {}),
     unchangedUnitSetHash: unitSetHash(unchanged),
     mappingCanonicalHash: sha256(mappingGroups),
     identityMappingCanonicalHash: sha256(identityMappings),
@@ -819,15 +874,94 @@ function validateExplicitMapping(mapping, field, errors) {
   }
   const explicitFactReasons = new Set([
     "CONTROL_FLOW_NOT_EXTERNAL_FACT",
+    "EVIDENCED_FACT_REFRESH",
     "FAIL_CLOSED_REPLACEMENT",
     "LIFECYCLE_TOMBSTONE",
+    "RECORD_TOMBSTONE",
     "SOURCE_POLICY_RECLASSIFIED",
   ]);
   if (requiresExplicitFactDisposition(mapping.source, mapping.target)
     && !mapping.reasons.some((reason) => explicitFactReasons.has(reason))) {
     errors.push(`${field}:CANONICAL_FACT_VALUE_CHANGE_DISPOSITION_REQUIRED`);
   }
+  validateSupersessionMappingShape(mapping, field, errors);
   return true;
+}
+
+function supersessionRecordId(endpoint, pattern) {
+  const match = pattern.exec(String(endpoint?.entityPath || ""));
+  return match ? match[1] : null;
+}
+
+// RECORD_TOMBSTONE and EVIDENCED_FACT_REFRESH carry structural obligations
+// beyond the generic reason list, so they cannot be used as loose labels.
+// (LIFECYCLE_TOMBSTONE keeps its historical v19.1 meaning and shape.)
+function validateSupersessionMappingShape(mapping, field, errors) {
+  const { source, target, reasons } = mapping;
+  if (reasons.includes("RECORD_TOMBSTONE")) {
+    const retiredId = supersessionRecordId(source, SUPERSESSION_SOURCE_PATH);
+    const tombstoneId = supersessionRecordId(target, SUPERSESSION_TOMBSTONE_PATH);
+    if (stableJson(reasons) !== stableJson(["RECORD_TOMBSTONE"])) {
+      errors.push(`${field}:RECORD_TOMBSTONE_MUST_BE_THE_ONLY_REASON`);
+    }
+    if (!retiredId || !tombstoneId || retiredId !== tombstoneId) {
+      errors.push(`${field}:RECORD_TOMBSTONE_IDENTITY_MISMATCH`);
+    }
+    // The tombstone list is a fact table of its own in the same surface; a
+    // retired record's units may come from any table or delivery mirror of that
+    // surface, so the origin may differ but the surface and identity may not.
+    if (target.role !== COVERAGE_UNIT_ROLES.CANONICAL_FACT
+      || source.surfaceId !== target.surfaceId
+      || source.signal === target.signal) {
+      errors.push(`${field}:RECORD_TOMBSTONE_TARGET_NOT_A_TOMBSTONE_FACT`);
+    }
+  }
+  if (reasons.includes("EVIDENCED_FACT_REFRESH")) {
+    if (stableJson(reasons) !== stableJson(["EVIDENCED_FACT_REFRESH"])
+      || stableJson(mapping.changeKinds) !== stableJson(["VALUE_HASH_CHANGED"])
+      || source.role !== COVERAGE_UNIT_ROLES.CANONICAL_FACT
+      || target.role !== COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
+      errors.push(`${field}:EVIDENCED_FACT_REFRESH_REQUIRES_SAME_IDENTITY_FACT_VALUE_CHANGE`);
+    }
+    if (!EVIDENCE_REFERENCE_PATTERN.test(mapping.rationale || "")) {
+      errors.push(`${field}:EVIDENCED_FACT_REFRESH_EVIDENCE_REFERENCE_REQUIRED`);
+    }
+  }
+}
+
+// Every superseding-record addition must sit in the same table (signal and
+// origin) as a retired record fact unit that this migration tombstoned
+// (identity-mapped with RECORD_TOMBSTONE), one for one, and every tombstoned
+// retired record must be paired with exactly one superseding addition. A retired
+// record with no successor is a plain retirement and must not be expressed
+// through this reason; a successor without a tombstoned predecessor is an
+// unexplained addition.
+function validateSupersessionPairing(mappings, additions, errors) {
+  const tombstonedByTable = new Map();
+  for (const mapping of mappings) {
+    if (!mapping.reasons.includes("RECORD_TOMBSTONE")
+      || mapping.source.role !== COVERAGE_UNIT_ROLES.CANONICAL_FACT) continue;
+    const key = stableJson([mapping.source.surfaceId, mapping.source.signal, mapping.source.origin]);
+    tombstonedByTable.set(key, (tombstonedByTable.get(key) || 0) + 1);
+  }
+  const supersedingByTable = new Map();
+  for (const addition of additions) {
+    if (addition.reason !== "NEW_SUPERSEDING_RECORD") continue;
+    const target = addition.target;
+    if (target.role !== COVERAGE_UNIT_ROLES.CANONICAL_FACT
+      || !supersessionRecordId(target, SUPERSESSION_SOURCE_PATH)) {
+      errors.push("additions:NEW_SUPERSEDING_RECORD_MUST_BE_A_RECORD_FACT_UNIT");
+      continue;
+    }
+    const key = stableJson([target.surfaceId, target.signal, target.origin]);
+    supersedingByTable.set(key, (supersedingByTable.get(key) || 0) + 1);
+  }
+  const tables = new Set([...tombstonedByTable.keys(), ...supersedingByTable.keys()]);
+  for (const key of tables) {
+    if ((tombstonedByTable.get(key) || 0) !== (supersedingByTable.get(key) || 0)) {
+      errors.push("supersession:TOMBSTONE_SUPERSEDING_RECORD_PARITY_MISMATCH " + key);
+    }
+  }
 }
 
 export function catalogCensusRoleMigrationValueHash(value) {
@@ -868,7 +1002,7 @@ function validatePredecessorAttestation(
   }
   let grandparentArtifact = null;
   let grandparentRawBytes = null;
-  if (predecessorArtifact.schemaVersion === 4) {
+  if (isChainedMigrationSchema(predecessorArtifact.schemaVersion)) {
     const predecessorPolicy = chainPolicyFor(predecessorArtifact.migrationId);
     if (!predecessorPolicy) {
       errors.push("predecessorAttestation:PREDECESSOR_CHAIN_POLICY_UNKNOWN");
@@ -1120,6 +1254,61 @@ function validateChainedRuntimeBindingTransition(
   }
 }
 
+function delistedRecordIdOf(entityPath) {
+  return /(?:@id|@value)=([^/]+)$/.exec(String(entityPath || ""))?.[1] || null;
+}
+
+// A delisted entity must name exactly one record id that this migration
+// retires through a RECORD_TOMBSTONE mapping; nothing else may be delisted.
+function validateDelistedEntities(artifact, mappings, collapseMappings, errors) {
+  const retiredIds = new Set([...mappings, ...collapseMappings]
+    .filter((mapping) => mapping.reasons.includes("RECORD_TOMBSTONE"))
+    .map((mapping) => supersessionRecordId(mapping.source, SUPERSESSION_SOURCE_PATH))
+    .filter(Boolean));
+  const entries = Array.isArray(artifact.delistedEntities) ? artifact.delistedEntities : [];
+  if (!Array.isArray(artifact.delistedEntities) || entries.length === 0) {
+    errors.push("delistedEntities:NONEMPTY_ARRAY_REQUIRED");
+    return [];
+  }
+  const accepted = [];
+  const seen = new Set();
+  for (const [index, entry] of entries.entries()) {
+    const field = `delistedEntities[${index}]`;
+    if (!exactKeys(entry, DELISTED_ENTITY_KEYS)
+      || DELISTED_ENTITY_KEYS.some((key) => typeof entry[key] !== "string" || entry[key].length === 0)) {
+      errors.push(`${field}:INVALID`);
+      continue;
+    }
+    if (index > 0 && stableJson(entries[index - 1]).localeCompare(stableJson(entry)) >= 0) {
+      errors.push("delistedEntities:SORTED_UNIQUE_REQUIRED");
+    }
+    const key = stableJson([entry.surfaceId, entry.signal, entry.origin, entry.entityPath]);
+    if (seen.has(key)) errors.push(`${field}:DUPLICATE`);
+    seen.add(key);
+    if (delistedRecordIdOf(entry.entityPath) !== entry.retiredRecordId || !retiredIds.has(entry.retiredRecordId)) {
+      errors.push(`${field}:NOT_A_TOMBSTONED_RECORD_ID`);
+      continue;
+    }
+    accepted.push(entry);
+  }
+  return accepted;
+}
+
+// The delisted entity must be absent from the current census; a still-listed
+// entity would be an idle approval that could later mask an unrelated removal.
+function compareDelistedEntities(summary, delistedEntities, errors) {
+  for (const [index, entry] of delistedEntities.entries()) {
+    const origin = summary.surfaces.find((surface) => surface.id === entry.surfaceId)
+      ?.inventoryMetric.signals.find((signal) => signal.signal === entry.signal)
+      ?.origins.find((candidate) => candidate.origin === entry.origin);
+    if (!origin) {
+      errors.push(`delistedEntities[${index}]:ORIGIN_NOT_IN_CURRENT_CENSUS`);
+    } else if (origin.entityIds.includes(entry.entityPath)) {
+      errors.push(`delistedEntities[${index}]:ENTITY_STILL_LISTED`);
+    }
+  }
+}
+
 function compareCurrentTarget(summary, artifact, mappings, collapseMappings, additions, errors) {
   const current = flattenSummary(summary);
   const currentByIdentity = new Map();
@@ -1221,19 +1410,20 @@ export function validateCatalogCensusRoleMigration({
 } = {}) {
   const errors = [];
   const schemaVersion = artifact?.schemaVersion;
-  const topKeys = schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
+  const topKeys = schemaVersion === 5 ? V5_TOP_KEYS : schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
   if (!exactKeys(artifact, topKeys)) return ["artifact:EXACT_KEYS_REQUIRED"];
-  if (![3, 4].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_OR_4");
+  errors.push(...validateCensusSupersessionAuthorization(artifact));
+  if (![3, 4, 5].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_4_OR_5");
   if (artifact.type !== "catalog-census-role-migration") errors.push("artifact.type:INVALID");
   if (typeof artifact.migrationId !== "string" || artifact.migrationId.length === 0) errors.push("artifact.migrationId:INVALID");
   validateSnapshot(
     artifact.sourceSnapshot,
-    schemaVersion === 4 ? V4_SOURCE_SNAPSHOT_KEYS : V3_SOURCE_SNAPSHOT_KEYS,
+    isChainedMigrationSchema(schemaVersion) ? V4_SOURCE_SNAPSHOT_KEYS : V3_SOURCE_SNAPSHOT_KEYS,
     "sourceSnapshot",
     errors,
   );
   validateSnapshot(artifact.targetSnapshot, TARGET_SNAPSHOT_KEYS, "targetSnapshot", errors);
-  if (schemaVersion === 4) {
+  if (isChainedMigrationSchema(schemaVersion)) {
     const resolvedChainPolicy = chainPolicyFor(artifact.migrationId);
     if (!resolvedChainPolicy) {
       errors.push("artifact.migrationId:UNKNOWN_CHAIN_POLICY");
@@ -1297,6 +1487,9 @@ export function validateCatalogCensusRoleMigration({
       if (expectedKinds.length === 0 || stableJson(expectedKinds) !== stableJson(group.changeKinds)) {
         errors.push(`${field}.units[${unitIndex}]:CHANGE_KIND_MISMATCH`);
       }
+      if (group.reasons.includes("RECORD_TOMBSTONE") || group.reasons.includes("EVIDENCED_FACT_REFRESH")) {
+        errors.push(`${field}.units[${unitIndex}]:SUPERSESSION_REASON_REQUIRES_EXPLICIT_MAPPING`);
+      }
       if (requiresExplicitFactDisposition(mapping.source, mapping.target)) {
         errors.push(`${field}.units[${unitIndex}]:EXPLICIT_CANONICAL_FACT_DISPOSITION_REQUIRED`);
       }
@@ -1329,6 +1522,8 @@ export function validateCatalogCensusRoleMigration({
     validateEndpoint(addition.target, `additions[${index}].target`, errors);
     additions.push(addition);
   }
+  validateSupersessionPairing(mappings, additions, errors);
+  const delistedEntities = schemaVersion === 5 ? validateDelistedEntities(artifact, mappings, collapseMappings, errors) : [];
   const sourceIdentities = [
     ...mappings.map((mapping) => endpointIdentity(mapping.source)),
     ...collapseMappings.map((mapping) => endpointIdentity(mapping.source)),
@@ -1387,7 +1582,7 @@ export function validateCatalogCensusRoleMigration({
   const withoutArtifactHash = { ...artifact };
   delete withoutArtifactHash.artifactCanonicalHash;
   if (artifact.artifactCanonicalHash !== sha256(withoutArtifactHash)) errors.push("artifactCanonicalHash:MISMATCH");
-  if (schemaVersion === 4 && artifact.migrationId === RUNTIME_BINDING_TRANSITION_MIGRATION_ID) {
+  if (isChainedMigrationSchema(schemaVersion) && artifact.migrationId === RUNTIME_BINDING_TRANSITION_MIGRATION_ID) {
     validateChainedRuntimeBindingTransition(
       artifact,
       mappings,
@@ -1396,7 +1591,10 @@ export function validateCatalogCensusRoleMigration({
       errors,
     );
   }
-  if (summary) compareCurrentTarget(summary, artifact, mappings, collapseMappings, additions, errors);
+  if (summary) {
+    compareCurrentTarget(summary, artifact, mappings, collapseMappings, additions, errors);
+    compareDelistedEntities(summary, delistedEntities, errors);
+  }
   return [...new Set(errors)].sort();
 }
 
@@ -1429,7 +1627,7 @@ export function runCatalogCensusRoleMigrationCheck({
   // schemaVersion 4, so accepting a schema 3 artifact here would let a downgrade
   // skip predecessor pinning, chain verification and the migrationId policy
   // lookup entirely while still reporting a green gate.
-  if (artifact.schemaVersion !== 4) {
+  if (!isChainedMigrationSchema(artifact.schemaVersion)) {
     return {
       ok: false,
       errors: ["CHAINED_ARTIFACT_REQUIRED"],

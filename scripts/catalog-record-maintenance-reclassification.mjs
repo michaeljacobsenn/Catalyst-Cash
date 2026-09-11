@@ -8,6 +8,7 @@ import {
   isPlainObject,
   sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
+import { auditAdoptedRecordSupersessions } from "./catalog-record-supersession.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_REGISTRY_PATH = "catalog/maintenance-surface-registry.json";
@@ -185,6 +186,8 @@ export async function auditRecordMaintenanceReclassification({
   root = DEFAULT_ROOT,
   registry = null,
   artifact = null,
+  selectorResults = null,
+  adoptedSupersessions = undefined,
 } = {}) {
   const resolvedRegistry = registry || readJson(root, DEFAULT_REGISTRY_PATH);
   const artifactPath = resolvedRegistry.maintenanceReclassificationPath;
@@ -275,6 +278,17 @@ export async function auditRecordMaintenanceReclassification({
   const targetExternalSurfaceCount = (resolvedRegistry.surfaces || [])
     .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD").length;
   const targetRecordCount = targetExternalRecordCount(resolvedRegistry);
+  // Adopted record supersessions extend the v19.1 denominator by exactly their
+  // replacement identities; the historical v19.1 target stays what it was, and
+  // an invalid or unadopted chain contributes nothing.
+  const supersessions = auditAdoptedRecordSupersessions({
+    root,
+    registry: resolvedRegistry,
+    selectorResults: selectorResults || (await loadSelectorResults(root)),
+    ...(adoptedSupersessions === undefined ? {} : { adopted: adoptedSupersessions }),
+  });
+  errors.push(...supersessions.errors);
+  const chainedTargetRecordCount = targetRecordCount - supersessions.replacementRecordCount;
   if (!isPlainObject(reconciliation)
     || !exactKeys(reconciliation, RECONCILIATION_KEYS)
     || reconciliation.sourceSurfaceCount !== SOURCE_SURFACE_COUNT
@@ -282,7 +296,7 @@ export async function auditRecordMaintenanceReclassification({
     || reconciliation.sourceExternalSurfaceCount !== SOURCE_EXTERNAL_SURFACE_COUNT
     || reconciliation.targetExternalSurfaceCount !== targetExternalSurfaceCount
     || reconciliation.sourceExternalRecordCount !== SOURCE_EXTERNAL_RECORD_COUNT
-    || reconciliation.targetExternalRecordCount !== targetRecordCount
+    || reconciliation.targetExternalRecordCount !== chainedTargetRecordCount
     || reconciliation.reclassifiedUnitCount !== reclassifiedUnitCount
     || reconciliation.removedUnitCount !== 0
     || reconciliation.sourceSurfaceCount !== reconciliation.targetSurfaceCount
@@ -299,6 +313,18 @@ export async function auditRecordMaintenanceReclassification({
     reclassifiedUnitCount,
     sourceExternalRecordCount: SOURCE_EXTERNAL_RECORD_COUNT,
     targetExternalRecordCount: targetRecordCount,
+    supersessions: {
+      adopted: supersessions.adopted,
+      artifacts: supersessions.artifacts,
+      replacementRecordCount: supersessions.replacementRecordCount,
+    },
     errors: [...new Set(errors)].sort(),
   };
+}
+
+async function loadSelectorResults(root) {
+  // The census module imports this one; resolve it lazily so a direct audit
+  // call still sees the same selector results the census evaluates.
+  const census = await import(pathToFileURL(path.join(DEFAULT_ROOT, "scripts/catalog-record-census.mjs")).href);
+  return (await census.extractCatalogRecordSelectors({ root })).selectorResults;
 }

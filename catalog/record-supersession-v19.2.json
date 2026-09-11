@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-supersession",
+  "supersessionId": "catalog-record-supersession-v19.2",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-maintenance-reclassification-v19.1.json",
+    "rawSha256": "b9df2b76ef80b7a1a5e47d92b025b37f042aa6b3bd707f325d262b7d80db05cd",
+    "canonicalHash": "85eea043aae3034af152098e944d9586435ac02e1a2915cfd949ff7b511f4b4c",
+    "targetExternalRecordCount": 2024
+  },
+  "selector": {
+    "surfaceId": "PUBLIC_WELCOME_BONUSES",
+    "selectorId": "public-welcome-bonuses-v1",
+    "tombstoneCohortId": "retired-public-welcome-bonuses",
+    "predecessorPins": {
+      "expectedCount": 138,
+      "expectedIdHash": "87264e2b683a5f6d68d51216694b7e084f948aa97f31c650ff9fe1244879b77f",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180"
+      ],
+      "tombstoneExpectedIdHash": "55a7849c1e11c4f1702ea9e7134cd980b736cbb554b8dbade1f52c8de0e51e37"
+    },
+    "successorPins": {
+      "expectedCount": 140,
+      "expectedIdHash": "8212ea421ef2e118af22e045cbdf77602bf51ff8b63e8e55ec2a846ce20ca189",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180"
+      ],
+      "tombstoneExpectedIdHash": "a61e196de346cb0d45acaffd9cd6b545a3febdd792252cc79a3aaf80f187525e"
+    }
+  },
+  "supersessions": [
+    {
+      "retiredRecordId": "bonus:chase-sapphire-preferred-100000-5000-90",
+      "replacementRecordId": "bonus:chase-sapphire-preferred-75000-5000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/real-source-evidence-20260910/source-coverage-package-result.json",
+        "sha256": "843902f563c387d3a6f87ab8158a75a5b14f63e100f3556d6ecbf5eb5c91aacb"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-world-of-hyatt-business-60000-5000-90",
+      "replacementRecordId": "bonus:chase-world-of-hyatt-business-70000-7000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/real-source-evidence-20260910/source-coverage-package-result.json",
+        "sha256": "843902f563c387d3a6f87ab8158a75a5b14f63e100f3556d6ecbf5eb5c91aacb"
+      }
+    }
+  ],
+  "reconciliation": {
+    "sourceExternalRecordCount": 2024,
+    "unchangedRecordCount": 2022,
+    "retiredRecordCount": 2,
+    "replacementRecordCount": 2,
+    "targetExternalRecordCount": 2026,
+    "removedRecordCount": 0
+  },
+  "artifactCanonicalHash": "527f3b1e6bdcfc9641335e555e0f9e62bccd08a887dc42c683d6d715917f185a"
+}
