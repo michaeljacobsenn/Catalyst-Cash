@@ -14,18 +14,17 @@ import {
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-09-11.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-09-11T05:32:20.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-09-11.2";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-09-11T13:57:26.000Z";
 export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 1;
 export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
   "bonus:amex-gold-100000-6000-180",
   "bonus:andrews-titanium-10000-1500-90",
   "bonus:barclays-princess-20000-1000-90",
   "bonus:us-bank-business-altitude-connect-75000-6000-180",
+  "bonus:chase-sapphire-preferred-100000-5000-90", "bonus:chase-world-of-hyatt-business-60000-5000-90",
 ]);
-
 const RETIRED_PUBLIC_WELCOME_BONUS_ID_SET = new Set(RETIRED_PUBLIC_WELCOME_BONUS_IDS);
-
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
 const PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -99,18 +98,19 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public Chase page showed 100,000 points after $6,000 in purchases in the first 3 months. Sapphire-family restrictions apply.",
   },
   {
-    id: "bonus:chase-sapphire-preferred-100000-5000-90",
+    id: "bonus:chase-sapphire-preferred-75000-5000-90",
+    supersedesId: "bonus:chase-sapphire-preferred-100000-5000-90",
     issuer: "Chase",
     cardName: "Chase Sapphire Preferred",
     title: "Sapphire Preferred welcome bonus",
-    rewardAmount: 100000,
+    rewardAmount: 75000,
     rewardCurrency: "CHASE_UR",
     spendRequired: 5000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-18",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
     cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
-    notes: "Public Chase page showed 100,000 points after $5,000 in purchases in the first 3 months. Sapphire-family restrictions apply.",
+    notes: "Public Chase page showed 75,000 points after $5,000 in purchases in the first 3 months. The offer is unavailable while this card is open; prior ownership or a prior bonus for this card may affect eligibility, and Chase may consider cards opened and closed.",
   },
   {
     id: "bonus:chase-freedom-unlimited-200-500-90",
@@ -149,7 +149,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CHASE_UR",
     spendRequired: 8000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-08",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Preferred"] }],
     notes: "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies.",
@@ -165,7 +165,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendWindowDays: 0,
     instantOffer: true,
     isVariableOffer: true,
-    verifiedAt: "2026-07-19",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
     cardMatchers: [{ issuer: "Chase", names: ["Prime Visa", "Amazon Prime Rewards Visa", "Amazon Prime Visa"] }],
     notes: "$150 Amazon gift card loaded on approval with an eligible Prime membership ($50 on the non-Prime Amazon Visa). No spend requirement; amount varies over the year, so check the page before applying.",
@@ -264,7 +264,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "SOUTHWEST_RR",
     spendRequired: 2000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-02",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
     cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Priority", "Southwest Priority"] }],
     notes: "Public Chase page showed 60,000 bonus points after $2,000 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $229. Southwest card restrictions apply.",
@@ -278,7 +278,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "SOUTHWEST_RR",
     spendRequired: 1500,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-02",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
     cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Premier", "Southwest Premier"] }],
     notes: "Public Chase page showed 55,000 bonus points after $1,500 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $149. Southwest card restrictions apply.",
@@ -292,7 +292,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "SOUTHWEST_RR",
     spendRequired: 1000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-02",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
     cardMatchers: [{ issuer: "Chase", names: ["Southwest Rapid Rewards Plus", "Southwest Plus"] }],
     notes: "Public Chase page showed 50,000 bonus points after $1,000 in purchases in the first 3 months. Purchase APR was 19.24%-27.74% variable and the annual fee was $99. Southwest card restrictions apply.",

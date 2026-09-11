@@ -3494,15 +3494,16 @@
       "notes": "Public Chase page showed 100,000 points after $6,000 in purchases in the first 3 months. Sapphire-family restrictions apply."
     },
     {
-      "id": "bonus:chase-sapphire-preferred-100000-5000-90",
+      "id": "bonus:chase-sapphire-preferred-75000-5000-90",
+      "supersedesId": "bonus:chase-sapphire-preferred-100000-5000-90",
       "issuer": "Chase",
       "cardName": "Chase Sapphire Preferred",
       "title": "Sapphire Preferred Welcome Bonus",
-      "rewardAmount": 100000,
+      "rewardAmount": 75000,
       "rewardCurrency": "CHASE_UR",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-18",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
       "cardMatchers": [
         {
@@ -3513,7 +3514,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed 100,000 points after $5,000 in purchases in the first 3 months. Sapphire-family restrictions apply."
+      "notes": "Public Chase page showed 75,000 points after $5,000 in purchases in the first 3 months. The offer is unavailable while this card is open; prior ownership or a prior bonus for this card may affect eligibility, and Chase may consider cards opened and closed."
     },
     {
       "id": "bonus:chase-freedom-unlimited-200-500-90",
@@ -3568,7 +3569,7 @@
       "rewardCurrency": "CHASE_UR",
       "spendRequired": 8000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
       "cardMatchers": [
         {
@@ -3591,7 +3592,7 @@
       "spendWindowDays": 0,
       "instantOffer": true,
       "isVariableOffer": true,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
       "cardMatchers": [
         {
@@ -3744,7 +3745,7 @@
       "rewardCurrency": "SOUTHWEST_RR",
       "spendRequired": 2000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-02",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
       "cardMatchers": [
         {
@@ -3766,7 +3767,7 @@
       "rewardCurrency": "SOUTHWEST_RR",
       "spendRequired": 1500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-02",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
       "cardMatchers": [
         {
@@ -3788,7 +3789,7 @@
       "rewardCurrency": "SOUTHWEST_RR",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-02",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
       "cardMatchers": [
         {
@@ -5398,15 +5399,16 @@
       "notes": "Public Chase page showed 80,000 Southwest Rapid Rewards points after $5,000 in purchases in the first 3 months."
     },
     {
-      "id": "bonus:chase-world-of-hyatt-business-60000-5000-90",
+      "id": "bonus:chase-world-of-hyatt-business-70000-7000-90",
+      "supersedesId": "bonus:chase-world-of-hyatt-business-60000-5000-90",
       "issuer": "Chase",
       "cardName": "World of Hyatt Business",
       "title": "World of Hyatt Business Welcome Bonus",
-      "rewardAmount": 60000,
+      "rewardAmount": 70000,
       "rewardCurrency": "HYATT_POINTS",
-      "spendRequired": 5000,
+      "spendRequired": 7000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-09-11",
       "source": "https://creditcards.chase.com/business-credit-cards/world-of-hyatt/hyatt-business-card",
       "cardMatchers": [
         {
@@ -5417,7 +5419,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed 60,000 World of Hyatt points after $5,000 in purchases in the first 3 months."
+      "notes": "Public Chase page showed 70,000 World of Hyatt points after $7,000 in purchases in the first 3 months. The offer excludes current cardmembers and previous cardmembers who received a new cardmember bonus for this business card within the last 24 months."
     },
     {
       "id": "bonus:bofa-business-advantage-unlimited-cash-500-5000-90",
@@ -5457,7 +5459,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-09-11",
       "source": "https://business.bankofamerica.com/en/credit-cards/business-advantage-customized-cash-rewards",
       "cardMatchers": [
         {
@@ -5658,7 +5660,7 @@
       "rewardCurrency": "BOFA_POINTS",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-09-11",
       "source": "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards",
       "cardMatchers": [
         {
@@ -6434,7 +6436,7 @@
       "rewardCurrency": "ALASKA_MILES",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-09-11",
       "source": "https://business.bankofamerica.com/en/credit-cards/atmos-rewards",
       "cardMatchers": [
         {
@@ -6442,7 +6444,9 @@
           "names": [
             "Alaska Airlines Visa Business card",
             "Atmos Rewards Ascent Visa Business",
-            "Atmos Rewards Visa Business"
+            "Atmos Rewards Visa Business",
+            "Atmos Rewards Visa Signature Business Card",
+            "Atmos™ Rewards Visa Signature Business Card"
           ]
         },
         {
@@ -6450,7 +6454,9 @@
           "names": [
             "Alaska Airlines Visa Business card",
             "Atmos Rewards Ascent Visa Business",
-            "Atmos Rewards Visa Business"
+            "Atmos Rewards Visa Business",
+            "Atmos Rewards Visa Signature Business Card",
+            "Atmos™ Rewards Visa Signature Business Card"
           ]
         }
       ],

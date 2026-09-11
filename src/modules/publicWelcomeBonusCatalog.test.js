@@ -82,8 +82,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-09-11.1");
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-09-11T05:32:20.000Z");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-09-11.2");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-09-11T13:57:26.000Z");
   });
 
   it("includes current Chase Southwest personal-card public bonuses", () => {
@@ -97,25 +97,27 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       rewardCurrency: "SOUTHWEST_RR",
       spendRequired: 2000,
       spendWindowDays: 90,
-      verifiedAt: "2026-07-02",
+      verifiedAt: "2026-09-11",
       source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
     });
     expect(byId.get("bonus:chase-southwest-premier-55000-1500-90")).toMatchObject({
       cardName: "Southwest Rapid Rewards Premier",
       rewardAmount: 55000,
       spendRequired: 1500,
+      verifiedAt: "2026-09-11",
       source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
     });
     expect(byId.get("bonus:chase-southwest-plus-50000-1000-90")).toMatchObject({
       cardName: "Southwest Rapid Rewards Plus",
       rewardAmount: 50000,
       spendRequired: 1000,
+      verifiedAt: "2026-09-11",
       source: "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
     });
 
     const matches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "southwest-priority-card", institution: "Chase", name: "Southwest Rapid Rewards Priority" },
-    ], new Date("2026-07-03T12:00:00Z"));
+    ], new Date("2026-09-12T12:00:00Z"));
     expect(matches).toHaveLength(1);
     expect(matches[0].id).toBe("bonus:chase-southwest-priority-60000-2000-90");
     expect(matches[0].matchedCardId).toBe("southwest-priority-card");
@@ -139,9 +141,9 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       ["bonus:chase-iberia-75000-5000-90", "Iberia Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
       ["bonus:chase-southwest-premier-business-60000-3000-90", "Southwest Rapid Rewards Premier Business", 60000, "SOUTHWEST_RR", 3000, 90],
       ["bonus:chase-southwest-performance-business-80000-5000-90", "Southwest Rapid Rewards Performance Business", 80000, "SOUTHWEST_RR", 5000, 90],
-      ["bonus:chase-world-of-hyatt-business-60000-5000-90", "World of Hyatt Business", 60000, "HYATT_POINTS", 5000, 90],
+      ["bonus:chase-world-of-hyatt-business-70000-7000-90", "World of Hyatt Business", 70000, "HYATT_POINTS", 7000, 90, "2026-09-11"],
       ["bonus:bofa-business-advantage-unlimited-cash-500-5000-90", "Business Advantage Unlimited Cash Rewards Mastercard", 500, "CASH", 5000, 90],
-      ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90],
+      ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90, "2026-09-11"],
     ];
 
     for (const [id, cardName, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-14"] of expected) {
@@ -158,6 +160,16 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
     expect(byId.get("bonus:chase-disney-visa-100-instant")?.instantOffer).toBe(true);
     expect(byId.get("bonus:chase-disney-premier-200-instant")?.instantOffer).toBe(true);
     expect(byId.has("bonus:chase-world-of-hyatt-30000-3000-90")).toBe(false);
+    expect(byId.has("bonus:chase-world-of-hyatt-business-60000-5000-90")).toBe(false);
+    expect(byId.get("bonus:chase-world-of-hyatt-business-70000-7000-90")?.supersedesId).toBe("bonus:chase-world-of-hyatt-business-60000-5000-90");
+    expect(byId.get("bonus:chase-sapphire-preferred-75000-5000-90")).toMatchObject({
+      rewardAmount: 75000,
+      spendRequired: 5000,
+      spendWindowDays: 90,
+      verifiedAt: "2026-09-11",
+      supersedesId: "bonus:chase-sapphire-preferred-100000-5000-90",
+    });
+    expect(byId.has("bonus:chase-sapphire-preferred-100000-5000-90")).toBe(false);
     expect(byId.get("bonus:bofa-atmos-ascent-70000-2500-90")).toMatchObject({
       cardName: "Alaska Airlines Visa Signature credit card",
       rewardAmount: 70000,
@@ -175,6 +187,18 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       id: "bonus:bofa-atmos-ascent-70000-2500-90",
       matchedCardId: "atmos-ascent",
     });
+  });
+
+  it("does not match the business customized-cash bonus to the personal card name", () => {
+    const personalMatches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "personal-customized-cash", institution: "Bank of America", name: "Customized Cash Rewards Mastercard Credit Card" },
+    ], new Date("2026-09-12T12:00:00Z"));
+    expect(personalMatches.some((bonus) => bonus.id === "bonus:bofa-business-advantage-customized-cash-500-5000-90")).toBe(false);
+
+    const businessMatches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "business-customized-cash", institution: "Bank of America", name: "Business Advantage Customized Cash Rewards Mastercard" },
+    ], new Date("2026-09-12T12:00:00Z"));
+    expect(businessMatches.some((bonus) => bonus.id === "bonus:bofa-business-advantage-customized-cash-500-5000-90")).toBe(true);
   });
 });
 
@@ -252,7 +276,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       spendRequired: 0,
       spendWindowDays: 0,
       instantOffer: true,
-      verifiedAt: "2026-07-19",
+      verifiedAt: "2026-09-11",
     });
     expect(byId.get("bonus:chase-disney-inspire-300-instant")).toMatchObject({
       issuer: "Chase",
@@ -324,19 +348,19 @@ describe("publicWelcomeBonusCatalog validation", () => {
       ["bonus:chase-united-club-infinite-80000-5000-90", "Chase", 80000, "UNITED_MILES", 5000, 90],
       ["bonus:chase-united-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
       ["bonus:chase-united-club-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
-      ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90],
+      ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90, "2026-09-11"],
       ["bonus:citi-aadvantage-business-65000-4000-120", "Citi", 65000, "AA_AADVANTAGE", 4000, 120],
       ["bonus:chase-world-of-hyatt-45000-5000-90", "Chase", 45000, "HYATT_POINTS", 5000, 90],
     ];
 
-    for (const [id, issuer, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+    for (const [id, issuer, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-14"] of expected) {
       expect(byId.get(id)).toMatchObject({
         issuer,
         rewardAmount,
         rewardCurrency,
         spendRequired,
         spendWindowDays,
-        verifiedAt: "2026-07-14",
+        verifiedAt,
       });
     }
 
@@ -348,10 +372,13 @@ describe("publicWelcomeBonusCatalog validation", () => {
     ], new Date("2026-07-15T12:00:00Z"));
     expect(exactNameMatches.map((bonus) => bonus.id)).toEqual(expect.arrayContaining([
       "bonus:chase-united-explorer-50000-3000-90",
-      "bonus:bofa-business-advantage-travel-50000-5000-90",
       "bonus:citi-aadvantage-business-65000-4000-120",
       "bonus:chase-world-of-hyatt-45000-5000-90",
     ]));
+    const refreshedTravel = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },
+    ], new Date("2026-09-12T12:00:00Z"));
+    expect(refreshedTravel.map((bonus) => bonus.id)).toContain("bonus:bofa-business-advantage-travel-50000-5000-90");
   });
 
   it("bundles the source-verified Amex offer set", () => {
