@@ -981,6 +981,20 @@ describe("catalog rewards evidence audit", () => {
     expect(result.claimResults[0]).toMatchObject({ status: "MISSING", reason: "CLAIM_NOT_PROVED_IN_PRODUCT_BLOCK" });
   });
 
+  it("binds a category to its preceding rate instead of a later rate for another category", () => {
+    const claims = extractModeledRewardsClaims("Southwest Rapid Rewards Priority", {
+      currency: "POINTS",
+      bonusRules: [{ categories: ["travel"], merchantBrands: ["southwest"], multiplier: 2 }],
+    });
+    const text = "southwest rapid rewards priority credit card | at a glance | plus, earn 4 x points on southwest airlines purchases and 2 x points at gas stations and restaurants";
+    const result = evaluateNormalizedRewardsCapture("Southwest Rapid Rewards Priority", claims, {
+      text,
+      blocks: [{ text, headings: ["southwest rapid rewards priority credit card", "at a glance"] }],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING", reason: "CLAIM_NOT_PROVED_IN_PRODUCT_BLOCK" });
+  });
+
   it("never bridges target fragments across a sibling product block", () => {
     const claims = extractModeledRewardsClaims("Target Cash Card", { currency: "CASH", "catch-all": 2 });
     const headings = ["cash back"];

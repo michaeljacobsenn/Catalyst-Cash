@@ -47,12 +47,22 @@ describe("retained welcome-bonus evidence", () => {
     });
   });
 
-  it("requires upon-approval language for an instant cash offer", () => {
+  it("requires on-approval language for an instant cash offer", () => {
     const instant = { ...bonus, id: "bonus:target-100-instant", rewardAmount: 100, rewardCurrency: "CASH", spendRequired: 0, spendWindowDays: 0, instantOffer: true };
-    const accepted = { text: "offer", blocks: [{ text: "Target Rewards Card: get a $100 gift card upon approval." }] };
+    const acceptedUpon = { text: "offer", blocks: [{ text: "Target Rewards Card: get a $100 gift card upon approval." }] };
+    const acceptedOn = { text: "offer", blocks: [{ text: "Target Rewards Card: get a $100 gift card on approval." }] };
     const refused = { text: "offer", blocks: [{ text: "Target Rewards Card: get a $100 gift card after opening your account." }] };
-    expect(classifyRetainedWelcomeBonus({ bonus: instant, capture: accepted, evidenceBlockIndex: 0 }).supported).toBe(true);
+    expect(classifyRetainedWelcomeBonus({ bonus: instant, capture: acceptedUpon, evidenceBlockIndex: 0 }).supported).toBe(true);
+    expect(classifyRetainedWelcomeBonus({ bonus: instant, capture: acceptedOn, evidenceBlockIndex: 0 }).supported).toBe(true);
     expect(classifyRetainedWelcomeBonus({ bonus: instant, capture: refused, evidenceBlockIndex: 0 }).supported).toBe(false);
+  });
+
+  it("accepts an exact cash-rewards bonus without treating unrelated cash text as the unit", () => {
+    const cash = { ...bonus, id: "bonus:target-500-cash", rewardAmount: 500, rewardCurrency: "CASH", spendRequired: 5000 };
+    const accepted = { text: "offer", blocks: [{ text: "Target Rewards Card: get a $500 cash rewards bonus after you make $5,000 in purchases within 90 days." }] };
+    const refused = { text: "offer", blocks: [{ text: "Target Rewards Card: get $500 after you make $5,000 in purchases within 90 days." }] };
+    expect(classifyRetainedWelcomeBonus({ bonus: cash, capture: accepted, evidenceBlockIndex: 0 }).supported).toBe(true);
+    expect(classifyRetainedWelcomeBonus({ bonus: cash, capture: refused, evidenceBlockIndex: 0 }).supported).toBe(false);
   });
 
   it("derives unavailable-offer debt from retained blocks and refuses an offer mutation", () => {

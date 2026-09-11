@@ -1034,6 +1034,10 @@ function closestRateExpressions(window, anchorIndex, anchorLength) {
     return !uncertainRate && !invalidRelation;
   }).sort((left, right) => left.distance - right.distance || left.index - right.index);
   if (candidates.length === 0) return [];
+  const preceding = candidates
+    .filter((candidate) => candidate.index + candidate.length <= anchorIndex)
+    .sort((left, right) => right.index - left.index);
+  if (preceding.length === 1) return [preceding[0]];
   const closestDistance = candidates[0].distance;
   return candidates.filter((candidate) => Math.abs(candidate.distance - closestDistance) < 0.001);
 }

@@ -21,7 +21,7 @@ function hasWindow(text, days) {
 
 function hasRewardCurrency(text, bonus) {
   if (bonus.rewardCurrency === "CASH") {
-    return bonus.instantOffer === true ? /\bgift card\b/.test(text) : /\bstatement credit\b/.test(text);
+    return bonus.instantOffer === true ? /\bgift card\b/.test(text) : /\b(?:cash rewards?|statement credit)\b/.test(text);
   }
   if (bonus.rewardCurrency === "AVIOS") return /\bavios\b/.test(text);
   if (bonus.rewardCurrency === "CHOICE_POINTS") return /\b(?:bonus|choice privileges) points\b/.test(text);
@@ -47,7 +47,7 @@ export function classifyRetainedWelcomeBonus({ bonus, capture, evidenceBlockInde
   const spendToken = `$${formattedNumber(bonus.spendRequired)}`;
   const hasReward = text.includes(rewardToken) && hasRewardCurrency(text, bonus);
   const hasSpend = bonus.spendRequired === 0
-    ? bonus.instantOffer === true && /\bupon approval\b/.test(text)
+    ? bonus.instantOffer === true && /\b(?:on|upon) approval\b/.test(text)
     : text.includes(spendToken) && /\b(?:spend|spending|purchases)\b/.test(text);
   const hasSpendWindow = hasWindow(text, bonus.spendWindowDays);
   const supported = Boolean(matchedIdentity && offerIdentityBound && hasReward && hasSpend && hasSpendWindow);
