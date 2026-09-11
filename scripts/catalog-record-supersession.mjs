@@ -76,7 +76,7 @@ export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
 
 // Adopted chain, in order. Empty until an operator adopts a supersession; the
 // v19.1 identity then governs the denominator exactly as before.
-export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze([]);
+export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2"]);
 
 // The external record denominator the adopted chain implies: the v19.1 target
 // plus every adopted supersession's replacement identities. Tests derive their
