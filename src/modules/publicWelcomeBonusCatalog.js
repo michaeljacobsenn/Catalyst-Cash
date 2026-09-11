@@ -14,8 +14,8 @@ import {
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-26.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-27T03:00:51.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-09-11.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-09-11T05:32:20.000Z";
 export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 1;
 export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
   "bonus:amex-gold-100000-6000-180",
@@ -180,7 +180,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendRequired: 0,
     spendWindowDays: 0,
     instantOffer: true,
-    verifiedAt: "2026-07-13",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/rewards-credit-cards/disney/inspire",
     cardMatchers: [{ issuer: "Chase", names: ["Disney Inspire Visa", "Disney Inspire Visa Card"] }],
     notes: "Public Chase page showed a $300 Disney Gift Card eGift available upon approval. This is the instant portion of the current $500 cardmember offer.",
@@ -194,7 +194,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 1000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-13",
+    verifiedAt: "2026-09-11",
     source: "https://creditcards.chase.com/rewards-credit-cards/disney/inspire",
     cardMatchers: [{ issuer: "Chase", names: ["Disney Inspire Visa", "Disney Inspire Visa Card"] }],
     notes: "Public Chase page showed a $200 statement credit after $1,000 in purchases in the first 3 months. This is the spend-based portion of the current $500 cardmember offer.",

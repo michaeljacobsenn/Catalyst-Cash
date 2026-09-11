@@ -82,8 +82,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-26.1");
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-27T03:00:51.000Z");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-09-11.1");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-09-11T05:32:20.000Z");
   });
 
   it("includes current Chase Southwest personal-card public bonuses", () => {
@@ -120,13 +120,13 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
     expect(matches[0].id).toBe("bonus:chase-southwest-priority-60000-2000-90");
     expect(matches[0].matchedCardId).toBe("southwest-priority-card");
   });
-  it("bundles the fixed-term expansion records verified on 2026-07-14", () => {
+  it("bundles the fixed-term expansion records with their latest verification dates", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     const expected = [
-      ["bonus:chase-disney-visa-100-instant", "Disney Visa", 100, "CASH", 0, 0],
-      ["bonus:chase-disney-visa-50-500-90", "Disney Visa", 50, "CASH", 500, 90],
-      ["bonus:chase-disney-premier-200-instant", "Disney Premier Visa", 200, "CASH", 0, 0],
-      ["bonus:chase-disney-premier-100-500-90", "Disney Premier Visa", 100, "CASH", 500, 90],
+      ["bonus:chase-disney-visa-100-instant", "Disney Visa", 100, "CASH", 0, 0, "2026-09-11"],
+      ["bonus:chase-disney-visa-50-500-90", "Disney Visa", 50, "CASH", 500, 90, "2026-09-11"],
+      ["bonus:chase-disney-premier-200-instant", "Disney Premier Visa", 200, "CASH", 0, 0, "2026-09-11"],
+      ["bonus:chase-disney-premier-100-500-90", "Disney Premier Visa", 100, "CASH", 500, 90, "2026-09-11"],
       ["bonus:chase-marriott-bonvoy-bold-60000-1000-90", "Marriott Bonvoy Bold", 60000, "MARRIOTT_BONVOY", 1000, 90],
       ["bonus:chase-marriott-bonvoy-bountiful-85000-4000-90", "Marriott Bonvoy Bountiful", 85000, "MARRIOTT_BONVOY", 4000, 90],
       ["bonus:chase-marriott-bonvoy-boundless-125000-3000-90", "Marriott Bonvoy Boundless", 125000, "MARRIOTT_BONVOY", 3000, 90],
@@ -134,9 +134,9 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       ["bonus:chase-ihg-traveler-80000-2000-90", "IHG One Rewards Traveler", 80000, "IHG_POINTS", 2000, 90],
       ["bonus:chase-ihg-premier-business-140000-4000-90", "IHG One Rewards Premier Business", 140000, "IHG_POINTS", 4000, 90],
       ["bonus:chase-aeroplan-60000-3000-90", "Aeroplan", 60000, "AEROPLAN", 3000, 90],
-      ["bonus:chase-aer-lingus-75000-5000-90", "Aer Lingus Visa Signature", 75000, "AVIOS", 5000, 90],
-      ["bonus:chase-british-airways-75000-5000-90", "British Airways Visa Signature", 75000, "AVIOS", 5000, 90],
-      ["bonus:chase-iberia-75000-5000-90", "Iberia Visa Signature", 75000, "AVIOS", 5000, 90],
+      ["bonus:chase-aer-lingus-75000-5000-90", "Aer Lingus Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
+      ["bonus:chase-british-airways-75000-5000-90", "British Airways Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
+      ["bonus:chase-iberia-75000-5000-90", "Iberia Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
       ["bonus:chase-southwest-premier-business-60000-3000-90", "Southwest Rapid Rewards Premier Business", 60000, "SOUTHWEST_RR", 3000, 90],
       ["bonus:chase-southwest-performance-business-80000-5000-90", "Southwest Rapid Rewards Performance Business", 80000, "SOUTHWEST_RR", 5000, 90],
       ["bonus:chase-world-of-hyatt-business-60000-5000-90", "World of Hyatt Business", 60000, "HYATT_POINTS", 5000, 90],
@@ -144,14 +144,14 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90],
     ];
 
-    for (const [id, cardName, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+    for (const [id, cardName, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-14"] of expected) {
       expect(byId.get(id)).toMatchObject({
         cardName,
         rewardAmount,
         rewardCurrency,
         spendRequired,
         spendWindowDays,
-        verifiedAt: "2026-07-14",
+        verifiedAt,
       });
     }
 
@@ -262,7 +262,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       spendRequired: 0,
       spendWindowDays: 0,
       instantOffer: true,
-      verifiedAt: "2026-07-13",
+      verifiedAt: "2026-09-11",
     });
     expect(byId.get("bonus:chase-disney-inspire-200-1000-90")).toMatchObject({
       issuer: "Chase",
@@ -271,7 +271,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       rewardCurrency: "CASH",
       spendRequired: 1000,
       spendWindowDays: 90,
-      verifiedAt: "2026-07-13",
+      verifiedAt: "2026-09-11",
     });
     expect(byId.get("bonus:citi-strata-premier-60000-4000-90")).toMatchObject({
       issuer: "Citi",
@@ -285,7 +285,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
 
     const disneyMatches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "disney-inspire-card", institution: "Chase", name: "Disney Inspire Visa" },
-    ], new Date("2026-07-14T12:00:00Z"));
+    ], new Date("2026-09-12T12:00:00Z"));
     expect(disneyMatches.map((bonus) => bonus.id)).toEqual([
       "bonus:chase-disney-inspire-300-instant",
       "bonus:chase-disney-inspire-200-1000-90",

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-07-27.1",
   "cancellationLinksHash": "487c5bbde23db25dac8f198bb1fe5a471b0af77a3e872906869dc8bdb295aa47",
-  "generatedAt": "2026-09-11T00:18:40.247Z",
+  "generatedAt": "2026-09-11T11:23:36.938Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -424,7 +424,7 @@
         "costco",
         "costco membership"
       ],
-      "observedAt": "2026-07-27T08:15:14.481Z",
+      "observedAt": "2026-09-11T03:24:53.596Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -478,7 +478,7 @@
         "dashpass",
         "doordash"
       ],
-      "observedAt": "2026-07-27T08:15:14.484Z",
+      "observedAt": "2026-09-11T03:24:56.641Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -497,7 +497,7 @@
         "lyft",
         "lyft pink"
       ],
-      "observedAt": "2026-07-27T08:15:14.484Z",
+      "observedAt": "2026-09-11T03:24:57.583Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -532,7 +532,7 @@
       "aliases": [
         "talkspace"
       ],
-      "observedAt": "2026-07-27T08:15:14.956Z",
+      "observedAt": "2026-09-11T03:24:59.442Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -550,7 +550,7 @@
         "wapo",
         "washington post"
       ],
-      "observedAt": "2026-07-27T08:15:15.045Z",
+      "observedAt": "2026-09-11T03:24:59.810Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -585,7 +585,7 @@
       "aliases": [
         "fabfitfun"
       ],
-      "observedAt": "2026-07-27T08:15:15.256Z",
+      "observedAt": "2026-09-11T03:25:00.258Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -973,7 +973,7 @@
       "aliases": [
         "babbel"
       ],
-      "observedAt": "2026-07-27T08:15:15.619Z",
+      "observedAt": "2026-09-11T03:25:02.635Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -990,7 +990,7 @@
       "aliases": [
         "blinkist"
       ],
-      "observedAt": "2026-07-27T08:15:15.634Z",
+      "observedAt": "2026-09-11T03:25:03.441Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1007,7 +1007,7 @@
       "aliases": [
         "calm"
       ],
-      "observedAt": "2026-07-27T08:15:15.785Z",
+      "observedAt": "2026-09-11T03:25:04.063Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1042,7 +1042,7 @@
       "aliases": [
         "rosetta stone"
       ],
-      "observedAt": "2026-07-27T08:15:16.090Z",
+      "observedAt": "2026-09-11T03:25:04.922Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1439,7 +1439,7 @@
         "care com",
         "care.com"
       ],
-      "observedAt": "2026-07-27T08:15:16.624Z",
+      "observedAt": "2026-09-11T03:25:08.826Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1731,7 +1731,7 @@
       "aliases": [
         "experian"
       ],
-      "observedAt": "2026-07-27T08:15:16.781Z",
+      "observedAt": "2026-09-11T03:25:12.220Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1769,7 +1769,7 @@
         "factor",
         "factor meals"
       ],
-      "observedAt": "2026-07-27T08:15:17.064Z",
+      "observedAt": "2026-09-11T03:25:13.381Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1912,7 +1912,7 @@
         "hello fresh",
         "hellofresh"
       ],
-      "observedAt": "2026-07-27T08:15:17.149Z",
+      "observedAt": "2026-09-11T03:25:14.287Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2002,7 +2002,7 @@
       "aliases": [
         "la fitness"
       ],
-      "observedAt": "2026-07-27T08:15:17.163Z",
+      "observedAt": "2026-09-11T03:25:15.386Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
