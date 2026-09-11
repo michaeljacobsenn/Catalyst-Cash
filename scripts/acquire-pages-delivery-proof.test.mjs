@@ -1,0 +1,196 @@
+// The production Pages receipt has to be a measurement.
+//
+// The published-claims gate binds every page claim to a receipt asserting that
+// the origin serves bytes identical to the canonical file in the checkout.
+// These cases fix the one property that makes such a receipt worth anything:
+// it reports what the origin actually returned, and it cannot be talked into
+// reporting parity that does not hold.
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { acquirePagesDeliveryProof, canonicalPageUrl } from "./acquire-pages-delivery-proof.mjs";
+
+let root;
+let captures;
+let realFetch;
+
+const INDEX = "<!doctype html><html><body>index</body></html>\n";
+const ABOUT = "<!doctype html><html><body>about</body></html>\n";
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+/** A ledger that records what was reserved without enforcing a real grant. */
+function stubLedger({ refuseAfter = Infinity } = {}) {
+  const reservations = [];
+  return {
+    reservations,
+    reserve(worstCase, reason) {
+      if (reservations.length >= refuseAfter) {
+        throw Object.assign(new Error("grant ceiling reached"), { code: "ACQUISITION_CEILING_REACHED" });
+      }
+      const entry = { worstCase, reason, released: false };
+      reservations.push(entry);
+      return { release() { entry.released = true; } };
+    },
+  };
+}
+
+function respond(body, { status = 200, headers = {} } = {}) {
+  return {
+    status,
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+    arrayBuffer: async () => Buffer.from(body),
+  };
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "pages-proof-root-"));
+  captures = path.join(root, "captures");
+  fs.mkdirSync(path.join(root, "site"), { recursive: true });
+  fs.writeFileSync(path.join(root, "site", "index.html"), INDEX);
+  fs.writeFileSync(path.join(root, "site", "about.html"), ABOUT);
+  realFetch = globalThis.fetch;
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("the canonical URL mapping follows the validator's own rule", () => {
+  it("maps the site index to the origin root and other pages to their route", () => {
+    expect(canonicalPageUrl("site/index.html", "https://example.test")).toBe("https://example.test/");
+    expect(canonicalPageUrl("site/about.html", "https://example.test")).toBe("https://example.test/about.html");
+    expect(canonicalPageUrl("site/compare/maxrewards.html", "https://example.test"))
+      .toBe("https://example.test/compare/maxrewards.html");
+  });
+});
+
+describe("parity is reported as measured, never as intended", () => {
+  it("issues a current receipt only when every page matches byte for byte", async () => {
+    const bodies = { "/": INDEX, "/about.html": ABOUT };
+    globalThis.fetch = async (url) => respond(bodies[new URL(url).pathname]);
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    expect(result.proof.status).toBe("current");
+    expect(result.measured.byteParityCount).toBe(2);
+    expect(result.measured.findings).toEqual([]);
+    expect(result.proof.pages.map((page) => page.canonicalPath))
+      .toEqual(["site/about.html", "site/index.html"]);
+    for (const page of result.proof.pages) {
+      expect(page.byteParity).toBe(true);
+      expect(page.contentSha256).toBe(page.repoSha256);
+      expect(page.httpStatus).toBe(200);
+    }
+  });
+
+  it("refuses a current receipt when the origin serves anything else", async () => {
+    const bodies = { "/": INDEX, "/about.html": `${ABOUT}<!-- edge injected -->` };
+    globalThis.fetch = async (url) => respond(bodies[new URL(url).pathname]);
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    expect(result.proof.status).toBe("missing-production-receipt");
+    expect(result.measured.byteParityCount).toBe(1);
+    const finding = result.measured.findings.find((entry) => entry.canonicalPath === "site/about.html");
+    expect(finding.code).toBe("BYTE_PARITY_ABSENT");
+    expect(finding.liveBytes).toBeGreaterThan(finding.repoBytes);
+    const row = result.proof.pages.find((page) => page.canonicalPath === "site/about.html");
+    expect(row.byteParity).toBe(false);
+    expect(row.contentSha256).not.toBe(row.repoSha256);
+    // The digest it reports is the digest of the bytes it received.
+    expect(row.contentSha256).toBe(sha256(`${ABOUT}<!-- edge injected -->`));
+  });
+
+  it("retains the received bytes so every digest can be recomputed", async () => {
+    const live = `${ABOUT}<!-- edge injected -->`;
+    const bodies = { "/": INDEX, "/about.html": live };
+    globalThis.fetch = async (url) => respond(bodies[new URL(url).pathname]);
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    const finding = result.measured.findings.find((entry) => entry.canonicalPath === "site/about.html");
+    const retained = fs.readFileSync(path.join(captures, finding.capture));
+    expect(retained.toString("utf8")).toBe(live);
+    expect(sha256(retained)).toBe(
+      result.proof.pages.find((page) => page.canonicalPath === "site/about.html").contentSha256);
+  });
+});
+
+describe("redirects and unsafe destinations", () => {
+  it("follows a bounded redirect chain and reports the final bytes", async () => {
+    let hops = 0;
+    globalThis.fetch = async (url) => {
+      const target = new URL(url);
+      if (target.pathname === "/about.html" && hops === 0) {
+        hops += 1;
+        return respond("", { status: 308, headers: { location: "/about/" } });
+      }
+      return respond(target.pathname === "/" ? INDEX : ABOUT);
+    };
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    expect(result.measured.findings).toEqual([]);
+    expect(result.proof.pages.find((page) => page.canonicalPath === "site/about.html").byteParity).toBe(true);
+  });
+
+  it("records a finding rather than a pass when the redirect bound is exceeded", async () => {
+    globalThis.fetch = async (url) => (new URL(url).pathname === "/"
+      ? respond(INDEX)
+      : respond("", { status: 302, headers: { location: "/loop.html" } }));
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    const finding = result.measured.findings.find((entry) => entry.canonicalPath === "site/about.html");
+    expect(finding.code).toBe("REDIRECT_LIMIT");
+    expect(result.proof.status).toBe("missing-production-receipt");
+  });
+
+  it("refuses a destination that is not credential-free https", async () => {
+    globalThis.fetch = async (url) => (new URL(url).pathname === "/"
+      ? respond(INDEX)
+      : respond("", { status: 302, headers: { location: "https://user:pass@example.test/about.html" } }));
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: stubLedger(), baseUrl: "https://example.test",
+    });
+    expect(result.measured.findings.find((entry) => entry.canonicalPath === "site/about.html").code)
+      .toBe("SECURITY_BLOCKED");
+  });
+});
+
+describe("the grant governs the acquisition", () => {
+  it("reserves each page's worst-case chain before its first hop and releases it after", async () => {
+    const ledger = stubLedger();
+    globalThis.fetch = async (url) => respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
+    await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger, baseUrl: "https://example.test",
+    });
+    expect(ledger.reservations).toHaveLength(2);
+    for (const reservation of ledger.reservations) {
+      expect(reservation.worstCase).toBe(4);
+      expect(reservation.released).toBe(true);
+      expect(reservation.reason).toContain("pages delivery proof");
+    }
+  });
+
+  it("stops acquiring when the grant refuses the next reservation", async () => {
+    const ledger = stubLedger({ refuseAfter: 1 });
+    globalThis.fetch = async (url) => respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger, baseUrl: "https://example.test",
+    });
+    expect(result.measured.observedPageCount).toBe(1);
+    expect(result.measured.findings.at(-1).code).toBe("ACQUISITION_CEILING_REACHED");
+    // An incomplete sweep can never be a current receipt.
+    expect(result.proof.status).toBe("missing-production-receipt");
+  });
+});
