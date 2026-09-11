@@ -824,11 +824,10 @@ export let REWARDS_CATALOG = {
   },
   "Southwest Rapid Rewards Priority": {
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
-    lastReviewed: "2026-07-27",
-    currency: "SOUTHWEST_RR", "catch-all": 1,
-    bonusRules: [
-      airlineBonus("southwest", 2),
-    ]
+    lastReviewed: "2026-09-11",
+    currency: "SOUTHWEST_RR", "catch-all": 1, gas: 2, dining: 2,
+    bonusRules: [airlineBonus("southwest", 4)],
+    notes: "4x on Southwest Airlines purchases, 2x at gas stations and restaurants, 1x otherwise, per the official product page retained 2026-09-11 (no cap or effective-date qualifier published)."
   },
   "Southwest Rapid Rewards Premier": {
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
