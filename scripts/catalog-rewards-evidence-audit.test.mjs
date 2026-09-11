@@ -1,8 +1,11 @@
 import fs from "node:fs";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+
+import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 
 import {
   REWARDS_EVIDENCE_ALLOWED_HOSTS,
@@ -11,6 +14,7 @@ import {
   canonicalJson,
   createRewardsEvidencePinnedLookup,
   deriveExactWelcomeBonusCandidates,
+  evaluateNormalizedRewardsCapture,
   evaluateRewardsSemanticEvidence,
   extractModeledRewardsClaims,
   extractVisibleEvidenceText,
@@ -671,6 +675,114 @@ describe("catalog rewards evidence audit", () => {
     expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
   });
 
+  it("ends a target run at any different product marker", () => {
+    const claims = extractModeledRewardsClaims("Target Card", { currency: "POINTS", dining: 5 });
+    const result = evaluateNormalizedRewardsCapture("Target Card", claims, {
+      text: "target card account disclosures unrelated card earn 5x points on dining purchases",
+      blocks: [
+        { text: "target card", headings: [] },
+        { text: "target card account disclosures and eligibility terms", headings: [] },
+        { text: "unrelated card", headings: [] },
+        { text: "earn 5x points on dining purchases", headings: [] },
+      ],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
+  it("does not use a target page title to inherit a different product heading", () => {
+    const claims = extractModeledRewardsClaims("Target Card", { currency: "POINTS", dining: 5 });
+    const body = "<html><head><title>Target Card</title></head><body>"
+      + "<h1>Target Card</h1><p>Account disclosures, eligibility, exclusions, billing, and redemption terms apply.</p>"
+      + "<h2>Other Card</h2><p>Earn 5x points on dining purchases. Review all official terms before applying.</p>"
+      + "</body></html>";
+    expect(evaluateRewardsSemanticEvidence("Target Card", claims, body, "text/html").semanticStatus)
+      .toBe("EVIDENCE_DEBT");
+  });
+
+  it("ends a target run at a long different-product heading", () => {
+    const claims = extractModeledRewardsClaims("Target Card", { currency: "POINTS", dining: 5 });
+    const body = "<html><head><title>Target Card</title></head><body>"
+      + "<h1>Target Card</h1><p>Account disclosures, eligibility, exclusions, billing, and redemption terms apply.</p>"
+      + "<h2>Issuer Ultra Premium Rewards Signature Travel Dining Mastercard</h2>"
+      + "<p>Earn 5x points on dining purchases. Review all official terms before applying.</p>"
+      + "</body></html>";
+    expect(evaluateRewardsSemanticEvidence("Target Card", claims, body, "text/html").semanticStatus)
+      .toBe("EVIDENCE_DEBT");
+  });
+
+  it("keeps Chase Sapphire Preferred proof out of the Reserve sibling run", () => {
+    const claims = extractModeledRewardsClaims("Chase Sapphire Preferred", {
+      currency: "POINTS",
+      dining: 5,
+    });
+    const result = evaluateNormalizedRewardsCapture("Chase Sapphire Preferred", claims, {
+      text: "chase sapphire preferred account disclosures chase sapphire reserve earn 5x points on dining purchases",
+      blocks: [
+        { text: "chase sapphire preferred", headings: [] },
+        { text: "account disclosures eligibility exclusions billing and redemption terms apply", headings: [] },
+        { text: "chase sapphire reserve", headings: [] },
+        { text: "earn 5x points on dining purchases", headings: [] },
+      ],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
+  it("keeps Ink Business Preferred proof out of the Premier sibling run", () => {
+    const claims = extractModeledRewardsClaims("Ink Business Preferred", {
+      currency: "POINTS",
+      travel: 3,
+    });
+    const result = evaluateNormalizedRewardsCapture("Ink Business Preferred", claims, {
+      text: "ink business preferred account disclosures ink business premier earn 3x points on travel purchases",
+      blocks: [
+        { text: "ink business preferred", headings: [] },
+        { text: "account disclosures eligibility exclusions billing and redemption terms apply", headings: [] },
+        { text: "ink business premier", headings: [] },
+        { text: "earn 3x points on travel purchases", headings: [] },
+      ],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
+  it("uses exact catalog identities to isolate non-allowlisted Marriott siblings", () => {
+    const claims = extractModeledRewardsClaims("Marriott Bonvoy Bold", {
+      currency: "POINTS",
+      "catch-all": 2,
+    });
+    const result = evaluateNormalizedRewardsCapture("Marriott Bonvoy Bold", claims, {
+      text: "marriott bonvoy bold account disclosures marriott bonvoy boundless earn 2x points on all other purchases",
+      blocks: [
+        { text: "marriott bonvoy bold", headings: [] },
+        { text: "account disclosures eligibility exclusions billing and redemption terms apply", headings: [] },
+        { text: "marriott bonvoy boundless", headings: [] },
+        { text: "earn 2x points on all other purchases", headings: [] },
+      ],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
+  it("uses exact catalog identities to isolate a base product from its suffixed sibling", () => {
+    const claims = extractModeledRewardsClaims("Chase Freedom", {
+      currency: "POINTS",
+      dining: 5,
+    });
+    const result = evaluateNormalizedRewardsCapture("Chase Freedom", claims, {
+      text: "chase freedom account disclosures chase freedom flex earn 5x points on dining purchases",
+      blocks: [
+        { text: "chase freedom", headings: [] },
+        { text: "account disclosures eligibility exclusions billing and redemption terms apply", headings: [] },
+        { text: "chase freedom flex", headings: [] },
+        { text: "earn 5x points on dining purchases", headings: [] },
+      ],
+    });
+    expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
+    expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
   it("keeps table cells in one product-scoped evidence block", () => {
     const claims = extractModeledRewardsClaims("Table Card", { currency: "POINTS", dining: 5 });
     const body = "<html><body>"
@@ -973,6 +1085,61 @@ describe("catalog rewards evidence audit", () => {
     expect(observation.claimResults[0].status).toBe("MISSING");
   });
 
+  it("propagates accounting refusal instead of storing it as evidence debt", async () => {
+    const target = {
+      cardName: "Refused Card",
+      cohort: "PROMOTED_VERIFIED",
+      sourceOrigin: "CATALOG_ROW",
+      sourceUrl: "https://public.example/card",
+      claims: extractModeledRewardsClaims("Refused Card", { dining: 3 }),
+    };
+    target.claimSetHash = stableHash(target.claims);
+    const refused = Object.assign(new Error("grant exhausted"), { code: "ACQUISITION_CEILING_REACHED" });
+    await expect(fetchRewardsEvidenceObservation(target, 5_000, {
+      allowedHosts: new Set(["public.example"]),
+      resolver: async () => [{ address: "8.8.8.8", family: 4 }],
+      requestImpl: async () => { throw refused; },
+    })).rejects.toBe(refused);
+  });
+
+  it("propagates native ledger I/O failure before rewards transport dispatch", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "rewards-accounting-"));
+    const originalRequest = https.request;
+    const originalFsync = fs.fsyncSync;
+    let dispatches = 0;
+    https.request = () => {
+      dispatches += 1;
+      return {};
+    };
+    const grant = installAcquisitionAccounting({
+      ledgerPath: path.join(directory, "ledger.jsonl"),
+      campaign: "rewards-native-failure",
+    });
+    fs.fsyncSync = () => {
+      throw Object.assign(new Error("injected accounting sync failure"), { code: "EIO" });
+    };
+    const target = {
+      cardName: "Refused Card",
+      cohort: "PROMOTED_VERIFIED",
+      sourceOrigin: "CATALOG_ROW",
+      sourceUrl: "https://public.example/card",
+      allowedHosts: ["public.example"],
+      claims: extractModeledRewardsClaims("Refused Card", { dining: 3 }),
+    };
+    target.claimSetHash = stableHash(target.claims);
+    try {
+      await expect(fetchRewardsEvidenceObservation(target, 5_000, {
+        resolver: async () => [{ address: "8.8.8.8", family: 4 }],
+      })).rejects.toMatchObject({ code: "ACQUISITION_ACCOUNTING_IO_FAILED", nativeCode: "EIO" });
+      expect(dispatches).toBe(0);
+    } finally {
+      fs.fsyncSync = originalFsync;
+      grant.restore();
+      https.request = originalRequest;
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("selects unobserved promoted rows first, then unobserved candidates, before oldest rotations", () => {
     const targets = buildRewardsEvidenceTargets(fixtureCatalog()).filter((target) => target.sourceUrl);
     const promoted = targets.find((target) => target.cohort === "PROMOTED_VERIFIED");
@@ -1044,6 +1211,44 @@ describe("catalog rewards evidence audit", () => {
       semanticReason: "CAPTURE_REPLAY_FAILED",
       evidenceCapture: null,
     });
+  });
+
+  it("replays the retained product-scoped rewards captures without changing their bytes or time", () => {
+    const catalog = JSON.parse(fs.readFileSync(path.resolve("public/data/catalog.json"), "utf8"));
+    const retained = JSON.parse(fs.readFileSync(
+      path.resolve("catalog/evidence/rewards-evidence-observations.json"),
+      "utf8",
+    ));
+    const targets = buildRewardsEvidenceTargets(catalog);
+    const expectedCaptureHashes = new Map([
+      ["American Express Blue Cash Preferred Card", "8ba7e49cfa523e1a8a9e5e92fcc8458a09db603acf570bc2270521d69290d352"],
+      ["Amtrak Guest Rewards Mastercard", "78e2de04848573af2298a41ebf9097d022a24e8270f64193ab31970037cc4144"],
+      ["Amtrak Guest Rewards Preferred Mastercard", "78e2de04848573af2298a41ebf9097d022a24e8270f64193ab31970037cc4144"],
+    ]);
+
+    for (const [cardName, captureHash] of expectedCaptureHashes) {
+      const target = targets.find((candidate) => candidate.cardName === cardName);
+      const observation = retained.observations.find((candidate) => candidate.cardName === cardName);
+      expect(target).toBeTruthy();
+      expect(observation).toMatchObject({ evidenceCapture: { captureHash } });
+
+      const replayed = replayRewardsEvidenceObservation(target, observation);
+      expect(replayed).toMatchObject({
+        cardName,
+        observedAt: observation.observedAt,
+        semanticStatus: "VERIFIED",
+        evidenceCapture: { captureHash },
+      });
+      expect(replayed.claimResults.every((claim) => claim.status === "PROVED")).toBe(true);
+      const excerpts = replayed.claimResults.map((claim) => claim.excerpt).join(" ");
+      if (cardName === "Amtrak Guest Rewards Mastercard") {
+        expect(excerpts).not.toContain("$99 annual fee");
+        expect(excerpts).not.toContain("3 points per $1 spent");
+      }
+      if (cardName === "Amtrak Guest Rewards Preferred Mastercard") {
+        expect(excerpts).not.toContain("no annual fee");
+      }
+    }
   });
 
   it("gates completeness, freshness, health, and proof only for promoted rows", () => {

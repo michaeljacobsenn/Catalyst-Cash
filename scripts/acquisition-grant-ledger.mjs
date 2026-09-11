@@ -43,8 +43,8 @@
 // the same final allowance and both proceed — a real read/read/append/append
 // interleaving, reproduced offline at 299 starts ending at 301 against a ceiling
 // of 300. Consumption is written before the transport runs, so an interrupted
-// request overcounts rather than undercounts, and a lock is broken only when it
-// is both older than its window and owned by a process that no longer exists.
+// request overcounts rather than undercounts. A held lock is never broken
+// automatically: a crash strands allowance until a person removes the lock.
 //
 // Two limits are stated rather than implied. The ceiling governs *the ledger it
 // is given*: pointing at a different path yields a different count, so pinning
@@ -53,6 +53,7 @@
 // one** — nothing here instruments a browser, so a recorded zero means no
 // caller reported any, never that no browser ran.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -79,6 +80,23 @@ function fail(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
+}
+
+export function isAcquisitionAccountingError(error) {
+  return typeof error?.code === "string" && error.code.startsWith("ACQUISITION_");
+}
+
+function normalizeAccountingFailure(error, operation) {
+  if (isAcquisitionAccountingError(error)) return error;
+  const nativeCode = typeof error?.code === "string" ? error.code : null;
+  const suffix = nativeCode ? ` (${nativeCode})` : "";
+  const normalized = fail(
+    "ACQUISITION_ACCOUNTING_IO_FAILED",
+    `${operation} failed${suffix}: ${String(error?.message || error)}`,
+  );
+  normalized.nativeCode = nativeCode;
+  normalized.cause = error;
+  return normalized;
 }
 
 /**
@@ -109,12 +127,23 @@ function validatedDetail(detail, allowed, field) {
 }
 
 function appendRecord(ledgerPath, record) {
+  if (validateRecord(record) === null) {
+    throw fail("ACQUISITION_RECORD_INVALID", "refusing to persist an invalid accounting record");
+  }
   const directory = path.dirname(ledgerPath);
   fs.mkdirSync(directory, { recursive: true });
   const isNew = !fs.existsSync(ledgerPath);
   const descriptor = fs.openSync(ledgerPath, "a", 0o600);
   try {
-    fs.writeSync(descriptor, `${JSON.stringify(record)}\n`);
+    const bytes = Buffer.from(`${JSON.stringify(record)}\n`, "utf8");
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = fs.writeSync(descriptor, bytes, offset, bytes.length - offset);
+      if (!Number.isSafeInteger(written) || written < 1) {
+        throw fail("ACQUISITION_PERSISTENCE_FAILED", "accounting append made no progress");
+      }
+      offset += written;
+    }
     fs.fsyncSync(descriptor);
   } finally {
     fs.closeSync(descriptor);
@@ -125,8 +154,6 @@ function appendRecord(ledgerPath, record) {
   const directoryDescriptor = fs.openSync(directory, fs.constants.O_RDONLY);
   try {
     fs.fsyncSync(directoryDescriptor);
-  } catch {
-    // Directory fsync is not supported everywhere; the record itself is synced.
   } finally {
     fs.closeSync(directoryDescriptor);
   }
@@ -153,7 +180,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  */
 function validateRecord(record) {
   if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
-  const own = (key) => Object.prototype.hasOwnProperty.call(record, key);
+  const own = (key) => Object.hasOwn(record, key);
   const type = own("type") ? record.type : null;
   // Shape and instant. "2026-99-99T99:99:99.999Z" has the right shape and is
   // not a time, and accounting that cannot be placed in time is not accounting.
@@ -164,21 +191,22 @@ function validateRecord(record) {
   const keys = Object.keys(record);
   if (type === START) {
     if (keys.some((key) => !START_KEYS.has(key))) return null;
+    if (own("host") && record.host !== null && typeof record.host !== "string") return null;
+    if (own("transport") && record.transport !== null && typeof record.transport !== "string") return null;
     return { kind: START };
   }
   if (type === BROWSER) {
     if (keys.some((key) => !BROWSER_KEYS.has(key))) return null;
     if (!own("seconds") || typeof record.seconds !== "number"
       || !Number.isFinite(record.seconds) || record.seconds < 0) return null;
+    if (own("surface") && record.surface !== null && typeof record.surface !== "string") return null;
     return { kind: BROWSER, seconds: record.seconds };
   }
   return null;
 }
 
-// How long a lock may be held before it is considered abandoned, and how long a
-// caller waits for one. The critical section is a bounded file read and one
-// append, so a hold outlasting the window means its owner died mid-section.
-const LOCK_STALE_MS = 30_000;
+// The critical section is a bounded file read and one append. Contenders wait
+// briefly, then refuse; elapsed time never authorizes automatic lock removal.
 const LOCK_WAIT_MS = 2_000;
 
 function sleepBriefly(milliseconds) {
@@ -209,13 +237,14 @@ function sleepBriefly(milliseconds) {
  * see no process holding is a smaller risk than two processes silently sharing
  * the last start. The refusal names the path so that is actionable.
  *
- * Because nothing ever removes a lock it did not create, the removal in
- * `finally` is provably our own: no other process can have replaced the
- * directory while we held it, since every other path to it is an exclusive
- * `mkdir` that fails while it exists.
+ * Release also checks the random token written by this owner immediately after
+ * acquisition. A cooperating contender cannot replace a held lock because its
+ * exclusive `mkdir` fails; if some external actor nevertheless replaces the
+ * directory, the changed token makes release leave that successor lock alone.
  */
 function withLedgerLock(ledgerPath, critical) {
   const lockPath = `${ledgerPath}.lock`;
+  const ownerToken = crypto.randomUUID();
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
     try {
@@ -234,11 +263,12 @@ function withLedgerLock(ledgerPath, critical) {
   }
   try {
     fs.writeFileSync(path.join(lockPath, "owner.json"),
-      JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), { mode: 0o600 });
+      JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token: ownerToken }), { mode: 0o600 });
     return critical();
   } finally {
     try {
-      fs.rmSync(lockPath, { recursive: true, force: true });
+      const owner = JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8"));
+      if (owner?.token === ownerToken) fs.rmSync(lockPath, { recursive: true, force: true });
     } catch {
       // Leaving it is the conservative failure: the next caller refuses rather
       // than proceeding against accounting nobody is guarding.
@@ -255,18 +285,38 @@ function withLedgerLock(ledgerPath, critical) {
  * hardlink to the same inode under a different name is not resolvable this way
  * and remains the operator's responsibility, as the path pinning itself is.
  */
-function canonicalLedgerPath(ledgerPath) {
-  const absolute = path.resolve(ledgerPath);
+function canonicalPathIdentity(absolute, seen) {
+  if (seen.has(absolute)) {
+    throw fail("ACQUISITION_LEDGER_IDENTITY_UNRESOLVED", `ledger path contains a symlink cycle at ${absolute}`);
+  }
+  seen.add(absolute);
   try {
     return fs.realpathSync(absolute);
-  } catch {
-    // Not created yet: canonicalise the directory it will live in.
+  } catch (error) {
+    if (error?.code !== "ENOENT" && error?.code !== "ELOOP") throw error;
   }
+
   try {
-    return path.join(fs.realpathSync(path.dirname(absolute)), path.basename(absolute));
-  } catch {
-    return absolute;
+    const entry = fs.lstatSync(absolute);
+    if (entry.isSymbolicLink()) {
+      const target = fs.readlinkSync(absolute);
+      return canonicalPathIdentity(path.resolve(path.dirname(absolute), target), seen);
+    }
+    throw fail("ACQUISITION_LEDGER_IDENTITY_UNRESOLVED", `cannot resolve ledger identity at ${absolute}`);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
   }
+
+  const parent = path.dirname(absolute);
+  if (parent === absolute) return absolute;
+  return path.join(canonicalPathIdentity(parent, seen), path.basename(absolute));
+}
+
+function canonicalLedgerPath(ledgerPath) {
+  if (typeof ledgerPath !== "string" || ledgerPath.length === 0) {
+    throw fail("ACQUISITION_LEDGER_INVALID", "ledger path must be a non-empty string");
+  }
+  return canonicalPathIdentity(path.resolve(ledgerPath), new Set());
 }
 
 export function readAcquisitionLedger(ledgerPath) {
@@ -274,7 +324,7 @@ export function readAcquisitionLedger(ledgerPath) {
   try {
     text = fs.readFileSync(ledgerPath, "utf8");
   } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
+    if (error?.code !== "ENOENT") throw normalizeAccountingFailure(error, "accounting ledger read");
   }
   const records = [];
   let malformed = 0;
@@ -310,14 +360,19 @@ export function readAcquisitionLedger(ledgerPath) {
 
 export function acquisitionState(ledgerPath) {
   const ledger = readAcquisitionLedger(ledgerPath);
+  const accountingKnown = ledger.malformed === 0;
   return {
     ledgerPath,
+    accountingKnown,
     starts: ledger.starts,
-    remainingStarts: Math.max(0, GRANT_CEILINGS.requestStarts - ledger.starts),
+    remainingStarts: accountingKnown
+      ? Math.max(0, GRANT_CEILINGS.requestStarts - ledger.starts)
+      : null,
     // Named for what it is: what callers reported, not what was measured.
     reportedBrowserSeconds: ledger.reportedBrowserSeconds,
-    remainingReportedBrowserSeconds:
-      Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds),
+    remainingReportedBrowserSeconds: accountingKnown
+      ? Math.max(0, GRANT_CEILINGS.browserSeconds - ledger.reportedBrowserSeconds)
+      : null,
     malformedLines: ledger.malformed,
     ceilings: GRANT_CEILINGS,
   };
@@ -336,11 +391,19 @@ export function installAcquisitionAccounting({
   campaign = "unnamed",
 } = {}) {
   if (!ledgerPath) throw fail("ACQUISITION_LEDGER_UNSET", `${LEDGER_ENVIRONMENT_VARIABLE} must name the cumulative grant ledger`);
+  if (typeof campaign !== "string" || campaign.length === 0) {
+    throw fail("ACQUISITION_CAMPAIGN_INVALID", "campaign must be a non-empty string");
+  }
   if (activeInstallation !== null) {
     throw fail("ACQUISITION_ACCOUNTING_ALREADY_INSTALLED",
       `accounting is already installed for ${activeInstallation}; restore it before installing again`);
   }
-  const resolved = canonicalLedgerPath(ledgerPath);
+  let resolved;
+  try {
+    resolved = canonicalLedgerPath(ledgerPath);
+  } catch (error) {
+    throw normalizeAccountingFailure(error, "accounting ledger identity resolution");
+  }
   const opening = readAcquisitionLedger(resolved);
   if (opening.malformed > 0) {
     // Accounting nobody can read is not accounting that says the grant is
@@ -367,25 +430,29 @@ export function installAcquisitionAccounting({
     // Read, validate, decide and append as one serialized step. Splitting them
     // is exactly the interleaving that let two processes spend the same final
     // start, and no amount of re-reading outside a lock closes it.
-    withLedgerLock(resolved, () => {
-      const committed = readAcquisitionLedger(resolved);
-      if (committed.malformed > 0) {
-        throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
-          `${resolved} became unreadable mid-pass; acquisition is refused`);
-      }
-      if (committed.starts >= GRANT_CEILINGS.requestStarts) {
-        throw fail("ACQUISITION_CEILING_REACHED",
-          `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
-      }
-      // Caller annotation first; this module's authoritative fields last, so
-      // they cannot be overwritten however the annotation is spelled.
-      appendRecord(resolved, {
-        ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
-        type: START,
-        at: new Date().toISOString(),
-        campaign,
+    try {
+      withLedgerLock(resolved, () => {
+        const committed = readAcquisitionLedger(resolved);
+        if (committed.malformed > 0) {
+          throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+            `${resolved} became unreadable mid-pass; acquisition is refused`);
+        }
+        if (committed.starts >= GRANT_CEILINGS.requestStarts) {
+          throw fail("ACQUISITION_CEILING_REACHED",
+            `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
+        }
+        // Caller annotation first; this module's authoritative fields last, so
+        // they cannot be overwritten however the annotation is spelled.
+        appendRecord(resolved, {
+          ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
+          type: START,
+          at: new Date().toISOString(),
+          campaign,
+        });
       });
-    });
+    } catch (error) {
+      throw normalizeAccountingFailure(error, "request-start accounting");
+    }
   };
 
   const hostOf = (input, options) => {
@@ -454,7 +521,17 @@ export function installAcquisitionAccounting({
       if (!Number.isSafeInteger(worstCase) || worstCase < 1) {
         throw fail("ACQUISITION_PLAN_INVALID", "worst-case hop count must be a positive integer");
       }
-      const committed = readAcquisitionLedger(resolved).starts;
+      let ledger;
+      try {
+        ledger = readAcquisitionLedger(resolved);
+      } catch (error) {
+        throw normalizeAccountingFailure(error, "local allowance accounting");
+      }
+      if (ledger.malformed > 0) {
+        throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+          `${resolved} became unreadable mid-pass; local allowance is unknown`);
+      }
+      const committed = ledger.starts;
       if (committed + outstanding + worstCase > GRANT_CEILINGS.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED",
           `planning ${worstCase} starts for ${reason} would exceed the grant ceiling`
@@ -486,24 +563,28 @@ export function installAcquisitionAccounting({
       // Refused before the lock is taken, so a bad annotation cannot leave a
       // line the validator will reject for the rest of the grant.
       const safeDetail = validatedDetail(detail, BROWSER_DETAIL_KEYS, "browser detail");
-      withLedgerLock(resolved, () => {
-        const committed = readAcquisitionLedger(resolved);
-        if (committed.malformed > 0) {
-          throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
-            `${resolved} became unreadable mid-pass; acquisition is refused`);
-        }
-        if (committed.reportedBrowserSeconds + seconds > GRANT_CEILINGS.browserSeconds) {
-          throw fail("ACQUISITION_CEILING_REACHED",
-            `recording ${seconds}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
-        }
-        appendRecord(resolved, {
-          ...safeDetail,
-          type: BROWSER,
-          at: new Date().toISOString(),
-          campaign,
-          seconds,
+      try {
+        withLedgerLock(resolved, () => {
+          const committed = readAcquisitionLedger(resolved);
+          if (committed.malformed > 0) {
+            throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+              `${resolved} became unreadable mid-pass; acquisition is refused`);
+          }
+          if (committed.reportedBrowserSeconds + seconds > GRANT_CEILINGS.browserSeconds) {
+            throw fail("ACQUISITION_CEILING_REACHED",
+              `recording ${seconds}s would exceed the granted ${GRANT_CEILINGS.browserSeconds}s of active browser time`);
+          }
+          appendRecord(resolved, {
+            ...safeDetail,
+            type: BROWSER,
+            at: new Date().toISOString(),
+            campaign,
+            seconds,
+          });
         });
-      });
+      } catch (error) {
+        throw normalizeAccountingFailure(error, "browser-time accounting");
+      }
     },
     /**
      * Return the process to uncounted transports.

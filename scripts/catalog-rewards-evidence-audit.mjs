@@ -8,6 +8,8 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isAcquisitionAccountingError } from "./acquisition-grant-ledger.mjs";
+
 import { JSDOM, VirtualConsole } from "jsdom";
 
 import {
@@ -207,7 +209,7 @@ const CATEGORY_ANCHORS = Object.freeze({
   kingsoopers: ["king soopers"],
   smithsfood: ["smith s food", "smith s"],
   picknsave: ["pick n save"],
-  "catch-all": ["all other purchases", "all other eligible purchases", "other purchases", "eligible purchases", "every purchase", "all purchases", "everything else"],
+  "catch-all": ["all other purchases", "all other eligible purchases", "other purchases", "eligible purchases", "every purchase", "all purchases", "everything else", "everywhere else"],
   dining: ["dining", "restaurant", "restaurants"],
   drugstores: ["drugstore", "drugstores", "pharmacy", "pharmacies"],
   entertainment: ["entertainment"],
@@ -1201,6 +1203,120 @@ function evidenceBlockContent(block) {
     : block.text;
 }
 
+function normalizedProductMarker(value) {
+  return normalizeEvidenceText(value).replace(/:+$/, "").trim();
+}
+
+let catalogProductMarkerSet;
+
+function isCatalogProductMarker(value) {
+  if (!catalogProductMarkerSet) {
+    const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
+    const rewardsCatalog = catalog?.REWARDS_CATALOG;
+    if (!rewardsCatalog || typeof rewardsCatalog !== "object" || Array.isArray(rewardsCatalog)) {
+      throw new Error("public/data/catalog.json must publish REWARDS_CATALOG as an object");
+    }
+    catalogProductMarkerSet = new Set(Object.keys(rewardsCatalog).map(normalizedProductMarker));
+  }
+  return catalogProductMarkerSet.has(normalizedProductMarker(value));
+}
+
+function isProductMarker(value, maxTokens = Number.POSITIVE_INFINITY) {
+  const marker = normalizedProductMarker(value);
+  const tokenCount = marker.split(" ").length;
+  return marker.length <= 120 && tokenCount >= 2 && tokenCount <= maxTokens
+    && /\b(?:card|mastercard|visa)$/.test(marker);
+}
+
+function productFamilyIdentity(value) {
+  const tokens = normalizedProductMarker(value).split(" ").filter(Boolean);
+  return {
+    core: [...new Set(tokens.filter((term) => (
+      term.length >= 3 && !IDENTITY_STOP_WORDS.has(term) && !PRODUCT_VARIANT_TERMS.has(term)
+    )))].sort(),
+    variants: [...new Set(tokens.filter((term) => PRODUCT_VARIANT_TERMS.has(term)))].sort(),
+  };
+}
+
+function isTargetFamilyMarker(value, cardName, maxTokens = 8) {
+  const marker = normalizedProductMarker(value);
+  const tokenCount = marker.split(" ").length;
+  if (marker.length > 120 || tokenCount < 2 || tokenCount > maxTokens) return false;
+  const markerIdentity = productFamilyIdentity(marker);
+  const targetIdentity = productFamilyIdentity(cardName);
+  return markerIdentity.core.length >= 1
+    && markerIdentity.variants.length > 0
+    && targetIdentity.variants.length > 0
+    && canonicalJson(markerIdentity.core) === canonicalJson(targetIdentity.core);
+}
+
+function blockProductMarkers(block, cardName) {
+  const headingMarkers = (Array.isArray(block?.headings) ? block.headings : [])
+    .map(normalizedProductMarker)
+    .filter((marker) => (
+      isCatalogProductMarker(marker) || isProductMarker(marker) || isTargetFamilyMarker(marker, cardName)
+    ));
+  const contentMarker = normalizedProductMarker(evidenceBlockContent(block));
+  return [...new Set([
+    ...headingMarkers,
+    ...(isCatalogProductMarker(contentMarker)
+      || isProductMarker(contentMarker, 8)
+      || isTargetFamilyMarker(contentMarker, cardName)
+      ? [contentMarker]
+      : []),
+  ])];
+}
+
+function productMarkerMatchesTarget(marker, cardName, allowSubset = false) {
+  const normalizedMarker = normalizedProductMarker(marker);
+  const target = normalizeEvidenceText(cardName);
+  if (isCatalogProductMarker(normalizedMarker)) return normalizedMarker === target;
+  if (buildRewardsIdentityProof(cardName, normalizedMarker).status === "PROVED") return true;
+  if (!allowSubset) return false;
+  const markerTokens = new Set(normalizedMarker.split(" "));
+  const targetTokens = new Set(target.split(" "));
+  const markerVariants = [...PRODUCT_VARIANT_TERMS].filter((term) => markerTokens.has(term));
+  const targetVariants = [...PRODUCT_VARIANT_TERMS].filter((term) => targetTokens.has(term));
+  if (canonicalJson(markerVariants) !== canonicalJson(targetVariants)) return false;
+  const markerCore = [...markerTokens]
+    .filter((term) => term.length >= 3 && !IDENTITY_STOP_WORDS.has(term) && !PRODUCT_VARIANT_TERMS.has(term));
+  return markerCore.length > 0 && markerCore.every((term) => targetTokens.has(term));
+}
+
+function captureHasDifferentProductMarker(capture, cardName, allowSubset = false) {
+  return (capture.blocks || []).some((block) => (
+    blockProductMarkers(block, cardName)
+      .some((marker) => !productMarkerMatchesTarget(marker, cardName, allowSubset))
+  ));
+}
+
+function productRunEvidenceBlocks(blocks, cardName, allowSubset = false) {
+  const target = normalizeEvidenceText(cardName);
+  const result = [];
+  let inTargetRun = false;
+  for (const block of blocks || []) {
+    const content = evidenceBlockContent(block);
+    const markers = blockProductMarkers(block, cardName);
+    const marker = markers.at(-1);
+    if (marker) inTargetRun = productMarkerMatchesTarget(marker, cardName, allowSubset);
+    if (!inTargetRun) continue;
+    const headings = [...(Array.isArray(block?.headings) ? block.headings : []), target];
+    const text = normalizeEvidenceText([target, content].filter(Boolean).join(" | "));
+    if (text) result.push({ text, headings });
+  }
+  return result;
+}
+
+function titledDocumentEvidenceClauses(capture, cardName) {
+  const title = normalizeEvidenceText(capture.blocks?.[0]?.headings?.[0] || "");
+  if (!title || buildRewardsIdentityProof(cardName, title).status !== "PROVED") return [];
+  if (captureHasDifferentProductMarker(capture, cardName, true)) return [];
+  return String(capture.text || "").split(/\.(?=\s|$)/)
+    .map((clause) => normalizeEvidenceText([title, clause].filter(Boolean).join(" | ")))
+    .filter(Boolean)
+    .map((text) => ({ text, headings: [title] }));
+}
+
 function mergeAdjacentEvidenceSections(blocks) {
   const sourceAtomic = Array.isArray(blocks) ? blocks : [];
   const atomic = sourceAtomic.map((block) => {
@@ -1252,7 +1368,21 @@ function mergeAdjacentEvidenceSections(blocks) {
 }
 
 export function evaluateNormalizedRewardsCapture(cardName, claims, capture, options = {}) {
-  const identityScopedBlocks = mergeAdjacentEvidenceSections(capture.blocks)
+  const title = normalizeEvidenceText(capture.blocks?.[0]?.headings?.[0] || "");
+  const titleProvesTarget = buildRewardsIdentityProof(cardName, title).status === "PROVED";
+  const targetMarkerPresent = (capture.blocks || []).some((block) => (
+    blockProductMarkers(block, cardName)
+      .some((marker) => productMarkerMatchesTarget(marker, cardName, titleProvesTarget))
+  ));
+  const differentProductMarkerPresent = captureHasDifferentProductMarker(capture, cardName, titleProvesTarget);
+  const candidateBlocks = targetMarkerPresent && differentProductMarkerPresent
+    ? productRunEvidenceBlocks(capture.blocks, cardName, titleProvesTarget)
+    : [
+        ...mergeAdjacentEvidenceSections(capture.blocks),
+        ...productRunEvidenceBlocks(capture.blocks, cardName, titleProvesTarget),
+        ...titledDocumentEvidenceClauses(capture, cardName),
+      ];
+  const identityScopedBlocks = candidateBlocks
     .filter((block) => blockCanProveProduct(cardName, block))
     .map((block) => ({
       ...block,
@@ -1639,6 +1769,7 @@ export async function fetchRewardsEvidenceObservation(target, timeoutMs, options
       ...semantic,
     };
   } catch (error) {
+    if (isAcquisitionAccountingError(error)) throw error;
     const message = String(error?.message || "");
     const fetchStatus = message.startsWith("SECURITY_BLOCKED:")
       ? "SECURITY_BLOCKED"

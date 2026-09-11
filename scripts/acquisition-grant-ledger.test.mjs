@@ -15,6 +15,7 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -83,6 +84,16 @@ describe("the granted ceilings are fixed", () => {
       if (previous !== undefined) process.env[LEDGER_ENVIRONMENT_VARIABLE] = previous;
     }
   });
+
+  it("validates the campaign before installing wrappers or creating accounting", () => {
+    const original = [https.request, https.get, http.request, http.get, globalThis.fetch];
+    for (const campaign of ["", null, 42, {}]) {
+      expect(() => installAcquisitionAccounting({ ledgerPath, campaign }))
+        .toThrow(/campaign must be a non-empty string/);
+    }
+    expect([https.request, https.get, http.request, http.get, globalThis.fetch]).toEqual(original);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
 });
 
 describe("every outbound request is counted once, before it is issued", () => {
@@ -112,7 +123,7 @@ describe("every outbound request is counted once, before it is issued", () => {
   });
 
   it("records the start before the attempt, so a crash overcounts rather than undercounts", async () => {
-    const ledger = install();
+    install();
     await attempt();
     const records = readAcquisitionLedger(ledgerPath).records;
     expect(records).toHaveLength(1);
@@ -206,6 +217,133 @@ describe("caller-reported browser time is held to the same grant", () => {
       expect(() => ledger.recordReportedBrowserSeconds(value)).toThrow(/browser seconds must be/);
     }
     expect(ledger.state().reportedBrowserSeconds).toBe(0);
+  });
+});
+
+describe("dispatch follows a complete durable append", () => {
+  it("retries short writes until the complete record is persisted", async () => {
+    let dispatches = 0;
+    globalThis.fetch = async () => {
+      dispatches += 1;
+      return { status: 200 };
+    };
+    const originalWrite = fs.writeSync;
+    let writes = 0;
+    fs.writeSync = function shortWrite(descriptor, bytes, offset, length, ...rest) {
+      if (!Buffer.isBuffer(bytes) || !bytes.includes(Buffer.from('"type":"START"'))) {
+        return originalWrite.call(fs, descriptor, bytes, offset, length, ...rest);
+      }
+      writes += 1;
+      return originalWrite.call(fs, descriptor, bytes, offset, Math.max(1, Math.ceil(length / 2)));
+    };
+    try {
+      install();
+      await fetch("https://offline.invalid", { redirect: "manual" });
+      expect(dispatches).toBe(1);
+      expect(writes).toBeGreaterThan(1);
+      expect(readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 1, malformed: 0 });
+    } finally {
+      fs.writeSync = originalWrite;
+    }
+  });
+
+  it("does not dispatch when an append makes no progress", async () => {
+    let dispatches = 0;
+    globalThis.fetch = async () => {
+      dispatches += 1;
+      return { status: 200 };
+    };
+    const originalWrite = fs.writeSync;
+    fs.writeSync = function noProgress(descriptor, bytes, ...rest) {
+      if (Buffer.isBuffer(bytes) && bytes.includes(Buffer.from('"type":"START"'))) return 0;
+      return originalWrite.call(fs, descriptor, bytes, ...rest);
+    };
+    try {
+      install();
+      await expect(fetch("https://offline.invalid", { redirect: "manual" }))
+        .rejects.toThrow(/append made no progress/);
+      expect(dispatches).toBe(0);
+      expect(readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 0, malformed: 0 });
+    } finally {
+      fs.writeSync = originalWrite;
+    }
+  });
+
+  it("normalizes a native write failure and does not dispatch", async () => {
+    let dispatches = 0;
+    globalThis.fetch = async () => {
+      dispatches += 1;
+      return { status: 200 };
+    };
+    const originalWrite = fs.writeSync;
+    fs.writeSync = function failWrite(descriptor, bytes, ...rest) {
+      if (Buffer.isBuffer(bytes) && bytes.includes(Buffer.from('"type":"START"'))) {
+        throw Object.assign(new Error("injected accounting write failure"), { code: "ENOSPC" });
+      }
+      return originalWrite.call(fs, descriptor, bytes, ...rest);
+    };
+    try {
+      install();
+      await expect(fetch("https://offline.invalid", { redirect: "manual" })).rejects.toMatchObject({
+        code: "ACQUISITION_ACCOUNTING_IO_FAILED",
+        nativeCode: "ENOSPC",
+      });
+      expect(dispatches).toBe(0);
+    } finally {
+      fs.writeSync = originalWrite;
+    }
+  });
+
+  it("normalizes a native read failure and does not dispatch", async () => {
+    let dispatches = 0;
+    globalThis.fetch = async () => {
+      dispatches += 1;
+      return { status: 200 };
+    };
+    install();
+    const originalRead = fs.readFileSync;
+    fs.readFileSync = function failRead(target, ...rest) {
+      if (path.basename(String(target)) === path.basename(ledgerPath)) {
+        throw Object.assign(new Error("injected accounting read failure"), { code: "EIO" });
+      }
+      return originalRead.call(fs, target, ...rest);
+    };
+    try {
+      await expect(fetch("https://offline.invalid", { redirect: "manual" })).rejects.toMatchObject({
+        code: "ACQUISITION_ACCOUNTING_IO_FAILED",
+        nativeCode: "EIO",
+      });
+      expect(dispatches).toBe(0);
+    } finally {
+      fs.readFileSync = originalRead;
+    }
+  });
+
+  it("does not dispatch when required synchronization fails", async () => {
+    let dispatches = 0;
+    globalThis.fetch = async () => {
+      dispatches += 1;
+      return { status: 200 };
+    };
+    const originalFsync = fs.fsyncSync;
+    let synchronizations = 0;
+    fs.fsyncSync = function failDirectorySync(descriptor) {
+      synchronizations += 1;
+      if (synchronizations === 2) throw Object.assign(new Error("injected directory fsync failure"), { code: "EIO" });
+      return originalFsync.call(fs, descriptor);
+    };
+    try {
+      install();
+      await expect(fetch("https://offline.invalid", { redirect: "manual" })).rejects.toMatchObject({
+        code: "ACQUISITION_ACCOUNTING_IO_FAILED",
+        nativeCode: "EIO",
+      });
+      expect(dispatches).toBe(0);
+      // The full record may already exist, which is conservative overcounting.
+      expect(readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 1, malformed: 0 });
+    } finally {
+      fs.fsyncSync = originalFsync;
+    }
   });
 });
 
@@ -349,5 +487,60 @@ describe("the status CLI reports the ledger it was actually given", () => {
     // Canonical, not as typed: exclusion keys on the ledger, not its spelling.
     expect(state.ledgerPath).toBe(fs.realpathSync(ledgerPath));
     expect(state.starts).toBe(1);
+  });
+
+  it("reports no remaining allowance and exits unsuccessfully for unknown accounting", () => {
+    fs.writeFileSync(ledgerPath, "{\"type\":\"START\"\n");
+    let failure;
+    try {
+      run(["--ledger", ledgerPath], { [LEDGER_ENVIRONMENT_VARIABLE]: "" });
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure?.status).toBe(1);
+    expect(JSON.parse(String(failure.stdout))).toMatchObject({
+      accountingKnown: false,
+      remainingStarts: null,
+      remainingReportedBrowserSeconds: null,
+      malformedLines: 1,
+    });
+  });
+});
+
+describe("the preload reaches the same admission path", () => {
+  it("counts every supported entry point through the actual preload", () => {
+    const stub = path.join(directory, "offline-transport.mjs");
+    const client = path.join(directory, "client.mjs");
+    fs.writeFileSync(stub, `
+      import http from "node:http";
+      import https from "node:https";
+      const request = () => ({ offline: true });
+      http.request = request; http.get = request;
+      https.request = request; https.get = request;
+      globalThis.fetch = async () => ({ status: 200 });
+    `);
+    fs.writeFileSync(client, `
+      import http from "node:http";
+      import https from "node:https";
+      https.request("https://offline.invalid");
+      https.get("https://offline.invalid");
+      http.request("http://offline.invalid");
+      http.get("http://offline.invalid");
+      await fetch("https://offline.invalid", { redirect: "manual" });
+    `);
+    const preload = path.resolve("scripts/acquisition-grant-preload.mjs");
+    execFileSync(process.execPath, [
+      "--import", pathToFileURL(stub).href,
+      "--import", pathToFileURL(preload).href,
+      client,
+    ], {
+      env: {
+        ...process.env,
+        [LEDGER_ENVIRONMENT_VARIABLE]: ledgerPath,
+        CC_ACQUISITION_CAMPAIGN: "preload-offline-test",
+      },
+    });
+    expect(readAcquisitionLedger(ledgerPath).records.map((record) => record.transport))
+      .toEqual(["https.request", "https.get", "http.request", "http.get", "fetch"]);
   });
 });

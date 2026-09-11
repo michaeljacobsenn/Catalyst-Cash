@@ -187,16 +187,14 @@ describe("the grant governs the acquisition", () => {
     }
   });
 
-  it("stops acquiring when the grant refuses the next local plan", async () => {
+  it("propagates a refused local plan instead of returning a successful partial acquisition", async () => {
     const ledger = stubLedger({ refuseAfter: 1 });
     globalThis.fetch = async (url) => respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
-    const result = await acquirePagesDeliveryProof({
+    await expect(acquirePagesDeliveryProof({
       root, captureDirectory: captures, ledger, baseUrl: "https://example.test",
-    });
-    expect(result.measured.observedPageCount).toBe(1);
-    expect(result.measured.findings.at(-1).code).toBe("ACQUISITION_CEILING_REACHED");
-    // An incomplete sweep can never be a current receipt.
-    expect(result.proof.status).toBe("missing-production-receipt");
+    })).rejects.toThrow(/grant ceiling reached/);
+    expect(ledger.reservations).toHaveLength(1);
+    expect(ledger.reservations[0].released).toBe(true);
   });
 });
 
@@ -239,16 +237,44 @@ describe("driven by the real grant ledger rather than a stub", () => {
     expect(acquisitionState(ledgerPath).remainingStarts).toBe(GRANT_CEILINGS.requestStarts - 2);
   });
 
-  it("stops the sweep when the real ceiling cannot cover another page", async () => {
+  it("refuses the sweep when the real ceiling cannot cover another page", async () => {
     // Room for one page's worst-case chain, not two.
     const real = installReal(GRANT_CEILINGS.requestStarts - 4);
-    const result = await acquirePagesDeliveryProof({
+    await expect(acquirePagesDeliveryProof({
       root, captureDirectory: captures, ledger: real, baseUrl: "https://example.test",
-    });
-    expect(result.measured.observedPageCount).toBe(1);
-    expect(result.measured.findings.at(-1).code).toBe("ACQUISITION_CEILING_REACHED");
-    expect(result.proof.status).toBe("missing-production-receipt");
+    })).rejects.toThrow(/would exceed the grant ceiling/);
     // The grant was not exceeded to discover that.
     expect(real.state().starts).toBeLessThanOrEqual(GRANT_CEILINGS.requestStarts);
+  });
+
+  it("propagates per-start refusal instead of returning a successful partial acquisition", async () => {
+    const real = installReal(GRANT_CEILINGS.requestStarts - 1);
+    const localPlanningOnly = {
+      planLocalAllowance() {
+        return { release() {} };
+      },
+    };
+    await expect(acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: localPlanningOnly, baseUrl: "https://example.test",
+    })).rejects.toThrow(/ceiling of 300 request starts is exhausted/);
+    expect(real.state()).toMatchObject({ starts: 300, remainingStarts: 0 });
+  });
+
+  it("propagates a native accounting synchronization failure", async () => {
+    installReal();
+    const originalFsync = fs.fsyncSync;
+    fs.fsyncSync = () => {
+      throw Object.assign(new Error("injected accounting sync failure"), { code: "EIO" });
+    };
+    try {
+      await expect(acquirePagesDeliveryProof({
+        root, captureDirectory: captures, ledger, baseUrl: "https://example.test",
+      })).rejects.toMatchObject({
+        code: "ACQUISITION_ACCOUNTING_IO_FAILED",
+        nativeCode: "EIO",
+      });
+    } finally {
+      fs.fsyncSync = originalFsync;
+    }
   });
 });

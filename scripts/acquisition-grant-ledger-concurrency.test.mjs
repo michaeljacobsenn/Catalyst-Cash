@@ -88,6 +88,33 @@ try {
 console.log(JSON.stringify({ outcome, dispatched }));
 `;
 
+const INSTALL_BEFORE_CREATION_CHILD = `
+import fs from "node:fs";
+import https from "node:https";
+const [ledger, dir, id, moduleUrl] = process.argv.slice(1);
+let dispatched = 0;
+https.request = () => { dispatched += 1; return { offline: true }; };
+const { installAcquisitionAccounting } = await import(moduleUrl);
+const grant = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-alias-probe" });
+fs.writeFileSync(dir + "/installed-" + id, grant.ledgerPath);
+while (!fs.existsSync(dir + "/go")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+if (id === "0") {
+  for (let index = 0; index < 299; index += 1) https.request("https://offline.invalid");
+  fs.writeFileSync(dir + "/seeded", "1");
+} else {
+  while (!fs.existsSync(dir + "/seeded")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+}
+fs.writeFileSync(dir + "/final-ready-" + id, "1");
+while (!(fs.existsSync(dir + "/final-ready-0") && fs.existsSync(dir + "/final-ready-1"))) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+}
+let outcome;
+try { https.request("https://offline.invalid"); outcome = "ADMITTED"; }
+catch (error) { outcome = error.code || error.message; }
+console.log(JSON.stringify({ outcome, dispatched, resolved: grant.ledgerPath }));
+grant.restore();
+`;
+
 function raceTwoProcesses() {
   return Promise.all([0, 1].map((id) => new Promise((resolve, reject) => {
     const child = spawn(
@@ -279,6 +306,37 @@ describe("exclusion follows the ledger, not the way its path is spelled", () => 
     // One ledger, one count, whichever name reached it.
     expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts);
   }, 60_000);
+
+  it("resolves a dangling alias before either process creates the ledger", async () => {
+    const alias = path.join(directory, "alias-ledger.jsonl");
+    fs.symlinkSync(ledgerPath, alias);
+    const children = [ledgerPath, alias].map((target, id) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath,
+        ["--input-type=module", "-e", INSTALL_BEFORE_CREATION_CHILD,
+          target, directory, String(id), MODULE_URL],
+        { stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      let err = "";
+      child.stdout.on("data", (chunk) => { out += chunk; });
+      child.stderr.on("data", (chunk) => { err += chunk; });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, out: out.trim(), err: err.trim() }));
+    }));
+    const deadline = Date.now() + 8_000;
+    while (!(fs.existsSync(path.join(directory, "installed-0"))
+      && fs.existsSync(path.join(directory, "installed-1")))) {
+      if (Date.now() > deadline) throw new Error("installation barrier timeout");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+    }
+    fs.writeFileSync(path.join(directory, "go"), "1");
+    const results = await Promise.all(children);
+    for (const result of results) expect(result.code, result.err).toBe(0);
+    const outcomes = results.map((result) => JSON.parse(result.out));
+    expect(new Set(outcomes.map((result) => result.resolved)).size).toBe(1);
+    expect(outcomes.filter((result) => result.outcome === "ADMITTED")).toHaveLength(1);
+    expect(outcomes.reduce((sum, result) => sum + result.dispatched, 0)).toBe(300);
+    expect(readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 300, malformed: 0 });
+  }, 60_000);
 });
 
 describe("a caller's annotation cannot rewrite the record it annotates", () => {
@@ -320,9 +378,12 @@ describe("accounting records are validated, not merely parsed", () => {
     ["a start with no timestamp", { type: "START", campaign: "x" }],
     ["browser seconds that are not a number", { type: "BROWSER", at: new Date().toISOString(), campaign: "x", seconds: "lots" }],
     ["negative browser seconds", { type: "BROWSER", at: new Date().toISOString(), campaign: "x", seconds: -500 }],
-    ["non-finite browser seconds", { type: "BROWSER", at: new Date().toISOString(), campaign: "x", seconds: 1e400 }],
+    ["non-finite browser seconds", { type: "BROWSER", at: new Date().toISOString(), campaign: "x", seconds: Number.POSITIVE_INFINITY }],
     ["a record that is not an object", 42],
     ["a record that is an array", []],
+    ["a numeric start host", { type: "START", at: new Date().toISOString(), campaign: "x", host: 42 }],
+    ["an object start transport", { type: "START", at: new Date().toISOString(), campaign: "x", transport: {} }],
+    ["an array browser surface", { type: "BROWSER", at: new Date().toISOString(), campaign: "x", seconds: 1, surface: [] }],
   ];
 
   for (const [description, record] of CASES) {
@@ -404,5 +465,52 @@ describe("the local planning guard does not pretend to reserve across processes"
     // The exact sentence the superseded contract used to make.
     expect(source).not.toMatch(/is what makes the ceiling safe rather than merely observed/);
     expect(source).not.toMatch(/\breserve\(/);
+  });
+
+  it("reports and plans no allowance when accounting becomes unreadable", () => {
+    seedStarts(1);
+    installed = installAcquisitionAccounting({ ledgerPath, campaign: "planning" });
+    fs.appendFileSync(ledgerPath, "{\"type\":\"START\"\n");
+    expect(installed.state()).toMatchObject({
+      accountingKnown: false,
+      remainingStarts: null,
+      remainingReportedBrowserSeconds: null,
+      malformedLines: 1,
+    });
+    expect(() => installed.planLocalAllowance(1, "unknown accounting"))
+      .toThrow(/local allowance is unknown/);
+  });
+});
+
+describe("lock release is ownership checked", () => {
+  it("leaves a replacement owner's lock in place", () => {
+    seedStarts(0);
+    const originalRequest = https.request;
+    const originalFsync = fs.fsyncSync;
+    const lockPath = `${ledgerPath}.lock`;
+    https.request = () => ({ offline: true });
+    installed = installAcquisitionAccounting({ ledgerPath, campaign: "ownership" });
+    let replaced = false;
+    fs.fsyncSync = function replaceOwner(descriptor) {
+      const result = originalFsync.call(fs, descriptor);
+      if (!replaced) {
+        replaced = true;
+        fs.rmSync(lockPath, { recursive: true, force: true });
+        fs.mkdirSync(lockPath);
+        fs.writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify({ token: "successor" }));
+      }
+      return result;
+    };
+    try {
+      https.request("https://offline.invalid");
+      expect(JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8")).token)
+        .toBe("successor");
+    } finally {
+      fs.fsyncSync = originalFsync;
+      installed.restore();
+      installed = null;
+      https.request = originalRequest;
+      fs.rmSync(lockPath, { recursive: true, force: true });
+    }
   });
 });

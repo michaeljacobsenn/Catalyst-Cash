@@ -23,7 +23,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
+import {
+  installAcquisitionAccounting,
+  isAcquisitionAccountingError,
+} from "./acquisition-grant-ledger.mjs";
 import { discoverCanonicalHtmlPages } from "./catalog-published-factual-claims-support.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,6 +113,7 @@ export async function acquirePagesDeliveryProof({
       hold = ledger.planLocalAllowance(
         MAXIMUM_REDIRECTS + 1, `pages delivery proof ${page.canonicalPath}`);
     } catch (error) {
+      if (isAcquisitionAccountingError(error)) throw error;
       findings.push({ canonicalPath: page.canonicalPath, code: error.code, message: error.message });
       break;
     }
@@ -139,6 +143,7 @@ export async function acquirePagesDeliveryProof({
         });
       }
     } catch (error) {
+      if (isAcquisitionAccountingError(error)) throw error;
       findings.push({ canonicalPath: page.canonicalPath, code: error.code || "FETCH_FAILED", message: String(error.message || error) });
     } finally {
       hold.release();
