@@ -15,18 +15,38 @@
 // deliberately cannot be raised by argument or environment: a ceiling a caller
 // can lift is not a ceiling.
 //
-// Counting happens at the transport, not at the caller. `https.request` and
-// `fetch` are wrapped for the process, so a hop a helper performs internally —
-// a redirect it follows, a retry it makes, a request a script this file has
-// never heard of issues — is counted exactly once and cannot be missed by
-// forgetting to thread an option through. A request that would cross the
-// ceiling throws before the socket is opened, which is what "stop before an
-// unknown count could overspend" has to mean in practice.
+// Counting happens at the transport, not at the caller. Every Node HTTP entry
+// point is wrapped for the process — `https.request`, `https.get`,
+// `http.request`, `http.get` and `fetch` — so a retry a helper makes, or a
+// request from a script this file has never heard of, is counted exactly once
+// and cannot be missed by forgetting to thread an option through. `https.get`
+// and `http.get` are patched in their own right: Node's `get` closes over the
+// module-local `request` binding, so patching `request` alone does not reach it.
+//
+// Redirects are the case worth being exact about, because getting it wrong
+// under-reports. A redirect that `fetch` follows internally never re-enters
+// `globalThis.fetch`, so those hops are invisible here — three round trips
+// would record one start. Rather than quietly miscount, the wrapper refuses a
+// request whose redirect mode it cannot account for: a caller must pass
+// `redirect: "manual"` or `"error"` and follow the chain itself, where each hop
+// is a fresh call and is counted. That is why every campaign in this pass
+// follows redirects by hand.
+//
+// A request that would cross the ceiling throws before the socket is opened,
+// which is what "stop before an unknown count could overspend" has to mean.
+//
+// Two limits are stated rather than implied. The ceiling governs *the ledger it
+// is given*: pointing at a different path yields a different count, so pinning
+// the path for a pass is the operator's responsibility, not something this file
+// can enforce. And browser minutes are recorded only when a caller reports
+// them; nothing here instruments a browser, so a zero is the absence of a
+// report rather than proof that no browser ran.
 //
 // The ledger is append-only and fsynced. A start is recorded *before* the
 // request is issued, so a crash mid-request overcounts rather than undercounts.
 
 import fs from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +61,11 @@ export const LEDGER_ENVIRONMENT_VARIABLE = "CC_ACQUISITION_LEDGER";
 
 const START = "START";
 const BROWSER = "BROWSER";
+
+// One installation per process. Installing twice would wrap the wrapper, so a
+// single request would append two starts — over-reporting, which is safer than
+// the reverse but still a false count. Refusing keeps the number exact.
+let activeInstallation = null;
 
 function fail(code, message) {
   const error = new Error(message);
@@ -112,6 +137,10 @@ export function installAcquisitionAccounting({
   campaign = "unnamed",
 } = {}) {
   if (!ledgerPath) throw fail("ACQUISITION_LEDGER_UNSET", `${LEDGER_ENVIRONMENT_VARIABLE} must name the cumulative grant ledger`);
+  if (activeInstallation !== null) {
+    throw fail("ACQUISITION_ACCOUNTING_ALREADY_INSTALLED",
+      `accounting is already installed for ${activeInstallation}; restore it before installing again`);
+  }
   const resolved = path.resolve(ledgerPath);
   const opening = readAcquisitionLedger(resolved);
   if (opening.malformed > 0) {
@@ -120,33 +149,68 @@ export function installAcquisitionAccounting({
     throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
       `${resolved} carries ${opening.malformed} unreadable lines; acquisition is refused`);
   }
-  let consumed = opening.starts;
+  activeInstallation = resolved;
   let outstanding = 0;
-  const realRequest = https.request;
+  const realRequest = { https: https.request, http: http.request };
+  const realGet = { https: https.get, http: http.get };
   const realFetch = globalThis.fetch;
 
+  /**
+   * Admit one start, or refuse.
+   *
+   * The committed count is re-read from the ledger every time rather than kept
+   * in a variable. Holding it in memory made two processes sharing one ledger
+   * each believe the opening count was still current, so between them they
+   * could pass the ceiling while both thought they were inside it. Re-reading
+   * costs a bounded file read per request and closes that.
+   */
   const admit = (detail) => {
-    if (consumed >= GRANT_CEILINGS.requestStarts) {
+    const committed = readAcquisitionLedger(resolved);
+    if (committed.malformed > 0) {
+      throw fail("ACQUISITION_ACCOUNTING_UNREADABLE",
+        `${resolved} became unreadable mid-pass; acquisition is refused`);
+    }
+    if (committed.starts >= GRANT_CEILINGS.requestStarts) {
       throw fail("ACQUISITION_CEILING_REACHED",
         `grant ceiling of ${GRANT_CEILINGS.requestStarts} request starts is exhausted`);
     }
-    consumed += 1;
     appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, ...detail });
   };
 
-  https.request = function countedRequest(input, options, callback) {
-    const target = typeof input === "string" || input instanceof URL
-      ? new URL(String(input))
-      : null;
-    admit({
-      host: target?.hostname ?? (typeof options === "object" ? options?.hostname : null)
-        ?? (typeof input === "object" ? input?.hostname : null) ?? null,
-      transport: "https.request",
-    });
-    return realRequest.call(https, input, options, callback);
+  const hostOf = (input, options) => {
+    if (typeof input === "string" || input instanceof URL) {
+      try {
+        return new URL(String(input)).hostname;
+      } catch {
+        return null;
+      }
+    }
+    return (typeof options === "object" ? options?.hostname : null)
+      ?? (typeof input === "object" ? input?.hostname : null) ?? null;
   };
 
+  for (const [scheme, module] of [["https", https], ["http", http]]) {
+    module.request = function countedRequest(input, options, callback) {
+      admit({ host: hostOf(input, options), transport: `${scheme}.request` });
+      return realRequest[scheme].call(module, input, options, callback);
+    };
+    // Node's `get` calls the module-local `request`, not the exported property,
+    // so patching `request` alone leaves `get` uncounted.
+    module.get = function countedGet(input, options, callback) {
+      admit({ host: hostOf(input, options), transport: `${scheme}.get` });
+      return realGet[scheme].call(module, input, options, callback);
+    };
+  }
+
   globalThis.fetch = async function countedFetch(input, init) {
+    const redirect = init?.redirect ?? (input instanceof Request ? input.redirect : undefined) ?? "follow";
+    if (redirect !== "manual" && redirect !== "error") {
+      // Undici follows redirects below this wrapper, so those hops would never
+      // be counted. Refusing is the only honest option that keeps the ceiling
+      // meaningful; a caller that wants the chain follows it a hop at a time.
+      throw fail("ACQUISITION_REDIRECT_MODE_UNCOUNTABLE",
+        "fetch must use redirect \"manual\" or \"error\" so every hop is counted against the grant");
+    }
     const target = input instanceof Request ? input.url : String(input);
     admit({ host: (() => {
       try {
@@ -166,10 +230,11 @@ export function installAcquisitionAccounting({
       if (!Number.isSafeInteger(worstCase) || worstCase < 1) {
         throw fail("ACQUISITION_RESERVATION_INVALID", "worst-case hop count must be a positive integer");
       }
-      if (consumed + outstanding + worstCase > GRANT_CEILINGS.requestStarts) {
+      const committed = readAcquisitionLedger(resolved).starts;
+      if (committed + outstanding + worstCase > GRANT_CEILINGS.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED",
           `reserving ${worstCase} starts for ${reason} would exceed the grant ceiling`
-          + ` (${consumed} consumed, ${outstanding} outstanding, ${GRANT_CEILINGS.requestStarts} granted)`);
+          + ` (${committed} consumed, ${outstanding} outstanding, ${GRANT_CEILINGS.requestStarts} granted)`);
       }
       outstanding += worstCase;
       let open = true;
@@ -194,8 +259,20 @@ export function installAcquisitionAccounting({
       }
       appendRecord(resolved, { type: BROWSER, at: new Date().toISOString(), campaign, seconds: value, ...detail });
     },
+    /**
+     * Return the process to uncounted transports.
+     *
+     * Deliberately public, because a long-lived process must be able to stop
+     * counting when its campaign ends — and deliberately explicit, because any
+     * traffic after it is outside the grant's accounting.
+     */
     restore() {
-      https.request = realRequest;
+      if (activeInstallation === null) return;
+      activeInstallation = null;
+      https.request = realRequest.https;
+      http.request = realRequest.http;
+      https.get = realGet.https;
+      http.get = realGet.http;
       globalThis.fetch = realFetch;
     },
   });
@@ -208,7 +285,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // failure this file exists to prevent, so the flag is read explicitly.
   const flagIndex = process.argv.indexOf("--ledger");
   const flagValue = flagIndex >= 0 ? process.argv[flagIndex + 1] : null;
-  const ledgerPath = process.env[LEDGER_ENVIRONMENT_VARIABLE] || flagValue;
+  // The explicit flag wins. A stale environment variable silently overriding
+  // an operator's `--ledger` is the same class of mistake as reading argv[0]:
+  // it reports one ledger's count while another is being spent.
+  const ledgerPath = flagValue || process.env[LEDGER_ENVIRONMENT_VARIABLE];
   if (!ledgerPath || ledgerPath.startsWith("--")) {
     process.stderr.write(`${LEDGER_ENVIRONMENT_VARIABLE} or --ledger is required\n`);
     process.exitCode = 1;

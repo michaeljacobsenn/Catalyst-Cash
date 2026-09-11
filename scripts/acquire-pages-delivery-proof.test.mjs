@@ -14,6 +14,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { acquirePagesDeliveryProof, canonicalPageUrl } from "./acquire-pages-delivery-proof.mjs";
+import {
+  GRANT_CEILINGS,
+  acquisitionState,
+  installAcquisitionAccounting,
+} from "./acquisition-grant-ledger.mjs";
 
 let root;
 let captures;
@@ -192,5 +197,58 @@ describe("the grant governs the acquisition", () => {
     expect(result.measured.findings.at(-1).code).toBe("ACQUISITION_CEILING_REACHED");
     // An incomplete sweep can never be a current receipt.
     expect(result.proof.status).toBe("missing-production-receipt");
+  });
+});
+
+describe("driven by the real grant ledger rather than a stub", () => {
+  // The stub ledger above proves the acquisition logic. This proves the two
+  // pieces actually fit: the real wrapper sees the real requests, counts them,
+  // and stops the sweep when the grant runs out.
+  let ledger;
+  let ledgerPath;
+
+  afterEach(() => {
+    ledger?.restore();
+    ledger = null;
+  });
+
+  function installReal(seedStarts = 0) {
+    ledgerPath = path.join(root, "acquisition-ledger.jsonl");
+    if (seedStarts > 0) {
+      fs.writeFileSync(ledgerPath, `${Array.from({ length: seedStarts }, (_, index) =>
+        JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "seed", host: `h${index}` }))
+        .join("\n")}\n`);
+    }
+    // Stub the transport first, so the ledger wraps the stub exactly as it
+    // would wrap the real one.
+    globalThis.fetch = async (url, init) => {
+      expect(init.redirect).toBe("manual");
+      return respond(new URL(url).pathname === "/" ? INDEX : ABOUT);
+    };
+    ledger = installAcquisitionAccounting({ ledgerPath, campaign: "pages-integration" });
+    return ledger;
+  }
+
+  it("counts one start per page against the real ledger", async () => {
+    const real = installReal();
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: real, baseUrl: "https://example.test",
+    });
+    expect(result.proof.status).toBe("current");
+    expect(real.state().starts).toBe(2);
+    expect(acquisitionState(ledgerPath).remainingStarts).toBe(GRANT_CEILINGS.requestStarts - 2);
+  });
+
+  it("stops the sweep when the real ceiling cannot cover another page", async () => {
+    // Room for one page's worst-case chain, not two.
+    const real = installReal(GRANT_CEILINGS.requestStarts - 4);
+    const result = await acquirePagesDeliveryProof({
+      root, captureDirectory: captures, ledger: real, baseUrl: "https://example.test",
+    });
+    expect(result.measured.observedPageCount).toBe(1);
+    expect(result.measured.findings.at(-1).code).toBe("ACQUISITION_CEILING_REACHED");
+    expect(result.proof.status).toBe("missing-production-receipt");
+    // The grant was not exceeded to discover that.
+    expect(real.state().starts).toBeLessThanOrEqual(GRANT_CEILINGS.requestStarts);
   });
 });

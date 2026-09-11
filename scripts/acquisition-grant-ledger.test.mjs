@@ -9,7 +9,9 @@
 // no environment variable, no option raises it — because a ceiling a caller can
 // lift is not a ceiling.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
@@ -48,10 +50,16 @@ function install(overrides = {}) {
   return installed;
 }
 
+/**
+ * One counted attempt. `redirect: "manual"` is not incidental — the wrapper
+ * refuses any other mode, because undici follows redirects below it and those
+ * hops would never be counted.
+ */
 async function attempt(url = DEAD) {
   try {
-    await fetch(url);
-  } catch {
+    await fetch(url, { redirect: "manual" });
+  } catch (error) {
+    if (error?.code?.startsWith("ACQUISITION_")) throw error;
     // The connection failing is expected; the start is what matters.
   }
 }
@@ -124,7 +132,8 @@ describe("the ceiling stops acquisition rather than reporting it afterwards", ()
     fill(GRANT_CEILINGS.requestStarts);
     const ledger = install();
     expect(ledger.state().remainingStarts).toBe(0);
-    await expect(fetch(DEAD)).rejects.toThrow(/ceiling of 300 request starts is exhausted/);
+    await expect(fetch(DEAD, { redirect: "manual" }))
+      .rejects.toThrow(/ceiling of 300 request starts is exhausted/);
     // Nothing was appended for the refused attempt.
     expect(readAcquisitionLedger(ledgerPath).starts).toBe(GRANT_CEILINGS.requestStarts);
   });
@@ -194,5 +203,147 @@ describe("browser time is held to the same grant", () => {
       expect(() => ledger.recordBrowserSeconds(value)).toThrow(/browser seconds must be/);
     }
     expect(ledger.state().browserSeconds).toBe(0);
+  });
+});
+
+describe("redirect modes the wrapper cannot account for are refused", () => {
+  it("refuses a fetch that would let undici follow redirects below the wrapper", async () => {
+    const ledger = install();
+    // The default is "follow", so an unqualified fetch is refused too.
+    await expect(fetch(DEAD)).rejects.toThrow(/redirect "manual" or "error"/);
+    await expect(fetch(DEAD, { redirect: "follow" })).rejects.toThrow(/redirect "manual" or "error"/);
+    // Refused before anything is recorded: an uncountable request is not a start.
+    expect(ledger.state().starts).toBe(0);
+  });
+
+  it("admits the two modes whose hops the caller must issue itself", async () => {
+    const ledger = install();
+    await attempt();
+    try {
+      await fetch(DEAD, { redirect: "error" });
+    } catch (error) {
+      if (error?.code?.startsWith("ACQUISITION_")) throw error;
+    }
+    expect(ledger.state().starts).toBe(2);
+  });
+
+  it("reads the mode from a Request object as well as from init", async () => {
+    const ledger = install();
+    await expect(fetch(new Request(DEAD, { redirect: "follow" })))
+      .rejects.toThrow(/redirect "manual" or "error"/);
+    expect(ledger.state().starts).toBe(0);
+  });
+});
+
+describe("every Node HTTP entry point is counted, not only https.request", () => {
+  function issue(fn) {
+    try {
+      const request = fn();
+      request.on("error", () => {});
+      request.destroy();
+    } catch {
+      // Only the accounting is under test.
+    }
+  }
+
+  it("counts https.get, which does not route through https.request", () => {
+    const ledger = install();
+    issue(() => https.get(DEAD, () => {}));
+    expect(ledger.state().starts).toBe(1);
+    expect(readAcquisitionLedger(ledgerPath).records[0].transport).toBe("https.get");
+  });
+
+  it("counts plain http.request and http.get", () => {
+    const ledger = install();
+    issue(() => http.request("http://127.0.0.1:1/", () => {}));
+    issue(() => http.get("http://127.0.0.1:1/", () => {}));
+    expect(ledger.state().starts).toBe(2);
+    expect(readAcquisitionLedger(ledgerPath).records.map((record) => record.transport))
+      .toEqual(["http.request", "http.get"]);
+  });
+
+  it("restores every entry point it replaced", async () => {
+    const ledger = install();
+    const patched = [https.request, https.get, http.request, http.get, globalThis.fetch];
+    ledger.restore();
+    installed = null;
+    const restored = [https.request, https.get, http.request, http.get, globalThis.fetch];
+    for (const [index, value] of restored.entries()) expect(value).not.toBe(patched[index]);
+    // And the restored transport no longer counts, which is why restore() is
+    // explicit rather than automatic.
+    try {
+      await fetch(DEAD, { redirect: "manual" });
+    } catch {
+      // Unreachable address.
+    }
+    expect(acquisitionState(ledgerPath).starts).toBe(0);
+  });
+});
+
+describe("a ledger shared by more than one installation stays cumulative", () => {
+  it("refuses a second installation in one process rather than wrapping the wrapper", () => {
+    install();
+    // Wrapping twice would append two starts for one request. Over-reporting is
+    // the safer direction but it is still a false count.
+    expect(() => installAcquisitionAccounting({ ledgerPath, campaign: "concurrent" }))
+      .toThrow(/already installed/);
+  });
+
+  it("admits against the committed count, not a count remembered at install", async () => {
+    const ledger = install();
+    // Starts another process committed after this one installed.
+    fs.appendFileSync(ledgerPath, `${[0, 1, 2].map((index) =>
+      JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "other-process", host: `h${index}` }))
+      .join("\n")}\n`);
+    await attempt();
+    expect(ledger.state().starts).toBe(4);
+    // And a reservation weighs the same committed count.
+    expect(ledger.reserve(1, "probe").release()).toBeUndefined();
+  });
+
+  it("refuses once the committed count reaches the ceiling, whoever wrote it", async () => {
+    const lines = Array.from({ length: GRANT_CEILINGS.requestStarts - 1 }, (_, index) =>
+      JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "other-process", host: `h${index}` }));
+    fs.writeFileSync(ledgerPath, `${lines.join("\n")}\n`);
+    install();
+    await attempt();
+    await expect(fetch(DEAD, { redirect: "manual" }))
+      .rejects.toThrow(/ceiling of 300 request starts is exhausted/);
+  });
+});
+
+describe("the status CLI reports the ledger it was actually given", () => {
+  const cli = path.resolve("scripts/acquisition-grant-ledger.mjs");
+
+  function run(args, environment) {
+    return execFileSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, ...environment },
+    });
+  }
+
+  it("refuses rather than inventing a path when none is given", () => {
+    const environment = { ...process.env };
+    delete environment[LEDGER_ENVIRONMENT_VARIABLE];
+    expect(() => execFileSync(process.execPath, [cli], { encoding: "utf8", env: environment }))
+      .toThrow();
+  });
+
+  it("reports the spent ledger rather than an untouched grant", () => {
+    fs.writeFileSync(ledgerPath,
+      `${JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "seed" })}\n`);
+    const state = JSON.parse(run(["--ledger", ledgerPath], { [LEDGER_ENVIRONMENT_VARIABLE]: "" }));
+    expect(state.starts).toBe(1);
+    expect(state.remainingStarts).toBe(GRANT_CEILINGS.requestStarts - 1);
+  });
+
+  it("lets an explicit --ledger win over a stale environment variable", () => {
+    fs.writeFileSync(ledgerPath,
+      `${JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "explicit" })}\n`);
+    const stale = path.join(directory, "stale-ledger.jsonl");
+    fs.writeFileSync(stale, "");
+    const state = JSON.parse(run(["--ledger", ledgerPath], { [LEDGER_ENVIRONMENT_VARIABLE]: stale }));
+    expect(state.ledgerPath).toBe(ledgerPath);
+    expect(state.starts).toBe(1);
   });
 });
