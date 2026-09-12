@@ -5,9 +5,9 @@ function dateKey(value) {
 }
 
 function exactTime(value) {
-  if (typeof value !== "string" || !value.includes("T")) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return null;
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
 }
 
 function closedState(card) {

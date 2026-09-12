@@ -8,7 +8,7 @@ export type AskAiDataIntent = "unknown" | "broad" | "cash" | "debt" | "cards" | 
 const SECTION_RULES: Record<Exclude<AskAiDataIntent, "unknown" | "broad">, string[]> = {
   cash: ["profile", "snapshot", "cash", "income", "bankAccounts", "nearTerm", "budget", "renewals", "debt", "credit"],
   debt: ["profile", "snapshot", "cash", "income", "credit", "debt", "cards", "bankAccounts", "nearTerm", "budget", "planning"],
-  cards: ["credit", "debt", "cards", "cardReview", "ledger", "bankAccounts", "nearTerm", "rewards"],
+  cards: ["credit", "debt", "cards", "cardReview", "ledger", "bankAccounts", "nearTerm", "rewards", "rewardsComparison"],
   recurring: ["cash", "bankAccounts", "nearTerm", "budget", "renewals", "detectedSubscriptions", "ledger"],
   investing: ["profile", "snapshot", "cash", "income", "credit", "debt", "bankAccounts", "nearTerm", "budget", "portfolio", "planning"],
   tax: ["profile", "cash", "income", "bankAccounts", "nearTerm", "budget", "portfolio", "planning"],
@@ -19,9 +19,10 @@ function classifyIntents(message: string): AskAiDataIntent[] {
   if (!text) return ["unknown"];
   if (/\b(how am i|overall|everything|full picture|financial health|financial overview|what should i do)\b/.test(text)) return ["broad"];
   const intents: AskAiDataIntent[] = [];
+  const rewardsChoice = /\b(?:which|what)\b.{0,80}\b(?:use|choose|pick|pay with)\b|\b(?:maximize|optim(?:al|ize))\b.{0,80}\b(?:earnings?|rewards?|points?|miles?|grocer\w*|dining|gas|travel|shopping)\b/.test(text);
   if (/\b(cash|checking|savings|available|afford|purchase|buy|runway|emergency fund|paycheck|budget)\b/.test(text)) intents.push("cash");
   if (/\b(debt|apr|payoff|loan|minimum payment|balance transfer|utilization)\b/.test(text)) intents.push("debt");
-  if (/\b(card|reward|points|miles|annual fee|statement close|credit limit|promo)\b/.test(text)) intents.push("cards");
+  if (rewardsChoice || /\b(card|reward|points|miles|annual fee|statement close|credit limit|promo)\b/.test(text)) intents.push("cards");
   if (/\b(subscriptions?|renew(?:al|als|ing|s)?|recurring|monthly bills?|cancel|merchant)\b/.test(text)) intents.push("recurring");
   if (/\b(invest|portfolio|roth|401k|401\(k\)|hsa|brokerage|retirement|allocation)\b/.test(text)) intents.push("investing");
   if (/\b(tax|withholding|quarterly|contractor|1099|filing|deduction)\b/.test(text)) intents.push("tax");

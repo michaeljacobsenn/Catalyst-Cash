@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { enforceBlockedGateChatOutput, replaceUnsafeChatOutput } from "./chatOutputGuardrails.js";
+import { shouldBlockRewardsComparison } from "./rewardsComparisonGuardrail.js";
 
 function blockedGateContext(overrides = {}) {
   return {
@@ -141,6 +142,16 @@ describe("chat output guardrails", () => {
   });
 
   it("blocks rewards-choice paraphrases that omit card and rewards terminology", async () => {
+    const financialBrief = {
+      cards: [{ name: "Quicksilver Cash Rewards" }, { name: "Unavailable Card" }],
+      rewardsComparison: {
+        comparisonEligible: false,
+        eligibleCardCount: 1,
+        walletCardCount: 2,
+        globalEligibleRecordCount: 4,
+        globalRecordCount: 339,
+      },
+    };
     const result = await enforceBlockedGateChatOutput({
       env: {},
       handler: async () => "should not run",
@@ -151,18 +162,7 @@ describe("chat output guardrails", () => {
       resolvedModel: "model",
       providerTimeoutMs: 30_000,
       selectedProvider: "openai",
-      effectiveContext: {
-        financialBrief: {
-          cards: [{ name: "Quicksilver Cash Rewards" }, { name: "Unavailable Card" }],
-          rewardsComparison: {
-            comparisonEligible: false,
-            eligibleCardCount: 1,
-            walletCardCount: 2,
-            globalEligibleRecordCount: 4,
-            globalRecordCount: 339,
-          },
-        },
-      },
+      effectiveContext: { financialBrief },
       result: { usage: { promptTokens: 1, completionTokens: 1 } },
       resultText: "Choose Quicksilver; it earns more.",
     });
@@ -170,5 +170,9 @@ describe("chat output guardrails", () => {
     expect(result.gateGuardStatus).toBe("rewards-comparison-closed");
     expect(result.resultText).not.toContain("Quicksilver");
     expect(result.resultText).toContain("only 1 of 2 wallet cards");
+    expect(shouldBlockRewardsComparison(financialBrief,
+      "What should I pay with?", "Quicksilver.")).toBe(true);
+    expect(shouldBlockRewardsComparison(financialBrief,
+      "Help me maximize grocery earnings.", "Quicksilver.")).toBe(true);
   });
 });

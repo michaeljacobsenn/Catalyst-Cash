@@ -62,6 +62,35 @@ describe("ai chat transport", () => {
     expect(JSON.stringify(transport.apiHistory)).not.toContain("Chase");
   });
 
+  it("retains closed rewards coverage through card-intent projection", () => {
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-09-12", parsed: { dashboardCard: [] } },
+      financialConfig: { currencyCode: "USD" },
+      cards: [{ id: "quick", name: "Quicksilver Cash Rewards", ownedSince: "2020-01-01" }],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+    for (const latestUserMessage of [
+      "Which should I use for groceries?",
+      "What should I pay with?",
+      "Help me maximize grocery earnings.",
+    ]) {
+      const transport = prepareScrubbedChatTransport({
+        latestUserMessage,
+        promptContext: { financialBrief: brief },
+        apiHistory: [],
+        scrub: (value) => value,
+      });
+      const projected = transport.promptContext.financialBrief as typeof brief;
+
+      expect(projected.dataUse?.includedSections).toContain("rewardsComparison");
+      expect(projected.rewardsComparison).toEqual(brief.rewardsComparison);
+      expect(projected.rewardsComparison.comparisonEligible).toBe(false);
+    }
+  });
+
   it("compresses live finance state into a compact brief before transport", () => {
     const brief = buildCompactFinancialBrief({
       current: {

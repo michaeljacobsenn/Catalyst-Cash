@@ -339,6 +339,11 @@ describe("Option B native record consumer path", () => {
       "groceries", {}, options)).toEqual([]);
     expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12T15:00:00.000Z" }],
       "groceries", {}, { ...options, transactionDate: "2026-09-12" })).toBeNull();
+    expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12T15:00" }],
+      "groceries", {}, options)).toBeNull();
+    expect(rankOptimalCards(wallet.map((card) => card.id === "bcp"
+      ? { ...card, cancelledAt: "2026-09-12T17:00" }
+      : card), "groceries", {}, options)).toBeNull();
   });
 
   it("replays the signed cached envelope and refuses to resurrect it after expiry", async () => {

@@ -3,6 +3,7 @@ const OUTPUT_PATTERN = /\b(best|better|top|optimal|winner|recommend(?:ed)?|shoul
 const CHOICE_REQUEST_PATTERN = /\b(?:which|what)\b.{0,80}\b(?:use|choose|pick|pay with)\b|\bshould\s+i\s+(?:use|choose|pick|pay with)\b/i;
 const REWARD_CHOICE_CONTEXT_PATTERN = /\b(?:grocer\w*|dining|restaurant\w*|gas|fuel|travel|transit|shopping|streaming|drugstore\w*|utilities|shipping|purchase|checkout|spend|merchant)\b/i;
 const PRODUCT_COMPARISON_PATTERN = /\b(?:choose|pick|prefer|use|better|best|stronger|optimal|recommend\w*|outperform\w*|beats?|earns? more|higher (?:rate|return|reward))\b/i;
+const OPTIMIZATION_REQUEST_PATTERN = /\b(?:maximize|optim(?:al|ize))\b.{0,80}\b(?:earnings?|rewards?|points?|miles?|grocer\w*|dining|gas|travel|shopping)\b/i;
 const GENERIC_PRODUCT_WORDS = new Set(["american", "business", "card", "cash", "credit", "express", "mastercard", "rewards", "signature", "visa"]);
 
 function mentionedWalletProducts(financialBrief, text) {
@@ -34,8 +35,9 @@ export function shouldBlockRewardsComparison(financialBrief, request, output) {
   const outputMentions = mentionedWalletProducts(financialBrief, outputText);
   return REQUEST_PATTERN.test(requestText)
     || OUTPUT_PATTERN.test(outputText)
-    || (CHOICE_REQUEST_PATTERN.test(requestText)
-      && (requestMentions > 0 || REWARD_CHOICE_CONTEXT_PATTERN.test(requestText)))
+    || CHOICE_REQUEST_PATTERN.test(requestText)
+    || OPTIMIZATION_REQUEST_PATTERN.test(requestText)
+    || (requestMentions > 0 && REWARD_CHOICE_CONTEXT_PATTERN.test(requestText))
     || (outputMentions > 0 && PRODUCT_COMPARISON_PATTERN.test(outputText));
 }
 

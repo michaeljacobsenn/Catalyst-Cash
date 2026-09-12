@@ -71,6 +71,13 @@ function buildBrief(): CompactFinancialBrief {
       earn: null,
       benefitCredits: null,
     }],
+    rewardsComparison: {
+      comparisonEligible: false,
+      eligibleCardCount: 0,
+      walletCardCount: 1,
+      globalEligibleRecordCount: 0,
+      globalRecordCount: 339,
+    },
     bankAccounts: [],
     portfolio: {
       totalTrackedInvestments: 12000,
@@ -129,6 +136,13 @@ describe("Ask AI data projection", () => {
 
     expect(projected.dataUse).toMatchObject({ intent: "cash+cards" });
     expect(projected.dataUse?.includedSections).toEqual(expect.arrayContaining(["cards", "credit", "debt", "ledger"]));
+    expect(projected.rewardsComparison).toEqual({
+      comparisonEligible: false,
+      eligibleCardCount: 0,
+      walletCardCount: 1,
+      globalEligibleRecordCount: 0,
+      globalRecordCount: 339,
+    });
     expect(projected.dataUse?.omittedSections).toEqual(expect.arrayContaining(["planning", "portfolio"]));
     expect(projected).not.toHaveProperty("planning");
     expect(projected).not.toHaveProperty("portfolio");
