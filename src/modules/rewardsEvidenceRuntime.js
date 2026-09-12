@@ -4,6 +4,7 @@ import {
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "./rewardsEvidenceReceipt.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getRewardsRecordAccess } from "./ota/rewardsRecordAdmission.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -70,6 +71,16 @@ function receiptInheritanceChain(cardName, receiptRow) {
   return inheritanceChain;
 }
 
+function receiptSourceUrl(receiptRow) {
+  const catalogSource = strictHttpsEvidenceUrl(String(receiptRow?.resolvedRow?.source || ""));
+  if (catalogSource) return catalogSource;
+  const nativeSources = receiptRow?.recordEvidenceBinding?.sources;
+  return receiptRow?.recordEvidenceProvenance != null
+    && Array.isArray(nativeSources) && nativeSources.length === 1
+    ? strictHttpsEvidenceUrl(nativeSources[0]?.url)
+    : null;
+}
+
 function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
   if (!isPlainEvidenceObject(receiptRow) || !isPlainEvidenceObject(receiptRow.resolvedRow)) return false;
   if (Object.prototype.hasOwnProperty.call(receiptRow, "sourceUrl")) return false;
@@ -79,8 +90,8 @@ function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
   if (new Set(receiptRow.provedClaimIds).size !== receiptRow.provedClaimIds.length) return false;
   if (!receiptRow.provedClaimIds.every((claimId) => typeof claimId === "string" && claimId.length > 0)) return false;
   if (!Number.isFinite(Date.parse(String(receiptRow.observedAt || "")))) return false;
-  const sourceUrl = String(receiptRow.resolvedRow.source || "");
-  if (!strictHttpsEvidenceUrl(sourceUrl)) return false;
+  const sourceUrl = receiptSourceUrl(receiptRow);
+  if (!sourceUrl) return false;
   for (const hash of [
     receiptRow.claimSetHash,
     receiptRow.contentHash,
@@ -95,7 +106,7 @@ function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
     resolved
     && canonicalEvidenceJson(resolved.inheritanceChain) === canonicalEvidenceJson(inheritanceChain)
     && canonicalEvidenceJson(resolved.row) === canonicalEvidenceJson(receiptRow.resolvedRow)
-    && String(resolved.row.source || "") === sourceUrl
+    && (!resolved.row.source || strictHttpsEvidenceUrl(String(resolved.row.source)) === sourceUrl)
   );
 }
 
@@ -142,13 +153,16 @@ export function getHomeRewardRuleEvidenceRuntime({
   resolveCatalogRulesByKey,
   getRewardsDecisionBindingFailure,
   getCurrentRewardQuarter,
+  transactionDate = null,
 }) {
-  if (!isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")) {
-    return { eligible: false, cardKey: null, reason: "record_currentness_not_authorized" };
-  }
   const cardKey = resolveCatalogCardKey(cardNameOrKey);
   if (!cardKey) {
     return { eligible: false, cardKey: null, reason: "reward_rule_unverified" };
+  }
+  const fullSectionAuthorized = isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG");
+  const recordAccess = getRewardsRecordAccess(cardKey, catalog, receipt, { transactionDate });
+  if (!fullSectionAuthorized && !recordAccess) {
+    return { eligible: false, cardKey, reason: "record_currentness_not_authorized" };
   }
   if (!validateRewardsEvidenceReceipt(receipt, catalog)) {
     return { eligible: false, cardKey, reason: "evidence_receipt_invalid" };
@@ -176,24 +190,26 @@ export function getHomeRewardRuleEvidenceRuntime({
   if (currency !== "CASH") {
     return { eligible: false, cardKey, currency, reason: "valuation_unverified" };
   }
-  if (Number(resolvedRules?.rotating) > 0) {
-    const quarterPrefix = `rotating:${getCurrentRewardQuarter(reference)}:`;
-    if (!receiptRow.provedClaimIds.some((claimId) => claimId.startsWith(quarterPrefix))) {
-      return { eligible: false, cardKey, currency, reason: "rotating_rule_unverified" };
-    }
-  }
+  const currentQuarter = getCurrentRewardQuarter(reference);
+  const rotatingEligible = Number(resolvedRules?.rotating) > 0
+    ? receiptRow.provedClaimIds.some((claimId) => claimId.startsWith(`rotating:${currentQuarter}:`))
+      && (fullSectionAuthorized || Boolean(getRewardsRecordAccess(cardKey, catalog, receipt,
+        { quarter: currentQuarter, transactionDate })))
+    : null;
 
   return {
     eligible: true,
     cardKey,
     currency,
-    ruleSourceUrl: receiptRow.resolvedRow.source,
+    ruleSourceUrl: receiptSourceUrl(receiptRow),
     ruleReviewedAt: receiptRow.observedAt.slice(0, 10),
     evidenceObservedAt: receiptRow.observedAt,
     evidenceAlgorithmVersion: receipt.algorithmVersion,
     rowFactHash: receiptRow.rowFactHash,
     claimSetHash: receiptRow.claimSetHash,
     sourcePolicyHash: receiptRow.sourcePolicyHash,
+    currentQuarter,
+    rotatingEligible,
     valuationSourceUrl: null,
     valuationReviewedAt: null,
   };
@@ -208,17 +224,13 @@ export function getCardAnnualFeeEvidenceRuntime({
   resolveCatalogRulesByKey,
   getRewardsDecisionBindingFailure,
 }) {
-  if (!isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")) {
-    return {
-      eligible: false,
-      cardKey: null,
-      annualFee: null,
-      reason: "record_currentness_not_authorized",
-    };
-  }
   const cardKey = resolveCatalogCardKey(cardNameOrKey);
   if (!cardKey) {
     return { eligible: false, cardKey: null, annualFee: null, reason: "annual_fee_unverified" };
+  }
+  if (!isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")
+    && !getRewardsRecordAccess(cardKey, catalog, receipt)) {
+    return { eligible: false, cardKey, annualFee: null, reason: "record_currentness_not_authorized" };
   }
   if (!validateRewardsEvidenceReceipt(receipt, catalog)) {
     return { eligible: false, cardKey, annualFee: null, reason: "evidence_receipt_invalid" };
@@ -248,7 +260,7 @@ export function getCardAnnualFeeEvidenceRuntime({
     eligible: true,
     cardKey,
     annualFee,
-    sourceUrl: receiptRow.resolvedRow.source,
+    sourceUrl: receiptSourceUrl(receiptRow),
     evidenceObservedAt: receiptRow.observedAt,
     rowFactHash: receiptRow.rowFactHash,
     claimSetHash: receiptRow.claimSetHash,

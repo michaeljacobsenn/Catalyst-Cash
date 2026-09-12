@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("Home reward rule evidence", () => {
-  const currentReference = new Date("2026-07-28T13:30:00.000Z");
+  const currentReference = new Date(getActiveRewardsEvidenceReceipt().generatedAt);
 
   it("withholds every partial receipt row until its complete record binding exists", () => {
     expect(getHomeRewardRuleEvidence(
@@ -44,7 +44,7 @@ describe("Home reward rule evidence", () => {
       currentReference,
     )).toMatchObject({
       eligible: false,
-      cardKey: null,
+      cardKey: "Alliant Cashback Visa Signature Credit Card",
       reason: "record_currentness_not_authorized",
     });
     authorizeDecisionSection("REWARDS_CATALOG");
@@ -65,7 +65,7 @@ describe("Home reward rule evidence", () => {
     });
     expect(getHomeRewardRuleEvidence(
       "Alliant Cashback Visa Signature Credit Card",
-      new Date("2026-07-30T13:30:00.000Z"),
+      new Date(currentReference.getTime() + 2 * 24 * 60 * 60_000),
     )).toMatchObject({
       eligible: false,
       reason: "evidence_receipt_stale",
@@ -84,7 +84,7 @@ describe("Home reward rule evidence", () => {
     expect(REWARDS_CATALOG[cardName].annualFee).toBe(295);
     expect(getCardAnnualFeeEvidence(cardName, currentReference)).toMatchObject({
       eligible: false,
-      cardKey: null,
+      cardKey: cardName,
       annualFee: null,
       reason: "record_currentness_not_authorized",
     });
@@ -93,7 +93,7 @@ describe("Home reward rule evidence", () => {
       eligible: false,
       cardKey: cardName,
       annualFee: null,
-      reason: "record_evidence_binding_missing",
+      reason: "annual_fee_unverified",
     });
     expect(getCardCatalogDefaults(cardName, { evidenceReferenceDate: currentReference })).toMatchObject({
       annualFee: null,
@@ -200,13 +200,13 @@ describe("Home reward rule evidence", () => {
     authorizeDecisionSection("VALUATIONS");
     expect(rankOptimalCards(cards, "dining", { CASH: 4 }, {
       evidenceReferenceDate: currentReference,
-    })).toEqual([]);
+    })).toBeNull();
 
     expect(rankOptimalCardsForManualPreview(cards, "dining")?.map((card) => card.id))
       .toContain("unknown");
     expect(rankOptimalCards(cards, "dining", {}, {
-      evidenceReferenceDate: new Date("2026-07-30T13:30:00.000Z"),
-    })).toEqual([]);
+      evidenceReferenceDate: new Date(currentReference.getTime() + 2 * 24 * 60 * 60_000),
+    })).toBeNull();
   });
 
   it("marks zero-value manual rate overrides as overrides instead of trusted catalog math", () => {

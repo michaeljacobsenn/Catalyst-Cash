@@ -19,7 +19,6 @@ import {
   reviewIdleCashRatePolicy,
   strictIdleCashDateKey,
 } from "../../../shared/idleCashRatePolicy.js";
-
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
 const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
@@ -244,18 +243,19 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
     stats: envelope.serverCatalog,
   };
 }
-
 export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const perRecord = envelope?.RECORD_CURRENTNESS?.sections?.some((section) => section.authorizationMode === "PER_RECORD");
+  if (perRecord) {
+    const { isCompilerNativeRewardsAuthority } = await import("../../../shared/nativeRewardsAuthority.js");
+    if (!isCompilerNativeRewardsAuthority(options.acceptedNativeBridgeCapability)) throw new Error("catalog_native_compiler_authority_required");
+  }
   const recordCurrentnessErrors = await validateRecordCurrentnessEnvelopeBinding(
-    envelope,
-    {
-      now,
+    envelope, { now, compilerOnly: true,
       trustedRewardsBaseline: options.trustedRewardsBaseline,
       rewardsEvidenceReceipt: options.rewardsEvidenceReceipt,
       evidenceRows: options.evidenceRows,
-      acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability,
-    },
+      acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability },
   );
   if (recordCurrentnessErrors.length > 0) {
     throw new Error("catalog_record_currentness_invalid:" + recordCurrentnessErrors[0]);

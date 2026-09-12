@@ -12,7 +12,6 @@ import {
   sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
-  deriveDecisionPayloadRecords,
   reconcileDecisionPayloadRecords,
 } from "./catalog-decision-payload-record-binding.mjs";
 import { hashCatalogRecordEvidenceState } from "./catalog-record-evidence.mjs";
@@ -22,6 +21,7 @@ import {
   RECORD_AUTHORIZATION_MODES,
 } from "../shared/recordAvailability.js";
 import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { acceptsNativeRewardsBridge } from "../shared/nativeRewardsAuthority.js";
 
 const DAY_MS = 86_400_000;
 const VERIFIED = "VERIFIED";
@@ -189,8 +189,8 @@ function buildRewardsAvailabilityProjection({
     const eligible = isReceiptBackedRow(row, generatedMs)
       && reconciliationProofMatches(row, proof)
       && receiptRow
-      && acceptedNativeBridgeCapability
-      && acceptedNativeBridgeCapability.type === "accepted-native-bridge-capability-v1";
+      && acceptsNativeRewardsBridge(acceptedNativeBridgeCapability,
+        proof.authenticatedNativeBridgeHash, appSnapshotCommit, new Date(generatedMs));
     if (!eligible) {
       return unavailableRecordState({
         row,
@@ -507,7 +507,7 @@ export async function buildRecordCurrentnessPayload({
     evidenceRows: evidence.rows,
     acceptedNativeBridgeCapability,
     expectedRewardsRecords: schemaVersion === 2
-      ? deriveDecisionPayloadRecords("REWARDS_CATALOG", catalog.REWARDS_CATALOG).records
+      ? deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG)
       : undefined,
   });
   if (errors.length > 0) {

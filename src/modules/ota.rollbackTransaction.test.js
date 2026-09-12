@@ -34,7 +34,10 @@ vi.mock("./ota/decisionStateRevocation.js", async (importOriginal) => {
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
 import { DECISION_SECTION_SURFACES, hashCatalogValue } from "../../shared/recordCurrentness.js";
-import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import {
+  isDecisionSectionRuntimeAuthorized,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../shared/recordCurrentnessRuntime.js";
 import {
   OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
   __resetAppliedReleaseDigestForTests,
@@ -68,6 +71,9 @@ import {
 } from "./idleCashRatePolicy.js";
 import bundledBrandAssetRegistry from "../../catalog/sections/brand-asset-registry.json" with { type: "json" };
 import publishedCatalog from "../../public/data/catalog.json" with { type: "json" };
+import { REWARDS_EVIDENCE_RECEIPT } from "./rewardsEvidenceReceipt.js";
+import { resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
+import { resetRewardsRecords } from "./ota/rewardsRecordAdmission.js";
 
 // Ephemeral test-only key material. It exercises the real verifier and confers
 // no issuer evidence, production authority or delivery proof.
@@ -243,6 +249,9 @@ function reset() {
   resetBrandAssetRegistryForTests();
   resetPublicOffersToBundled();
   resetIdleCashRatePolicyForTests();
+  resetRewardsRecords();
+  resetRewardsCatalogToBundled();
+  revokeAllDecisionSectionRuntimeAuthorizations();
   control.refuseGrantFor = null;
   control.refuseSchedule = false;
 }
@@ -493,7 +502,7 @@ describe("the rewards package is one section to the rollback", () => {
   // passes its own validation instead of being refused before it applies.
   const rewards = () => ({
     REWARDS_CATALOG: publishedCatalog.REWARDS_CATALOG,
-    REWARDS_EVIDENCE: publishedCatalog.REWARDS_EVIDENCE,
+    REWARDS_EVIDENCE: REWARDS_EVIDENCE_RECEIPT,
     VALUATIONS: publishedCatalog.VALUATIONS,
     VALUATIONS_METADATA: publishedCatalog.VALUATIONS_METADATA,
   });

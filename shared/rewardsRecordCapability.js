@@ -7,6 +7,7 @@ import { hashCatalogValueSync } from "./catalogValueHash.js";
 import { validateRecordCurrentnessPayload } from "./recordCurrentness.js";
 import { deriveRewardsAvailabilityRecords } from "./rewardsRecordIdentity.js";
 
+const issuedCapabilities = new WeakMap();
 const CAPABILITY_TYPE = "rewards-record-capability-v1";
 
 function evidenceRowsHash(generatedAt, rows) {
@@ -33,16 +34,13 @@ export function createRewardsRecordCapability({
   rewardsEvidenceReceipt,
   evidenceRows,
   acceptedNativeBridgeCapability,
-  isReleaseRevoked,
   now,
 } = {}) {
-  if (typeof isReleaseRevoked !== "function") {
-    throw new TypeError("release revocation checker required");
-  }
   if (!isVerifiedCatalogEnvelope(envelope)) {
     throw new TypeError("verified catalog envelope required");
   }
   const currentness = envelope.RECORD_CURRENTNESS;
+  evidenceRows ||= envelope.REWARDS_EVIDENCE?.recordEvidenceState?.rows;
   const canonicalExpectedRecords = deriveRewardsAvailabilityRecords(envelope.REWARDS_CATALOG);
   if (expectedRecords
     && JSON.stringify(expectedRecords) !== JSON.stringify(canonicalExpectedRecords)) {
@@ -59,6 +57,7 @@ export function createRewardsRecordCapability({
   const boundRewardsEvidenceReceipt = envelope.REWARDS_EVIDENCE;
   const currentnessErrors = validateRecordCurrentnessPayload(currentness, {
     now,
+    signedEnvelope: envelope,
     trustedRewardsBaseline: trustedBaseline,
     expectedRewardsRecords: canonicalExpectedRecords,
     rewardsEvidenceReceipt: boundRewardsEvidenceReceipt,
@@ -81,6 +80,7 @@ export function createRewardsRecordCapability({
   }
   const errors = validateRewardsAvailabilityProjection(section.recordAvailability, {
     trustedBaseline,
+    signedEnvelope: envelope,
     expectedRecords: canonicalExpectedRecords,
     rewardsEvidenceReceipt: boundRewardsEvidenceReceipt,
     evidenceRows,
@@ -104,41 +104,45 @@ export function createRewardsRecordCapability({
     recordStatesHash: section.recordAvailability.recordStatesHash,
     eligibleRecordCount: section.recordAvailability.eligibleRecordCount,
     unavailableRecordCount: section.recordAvailability.unavailableRecordCount,
-    getRecord(recordId, at = now) {
+    getRecord(recordId, at = new Date()) {
       const state = states.get(String(recordId));
       if (!state || state.status !== "ELIGIBLE"
-        || isReleaseRevoked(capability.releaseId, capability.appSnapshotCommit)
-        || !isRewardsRecordCapabilityCurrent(capability, at)
-        || Date.parse(state.expiresAt) <= (at instanceof Date ? at.getTime() : Date.parse(String(at)))) {
+        || !isVerifiedCatalogEnvelope(envelope)
+        || !isRewardsRecordCapabilityCurrent(capability)
+        || Date.parse(state.expiresAt) <= Math.max(Date.now(), at instanceof Date ? at.getTime() : Date.parse(String(at)))) {
         return null;
       }
       return state;
     },
-    getState(recordId, at = now) {
+    getState(recordId, at = new Date()) {
       const state = states.get(String(recordId));
       if (state?.status === "ELIGIBLE"
-        && (isReleaseRevoked(capability.releaseId, capability.appSnapshotCommit)
-          || !isRewardsRecordCapabilityCurrent(capability, at)
-          || Date.parse(state.expiresAt) <= (at instanceof Date ? at.getTime() : Date.parse(String(at))))) {
+        && (!isVerifiedCatalogEnvelope(envelope)
+          || !isRewardsRecordCapabilityCurrent(capability)
+          || Date.parse(state.expiresAt) <= Math.max(Date.now(), at instanceof Date ? at.getTime() : Date.parse(String(at))))) {
         return null;
       }
       return state || null;
     },
   };
+  issuedCapabilities.set(capability, { envelope, revoked: false });
   return Object.freeze(capability);
 }
 
 export function isRewardsRecordCapability(capability) {
-  return Boolean(capability)
-    && capability.type === CAPABILITY_TYPE
-    && capability.authorizationMode === RECORD_AUTHORIZATION_MODES.PER_RECORD
-    && typeof capability.getRecord === "function"
-    && typeof capability.getState === "function";
+  return issuedCapabilities.has(capability);
 }
 
 export function isRewardsRecordCapabilityCurrent(capability, now = new Date()) {
   if (!isRewardsRecordCapability(capability)) return false;
-  const at = now instanceof Date ? now.getTime() : Date.parse(String(now));
+  const authority = issuedCapabilities.get(capability);
+  if (authority.revoked || !isVerifiedCatalogEnvelope(authority.envelope)) return false;
+  const at = Math.max(Date.now(), now instanceof Date ? now.getTime() : Date.parse(String(now)));
   const expires = Date.parse(capability.expiresAt);
   return Number.isFinite(at) && Number.isFinite(expires) && expires > at;
+}
+
+export function revokeRewardsRecordCapability(capability) {
+  const authority = issuedCapabilities.get(capability);
+  if (authority) authority.revoked = true;
 }

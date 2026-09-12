@@ -90,7 +90,7 @@ function requiredProofUnits(receiptRow) {
 
 function validateSources(binding, receiptRow) {
   if (!Array.isArray(binding.sources) || binding.sources.length === 0) return null;
-  const receiptSourceUrl = String(receiptRow?.resolvedRow?.source || "");
+  const receiptSourceUrl = String(receiptRow?.resolvedRow?.source || binding.sources[0]?.url || "");
   if (!parseHttps(receiptSourceUrl)) return null;
   const controlledHosts = new Set();
   const contentHashes = new Set();

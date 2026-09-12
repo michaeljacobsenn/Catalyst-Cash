@@ -418,6 +418,12 @@ export async function buildCatalogRecordRelease(options = {}) {
   }
 
   const governedSource = sanitizeSourceCatalog(sourceCatalog, { releaseId, generatedAt });
+  if (rewardsAuthorizationMode === RECORD_AUTHORIZATION_MODES.PER_RECORD) {
+    governedSource.REWARDS_EVIDENCE = {
+      ...(rewardsEvidenceReceipt || governedSource.REWARDS_EVIDENCE),
+      recordEvidenceState: { generatedAt, rows: evidence.rows },
+    };
+  }
   const initialCurrentness = await buildRecordCurrentnessPayload({
     catalog: governedSource,
     evidence,

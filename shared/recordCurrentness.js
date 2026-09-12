@@ -4,6 +4,7 @@ import {
 } from "./catalogEnvelopeSignature.js";
 import { validateRewardsAvailabilityProjection } from "./recordAvailability.js";
 import { deriveRewardsAvailabilityRecords } from "./rewardsRecordIdentity.js";
+import { hashCatalogValueSync } from "./catalogValueHash.js";
 
 export const RECORD_CURRENTNESS_SCHEMA_VERSION = 1;
 export const RECORD_CURRENTNESS_SCHEMA_VERSION_PER_RECORD = 2;
@@ -231,6 +232,7 @@ export function validateRecordCurrentnessPayload(payload, options = {}) {
               || payload.REWARDS_EVIDENCE,
             evidenceRows: options.evidenceRows,
             acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability,
+            signedEnvelope: options.signedEnvelope,
             releaseId: payload.releaseId,
             appSnapshotCommit: payload.appSnapshotCommit,
             now,
@@ -301,10 +303,21 @@ export async function validateRecordCurrentnessEnvelopeBinding(
   envelope,
   options = {},
 ) {
+  const signedEvidence = envelope?.REWARDS_EVIDENCE?.recordEvidenceState;
+  const perRecord = envelope?.RECORD_CURRENTNESS?.sections?.some((section) => section.authorizationMode === "PER_RECORD");
+  if (perRecord && (!signedEvidence || !Array.isArray(signedEvidence.rows)
+    || signedEvidence.generatedAt !== envelope.RECORD_CURRENTNESS.generatedAt
+    || hashCatalogValueSync({ schemaVersion: 1, type: "catalog-record-evidence-state",
+      generatedAt: signedEvidence.generatedAt, rows: signedEvidence.rows }) !== envelope.RECORD_CURRENTNESS.evidenceRowsHash
+    || (options.evidenceRows && hashCatalogValueSync(options.evidenceRows) !== hashCatalogValueSync(signedEvidence.rows)))) {
+    return ["record_currentness_envelope:signed_evidence_state_required"];
+  }
   const errors = validateRecordCurrentnessPayload(
     envelope?.RECORD_CURRENTNESS,
     {
       ...options,
+      signedEnvelope: options.compilerOnly ? null : envelope,
+      evidenceRows: options.evidenceRows || envelope?.REWARDS_EVIDENCE?.recordEvidenceState?.rows,
       expectedRewardsRecords: options.expectedRewardsRecords
         || deriveExpectedRewardsRecords(envelope?.REWARDS_CATALOG),
       rewardsEvidenceReceipt: options.rewardsEvidenceReceipt || envelope?.REWARDS_EVIDENCE,

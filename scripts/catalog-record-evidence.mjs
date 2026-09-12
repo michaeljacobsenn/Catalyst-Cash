@@ -590,8 +590,8 @@ export async function buildCatalogRecordEvidence(options = {}) {
           assertedFieldCount: nativeBinding.assertions.length,
           authenticatedNativeBridgeHash: nativeResolution.bridgeHash,
           nativeBindingHash: sha256Canonical(nativeBinding),
-          receiptRowHash: rewardResult?.receipt
-            ? sha256Canonical(rewardResult.receipt)
+          receiptRowHash: nativeResolution.receipt?.rows?.[record.value.cardKey]
+            ? sha256Canonical(nativeResolution.receipt.rows[record.value.cardKey])
             : null,
         }];
       }
@@ -656,7 +656,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
       servingDisposition: state === VERIFIED ? "RECEIPT_BACKED" : "WITHHOLD",
       automaticMonetaryGuidanceEligible,
       tombstone: record.tombstone === true,
-      partialEvidence: Boolean(rewardResult?.partialEvidence),
+      partialEvidence: nativeBinding ? false : Boolean(rewardResult?.partialEvidence),
       evidence,
     };
   }).sort((left, right) =>

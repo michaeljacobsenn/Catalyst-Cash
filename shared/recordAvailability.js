@@ -1,5 +1,6 @@
-import { canonicalCatalogJson } from "./catalogEnvelopeSignature.js";
+import { canonicalCatalogJson, isVerifiedCatalogEnvelope } from "./catalogEnvelopeSignature.js";
 import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
+import { acceptsNativeRewardsBridge } from "./nativeRewardsAuthority.js";
 
 export const RECORD_AVAILABILITY_SCHEMA_VERSION = 1;
 export const RECORD_AVAILABILITY_TYPE = "rewards-record-availability";
@@ -21,7 +22,6 @@ const TOKEN_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const REASON_PATTERN = /^[A-Z][A-Z0-9_]{2,95}$/;
 const BASELINE_KINDS = new Set(["BUILT_IN", "PREDECESSOR"]);
 const TRUSTED_BASELINES = new WeakSet();
-const ACCEPTED_NATIVE_CAPABILITIES = new WeakMap();
 const ROOT_KEYS = Object.freeze([
   "authorizationMode",
   "baseline",
@@ -170,7 +170,7 @@ function nativeProofFromReceipt(receipt) {
   }
   let bindings;
   try {
-    bindings = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bindingBytes));
+    bindings = JSON.parse(new globalThis.TextDecoder("utf-8", { fatal: true }).decode(bindingBytes));
   } catch {
     return { bridgeHash: null, bindings: new Map() };
   }
@@ -251,11 +251,6 @@ export function normalizeTrustedRewardsBaseline(value) {
     throw new TypeError("trusted rewards baseline capability required");
   }
   return value;
-}
-
-function hasAcceptedNativeBridge(capability, bridgeHash) {
-  return Boolean(capability)
-    && ACCEPTED_NATIVE_CAPABILITIES.get(capability)?.has(bridgeHash) === true;
 }
 
 function validateStateIdentity(state, context) {
@@ -415,7 +410,7 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
           && (state.receiptRowHash !== hashCatalogValueSync(receiptRow)
             || receiptRow.recordEvidenceProvenance?.nativeBindingHash
               !== state.nativeBindingHash
-            || receiptRow.rowFactHash !== state.proofTargetHash))
+            || receiptRow.recordEvidenceProvenance?.nativeProofTargetHash !== state.proofTargetHash))
         || (state.surfaceId === "ROTATING_CATEGORIES"
           && state.parentReceiptRowHash !== hashCatalogValueSync(receiptRow))
         || !nativeBinding
@@ -425,10 +420,17 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
         || nativeBinding.observedAt !== state.observedAt
         || nativeBinding.expiresAt !== state.expiresAt
         || nativeProof.bridgeHash !== state.nativeBridgeHash
-        || !hasAcceptedNativeBridge(
+        || !(acceptsNativeRewardsBridge(
           context.acceptedNativeBridgeCapability,
           state.nativeBridgeHash,
-        )
+          context.appSnapshotCommit,
+          context.now,
+        ) || (isVerifiedCatalogEnvelope(context.signedEnvelope)
+          && context.signedEnvelope.RECORD_CURRENTNESS?.appSnapshotCommit === context.appSnapshotCommit
+          && context.signedEnvelope.RECORD_CURRENTNESS?.releaseId === context.releaseId
+          && context.signedEnvelope.RECORD_CURRENTNESS?.sections?.some((section) => section.recordAvailability === projection)
+          && context.signedEnvelope.REWARDS_EVIDENCE === context.rewardsEvidenceReceipt
+          && context.signedEnvelope.REWARDS_EVIDENCE?.nativeRecordProofBridge?.bundleCanonicalHash === state.nativeBridgeHash))
         || hashCatalogValueSync(evidenceRow.evidence?.[0]) !== state.evidenceBindingHash
         || evidenceRow.proofTargetHash !== state.proofTargetHash
         || (state.surfaceId === "REWARDS_CATALOG"

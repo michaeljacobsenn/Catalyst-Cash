@@ -1,0 +1,433 @@
+import fs from "node:fs";
+import { webcrypto } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildRewardsEvidenceTargets } from "../../../scripts/catalog-rewards-evidence-audit.mjs";
+import { buildCatalogRecordEvidence } from "../../../scripts/catalog-record-evidence.mjs";
+import { buildRecordCurrentnessPayload } from "../../../scripts/catalog-record-currentness-payload.mjs";
+import {
+  completeDisposableNativeRelease,
+  createDisposableNativeRewards,
+} from "../../../scripts/test-helpers/disposable-native-rewards.mjs";
+import { validateNativeRewardsProofAssociation } from "../../../shared/catalogValueHash.js";
+import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { authenticateNativeRewardsAuthority } from "../../../shared/nativeRewardsAuthority.js";
+import {
+  RECORD_AUTHORIZATION_MODES,
+  resolveTrustedRewardsBaseline,
+  rewardsBaselineReleaseDigest,
+} from "../../../shared/recordAvailability.js";
+import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
+import { isRewardsRecordCapability } from "../../../shared/rewardsRecordCapability.js";
+import {
+  getCardAnnualFeeEvidence,
+  getHomeRewardRuleEvidence,
+  getRewardsCatalogMetadata,
+  getVerifiedCardMultiplier,
+  rankOptimalCards,
+  resetRewardsCatalogToBundled,
+  validateRewardsEvidenceReceipt,
+} from "../rewardsCatalog.js";
+import {
+  __resetAppliedReleaseDigestForTests,
+  applyVerifiedCatalogEnvelope,
+  injectCachedOTA,
+  OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+  validateSignedOtaCatalogEnvelope,
+} from "../ota.js";
+import { __resetSessionFloorForTests } from "./acceptedReleaseFloor.js";
+import {
+  clearScheduledDecisionStateRevocationForTests,
+  revokeDecisionSensitiveCatalogState,
+} from "./decisionStateRevocation.js";
+import { getRewardsRecordAccess, resetRewardsRecords } from "./rewardsRecordAdmission.js";
+import { __resetSectionLedgerForTests, sectionAction } from "./sectionRollback.js";
+import { signPublicCatalogEnvelope } from "../../../worker/src/routes/catalogRoutes.js";
+
+const NOW = "2026-09-12T16:00:00.000Z";
+const SNAPSHOT = "a3be06205cfa903843f7fe11c8f8cf928d01555a";
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: (key) => storage.get(key) ?? null,
+  setItem: (key, value) => storage.set(key, String(value)),
+  removeItem: (key) => storage.delete(key),
+  clear: () => storage.clear(),
+};
+
+let disposable;
+let signedEnvelope;
+let pinnedKeys;
+let signingKey;
+let catalogDocument;
+let evidenceDocument;
+let receiptDocument;
+let trustedBaseline;
+let authenticatedAuthority;
+let nativeReceiptCapability;
+let annualFeeSourceUrl;
+let rotatingBaseSourceUrl;
+
+function semanticText(target) {
+  return target.claims.map((claim) => `<p>${[
+    ...claim.anchorGroups.map((group) => group[0]),
+    claim.valueTokens[0],
+  ].join(" ")}</p>`).join("");
+}
+
+async function buildSignedCohort({
+  releaseId = "disposable-option-b-app-release",
+  version = "2026.09.12.option-b.1",
+  generatedAt = NOW,
+  mutateBeforeSign = null,
+  bypassWorkerPreparation = false,
+} = {}) {
+  const evidence = generatedAt === NOW ? evidenceDocument : await buildCatalogRecordEvidence({
+    asOf: generatedAt,
+    nativeReceiptBridge: nativeReceiptCapability,
+  });
+  const receipt = generatedAt === NOW ? receiptDocument : {
+    ...receiptDocument,
+    recordEvidenceState: { generatedAt, rows: evidence.rows },
+  };
+  const currentness = await buildRecordCurrentnessPayload({
+    catalog: { REWARDS_CATALOG: catalogDocument.REWARDS_CATALOG },
+    evidence,
+    releaseId,
+    appSnapshotCommit: SNAPSHOT,
+    generatedAt,
+    rewardsAuthorizationMode: RECORD_AUTHORIZATION_MODES.PER_RECORD,
+    trustedRewardsBaseline: trustedBaseline,
+    rewardsEvidenceReceipt: receipt,
+    acceptedNativeBridgeCapability: authenticatedAuthority,
+  });
+  const payload = {
+    schemaVersion: 2,
+    version,
+    generatedAt,
+    reviewedAt: generatedAt,
+    REWARDS_CATALOG: structuredClone(catalogDocument.REWARDS_CATALOG),
+    REWARDS_EVIDENCE: structuredClone(receipt),
+    RECORD_CURRENTNESS: currentness,
+  };
+  mutateBeforeSign?.(payload);
+  if (bypassWorkerPreparation) {
+    return signCatalogEnvelope(payload, {
+      privateKeyPkcs8: signingKey,
+      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+      subtle: webcrypto.subtle,
+    });
+  }
+  return signPublicCatalogEnvelope(payload, {
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: signingKey,
+    CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+  }, {
+    now: new Date(generatedAt),
+    trustedRewardsBaseline: trustedBaseline,
+    rewardsEvidenceReceipt: receipt,
+    evidenceRows: evidence.rows,
+    acceptedNativeBridgeCapability: authenticatedAuthority,
+  });
+}
+
+beforeAll(async () => {
+  const catalog = JSON.parse(fs.readFileSync("public/data/catalog.json", "utf8"));
+  catalogDocument = catalog;
+  const records = deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG);
+  const cardKeys = [
+    "Quicksilver Cash Rewards",
+    "American Express Blue Cash Preferred Card",
+    "Chase Freedom",
+  ];
+  const selected = records.filter((record) => cardKeys.includes(record.cardKey)
+    && (record.surfaceId === "REWARDS_CATALOG"
+      || (record.cardKey === "Chase Freedom" && record.recordId.endsWith(":2026-Q3"))));
+  const targets = new Map(buildRewardsEvidenceTargets(catalog)
+    .filter((target) => cardKeys.includes(target.cardName))
+    .map((target) => [target.cardName, target]));
+  annualFeeSourceUrl = targets.get("American Express Blue Cash Preferred Card").sourceUrl;
+  rotatingBaseSourceUrl = targets.get("Chase Freedom").sourceUrl;
+  const texts = Object.fromEntries(selected.map((record) => [
+    record.recordId,
+    semanticText(targets.get(record.cardKey)),
+  ]));
+  const rotatingQuarter = selected.find((record) => record.cardKey === "Chase Freedom"
+    && record.surfaceId === "ROTATING_CATEGORIES");
+  disposable = await createDisposableNativeRewards({
+    now: NOW,
+    snapshot: SNAPSHOT,
+    selected: selected.map((record) => record.recordId),
+    texts,
+    sourceOverrides: Object.fromEntries(selected.map((record) => [record.recordId,
+      record === rotatingQuarter
+        ? "https://media.chase.com/news/disposable-freedom-2026-q3"
+        : targets.get(record.cardKey).sourceUrl])),
+  });
+  const nativeRelease = await completeDisposableNativeRelease(disposable, { now: NOW, snapshot: SNAPSHOT });
+  const authenticated = await authenticateNativeRewardsAuthority({
+    nativeRuntimeRoot: disposable.runtimeRoot,
+    releaseDirectory: nativeRelease.directory,
+    ledger: disposable.ledger,
+    appSnapshotCommit: SNAPSHOT,
+    asOf: NOW,
+  });
+  expect(authenticated.outcomes.every((outcome) => outcome.runtimeBindingPrepared)).toBe(true);
+  expect(Object.keys(authenticated.receipt.rows).sort(), JSON.stringify({
+    outcomes: authenticated.outcomes,
+    native: authenticated.nativeReconciliation.filter((row) => selected.some((record) =>
+      record.recordId === row.recordId)),
+  }))
+    .toEqual([...cardKeys].sort());
+  const evidence = await buildCatalogRecordEvidence({
+    asOf: NOW,
+    nativeReceiptBridge: authenticated.capability,
+  });
+  evidenceDocument = evidence;
+  const baselineRecords = deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG);
+  trustedBaseline = resolveTrustedRewardsBaseline({
+    kind: "BUILT_IN",
+    records: baselineRecords,
+    releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records: baselineRecords }),
+  });
+  const receipt = {
+    ...authenticated.receipt,
+    recordEvidenceState: { generatedAt: NOW, rows: evidence.rows },
+  };
+  receiptDocument = receipt;
+  authenticatedAuthority = authenticated.authority;
+  nativeReceiptCapability = authenticated.capability;
+  for (const [cardName, row] of Object.entries(receipt.rows)) {
+    expect(validateNativeRewardsProofAssociation(receipt, row), cardName).toBe(true);
+    expect(validateRewardsEvidenceReceipt({ ...receipt, rows: { [cardName]: row } },
+      catalog.REWARDS_CATALOG), cardName).toBe(true);
+  }
+  const pair = await webcrypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  );
+  pinnedKeys = {
+    [ACTIVE_CATALOG_SIGNING_KEY_ID]: Buffer.from(
+      await webcrypto.subtle.exportKey("spki", pair.publicKey),
+    ).toString("base64url"),
+  };
+  signingKey = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey))
+    .toString("base64url");
+  signedEnvelope = await buildSignedCohort();
+});
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(NOW));
+  storage.clear();
+  resetRewardsRecords();
+  resetRewardsCatalogToBundled();
+  __resetAppliedReleaseDigestForTests();
+  __resetSessionFloorForTests();
+  __resetSectionLedgerForTests();
+  clearScheduledDecisionStateRevocationForTests();
+});
+
+afterEach(() => {
+  clearScheduledDecisionStateRevocationForTests();
+  resetRewardsRecords();
+  vi.useRealTimers();
+});
+
+afterAll(() => disposable?.cleanup());
+
+async function applyCohort(options = {}, candidate = signedEnvelope) {
+  const envelope = structuredClone(candidate);
+  const verification = await validateSignedOtaCatalogEnvelope(envelope, {
+    pinnedKeys,
+    subtle: webcrypto.subtle,
+  });
+  expect(verification.valid).toBe(true);
+  const result = await applyVerifiedCatalogEnvelope(envelope, {
+    pinnedKeys,
+    subtle: webcrypto.subtle,
+    ...options,
+  });
+  expect(result.accepted, JSON.stringify(result)).toBe(true);
+  return envelope;
+}
+
+describe("Option B native record consumer path", () => {
+  it("admits a real disposable native cohort into exact consumers while aggregates stay closed", async () => {
+    const envelope = await applyCohort({ cache: true });
+    expect(getRewardsCatalogMetadata().coverage).toEqual({
+      eligible: 4,
+      unavailable: 335,
+      denominator: 339,
+    });
+    const quicksilverEvidence = getHomeRewardRuleEvidence("Quicksilver Cash Rewards");
+    expect(quicksilverEvidence.eligible, JSON.stringify(quicksilverEvidence)).toBe(true);
+    expect(quicksilverEvidence.cardKey).toBe("Quicksilver Cash Rewards");
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card"))
+      .toMatchObject({
+        eligible: true,
+        annualFee: 95,
+        sourceUrl: annualFeeSourceUrl,
+      });
+    expect(getCardAnnualFeeEvidence("The Ritz-Carlton Credit Card"))
+      .toMatchObject({ eligible: false, annualFee: null });
+
+    const rotating = { name: "Chase Freedom", activeRotatingCategories: ["gas", "groceries"] };
+    const rotatingEvidence = getHomeRewardRuleEvidence("Chase Freedom");
+    expect(rotatingEvidence.ruleSourceUrl).toBe(rotatingBaseSourceUrl);
+    expect(getVerifiedCardMultiplier(rotating, "gas", { referenceDate: new Date(NOW) })?.multiplier,
+      JSON.stringify(rotatingEvidence)).toBe(5);
+    expect(getVerifiedCardMultiplier(rotating, "groceries", { referenceDate: new Date(NOW) })?.multiplier).toBe(1);
+    expect(getRewardsRecordAccess("Chase Freedom", envelope.REWARDS_CATALOG,
+      envelope.REWARDS_EVIDENCE, { quarter: "2026-Q2" })).toBeNull();
+
+    expect(rankOptimalCards([
+      { id: "quick", name: "Quicksilver Cash Rewards" },
+      { id: "custom", name: "Citi Custom Cash Card" },
+    ], "groceries")).toBeNull();
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards", new Date(NOW),
+      { transactionDate: "2026-09-12T15:00:00.000Z" }).eligible).toBe(false);
+  });
+
+  it("replays the signed cached envelope and refuses to resurrect it after expiry", async () => {
+    await applyCohort({ cache: true });
+    expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(true);
+    resetRewardsRecords();
+    resetRewardsCatalogToBundled();
+    __resetAppliedReleaseDigestForTests();
+    clearScheduledDecisionStateRevocationForTests();
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+    expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(true);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+
+    vi.advanceTimersByTime(30 * 60_000 + 1);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+    resetRewardsCatalogToBundled();
+    __resetAppliedReleaseDigestForTests();
+    expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(false);
+    expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(false);
+  });
+
+  it("revokes live record authority without touching user-owned storage", async () => {
+    await applyCohort();
+    storage.set("user-owned-annual-fee", "275");
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(true);
+    await revokeDecisionSensitiveCatalogState();
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card"))
+      .toMatchObject({ eligible: false, annualFee: null });
+    expect(storage.get("user-owned-annual-fee")).toBe("275");
+  });
+
+  it("rejects forged capability objects, signed wrong values and signed mixed releases", async () => {
+    expect(isRewardsRecordCapability(Object.freeze({
+      type: "rewards-record-capability-v1",
+      getRecord: () => ({ status: "ELIGIBLE" }),
+    }))).toBe(false);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+
+    const unsigned = structuredClone(signedEnvelope);
+    delete unsigned.signature;
+    await expect(signPublicCatalogEnvelope(unsigned, {
+      CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: signingKey,
+      CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+    }, {
+      now: new Date(NOW),
+      acceptedNativeBridgeCapability: Object.freeze({ type: "forged" }),
+    })).rejects.toThrow("catalog_native_compiler_authority_required");
+
+    const wrongValue = await buildSignedCohort({
+      releaseId: "disposable-option-b-wrong-value",
+      version: "2026.09.12.option-b.2",
+      bypassWorkerPreparation: true,
+      mutateBeforeSign: (payload) => {
+        payload.REWARDS_CATALOG["Quicksilver Cash Rewards"]["catch-all"] = 99;
+      },
+    });
+    expect((await validateSignedOtaCatalogEnvelope(wrongValue, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    expect((await applyVerifiedCatalogEnvelope(wrongValue, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).accepted).toBe(false);
+
+    const mixedRelease = await buildSignedCohort({
+      releaseId: "disposable-option-b-mixed-release",
+      version: "2026.09.12.option-b.3",
+      bypassWorkerPreparation: true,
+      mutateBeforeSign: (payload) => {
+        const eligible = payload.RECORD_CURRENTNESS.sections
+          .find((section) => section.payloadKey === "REWARDS_CATALOG")
+          .recordAvailability.recordStates.find((state) => state.status === "ELIGIBLE");
+        eligible.releaseId = "another-release";
+      },
+    });
+    expect((await validateSignedOtaCatalogEnvelope(mixedRelease, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    expect((await applyVerifiedCatalogEnvelope(mixedRelease, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).accepted).toBe(false);
+  });
+
+  it("rejects mutation after signature verification", async () => {
+    const envelope = structuredClone(signedEnvelope);
+    expect((await validateSignedOtaCatalogEnvelope(envelope, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    envelope.REWARDS_CATALOG["Quicksilver Cash Rewards"]["catch-all"] = 12;
+    expect((await applyVerifiedCatalogEnvelope(envelope, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).accepted).toBe(false);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+  });
+
+  it("rolls an interrupted replacement back to the prior complete snapshot", async () => {
+    await applyCohort();
+    const successor = await buildSignedCohort({
+      releaseId: "disposable-option-b-successor",
+      version: "2026.09.12.option-b.4",
+      generatedAt: "2026-09-12T16:00:01.000Z",
+    });
+    expect((await validateSignedOtaCatalogEnvelope(successor, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    const realRewards = sectionAction("REWARDS_CATALOG");
+    let interrupt = true;
+    const result = await applyVerifiedCatalogEnvelope(successor, {
+      pinnedKeys,
+      subtle: webcrypto.subtle,
+      sectionActions: {
+        REWARDS_CATALOG: {
+          reset: realRewards.reset,
+          inject: async (payload) => {
+            const applied = await realRewards.inject(payload);
+            if (interrupt) {
+              interrupt = false;
+              throw new Error("disposable interruption");
+            }
+            return applied;
+          },
+        },
+      },
+    });
+    expect(result).toMatchObject({ accepted: false, failedStage: "UNCAUGHT" });
+    expect(result.rollback.complete).toBe(true);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+  });
+
+  it("does not preserve an expired snapshot when a replacement is refused", async () => {
+    await applyCohort();
+    const successor = await buildSignedCohort({
+      releaseId: "disposable-option-b-expired-successor",
+      version: "2026.09.12.option-b.5",
+      generatedAt: "2026-09-12T16:00:01.000Z",
+    });
+    vi.advanceTimersByTime(30 * 60_000 + 1);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+    expect((await validateSignedOtaCatalogEnvelope(successor, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    expect((await applyVerifiedCatalogEnvelope(successor, {
+      pinnedKeys, subtle: webcrypto.subtle,
+    })).accepted).toBe(false);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+  });
+});

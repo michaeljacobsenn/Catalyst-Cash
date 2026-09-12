@@ -23,10 +23,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const AS_OF = REWARDS_EVIDENCE_RECEIPT.generatedAt;
 const RECEIPT_ROW_COUNT = Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length;
-// Pin the intentional mismatch rather than deriving the expectation from the
-// implementation under test: the published v4 receipt must establish no proof
-// after the verifier moves to v5.
-const EXPECTED_PARTIAL_ROW_COUNT = 0;
+// The current v5 receipt is reusable semantic evidence, while record authority
+// remains withheld until native binding closure is present.
+const EXPECTED_PARTIAL_ROW_COUNT = RECEIPT_ROW_COUNT;
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 let cachedArtifact;
@@ -55,7 +54,7 @@ function fixture() {
       minimumAuthoritativeSources: 1,
     },
   };
-  const observedAt = "2026-07-28T03:00:00.000Z";
+  const observedAt = new Date(Date.parse(AS_OF) - 60 * 60_000).toISOString();
   const source = {
     url: "https://official.example/pricing",
     finalUrl: "https://official.example/pricing",
@@ -91,7 +90,7 @@ function fixture() {
     recordValueHash: sha256Canonical(record.value),
     proofTargetHash: proofPolicy.proofTargetHash,
     observedAt,
-    expiresAt: "2026-07-29T03:00:00.000Z",
+    expiresAt: new Date(Date.parse(observedAt) + 24 * 60 * 60_000).toISOString(),
     sourceAuthority: surface.sourcePolicy.authority,
     sources: [source],
     assertions,
@@ -106,10 +105,10 @@ function fixture() {
 }
 
 describe("record-level catalog evidence", () => {
-  it("refuses the published v4 receipt under the v5 semantic verifier", () => {
+  it("recognizes the published v5 semantic receipt without treating it as record authority", () => {
     expect(REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
-    expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v4");
-    expect(REWARDS_EVIDENCE_RECEIPT.rows).toHaveProperty("American Express Blue Business Cash Card");
+    expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v5");
+    expect(REWARDS_EVIDENCE_RECEIPT.rows).toHaveProperty("Alliant Cashback Visa Signature Credit Card");
   });
 
   it("enumerates every external record exactly once and keeps all 41 surfaces registered", async () => {
@@ -220,9 +219,10 @@ describe("record-level catalog evidence", () => {
     expect(partial.every((row) =>
       row.reasonCodes.includes("REQUIRED_RISK_FIELDS_INCOMPLETE")
       && row.reasonCodes.includes("OFFICIAL_HOST_ATTESTATION_INCOMPLETE"))).toBe(true);
-    expect(rewardRows.every((row) => row.reasonCodes.includes("REWARDS_EVIDENCE_ARTIFACT_STALE"))).toBe(true);
-    expect(rewardRows.filter((row) => row.reasonCodes.includes("REWARDS_RECEIPT_BINDING_INVALID")))
-      .toHaveLength(RECEIPT_ROW_COUNT);
+    expect(rewardRows.filter((row) => row.reasonCodes.includes("RECEIPT_MISSING")))
+      .toHaveLength(308);
+    expect(rewardRows.filter((row) => row.reasonCodes.includes("EMBEDDED_EVIDENCE_STATUS_NOT_VERIFIED")))
+      .toHaveLength(1);
     expect(rewardRows.every((row) => row.state === "EVIDENCE_DEBT")).toBe(true);
     expect(rewardRows.every((row) => !row.automaticMonetaryGuidanceEligible)).toBe(true);
   });
@@ -267,7 +267,7 @@ describe("record-level catalog evidence", () => {
   it("rejects stale or boundary-expired receipts and incomplete or colliding official-host ownership", () => {
     const { record, proofPolicy, surface, binding } = fixture();
     const stale = structuredClone(binding);
-    stale.expiresAt = "2026-07-28T02:00:00.000Z";
+    stale.expiresAt = new Date(Date.parse(AS_OF) - 1).toISOString();
     expect(validateRecordEvidenceBinding({
       binding: stale,
       record,

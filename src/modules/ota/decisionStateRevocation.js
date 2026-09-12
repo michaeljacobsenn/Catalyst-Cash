@@ -38,6 +38,7 @@ import {
 import {
   resetRewardsCatalogToBundled,
 } from "../rewardsCatalog.js";
+import { resetRewardsRecords } from "./rewardsRecordAdmission.js";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 let decisionStateRevocationTimer = null;
@@ -46,6 +47,11 @@ function clearDecisionStateRevocationTimer() {
   if (decisionStateRevocationTimer == null) return;
   globalThis.clearTimeout(decisionStateRevocationTimer);
   decisionStateRevocationTimer = null;
+}
+
+export function suspendDecisionStateAuthorization() {
+  clearDecisionStateRevocationTimer();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 }
 
 /**
@@ -66,6 +72,7 @@ export async function revokeDecisionSensitiveCatalogState(options = {}) {
   resetPublicCardIncentivesToBundled();
   resetPublicOffersToBundled();
   resetPublicWelcomeBonusesToBundled();
+  resetRewardsRecords();
   resetRewardsCatalogToBundled();
 
   const { resetCancellationLinksToBundled } = await import(

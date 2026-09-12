@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   signCatalogEnvelope,
@@ -151,6 +151,8 @@ describe("closed per-record rewards availability contract", () => {
   });
 
   it("requires a cryptographically verified PER_RECORD envelope before issuing the typed capability", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW));
     const { section, currentness, trustedBaseline, catalog, evidence } = await fixture();
     const pair = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
@@ -208,5 +210,6 @@ describe("closed per-record rewards availability contract", () => {
     expect(capability.getRecord("rewards-card:1-67-cash-back-visa")).toBeNull();
     expect(capability.getState("rewards-card:1-67-cash-back-visa").status).toBe("UNAVAILABLE");
     expect(isRewardsRecordCapabilityCurrent(capability, NOW)).toBe(true);
+    vi.useRealTimers();
   });
 });

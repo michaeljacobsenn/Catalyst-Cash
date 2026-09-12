@@ -23,7 +23,7 @@ import {
   isRewardsCatalogMutationAuthorized,
 } from "./rewardsCatalogTrust.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
-
+import { getRewardsRecordCoverage } from "./ota/rewardsRecordAdmission.js";
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
 export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
@@ -2938,7 +2938,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     let issuerBoost = null;
     let rateOverrideApplied = false;
 
-    if (cardRules.rotating && catalogKey) {
+    if (cardRules.rotating && catalogKey && options?.verifiedRotatingEligible !== false) {
       const activeCategories = getActiveRotatingCategories(options?.card, catalogKey, options);
       if (activeCategories.has(normalizedCategory)) {
         multiplier = cardRules.rotating;
@@ -3075,15 +3075,6 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   return applyRateOverride({ multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null }, resolvedCategory);
 }
 
-/**
- * Headless utility to determine the optimal card from a portfolio for a given category.
- * Used by the Transaction Feed to calculate "Missed Opportunities" and show "Best Card" taglets.
- * @param {Array} cards The user's active credit card portfolio.
- * @param {string} category The predicted purchase category.
- * @param {object} customValuations Optional user overrides for cents-per-point.
- * @param {object} usedCaps Optional object mapping cardId to used cap amounts.
- * @param {number} spendAmount Optional spend amount to account for caps.
- */
 export function rankOptimalCards(cards, category, customValuations = {}, options = {}) {
   if (!cards || cards.length === 0 || !category) return null;
   const usedCaps = options?.usedCaps || {};
@@ -3101,13 +3092,16 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantIdentity);
   const manualPreview = options?.evidenceMode === "manual-preview";
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
-
-  const scored = cards.map(card => {
-    if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
-    if (!wasCardOwnedOn(card, options?.transactionDate)) return null;
+  const declaredCards = cards.filter((card) => wasCardOwnedOn(card, options?.transactionDate));
+  if (!manualPreview && declaredCards.some((card) =>
+    !getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate,
+      { transactionDate: options?.transactionDate })?.eligible)) return null;
+  const scored = declaredCards.map(card => {
+    if (manualPreview && isRewardsCatalogCardDiscontinued(card?.name)) return null;
     const rewardRuleEvidence = manualPreview
       ? null
-      : getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate);
+      : getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate,
+        { transactionDate: options?.transactionDate });
     if (!manualPreview && !rewardRuleEvidence?.eligible) return null;
     const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = card || {};
     const rankingCard = manualPreview ? card : evidenceSafeCard;
@@ -3121,6 +3115,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
           issuerBoosts: {},
           merchantIdentity,
           rotatingCategories: null,
+          verifiedRotatingEligible: rewardRuleEvidence.rotatingEligible,
         };
     const rewardInfo = getCardMultiplier(
       card.name,
@@ -3279,7 +3274,7 @@ export function resetRewardsCatalogToBundled() {
   activeRewardsEvidenceReceipt = REWARDS_EVIDENCE_RECEIPT;
 }
 
-export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date()) {
+export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date(), options = {}) {
   return getHomeRewardRuleEvidenceRuntime({
     cardNameOrKey,
     referenceDate,
@@ -3289,6 +3284,7 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
     resolveCatalogRulesByKey,
     getRewardsDecisionBindingFailure,
     getCurrentRewardQuarter,
+    transactionDate: options.transactionDate,
   });
 }
 
@@ -3305,12 +3301,13 @@ export function getCardAnnualFeeEvidence(cardNameOrKey, referenceDate = new Date
 }
 
 export function getVerifiedCardMultiplier(card, category, options = {}) {
-  if (!isDecisionSectionRuntimeAuthorized("VALUATIONS")) return null;
   const sourceCard = typeof card === "string" ? { name: card } : card;
   const cardName = String(sourceCard?.name || "").trim();
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
   const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate);
   if (!rewardRuleEvidence.eligible) return null;
+  if (rewardRuleEvidence.currency !== "CASH"
+    && !isDecisionSectionRuntimeAuthorized("VALUATIONS")) return null;
 
   const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = sourceCard || {};
   const rewardInfo = getCardMultiplier(cardName, category, {}, {
@@ -3319,6 +3316,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
     card: evidenceSafeCard,
     issuerBoosts: {},
     rotatingCategories: null,
+    verifiedRotatingEligible: rewardRuleEvidence.rotatingEligible,
   });
   return {
     ...rewardInfo,
@@ -3349,6 +3347,7 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
+  const coverage = getRewardsRecordCoverage();
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
     version: REWARDS_CATALOG_METADATA.builtInVersion,
@@ -3359,12 +3358,13 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
     status: "unverified",
     isStale: true,
     evidenceAuthoritative: false,
-    label: "Evidence incomplete",
+    label: `${coverage.eligible} of ${coverage.denominator} verified`,
+    coverage,
     rotatingGaps,
     currentQuarter: getCurrentRewardQuarter(referenceDate),
     detail: rotatingGaps.length > 0
       ? `Current-quarter rotating categories are unverified for ${rotatingGaps.join(", ")}.`
-      : "Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.",
+      : `${coverage.eligible} of ${coverage.denominator} rewards records have current authorization. Automatic comparisons require every wallet record.`,
   };
 }
 

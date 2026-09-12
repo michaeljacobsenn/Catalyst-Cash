@@ -8,7 +8,7 @@ import {
   isCanonicalIso, isHash, sha256Bytes, sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
-  buildCurrentRewardsEvidenceReceipt,
+  resolveRewardsReceiptRow, loadRewardsEvidenceReceiptInputs,
 } from "./generate-rewards-evidence-receipt.mjs";
 import {
   buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence,
@@ -110,6 +110,8 @@ export async function intakeAuthenticatedNativeRewardsRelease({
     throw new TypeError("real governed ledger, snapshot and current clock required");
   }
   const root = verifyAcceptedRuntimeBytes(nativeRuntimeRoot);
+  const { CatalogLedger } = await import(pathToFileURL(path.join(root, "lib/control-plane.mjs")));
+  if (!(ledger instanceof CatalogLedger)) throw new TypeError("native CatalogLedger identity required");
   const { readCatalogRecordRelease } = await import(pathToFileURL(path.join(root, "lib/record-control.mjs")));
   const release = readCatalogRecordRelease({
     ledger, directory: releaseDirectory, expectedAppCommit: appSnapshotCommit, now: new Date(asOf),
@@ -122,6 +124,7 @@ export async function intakeAuthenticatedNativeRewardsRelease({
   const capability = Object.freeze({
     type: "authenticated-native-rewards-preparation", operationalAuthorization: false,
     appSnapshotCommit, asOf, bridgeHash: release.receiptBridge.document.bundleCanonicalHash,
+    nativeReleaseId: release.manifest.releaseId,
   });
   const internal = structuredClone({
     bridge: release.receiptBridge.document,
@@ -204,7 +207,9 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   verifyAcceptedRuntimeBytes(native.runtimeRoot);
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map((target) => [target.cardName, target]));
-  const receipt = buildCurrentRewardsEvidenceReceipt({ now: new Date(asOf) });
+  const receipt = { schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v5",
+    generatedAt: asOf, freshnessSlaDays: 1,
+    surfaceContractHash: loadRewardsEvidenceReceiptInputs(ROOT).artifact.surfaceContractHash, rows: {} };
   const plan = await buildCatalogRecordWatchPlan({ generatedAt: asOf });
   const embedded = new Map(native.embedded.map(([name, bytes]) => [name, Buffer.from(bytes)]));
   const reconciliation = reconcileNativeRewardsBindings({ bindings: native.bindings, plan, asOf });
@@ -213,6 +218,24 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     binding.surfaceId + "\0" + binding.recordId, binding,
   ]));
   const outcomes = [];
+  for (const [cardName, target] of targets) {
+    const recordValue = canonicalRewardsRecordParts(catalog.REWARDS_CATALOG, cardName).recordValue;
+    const record = plan.records.find((candidate) => candidate.surfaceId === "REWARDS_CATALOG"
+      && candidate.recordValueHash === sha256Canonical(recordValue));
+    const binding = nativeByKey.get(record.surfaceId + "\0" + record.recordId);
+    const source = binding?.sources?.[0];
+    const raw = source && embedded.get("captures/" + source.captureHash + ".bin");
+    if (!raw || source.url !== target.sourceUrl || Date.parse(binding.expiresAt) <= Date.parse(asOf)) continue;
+    const semantic = evaluateRewardsSemanticEvidence(cardName, target.claims, raw, source.captureMediaType,
+      { includeNormalizedCapture: true });
+    if (semantic.semanticStatus !== "VERIFIED" || !semantic.normalizedCapture) continue;
+    const resolved = resolveRewardsReceiptRow(catalog.REWARDS_CATALOG, cardName);
+    receipt.rows[cardName] = { claimSetHash: target.claimSetHash, contentHash: semantic.contentHash,
+      evidenceCaptureHash: encodeNormalizedEvidenceCapture(semantic.normalizedCapture).captureHash,
+      ...(resolved.inheritanceChain.length > 1 ? { inheritanceChain: resolved.inheritanceChain } : {}),
+      observedAt: binding.observedAt, provedClaimIds: semantic.claimResults.map((claim) => claim.claimId).sort(),
+      resolvedRow: resolved.row, rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash };
+  }
   for (const [cardName, row] of Object.entries(receipt.rows)) {
     const recordValue = canonicalRewardsRecordParts(catalog.REWARDS_CATALOG, cardName).recordValue;
     const record = plan.records.find((candidate) => candidate.surfaceId === "REWARDS_CATALOG"
@@ -251,8 +274,12 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
         }
       }
       if (errors.length === 0) {
-        const hosts = [...new Set([new URL(source.url).hostname, new URL(source.finalUrl).hostname,
-          ...source.redirectHosts])].sort();
+        const redirectHosts = [
+          ...source.redirectHosts.slice(0, -1),
+          new URL(source.finalUrl).hostname,
+        ];
+        const hosts = [...new Set([new URL(source.url).hostname,
+          new URL(source.finalUrl).hostname, ...redirectHosts])].sort();
         // Preserve original native object/hash domains separately. These are
         // DERIVED attestations from fully verified same-wire approvals, never
         // renamed native signed packets or retroactive signed transports.
@@ -263,7 +290,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
           sources: [{
             url: source.url, finalUrl: source.finalUrl, contentHash: row.contentHash,
             captureHash: row.evidenceCaptureHash, observedAt: row.observedAt,
-            redirectHosts: [...source.redirectHosts.slice(0, -1), new URL(source.finalUrl).hostname],
+            redirectHosts,
           }],
           coveredProofUnits: ["identity:product", ...row.provedClaimIds.map((id) => "claim:" + id),
             "receipt:observedAt", "receipt:sourceAuthority", "receipt:sourcePolicy"].sort(),
@@ -287,6 +314,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   // receipt child. Final P-256 envelope signs both receipt and native closure.
   receipt.nativeRecordProofBridge = native.bridge;
   native.compiledBindings = compiledBindings;
+  native.compiledReceipt = receipt;
   native.compiledAt = asOf;
   return { operationalAuthorization: false, receipt, outcomes, nativeReconciliation: reconciliation.outcomes,
     nativeBridgeHash: capability.bridgeHash };
@@ -307,5 +335,6 @@ export function resolveCompiledNativeRecordBindings(capability, asOf) {
     throw new TypeError("authenticated native release changed before evidence integration");
   }
   verifyAcceptedRuntimeBytes(native.runtimeRoot);
-  return { bindings: structuredClone(native.compiledBindings), bridgeHash: capability.bridgeHash };
+  return { bindings: structuredClone(native.compiledBindings), bridgeHash: capability.bridgeHash,
+    receipt: structuredClone(native.compiledReceipt) };
 }
