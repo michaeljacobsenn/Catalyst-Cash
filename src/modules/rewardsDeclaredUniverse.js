@@ -40,7 +40,11 @@ export function resolveTransactionTimeRewardsUniverse(cards, transactionDate, re
       || !ownedSinceKey || card?.ownedSinceEstimated === true) return null;
     ids.add(cardId);
     recordKeys.add(recordKey);
-    if (ownedSinceKey > transactionKey) continue;
+    if (ownedSinceKey === transactionKey) {
+      const ownedTime = exactTime(card?.ownedSince);
+      if (transactionTime === null || ownedTime === null) return null;
+      if (ownedTime > transactionTime) continue;
+    } else if (ownedSinceKey > transactionKey) continue;
     const closure = closedState(card);
     if (closure.closed) {
       const closedKey = dateKey(closure.effectiveAt);

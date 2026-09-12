@@ -122,6 +122,7 @@ describe("chat output guardrails", () => {
       selectedProvider: "openai",
       effectiveContext: {
         financialBrief: {
+          cards: [{ name: "Quicksilver Cash Rewards" }, { name: "Unavailable Card" }],
           rewardsComparison: {
             comparisonEligible: false,
             eligibleCardCount: 1,
@@ -137,5 +138,37 @@ describe("chat output guardrails", () => {
 
     expect(result.gateGuardStatus).toBe("not-applicable");
     expect(result.resultText).toBe("Quicksilver earns 1.5% on this purchase.");
+  });
+
+  it("blocks rewards-choice paraphrases that omit card and rewards terminology", async () => {
+    const result = await enforceBlockedGateChatOutput({
+      env: {},
+      handler: async () => "should not run",
+      apiKey: "key",
+      effectiveSnapshot: "Which should I use for groceries?",
+      resolvedSystemPrompt: "system",
+      effectiveHistory: [],
+      resolvedModel: "model",
+      providerTimeoutMs: 30_000,
+      selectedProvider: "openai",
+      effectiveContext: {
+        financialBrief: {
+          cards: [{ name: "Quicksilver Cash Rewards" }, { name: "Unavailable Card" }],
+          rewardsComparison: {
+            comparisonEligible: false,
+            eligibleCardCount: 1,
+            walletCardCount: 2,
+            globalEligibleRecordCount: 4,
+            globalRecordCount: 339,
+          },
+        },
+      },
+      result: { usage: { promptTokens: 1, completionTokens: 1 } },
+      resultText: "Choose Quicksilver; it earns more.",
+    });
+
+    expect(result.gateGuardStatus).toBe("rewards-comparison-closed");
+    expect(result.resultText).not.toContain("Quicksilver");
+    expect(result.resultText).toContain("only 1 of 2 wallet cards");
   });
 });

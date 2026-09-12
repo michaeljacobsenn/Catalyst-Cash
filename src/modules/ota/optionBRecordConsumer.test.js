@@ -329,6 +329,16 @@ describe("Option B native record consumer path", () => {
       name: "Unknown Card",
       ownedSince: "2020-01-01",
     }], "groceries", {}, options)).toBeNull();
+
+    const sameDayCard = [{ id: "quick", name: "Quicksilver Cash Rewards" }];
+    expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12" }],
+      "groceries", {}, options)).toBeNull();
+    expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12T15:00:00.000Z" }],
+      "groceries", {}, options)?.[0]?.id).toBe("quick");
+    expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12T17:00:00.000Z" }],
+      "groceries", {}, options)).toEqual([]);
+    expect(rankOptimalCards([{ ...sameDayCard[0], ownedSince: "2026-09-12T15:00:00.000Z" }],
+      "groceries", {}, { ...options, transactionDate: "2026-09-12" })).toBeNull();
   });
 
   it("replays the signed cached envelope and refuses to resurrect it after expiry", async () => {
