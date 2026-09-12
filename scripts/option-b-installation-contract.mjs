@@ -1,0 +1,176 @@
+// Exact offline installation bindings. These are integrity pins, never authority.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
+import { acquisitionState } from './acquisition-grant-ledger.mjs';
+import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
+
+export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const BINDING = Object.freeze({
+  acceptedCommit: '4e6b085ad6d04083811d25861eb34ec05b95c44a',
+  pilotSnapshot: '61efa6708dab3caa96607e3fd11f7c3101465ceb',
+  manifestDigest: '19a7a49dbd9042c430dfe26b9badf781533e850cda805b4adad1a4a13d561462',
+  candidateRootHash: 'a4e3cabb523742ae6f6c39c1d124b407d1d95aa9fcac0e30deaff1d6522f186d',
+  boundedPatchHash: '717956848cc7f407929e55220748b6fe880dbb20ffabb922a8bd34628af8af9a',
+});
+export const PRIOR_ROOT = 'd0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32';
+const VERIFIER_HASH = '7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd';
+export const RUNTIME_MANIFEST = 'runtime-package-manifest-v19.1.json';
+const DEPENDENCIES = Object.freeze([
+  'catalog/option-b-pilot-manifest.json', 'scripts/prepare-freshness-runtime.mjs',
+  'scripts/runtime-patches/bounded-pilot.patch', 'scripts/runtime-patches/diagnostic-bounds.patch',
+  'scripts/runtime-patches/diagnostic-bounds.pins.json', 'scripts/bounded-pilot-entry.mjs',
+  'scripts/option-b-pilot-package.mjs', 'scripts/catalog-record-release.mjs',
+  'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/rewards-record-consumer-preparation.mjs',
+  'shared/catalogSigningKeys.js', 'worker/src/lib/catalogSigningReadiness.js',
+  'shared/recordCurrentnessRuntime.js', 'shared/recordCurrentness.js',
+  'src/modules/ota/releaseAdmission.js', 'public/data/catalog.json',
+  'catalog/maintenance-surface-registry.json', 'catalog/surface-contract.json',
+  'catalog/typed-record-adapter-pins.json', 'scripts/source-group-evidence.mjs',
+  'src/modules/cardIncentiveRecommendation.ts',
+]);
+export function fail(message) { throw new Error('inactive installation: ' + message); }
+export const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+export function canonicalDirectory(input) {
+  const root = path.resolve(input);
+  if (fs.realpathSync(root) !== root || !fs.lstatSync(root).isDirectory()) fail('unsafe directory');
+  return root;
+}
+export function readRegular(file) {
+  const absolute = path.resolve(file);
+  if (fs.realpathSync(absolute) !== absolute) fail('symlinked input');
+  const fd = fs.openSync(absolute, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > 32 * 1024 * 1024) fail('input must be a bounded regular file');
+    return fs.readFileSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+export function acceptedBytes(relative) {
+  return execFileSync('git', ['show', BINDING.acceptedCommit + ':' + relative], { cwd: REPOSITORY, maxBuffer: 32 * 1024 * 1024 });
+}
+export async function verifyRuntime(root, expected) {
+  root = canonicalDirectory(root);
+  const verifier = path.join(root, 'lib/runtime-package-integrity.mjs');
+  const verifierBytes = readRegular(verifier);
+  if (hash(verifierBytes) !== VERIFIER_HASH) fail('untrusted verifier');
+  // This pinned module imports builtins only; execute the exact bytes checked.
+  const api = await import('data:text/javascript;base64,' + verifierBytes.toString('base64'));
+  const result = api.verifyRuntimePackageIntegrity({ root });
+  if (result.rootHash !== expected) fail('runtime root mismatch');
+  return { root, rootHash: result.rootHash, fileCount: result.fileCount };
+}
+const verifiedInputs = new WeakSet();
+export async function verifyInstallationInputs({ repository = REPOSITORY, candidateRoot, priorRuntime, fullPlist }) {
+  repository = canonicalDirectory(repository);
+  const dependencies = {};
+  for (const relative of DEPENDENCIES) {
+    const actual = readRegular(path.join(repository, relative));
+    const expected = acceptedBytes(relative);
+    if (hash(actual) !== hash(expected)) fail('dependency mismatch: ' + relative);
+    dependencies[relative] = hash(actual);
+  }
+  const manifest = JSON.parse(readRegular(path.join(repository, 'catalog/option-b-pilot-manifest.json')));
+  validateBoundedPilotManifest(manifest, BINDING.manifestDigest, BINDING.pilotSnapshot);
+  if (manifest.selectedRecords.length !== 10 || manifest.sourceGroups.length !== 10
+    || manifest.inputs.boundedWatcherPatchSha256 !== BINDING.boundedPatchHash
+    || manifest.accounting.baselineStarts !== 429 || manifest.accounting.maximumPilotStarts !== 50) fail('manifest scope drift');
+  if (!acceptedBytes('shared/catalogSigningKeys.js').toString().includes('catalog-p256-2026-07')) fail('signer key mismatch');
+  const candidate = await verifyRuntime(candidateRoot, BINDING.candidateRootHash);
+  const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
+  const candidateMetadata = JSON.parse(readRegular(path.join(path.dirname(candidate.root), 'candidate.json')));
+  if (candidateMetadata.status !== 'INACTIVE' || candidateMetadata.outputRootHash !== candidate.rootHash
+    || candidateMetadata.candidateRoot !== candidate.root || candidateMetadata.inputRootHash !== prior.rootHash
+    || candidateMetadata.boundedPatchHash !== BINDING.boundedPatchHash
+    || candidateMetadata.installed !== false || candidateMetadata.scheduled !== false) fail('stale candidate metadata');
+  const ledger = acquisitionState(APPROVED_ACQUISITION_LEDGER);
+  if (!ledger.accountingKnown || ledger.starts !== 429 || ledger.ceilings.requestStarts !== 600
+    || hash(readRegular(APPROVED_ACQUISITION_LEDGER)) !== manifest.accounting.baselineLedgerHash) fail('durable 429/600 ledger baseline drift');
+  const fullBytes = readRegular(fullPlist);
+  const full = parsePlist(fullBytes);
+  if (full.Label !== 'com.catalystcash.catalog-control' || full.ProgramArguments?.[1] !== path.join(prior.root, 'tools/run-control-cycle.mjs')
+    || full.WorkingDirectory !== prior.root) fail('prior FULL configuration mismatch');
+  if (full.ProgramArguments.some(arg => String(arg).includes('bounded-pilot'))) fail('prior mode is not FULL');
+  validateFullConfiguration(full, prior.root);
+  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 171, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior, full, fullBytes,
+    fullHash: hash(fullBytes), fullPlist: path.resolve(fullPlist) };
+  verifiedInputs.add(result);
+  return result;
+}
+export function assessInstallationReadiness(result) {
+  if (!verifiedInputs.has(result)) fail('readiness requires verified inputs; caller booleans are not authority');
+  // The accepted manifest carries no operational authority. A stage cannot grant it.
+  return { ready: false, decision: 'BLOCKED', blockers: ['watcher snapshot authorization', 'reviewer distinct-role authorization',
+    'judge distinct-role authorization', 'appSigner protected P-256 readiness', 'revocationAuthority current signed lifecycle',
+    'current governed release for pilot snapshot', 'protected selector/cutover authorization', 'CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE: sealed bounded child lacks shared-ledger/pilot/replay hook'] };
+}
+export function parsePlist(bytes) {
+  // plutil parses format, including XML/binary plist, without invoking the job.
+  return JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', '--', '-'], { input: bytes, maxBuffer: 32 * 1024 * 1024 }));
+}
+export function plistBytes(config) {
+  return execFileSync('plutil', ['-convert', 'xml1', '-o', '-', '--', '-'], { input: JSON.stringify(config) });
+}
+export function releaseRequirements(result, output) {
+  return { schemaVersion: 1, type: 'required-existing-governed-release', binding: BINDING,
+    directory: result.full.ProgramArguments[3], bindingReceipt: result.full.ProgramArguments[5],
+    status: 'MISSING_NOT_AUTHORIZED', stagedOutput: output, sourceGroupsHash: sha256Canonical(result.manifest.sourceGroups),
+    recordAssertionsHash: sha256Canonical(result.manifest.selectedRecords),
+    verifier: 'lib/governed-release.mjs:readGovernedReleaseBundle; verifyRegisteredGovernedRelease',
+    authority: 'existing watcher/reviewer/judge, revocation and protected P-256 contracts; stage grants nothing',
+    maxBundleAgeSeconds: 604800 };
+}
+function directBoundedBlueprintConfig(result, output) {
+  const release = releaseRequirements(result, output);
+  const inherited = result.full.EnvironmentVariables || {};
+  // Only configuration references, never secret bytes. Heartbeat and due triggers are absent.
+  const allowed = ['WATCHER_STATE_DIR', 'CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH',
+    'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH', 'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256',
+    'CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH', 'CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256'];
+  const environment = Object.fromEntries(allowed.filter(key => typeof inherited[key] === 'string').map(key => [key, inherited[key]]));
+  environment.CC_REPO = result.repository;
+  return { Label: 'com.catalystcash.catalog-control', Disabled: true,
+    ProgramArguments: [result.full.ProgramArguments[0], path.join(result.candidate.root, 'tools/run-bounded-pilot.mjs'),
+      '--pilot-manifest', path.join(result.repository, 'catalog/option-b-pilot-manifest.json'),
+      '--pilot-manifest-digest', BINDING.manifestDigest, '--release-bundle', release.directory,
+      '--release-binding', release.bindingReceipt, '--expected-app-commit', BINDING.pilotSnapshot,
+      '--max-bundle-age-seconds', String(release.maxBundleAgeSeconds)],
+    WorkingDirectory: result.candidate.root, EnvironmentVariables: environment,
+    ProcessType: 'Background', Umask: 63 };
+}
+
+export function validateFullConfiguration(full, priorRoot) {
+  const template = parsePlist(readRegular(path.join(priorRoot, 'deploy/com.catalystcash.catalog-control.plist')));
+  const args = full.ProgramArguments;
+  const templateArgs = template.ProgramArguments;
+  // Snapshot may be a newer installed FULL configuration. Every other argument is pinned.
+  if (args.length !== templateArgs.length || args.some((arg, index) => index !== 7 && arg !== templateArgs[index])
+    || args[6] !== '--expected-app-commit' || !/^[a-f0-9]{40}$/.test(args[7])) fail('FULL executable/release configuration mismatch');
+  const fields = ['CC_REPO', 'WATCHER_STATE_DIR', 'CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH',
+    'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH', 'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256',
+    'CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH', 'CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256'];
+  for (const field of fields) if (full.EnvironmentVariables?.[field] !== template.EnvironmentVariables?.[field]) fail('FULL protected configuration reference mismatch: ' + field);
+}
+export function rollbackRequirements(result) {
+  return { runtimeRoot: result.prior.root, runtimeRootHash: result.prior.rootHash,
+    fullPlistSource: result.fullPlist, fullPlistHash: result.fullHash, preservedFullPlist: 'prior-full.plist',
+    atomicUnit: 'one immutable selection bundle containing runtime reference and launchd config',
+    execution: 'NOT_PERFORMED; protected selector adoption and launchd cutover require separate authority',
+    recovery: 'retain prior FULL bytes/runtime, reverse authorized configuration selection; never restore ledger or credentials' };
+}
+
+export function boundedBlueprint(result, output) {
+  return { type: 'non-executable-bounded-launch-blueprint', executable: false,
+    missingCapability: 'CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE',
+    arguments: directBoundedBlueprintConfig(result, output).ProgramArguments };
+}
+export function boundedConfig(result, output) {
+  const config = directBoundedBlueprintConfig(result, output);
+  config.ProgramArguments = [config.ProgramArguments[0], path.join(REPOSITORY, 'scripts/option-b-installation-package.mjs'), '--launch-preflight', output];
+  config.WorkingDirectory = REPOSITORY;
+  return config;
+}
