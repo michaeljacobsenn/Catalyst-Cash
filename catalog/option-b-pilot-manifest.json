@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-12T21:18:43.526Z",
-  "applicationSnapshotCommit": "1b2290d159dd296cc2f8f9231a4db9362a50d93e",
+  "preparedAt": "2026-09-12T22:02:03.597Z",
+  "applicationSnapshotCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
   "applicationSnapshot": {
-    "baseCommit": "1b2290d159dd296cc2f8f9231a4db9362a50d93e",
+    "baseCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "11a2a9c9f408a04644de4c2a6ee7066fbfc4ea06b274783f500093f75602c5d6"
+    "overlayDigest": "24aa116d4e6f1f6912760fbb9ee0e3e6c63099f7358309a13456ec594a89123b"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -1463,19 +1463,21 @@
     "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
     "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
-    "pilotToolSha256": "438304c3c36f7f090c3c834c60fed34b1f4b3e0486b31ad79f8ddda832c1b8c5",
+    "pilotToolSha256": "6d3c7d1a9dedf543a91b1579664ea22bdbf535c79b8f5caf66bfde9157e51337",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
+    "boundedWatcherPatchSha256": "d83d1d43493f98eb8550458056eb277339ee7ecaefb42a4f3b8fc22f6dcfbfb3",
+    "boundedWatcherBuilderSha256": "cc975d749d91cbc9cc50b4d7f61f08a88624227a0204f7385481f119382cf7a6",
     "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
     "watchPlanTypedAdapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e"
   },
   "authority": {
     "watcher": {
       "roleId": "catalog-source-watcher",
-      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/run-control-cycle.mjs",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/run-bounded-pilot.mjs",
       "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-trust-store.json",
       "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-signing-credential.json",
       "configuredForPilotSnapshot": false,
-      "operatorAction": "Authorized watcher operator must bind a governed record release to the manifest application snapshot, run the selected sources, and export authenticated receipt hashes."
+      "operatorAction": "Authorized watcher operator must bind a governed record release to the manifest application snapshot, invoke the bounded governed entry with the exact pilot digest, and export authenticated receipt hashes."
     },
     "reviewer": {
       "roleId": "catalog-independent-safety-net",
@@ -1518,5 +1520,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "d413f186da3ea4797e6713cdf258185222df30e74f18c6092aacd2f4b2ecff9f"
+  "manifestDigest": "d1f8ee8c11865737c60adea7ddba87c74333360c676e61043a97c41dda2b2362"
 }

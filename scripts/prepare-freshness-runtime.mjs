@@ -9,6 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
 const VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const MANIFEST = "runtime-package-manifest-v19.1.json";
+const BOUNDED_PATCH = "bounded-pilot.patch";
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 function fail(message) { throw new Error("runtime candidate: " + message); }
 function requirePins(root, pins, phase) {
@@ -40,8 +41,10 @@ export async function prepareFreshnessRuntime({ source, output }) {
   const input = verifier.verifyRuntimePackageIntegrity({ root: sourceRoot });
   if (input.rootHash !== BASE_HASH) fail("UNPINNED_BASE_PACKAGE");
   const patchPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.patch");
+  const boundedPatchPath = path.join(ROOT, "scripts/runtime-patches", BOUNDED_PATCH);
   const pinPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.pins.json");
   const patchBytes = fs.readFileSync(patchPath);
+  const boundedPatchBytes = fs.readFileSync(boundedPatchPath);
   const pinBytes = fs.readFileSync(pinPath);
   const pins = JSON.parse(pinBytes);
   requirePins(sourceRoot, pins, "before");
@@ -65,6 +68,7 @@ export async function prepareFreshnessRuntime({ source, output }) {
   // Apply the already pinned patch bytes, not a path that could change after it was read.
   execFileSync("git", ["apply", "-p1", "-"], { cwd: candidateRoot, input: patchBytes, stdio: ["pipe", "pipe", "pipe"] });
   requirePins(candidateRoot, pins, "after");
+  execFileSync("git", ["apply", "-p1", "-"], { cwd: candidateRoot, input: boundedPatchBytes, stdio: ["pipe", "pipe", "pipe"] });
   const outputManifest = verifier.buildRuntimePackageManifest(candidateRoot);
   fs.chmodSync(path.join(candidateRoot, MANIFEST), 0o600);
   fs.writeFileSync(path.join(candidateRoot, MANIFEST), JSON.stringify(outputManifest, null, 2) + "\n");
@@ -76,9 +80,9 @@ export async function prepareFreshnessRuntime({ source, output }) {
     schemaVersion: 1, type: "inactive-freshness-runtime-candidate", status: "INACTIVE",
     sourceRoot, candidateRoot, inputRootHash: input.rootHash, outputRootHash: verified.rootHash,
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
-    patchHash: hash(patchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
+    patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
     installed: false, scheduled: false, paidExecution: false,
-    qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_AND_ADMITTED_INDEX_DISCOVERY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
+    qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_ADMITTED_INDEX_DISCOVERY_AND_INACTIVE_BOUNDED_PILOT_ENTRY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
     validationCommands: [
       "node tools/verify-syntax.mjs",
       // CC_REPO must name the app checkout that provides the release builder;

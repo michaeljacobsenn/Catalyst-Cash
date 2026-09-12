@@ -1,0 +1,246 @@
+diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
+--- a/lib/bounded-pilot.mjs	1969-12-31 19:00:00
++++ b/lib/bounded-pilot.mjs	2026-09-12 18:01:10
+@@ -0,0 +1,68 @@
++import fs from "node:fs";
++import { hashJson } from "./control-plane.mjs";
++
++const HASH = /^[a-f0-9]{64}$/;
++const COMMIT = /^[a-f0-9]{40}$/;
++function fail(message) { const error = new Error("BOUNDED_PILOT_" + message); error.code = "BOUNDED_PILOT_" + message; throw error; }
++function plain(value, field) { if (!value || typeof value !== "object" || Array.isArray(value)) fail(field.toUpperCase() + "_INVALID"); return value; }
++export function readBoundedPilotManifest(file, expectedDigest, expectedSnapshot) {
++  const stat = fs.lstatSync(file);
++  if (!stat.isFile() || stat.isSymbolicLink()) fail("MANIFEST_NOT_REGULAR");
++  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
++  plain(manifest, "manifest");
++  if (!HASH.test(String(expectedDigest || "")) || manifest.manifestDigest !== expectedDigest) fail("MANIFEST_DIGEST_MISMATCH");
++  const { manifestDigest, ...body } = manifest;
++  if (hashJson(body) !== manifestDigest) fail("MANIFEST_NOT_CANONICAL");
++  if (!COMMIT.test(String(expectedSnapshot || "")) || manifest.applicationSnapshotCommit !== expectedSnapshot) fail("SNAPSHOT_MISMATCH");
++  if (manifest.type !== "option-b-supervised-pilot-package" || manifest.schemaVersion !== 1) fail("MANIFEST_UNSUPPORTED");
++  const policy = plain(manifest.policy, "policy");
++  if (policy.globalRecordDenominator !== 339 || policy.currentEligibleRecordCount !== 0
++    || policy.currentUnavailableRecordCount !== 339 || policy.rotatingDemonstration !== "WITHHELD") fail("POLICY_INVALID");
++  if (manifest.operationallyReady !== false) fail("INACTIVE_REQUIRED");
++  if (!Array.isArray(manifest.selectedRecords) || !Array.isArray(manifest.sourceGroups)
++    || manifest.selectedRecords.length !== policy.selectedTargetCount
++    || manifest.sourceGroups.length !== manifest.selectedRecords.length) fail("COHORT_CLOSED_REQUIRED");
++  const ids = new Set();
++  for (const record of manifest.selectedRecords) {
++    plain(record, "record");
++    if (!/^rewards-card:[a-z0-9][a-z0-9:-]*$/.test(record.recordId)) fail("REWARDS_ONLY");
++    if (ids.has(record.recordId)) fail("DUPLICATE_RECORD");
++    ids.add(record.recordId);
++    if (typeof record.sourceUrl !== "string" || !record.sourceUrl.startsWith("https://")
++      || record.sourceHost !== new URL(record.sourceUrl).hostname) fail("RECORD_SOURCE_INVALID");
++  }
++  for (const group of manifest.sourceGroups) {
++    plain(group, "group");
++    const record = manifest.selectedRecords[group.index];
++    if (!Number.isSafeInteger(group.index) || !record || group.recordIds?.length !== 1
++      || group.recordIds[0] !== record.recordId || group.sourceUrl !== record.sourceUrl
++      || group.sourceHost !== record.sourceHost || group.nominalStarts !== 1
++      || !Number.isSafeInteger(group.maximumStarts) || group.maximumStarts < 1 || group.maximumStarts > 5) fail("DEPENDENCY_CLOSURE_INVALID");
++  }
++  if (new Set(manifest.sourceGroups.map((group) => group.sourceUrl)).size !== manifest.sourceGroups.length) fail("URL_COLLISION");
++  return Object.freeze(manifest);
++}
++export function selectBoundedSources(releaseManifest, pilotManifest, runKind = "SCOPED") {
++  if (runKind === "FULL") fail("FULL_MODE_BOUNDARY");
++  if (!Array.isArray(releaseManifest?.sources)) fail("RELEASE_SOURCES_MISSING");
++  const selected = [];
++  for (const group of pilotManifest.sourceGroups) {
++    const matches = releaseManifest.sources.filter((source) => source?.active === true
++      && Array.isArray(source.urls) && source.urls.some((url) => url?.url === group.sourceUrl
++        && Array.isArray(url.allowedHosts) && url.allowedHosts.length === 1
++        && url.allowedHosts[0] === group.sourceHost));
++    if (matches.length !== 1) fail("SOURCE_URL_AMBIGUOUS_OR_MISSING");
++    const source = matches[0];
++    if (!Array.isArray(source.facts) || source.facts.length < 1) fail("DEPENDENCY_FACT_MISSING");
++    if (source.facts.some((fact) => fact.surfaceId !== "REWARDS_CATALOG")) fail("DEPENDENCY_SURFACE_UNSUPPORTED");
++    selected.push(source);
++  }
++  if (new Set(selected.map((source) => source.sourceId)).size !== selected.length) fail("SOURCE_DUPLICATE");
++  return Object.freeze(selected);
++}
++export function requireAuthenticatedPilotAuthority(context) {
++  if (!context || context.available !== true) fail("AUTHORITY_UNAVAILABLE");
++  if (!context.signingCredential) fail("SIGNER_UNAVAILABLE");
++  if (!context.trustStore) fail("TRUST_STORE_UNAVAILABLE");
++  return context;
++}
+diff -ruN a/run.mjs b/run.mjs
+--- a/run.mjs	2026-09-12 17:49:16
++++ b/run.mjs	2026-09-12 18:01:20
+@@ -4,6 +4,11 @@
+   createRequestAdmissionControl,
+   readAdmissionJournal,
+ } from "./lib/request-admission.mjs";
++import {
++  readBoundedPilotManifest,
++  selectBoundedSources,
++  requireAuthenticatedPilotAuthority,
++} from "./lib/bounded-pilot.mjs";
+ 
+ import fs from "node:fs";
+ import os from "node:os";
+@@ -104,6 +109,8 @@
+   const valuedArguments = new Set([
+     "--manifest",
+     "--diagnostic-output",
++    "--bounded-pilot-manifest",
++    "--bounded-pilot-digest",
+     "--release-bundle",
+     "--release-binding",
+     "--expected-app-commit",
+@@ -141,6 +148,8 @@
+     if (!value || value.startsWith("--")) runError("RUN_ARGUMENT_INVALID", argument + " requires a value");
+     index += 1;
+     if (argument === "--diagnostic-output") options.diagnosticOutput = value;
++    if (argument === "--bounded-pilot-manifest") options.boundedPilotManifest = value;
++    if (argument === "--bounded-pilot-digest") options.boundedPilotDigest = value;
+     if (argument === "--manifest") options.manifestPath = value;
+     if (argument === "--release-bundle") options.releaseBundlePath = value;
+     if (argument === "--release-binding") options.releaseBindingPath = value;
+@@ -176,6 +185,10 @@
+   }
+   if (options.help) return options;
+   if (options.diagnosticOutput && !diagnostic) runError("DIAGNOSTIC_MODE_REQUIRED", "--diagnostic-output requires --diagnostic");
++  if (options.boundedPilotManifest && diagnostic) runError("RUN_ARGUMENT_INVALID", "bounded pilot cannot use diagnostic mode");
++  if (options.boundedPilotManifest && !options.boundedPilotDigest) runError("RUN_ARGUMENT_INVALID", "bounded pilot requires --bounded-pilot-digest");
++  if (options.boundedPilotDigest && !options.boundedPilotManifest) runError("RUN_ARGUMENT_INVALID", "bounded pilot requires --bounded-pilot-manifest");
++  if (options.mode === "SCOPED" && (options.only || options.limit > 0)) runError("RUN_ARGUMENT_INVALID", "bounded pilot cannot combine diagnostic selectors");
+   if (coverageSync && (diagnostic || options.only || options.limit > 0)) {
+     runError("RUN_ARGUMENT_INVALID", "--coverage-sync cannot be combined with diagnostic network scope");
+   }
+@@ -193,7 +206,7 @@
+   if (diagnostic && !options.only && options.limit === 0) {
+     runError("DIAGNOSTIC_SCOPE_REQUIRED", "--diagnostic requires --only or --limit");
+   }
+-  options.mode = coverageSync ? "COVERAGE_SYNC" : diagnostic ? "DIAGNOSTIC" : "FULL";
++  options.mode = coverageSync ? "COVERAGE_SYNC" : diagnostic ? "DIAGNOSTIC" : options.boundedPilotManifest ? "SCOPED" : "FULL";
+   if (options.mode !== "DIAGNOSTIC") {
+     if (options.manifestPath) {
+       runError(
+@@ -293,7 +306,7 @@
+     ledgerOptions = {},
+   } = {},
+ ) {
+-  if (!["FULL", "DIAGNOSTIC", "COVERAGE_SYNC"].includes(mode)) {
++  if (!["FULL", "SCOPED", "DIAGNOSTIC", "COVERAGE_SYNC"].includes(mode)) {
+     runError("RUN_MODE_INVALID", "run mode is invalid");
+   }
+   validateManifest(manifest);
+@@ -337,7 +350,7 @@
+     }
+     const effectiveManifest = preparation.manifest;
+     validateManifest(effectiveManifest);
+-    const synchronization = mode === "FULL"
++    const synchronization = mode === "FULL" || mode === "SCOPED"
+       ? assertManifestSynchronized(ledger, effectiveManifest)
+       : ledger.syncManifest(effectiveManifest);
+     let closed = false;
+@@ -1120,7 +1133,7 @@
+       : {
+         prepareManifest: (activeLedger, baseManifest) =>
+           applyRegisteredCatalogRecordDiscoveryOverlay(activeLedger, baseManifest, {
+-            required: options.mode === "FULL",
++            required: options.mode === "FULL" || options.mode === "SCOPED",
+           }),
+       }),
+   });
+@@ -1150,8 +1163,13 @@
+       );
+       return;
+     }
+-    if (options.mode === "FULL") verifyRegisteredGovernedRelease(ledger, governedRelease);
++    if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
+     let sources = manifest.sources.filter((source) => source.active);
++    if (options.mode === "SCOPED") {
++      const boundedPilot = readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit);
++      requireAuthenticatedPilotAuthority(transportProvenanceContext);
++      sources = selectBoundedSources(manifest, boundedPilot, options.mode);
++    }
+     if (options.only) {
+       sources = sources.filter(
+         (source) =>
+diff -ruN a/test/bounded-pilot-entry.test.mjs b/test/bounded-pilot-entry.test.mjs
+--- a/test/bounded-pilot-entry.test.mjs	1969-12-31 19:00:00
++++ b/test/bounded-pilot-entry.test.mjs	2026-09-12 18:01:10
+@@ -0,0 +1,46 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { hashJson } from "../lib/control-plane.mjs";
++import { readBoundedPilotManifest, selectBoundedSources, requireAuthenticatedPilotAuthority } from "../lib/bounded-pilot.mjs";
++import { parseRunArguments } from "../run.mjs";
++
++const snapshot = "61efa6708dab3caa96607e3fd11f7c3101465ceb";
++function pilot(overrides = {}) {
++  const body = { schemaVersion: 1, type: "option-b-supervised-pilot-package", applicationSnapshotCommit: snapshot,
++    policy: { globalRecordDenominator: 339, selectedTargetCount: 1, currentEligibleRecordCount: 0, currentUnavailableRecordCount: 339, rotatingDemonstration: "WITHHELD" }, operationallyReady: false,
++    selectedRecords: [{ recordId: "rewards-card:alpha", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
++    sourceGroups: [{ index: 0, sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example", recordIds: ["rewards-card:alpha"], nominalStarts: 1, maximumStarts: 5 }], ...overrides };
++  return { ...body, manifestDigest: hashJson(body) };
++}
++const source = { sourceId: "issuer-alpha", active: true, urls: [{ url: "https://issuer.example/alpha", role: "PRIMARY", allowedHosts: ["issuer.example"] }], facts: [{ factId: "fact-alpha", surfaceId: "REWARDS_CATALOG" }] };
++
++test("bounded selection is exact and dependency closed", () => {
++  const p = pilot();
++  assert.deepEqual(selectBoundedSources({ sources: [source] }, p).map((s) => s.sourceId), ["issuer-alpha"]);
++  assert.throws(() => selectBoundedSources({ sources: [{ ...source, urls: [{ ...source.urls[0], url: "https://issuer.example/other" }] }] }, p), /MISSING|AMBIGUOUS/);
++  assert.throws(() => selectBoundedSources({ sources: [{ ...source, facts: [] }] }, p), /DEPENDENCY/);
++});
++
++test("malformed, stale, rotating, and cross-manifest inputs refuse", () => {
++  const p = pilot();
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bounded-pilot-test-"));
++  const file = path.join(dir, "pilot.json"); fs.writeFileSync(file, JSON.stringify(p));
++  assert.deepEqual(readBoundedPilotManifest(file, p.manifestDigest, snapshot).manifestDigest, p.manifestDigest);
++  assert.throws(() => readBoundedPilotManifest(file, "0".repeat(64), snapshot), /DIGEST/);
++  assert.throws(() => readBoundedPilotManifest(file, p.manifestDigest, "f".repeat(40)), /SNAPSHOT/);
++  const rotating = pilot({ selectedRecords: [{ recordId: "rotating:alpha:2026-Q3", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }] });
++  fs.writeFileSync(file, JSON.stringify(rotating));
++  assert.throws(() => readBoundedPilotManifest(file, rotating.manifestDigest, snapshot), /REWARDS/);
++  fs.rmSync(dir, { recursive: true, force: true });
++});
++
++test("authority and FULL mode remain fail closed", () => {
++  assert.throws(() => requireAuthenticatedPilotAuthority({ available: false }), /AUTHORITY/);
++  assert.throws(() => requireAuthenticatedPilotAuthority({ available: true, trustStore: {} }), /SIGNER/);
++  const args = parseRunArguments(["--release-bundle", "/tmp/bundle", "--release-binding", "/tmp/binding", "--expected-app-commit", snapshot, "--max-bundle-age-seconds", "60"]);
++  assert.equal(args.mode, "FULL");
++  assert.throws(() => parseRunArguments(["--bounded-pilot-manifest", "/tmp/pilot", "--bounded-pilot-digest", "0".repeat(64), "--release-bundle", "/tmp/bundle", "--release-binding", "/tmp/binding", "--expected-app-commit", snapshot, "--max-bundle-age-seconds", "60", "--only", "x"]), /diagnostic|RUN_ARGUMENT/);
++});
+diff -ruN a/tools/run-bounded-pilot.mjs b/tools/run-bounded-pilot.mjs
+--- a/tools/run-bounded-pilot.mjs	1969-12-31 19:00:00
++++ b/tools/run-bounded-pilot.mjs	2026-09-12 18:01:10
+@@ -0,0 +1,25 @@
++#!/usr/bin/env node
++import { spawn } from "node:child_process";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { readBoundedPilotManifest } from "../lib/bounded-pilot.mjs";
++
++const HERE = path.dirname(fileURLToPath(import.meta.url));
++function fail(message) { throw new Error("bounded pilot: " + message); }
++function value(args, flag) { const i = args.indexOf(flag); if (i < 0 || !args[i + 1] || args[i + 1].startsWith("--")) fail(flag + " requires a value"); return args[i + 1]; }
++const args = process.argv.slice(2);
++const allowed = new Set(["--pilot-manifest", "--pilot-manifest-digest", "--release-bundle", "--release-binding", "--expected-app-commit", "--max-bundle-age-seconds"]);
++try {
++  for (let i = 0; i < args.length; i += 1) {
++    if (!allowed.has(args[i]) || i + 1 >= args.length || args[i + 1].startsWith("--")) fail("unknown or malformed argument");
++    i += 1;
++  }
++  if (args.includes("--diagnostic") || args.includes("--coverage-sync") || args.includes("--manifest")) fail("bounded entry accepts governed release arguments only");
++  const pilot = value(args, "--pilot-manifest");
++  const digest = value(args, "--pilot-manifest-digest");
++  const snapshot = value(args, "--expected-app-commit");
++  readBoundedPilotManifest(pilot, digest, snapshot);
++  const forwarded = ["--bounded-pilot-manifest", pilot, "--bounded-pilot-digest", digest, "--release-bundle", value(args, "--release-bundle"), "--release-binding", value(args, "--release-binding"), "--expected-app-commit", snapshot, "--max-bundle-age-seconds", value(args, "--max-bundle-age-seconds")];
++  const child = spawn(process.execPath, [path.join(HERE, "..", "run.mjs"), ...forwarded], { stdio: "inherit", env: { ...process.env } });
++  child.once("exit", (code, signal) => { process.exitCode = code ?? (signal ? 78 : 0); });
++} catch (error) { console.error(error.message); process.exitCode = 78; }

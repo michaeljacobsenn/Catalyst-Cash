@@ -95,11 +95,11 @@ function authorityContract() {
   return {
     watcher: {
       roleId: "catalog-source-watcher",
-      mechanism: path.join(watcherRoot, "tools/run-control-cycle.mjs"),
+      mechanism: path.join(watcherRoot, "tools/run-bounded-pilot.mjs"),
       trustRoot: path.join(identityRoot, "watcher-transport-trust-store.json"),
       credential: path.join(identityRoot, "watcher-transport-signing-credential.json"),
       configuredForPilotSnapshot: false,
-      operatorAction: "Authorized watcher operator must bind a governed record release to the manifest application snapshot, run the selected sources, and export authenticated receipt hashes.",
+      operatorAction: "Authorized watcher operator must bind a governed record release to the manifest application snapshot, invoke the bounded governed entry with the exact pilot digest, and export authenticated receipt hashes.",
     },
     reviewer: {
       roleId: "catalog-independent-safety-net",
@@ -305,6 +305,8 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       typedAdapterPinsSha256: sha256Bytes(fs.readFileSync(adapterPinsPath)),
       pilotToolSha256: sha256Bytes(fs.readFileSync(fileURLToPath(import.meta.url))),
       sourceGroupEvidenceSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/source-group-evidence.mjs"))),
+      boundedWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/bounded-pilot.patch"))),
+      boundedWatcherBuilderSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/prepare-freshness-runtime.mjs"))),
       watchPlanRecordContractHash: census.summary.recordContractHash,
       watchPlanTypedAdapterContractHash: currentAdapterContractHash,
     },
@@ -343,6 +345,10 @@ function verifySnapshotBoundary(manifest) {
     "scripts/option-b-pilot-package.test.mjs",
     "scripts/source-group-evidence.mjs",
     "scripts/source-group-evidence.test.mjs",
+    "scripts/prepare-freshness-runtime.mjs",
+    "scripts/bounded-pilot-entry.mjs",
+    "scripts/bounded-pilot-entry.test.mjs",
+    "scripts/runtime-patches/bounded-pilot.patch",
   ]);
   const trackedChanges = execFileSync("git", ["diff", "--name-only", manifest.applicationSnapshotCommit], {
     cwd: ROOT, encoding: "utf8",
@@ -371,8 +377,14 @@ function authorityFileStatus(authority) {
   const rows = [];
   for (const [role, contract] of Object.entries(authority)) {
     if (!contract.mechanism) continue;
-    const mechanism = fs.statSync(contract.mechanism);
-    const row = { role, roleId: contract.roleId || null, mechanismExists: mechanism.isFile() };
+    let mechanismExists = false;
+    try {
+      const mechanism = fs.statSync(contract.mechanism);
+      mechanismExists = mechanism.isFile();
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    const row = { role, roleId: contract.roleId || null, mechanismExists };
     for (const field of ["trustRoot", "credential"]) {
       if (!contract[field]) continue;
       const stat = fs.lstatSync(contract[field]);
