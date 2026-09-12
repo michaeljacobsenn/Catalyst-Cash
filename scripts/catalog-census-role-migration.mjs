@@ -15,7 +15,7 @@ import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v28.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v29.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -186,6 +186,12 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  "catalog-census-role-migration-v29.1": Object.freeze({
+  "artifactPath": "catalog/census-role-migration-v28.1.json",
+  "rawSha256": "ccb06b42675e099afd28224527f6056583b29993ad6ce250732c6a7275880522",
+  "artifactCanonicalHash": "14253bf56101ffcf70cf05ba4f35c56ca3d998ffd2b38fda3b635f6c091a157e",
+  "reproducedAtCommit": "1ffcce0c94bf7e104f059f039253aa2ae7b4fa82"
+}),
   "catalog-census-role-migration-v20.1": Object.freeze({
     artifactPath: "catalog/census-role-migration-v19.1.json",
     rawSha256: "6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066",

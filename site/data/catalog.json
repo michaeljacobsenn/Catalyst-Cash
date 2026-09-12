@@ -171,7 +171,7 @@
     "new york times": "https://myaccount.nytimes.com/seg/subscription",
     "washington post": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
     "wapo": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
-    "the athletic": "https://help.nytimes.com/hc/en-us/articles/115015385887-Contact-The-New-York-Times",
+    "the athletic": "https://help.nytimes.com/hc/en-us/articles/360003499613",
     "medium": "https://medium.com/me/settings/membership",
     "linkedin": "https://www.linkedin.com/premium/cancel",
     "linkedin premium": "https://www.linkedin.com/premium/cancel",
@@ -9025,12 +9025,12 @@
           "merchantBrands": [
             "llbean"
           ],
-          "multiplier": 4
+          "multiplier": 5
         }
       ],
       "source": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
-      "lastReviewed": "2026-07-10",
-      "notes": "4% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
+      "lastReviewed": "2026-09-12",
+      "notes": "5% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
     },
     "My Best Buy Credit Cards": {
       "currency": "CASH",

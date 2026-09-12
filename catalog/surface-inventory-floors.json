@@ -4,7 +4,7 @@
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "dfc020019092cee65578aa5a97536bf15668f788f5f22799b9cd6bdc4a41b9dd",
+  "acceptedInventoryHash": "e92fa61b745580c2d862f95ba1b71b97fb9a1b82dff03619381081744ac8899f",
   "acceptedCoverageUnitCount": 15436,
   "acceptedCoverageUnitHash": "78f8177e6ccf2ab41741846b59886b460bc8852e4d6b06d4921404ebaa5b66e6",
   "acceptedFactUnitCount": 2521,
@@ -9899,7 +9899,7 @@
                 "zlFUSafAbw4avmWp",
                 "ZTCBc7S4lV6MKkJ7"
               ],
-              "acceptedValueHash": "8016c9c8f152940c819734fb85a8c42a120b3a22f8ea28eada2d1ff752d23a9f"
+              "acceptedValueHash": "3dfa508aa60ae77bb1d521b1bf295516bb32261c117b664c0dcfdcf1621d3de7"
             }
           ]
         },
@@ -10116,7 +10116,7 @@
                 "zlFUSafAbw4avmWp",
                 "ZTCBc7S4lV6MKkJ7"
               ],
-              "acceptedValueHash": "353bf691ff0152c0422a5cf1d970f05dd44032c9841f938c0f2af65ef2e4caa8"
+              "acceptedValueHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf"
             },
             {
               "origin": "site/data/catalog.json",
@@ -10327,7 +10327,7 @@
                 "zlFUSafAbw4avmWp",
                 "ZTCBc7S4lV6MKkJ7"
               ],
-              "acceptedValueHash": "353bf691ff0152c0422a5cf1d970f05dd44032c9841f938c0f2af65ef2e4caa8"
+              "acceptedValueHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf"
             },
             {
               "origin": "src/modules/ota.js",
@@ -10568,7 +10568,7 @@
                 "zlFUSafAbw4avmWp",
                 "ZTCBc7S4lV6MKkJ7"
               ],
-              "acceptedValueHash": "8016c9c8f152940c819734fb85a8c42a120b3a22f8ea28eada2d1ff752d23a9f"
+              "acceptedValueHash": "3dfa508aa60ae77bb1d521b1bf295516bb32261c117b664c0dcfdcf1621d3de7"
             }
           ]
         }
@@ -75448,7 +75448,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "db25bd9c417d8fc1eb3fd859d44835139c4b75cf07b4befb87a6e0dfc397f45e"
+              "acceptedValueHash": "005a700df79631076db06a6eb012a2126c0d4cc0fb491a11971b4ea12786b0df"
             }
           ]
         },
@@ -76060,7 +76060,7 @@
                 "ZxGgdTDlUjn-_lmI",
                 "ZxW7hsI2a7k54Cj2"
               ],
-              "acceptedValueHash": "49bf760d992ee4374a66a09199d1c443601b78e4145646d39031410e90fa1e72"
+              "acceptedValueHash": "84e730ac7444fbaaa8f9e4105e53f6d8494112692ee52c8f202e6313a8690355"
             }
           ]
         },
@@ -76420,7 +76420,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "bb47ef8fe8466a779817d35bdc5aa8fd80a4ae01cfb9dc2718e449131f05a322"
+              "acceptedValueHash": "5fe865307941e03b8f42ba5a8fc91295c1e91d96a09ac42c54605ccba70f085d"
             },
             {
               "origin": "site/data/catalog.json",
@@ -76774,7 +76774,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "bb47ef8fe8466a779817d35bdc5aa8fd80a4ae01cfb9dc2718e449131f05a322"
+              "acceptedValueHash": "5fe865307941e03b8f42ba5a8fc91295c1e91d96a09ac42c54605ccba70f085d"
             },
             {
               "origin": "src/modules/ota.js",
@@ -77760,7 +77760,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "db25bd9c417d8fc1eb3fd859d44835139c4b75cf07b4befb87a6e0dfc397f45e"
+              "acceptedValueHash": "005a700df79631076db06a6eb012a2126c0d4cc0fb491a11971b4ea12786b0df"
             }
           ]
         },
@@ -79061,7 +79061,7 @@
                 "zwlGGD7w2b4dX0Eq",
                 "ZYAplykZ7sqHoc0J"
               ],
-              "acceptedValueHash": "bb47ef8fe8466a779817d35bdc5aa8fd80a4ae01cfb9dc2718e449131f05a322"
+              "acceptedValueHash": "5fe865307941e03b8f42ba5a8fc91295c1e91d96a09ac42c54605ccba70f085d"
             }
           ]
         }

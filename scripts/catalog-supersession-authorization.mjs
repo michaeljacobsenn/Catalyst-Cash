@@ -140,7 +140,117 @@ export function validateRecordSupersessionAuthorization(artifact) {
   if (!sameSet(artifact.supersessions, RECORD_PAIRS)) errors.push("RECORD_SUPERSESSION_EXACT_PAIRS_OR_EVIDENCE_MISMATCH");
   return errors;
 }
+const REFRESH_V29_IDENTITIES = freeze([
+  {
+    "source": {
+      "surfaceId": "CANCELLATION_LINKS",
+      "coverageUnitId": "cu:1b888d0f76697f4043951f5864f62d4469fc6be853ff6b663639f67a94c64725",
+      "signal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "origin": "src/modules/tabs/renewals/helpers.ts",
+      "entityPath": "$/the athletic",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:1b888d0f76697f4043951f5864f62d4469fc6be853ff6b663639f67a94c64725",
+      "semanticIdentityHash": "2fdd1aa2f81fed561109378151ee99afa15b0df6addd81674885fbc4f1d563bb",
+      "valueHash": "9a129addc7ae2c349e315786a3c613b217a8e07faccf7737cb039bd924b13f54"
+    },
+    "target": {
+      "surfaceId": "CANCELLATION_LINKS",
+      "coverageUnitId": "cu:1b888d0f76697f4043951f5864f62d4469fc6be853ff6b663639f67a94c64725",
+      "signal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "origin": "src/modules/tabs/renewals/helpers.ts",
+      "entityPath": "$/the athletic",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:1b888d0f76697f4043951f5864f62d4469fc6be853ff6b663639f67a94c64725",
+      "semanticIdentityHash": "2fdd1aa2f81fed561109378151ee99afa15b0df6addd81674885fbc4f1d563bb",
+      "valueHash": "d6f6b05f3213f3ab505dafc3b914ee4bb2946aef73b134fe16d2ce2000a9d50c"
+    },
+    "changeKinds": [
+      "VALUE_HASH_CHANGED"
+    ],
+    "reasons": [
+      "EVIDENCED_FACT_REFRESH"
+    ],
+    "rationale": "Same product identity; exact retained official bytes prove the corrected value in evidence:athletic-retained-correction#f085475e2e29bd52f73f99b2c1ee4b794d7d09fa6765888e27e51f46a1a8f432."
+  },
+  {
+    "source": {
+      "surfaceId": "REWARDS_CATALOG",
+      "coverageUnitId": "cu:b3d8bc4bfa2d6ffe6c03a45da0a18bd5d1c5c351fe96678b3380b25dfc537fa9",
+      "signal": "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG",
+      "origin": "src/modules/rewardsCatalog.js",
+      "entityPath": "$/L.L.Bean Mastercard",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:b3d8bc4bfa2d6ffe6c03a45da0a18bd5d1c5c351fe96678b3380b25dfc537fa9",
+      "semanticIdentityHash": "efcf2ccecf4b2d487482e9404be10b09e03dcbf6ea4d8ca372039a7872a15241",
+      "valueHash": "b7ea3d697c301111f756466913da0bcd5e8e2a18cf96293da520003195ded87d"
+    },
+    "target": {
+      "surfaceId": "REWARDS_CATALOG",
+      "coverageUnitId": "cu:b3d8bc4bfa2d6ffe6c03a45da0a18bd5d1c5c351fe96678b3380b25dfc537fa9",
+      "signal": "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG",
+      "origin": "src/modules/rewardsCatalog.js",
+      "entityPath": "$/L.L.Bean Mastercard",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:b3d8bc4bfa2d6ffe6c03a45da0a18bd5d1c5c351fe96678b3380b25dfc537fa9",
+      "semanticIdentityHash": "efcf2ccecf4b2d487482e9404be10b09e03dcbf6ea4d8ca372039a7872a15241",
+      "valueHash": "f7d10fa4c96805e5970c4aa169b8feb0e2d7c249ce1d32b4d865faec3fa2037b"
+    },
+    "changeKinds": [
+      "VALUE_HASH_CHANGED"
+    ],
+    "reasons": [
+      "EVIDENCED_FACT_REFRESH"
+    ],
+    "rationale": "Same product identity; exact retained official bytes prove the corrected value in evidence:llbean-retained-correction#0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909."
+  },
+  {
+    "source": {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "coverageUnitId": "cu:e33b0608db8bd5c0441926e32b8f68c21f0baec89a4934e1d1f79f88465ecfa6",
+      "signal": "logical:ROTATING_CATEGORIES",
+      "origin": "public/data/catalog.json#REWARDS_CATALOG",
+      "entityPath": "$/L.L.Bean Mastercard",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:e33b0608db8bd5c0441926e32b8f68c21f0baec89a4934e1d1f79f88465ecfa6",
+      "semanticIdentityHash": "72c9fda494e18f6e4f91c2c4f65ec5bfb0baa30d8fcc1ec595b2470c3e36c159",
+      "valueHash": "a7f828f4a97da0cb162e07af6c3abeafd6b310d082d4210545944219f7ada2e4"
+    },
+    "target": {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "coverageUnitId": "cu:e33b0608db8bd5c0441926e32b8f68c21f0baec89a4934e1d1f79f88465ecfa6",
+      "signal": "logical:ROTATING_CATEGORIES",
+      "origin": "public/data/catalog.json#REWARDS_CATALOG",
+      "entityPath": "$/L.L.Bean Mastercard",
+      "role": "CANONICAL_FACT",
+      "canonicalSignal": null,
+      "canonicalUnitId": "cu:e33b0608db8bd5c0441926e32b8f68c21f0baec89a4934e1d1f79f88465ecfa6",
+      "semanticIdentityHash": "72c9fda494e18f6e4f91c2c4f65ec5bfb0baa30d8fcc1ec595b2470c3e36c159",
+      "valueHash": "0dded115ee2c90190e138e16084587e0d6a31d68432b07c6beaf9c59fd23d1fe"
+    },
+    "changeKinds": [
+      "VALUE_HASH_CHANGED"
+    ],
+    "reasons": [
+      "EVIDENCED_FACT_REFRESH"
+    ],
+    "rationale": "Same product identity; exact retained official bytes prove the corrected value in evidence:llbean-retained-correction#0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909."
+  }
+]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === "catalog-census-role-migration-v29.1") {
+    return artifact.artifactCanonicalHash === "3cab6792974dbd04059eed07bc8c857a24285f489f56e7f51ebc1b933e764cc3"
+      && artifact.schemaVersion === 4
+      && artifact.sourceSnapshot?.sourceCommit === "1ffcce0c94bf7e104f059f039253aa2ae7b4fa82"
+      && sameSet(artifact.identityMappings, REFRESH_V29_IDENTITIES)
+      && artifact.collapseMappings?.length === 0 && artifact.additions?.length === 0
+      && artifact.delistedEntities === undefined
+      ? [] : ["FACT_REFRESH_EXACT_AUTHORIZATION_MISMATCH"];
+  }
   const errors = [];
   const explicit = [...(artifact.identityMappings || []), ...(artifact.collapseMappings || [])];
   const usesSupersession = explicit.some(m => m?.reasons?.some(r => ["RECORD_TOMBSTONE", "EVIDENCED_FACT_REFRESH"].includes(r)))

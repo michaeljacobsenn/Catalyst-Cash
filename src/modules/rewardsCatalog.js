@@ -1559,10 +1559,10 @@ export let REWARDS_CATALOG = {
   "L.L.Bean Mastercard": {
     currency: "CASH", dining: 2, "catch-all": 1,
     aliases: ["LL Bean Mastercard", "Citi LL Bean Mastercard"],
-    bonusRules: [{ merchantBrands: ["llbean"], multiplier: 4 }],
+    bonusRules: [{ merchantBrands: ["llbean"], multiplier: 5 }],
     source: "https://www.citi.com/credit-cards/citi-llbean-credit-card",
-    lastReviewed: "2026-07-10",
-    notes: "4% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
+    lastReviewed: "2026-09-12",
+    notes: "5% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
   },
   "My Best Buy Credit Cards": {
     currency: "CASH", "catch-all": 1,

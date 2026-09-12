@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v5",
   "catalogVersion": "2026-09-11.1",
-  "generatedAt": "2026-09-12T02:08:18.621Z",
-  "rewardsCatalogHash": "5dd89c6f07ae8c0081b7cb1c1b46f7be18f3e5e421ead2be873f60f6d0ad39c6",
+  "generatedAt": "2026-09-12T03:09:31.822Z",
+  "rewardsCatalogHash": "3d839b7cca8dd96267bc2c7beb98c8e7d5653e334ce23c972cedbf026aaeec9a",
   "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7",
   "sourceRegistryHash": "46003503f43b00dbc80797ab367f1bf43525fa33510ad52f42fda89adeaf17f7",
   "policy": {
@@ -13700,8 +13700,8 @@
       "cohort": "PROMOTED_VERIFIED",
       "sourceOrigin": "CATALOG_ROW",
       "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
-      "claimSetHash": "bc4ef7820f180c666fda261fdceff7aa11a17dcada64233b13f798737ee2f9cb",
-      "rowFactHash": "a3b71b4bc4d9c8ea818384401a20a819e4104f8b2b4863c9441ab8d440e6d60b",
+      "claimSetHash": "a15bd85aa004445b47b3b279a42cd8521c43d33f34feef556aaab29f1a6680a5",
+      "rowFactHash": "0d3e81fd0fa447aad326f912453165343ab00e376d274dc536d45a234f109de7",
       "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
       "algorithmVersion": "rewards-semantic-evidence-v5",
       "observedAt": "2026-09-12T02:08:14.107Z",
@@ -13724,8 +13724,8 @@
         "captureHash": "04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8",
         "payload": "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"
       },
-      "semanticStatus": "EVIDENCE_DEBT",
-      "semanticReason": "CLAIM_PROOF_INCOMPLETE",
+      "semanticStatus": "VERIFIED",
+      "semanticReason": null,
       "contentHash": "f35cb55bd3426fab9b8f6b69b9b06391bbf7cc66702e3fb7d2e1c7555b1802da",
       "normalizedTextLength": 3242,
       "normalizedBlockCount": 45,
@@ -13757,8 +13757,12 @@
       "claimResults": [
         {
           "claimId": "bonus:0:merchantBrand:0:llbean",
-          "status": "MISSING",
-          "reason": "CLAIM_NOT_PROVED_IN_PRODUCT_BLOCK"
+          "status": "PROVED",
+          "matchedAnchor": "l.l.bean",
+          "matchedValueToken": "5%",
+          "excerpt": "5% at l.l.bean",
+          "excerptHash": "57daa3aac99dfdd5406ce3ffba86d5715c5b40c4b8879626b1370944e18d1943",
+          "evidenceBlockHash": "d6d5be77eff2f8066f329f181250901c2344674b8e45fbefce30f775770053dc"
         },
         {
           "claimId": "rate:catch-all",
@@ -21970,17 +21974,17 @@
       "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v5"
     }
   ],
-  "observationsHash": "edb92cf652d28d8a0403c589594df4f06a8cad66b62a36ec21cc8c11b0c8bf64",
+  "observationsHash": "c55adaf583ed2a5672b0ded14c3b520f501db5393eb6ff878cc900826ccd7e17",
   "summary": {
     "totalRowCount": 324,
     "promotedRowCount": 154,
-    "verifiedPromotedCount": 14,
-    "promotedDebtCount": 140,
+    "verifiedPromotedCount": 15,
+    "promotedDebtCount": 139,
     "exactCandidateDebtCount": 66,
     "semanticallyVerifiedCandidateDebtCount": 1,
     "unmatchedDebtCount": 104,
     "observedRowCount": 220,
-    "fetchedThisRun": 16,
-    "replayedThisRun": 16
+    "fetchedThisRun": 0,
+    "replayedThisRun": 1
   }
 }

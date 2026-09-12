@@ -274,7 +274,7 @@ export const CANCELLATION_LINKS = {
   "new york times": "https://myaccount.nytimes.com/seg/subscription",
   "washington post": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
   "wapo": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
-  "the athletic": "https://help.nytimes.com/hc/en-us/articles/115015385887-Contact-The-New-York-Times",
+  "the athletic": "https://help.nytimes.com/hc/en-us/articles/360003499613",
   "medium": "https://medium.com/me/settings/membership",
   "linkedin": "https://www.linkedin.com/premium/cancel",
   "linkedin premium": "https://www.linkedin.com/premium/cancel",
