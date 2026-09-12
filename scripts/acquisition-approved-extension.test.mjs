@@ -34,8 +34,8 @@ function fixture() {
 
 function approvedFixture() {
   const retained = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
-  const prefix = retained;
-  validateApprovedLedgerBaseline(prefix);
+  // Use the immutable approved 374-start prefix, not mutable live consumption.
+  const prefix = retained.subarray(0, validateApprovedLedgerBaseline(retained));
   directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approved-grant-")));
   const ledger = path.join(directory, "ledger.jsonl");
   fs.writeFileSync(ledger, prefix);
@@ -61,8 +61,10 @@ describe("approved cumulative extension", () => {
   it("reports retained consumption without changing a byte", () => {
     const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
     const state = acquisitionState(APPROVED_ACQUISITION_LEDGER);
-      expect(state.starts).toBe(397);
-      expect(state.remainingStarts).toBe(203);
+    const rows = before.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    expect(state.accountingKnown).toBe(true);
+    expect(state.starts).toBe(rows.filter((entry) => entry.type === "START").length);
+    expect(state.remainingStarts).toBe(600 - state.starts);
     expect(state.ceilings).toEqual({ requestStarts: 600, browserSeconds: 1800 });
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER).equals(before)).toBe(true);
   });
@@ -97,20 +99,20 @@ describe("approved cumulative extension", () => {
     let dispatched = 0;
     vi.stubGlobal("fetch", async () => {
       dispatched += 1;
-      expect(fs.readFileSync(ledger, "utf8").trim().split("\n").length).toBe(397 + dispatched);
+      expect(fs.readFileSync(ledger, "utf8").trim().split("\n").length).toBe(374 + dispatched);
       return { status: 200 };
     });
     try {
       accounting = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-extension" });
-      expect(accounting.state().remainingStarts).toBe(203);
+      expect(accounting.state().remainingStarts).toBe(226);
       for (let i = 0; i < 8; i += 1) await fetch("https://example.com", { redirect: "manual" });
       accounting.restore();
       resetIdentity();
       accounting = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-extension-restart" });
-      expect(accounting.state().remainingStarts).toBe(195);
-      for (let i = 0; i < 195; i += 1) await fetch("https://example.com", { redirect: "manual" });
+      expect(accounting.state().remainingStarts).toBe(218);
+      for (let i = 0; i < 218; i += 1) await fetch("https://example.com", { redirect: "manual" });
       await expect(fetch("https://example.com", { redirect: "manual" })).rejects.toMatchObject({ code: "ACQUISITION_CEILING_REACHED" });
-      expect(dispatched).toBe(203);
+      expect(dispatched).toBe(226);
       expect(accounting.state().remainingStarts).toBe(0);
       expect(fs.readFileSync(ledger).subarray(0, prefix.length).equals(prefix)).toBe(true);
       expect(() => accounting.recordReportedBrowserSeconds(1801)).toThrow(/1800s/);
