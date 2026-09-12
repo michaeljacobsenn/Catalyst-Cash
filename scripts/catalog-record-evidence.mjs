@@ -589,6 +589,10 @@ export async function buildCatalogRecordEvidence(options = {}) {
           contentHashes: nativeBinding.sources.map((source) => source.contentHash).sort(),
           assertedFieldCount: nativeBinding.assertions.length,
           authenticatedNativeBridgeHash: nativeResolution.bridgeHash,
+          nativeBindingHash: sha256Canonical(nativeBinding),
+          receiptRowHash: rewardResult?.receipt
+            ? sha256Canonical(rewardResult.receipt)
+            : null,
         }];
       }
     } else if (binding) {

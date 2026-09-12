@@ -249,7 +249,11 @@ export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const recordCurrentnessErrors = await validateRecordCurrentnessEnvelopeBinding(
     envelope,
-    { now },
+    {
+      now,
+      trustedRewardsBaseline: options.trustedRewardsBaseline,
+      rewardsEvidenceReceipt: options.rewardsEvidenceReceipt,
+    },
   );
   if (recordCurrentnessErrors.length > 0) {
     throw new Error("catalog_record_currentness_invalid:" + recordCurrentnessErrors[0]);
