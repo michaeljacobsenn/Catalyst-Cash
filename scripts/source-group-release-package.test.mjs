@@ -1,9 +1,10 @@
-import fs from "node:fs";
+import {execFileSync} from "node:child_process";
+const historical=p=>JSON.parse(execFileSync("git",["show","df8791c09b88123aed763305110449039fd955ed:"+p],{encoding:"utf8"}));
 import { describe, it, expect } from "vitest";
 import { digest, RELEASE_HEAD, selectReleaseGroups, verifyManifest } from "./source-group-release-package.mjs";
-const catalog=JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json",import.meta.url)));
-const cancellations=JSON.parse(fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json",import.meta.url)));
-const contract=JSON.parse(fs.readFileSync(new URL("../catalog/surface-contract.json",import.meta.url)));
+const catalog=historical("public/data/catalog.json");
+const cancellations=historical("catalog/evidence/cancellation-link-observations.json");
+const contract=historical("catalog/surface-contract.json");
 const select=(c=catalog,a=cancellations)=>selectReleaseGroups(c,a,contract,"2026-09-11T23:00:00.000Z");
 describe("release source-group requalification",()=>{
   it("covers all 16 exact release identities without adding bonus overlaps",()=>{
