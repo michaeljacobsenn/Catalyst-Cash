@@ -1,3 +1,5 @@
+import { hashCatalogValueSync } from "../../shared/catalogValueHash.js";
+import { SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./rewardsEvidenceRuntime.js";
 import { isVerifiedCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -166,12 +168,16 @@ export function getRewardsDecisionBindingFailure(
   if (!exactKeys(binding, ROOT_KEYS)) return "record_evidence_binding_invalid";
   if (
     binding.schemaVersion !== 1 ||
-    binding.adapterId !== "rewards-semantic-evidence-v4" ||
+    binding.adapterId !== SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION ||
     binding.surfaceId !== "REWARDS_CATALOG" ||
     binding.recordId !== "rewards-card:" + normalizeIdentity(cardName) ||
     !RECORD_ID_PATTERN.test(binding.recordId) ||
     !HASH_PATTERN.test(binding.recordValueHash) ||
     binding.proofTargetHash !== receiptRow.rowFactHash ||
+    binding.recordValueHash !== hashCatalogValueSync((() => {
+      const { abstract: _abstract, rotatingCalendar: _calendar, ...rules } = receiptRow.resolvedRow;
+      return { cardKey: cardName, ...rules };
+    })()) ||
     typeof binding.sourceAuthority !== "string" ||
     binding.sourceAuthority.trim().length === 0 ||
     binding.observedAt !== receiptRow.observedAt ||

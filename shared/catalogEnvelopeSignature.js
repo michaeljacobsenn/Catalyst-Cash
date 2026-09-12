@@ -8,7 +8,7 @@ const SIGNATURE_METADATA_KEYS = Object.freeze([
   "keyId",
   "value",
 ]);
-const VERIFIED_CATALOG_ENVELOPES = new WeakSet();
+const VERIFIED_CATALOG_ENVELOPES = new WeakMap();
 
 function isPlainObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -174,7 +174,14 @@ export async function signCatalogEnvelope(envelope, options = {}) {
 }
 
 export function isVerifiedCatalogEnvelope(envelope) {
-  return isPlainObject(envelope) && VERIFIED_CATALOG_ENVELOPES.has(envelope);
+  if (!isPlainObject(envelope)) return false;
+  const verifiedPayload = VERIFIED_CATALOG_ENVELOPES.get(envelope);
+  if (!verifiedPayload) return false;
+  try {
+    return verifiedPayload === catalogEnvelopeSignaturePayload(envelope);
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyCatalogEnvelopeSignature(envelope, options = {}) {
@@ -235,7 +242,7 @@ export async function verifyCatalogEnvelopeSignature(envelope, options = {}) {
     return { valid: false, reason: "signature_verifier_unavailable" };
   }
   if (!verified) return { valid: false, reason: "signature_verification_failed" };
-  VERIFIED_CATALOG_ENVELOPES.add(envelope);
+  VERIFIED_CATALOG_ENVELOPES.set(envelope, catalogEnvelopeSignaturePayload(envelope));
   return {
     valid: true,
     algorithm: signature.algorithm,

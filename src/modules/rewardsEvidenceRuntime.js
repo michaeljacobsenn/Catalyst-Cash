@@ -1,3 +1,4 @@
+import { validateNativeRewardsProofAssociation } from "../../shared/catalogValueHash.js";
 import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
@@ -8,7 +9,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const EVIDENCE_HASH_PATTERN = /^[a-f0-9]{64}$/;
 
-export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v4";
+export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
 export const HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS = 1;
 
 function strictHttpsEvidenceUrl(value) {
@@ -107,7 +108,7 @@ export function validateRewardsEvidenceReceipt(receipt, catalog) {
   if (!Number.isFinite(Date.parse(String(receipt.generatedAt || "")))) return false;
   if (!isPlainEvidenceObject(receipt.rows) || Object.keys(receipt.rows).length === 0) return false;
   return Object.entries(receipt.rows).every(([cardName, receiptRow]) =>
-    receiptRowMatchesCatalog(cardName, receiptRow, catalog)
+    receiptRowMatchesCatalog(cardName, receiptRow, catalog) && validateNativeRewardsProofAssociation(receipt, receiptRow)
   );
 }
 

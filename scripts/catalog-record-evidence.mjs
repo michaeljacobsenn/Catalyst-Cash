@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resolveCompiledNativeRecordBindings } from "./rewards-native-record-consumer-compiler.mjs";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -48,6 +49,8 @@ const VERIFIED = "VERIFIED";
 const EVIDENCE_DEBT = "EVIDENCE_DEBT";
 const INACCESSIBLE = "INACCESSIBLE";
 const EVIDENCE_STATES = Object.freeze([VERIFIED, EVIDENCE_DEBT, INACCESSIBLE]);
+export const requiresAuthenticatedNativeRecordProof = (surfaceId) =>
+  surfaceId === "REWARDS_CATALOG" || surfaceId === "ROTATING_CATEGORIES";
 const BINDING_KEYS = Object.freeze([
   "schemaVersion",
   "adapterId",
@@ -452,12 +455,15 @@ export async function buildCatalogRecordEvidence(options = {}) {
     root = DEFAULT_ROOT,
     asOf = new Date().toISOString(),
     receiptBridge = null,
+    nativeReceiptBridge = null,
     inaccessibleRecords = [],
     maintenanceReceipts = [],
     proposedRecords = [],
   } = options;
   if (!canonicalIso(asOf)) throw new TypeError("asOf must be a canonical ISO timestamp");
   if (!Array.isArray(proposedRecords)) throw new TypeError("proposedRecords must be an array");
+  const nativeResolution = resolveCompiledNativeRecordBindings(nativeReceiptBridge, asOf);
+  const nativeByKey = new Map(nativeResolution.bindings.map((binding) => [bindingKey(binding.surfaceId, binding.recordId), binding]));
   const bridgeResolution = resolveCatalogRecordReceiptBridge(receiptBridge);
   const receiptBindings = bridgeResolution.bindings;
   const extraction = await extractCatalogRecordSelectors({ root });
@@ -549,6 +555,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
       adapterContractHash: typedAdapterAudit.contractHash,
     });
     const binding = bindingByKey.get(key);
+    const nativeBinding = nativeByKey.get(key);
     const inaccessibleRecord = inaccessible.byKey.get(key);
     let state = EVIDENCE_DEBT;
     let reasonCodes = ["RECEIPT_MISSING"];
@@ -564,7 +571,31 @@ export async function buildCatalogRecordEvidence(options = {}) {
       }];
     } else if (!contractSystemHealthy) {
       reasonCodes = ["CATALOG_RECORD_CONTRACT_INVALID"];
+    } else if (nativeBinding) {
+      const sameRecord = nativeBinding.recordValueHash === sha256Canonical(record.value)
+        && nativeBinding.adapterId === proofPolicy.adapterId
+        && nativeBinding.adapterContractHash === proofPolicy.adapterContractHash
+        && nativeBinding.proofTargetHash === proofPolicy.proofTargetHash;
+      const expiresMs = Date.parse(nativeBinding.expiresAt);
+      if (!sameRecord || !Number.isFinite(expiresMs) || expiresMs <= Date.parse(asOf)) {
+        reasonCodes = ["AUTHENTICATED_NATIVE_RECORD_OR_LIFECYCLE_MISMATCH"];
+      } else {
+        state = VERIFIED;
+        reasonCodes = [];
+        evidence = [{
+          adapterId: nativeBinding.adapterId, adapterContractHash: nativeBinding.adapterContractHash,
+          observedAt: nativeBinding.observedAt, expiresAt: nativeBinding.expiresAt,
+          sourceUrls: nativeBinding.sources.map((source) => source.url).sort(),
+          contentHashes: nativeBinding.sources.map((source) => source.contentHash).sort(),
+          assertedFieldCount: nativeBinding.assertions.length,
+          authenticatedNativeBridgeHash: nativeResolution.bridgeHash,
+        }];
+      }
     } else if (binding) {
+      if (requiresAuthenticatedNativeRecordProof(record.surfaceId)) {
+        reasonCodes = ["AUTHENTICATED_NATIVE_RECORD_PROOF_REQUIRED"];
+        if (rewardResult?.partialEvidence) evidence = [rewardResult.partialEvidence];
+      } else {
       const bindingErrors = validateRecordEvidenceBinding({
         binding,
         record,
@@ -588,6 +619,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
       } else {
         reasonCodes = bindingErrors;
         if (rewardResult?.partialEvidence) evidence = [rewardResult.partialEvidence];
+      }
       }
     } else if (rewardResult?.partialEvidence) {
       reasonCodes = rewardResult.errors;
