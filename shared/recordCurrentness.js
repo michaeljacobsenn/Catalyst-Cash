@@ -229,6 +229,8 @@ export function validateRecordCurrentnessPayload(payload, options = {}) {
               || deriveExpectedRewardsRecords(payload.REWARDS_CATALOG),
             rewardsEvidenceReceipt: options.rewardsEvidenceReceipt
               || payload.REWARDS_EVIDENCE,
+            evidenceRows: options.evidenceRows,
+            acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability,
             releaseId: payload.releaseId,
             appSnapshotCommit: payload.appSnapshotCommit,
             now,

@@ -5,8 +5,18 @@ import {
 } from "./recordAvailability.js";
 import { hashCatalogValueSync } from "./catalogValueHash.js";
 import { validateRecordCurrentnessPayload } from "./recordCurrentness.js";
+import { deriveRewardsAvailabilityRecords } from "./rewardsRecordIdentity.js";
 
 const CAPABILITY_TYPE = "rewards-record-capability-v1";
+
+function evidenceRowsHash(generatedAt, rows) {
+  return hashCatalogValueSync({
+    schemaVersion: 1,
+    type: "catalog-record-evidence-state",
+    generatedAt,
+    rows,
+  });
+}
 
 function immutableState(state) {
   return Object.freeze({
@@ -22,18 +32,38 @@ export function createRewardsRecordCapability({
   expectedRecords,
   rewardsEvidenceReceipt,
   evidenceRows,
+  acceptedNativeBridgeCapability,
+  isReleaseRevoked,
   now,
 } = {}) {
+  if (typeof isReleaseRevoked !== "function") {
+    throw new TypeError("release revocation checker required");
+  }
   if (!isVerifiedCatalogEnvelope(envelope)) {
     throw new TypeError("verified catalog envelope required");
   }
   const currentness = envelope.RECORD_CURRENTNESS;
+  const canonicalExpectedRecords = deriveRewardsAvailabilityRecords(envelope.REWARDS_CATALOG);
+  if (expectedRecords
+    && JSON.stringify(expectedRecords) !== JSON.stringify(canonicalExpectedRecords)) {
+    throw new TypeError("caller expected records do not match signed rewards payload");
+  }
+  if (!envelope.REWARDS_EVIDENCE
+    || !Array.isArray(evidenceRows)
+    || evidenceRowsHash(currentness?.generatedAt, evidenceRows) !== currentness?.evidenceRowsHash
+    || (rewardsEvidenceReceipt
+      && hashCatalogValueSync(rewardsEvidenceReceipt)
+        !== hashCatalogValueSync(envelope.REWARDS_EVIDENCE))) {
+    throw new TypeError("signed rewards evidence binding required");
+  }
+  const boundRewardsEvidenceReceipt = envelope.REWARDS_EVIDENCE;
   const currentnessErrors = validateRecordCurrentnessPayload(currentness, {
     now,
     trustedRewardsBaseline: trustedBaseline,
-    expectedRewardsRecords: expectedRecords,
-    rewardsEvidenceReceipt,
+    expectedRewardsRecords: canonicalExpectedRecords,
+    rewardsEvidenceReceipt: boundRewardsEvidenceReceipt,
     evidenceRows,
+    acceptedNativeBridgeCapability,
   });
   if (currentnessErrors.length > 0) {
     throw new TypeError("record currentness invalid: " + currentnessErrors.join("; "));
@@ -51,11 +81,13 @@ export function createRewardsRecordCapability({
   }
   const errors = validateRewardsAvailabilityProjection(section.recordAvailability, {
     trustedBaseline,
-    expectedRecords,
-    rewardsEvidenceReceipt,
+    expectedRecords: canonicalExpectedRecords,
+    rewardsEvidenceReceipt: boundRewardsEvidenceReceipt,
+    evidenceRows,
     releaseId: currentness.releaseId,
     appSnapshotCommit: currentness.appSnapshotCommit,
     now,
+    acceptedNativeBridgeCapability,
   });
   if (errors.length > 0) throw new TypeError("record capability invalid: " + errors.join("; "));
   const states = new Map(section.recordAvailability.recordStates.map((state) => [
@@ -75,6 +107,7 @@ export function createRewardsRecordCapability({
     getRecord(recordId, at = now) {
       const state = states.get(String(recordId));
       if (!state || state.status !== "ELIGIBLE"
+        || isReleaseRevoked(capability.releaseId, capability.appSnapshotCommit)
         || !isRewardsRecordCapabilityCurrent(capability, at)
         || Date.parse(state.expiresAt) <= (at instanceof Date ? at.getTime() : Date.parse(String(at)))) {
         return null;
@@ -84,7 +117,8 @@ export function createRewardsRecordCapability({
     getState(recordId, at = now) {
       const state = states.get(String(recordId));
       if (state?.status === "ELIGIBLE"
-        && (!isRewardsRecordCapabilityCurrent(capability, at)
+        && (isReleaseRevoked(capability.releaseId, capability.appSnapshotCommit)
+          || !isRewardsRecordCapabilityCurrent(capability, at)
           || Date.parse(state.expiresAt) <= (at instanceof Date ? at.getTime() : Date.parse(String(at))))) {
         return null;
       }

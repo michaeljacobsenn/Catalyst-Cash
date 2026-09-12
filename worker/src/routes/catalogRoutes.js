@@ -253,6 +253,8 @@ export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
       now,
       trustedRewardsBaseline: options.trustedRewardsBaseline,
       rewardsEvidenceReceipt: options.rewardsEvidenceReceipt,
+      evidenceRows: options.evidenceRows,
+      acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability,
     },
   );
   if (recordCurrentnessErrors.length > 0) {

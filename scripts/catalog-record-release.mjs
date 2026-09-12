@@ -322,6 +322,7 @@ export async function buildCatalogRecordRelease(options = {}) {
     root = DEFAULT_ROOT,
     sourceCatalog,
     receiptBridge = null,
+    nativeReceiptBridge = null,
     recordControlReceipt = null,
     recordControlCycleReceipt = null,
     recordWatchPlan: suppliedRecordWatchPlan = null,
@@ -335,6 +336,7 @@ export async function buildCatalogRecordRelease(options = {}) {
     rewardsAuthorizationMode = RECORD_AUTHORIZATION_MODES.FULL_SECTION,
     trustedRewardsBaseline = null,
     rewardsEvidenceReceipt = null,
+    acceptedNativeBridgeCapability = null,
   } = options;
   assertReleaseIdentity({ releaseId, appSnapshotCommit, generatedAt });
   if (!Array.isArray(maintenanceReceipts) || !Array.isArray(inaccessibleRecords)) {
@@ -357,6 +359,7 @@ export async function buildCatalogRecordRelease(options = {}) {
     asOf: generatedAt,
     maintenanceReceipts,
     inaccessibleRecords,
+    nativeReceiptBridge,
   });
   if (baselineEvidence.errors.length > 0) {
     throw new TypeError("record evidence invalid: " + baselineEvidence.errors.join("; "));
@@ -382,6 +385,7 @@ export async function buildCatalogRecordRelease(options = {}) {
     receiptBridge: effectiveReceiptBridge,
     maintenanceReceipts,
     inaccessibleRecords,
+    nativeReceiptBridge,
   });
   if (evidence.errors.length > 0) {
     throw new TypeError("record evidence invalid: " + evidence.errors.join("; "));
@@ -423,6 +427,8 @@ export async function buildCatalogRecordRelease(options = {}) {
     rewardsAuthorizationMode,
     trustedRewardsBaseline,
     rewardsEvidenceReceipt,
+    acceptedNativeBridgeCapability,
+    evidenceRows: evidence.rows,
   });
   const publicCatalog = structuredClone(governedSource);
   for (const section of initialCurrentness.sections) {
@@ -442,12 +448,15 @@ export async function buildCatalogRecordRelease(options = {}) {
     rewardsAuthorizationMode,
     trustedRewardsBaseline,
     rewardsEvidenceReceipt,
+    acceptedNativeBridgeCapability,
   });
   publicCatalog.RECORD_CURRENTNESS = finalCurrentness;
   const bindingErrors = await validateRecordCurrentnessEnvelopeBinding(publicCatalog, {
     now: new Date(generatedAt),
     trustedRewardsBaseline,
     rewardsEvidenceReceipt,
+    evidenceRows: evidence.rows,
+    acceptedNativeBridgeCapability,
   });
   if (bindingErrors.length > 0) {
     throw new TypeError("release serving binding invalid: " + bindingErrors.join("; "));
@@ -561,6 +570,8 @@ export async function verifyCatalogRecordReleaseDirectory({
   now = new Date(),
   trustedRewardsBaseline = null,
   rewardsEvidenceReceipt = null,
+  nativeReceiptBridge = null,
+  acceptedNativeBridgeCapability = null,
 } = {}) {
   const resolved = path.resolve(directory);
   const expectedFiles = [...ARTIFACT_NAMES, "manifest.json"].sort();
@@ -622,6 +633,8 @@ export async function verifyCatalogRecordReleaseDirectory({
       : undefined,
     trustedRewardsBaseline,
     rewardsEvidenceReceipt,
+    nativeReceiptBridge,
+    acceptedNativeBridgeCapability,
   });
   for (const name of ARTIFACT_NAMES) {
     if (sha256Canonical(rebuilt.documents[name]) !== sha256Canonical(documents[name])) {
@@ -633,7 +646,13 @@ export async function verifyCatalogRecordReleaseDirectory({
   }
   const liveBindingErrors = await validateRecordCurrentnessEnvelopeBinding(
     documents["public-catalog.json"],
-    { now, trustedRewardsBaseline, rewardsEvidenceReceipt },
+    {
+      now,
+      trustedRewardsBaseline,
+      rewardsEvidenceReceipt,
+      evidenceRows: documents["record-evidence.json"]?.rows,
+      acceptedNativeBridgeCapability,
+    },
   );
   if (liveBindingErrors.length > 0) {
     throw new Error("release currentness not live-valid: " + liveBindingErrors.join("; "));

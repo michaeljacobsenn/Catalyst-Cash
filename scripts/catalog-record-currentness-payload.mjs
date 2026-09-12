@@ -165,6 +165,7 @@ function buildRewardsAvailabilityProjection({
   generatedMs,
   expiries,
   rewardsEvidenceReceipt = null,
+  acceptedNativeBridgeCapability,
 }) {
   const baseline = normalizeTrustedRewardsBaseline(trustedBaseline);
   const evidenceRows = evidence.rows.filter((row) =>
@@ -187,7 +188,9 @@ function buildRewardsAvailabilityProjection({
     const receiptRow = receiptRows[cardKey];
     const eligible = isReceiptBackedRow(row, generatedMs)
       && reconciliationProofMatches(row, proof)
-      && receiptRow;
+      && receiptRow
+      && acceptedNativeBridgeCapability
+      && acceptedNativeBridgeCapability.type === "accepted-native-bridge-capability-v1";
     if (!eligible) {
       return unavailableRecordState({
         row,
@@ -362,6 +365,7 @@ export async function buildRecordCurrentnessPayload({
   rewardsAuthorizationMode = RECORD_AUTHORIZATION_MODES.FULL_SECTION,
   trustedRewardsBaseline = null,
   rewardsEvidenceReceipt = null,
+  acceptedNativeBridgeCapability = null,
   subtle = webcrypto.subtle,
 } = {}) {
   if (!isPlainObject(catalog)) throw new TypeError("catalog must be a plain object");
@@ -455,6 +459,7 @@ export async function buildRecordCurrentnessPayload({
         generatedMs,
         expiries,
         rewardsEvidenceReceipt,
+        acceptedNativeBridgeCapability,
       })
       : null;
     sections.push({
@@ -500,6 +505,7 @@ export async function buildRecordCurrentnessPayload({
     trustedRewardsBaseline,
     rewardsEvidenceReceipt,
     evidenceRows: evidence.rows,
+    acceptedNativeBridgeCapability,
     expectedRewardsRecords: schemaVersion === 2
       ? deriveDecisionPayloadRecords("REWARDS_CATALOG", catalog.REWARDS_CATALOG).records
       : undefined,

@@ -1,5 +1,5 @@
 import { canonicalCatalogJson } from "./catalogEnvelopeSignature.js";
-import { hashCatalogValueSync } from "./catalogValueHash.js";
+import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
 
 export const RECORD_AVAILABILITY_SCHEMA_VERSION = 1;
 export const RECORD_AVAILABILITY_TYPE = "rewards-record-availability";
@@ -21,6 +21,7 @@ const TOKEN_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const REASON_PATTERN = /^[A-Z][A-Z0-9_]{2,95}$/;
 const BASELINE_KINDS = new Set(["BUILT_IN", "PREDECESSOR"]);
 const TRUSTED_BASELINES = new WeakSet();
+const ACCEPTED_NATIVE_CAPABILITIES = new WeakMap();
 const ROOT_KEYS = Object.freeze([
   "authorizationMode",
   "baseline",
@@ -96,11 +97,12 @@ function evidenceRowByKey(value) {
   return new Map(value.map((row) => [recordKey(row), row]));
 }
 
-function decodeBase64Json(value) {
+function decodeBase64Bytes(value) {
   try {
-    const binary = globalThis.atob(String(value || ""));
+    const encoded = String(value || "");
+    const binary = globalThis.atob(encoded);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return globalThis.btoa(String.fromCharCode(...bytes)) === encoded ? bytes : null;
   } catch {
     return null;
   }
@@ -116,8 +118,67 @@ function nativeProofFromReceipt(receipt) {
     || hashCatalogValueSync(base) !== bundleCanonicalHash) {
     return { bridgeHash: null, bindings: new Map() };
   }
-  const artifact = bridge.artifacts?.find((entry) => entry?.name === "receipt-bindings.json");
-  const bindings = decodeBase64Json(artifact?.bytesBase64);
+  if (!HASH_PATTERN.test(bridge.watchManifestCanonicalHash || "")
+    || !HASH_PATTERN.test(bridge.bindingSetHash || "")
+    || !Number.isSafeInteger(bridge.bindingCount)
+    || bridge.bindingCount < 0
+    || !Array.isArray(bridge.artifacts)
+    || bridge.artifacts.length < 6) {
+    return { bridgeHash: null, bindings: new Map() };
+  }
+  const names = bridge.artifacts.map((entry) => entry?.name);
+  if (new Set(names).size !== names.length
+    || JSON.stringify(names) !== JSON.stringify([...names].sort())) {
+    return { bridgeHash: null, bindings: new Map() };
+  }
+  const metadata = [];
+  let bindingBytes = null;
+  for (const artifact of bridge.artifacts) {
+    const bytes = decodeBase64Bytes(artifact?.bytesBase64);
+    if (!isPlainObject(artifact)
+      || typeof artifact.name !== "string"
+      || typeof artifact.kind !== "string"
+      || artifact.encoding !== "base64"
+      || !Number.isSafeInteger(artifact.byteLength)
+      || artifact.byteLength < 1
+      || !HASH_PATTERN.test(artifact.bytesHash || "")
+      || !bytes
+      || bytes.length !== artifact.byteLength
+      || hashCatalogBytesSync(bytes) !== artifact.bytesHash) {
+      return { bridgeHash: null, bindings: new Map() };
+    }
+    metadata.push({ name: artifact.name, kind: artifact.kind,
+      bytesHash: artifact.bytesHash, byteLength: artifact.byteLength });
+    if (artifact.name === "receipt-bindings.json" && artifact.kind === "RECORD_BINDINGS") {
+      bindingBytes = bytes;
+    }
+  }
+  const manifest = bridge.watchManifest;
+  if (!bindingBytes || !isPlainObject(manifest)
+    || manifest.schemaVersion !== 1
+    || manifest.type !== "catalog-record-watch-manifest"
+    || manifest.generatedAt !== bridge.generatedAt
+    || manifest.recordContractHash !== bridge.recordContractHash
+    || JSON.stringify(manifest.artifacts) !== JSON.stringify(metadata)
+    || manifest.artifactSetHash !== hashCatalogValueSync(metadata)) {
+    return { bridgeHash: null, bindings: new Map() };
+  }
+  const { manifestCanonicalHash, ...manifestBase } = manifest;
+  if (manifestCanonicalHash !== bridge.watchManifestCanonicalHash
+    || hashCatalogValueSync(manifestBase) !== manifestCanonicalHash) {
+    return { bridgeHash: null, bindings: new Map() };
+  }
+  let bindings;
+  try {
+    bindings = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bindingBytes));
+  } catch {
+    return { bridgeHash: null, bindings: new Map() };
+  }
+  if (!Array.isArray(bindings)
+    || bridge.bindingCount !== bindings.length
+    || bridge.bindingSetHash !== hashCatalogValueSync(bindings)) {
+    return { bridgeHash: null, bindings: new Map() };
+  }
   return {
     bridgeHash: bundleCanonicalHash,
     bindings: new Map((Array.isArray(bindings) ? bindings : []).map((binding) => [
@@ -190,6 +251,11 @@ export function normalizeTrustedRewardsBaseline(value) {
     throw new TypeError("trusted rewards baseline capability required");
   }
   return value;
+}
+
+function hasAcceptedNativeBridge(capability, bridgeHash) {
+  return Boolean(capability)
+    && ACCEPTED_NATIVE_CAPABILITIES.get(capability)?.has(bridgeHash) === true;
 }
 
 function validateStateIdentity(state, context) {
@@ -359,6 +425,10 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
         || nativeBinding.observedAt !== state.observedAt
         || nativeBinding.expiresAt !== state.expiresAt
         || nativeProof.bridgeHash !== state.nativeBridgeHash
+        || !hasAcceptedNativeBridge(
+          context.acceptedNativeBridgeCapability,
+          state.nativeBridgeHash,
+        )
         || hashCatalogValueSync(evidenceRow.evidence?.[0]) !== state.evidenceBindingHash
         || evidenceRow.proofTargetHash !== state.proofTargetHash
         || (state.surfaceId === "REWARDS_CATALOG"

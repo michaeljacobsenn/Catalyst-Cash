@@ -21,6 +21,7 @@ import {
   RECORD_AUTHORIZATION_MODES,
   validateRewardsAvailabilityProjection,
 } from "./recordAvailability.js";
+import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
 import { buildCatalogRecordEvidence } from "../scripts/catalog-record-evidence.mjs";
 import { buildRecordCurrentnessPayload } from "../scripts/catalog-record-currentness-payload.mjs";
 
@@ -150,7 +151,7 @@ describe("closed per-record rewards availability contract", () => {
   });
 
   it("requires a cryptographically verified PER_RECORD envelope before issuing the typed capability", async () => {
-    const { section, currentness, trustedBaseline, catalog } = await fixture();
+    const { section, currentness, trustedBaseline, catalog, evidence } = await fixture();
     const pair = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
       true,
@@ -159,6 +160,7 @@ describe("closed per-record rewards availability contract", () => {
     const keyId = "record-v2-test-key";
     const envelope = await signCatalogEnvelope({
       REWARDS_CATALOG: catalog.REWARDS_CATALOG,
+      REWARDS_EVIDENCE: catalog.REWARDS_EVIDENCE,
       RECORD_CURRENTNESS: currentness,
     }, {
       keyId,
@@ -171,6 +173,8 @@ describe("closed per-record rewards availability contract", () => {
       trustedBaseline,
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
       rewardsEvidenceReceipt: catalog.REWARDS_EVIDENCE,
+      evidenceRows: evidence.rows,
+      isReleaseRevoked: () => false,
       now: NOW,
     })).toThrow("verified catalog envelope required");
 
@@ -182,12 +186,23 @@ describe("closed per-record rewards availability contract", () => {
       },
     });
     expect(verification.valid).toBe(true);
+    expect(() => createRewardsRecordCapability({
+      envelope,
+      trustedBaseline,
+      expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
+      rewardsEvidenceReceipt: { ...catalog.REWARDS_EVIDENCE, generatedAt: "2026-07-29T04:00:00.000Z" },
+      evidenceRows: evidence.rows,
+      isReleaseRevoked: () => false,
+      now: NOW,
+    })).toThrow("signed rewards evidence binding required");
     const capability = createRewardsRecordCapability({
       envelope,
       trustedBaseline,
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
       rewardsEvidenceReceipt: catalog.REWARDS_EVIDENCE,
+      evidenceRows: evidence.rows,
       now: NOW,
+      isReleaseRevoked: () => false,
     });
     expect(isRewardsRecordCapability(capability)).toBe(true);
     expect(capability.getRecord("rewards-card:1-67-cash-back-visa")).toBeNull();

@@ -90,7 +90,7 @@ export function deriveRewardsAvailabilityRecords(catalog) {
     || left.recordId.localeCompare(right.recordId));
 }
 
-export function buildTrustedRewardsBaseline(catalog, releaseDigest, kind = "BUILT_IN") {
+export function buildRewardsBaselineDescriptor(catalog, releaseDigest, kind = "BUILT_IN") {
   const records = deriveRewardsAvailabilityRecords(catalog).map((record) => ({
     surfaceId: record.surfaceId,
     recordId: record.recordId,

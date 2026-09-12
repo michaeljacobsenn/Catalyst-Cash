@@ -14,8 +14,8 @@ const ROUND = [
   0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
 ];
 const rotate = (word, bits) => (word >>> bits) | (word << (32 - bits));
-export function hashCatalogValueSync(value) {
-  const bytes = new TextEncoder().encode(canonicalCatalogJson(value));
+export function hashCatalogBytesSync(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
   const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
   padded.set(bytes);
   padded[bytes.length] = 0x80;
@@ -46,6 +46,10 @@ export function hashCatalogValueSync(value) {
     [a,b,c,d,e,f,g,h].forEach((word, i) => { state[i] = (state[i] + word) >>> 0; });
   }
   return state.map((word) => word.toString(16).padStart(8, "0")).join("");
+}
+
+export function hashCatalogValueSync(value) {
+  return hashCatalogBytesSync(new TextEncoder().encode(canonicalCatalogJson(value)));
 }
 
 export function validateNativeRewardsProofAssociation(receipt, row) {
