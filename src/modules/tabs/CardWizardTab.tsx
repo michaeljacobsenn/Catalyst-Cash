@@ -734,8 +734,8 @@ export default function CardWizardTab({
       if (timer != null) window.clearTimeout(timer);
     };
   }, [activeCreditCards, customValuations, rewardTransactions, trackedActiveOffers]);
-
   const categoryLeaders = useMemo<RewardCategoryLeader[]>(() => {
+    if (statementCycleSpend === null) return [];
     return QUICK_CATEGORIES.slice(0, 6)
       .flatMap((category) => {
         const sorted = activeCreditCards
@@ -1084,7 +1084,7 @@ export default function CardWizardTab({
   const merchantIdentityRulesReady = isMerchantIdentityRulesDecisionReady();
   const recommendations = useMemo<Recommendation[]>(() => {
     if (getDecisionRuntimeRevision() !== catalogAuthorizationRevision) return [];
-    if (!resolvedCategory || activeCreditCards.length === 0) return [];
+    if (!resolvedCategory || activeCreditCards.length === 0 || statementCycleSpend === null) return [];
 
     const merchantName = resolvedMerchant?.name;
     const merchantIdentity = resolveAutomaticGuidanceMerchantIdentity({
@@ -2548,7 +2548,7 @@ export default function CardWizardTab({
                   const profile = allCats.flatMap(cat => {
                     const info = getVerifiedCardMultiplier(winner, cat, {
                       evidenceReferenceDate: rewardReferenceDate,
-                      usedCaps: { [String(winner.id)]: statementCycleSpend[String(winner.id)] || {} },
+                      usedCaps: { [String(winner.id)]: statementCycleSpend?.[String(winner.id)] || {} },
                     });
                     return info
                       ? [{ cat, label: formatRewardCategoryLabel(cat), multiplier: info.multiplier, currency: info.currency, yield: info.effectiveYield, active: cat === (winner.effectiveCategory || resolvedCategory) }]

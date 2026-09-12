@@ -23,6 +23,7 @@ import { buildCardRetentionReview } from "../../cardRetentionReview.js";
 import { aggregateCardBenefitCreditsByCard } from "../../cardBenefits.js";
 import {
   buildCardEarnProfiles,
+  buildRewardsComparisonCoverage,
   summarizeCardSpend,
   summarizeCards,
 } from "./cardBrief.js";
@@ -791,8 +792,6 @@ export function buildCompactFinancialBrief({
   });
   const snapshotReference = new Date(`${snapshotDate}T12:00:00Z`);
   const cardReferenceDate = Number.isFinite(snapshotReference.getTime()) ? snapshotReference : new Date();
-  // Resolved once and shared with the retention engine below; rate resolution is
-  // the costliest part of assembling the brief.
   const cardEarnProfiles = buildCardEarnProfiles(
     cardList,
     financialConfig?.customValuations || {},
@@ -910,6 +909,7 @@ export function buildCompactFinancialBrief({
       nonCardDebts: summarizedNonCardDebts,
     },
     cards: summarizedCards,
+    rewardsComparison: buildRewardsComparisonCoverage(cardList, cardEarnProfiles),
     portfolio: summarizePortfolio(financialConfig),
     budget: summarizeBudget(financialConfig, current),
     bankAccounts: summarizedBankAccounts,

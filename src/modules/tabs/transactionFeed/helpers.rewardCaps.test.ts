@@ -159,7 +159,7 @@ describe("annual shared reward-cap safety", () => {
       [sharedCapCard] as never[],
       transactions,
       new Date("2026-07-25T12:00:00.000Z")
-    )).toEqual({});
+    )).toBeNull();
 
     expect(estimateRewardCapUsage(
       [sharedCapCard] as never[],

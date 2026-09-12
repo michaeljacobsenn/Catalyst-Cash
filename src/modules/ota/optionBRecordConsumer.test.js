@@ -295,6 +295,42 @@ describe("Option B native record consumer path", () => {
       { transactionDate: "2026-09-12T15:00:00.000Z" }).eligible).toBe(false);
   });
 
+  it("reconstructs the complete declared wallet at transaction time before ranking", async () => {
+    await applyCohort();
+    const wallet = [
+      { id: "quick", name: "Quicksilver Cash Rewards", ownedSince: "2020-01-01" },
+      {
+        id: "bcp",
+        name: "American Express Blue Cash Preferred Card",
+        ownedSince: "2020-01-01",
+        isCancelled: true,
+        cancelledAt: "2026-09-12T17:00:00.000Z",
+      },
+    ];
+    const options = { transactionDate: NOW, evidenceReferenceDate: new Date(NOW) };
+
+    expect(rankOptimalCards(wallet, "groceries", {}, options)?.[0]?.id).toBe("bcp");
+    expect(rankOptimalCards(wallet.map((card) => ({ ...card, cancelledAt:
+      card.id === "bcp" ? "2026-09-12T15:00:00.000Z" : card.cancelledAt })),
+    "groceries", {}, options)?.[0]?.id).toBe("quick");
+    expect(rankOptimalCards(wallet.map((card) => card.id === "bcp"
+      ? { ...card, cancelledAt: "2026-09-12" }
+      : card), "groceries", {}, options)).toBeNull();
+    expect(rankOptimalCards(wallet.map((card) => card.id === "quick"
+      ? { ...card, ownedSince: undefined }
+      : card), "groceries", {}, options)).toBeNull();
+    expect(rankOptimalCards([...wallet, {
+      id: "duplicate",
+      name: "Quicksilver Cash Rewards",
+      ownedSince: "2020-01-01",
+    }], "groceries", {}, options)).toBeNull();
+    expect(rankOptimalCards([...wallet, {
+      id: "unknown",
+      name: "Unknown Card",
+      ownedSince: "2020-01-01",
+    }], "groceries", {}, options)).toBeNull();
+  });
+
   it("replays the signed cached envelope and refuses to resurrect it after expiry", async () => {
     await applyCohort({ cache: true });
     expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(true);

@@ -685,8 +685,8 @@ export function estimateRewardCapUsage(
   cards: PortfolioCard[],
   transactions: TransactionRewardInput[],
   referenceDate = new Date(),
-  options: { evidenceMode?: RewardComparisonEvidenceMode } = {}
-): RewardCapSpendMap {
+  options: { evidenceMode?: RewardComparisonEvidenceMode; transactionScopeComplete?: boolean } = {}
+): RewardCapSpendMap | null {
   const cardMap = new Map<string, PortfolioCard>();
   cards.forEach((card) => {
     const cardId = String(card?.id || "").trim();
@@ -695,44 +695,44 @@ export function estimateRewardCapUsage(
 
   const cycleStarts = new Map<string, string>();
   const referenceDateKey = utcDateKey(referenceDate);
+  const manualPreview = options.evidenceMode === "manual-preview";
+  if (!manualPreview && options.transactionScopeComplete !== true) return null;
+  const usage: RewardCapSpendMap = {};
 
-  return transactions.reduce<RewardCapSpendMap>((acc, txn) => {
-    if (!isRewardEligibleTransaction(txn)) return acc;
+  for (const txn of transactions) {
+    if (!isRewardEligibleTransaction(txn)) continue;
     const linkedCardId = String(txn.linkedCardId || "").trim();
-    if (!linkedCardId || !txn.date) return acc;
+    if (!linkedCardId || !txn.date) continue;
     const card = cardMap.get(linkedCardId);
-    if (!card) return acc;
-
-    const manualPreview = options.evidenceMode === "manual-preview";
-    const {
-      merchantIdentity,
-      rewardCategory,
-      categoryEvidenceQualified,
-    } = resolveTransactionRewardCategoryEvidence(txn, manualPreview);
-    if (!manualPreview && !categoryEvidenceQualified) return acc;
+    if (!card) continue;
+    const { merchantIdentity, rewardCategory, categoryEvidenceQualified } =
+      resolveTransactionRewardCategoryEvidence(txn, manualPreview);
+    if (!manualPreview && !categoryEvidenceQualified) return null;
     const rewardInfo = options.evidenceMode === "manual-preview"
       ? getCardMultiplier(card.name, rewardCategory, {}, { merchantIdentity })
       : getVerifiedCardMultiplier(card, rewardCategory, {
           evidenceReferenceDate: referenceDate,
           merchantIdentity,
+          transactionDate: txn.date,
         });
-    if (!rewardInfo?.cap) return acc;
+    if (!rewardInfo) return null;
+    if (!rewardInfo.cap) continue;
     const capUsageKey = rewardInfo.capKey || rewardCategory;
     const periodKey = `${linkedCardId}:${capUsageKey}`;
     if (!cycleStarts.has(periodKey)) {
       const periodStart = getPeriodStart(rewardInfo.capPeriod, card, referenceDate);
-      if (!periodStart) return acc;
+      if (!periodStart) return null;
       cycleStarts.set(periodKey, periodStart);
     }
     const periodStart = cycleStarts.get(periodKey);
     const transactionDateKey = String(txn.date).slice(0, 10);
-    if (!periodStart || transactionDateKey < periodStart || transactionDateKey > referenceDateKey) return acc;
+    if (!periodStart || transactionDateKey < periodStart || transactionDateKey > referenceDateKey) continue;
 
-    const nextCard = acc[linkedCardId] || {};
+    const nextCard = usage[linkedCardId] || {};
     nextCard[capUsageKey] = Math.round(((nextCard[capUsageKey] || 0) + txn.amount) * 100) / 100;
-    acc[linkedCardId] = nextCard;
-    return acc;
-  }, {});
+    usage[linkedCardId] = nextCard;
+  }
+  return usage;
 }
 
 export function estimateStatementCycleSpend(
@@ -740,7 +740,7 @@ export function estimateStatementCycleSpend(
   transactions: TransactionRewardInput[],
   referenceDate = new Date(),
   options: { evidenceMode?: RewardComparisonEvidenceMode } = {}
-): StatementCycleSpendMap {
+): StatementCycleSpendMap | null {
   return estimateRewardCapUsage(cards, transactions, referenceDate, options);
 }
 

@@ -87,7 +87,7 @@ export function useSignupBonusProgress({
   const [transactionSource, setTransactionSource] = useState<RewardTransactionSource>(
     EMPTY_REWARD_TRANSACTION_SOURCE
   );
-  const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap>({});
+  const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap | null>(null);
   const [pendingProgressCacheWrite, setPendingProgressCacheWrite] =
     useState<SignupBonusProgressCache | null>(null);
   const [progressCacheWriteAttempt, setProgressCacheWriteAttempt] = useState(0);
@@ -124,7 +124,7 @@ export function useSignupBonusProgress({
         .catch(() => {
           if (cancelled) return;
           setTransactionSource(EMPTY_REWARD_TRANSACTION_SOURCE);
-          setStatementCycleSpend({});
+          setStatementCycleSpend(null);
         });
     };
     const startupTimer = typeof window !== "undefined"

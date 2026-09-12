@@ -24,6 +24,7 @@ import {
 } from "./rewardsCatalogTrust.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 import { getRewardsRecordCoverage } from "./ota/rewardsRecordAdmission.js";
+import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./rewardsDeclaredUniverse.js";
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
 export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
@@ -350,25 +351,6 @@ function resolveRewardCategoryForMerchant(category, merchantProfile = {}) {
   const merchantCategory = normalizeRewardCategory(merchantProfile?.rewardCategory);
   if (merchantCategory) return merchantCategory;
   return normalizeRewardCategory(category || "catch-all") || "catch-all";
-}
-
-function normalizeDateKey(value) {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-    const parsed = new Date(trimmed);
-    return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
-  }
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
-}
-
-function wasCardOwnedOn(card, transactionDate) {
-  const transactionKey = normalizeDateKey(transactionDate);
-  const ownedSinceKey = normalizeDateKey(card?.ownedSince);
-  if (!transactionKey || !ownedSinceKey) return true;
-  return ownedSinceKey <= transactionKey;
 }
 
 function safeReadJsonStorage(key) {
@@ -3092,7 +3074,10 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantIdentity);
   const manualPreview = options?.evidenceMode === "manual-preview";
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
-  const declaredCards = cards.filter((card) => wasCardOwnedOn(card, options?.transactionDate));
+  const declaredCards = manualPreview
+    ? cards.filter((card) => wasRewardsCardOwnedOn(card, options?.transactionDate))
+    : resolveTransactionTimeRewardsUniverse(cards, options?.transactionDate, resolveCatalogCardKey);
+  if (!declaredCards) return null;
   if (!manualPreview && declaredCards.some((card) =>
     !getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate,
       { transactionDate: options?.transactionDate })?.eligible)) return null;

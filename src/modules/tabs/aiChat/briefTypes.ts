@@ -135,6 +135,13 @@ export interface CompactFinancialBrief {
       items: Array<{ name: string; amount: number; usedAmount: number; cadence: string }>;
     } | null;
   }>;
+  rewardsComparison: {
+    comparisonEligible: boolean;
+    eligibleCardCount: number;
+    walletCardCount: number;
+    globalEligibleRecordCount: number;
+    globalRecordCount: number;
+  };
   portfolio: {
     totalTrackedInvestments: number | null;
     manualHoldingCount: number;

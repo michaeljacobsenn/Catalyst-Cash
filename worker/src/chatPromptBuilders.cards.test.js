@@ -272,4 +272,53 @@ describe("chatPromptBuilders card portfolio and retention", () => {
     expect(prompt).not.toContain("fee $550.00");
     expect(prompt).not.toContain("net fee $550.00");
   });
+
+  it("states the closed declared-universe boundary beside per-card earn facts", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        profile: { payFrequency: "bi-weekly", incomeType: "salary" },
+        income: { estimatedMonthly: 5400, cycleNet: 2500, sources: [] },
+        snapshot: { status: "GREEN", mode: "STANDARD", healthScore: 81, netWorth: 56000 },
+        cash: { checking: 4200, vault: 9000 },
+        credit: { totalCardDebt: 0, totalCardLimit: 14000, overallUtilization: 0 },
+        debt: { totalNonCardDebt: 0, totalDebt: 0, nonCardDebts: [] },
+        cards: [
+          { name: "Quicksilver Cash Rewards", balance: 0, limit: 8000, earn: { catalogMatched: true, categoryYields: { groceries: 1.5 } } },
+          { name: "Unavailable Card", balance: 0, limit: 6000, earn: null },
+        ],
+        rewardsComparison: {
+          comparisonEligible: false,
+          eligibleCardCount: 1,
+          walletCardCount: 2,
+          globalEligibleRecordCount: 4,
+          globalRecordCount: 339,
+        },
+        renewals: { monthlyEstimate: 0, items: [] },
+        trends: [],
+        auditHistory: [],
+        cardReview: { utilizationNow: 0, notes: [], findings: [] },
+      },
+      "Which card should I use for groceries?"
+    );
+
+    expect(prompt).toContain("Rewards comparison authority: CLOSED");
+    expect(prompt).toContain("1 of 2 wallet cards eligible");
+    expect(prompt).toContain("4 of 339 global records");
+    expect(prompt).toContain("single-card facts only");
+    expect(prompt).toContain("Unavailable Card");
+  });
 });

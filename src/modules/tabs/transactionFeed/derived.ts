@@ -448,7 +448,7 @@ export function analyzeTransactionRewards(
   const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, analysisReferenceDate, {
     ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
   });
-
+  if (rewardCapUsage === null) return { transactions: resetTransactions, summary: { totalMissedValue: 0, optimalTxns: 0, badTxns: 0, totalTxns: analyzableTransactions.length } };
   let totalMissedValue = 0;
   let optimalTxns = 0;
   let badTxns = 0;

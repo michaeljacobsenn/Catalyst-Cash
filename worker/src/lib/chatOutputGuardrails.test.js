@@ -71,4 +71,71 @@ describe("chat output guardrails", () => {
     expect(result.resultText).toContain("Educational only — not professional financial, tax, or legal advice.");
     expect(result.result.usage).toEqual({ promptTokens: 7, completionTokens: 10, cachedPromptTokens: 0 });
   });
+
+  it("replaces comparative rewards guidance when the declared wallet is incomplete", async () => {
+    let handlerCalled = false;
+    const result = await enforceBlockedGateChatOutput({
+      env: {},
+      handler: async () => {
+        handlerCalled = true;
+        return "should not run";
+      },
+      apiKey: "key",
+      effectiveSnapshot: "Which card should I use for groceries?",
+      resolvedSystemPrompt: "system",
+      effectiveHistory: [],
+      resolvedModel: "model",
+      providerTimeoutMs: 30_000,
+      selectedProvider: "openai",
+      effectiveContext: {
+        financialBrief: {
+          rewardsComparison: {
+            comparisonEligible: false,
+            eligibleCardCount: 1,
+            walletCardCount: 2,
+            globalEligibleRecordCount: 4,
+            globalRecordCount: 339,
+          },
+        },
+      },
+      result: { usage: { promptTokens: 1, completionTokens: 1 } },
+      resultText: "Verified Card is the best card for groceries.",
+    });
+
+    expect(handlerCalled).toBe(false);
+    expect(result.gateGuardStatus).toBe("rewards-comparison-closed");
+    expect(result.resultText).toContain("only 1 of 2 wallet cards");
+    expect(result.resultText).toContain("remain unavailable");
+    expect(result.resultText).not.toContain("Verified Card");
+  });
+
+  it("preserves a noncomparative exact-card fact while rewards comparison is closed", async () => {
+    const result = await enforceBlockedGateChatOutput({
+      env: {},
+      handler: async () => "should not run",
+      apiKey: "key",
+      effectiveSnapshot: "What does my Quicksilver earn?",
+      resolvedSystemPrompt: "system",
+      effectiveHistory: [],
+      resolvedModel: "model",
+      providerTimeoutMs: 30_000,
+      selectedProvider: "openai",
+      effectiveContext: {
+        financialBrief: {
+          rewardsComparison: {
+            comparisonEligible: false,
+            eligibleCardCount: 1,
+            walletCardCount: 2,
+            globalEligibleRecordCount: 4,
+            globalRecordCount: 339,
+          },
+        },
+      },
+      result: { usage: { promptTokens: 1, completionTokens: 1 } },
+      resultText: "Quicksilver earns 1.5% on this purchase.",
+    });
+
+    expect(result.gateGuardStatus).toBe("not-applicable");
+    expect(result.resultText).toBe("Quicksilver earns 1.5% on this purchase.");
+  });
 });

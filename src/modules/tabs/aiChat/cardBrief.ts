@@ -5,6 +5,7 @@
 // is more than belongs inside the general brief builder.
 
 import { buildCardEarnProfile, type CardEarnProfile } from "../../cardEarnProfile.js";
+import { getRewardsCatalogMetadata } from "../../rewardsCatalog.js";
 import { getDecisionEligibleAnnualFee } from "../../cardAnnualFeeProvenance.js";
 import { aggregateCardBenefitCreditsByCard, type CardBenefitAggregate } from "../../cardBenefits.js";
 import {
@@ -65,6 +66,29 @@ export function buildCardEarnProfiles(
     profiles.set(cardId, buildCardEarnProfile(card, customValuations, referenceDate));
   }
   return profiles;
+}
+
+export function buildRewardsComparisonCoverage(
+  cards: Card[] | null | undefined,
+  earnProfiles: Map<string, CardEarnProfile | null>
+) {
+  const wallet = Array.isArray(cards) ? cards.filter(Boolean) : [];
+  const ids = wallet.map((card) => String(card?.id || "").trim());
+  const profiles = ids.map((id) => earnProfiles.get(id) || null);
+  const catalogKeys = profiles.map((profile) => profile?.catalogKey || null);
+  const eligibleCardCount = profiles.filter((profile) => profile?.catalogMatched === true).length;
+  const identityClosed = ids.every(Boolean)
+    && new Set(ids).size === ids.length
+    && catalogKeys.every(Boolean)
+    && new Set(catalogKeys).size === catalogKeys.length;
+  const globalCoverage = getRewardsCatalogMetadata().coverage;
+  return {
+    comparisonEligible: false,
+    eligibleCardCount: identityClosed ? eligibleCardCount : 0,
+    walletCardCount: wallet.length,
+    globalEligibleRecordCount: globalCoverage.eligible,
+    globalRecordCount: globalCoverage.denominator,
+  };
 }
 
 /** Looks a card up in the shared benefit aggregate by id, then by name. */
