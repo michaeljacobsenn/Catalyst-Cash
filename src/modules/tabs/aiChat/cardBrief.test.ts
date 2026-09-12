@@ -23,6 +23,7 @@ describe("ai chat card brief", () => {
 
     expect(buildRewardsComparisonCoverage(cards as never, profiles as never)).toMatchObject({
       comparisonEligible: false,
+      walletCardNames: [],
       eligibleCardCount: 2,
       walletCardCount: 2,
     });
@@ -73,6 +74,11 @@ describe("ai chat card brief", () => {
 
     expect(brief.rewardsComparison).toEqual({
       comparisonEligible: false,
+      walletCardNames: [
+        "Chase Freedom",
+        "Chase Sapphire Preferred",
+        "Chase Sapphire Reserve",
+      ],
       eligibleCardCount: 0,
       walletCardCount: 3,
       globalEligibleRecordCount: 0,

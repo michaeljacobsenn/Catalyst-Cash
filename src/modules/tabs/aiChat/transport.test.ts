@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildScrubber } from "../../scrubber.js";
+import { shouldBlockRewardsComparison } from "../../../../worker/src/lib/rewardsComparisonGuardrail.js";
 import { buildCompactFinancialBrief, compactChatAuditHistory, prepareScrubbedChatTransport } from "./transport";
 
 describe("ai chat transport", () => {
@@ -72,10 +73,13 @@ describe("ai chat transport", () => {
       history: [],
       trendContext: [],
     } as never);
-    for (const latestUserMessage of [
-      "Which should I use for groceries?",
-      "What should I pay with?",
-      "Help me maximize grocery earnings.",
+    for (const [latestUserMessage, unsafeOutput] of [
+      ["Which should I use for groceries?", "Choose Quicksilver; it earns more."],
+      ["What should I pay with?", "Use Quicksilver."],
+      ["Help me maximize grocery earnings.", "Quicksilver is optimal."],
+      ["Which one is good for groceries?", "Quicksilver makes the most sense."],
+      ["For groceries?", "Go with Quicksilver."],
+      ["Which one is preferable?", "Quicksilver is preferable."],
     ]) {
       const transport = prepareScrubbedChatTransport({
         latestUserMessage,
@@ -88,6 +92,8 @@ describe("ai chat transport", () => {
       expect(projected.dataUse?.includedSections).toContain("rewardsComparison");
       expect(projected.rewardsComparison).toEqual(brief.rewardsComparison);
       expect(projected.rewardsComparison.comparisonEligible).toBe(false);
+      expect(projected.rewardsComparison.walletCardNames).toEqual(["Quicksilver Cash Rewards"]);
+      expect(shouldBlockRewardsComparison(projected, latestUserMessage, unsafeOutput)).toBe(true);
     }
   });
 
@@ -168,6 +174,7 @@ describe("ai chat transport", () => {
     expect(brief.cards[0]).toMatchObject({
       id: "card-1",
       name: "Chase Sapphire Preferred",
+      canonicalProductName: "Chase Sapphire Preferred",
       institution: "Chase",
       utilization: 5,
       last4: null,
@@ -501,7 +508,7 @@ describe("ai chat transport", () => {
     expect((transport.promptContext.financialBrief as typeof brief).dataUse).toMatchObject({
       intent: "unknown",
       requiresClarification: true,
-      includedSections: [],
+      includedSections: ["rewardsComparison"],
     });
     expect(transport.promptContext).toMatchObject({
       rewardDecisionContext: null,

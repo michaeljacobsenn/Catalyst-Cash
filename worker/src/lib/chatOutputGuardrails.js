@@ -1,7 +1,11 @@
 import { analyzeServerChatOutputRisk, buildServerTopicRiskRefusal } from "../chatSafety.js";
 import { buildUsage, stripThoughtProcess } from "./auditLogStore.js";
 import { workerLog } from "./observability.js";
-import { buildClosedRewardsComparisonResponse, shouldBlockRewardsComparison } from "./rewardsComparisonGuardrail.js";
+import {
+  buildClosedRewardsComparisonResponse,
+  buildClosedSingleCardFactResponse,
+  shouldBlockRewardsComparison,
+} from "./rewardsComparisonGuardrail.js";
 import {
   hasSubscriptionSavingsGuardrailFallbackText,
   isInvestingGateAskAiIntent,
@@ -306,6 +310,13 @@ export async function enforceBlockedGateChatOutput({
   result,
   resultText,
 }) {
+  const exactRewardsFact = buildClosedSingleCardFactResponse(
+    effectiveContext?.financialBrief,
+    effectiveSnapshot,
+  );
+  if (exactRewardsFact) {
+    return { result, resultText: exactRewardsFact, gateGuardStatus: "rewards-single-card-fact" };
+  }
   if (shouldBlockRewardsComparison(effectiveContext?.financialBrief, effectiveSnapshot, resultText)) {
     return { result, resultText: buildClosedRewardsComparisonResponse(effectiveContext.financialBrief),
       gateGuardStatus: "rewards-comparison-closed" };

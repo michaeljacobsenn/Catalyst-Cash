@@ -278,7 +278,7 @@ function validateStateIdentity(state, context) {
   return errors;
 }
 
-function validateEligibleState(state, nowMs) {
+function validateEligibleState(state, generatedAt) {
   const errors = [];
   if (!HASH_PATTERN.test(state.evidenceBindingHash || "")
     || !HASH_PATTERN.test(state.nativeBindingHash || "")
@@ -287,7 +287,8 @@ function validateEligibleState(state, nowMs) {
     || state.unavailableReasonCodes.length !== 0
     || !canonicalIso(state.observedAt)
     || !canonicalIso(state.expiresAt)
-    || Date.parse(state.expiresAt) <= nowMs
+    || !canonicalIso(generatedAt)
+    || Date.parse(state.expiresAt) <= Date.parse(generatedAt)
     || Date.parse(state.expiresAt) <= Date.parse(state.observedAt)) {
     errors.push("record_availability_eligible_authority_invalid");
   }
@@ -389,8 +390,6 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
   const nativeProof = nativeProofFromReceipt(context.rewardsEvidenceReceipt);
   const nativeByKey = nativeProof.bindings;
   const evidenceByKey = evidenceRowByKey(context.evidenceRows);
-  const now = context.now instanceof Date ? context.now : new Date(context.now || Date.now());
-  const nowMs = now.getTime();
   for (const state of states) {
     errors.push(...validateStateIdentity(state, {
       expectedByKey,
@@ -399,7 +398,7 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
     }));
     if (!Array.isArray(state?.unavailableReasonCodes)) continue;
     if (state.status === RECORD_AVAILABILITY_STATUSES.ELIGIBLE) {
-      errors.push(...validateEligibleState(state, nowMs));
+      errors.push(...validateEligibleState(state, context.generatedAt));
       const expectedRecord = expectedByKey?.get(recordKey(state));
       const receiptRow = context.rewardsEvidenceReceipt?.rows?.[expectedRecord?.cardKey];
       const nativeBinding = nativeByKey.get(recordKey(state));

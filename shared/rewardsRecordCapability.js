@@ -86,6 +86,7 @@ export function createRewardsRecordCapability({
     evidenceRows,
     releaseId: currentness.releaseId,
     appSnapshotCommit: currentness.appSnapshotCommit,
+    generatedAt: currentness.generatedAt,
     now,
     acceptedNativeBridgeCapability,
   });
@@ -94,6 +95,25 @@ export function createRewardsRecordCapability({
     state.recordId,
     immutableState(state),
   ]));
+  function accessTime(at) {
+    const requested = at instanceof Date ? at.getTime() : Date.parse(String(at));
+    return Math.max(Date.now(), requested);
+  }
+  function stateIsCurrent(state, at) {
+    const requestedAt = accessTime(at);
+    if (!state || state.status !== "ELIGIBLE"
+      || !Number.isFinite(requestedAt)
+      || !isVerifiedCatalogEnvelope(envelope)
+      || !isRewardsRecordCapabilityCurrent(capability, new Date(requestedAt))
+      || Date.parse(state.expiresAt) <= requestedAt) {
+      return false;
+    }
+    return state.dependencies.every((recordId) => {
+      const dependency = states.get(recordId);
+      return dependency?.status === "ELIGIBLE"
+        && Date.parse(dependency.expiresAt) > requestedAt;
+    });
+  }
   const capability = {
     type: CAPABILITY_TYPE,
     authorizationMode: RECORD_AUTHORIZATION_MODES.PER_RECORD,
@@ -106,22 +126,11 @@ export function createRewardsRecordCapability({
     unavailableRecordCount: section.recordAvailability.unavailableRecordCount,
     getRecord(recordId, at = new Date()) {
       const state = states.get(String(recordId));
-      if (!state || state.status !== "ELIGIBLE"
-        || !isVerifiedCatalogEnvelope(envelope)
-        || !isRewardsRecordCapabilityCurrent(capability)
-        || Date.parse(state.expiresAt) <= Math.max(Date.now(), at instanceof Date ? at.getTime() : Date.parse(String(at)))) {
-        return null;
-      }
-      return state;
+      return stateIsCurrent(state, at) ? state : null;
     },
     getState(recordId, at = new Date()) {
       const state = states.get(String(recordId));
-      if (state?.status === "ELIGIBLE"
-        && (!isVerifiedCatalogEnvelope(envelope)
-          || !isRewardsRecordCapabilityCurrent(capability)
-          || Date.parse(state.expiresAt) <= Math.max(Date.now(), at instanceof Date ? at.getTime() : Date.parse(String(at))))) {
-        return null;
-      }
+      if (state?.status === "ELIGIBLE" && !stateIsCurrent(state, at)) return null;
       return state || null;
     },
   };

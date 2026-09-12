@@ -38,19 +38,32 @@ function armExpiry() {
   clearTimeout(timer);
   timer = null;
   if (!active) return;
+  const scheduled = active;
   const section = active.envelope.RECORD_CURRENTNESS.sections
     .find((entry) => entry.payloadKey === "REWARDS_CATALOG");
+  const now = Date.now();
+  const envelopeDeadline = Date.parse(active.capability.expiresAt);
+  if (!Number.isFinite(envelopeDeadline) || envelopeDeadline <= now) {
+    revokeRewardsRecordCapability(active.capability);
+    active = null;
+    emitRewardsRuntimeUpdated({ source: "record-expiry", catalogHotApplied: true });
+    return;
+  }
   const deadlines = [active.capability.expiresAt, ...section.recordAvailability.recordStates
     .filter((state) => state.status === "ELIGIBLE")
     .map((state) => state.expiresAt)]
     .map(Date.parse)
-    .filter(Number.isFinite);
-  const delay = Math.max(0, Math.min(...deadlines) - Date.now());
+    .filter((deadline) => Number.isFinite(deadline) && deadline > now);
+  const delay = Math.max(0, Math.min(...deadlines) - now);
   timer = setTimeout(() => {
-    revokeRewardsRecordCapability(active.capability);
-    active = null;
     timer = null;
+    if (active !== scheduled) return;
+    if (!isRewardsRecordCapabilityCurrent(active.capability)) {
+      revokeRewardsRecordCapability(active.capability);
+      active = null;
+    }
     emitRewardsRuntimeUpdated({ source: "record-expiry", catalogHotApplied: true });
+    armExpiry();
   }, delay);
   timer?.unref?.();
 }

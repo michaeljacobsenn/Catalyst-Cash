@@ -87,7 +87,8 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}) {
 }
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
-  selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {} }) {
+  selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
+  recordExpiryOffsetsMs = {} }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "option-b-native-proof-")));
   const runtimeRoot = path.join(root, "accepted-runtime"), stateRoot = path.join(root, "state");
   fs.mkdirSync(stateRoot);
@@ -160,6 +161,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // Remaining setup is kept in the same disposable ledger. The fixed verifier
   // will replay its immutable captures and real distinct-role signatures.
   return { root, runtimeRoot, stateRoot, ledger, plan, selectedRecords, rawById, recordsBySource, sources, transport, trust,
+    recordExpiryOffsetsMs,
     native, control, html, captures, hostHelper, host, approvals, exporter, releaseHelper, manifest,
     cleanup() {
       ledger.close(); for (const f of cleanupTasks) f();
@@ -332,7 +334,9 @@ export async function completeDisposableNativeRelease(f, { now, snapshot }) {
     });
     bindings.push({ schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
       surfaceId: record.surfaceId, recordId: record.recordId, recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-      observedAt: now, expiresAt: new Date(Date.parse(now) + 30 * 60_000).toISOString(), sourceAuthority: record.sourceAuthority, sources: [source], assertions });
+      observedAt: now,
+      expiresAt: new Date(Date.parse(now) + (f.recordExpiryOffsetsMs[record.recordId] ?? 30 * 60_000)).toISOString(),
+      sourceAuthority: record.sourceAuthority, sources: [source], assertions });
   }
   const collections = { "host-approvals.json": authority.hostApprovals, "host-attestations.json": authority.attestations,
     "judge-acknowledgements.json": [], "official-host-approval-sets.json": authority.sets,

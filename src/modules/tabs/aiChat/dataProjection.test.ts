@@ -38,6 +38,7 @@ function buildBrief(): CompactFinancialBrief {
     cards: [{
       id: "card-1",
       name: "Rewards Card",
+      canonicalProductName: "Rewards Card",
       institution: "Bank",
       balance: 1000,
       limit: 10000,
@@ -73,6 +74,7 @@ function buildBrief(): CompactFinancialBrief {
     }],
     rewardsComparison: {
       comparisonEligible: false,
+      walletCardNames: ["Rewards Card"],
       eligibleCardCount: 0,
       walletCardCount: 1,
       globalEligibleRecordCount: 0,
@@ -138,6 +140,7 @@ describe("Ask AI data projection", () => {
     expect(projected.dataUse?.includedSections).toEqual(expect.arrayContaining(["cards", "credit", "debt", "ledger"]));
     expect(projected.rewardsComparison).toEqual({
       comparisonEligible: false,
+      walletCardNames: ["Rewards Card"],
       eligibleCardCount: 0,
       walletCardCount: 1,
       globalEligibleRecordCount: 0,
@@ -191,9 +194,10 @@ describe("Ask AI data projection", () => {
 
     expect(projected.dataUse).toMatchObject({
       intent: "unknown",
-      includedSections: [],
+      includedSections: ["rewardsComparison"],
       requiresClarification: true,
     });
+    expect(projected.rewardsComparison).toEqual(brief.rewardsComparison);
     expect(projected).not.toHaveProperty("profile");
     expect(projected).not.toHaveProperty("compactState");
     expect(projected).not.toHaveProperty("cash");

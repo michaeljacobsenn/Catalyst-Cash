@@ -114,6 +114,9 @@ export function projectFinancialBriefForIntent(brief: CompactFinancialBrief, lat
       ? []
       : [...new Set(intents.flatMap((intent) => intent === "unknown" || intent === "broad" ? [] : SECTION_RULES[intent]))]
           .filter((section) => section in brief);
+  if ("rewardsComparison" in brief && !included.includes("rewardsComparison")) {
+    included.push("rewardsComparison");
+  }
   const projected: Record<string, unknown> = {
     generatedAt: brief.generatedAt,
     snapshotDate: brief.snapshotDate,
@@ -129,7 +132,7 @@ export function projectFinancialBriefForIntent(brief: CompactFinancialBrief, lat
     omittedSections: omitted.sort(),
     requiresClarification,
     disclosure: requiresClarification
-      ? "No financial sections were sent because the request was not recognized; ask a clarifying question."
+      ? "Only rewards authorization status was sent because the request was not recognized; ask a clarifying question."
       : `Used ${included.length} relevant financial sections; omitted ${omitted.length} unrelated sections.`,
   };
   if (!requiresClarification) {

@@ -235,6 +235,7 @@ export function validateRecordCurrentnessPayload(payload, options = {}) {
             signedEnvelope: options.signedEnvelope,
             releaseId: payload.releaseId,
             appSnapshotCommit: payload.appSnapshotCommit,
+            generatedAt: payload.generatedAt,
             now,
           },
         );

@@ -163,7 +163,6 @@ function buildRewardsAvailabilityProjection({
   releaseId,
   appSnapshotCommit,
   generatedMs,
-  expiries,
   rewardsEvidenceReceipt = null,
   acceptedNativeBridgeCapability,
 }) {
@@ -227,7 +226,6 @@ function buildRewardsAvailabilityProjection({
       releaseId,
       appSnapshotCommit,
     };
-    expiries.push(Date.parse(state.expiresAt));
     return state;
   }).sort((left, right) => availabilityRowKey(left).localeCompare(availabilityRowKey(right)));
   const eligibleById = new Map(states.map((state) => [state.recordId, state.status === "ELIGIBLE"]));
@@ -457,7 +455,6 @@ export async function buildRecordCurrentnessPayload({
         releaseId,
         appSnapshotCommit,
         generatedMs,
-        expiries,
         rewardsEvidenceReceipt,
         acceptedNativeBridgeCapability,
       })

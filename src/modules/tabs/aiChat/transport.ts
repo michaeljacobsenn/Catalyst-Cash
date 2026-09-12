@@ -790,8 +790,8 @@ export function buildCompactFinancialBrief({
     observedAt: transactionsFetchedAt,
     reconnectConnectionIds,
   });
-  const snapshotReference = new Date(`${snapshotDate}T12:00:00Z`);
-  const cardReferenceDate = Number.isFinite(snapshotReference.getTime()) ? snapshotReference : new Date();
+  const timestampReference = new Date(current?.ts || "");
+  const cardReferenceDate = Number.isFinite(timestampReference.getTime()) ? timestampReference : new Date(`${snapshotDate}T12:00:00Z`);
   const cardEarnProfiles = buildCardEarnProfiles(
     cardList,
     financialConfig?.customValuations || {},

@@ -5,7 +5,7 @@
 // is more than belongs inside the general brief builder.
 
 import { buildCardEarnProfile, type CardEarnProfile } from "../../cardEarnProfile.js";
-import { getRewardsCatalogMetadata } from "../../rewardsCatalog.js";
+import { getRewardsCatalogMetadata, resolveCatalogCardKey } from "../../rewardsCatalog.js";
 import { getDecisionEligibleAnnualFee } from "../../cardAnnualFeeProvenance.js";
 import { aggregateCardBenefitCreditsByCard, type CardBenefitAggregate } from "../../cardBenefits.js";
 import {
@@ -76,6 +76,12 @@ export function buildRewardsComparisonCoverage(
   const ids = wallet.map((card) => String(card?.id || "").trim());
   const profiles = ids.map((id) => earnProfiles.get(id) || null);
   const catalogKeys = profiles.map((profile) => profile?.catalogKey || null);
+  const walletCardNames = wallet
+    .map((card) => resolveCatalogCardKey(card?.name, {
+      institution: card?.institution,
+      issuer: card?.issuer,
+    }))
+    .filter((name): name is string => Boolean(name));
   const eligibleCardCount = profiles.filter((profile) => profile?.catalogMatched === true).length;
   const identityClosed = ids.every(Boolean)
     && new Set(ids).size === ids.length
@@ -84,6 +90,7 @@ export function buildRewardsComparisonCoverage(
   const globalCoverage = getRewardsCatalogMetadata().coverage;
   return {
     comparisonEligible: false,
+    walletCardNames: [...new Set(walletCardNames)].sort(),
     eligibleCardCount: identityClosed ? eligibleCardCount : 0,
     walletCardCount: wallet.length,
     globalEligibleRecordCount: globalCoverage.eligible,
@@ -155,6 +162,10 @@ export function summarizeCards(
       });
       const annualFee = annualFeeDecision?.amount ?? null;
       const earn = (card?.id ? earnProfiles.get(String(card.id)) : null) ?? null;
+      const canonicalProductName = resolveCatalogCardKey(card?.name, {
+        institution: card?.institution,
+        issuer: card?.issuer,
+      });
       const publicProductName =
         earn?.catalogMatched && earn.catalogKey ? earn.catalogKey : null;
       // Look up by the real card id; the id exposed in the brief is positional.
@@ -174,6 +185,7 @@ export function summarizeCards(
         // A catalog match emits only the canonical public product, not an alias
         // decorated with user-authored text or prompt-like instructions.
         name: safeContextLabel(publicProductName || card?.name, `Credit card ${index + 1}`),
+        canonicalProductName,
         institution: safeContextLabel(card?.institution || card?.issuer, ""),
         balance,
         limit,

@@ -20,6 +20,7 @@ import {
 } from "../../../shared/recordAvailability.js";
 import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
 import { isRewardsRecordCapability } from "../../../shared/rewardsRecordCapability.js";
+import { getChatSystemPrompt } from "../../../worker/src/chatPromptBuilders.js";
 import {
   getCardAnnualFeeEvidence,
   getHomeRewardRuleEvidence,
@@ -44,6 +45,7 @@ import {
 import { getRewardsRecordAccess, resetRewardsRecords } from "./rewardsRecordAdmission.js";
 import { __resetSectionLedgerForTests, sectionAction } from "./sectionRollback.js";
 import { signPublicCatalogEnvelope } from "../../../worker/src/routes/catalogRoutes.js";
+import { buildCompactFinancialBrief } from "../tabs/aiChat/transport.ts";
 
 const NOW = "2026-09-12T16:00:00.000Z";
 const SNAPSHOT = "a3be06205cfa903843f7fe11c8f8cf928d01555a";
@@ -162,6 +164,14 @@ beforeAll(async () => {
       record === rotatingQuarter
         ? "https://media.chase.com/news/disposable-freedom-2026-q3"
         : targets.get(record.cardKey).sourceUrl])),
+    recordExpiryOffsetsMs: Object.fromEntries(selected.map((record) => [record.recordId,
+      record === rotatingQuarter
+        ? 10 * 60_000
+        : record.cardKey === "Quicksilver Cash Rewards"
+          ? 15 * 60_000
+          : record.cardKey === "American Express Blue Cash Preferred Card"
+            ? 20 * 60_000
+            : 30 * 60_000])),
   });
   const nativeRelease = await completeDisposableNativeRelease(disposable, { now: NOW, snapshot: SNAPSHOT });
   const authenticated = await authenticateNativeRewardsAuthority({
@@ -346,9 +356,19 @@ describe("Option B native record consumer path", () => {
       : card), "groceries", {}, options)).toBeNull();
   });
 
-  it("replays the signed cached envelope and refuses to resurrect it after expiry", async () => {
+  it("expires records independently and replays only the still-current cached cohort", async () => {
     await applyCohort({ cache: true });
     expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(true);
+    vi.advanceTimersByTime(10 * 60_000 + 1);
+    expect(getHomeRewardRuleEvidence("Chase Freedom")).toMatchObject({
+      eligible: true,
+      rotatingEligible: false,
+    });
+    expect(getRewardsCatalogMetadata().coverage).toEqual({
+      eligible: 3,
+      unavailable: 336,
+      denominator: 339,
+    });
     resetRewardsRecords();
     resetRewardsCatalogToBundled();
     __resetAppliedReleaseDigestForTests();
@@ -356,13 +376,49 @@ describe("Option B native record consumer path", () => {
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
     expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(true);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+    expect(getRewardsCatalogMetadata().coverage.eligible).toBe(3);
 
-    vi.advanceTimersByTime(30 * 60_000 + 1);
+    vi.advanceTimersByTime(5 * 60_000);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(true);
+    expect(getRewardsCatalogMetadata().coverage.eligible).toBe(2);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(false);
+    expect(getHomeRewardRuleEvidence("Chase Freedom").eligible).toBe(true);
+    expect(getRewardsCatalogMetadata().coverage.eligible).toBe(1);
+
+    vi.advanceTimersByTime(Date.parse(signedEnvelope.RECORD_CURRENTNESS.expiresAt) - Date.now() + 1);
     resetRewardsCatalogToBundled();
     __resetAppliedReleaseDigestForTests();
     expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(false);
     expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(false);
+  });
+
+  it("keeps base earn facts while expired rotating evidence stays out of the real brief and prompt", async () => {
+    await applyCohort();
+    vi.advanceTimersByTime(10 * 60_000 + 1);
+    const ruleEvidence = getHomeRewardRuleEvidence("Chase Freedom");
+    expect(ruleEvidence).toMatchObject({ eligible: true, rotatingEligible: false });
+
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-09-12", ts: new Date().toISOString(), parsed: null },
+      financialConfig: {},
+      cards: [{ id: "chase", name: "Chase Freedom", activeRotatingCategories: ["gas"] }],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+      transactions: [],
+    });
+    const earn = brief.cards.find((card) => card.name === "Chase Freedom")?.earn;
+    expect(earn?.catchAllMultiplier).toBe(1);
+    expect(earn?.rotatingCategories).toEqual([]);
+    const prompt = getChatSystemPrompt(
+      null, {}, [], [], [], null, "", null, null, "openai", "", [], null, null,
+      brief, "What does my Chase Freedom card earn?",
+    );
+    expect(prompt).toContain("base 1x");
+    expect(prompt).not.toContain("rotating now");
   });
 
   it("revokes live record authority without touching user-owned storage", async () => {
@@ -472,12 +528,16 @@ describe("Option B native record consumer path", () => {
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
   });
 
-  it("does not preserve an expired snapshot when a replacement is refused", async () => {
+  it("does not resurrect expired records when a replacement is refused", async () => {
     await applyCohort();
     const successor = await buildSignedCohort({
       releaseId: "disposable-option-b-expired-successor",
       version: "2026.09.12.option-b.5",
       generatedAt: "2026-09-12T16:00:01.000Z",
+      bypassWorkerPreparation: true,
+      mutateBeforeSign: (payload) => {
+        payload.REWARDS_CATALOG["Quicksilver Cash Rewards"]["catch-all"] = 99;
+      },
     });
     vi.advanceTimersByTime(30 * 60_000 + 1);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);

@@ -68,6 +68,7 @@ describe("closed per-record rewards availability contract", () => {
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
       releaseId: RELEASE,
       appSnapshotCommit: COMMIT,
+      generatedAt: NOW,
       now: NOW,
     })).toEqual([]);
   });
@@ -89,6 +90,7 @@ describe("closed per-record rewards availability contract", () => {
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
       releaseId: RELEASE,
       appSnapshotCommit: COMMIT,
+      generatedAt: NOW,
       now: NOW,
     }).length).toBeGreaterThan(0);
   });
@@ -132,6 +134,7 @@ describe("closed per-record rewards availability contract", () => {
         expectedRecords,
         releaseId: RELEASE,
         appSnapshotCommit: COMMIT,
+        generatedAt: NOW,
         now: NOW,
       }).length).toBeGreaterThan(0);
     }
@@ -146,6 +149,7 @@ describe("closed per-record rewards availability contract", () => {
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
       releaseId: RELEASE,
       appSnapshotCommit: COMMIT,
+      generatedAt: NOW,
       now: NOW,
     })).toContain("record_availability_trusted_baseline_required");
   });
