@@ -275,6 +275,14 @@ describe("Option B native record consumer path", () => {
     expect(rotatingEvidence.ruleSourceUrl).toBe(rotatingBaseSourceUrl);
     expect(getVerifiedCardMultiplier(rotating, "gas", { referenceDate: new Date(NOW) })?.multiplier,
       JSON.stringify(rotatingEvidence)).toBe(5);
+    expect(getVerifiedCardMultiplier(rotating, "gas", {
+      referenceDate: new Date(NOW),
+      transactionDate: "2026-09-12T15:00:00.000Z",
+    })).toBeNull();
+    expect(getVerifiedCardMultiplier(rotating, "gas", {
+      referenceDate: new Date(NOW),
+      transactionDate: NOW,
+    })?.multiplier).toBe(5);
     expect(getVerifiedCardMultiplier(rotating, "groceries", { referenceDate: new Date(NOW) })?.multiplier).toBe(1);
     expect(getRewardsRecordAccess("Chase Freedom", envelope.REWARDS_CATALOG,
       envelope.REWARDS_EVIDENCE, { quarter: "2026-Q2" })).toBeNull();

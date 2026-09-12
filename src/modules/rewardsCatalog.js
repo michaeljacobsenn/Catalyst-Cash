@@ -3304,7 +3304,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
   const sourceCard = typeof card === "string" ? { name: card } : card;
   const cardName = String(sourceCard?.name || "").trim();
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
-  const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate);
+  const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate, { transactionDate: options?.transactionDate });
   if (!rewardRuleEvidence.eligible) return null;
   if (rewardRuleEvidence.currency !== "CASH"
     && !isDecisionSectionRuntimeAuthorized("VALUATIONS")) return null;
