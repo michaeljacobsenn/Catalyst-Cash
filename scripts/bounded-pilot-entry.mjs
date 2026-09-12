@@ -38,6 +38,7 @@ export function validateBoundedPilotManifest(manifest, expectedDigest, expectedS
   const urls = new Set();
   for (const record of manifest.selectedRecords) {
     plain(record, "selected record");
+    if (record.surfaceId !== "REWARDS_CATALOG") fail("selected record surface is unsupported");
     if (!/^rewards-card:[a-z0-9][a-z0-9:-]*$/.test(record.recordId)) fail("selected record is not a rewards identity");
     if (ids.has(record.recordId)) fail("duplicate selected record");
     ids.add(record.recordId);

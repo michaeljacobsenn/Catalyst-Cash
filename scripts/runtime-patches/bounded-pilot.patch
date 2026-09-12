@@ -1,7 +1,7 @@
 diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
 --- a/lib/bounded-pilot.mjs	1969-12-31 19:00:00
-+++ b/lib/bounded-pilot.mjs	2026-09-12 18:01:10
-@@ -0,0 +1,68 @@
++++ b/lib/bounded-pilot.mjs	2026-09-12 18:12:07
+@@ -0,0 +1,69 @@
 +import fs from "node:fs";
 +import { hashJson } from "./control-plane.mjs";
 +
@@ -30,6 +30,7 @@ diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
 +  for (const record of manifest.selectedRecords) {
 +    plain(record, "record");
 +    if (!/^rewards-card:[a-z0-9][a-z0-9:-]*$/.test(record.recordId)) fail("REWARDS_ONLY");
++    if (record.surfaceId !== "REWARDS_CATALOG") fail("SURFACE_UNSUPPORTED");
 +    if (ids.has(record.recordId)) fail("DUPLICATE_RECORD");
 +    ids.add(record.recordId);
 +    if (typeof record.sourceUrl !== "string" || !record.sourceUrl.startsWith("https://")
@@ -66,13 +67,49 @@ diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
 +}
 +export function requireAuthenticatedPilotAuthority(context) {
 +  if (!context || context.available !== true) fail("AUTHORITY_UNAVAILABLE");
-+  if (!context.signingCredential) fail("SIGNER_UNAVAILABLE");
++  if (!context.signer && !context.signingCredential) fail("SIGNER_UNAVAILABLE");
 +  if (!context.trustStore) fail("TRUST_STORE_UNAVAILABLE");
 +  return context;
 +}
+diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
+--- a/lib/request-admission.mjs	2026-09-12 17:49:16
++++ b/lib/request-admission.mjs	2026-09-12 18:12:07
+@@ -42,14 +42,15 @@
+ // run's request allowance was reconciled for that exact request; it asserts
+ // nothing about ledger events, evidence packets or monetary budget, which keep
+ // their own pins. An HTTP response arriving is never by itself a settlement.
+-export function createRequestAdmissionControl(namespace, { kind, captureRoot = null } = {}) {
+-  if (kind !== "DIAGNOSTIC" && kind !== "FULL") throw new Error("ADMISSION_KIND_INVALID");
++export function createRequestAdmissionControl(namespace, { kind, captureRoot = null, sourceLimits = null } = {}) {
++  if (kind !== "DIAGNOSTIC" && kind !== "FULL" && kind !== "SCOPED") throw new Error("ADMISSION_KIND_INVALID");
+   const journal = path.join(namespace, REQUEST_JOURNAL_NAME);
+   if (fs.existsSync(journal)) throw new Error("ADMISSION_JOURNAL_EXISTS");
+   if (captureRoot) fs.mkdirSync(captureRoot, { mode: 0o700 });
+   let count = 0;
+   let active = 0;
+   const starts = new Map();
++  const sourceCounts = new Map();
+   const wakeups = new Set();
+   function record(event) {
+     const fd = fs.openSync(journal, "a", 0o600);
+@@ -63,11 +64,14 @@
+       const now = Date.now();
+       if (now >= deadlineAt) throw new Error("ADMISSION_SOURCE_DEADLINE");
+       if (count >= ADMISSION_LIMITS.requests) throw new Error("ADMISSION_REQUEST_LIMIT");
++      const sourceLimit = sourceLimits?.get(sourceId) ?? ADMISSION_LIMITS.requests;
++      if ((sourceCounts.get(sourceId) ?? 0) >= sourceLimit) throw new Error("ADMISSION_SOURCE_LIMIT");
+       const delay = Math.max(0,
+         (starts.get(hostname) ?? -Infinity) + ADMISSION_LIMITS.hostStartIntervalMs - now);
+       if (active < ADMISSION_LIMITS.concurrency && delay === 0) {
+         const id = ++count;
+         active += 1;
++        sourceCounts.set(sourceId, (sourceCounts.get(sourceId) ?? 0) + 1);
+         starts.set(hostname, now);
+         try { record({ type: "STARTED", id, sourceId, url, active }); }
+         catch (error) { active -= 1; throw error; }
 diff -ruN a/run.mjs b/run.mjs
 --- a/run.mjs	2026-09-12 17:49:16
-+++ b/run.mjs	2026-09-12 18:01:20
++++ b/run.mjs	2026-09-12 18:12:18
 @@ -4,6 +4,11 @@
    createRequestAdmissionControl,
    readAdmissionJournal,
@@ -82,7 +119,7 @@ diff -ruN a/run.mjs b/run.mjs
 +  selectBoundedSources,
 +  requireAuthenticatedPilotAuthority,
 +} from "./lib/bounded-pilot.mjs";
- 
+
  import fs from "node:fs";
  import os from "node:os";
 @@ -104,6 +109,8 @@
@@ -110,7 +147,7 @@ diff -ruN a/run.mjs b/run.mjs
 +  if (options.boundedPilotManifest && diagnostic) runError("RUN_ARGUMENT_INVALID", "bounded pilot cannot use diagnostic mode");
 +  if (options.boundedPilotManifest && !options.boundedPilotDigest) runError("RUN_ARGUMENT_INVALID", "bounded pilot requires --bounded-pilot-digest");
 +  if (options.boundedPilotDigest && !options.boundedPilotManifest) runError("RUN_ARGUMENT_INVALID", "bounded pilot requires --bounded-pilot-manifest");
-+  if (options.mode === "SCOPED" && (options.only || options.limit > 0)) runError("RUN_ARGUMENT_INVALID", "bounded pilot cannot combine diagnostic selectors");
++  if (options.boundedPilotManifest && (options.only || options.limit > 0)) runError("RUN_ARGUMENT_INVALID", "bounded pilot cannot combine diagnostic selectors");
    if (coverageSync && (diagnostic || options.only || options.limit > 0)) {
      runError("RUN_ARGUMENT_INVALID", "--coverage-sync cannot be combined with diagnostic network scope");
    }
@@ -150,25 +187,53 @@ diff -ruN a/run.mjs b/run.mjs
            }),
        }),
    });
-@@ -1150,8 +1163,13 @@
+@@ -1150,8 +1163,15 @@
        );
        return;
      }
 -    if (options.mode === "FULL") verifyRegisteredGovernedRelease(ledger, governedRelease);
 +    if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
      let sources = manifest.sources.filter((source) => source.active);
++    let boundedSourceLimits = null;
 +    if (options.mode === "SCOPED") {
 +      const boundedPilot = readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit);
 +      requireAuthenticatedPilotAuthority(transportProvenanceContext);
 +      sources = selectBoundedSources(manifest, boundedPilot, options.mode);
++      boundedSourceLimits = new Map(boundedPilot.sourceGroups.map((group) => [manifest.sources.find((source) => source.urls.some((url) => url.url === group.sourceUrl))?.sourceId, group.maximumStarts]));
 +    }
      if (options.only) {
        sources = sources.filter(
          (source) =>
+@@ -1169,7 +1189,7 @@
+       sourceIds: sources.map((source) => source.sourceId),
+     });
+     const { publisher, attemptNamespace, results, transport } =
+-      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext });
++      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits });
+
+     const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
+     if (runKind === "FULL") {
+@@ -1292,7 +1312,7 @@
+  * recovery decisions have already been made before this runs.
+  */
+ export async function observeAdmittedSources({
+-  context, ledger, attempt, runKind, sources, transportProvenanceContext,
++  context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits = null,
+ }) {
+   const publisher = context.publisher;
+   // The admission gate owns the exclusive inflight namespace this attempt just
+@@ -1300,6 +1320,7 @@
+   const attemptNamespace = publisher.begin(attempt.attemptId);
+   const admission = createRequestAdmissionControl(attemptNamespace, {
+     kind: runKind,
++    sourceLimits,
+     // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
+     // capture path and adds no unregistered bytes to its namespace.
+     captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,
 diff -ruN a/test/bounded-pilot-entry.test.mjs b/test/bounded-pilot-entry.test.mjs
 --- a/test/bounded-pilot-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/bounded-pilot-entry.test.mjs	2026-09-12 18:01:10
-@@ -0,0 +1,46 @@
++++ b/test/bounded-pilot-entry.test.mjs	2026-09-12 18:13:24
+@@ -0,0 +1,60 @@
 +import assert from "node:assert/strict";
 +import test from "node:test";
 +import fs from "node:fs";
@@ -177,12 +242,13 @@ diff -ruN a/test/bounded-pilot-entry.test.mjs b/test/bounded-pilot-entry.test.mj
 +import { hashJson } from "../lib/control-plane.mjs";
 +import { readBoundedPilotManifest, selectBoundedSources, requireAuthenticatedPilotAuthority } from "../lib/bounded-pilot.mjs";
 +import { parseRunArguments } from "../run.mjs";
++import { createRequestAdmissionControl } from "../lib/request-admission.mjs";
 +
 +const snapshot = "61efa6708dab3caa96607e3fd11f7c3101465ceb";
 +function pilot(overrides = {}) {
 +  const body = { schemaVersion: 1, type: "option-b-supervised-pilot-package", applicationSnapshotCommit: snapshot,
 +    policy: { globalRecordDenominator: 339, selectedTargetCount: 1, currentEligibleRecordCount: 0, currentUnavailableRecordCount: 339, rotatingDemonstration: "WITHHELD" }, operationallyReady: false,
-+    selectedRecords: [{ recordId: "rewards-card:alpha", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
++    selectedRecords: [{ recordId: "rewards-card:alpha", surfaceId: "REWARDS_CATALOG", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
 +    sourceGroups: [{ index: 0, sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example", recordIds: ["rewards-card:alpha"], nominalStarts: 1, maximumStarts: 5 }], ...overrides };
 +  return { ...body, manifestDigest: hashJson(body) };
 +}
@@ -211,9 +277,22 @@ diff -ruN a/test/bounded-pilot-entry.test.mjs b/test/bounded-pilot-entry.test.mj
 +test("authority and FULL mode remain fail closed", () => {
 +  assert.throws(() => requireAuthenticatedPilotAuthority({ available: false }), /AUTHORITY/);
 +  assert.throws(() => requireAuthenticatedPilotAuthority({ available: true, trustStore: {} }), /SIGNER/);
++  assert.doesNotThrow(() => requireAuthenticatedPilotAuthority({ available: true, signer: {}, trustStore: {} }));
++  assert.doesNotThrow(() => requireAuthenticatedPilotAuthority({ available: true, signingCredential: {}, trustStore: {} }));
++  assert.doesNotThrow(() => requireAuthenticatedPilotAuthority({ available: true, signer: {}, trustStore: {} }));
++  assert.doesNotThrow(() => requireAuthenticatedPilotAuthority({ available: true, signingCredential: {}, trustStore: {} }));
 +  const args = parseRunArguments(["--release-bundle", "/tmp/bundle", "--release-binding", "/tmp/binding", "--expected-app-commit", snapshot, "--max-bundle-age-seconds", "60"]);
 +  assert.equal(args.mode, "FULL");
 +  assert.throws(() => parseRunArguments(["--bounded-pilot-manifest", "/tmp/pilot", "--bounded-pilot-digest", "0".repeat(64), "--release-bundle", "/tmp/bundle", "--release-binding", "/tmp/binding", "--expected-app-commit", snapshot, "--max-bundle-age-seconds", "60", "--only", "x"]), /diagnostic|RUN_ARGUMENT/);
++});
++
++test("bounded source limits are enforced by the durable admission gate", async () => {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bounded-admission-test-"));
++  const gate = createRequestAdmissionControl(root, { kind: "SCOPED", sourceLimits: new Map([["issuer-alpha", 1]]) });
++  const first = await gate.enter("https://issuer.example/alpha", "issuer-alpha", Date.now() + 1000);
++  first.finish({ status: 200 });
++  await assert.rejects(() => gate.enter("https://issuer.example/alpha", "issuer-alpha", Date.now() + 1000), /SOURCE_LIMIT/);
++  fs.rmSync(root, { recursive: true, force: true });
 +});
 diff -ruN a/tools/run-bounded-pilot.mjs b/tools/run-bounded-pilot.mjs
 --- a/tools/run-bounded-pilot.mjs	1969-12-31 19:00:00

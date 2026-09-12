@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-12T22:02:03.597Z",
+  "preparedAt": "2026-09-12T22:13:37.286Z",
   "applicationSnapshotCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
   "applicationSnapshot": {
     "baseCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
@@ -1465,7 +1465,7 @@
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
     "pilotToolSha256": "6d3c7d1a9dedf543a91b1579664ea22bdbf535c79b8f5caf66bfde9157e51337",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
-    "boundedWatcherPatchSha256": "d83d1d43493f98eb8550458056eb277339ee7ecaefb42a4f3b8fc22f6dcfbfb3",
+    "boundedWatcherPatchSha256": "717956848cc7f407929e55220748b6fe880dbb20ffabb922a8bd34628af8af9a",
     "boundedWatcherBuilderSha256": "cc975d749d91cbc9cc50b4d7f61f08a88624227a0204f7385481f119382cf7a6",
     "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
     "watchPlanTypedAdapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e"
@@ -1520,5 +1520,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "d1f8ee8c11865737c60adea7ddba87c74333360c676e61043a97c41dda2b2362"
+  "manifestDigest": "19a7a49dbd9042c430dfe26b9badf781533e850cda805b4adad1a4a13d561462"
 }

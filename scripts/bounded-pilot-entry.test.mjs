@@ -25,7 +25,7 @@ function pilot(overrides = {}) {
       rotatingDemonstration: "WITHHELD",
     },
     operationallyReady: false,
-    selectedRecords: [{ recordId: "rewards-card:alpha", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
+    selectedRecords: [{ recordId: "rewards-card:alpha", surfaceId: "REWARDS_CATALOG", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
     sourceGroups: [{ index: 0, sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example", recordIds: ["rewards-card:alpha"], nominalStarts: 1, maximumStarts: 5 }],
     ...overrides,
   };
@@ -69,9 +69,13 @@ describe("bounded governed pilot contract", () => {
     const rotating = pilot({
       selectedRecords: [{ recordId: "rotating:alpha:2026-Q3", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
     });
-    expect(() => validateBoundedPilotManifest(rotating, rotating.manifestDigest, appCommit)).toThrow(/rewards identity|rotating/i);
+    expect(() => validateBoundedPilotManifest(rotating, rotating.manifestDigest, appCommit)).toThrow(/rewards identity|rotating|surface/i);
     expect(() => requireAuthenticatedPilotAuthority({ available: false })).toThrow(/authenticated/i);
     expect(() => requireAuthenticatedPilotAuthority({ available: true, signer: false })).toThrow(/signer/i);
+    const wrongSurface = pilot({
+      selectedRecords: [{ recordId: "rewards-card:alpha", surfaceId: "ROTATING", sourceUrl: "https://issuer.example/alpha", sourceHost: "issuer.example" }],
+    });
+    expect(() => validateBoundedPilotManifest(wrongSurface, wrongSurface.manifestDigest, appCommit)).toThrow(/surface/i);
   });
 
   it("keeps FULL mode out of the bounded selector", () => {
