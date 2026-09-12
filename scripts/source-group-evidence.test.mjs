@@ -69,3 +69,13 @@ it("refuses source/policy drift or unknown accounting before dispatch", async ()
   await expect(acquireRewardsSourceGroup(targets, { accounting })).rejects.toThrow(/unknown/);
   expect(calls()).toBe(0);
 });
+it("enforces a caller's smaller remaining source-group allowance", async () => {
+  const { targets, calls } = setup("redirect", [302, 200]);
+  const result = await acquireRewardsSourceGroup(targets, {
+    accounting, maximumStarts: 1,
+  });
+  expect(calls()).toBe(1);
+  expect(accounting.state().starts).toBe(1);
+  expect(result.captures).toHaveLength(1);
+  expect(result.observations.every((row) => row.semanticStatus === "EVIDENCE_DEBT")).toBe(true);
+});

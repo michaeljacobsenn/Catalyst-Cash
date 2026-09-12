@@ -1,0 +1,1522 @@
+{
+  "schemaVersion": 1,
+  "type": "option-b-supervised-pilot-package",
+  "preparedAt": "2026-09-12T21:18:43.526Z",
+  "applicationSnapshotCommit": "1b2290d159dd296cc2f8f9231a4db9362a50d93e",
+  "applicationSnapshot": {
+    "baseCommit": "1b2290d159dd296cc2f8f9231a4db9362a50d93e",
+    "overlayFiles": {
+      "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
+    },
+    "overlayDigest": "11a2a9c9f408a04644de4c2a6ee7066fbfc4ea06b274783f500093f75602c5d6"
+  },
+  "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
+  "excludedDeliveryTargets": [
+    "REMOTE_OTA_PUBLICATION",
+    "PRODUCTION_DEPLOYMENT",
+    "UNATTENDED_OPERATION"
+  ],
+  "policy": {
+    "globalRecordDenominator": 339,
+    "selectedTargetCount": 10,
+    "currentEligibleRecordCount": 0,
+    "currentUnavailableRecordCount": 339,
+    "expectedEligibleAfterCompleteAuthority": 10,
+    "aggregateComparisons": "CLOSED_UNLESS_THE_DECLARED_COMPARISON_UNIVERSE_IS_COMPLETE",
+    "rotatingDemonstration": "WITHHELD"
+  },
+  "operationallyReady": false,
+  "admissionGate": [
+    "CURRENT_NATIVE_PROOF_FOR_EACH_SELECTED_RECORD",
+    "DISTINCT_REVIEWER_AND_JUDGE_AUTHORITY_FOR_EXACT_SNAPSHOT",
+    "CURRENT_REVOCATION_AND_SUPERSESSION_CHECK",
+    "PINNED_P256_SIGNED_ENVELOPE_FOR_EXACT_APPLICATION_SNAPSHOT"
+  ],
+  "selectedRecords": [
+    {
+      "cardName": "American Airlines AAdvantage MileUp Card",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:american-airlines-aadvantage-mileup-card",
+      "recordValueHash": "4e6eba980500a84e9a674b73b753420f7cf6995f0caf1a27de2cc74276d29282",
+      "proofTargetHash": "7973bf59e32b45640afcdc0dc64ea71bb2ed322cceb09c62bcc8bb765021e5ca",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "sourceHost": "www.citi.com",
+      "allowedHosts": [
+        "citi.com",
+        "www.cardbenefits.citi.com",
+        "www.citi.com"
+      ],
+      "claimSetHash": "8cdaf32e3e8d119e8c8c1b32f22e8ad4fb0d2a8d2ede59ed57c062c05e72ea8a",
+      "rowFactHash": "2f502dcb6c6b275be7ecbc8828f9e550762fb1ebb302856ddf79658e435964dc",
+      "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/categories/0",
+          "fieldPath": "/bonusRules/0/categories/0",
+          "fieldPattern": "/bonusRules/*/categories/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "travel",
+          "valueHash": "25db593a98a3eed671b300e600cbb331a4219cf1624c56b9b4ab4e6cfe493642"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/directOnly",
+          "fieldPath": "/bonusRules/0/directOnly",
+          "fieldPattern": "/bonusRules/*/directOnly",
+          "role": "SOURCE_FACT",
+          "type": "boolean",
+          "value": true,
+          "valueHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "american_airlines",
+          "valueHash": "51cabf74a6514bc08d711cc3584f315e6c807041d123507a4a23fc9d04e11eca"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/merchantTypes/0",
+          "fieldPath": "/bonusRules/0/merchantTypes/0",
+          "fieldPattern": "/bonusRules/*/merchantTypes/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "airline",
+          "valueHash": "32079881b0fa558332fdfea1d5958286aa5757d09dfe5636f7968d0c566eb257"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "American Airlines AAdvantage MileUp Card",
+          "valueHash": "354567c0db75c8e3cd96261b7ecbdb675bdbb55dc1829c54f00c4d40ec9de656"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1,
+          "valueHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "AA_AADVANTAGE",
+          "valueHash": "09f59a76ab0407b55964a2cb1bb8bb4883adad825a7719ad9fe57c6d81d6431a"
+        },
+        {
+          "proofUnit": "record:/groceries",
+          "fieldPath": "/groceries",
+          "fieldPattern": "/groceries",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-10",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+          "valueHash": "0e39fb9e27ce2098cb54bad169469d9528ce1282cc6a56b1c2ff9744287a7c1e"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:06.165Z",
+        "contentHash": "70d035aaee3f175be2d9337f1c36d664a4b2043206913ef4d7aff80764c7dcb5",
+        "normalizedCaptureHash": "437d76ff2acb8ca3456385c992219cc7fffab05cd7088fcd00f65f2c88e79bb9",
+        "retainedPackageFile": "capture-1.json",
+        "retainedPackageBytesHash": "6c4aad61527c961d695b43da9553c9f5323edb5697364b628cb3f8b1b8ac7afe",
+        "cardName": "American Airlines AAdvantage MileUp Card",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+        "finalUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+        "wireResponseHash": "c4c56e8216174951168aef9600df24f679810dcf1f74a7875f920b43f7f40c8f",
+        "decodedHtmlCaptureHash": "c4c56e8216174951168aef9600df24f679810dcf1f74a7875f920b43f7f40c8f",
+        "v5NormalizedCaptureHash": "437d76ff2acb8ca3456385c992219cc7fffab05cd7088fcd00f65f2c88e79bb9",
+        "v5NormalizedTextHash": "70d035aaee3f175be2d9337f1c36d664a4b2043206913ef4d7aff80764c7dcb5",
+        "nativeExtractHash": "45df6da6ebf4d44037b54db92e1437bfbe32ba3260cfbdff9c096802008c580c",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 18794,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "BECU Cash Back Credit Card",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:becu-cash-back-credit-card",
+      "recordValueHash": "34334214ccc3845e3cc129ce4247236bd96fbe7e78a2c757f2a820eadbdb6c01",
+      "proofTargetHash": "7b54c3a6faf7b2eaf7b9d66a86e181867514c817776fa00c23790e6a49360139",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourceHost": "www.becu.org",
+      "allowedHosts": [
+        "www.becu.org"
+      ],
+      "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+      "rowFactHash": "4c502d321e6c3f9bfe3931e9fd3097482a8b08af4f3d9258d240e5a17f5d5bcf",
+      "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "BECU Cash Back Credit Card",
+          "valueHash": "3891ed55381a215d0c8f6a8b631b464fc8e50145c4b8c0fa4144365a5c83d34c"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1.5,
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-10",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+          "valueHash": "09dba750e1de853ec9da9d9ce48749f91edaaef6c1d662d0a60efbfc1bd3cf15"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:11.026Z",
+        "contentHash": "650076140ab302536c7e30ab47de82a2b53ae74d660047e241b4a60b559133af",
+        "normalizedCaptureHash": "8fc096f40e811ded56f49a05ca7259302fc3d1b262dae46bdb7018480635e790",
+        "retainedPackageFile": "capture-5.json",
+        "retainedPackageBytesHash": "198728762271020c5fad6d4807c789682fbb73f11731fbc47b759ffdf40a0c3d",
+        "cardName": "BECU Cash Back Credit Card",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+        "finalUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+        "wireResponseHash": "d772eb2730a11838ac11e65a48f78ed036310911103fb4bd8a0d525c83fc2472",
+        "decodedHtmlCaptureHash": "d772eb2730a11838ac11e65a48f78ed036310911103fb4bd8a0d525c83fc2472",
+        "v5NormalizedCaptureHash": "8fc096f40e811ded56f49a05ca7259302fc3d1b262dae46bdb7018480635e790",
+        "v5NormalizedTextHash": "650076140ab302536c7e30ab47de82a2b53ae74d660047e241b4a60b559133af",
+        "nativeExtractHash": "e2bdca5c21d3d8adcb7d3b668ee8c570c8f0ac7c0f259b5b676079756a93e8bb",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 31941,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "Costco Anywhere Visa Business Card by Citi",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:costco-anywhere-visa-business-card-by-citi",
+      "recordValueHash": "cf74717e13a713af5640ec3ae0a3320a959ebc360f67897a2f1d55e7621689bf",
+      "proofTargetHash": "da6ea31000cfcd2db1196c9c02de510a0cca5089eafe9d88bdfdd882ffbaa3bf",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+      "sourceHost": "www.citi.com",
+      "allowedHosts": [
+        "citi.com",
+        "www.cardbenefits.citi.com",
+        "www.citi.com"
+      ],
+      "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+      "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
+      "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/categories/0",
+          "fieldPath": "/bonusRules/0/categories/0",
+          "fieldPattern": "/bonusRules/*/categories/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "gas",
+          "valueHash": "81c6df5e0aae4ebdf0d68377ea692f402f78cf5b50376f90346cd1034b482407"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "costco",
+          "valueHash": "43c04f89d472a5ee121a6397bab2649a711bc7c05381e4b3f8ed1428a72e9b69"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 5,
+          "valueHash": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+        },
+        {
+          "proofUnit": "record:/bonusRules/1/merchantBrands/0",
+          "fieldPath": "/bonusRules/1/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "costco",
+          "valueHash": "43c04f89d472a5ee121a6397bab2649a711bc7c05381e4b3f8ed1428a72e9b69"
+        },
+        {
+          "proofUnit": "record:/bonusRules/1/multiplier",
+          "fieldPath": "/bonusRules/1/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/capPeriods/gas",
+          "fieldPath": "/capPeriods/gas",
+          "fieldPattern": "/capPeriods/gas",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "year",
+          "valueHash": "2992f9abc1d6e757b4b15fafa0b37e9d753f9d0d34e72b9b643e4fae8cf4a098"
+        },
+        {
+          "proofUnit": "record:/caps/gas",
+          "fieldPath": "/caps/gas",
+          "fieldPattern": "/caps/gas",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 7000,
+          "valueHash": "b698d86c67a2cff80405bd47af322216c552fd3a52f9c58a70f7b3a3313895b1"
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "Costco Anywhere Visa Business Card by Citi",
+          "valueHash": "8fc23306817c4ddcf451fe608068e4bc81fb7c5dc09955631c3d45f75de3a5ee"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1,
+          "valueHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/dining",
+          "fieldPath": "/dining",
+          "fieldPattern": "/dining",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+        },
+        {
+          "proofUnit": "record:/gas",
+          "fieldPath": "/gas",
+          "fieldPattern": "/gas",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 4,
+          "valueHash": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-18",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+          "valueHash": "29c14c7a0f48c0105ff5e5befc55b633cb60512bc29d5abe830fea2172abd651"
+        },
+        {
+          "proofUnit": "record:/travel",
+          "fieldPath": "/travel",
+          "fieldPattern": "/travel",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:12.109Z",
+        "contentHash": "735fd0bfe878e70b898a4dfad014cecf0bd1ef07b48cee2b5d0cf017a7e6aaf9",
+        "normalizedCaptureHash": "c29cb97a36d240985ee18a99c1c1a0c34bce34c7f745d2e1ddd0d54ec13e2ed0",
+        "retainedPackageFile": "capture-6.json",
+        "retainedPackageBytesHash": "011fb2a21769aaf79b1671160595aa9710db27891f67db7ba13e640f21f591d1",
+        "cardName": "Costco Anywhere Visa Business Card by Citi",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+        "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-business-card",
+        "wireResponseHash": "2f7ebe921d200419e7d34241dc4c6acfd98620e9a90337ce88e20b90769c6e24",
+        "decodedHtmlCaptureHash": "2f7ebe921d200419e7d34241dc4c6acfd98620e9a90337ce88e20b90769c6e24",
+        "v5NormalizedCaptureHash": "c29cb97a36d240985ee18a99c1c1a0c34bce34c7f745d2e1ddd0d54ec13e2ed0",
+        "v5NormalizedTextHash": "735fd0bfe878e70b898a4dfad014cecf0bd1ef07b48cee2b5d0cf017a7e6aaf9",
+        "nativeExtractHash": "4ff10cf2390cdb8239b3683906cca12b1c77d296679b4ff2c33ded20fef457e4",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 19456,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "Costco Anywhere Visa Card by Citi",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:costco-anywhere-visa-card-by-citi",
+      "recordValueHash": "d25d7ad916237c8ac663eb96dbb4723b8131bb5f19f8c36831c012953c2b72c8",
+      "proofTargetHash": "dde1f286e1be38f49200d0873da0ddf63e4fd187365237aa88aa3d0ee2f7eda5",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+      "sourceHost": "www.citi.com",
+      "allowedHosts": [
+        "citi.com",
+        "www.cardbenefits.citi.com",
+        "www.citi.com"
+      ],
+      "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+      "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
+      "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/categories/0",
+          "fieldPath": "/bonusRules/0/categories/0",
+          "fieldPattern": "/bonusRules/*/categories/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "gas",
+          "valueHash": "81c6df5e0aae4ebdf0d68377ea692f402f78cf5b50376f90346cd1034b482407"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "costco",
+          "valueHash": "43c04f89d472a5ee121a6397bab2649a711bc7c05381e4b3f8ed1428a72e9b69"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 5,
+          "valueHash": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+        },
+        {
+          "proofUnit": "record:/bonusRules/1/merchantBrands/0",
+          "fieldPath": "/bonusRules/1/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "costco",
+          "valueHash": "43c04f89d472a5ee121a6397bab2649a711bc7c05381e4b3f8ed1428a72e9b69"
+        },
+        {
+          "proofUnit": "record:/bonusRules/1/multiplier",
+          "fieldPath": "/bonusRules/1/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/capPeriods/gas",
+          "fieldPath": "/capPeriods/gas",
+          "fieldPattern": "/capPeriods/gas",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "year",
+          "valueHash": "2992f9abc1d6e757b4b15fafa0b37e9d753f9d0d34e72b9b643e4fae8cf4a098"
+        },
+        {
+          "proofUnit": "record:/caps/gas",
+          "fieldPath": "/caps/gas",
+          "fieldPattern": "/caps/gas",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 7000,
+          "valueHash": "b698d86c67a2cff80405bd47af322216c552fd3a52f9c58a70f7b3a3313895b1"
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "Costco Anywhere Visa Card by Citi",
+          "valueHash": "4191495f1c1b7b4a49e23f01e5e11e7c28ea7f2b7f7d02ba38e591d25cc34612"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1,
+          "valueHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/dining",
+          "fieldPath": "/dining",
+          "fieldPattern": "/dining",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+        },
+        {
+          "proofUnit": "record:/gas",
+          "fieldPath": "/gas",
+          "fieldPattern": "/gas",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 4,
+          "valueHash": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-18",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+          "valueHash": "0b0fe973f11a9ec02afd672b39e4e0727ef1a093c2c6f7b43e4090be48533435"
+        },
+        {
+          "proofUnit": "record:/travel",
+          "fieldPath": "/travel",
+          "fieldPattern": "/travel",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:12.878Z",
+        "contentHash": "d239cc273a5485d637413b9a2b42cc03e947cf6fc949a72d6f3e667ce7f13cf6",
+        "normalizedCaptureHash": "f81da154c0850b04fe0f529774654179109dcc1db7050c39b0b08f089b0e55c2",
+        "retainedPackageFile": "capture-7.json",
+        "retainedPackageBytesHash": "403baa4398224845b75353cc2dea41c0e9c9aa96d2e2a2e9fdca43d55e641473",
+        "cardName": "Costco Anywhere Visa Card by Citi",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+        "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-card",
+        "wireResponseHash": "517509836d8f3883e49e13250af308b18b106e2df58cfd1e9d454c3abfa7006c",
+        "decodedHtmlCaptureHash": "517509836d8f3883e49e13250af308b18b106e2df58cfd1e9d454c3abfa7006c",
+        "v5NormalizedCaptureHash": "f81da154c0850b04fe0f529774654179109dcc1db7050c39b0b08f089b0e55c2",
+        "v5NormalizedTextHash": "d239cc273a5485d637413b9a2b42cc03e947cf6fc949a72d6f3e667ce7f13cf6",
+        "nativeExtractHash": "b3c09088a0c9e699f32c2636333b5912e06095d4c7b33ac1c034470e7e3f8edd",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 17369,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "FNBO Evergreen Rewards Visa Card",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:fnbo-evergreen-rewards-visa-card",
+      "recordValueHash": "9d0bc3d86b59b20bb0cfff22a0e003494252ab5973141f97ecd390a5971dbc5f",
+      "proofTargetHash": "70260ff0c7f7f7c9b9eaf9e9bfc47f20c9995e71cafa0aae11b249e66ceaa2fb",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.fnbo.com/personal-banking/credit-cards",
+      "sourceHost": "www.fnbo.com",
+      "allowedHosts": [
+        "www.card.fnbo.com",
+        "www.fnbo.com"
+      ],
+      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+      "rowFactHash": "f343c35145365e31adbbe9279c9810e25e879720ec244ff74be753953c23390b",
+      "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "FNBO Evergreen Rewards Visa Card",
+          "valueHash": "1381fe32fc9aec9d003fad8f4c7a471bc1fb1bf41937a613f2aa7717ce478a6b"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-10",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.fnbo.com/personal-banking/credit-cards",
+          "valueHash": "c4e05dd286cd26f831c647d4df959f526bc3510e1339cd0a02e0b6f25b2277c1"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:13.542Z",
+        "contentHash": "8b66d8f82b74626d79f9d869493cf4a47bb5ff408f4c9db12dc2d9ace3504b32",
+        "normalizedCaptureHash": "e73e19baada799cae6e8012861929ade7963c71f646bec5f833e233414eb2f59",
+        "retainedPackageFile": "capture-8.json",
+        "retainedPackageBytesHash": "f2f4fa8f5b8fdf9a8365faf43dbb2cc4adff5bc1c62e9c13c0e53e403583b4c1",
+        "cardName": "FNBO Evergreen Rewards Visa Card",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.fnbo.com/personal-banking/credit-cards",
+        "finalUrl": "https://www.fnbo.com/personal-banking/credit-cards",
+        "wireResponseHash": "0e1c1b43244298f2aea64f89531bd53d5ff1dc9d6d63f9b2123fce304ef36c5c",
+        "decodedHtmlCaptureHash": "0e1c1b43244298f2aea64f89531bd53d5ff1dc9d6d63f9b2123fce304ef36c5c",
+        "v5NormalizedCaptureHash": "e73e19baada799cae6e8012861929ade7963c71f646bec5f833e233414eb2f59",
+        "v5NormalizedTextHash": "8b66d8f82b74626d79f9d869493cf4a47bb5ff408f4c9db12dc2d9ace3504b32",
+        "nativeExtractHash": "387a359f2879a629144f5d515699b8f294f3a79d9c6f0962a6106c2388b7fa87",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 27277,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "L.L.Bean Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:l-l-bean-mastercard",
+      "recordValueHash": "133fa4f9e72b33ff1bc560c948475b3ec79c49643965c3bf9c504550e48c601d",
+      "proofTargetHash": "01cde6f35489da0342826004748a9bcace873bc1bfec830cafa5d74a60fa4ec8",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+      "sourceHost": "www.citi.com",
+      "allowedHosts": [
+        "citi.com",
+        "www.cardbenefits.citi.com",
+        "www.citi.com"
+      ],
+      "claimSetHash": "a15bd85aa004445b47b3b279a42cd8521c43d33f34feef556aaab29f1a6680a5",
+      "rowFactHash": "0d3e81fd0fa447aad326f912453165343ab00e376d274dc536d45a234f109de7",
+      "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "llbean",
+          "valueHash": "211048e9943d58287a66aa16c02425016a8a9eb19f74dd56c56c98552f970cd1"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 5,
+          "valueHash": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "L.L.Bean Mastercard",
+          "valueHash": "9068cd45a0b5c80370c8c06409e9c6859539549575e4cea7ea5a9271fd431c86"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1,
+          "valueHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/dining",
+          "fieldPath": "/dining",
+          "fieldPattern": "/dining",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-09-12",
+          "valueHash": "966e72cc301b962a096d19cfa5e46aef704e98ffc7a935616324a430eed63cd8"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+          "valueHash": "5f89d47fc98030bc20e3740117822e8133ef9e8e3ae91ec5bbb81c910f52f675"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:14.107Z",
+        "contentHash": "f35cb55bd3426fab9b8f6b69b9b06391bbf7cc66702e3fb7d2e1c7555b1802da",
+        "normalizedCaptureHash": "04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8",
+        "retainedPackageFile": "capture-9.json",
+        "retainedPackageBytesHash": "b2a191375eac38f7a2417b3c99904d49be7e9b9fbcbcd2bcd3cb00ebd36366f4",
+        "cardName": "L.L.Bean Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+        "finalUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+        "wireResponseHash": "49825e92f08bed57046eadad90483c7aee6998717f0f0b198dc144dafedf51f5",
+        "decodedHtmlCaptureHash": "49825e92f08bed57046eadad90483c7aee6998717f0f0b198dc144dafedf51f5",
+        "v5NormalizedCaptureHash": "04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8",
+        "v5NormalizedTextHash": "f35cb55bd3426fab9b8f6b69b9b06391bbf7cc66702e3fb7d2e1c7555b1802da",
+        "nativeExtractHash": "dfbcead91fef39831b35aa827c90d539996f2a2252dc0fa1f8f7c47f1fce3e5d",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 7807,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "OnePay CashRewards World Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:onepay-cashrewards-world-mastercard",
+      "recordValueHash": "e9ae3d121418b62beb0c37e679734f330e81b8e6a2d0e6f9098bc3a488218dd0",
+      "proofTargetHash": "b445f8219e6c74d1e2b86c8d41dcf98ce0fcf9d8609c9df0ee56afc3a70c6650",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "sourceHost": "www.onepay.com",
+      "allowedHosts": [
+        "www.onepay.com"
+      ],
+      "claimSetHash": "5b8f477fbfee2d927e43d8d4e747c283ed14b9cd6e96e937f07078195bae2e49",
+      "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
+      "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "walmart",
+          "valueHash": "48109fc1afcb19002bc8476ad25252698e9a4f918973893078916692f0f3ab9f"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "OnePay CashRewards World Mastercard",
+          "valueHash": "d2434cea7734826f2833aa068b7804168c577d4a63cb650baf7024d6f9a555c9"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1.5,
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-10",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.onepay.com/credit-card",
+          "valueHash": "47d52f16295b284b1e3f0e7e14f52c3799726cb74abd3050c2b6a1f348624c5d"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:14.688Z",
+        "contentHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "normalizedCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "retainedPackageFile": "capture-10.json",
+        "retainedPackageBytesHash": "f8b32f40eae1613ed9b4dad500cfa3626109c79b46c53dac732e1e00fb3075ae",
+        "cardName": "OnePay CashRewards World Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.onepay.com/credit-card",
+        "finalUrl": "https://www.onepay.com/credit-card",
+        "wireResponseHash": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+        "decodedHtmlCaptureHash": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+        "v5NormalizedCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "v5NormalizedTextHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "nativeExtractHash": "8ccdbb9d30265b29414adafe0b1497cc3bcc3594ec2a97e996f26adf3c2d279e",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 18440,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "PayPal Cashback Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:paypal-cashback-mastercard",
+      "recordValueHash": "70aa720d6d5d36c4d61e3f48d08cfda73230bfa7f5b06b2f4f32be8b9a730e60",
+      "proofTargetHash": "e10613b6df4459c67adc625f6078babb869c9aae1e2a68b8f0a280e1073b5aaf",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+      "sourceHost": "www.paypal.com",
+      "allowedHosts": [
+        "www.paypal.com"
+      ],
+      "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+      "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
+      "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "PayPal Cashback Mastercard",
+          "valueHash": "a7f451d2eb503b01d371f2d9f566ae748f0b5696351357237e53a9f12ffe10fb"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 1.5,
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-18",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+          "valueHash": "87d759533dee95bbed4dbdba6c31048d9362dfd2c387d3a49468f2b31391094b"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:15.550Z",
+        "contentHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "normalizedCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "retainedPackageFile": "capture-11.json",
+        "retainedPackageBytesHash": "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b",
+        "cardName": "PayPal Cashback Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "finalUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "wireResponseHash": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+        "decodedHtmlCaptureHash": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+        "v5NormalizedCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "v5NormalizedTextHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "nativeExtractHash": "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 11039,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "Synchrony Premier World Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:synchrony-premier-world-mastercard",
+      "recordValueHash": "1dceed2c04e5c96aac63192fea5c416da35826f5b9cba006f62540b48b937ccb",
+      "proofTargetHash": "440590cf052bad80cef5a5205fe08c947d1485632b842366dc4d5611f1996ee9",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+      "sourceHost": "www.synchrony.com",
+      "allowedHosts": [
+        "www.synchrony.com"
+      ],
+      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+      "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
+      "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "Synchrony Premier World Mastercard",
+          "valueHash": "705e259eeff8d36e01d076cb95042fcb4bb7b7f4370e83e3478a50a1faff6e87"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-26",
+          "valueHash": "05aaddfc51358e633fb3ccf906a7fe43e5ed4541554b7cd35e58eb7ac7ca9c20"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.synchrony.com/financing/synchrony-mastercards",
+          "valueHash": "f774e37273140661e2de06c6fe915ec2d56d839aa5501aec20149c0d437b383c"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:17.424Z",
+        "contentHash": "aa68fadcb9b0c816442ab1e74435e42a89cbbf947a6b7c60d5d2aca4c3a9dcf7",
+        "normalizedCaptureHash": "dbfe946cf1a623a2729310c6a76179776f0b5d73c1ec47563c74b6d49dbc4d13",
+        "retainedPackageFile": "capture-13.json",
+        "retainedPackageBytesHash": "37dc32b7bbf4d47ffbce283282ba2acf5d4d1020b0577083a6766fc39aa5b8f7",
+        "cardName": "Synchrony Premier World Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+        "finalUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+        "wireResponseHash": "d78db55135274c206b196dab73aecdd2023ea241be574333ba44e0e71c63a608",
+        "decodedHtmlCaptureHash": "d78db55135274c206b196dab73aecdd2023ea241be574333ba44e0e71c63a608",
+        "v5NormalizedCaptureHash": "dbfe946cf1a623a2729310c6a76179776f0b5d73c1ec47563c74b6d49dbc4d13",
+        "v5NormalizedTextHash": "aa68fadcb9b0c816442ab1e74435e42a89cbbf947a6b7c60d5d2aca4c3a9dcf7",
+        "nativeExtractHash": "d3a8dc9b5c6a1dce9ef3e559a0538d919b2671c6107e69c17e0f3ac8d69a14db",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 18374,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    },
+    {
+      "cardName": "T-Mobile Visa",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:t-mobile-visa",
+      "recordValueHash": "c3179acc8519107a61b2a00b68f1000e504ae44527efd5a073ac75843313a03c",
+      "proofTargetHash": "d786db2983771cd8d97232d9c724f379a0b8ec14bcdf7be1576e910bd56a9377",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "sourceHost": "www.capitalone.com",
+      "allowedHosts": [
+        "capitalone.com",
+        "www.capitalone.com"
+      ],
+      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+      "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+      "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "T-Mobile Visa",
+          "valueHash": "eae35c7230c8304eae013e555ce12083e4855bd8f828ff7af21ad19743fd5541"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "value": 2,
+          "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "value": "2026-07-18",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "value": "https://www.capitalone.com/credit-cards/t-mobile/",
+          "valueHash": "86ee50fe6e6f5b9268fed57ad813058672869d6add105b7e1ce5dff8205a868c"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:17.897Z",
+        "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+        "normalizedCaptureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+        "retainedPackageFile": "capture-14.json",
+        "retainedPackageBytesHash": "71692f466345976451b2df49c1b3579a5181a6b4d505a46b9cccadfce3b1f402",
+        "cardName": "T-Mobile Visa",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+        "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+        "wireResponseHash": "4d3484294d7b9095cf20cd235dda6c31d6e10ef46e672ee8fc2fd075faab343b",
+        "decodedHtmlCaptureHash": "4d3484294d7b9095cf20cd235dda6c31d6e10ef46e672ee8fc2fd075faab343b",
+        "v5NormalizedCaptureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+        "v5NormalizedTextHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+        "nativeExtractHash": "76854b15f2ae4f38db5489917fdd262de604492e74a731dad3fa62843229289e",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 20633,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      }
+    }
+  ],
+  "omittedStartingTargets": [
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:chase-freedom",
+      "reasonCodes": [
+        "RETAINED_PARENT_PROOF_INCOMPLETE",
+        "FRESH_ACQUISITION_REQUIRED"
+      ]
+    },
+    {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "recordId": "rotating:chase-freedom:2026-Q3",
+      "parentRecordId": "rewards-card:chase-freedom",
+      "reasonCodes": [
+        "PARENT_RECORD_UNAVAILABLE",
+        "ROTATING_DEMONSTRATION_WITHHELD"
+      ]
+    }
+  ],
+  "sourceGroups": [
+    {
+      "index": 0,
+      "sourceUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "sourceHost": "www.citi.com",
+      "recordIds": [
+        "rewards-card:american-airlines-aadvantage-mileup-card"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 1,
+      "sourceUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourceHost": "www.becu.org",
+      "recordIds": [
+        "rewards-card:becu-cash-back-credit-card"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 2,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+      "sourceHost": "www.citi.com",
+      "recordIds": [
+        "rewards-card:costco-anywhere-visa-business-card-by-citi"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 3,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+      "sourceHost": "www.citi.com",
+      "recordIds": [
+        "rewards-card:costco-anywhere-visa-card-by-citi"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 4,
+      "sourceUrl": "https://www.fnbo.com/personal-banking/credit-cards",
+      "sourceHost": "www.fnbo.com",
+      "recordIds": [
+        "rewards-card:fnbo-evergreen-rewards-visa-card"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 5,
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+      "sourceHost": "www.citi.com",
+      "recordIds": [
+        "rewards-card:l-l-bean-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 6,
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "sourceHost": "www.onepay.com",
+      "recordIds": [
+        "rewards-card:onepay-cashrewards-world-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 7,
+      "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+      "sourceHost": "www.paypal.com",
+      "recordIds": [
+        "rewards-card:paypal-cashback-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 8,
+      "sourceUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+      "sourceHost": "www.synchrony.com",
+      "recordIds": [
+        "rewards-card:synchrony-premier-world-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 9,
+      "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "sourceHost": "www.capitalone.com",
+      "recordIds": [
+        "rewards-card:t-mobile-visa"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    }
+  ],
+  "accounting": {
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineStarts": 429,
+    "baselineLedgerHash": "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525",
+    "cumulativeCeiling": 600,
+    "remainingAtBaseline": 171,
+    "nominalPilotStarts": 10,
+    "maximumPilotStarts": 50,
+    "remainingAfterMaximum": 121,
+    "discoveryStarts": 0
+  },
+  "inputs": {
+    "catalogSha256": "8c597be82f2794e0d3ba83af2c7c1bbbc577f02933d2b2c3902746014ecfc2ed",
+    "observationsSha256": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+    "operationalCensusPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/release-evidence-gap-package/operational-feasibility-census.json",
+    "operationalCensusSha256": "a0b6dc02fe40667dec3ff29e496d9a04c5a33b8cc2b378cc54cdcf5ad6b4e1c4",
+    "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
+    "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+    "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
+    "pilotToolSha256": "438304c3c36f7f090c3c834c60fed34b1f4b3e0486b31ad79f8ddda832c1b8c5",
+    "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
+    "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
+    "watchPlanTypedAdapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e"
+  },
+  "authority": {
+    "watcher": {
+      "roleId": "catalog-source-watcher",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/run-control-cycle.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Authorized watcher operator must bind a governed record release to the manifest application snapshot, run the selected sources, and export authenticated receipt hashes."
+    },
+    "reviewer": {
+      "roleId": "catalog-independent-safety-net",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/sign-official-host.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-reviewer-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Distinct authorized reviewer must inspect each exact record/source/assertion packet and issue its own signed reviewer decision within the role window."
+    },
+    "judge": {
+      "roleId": "catalog-maintenance-judge",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/sign-catalog-record-judge.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-judge-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Distinct authorized judge must claim the exact proof assignment and sign only the reviewer-approved record binding within the assignment window."
+    },
+    "appSigner": {
+      "roleId": "catalog-envelope-signer",
+      "mechanism": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/worker/src/lib/catalogSigningReadiness.js",
+      "trustRoot": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/shared/catalogSigningKeys.js",
+      "keyId": "catalog-p256-2026-07",
+      "credential": null,
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Authorized production operator must use the authenticated catalog-control readiness interface to confirm the protected P-256 signer is available and scoped to the exact compiled envelope; no local private key is accepted."
+    },
+    "revocationAuthority": {
+      "mechanism": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/shared/recordCurrentnessRuntime.js",
+      "behavior": "signed supersession or revocation removes record eligibility; rollback may only select an unexpired, unrevoked, snapshot-compatible signed envelope"
+    },
+    "validityWindowsSeconds": {
+      "sourceFreshness": 86400,
+      "reviewerLease": 3600,
+      "judgeLease": 1800,
+      "compilerUse": 300
+    }
+  },
+  "regenerationRules": [
+    "Any application code, catalog value, record identity, assertion, source mapping, parser archive, or manifest change requires a new application snapshot and manifest.",
+    "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
+    "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
+  ],
+  "manifestDigest": "d413f186da3ea4797e6713cdf258185222df30e74f18c6092aacd2f4b2ecff9f"
+}

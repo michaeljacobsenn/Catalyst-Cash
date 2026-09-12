@@ -9,12 +9,19 @@ let active = false;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const CONTENT_HEADERS = new Set(["content-type", "content-encoding", "content-length", "etag", "last-modified"]);
 
-export async function captureExistingHttpsOperation(operation) {
+export async function captureExistingHttpsOperation(operation, { maximumRequests = Number.POSITIVE_INFINITY } = {}) {
+  if (!(maximumRequests === Number.POSITIVE_INFINITY
+    || Number.isSafeInteger(maximumRequests) && maximumRequests > 0)) {
+    throw new Error("capture maximumRequests must be a positive integer");
+  }
   if (active) throw new Error("source capture already active; operations must be serial");
   active = true;
   const previous = https.request;
   const captures = [];
   https.request = function tappedRequest(input, options, callback) {
+    if (captures.length >= maximumRequests) {
+      throw new Error("source capture local request allowance exhausted");
+    }
     const sourceUrl = redactRewardsObservationUrl(String(input));
     const observedAt = new Date().toISOString();
     return previous.call(https, input, options, (response) => {
@@ -49,7 +56,9 @@ export async function captureExistingHttpsOperation(operation) {
   }
 }
 
-export async function acquireRewardsSourceGroup(targets, { accounting, timeoutMs = 8000 } = {}) {
+export async function acquireRewardsSourceGroup(targets, {
+  accounting, timeoutMs = 8000, maximumStarts = 5,
+} = {}) {
   if (!Array.isArray(targets) || targets.length === 0) throw new Error("source group requires targets");
   const first = targets[0];
   const hosts = JSON.stringify([...first.allowedHosts].sort());
@@ -58,9 +67,15 @@ export async function acquireRewardsSourceGroup(targets, { accounting, timeoutMs
   }
   if (new Set(targets.map((t) => t.cardName)).size !== targets.length) throw new Error("duplicate source-group target");
   if (!accounting?.planLocalAllowance) throw new Error("admitted cumulative accounting required");
-  const plan = accounting.planLocalAllowance(5, first.sourceUrl);
+  if (!Number.isSafeInteger(maximumStarts) || maximumStarts < 1 || maximumStarts > 5) {
+    throw new Error("source group maximumStarts must be an integer from 1 through 5");
+  }
+  const plan = accounting.planLocalAllowance(maximumStarts, first.sourceUrl);
   try {
-    const { result: observation, captures } = await captureExistingHttpsOperation(() => fetchRewardsEvidenceObservation(first, timeoutMs));
+    const { result: observation, captures } = await captureExistingHttpsOperation(
+      () => fetchRewardsEvidenceObservation(first, timeoutMs),
+      { maximumRequests: maximumStarts },
+    );
     const final = captures.at(-1);
     if (observation.fetchStatus === "OK" && (!final?.complete || redactRewardsObservationUrl(final.sourceUrl) !== observation.finalUrl || final.status !== observation.httpStatus)) {
       return { sourceUrl: first.sourceUrl, captures, observations: [], bindingFailure: "successful observation lacks complete bound response bytes" };
