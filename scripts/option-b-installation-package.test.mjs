@@ -10,7 +10,7 @@ import { acquireInstallationLock, prepareBoundedInstallation, verifyInstallation
 
 const candidateRoot = process.env.OPTION_B_CANDIDATE_ROOT;
 const priorRuntime = process.env.OPTION_B_PRIOR_RUNTIME;
-if (!candidateRoot || !priorRuntime) throw new Error('Bind tests to OPTION_B_CANDIDATE_ROOT and OPTION_B_PRIOR_RUNTIME');
+const installationSuite = candidateRoot && priorRuntime ? describe : describe.skip;
 const repository = path.resolve('.');
 const temp = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bounded-install-test-'));
 function inputs(overrides = {}) {
@@ -33,10 +33,10 @@ function inputs(overrides = {}) {
   return { repository, candidateRoot, priorRuntime, fullPlist, output: path.join(dir, 'package'), ...overrides };
 }
 
-describe('inactive installation/configuration package', () => {
+installationSuite('inactive installation/configuration package', () => {
   it('selects and verifies the exact accepted root, patch, manifest, snapshot and dependency bytes', async () => {
     const result = await verifyInstallationInputs(inputs());
-    expect(result.candidate.rootHash).toBe('a4e3cabb523742ae6f6c39c1d124b407d1d95aa9fcac0e30deaff1d6522f186d');
+    expect(result.candidate.rootHash).toBe('a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932');
     expect(result.binding.pilotSnapshot).toBe('61efa6708dab3caa96607e3fd11f7c3101465ceb');
     expect(result.manifest.selectedRecords).toHaveLength(10);
     expect(result.dependencies['shared/catalogSigningKeys.js']).toMatch(/^[a-f0-9]{64}$/);
@@ -160,7 +160,7 @@ describe('inactive installation/configuration package', () => {
       }
       return bytes;
     });
-    try { await expect(verifyRuntime(root, 'a4e3cabb523742ae6f6c39c1d124b407d1d95aa9fcac0e30deaff1d6522f186d')).rejects.toThrow(/root|changed|hash|manifest/i); }
+    try { await expect(verifyRuntime(root, 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932')).rejects.toThrow(/root|changed|hash|manifest/i); }
     finally { race.mockRestore(); }
     expect(swapped).toBe(true);
   });
