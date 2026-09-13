@@ -144,6 +144,7 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
 afterEach(() => {
   revokeAllDecisionSectionRuntimeAuthorizations();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("rewards receipt bridge preparation; synthetic mechanics", () => {
@@ -460,9 +461,13 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       expect(currentness.sections.map((row) => row.payloadKey)).toEqual(Object.keys(DECISION_SECTION_SURFACES).sort());
     });
     it("prepares actual partial rows with zero fabricated bindings or owner attestations", async () => {
-      const nativeAssociationProvider = vi.fn(async ({ receipt }) => Object.keys(receipt.rows)
-        .map((cardName) => ({ cardName, prepared: false, reason: "RETAINED_SOURCE_REPLAY_NOT_REQUESTED" })));
-      const packet = await prepareRewardsConsumerPackage({ asOf: NOW, nativeAssociationProvider });
+      const readDirectory = fs.readdirSync.bind(fs);
+      vi.spyOn(fs, "readdirSync").mockImplementation((directory, ...args) => {
+        const name = String(directory);
+        if (name.endsWith("/release-evidence-package") || name.endsWith("/captures")) return [];
+        return readDirectory(directory, ...args);
+      });
+      const packet = await prepareRewardsConsumerPackage({ asOf: NOW });
       expect(packet.partialSemanticRowCount).toBe(15);
       expect(packet.projectedBindingCount).toBe(0);
       expect(packet.operationalAuthorization).toBe(false);
@@ -470,7 +475,9 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       expect(packet.prerequisiteRecords.filter((row) => row.semanticReceiptPresent)).toHaveLength(15);
       expect(packet.nativeSourceAssociations).toHaveLength(15);
       expect(packet.nativeSourceAssociations.every((row) => row.prepared === false)).toBe(true);
-      expect(nativeAssociationProvider).toHaveBeenCalledOnce();
+      expect(packet.nativeSourceAssociations.every(
+        (row) => row.reason === "RETAINED_RELEASE_CAPTURE_MISSING",
+      )).toBe(true);
     });
   },
 );
