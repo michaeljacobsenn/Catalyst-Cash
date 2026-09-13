@@ -4,14 +4,21 @@ import path from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { createOfflineRoleAuthority, offlineRoot } from './test-helpers/bounded-offline.mjs';
 import { signCatalogEnvelope } from '../shared/catalogEnvelopeSignature.js';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 
-const api = await import(process.env.OPTION_B_SELECTION_MODULE || './option-b-protected-selection.mjs');
+const selectionModule = process.env.OPTION_B_SELECTION_MODULE || './option-b-protected-selection.mjs';
+const selectionCli = process.env.OPTION_B_SELECTION_MODULE
+  ? fileURLToPath(selectionModule) : 'scripts/option-b-protected-selection.mjs';
+const api = await import(selectionModule);
+const frozenApp = process.env.OPTION_B_FROZEN_APP || '/private/tmp/bounded-frozen-app-61efa670';
+const fullPlist = process.env.OPTION_B_FULL_PLIST || '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist';
 const hasSelectionFixtures = Boolean(process.env.OPTION_B_CANDIDATE_ROOT
-  && process.env.OPTION_B_MANIFEST && process.env.OPTION_B_PRIOR_RUNTIME);
+  && process.env.OPTION_B_MANIFEST && process.env.OPTION_B_PRIOR_RUNTIME
+  && process.env.OPTION_B_FROZEN_APP && process.env.OPTION_B_FULL_PLIST);
 test('governed selector exposes an executable cutover and rollback', () => {
   assert.equal(typeof api.cutoverExecutableSelection, 'function');
   assert.equal(typeof api.rollbackExecutableSelection, 'function');
@@ -19,8 +26,8 @@ test('governed selector exposes an executable cutover and rollback', () => {
 async function fixture(t) {
   const f = offlineRoot(t), root = path.join(f.root, 'install'); fs.mkdirSync(root, { mode: 0o700 });
   const options = { output: path.join(f.root, 'stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
-    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
-    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' };
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp,
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist };
   const stage = await api.stageExecutableSelection(options);
   const authorityFile = path.join(f.root, 'authority.json');
   const pair = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -113,19 +120,19 @@ test('staging pins the independently qualified root, manifest and complete FULL 
   fs.writeFileSync(path.join(candidate, 'candidate.json'), JSON.stringify({ status: 'INACTIVE', installed: false, scheduled: false,
     executablePatchHash: 'a'.repeat(64), outputRootHash: '0'.repeat(64) }));
   await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'candidate-stage'), candidateRoot: path.join(candidate, 'runtime'),
-    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
-    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' }), /UNQUALIFIED_CANDIDATE_ROOT/);
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp,
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist }), /UNQUALIFIED_CANDIDATE_ROOT/);
   const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
   const { manifestDigest: _digest, ...body } = manifest; body.preparedAt = new Date(Date.parse(body.preparedAt) + 1).toISOString();
   const changedManifest = path.join(f.root, 'changed-manifest.json');
   fs.writeFileSync(changedManifest, JSON.stringify({ ...body, manifestDigest: sha256Canonical(body) }));
   await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'manifest-stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
-    manifestFile: changedManifest, frozenApp: '/private/tmp/bounded-frozen-app-61efa670', priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME,
-    fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' }), /manifest digest/);
+    manifestFile: changedManifest, frozenApp, priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME,
+    fullPlist }), /manifest digest/);
   const changedPlist = path.join(f.root, 'changed.plist');
-  fs.writeFileSync(changedPlist, Buffer.concat([fs.readFileSync('/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist'), Buffer.from('\n')]));
+  fs.writeFileSync(changedPlist, Buffer.concat([fs.readFileSync(fullPlist), Buffer.from('\n')]));
   await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'plist-stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
-    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp,
     priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: changedPlist }), /FULL_CONFIG_HASH_MISMATCH/);
 });
 test('staged immutable runtime is reverified before use', async t => {
@@ -141,16 +148,15 @@ test('watcher environment rejects inherited executable injection', async t => {
   assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
 });
 test('frozen application verifier rejects untracked product bytes', async t => {
-  const target = '/private/tmp/bounded-frozen-app-61efa670/src/qualification-untracked.mjs';
+  const target = path.join(frozenApp, 'src/qualification-untracked.mjs');
   fs.writeFileSync(target, 'export const forbidden = true;\n'); t.after(() => fs.rmSync(target, { force: true }));
   const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
-  assert.throws(() => verifyFrozenPilotApplication({ checkout: '/private/tmp/bounded-frozen-app-61efa670', manifest,
-    implementation: '/private/tmp/bounded-frozen-app-61efa670' }), /clean frozen/);
+  assert.throws(() => verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: frozenApp }), /clean frozen/);
 });
 test('crash after switch denies launch and explicitly restores prior without touching ledger', async t => {
   const f = await fixture(t), before = fs.readFileSync(f.ledgerPath);
   const input = path.join(f.root, 'crash.json'); fs.writeFileSync(input, JSON.stringify({ ...f.cutover, fault: 'crash-after-switch' }));
-  const child = spawnSync(process.execPath, ['scripts/option-b-protected-selection.mjs', '--cutover', input], { encoding: 'utf8' });
+  const child = spawnSync(process.execPath, [selectionCli, '--cutover', input], { encoding: 'utf8' });
   assert.equal(child.status, 92, child.stderr);
   await assert.rejects(api.supervisedExecutableSelection(f.root), /PARTIAL/);
   const owner = JSON.parse(fs.readFileSync(path.join(f.root, '.selection.lock/owner.json')));
@@ -169,7 +175,7 @@ test('signed revocation cannot prevent rollback to the prior runtime', async t =
 test('signed revocation cannot prevent interrupted-cutover recovery', async t => {
   const f = await fixture(t), before = fs.readFileSync(f.ledgerPath), input = path.join(f.root, 'revoked-crash.json');
   fs.writeFileSync(input, JSON.stringify({ ...f.cutover, fault: 'crash-after-switch' }));
-  assert.equal(spawnSync(process.execPath, ['scripts/option-b-protected-selection.mjs', '--cutover', input], { encoding: 'utf8' }).status, 92);
+  assert.equal(spawnSync(process.execPath, [selectionCli, '--cutover', input], { encoding: 'utf8' }).status, 92);
   fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority({ ...f.authority, revoked: true, selectionAllowed: false })));
   const owner = JSON.parse(fs.readFileSync(path.join(f.root, '.selection.lock/owner.json')));
   assert.equal((await api.recoverExecutableSelection({ root: f.root, authorityFile: f.authorityFile, ownerToken: owner.token })).state, 'RECOVERED_TO_PRIOR');

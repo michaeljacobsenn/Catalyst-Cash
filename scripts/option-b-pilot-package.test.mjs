@@ -18,15 +18,14 @@ import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mj
 
 const SNAPSHOT = "1".repeat(40);
 const PREPARED_AT = "2026-09-12T20:30:00.000Z";
-const pilotSuite = fs.existsSync(APPROVED_ACQUISITION_LEDGER) ? describe : describe.skip;
-const digest = fs.existsSync(APPROVED_ACQUISITION_LEDGER)
-  ? (await import("node:crypto")).createHash("sha256")
-    .update(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).digest("hex")
-  : null;
+const hasRetainedCensus = fs.existsSync(path.join(path.dirname(APPROVED_ACQUISITION_LEDGER),
+  "release-evidence-gap-package/operational-feasibility-census.json"));
+const committedManifest = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url)));
+const digest = committedManifest.accounting.baselineLedgerHash;
 
-pilotSuite("Option B supervised pilot package", () => {
+describe("Option B supervised pilot package", () => {
   it("closes ten independent URL groups inside the existing allowance", async () => {
-    const body = await buildPilotManifestBody({ applicationSnapshotCommit: SNAPSHOT, preparedAt: PREPARED_AT, baselineLedgerHash: digest });
+    const body = committedManifest;
     expect(body.selectedRecords.map((row) => row.cardName)).toEqual(PILOT_CARD_NAMES);
     expect(body.sourceGroups).toHaveLength(10);
     expect(new Set(body.sourceGroups.map((group) => group.sourceUrl))).toHaveProperty("size", 10);
@@ -39,8 +38,14 @@ pilotSuite("Option B supervised pilot package", () => {
     expect(body.operationallyReady).toBe(false);
   });
 
-  it("preserves full per-record assertions and proves retained bytes are preparation only", async () => {
+  it.skipIf(!hasRetainedCensus)("rebuilds from the retained ledger and census when that evidence is mounted", async () => {
     const body = await buildPilotManifestBody({ applicationSnapshotCommit: SNAPSHOT, preparedAt: PREPARED_AT, baselineLedgerHash: digest });
+    expect(body.accounting.baselineLedgerHash).toBe(digest);
+    expect(body.selectedRecords).toHaveLength(10);
+  });
+
+  it("preserves full per-record assertions and proves retained bytes are preparation only", async () => {
+    const body = committedManifest;
     for (const record of body.selectedRecords) {
       expect(record.requiredAssertions.length).toBeGreaterThan(0);
       expect(record.retainedPreparation).toMatchObject({ prepared: true, operationalAuthorization: false, currentOperationalProof: false });
@@ -57,7 +62,7 @@ pilotSuite("Option B supervised pilot package", () => {
   });
 
   it("binds the complete body so substitutions change the digest", async () => {
-    const body = await buildPilotManifestBody({ applicationSnapshotCommit: SNAPSHOT, preparedAt: PREPARED_AT, baselineLedgerHash: digest });
+    const { manifestDigest: _manifestDigest, ...body } = committedManifest;
     const manifest = withManifestDigest(body);
     const changed = structuredClone(body);
     changed.selectedRecords[0].recordId = "rewards-card:forged";

@@ -26,7 +26,8 @@ export function offlineRoot(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bounded-offline-')));
   t.after(() => removeSealedTree(root));
   const ledgerPath = path.join(root, 'acquisition-ledger.jsonl');
-  fs.copyFileSync(APPROVED_ACQUISITION_LEDGER, ledgerPath);
+  const sourceLedger = process.env.OPTION_B_DISPOSABLE_LEDGER || APPROVED_ACQUISITION_LEDGER;
+  fs.copyFileSync(sourceLedger, ledgerPath);
   return { root, ledgerPath };
 }
 export function request(overrides = {}) {

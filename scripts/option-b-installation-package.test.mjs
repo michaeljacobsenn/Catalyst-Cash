@@ -3,35 +3,60 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { verifyRuntime } from './option-b-installation-contract.mjs';
+import { BINDING, PRIOR_ROOT, parsePlist, verifyRuntime } from './option-b-installation-contract.mjs';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('./acquisition-approved-extension.mjs', async importOriginal => {
+  const actual = await importOriginal();
+  const fixture = process.env.OPTION_B_DISPOSABLE_LEDGER;
+  if (!fixture) return actual;
+  return { ...actual, APPROVED_ACQUISITION_LEDGER: fixture,
+    acquisitionCeilingsForLedger: ledgerPath => ledgerPath === fixture
+      ? { requestStarts: 600, browserSeconds: 1800 } : actual.acquisitionCeilingsForLedger(ledgerPath) };
+});
+import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
+import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { acquireInstallationLock, prepareBoundedInstallation, verifyInstallationPackage,
   verifyInstallationInputs, assessInstallationReadiness } from './option-b-installation-package.mjs';
 
 const candidateRoot = process.env.OPTION_B_CANDIDATE_ROOT;
 const priorRuntime = process.env.OPTION_B_PRIOR_RUNTIME;
-const installationSuite = candidateRoot && priorRuntime ? describe : describe.skip;
+const portableSuite = candidateRoot && priorRuntime ? describe : describe.skip;
+const installationSuite = candidateRoot && priorRuntime && fs.existsSync(APPROVED_ACQUISITION_LEDGER)
+  ? describe : describe.skip;
 const repository = path.resolve('.');
 const temp = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bounded-install-test-'));
 function inputs(overrides = {}) {
   const dir = temp();
-  // A disposable FULL configuration, no credential contents and no active job.
-  const full = { Label: 'com.catalystcash.catalog-control', ProgramArguments: ['/usr/local/bin/node',
-    path.join(priorRuntime, 'tools/run-control-cycle.mjs'), '--release-bundle', path.join(path.dirname(priorRuntime), 'trust/catalog/control-v19/governed-release/current'),
-    '--release-binding', path.join(path.dirname(priorRuntime), 'trust/catalog/control-v19/governed-release/current/release-binding.json'), '--expected-app-commit', 'c959c2ab9b29199f9a0847285bcd1c30d7d9e013',
-    '--max-bundle-age-seconds', '604800'], WorkingDirectory: priorRuntime,
-    EnvironmentVariables: { CC_REPO: path.join(path.dirname(priorRuntime), 'catalog-control-app-v19'),
-      WATCHER_STATE_DIR: path.join(path.dirname(priorRuntime), 'trust/catalog/control-v19'),
-      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/watcher-transport-trust-store.json'),
-      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: '945d98ec33d674369e15bdc8b44e849f11d0435e1dff2a520d6961790f1d8072',
-      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json'),
-      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: '19d3c1ad572cd8cdcbcec51300f82df4a70ad7adba08f35c761bb6324818f854',
-      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/watcher-transport-signing-credential.json') },
-    StartCalendarInterval: { Hour: 9, Minute: 0 }, RunAtLoad: true };
+  // Relocate only the exact verified FULL executable to the disposable prior
+  // runtime. Protected configuration references retain their template values.
+  const full = parsePlist(fs.readFileSync(path.join(priorRuntime, 'deploy/com.catalystcash.catalog-control.plist')));
+  full.ProgramArguments[1] = path.join(priorRuntime, 'tools/run-control-cycle.mjs');
+  full.ProgramArguments[7] = 'c959c2ab9b29199f9a0847285bcd1c30d7d9e013';
+  full.WorkingDirectory = priorRuntime;
   const fullPlist = path.join(dir, 'full.plist');
   fs.writeFileSync(fullPlist, JSON.stringify(full));
   return { repository, candidateRoot, priorRuntime, fullPlist, output: path.join(dir, 'package'), ...overrides };
 }
+
+
+portableSuite('portable inactive candidate bounds', () => {
+  it('verifies the exact accepted candidate, prior runtime and manifest without live authority', async () => {
+    expect((await verifyRuntime(candidateRoot, BINDING.candidateRootHash)).rootHash).toBe(BINDING.candidateRootHash);
+    expect((await verifyRuntime(priorRuntime, PRIOR_ROOT)).rootHash).toBe(PRIOR_ROOT);
+    const manifest = JSON.parse(fs.readFileSync(path.join(repository, 'catalog/option-b-pilot-manifest.json')));
+    validateBoundedPilotManifest(manifest, BINDING.manifestDigest, BINDING.pilotSnapshot);
+    expect(manifest.selectedRecords).toHaveLength(10);
+    const metadata = JSON.parse(fs.readFileSync(path.join(path.dirname(candidateRoot), 'candidate.json')));
+    expect(metadata).toMatchObject({ status: 'INACTIVE', installed: false, scheduled: false, outputRootHash: BINDING.candidateRootHash });
+  });
+
+  it('keeps installation and activation unavailable', () => {
+    const child = spawnSync(process.execPath, ['scripts/option-b-installation-package.mjs', '--install', '--activate'], { encoding: 'utf8' });
+    expect(child.status).not.toBe(0);
+    expect(child.stderr).toMatch(/inactive|Usage/);
+  });
+});
 
 installationSuite('inactive installation/configuration package', () => {
   it('selects and verifies the exact accepted root, patch, manifest, snapshot and dependency bytes', async () => {
@@ -167,13 +192,12 @@ installationSuite('inactive installation/configuration package', () => {
   it('actual staged launchd program refuses before bounded child launch and ledger writes', async () => {
     const opts = inputs(); await prepareBoundedInstallation(opts);
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
-    const ledgerPath = JSON.parse(fs.readFileSync('catalog/option-b-pilot-manifest.json')).accounting.ledgerPath;
-    const before = fs.readFileSync(ledgerPath);
+    const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
     const launched = spawnSync(config.ProgramArguments[0], config.ProgramArguments.slice(1), {
       cwd: config.WorkingDirectory, env: { ...process.env, ...config.EnvironmentVariables }, encoding: 'utf8', timeout: 10000 });
     expect(launched.status).toBe(78);
     expect(launched.stdout + launched.stderr).toContain('CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE');
-    expect(fs.readFileSync(ledgerPath)).toEqual(before);
+    expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(before);
     expect(fs.readFileSync(opts.fullPlist)).toEqual(fs.readFileSync(path.join(opts.output, 'prior-full.plist')));
   });
   it('has no activation or installation command and preserves FULL runtime/config', async () => {

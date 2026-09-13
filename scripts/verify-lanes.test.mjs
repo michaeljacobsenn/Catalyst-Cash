@@ -102,6 +102,22 @@ describe("verify workflow cannot drift from the lane definition", () => {
     }
   });
 
+  it("runs the governed bounded qualification with prepared exact-root inputs", () => {
+    expect(PACKAGE.scripts["test:bounded-governed"]).toBe(
+      "node scripts/run-bounded-governed-tests.mjs",
+    );
+    expect(VERIFY_WORKFLOW).toContain("npm run test:bounded-governed");
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_CANDIDATE_ROOT: $RUNNER_TEMP/freshness-input/candidate/runtime",
+    );
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_PRIOR_RUNTIME: $RUNNER_TEMP/freshness-input/base",
+    );
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_MANIFEST: $GITHUB_WORKSPACE/catalog/option-b-pilot-manifest.json",
+    );
+  });
+
   // The pull_request and push events resolve their base by different means, so
   // they are asserted separately. A single "the workflow mentions --base=" check
   // kept passing after the pull_request branch stopped using the declared base

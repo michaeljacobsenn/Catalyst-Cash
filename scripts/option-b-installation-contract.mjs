@@ -148,7 +148,11 @@ export function validateFullConfiguration(full, priorRoot) {
   const args = full.ProgramArguments;
   const templateArgs = template.ProgramArguments;
   // Snapshot may be a newer installed FULL configuration. Every other argument is pinned.
-  if (args.length !== templateArgs.length || args.some((arg, index) => index !== 7 && arg !== templateArgs[index])
+  const relocatedArgs = [...templateArgs];
+  relocatedArgs[1] = path.join(priorRoot, 'tools/run-control-cycle.mjs');
+  const matches = expected => args.length === expected.length
+    && args.every((arg, index) => index === 7 || arg === expected[index]);
+  if ((!matches(templateArgs) && !matches(relocatedArgs))
     || args[6] !== '--expected-app-commit' || !/^[a-f0-9]{40}$/.test(args[7])) fail('FULL executable/release configuration mismatch');
   const fields = ['CC_REPO', 'WATCHER_STATE_DIR', 'CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH',
     'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH', 'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256',
