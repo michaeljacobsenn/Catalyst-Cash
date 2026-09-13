@@ -227,7 +227,7 @@ beforeAll(async () => {
   signingKey = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey))
     .toString("base64url");
   signedEnvelope = await buildSignedCohort();
-});
+}, 60_000);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -574,4 +574,4 @@ describe("Option B native record consumer path", () => {
     })).accepted).toBe(false);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
   });
-}, 60_000);
+});
