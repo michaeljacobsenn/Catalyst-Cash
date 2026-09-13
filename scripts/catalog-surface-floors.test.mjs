@@ -42,19 +42,20 @@ function surfaceSummary(
   contractVersion = "fixture.1",
   coverageRole = "CANONICAL_FACT",
 ) {
-  const surfaces = definitions.map((definition) => ({
-    id: definition.id,
-    signals: ["payload:" + definition.key],
+  const signalOf = (definition) => definition.signal || "payload:" + definition.key;
+  const surfaces = [...new Set(definitions.map((definition) => definition.id))].map((id) => ({
+    id,
+    signals: definitions.filter((definition) => definition.id === id).map(signalOf),
   }));
   const components = definitions.map((definition) => ({
     path: definition.path,
     owners: [definition.id],
-    rootSignals: ["payload:" + definition.key],
+    rootSignals: [signalOf(definition)],
   }));
   const signals = definitions.map((definition) => ({
-    signal: "payload:" + definition.key,
+    signal: signalOf(definition),
     owner: definition.id,
-    coverageRole,
+    coverageRole: definition.coverageRole || coverageRole,
     origins: [{ origin: definition.path, path: definition.path, sha256: "fixture" }],
   }));
   const graph = { errors: [], components, signals, imports: [] };
@@ -314,6 +315,118 @@ describe("catalog surface inventory floors", () => {
       ok: false,
       errors: ["MIGRATION_ARTIFACT_INVALID artifact.schemaVersion:EXPECTED_4"],
     });
+  });
+
+  it("binds governed derivative listing churn into the ratchet hash instead of blocking", () => {
+    const root = temporaryRoot();
+    const definition = { id: "REWARDS_CATALOG", key: "REWARDS_EVIDENCE", path: "public/data/catalog.json" };
+    const receipt = (names) => ({
+      REWARDS_EVIDENCE: {
+        algorithmVersion: "rewards-semantic-evidence-v5",
+        freshnessSlaDays: 1,
+        rows: Object.fromEntries(names.map((name) => [name, { rowFactHash: `hash-${name}`, observedAt: "2026-09-12T02:08:00.000Z" }])),
+      },
+    });
+    writeJson(root, definition.path, receipt(["Alpha Card", "Beta Card"]));
+    const initial = surfaceSummary(root, [definition], "fixture.1", "DERIVED");
+    const baseline = buildSurfaceInventoryFloorBaseline(initial);
+
+    writeJson(root, definition.path, receipt(["Beta Card", "Gamma Card"]));
+    const churned = surfaceSummary(root, [definition], "fixture.1", "DERIVED");
+    const evaluation = evaluateSurfaceInventoryFloors(churned, baseline);
+    expect(evaluation.blockingErrors).toEqual([]);
+    expect(evaluation.ok).toBe(false);
+    const kinds = evaluation.acceptanceChanges.map((change) => change.kind);
+    expect(kinds).toContain("GOVERNED_LISTING_ENTITY_REMOVED");
+    expect(kinds).toContain("ENTITY_ADDED");
+    expect(() => buildSurfaceInventoryFloorBaseline(churned, baseline)).toThrow(/ACCEPTANCE_HASH_REQUIRED/);
+    const ratcheted = buildSurfaceInventoryFloorBaseline(churned, baseline, {
+      acceptanceHash: catalogFloorAcceptanceHash(evaluation.acceptanceChanges),
+    });
+    expect(evaluateSurfaceInventoryFloors(churned, ratcheted)).toMatchObject({ ok: true, ratchets: [] });
+
+    // Structural fields of the listing are coverage units and keep the
+    // migration-only removal rule; churn acceptance does not reach them.
+    const { algorithmVersion: _dropped, ...withoutStructure } = receipt(["Beta Card", "Gamma Card"]).REWARDS_EVIDENCE;
+    writeJson(root, definition.path, { REWARDS_EVIDENCE: withoutStructure });
+    const structural = evaluateSurfaceInventoryFloors(surfaceSummary(root, [definition], "fixture.1", "DERIVED"), ratcheted);
+    expect(structural.blockingErrors.some((error) => error.startsWith("COVERAGE_UNIT_REMOVED REWARDS_CATALOG:"))).toBe(true);
+  });
+
+  it("accepts a retired REWARDS_EVIDENCE baseline pin only for a card the catalog still lists", () => {
+    const root = temporaryRoot();
+    const catalog = { id: "REWARDS_CATALOG", key: "REWARDS_CATALOG", path: "public/data/catalog.json", coverageRole: "CANONICAL_FACT" };
+    const baselineDefinition = {
+      id: "CATALOG_SOURCE_COVERAGE_BASELINE", key: "baseline", path: "catalog/evidence/source-coverage-baseline.json",
+      signal: "input:catalog/evidence/source-coverage-baseline.json", coverageRole: "DERIVED",
+    };
+    const catalogRows = { "Alpha Card": { "catch-all": 1 }, "Beta Card": { "catch-all": 2 }, "Gamma Card": { "catch-all": 1 } };
+    const baselineFile = (rewardsRows, bonusRows) => ({
+      sections: {
+        REWARDS_EVIDENCE: { rowIds: rewardsRows },
+        PUBLIC_WELCOME_BONUSES: { rowIds: bonusRows },
+      },
+    });
+    const writeCatalog = (rows) => writeJson(root, catalog.path, { REWARDS_CATALOG: rows });
+    writeCatalog(catalogRows);
+    writeJson(root, baselineDefinition.path, baselineFile(["Alpha Card", "Beta Card"], ["bonus:one", "bonus:two"]));
+    const definitions = [catalog, baselineDefinition];
+    const floors = buildSurfaceInventoryFloorBaseline(surfaceSummary(root, definitions));
+
+    // Alpha Card leaves the receipt pin but stays in the catalog: governed churn.
+    writeJson(root, baselineDefinition.path, baselineFile(["Beta Card", "Gamma Card"], ["bonus:one", "bonus:two"]));
+    const churned = evaluateSurfaceInventoryFloors(surfaceSummary(root, definitions), floors);
+    expect(churned.blockingErrors).toEqual([]);
+    expect(churned.acceptanceChanges.filter((change) => change.kind === "GOVERNED_LISTING_ENTITY_REMOVED")).toHaveLength(1);
+
+    // A welcome-bonus pin in the same origin is not receipt churn.
+    writeJson(root, baselineDefinition.path, baselineFile(["Alpha Card", "Beta Card"], ["bonus:one"]));
+    const bonus = evaluateSurfaceInventoryFloors(surfaceSummary(root, definitions), floors);
+    expect(bonus.blockingErrors.some((error) => error.startsWith("ENTITY_REMOVED CATALOG_SOURCE_COVERAGE_BASELINE:"))).toBe(true);
+
+    // A receipt pin whose card also left the catalog is a real removal.
+    const { "Alpha Card": _gone, ...remainingRows } = catalogRows;
+    writeCatalog(remainingRows);
+    writeJson(root, baselineDefinition.path, baselineFile(["Beta Card"], ["bonus:one", "bonus:two"]));
+    const retired = evaluateSurfaceInventoryFloors(surfaceSummary(root, definitions), floors);
+    expect(retired.blockingErrors.some((error) => error.startsWith("ENTITY_REMOVED CATALOG_SOURCE_COVERAGE_BASELINE:"))).toBe(true);
+  });
+
+  it("keeps every unlisted origin blocking on entity removal under the same policy", () => {
+    const root = temporaryRoot();
+    const definition = { id: "REWARDS_CATALOG", key: "REWARDS_EVIDENCE", path: "site/data/other.json" };
+    const receipt = (names) => ({
+      REWARDS_EVIDENCE: { rows: Object.fromEntries(names.map((name) => [name, { rowFactHash: `hash-${name}` }])) },
+    });
+    writeJson(root, definition.path, receipt(["Alpha Card", "Beta Card"]));
+    const baseline = buildSurfaceInventoryFloorBaseline(surfaceSummary(root, [definition], "fixture.1", "DERIVED"));
+    writeJson(root, definition.path, receipt(["Beta Card", "Gamma Card"]));
+    const evaluation = evaluateSurfaceInventoryFloors(surfaceSummary(root, [definition], "fixture.1", "DERIVED"), baseline);
+    expect(evaluation.blockingErrors.some((error) => error.startsWith("ENTITY_REMOVED REWARDS_CATALOG:payload:REWARDS_EVIDENCE:site/data/other.json:"))).toBe(true);
+    expect(evaluation.blockingErrors.some((error) => error.startsWith("SIGNAL_ORIGIN_ENTITY_SHRINK"))).toBe(false);
+    expect(evaluation.acceptanceChanges.map((change) => change.kind)).not.toContain("GOVERNED_LISTING_ENTITY_REMOVED");
+  });
+
+  it("reads a v3 baseline once and binds the policy step into the first v4 ratchet", () => {
+    const root = temporaryRoot();
+    const definition = { id: "MERCHANT_DATABASE", key: "MERCHANT_DATABASE", path: "catalog/merchants.json" };
+    writeJson(root, definition.path, { MERCHANT_DATABASE: merchantRows(2) });
+    const summary = surfaceSummary(root, [definition]);
+    const previous = { ...buildSurfaceInventoryFloorBaseline(summary), policy: "semantic-entity-value-and-role-acceptance-v3" };
+    const evaluation = evaluateSurfaceInventoryFloors(summary, previous);
+    expect(evaluation.blockingErrors).toEqual([]);
+    expect(evaluation.acceptanceChanges).toEqual([
+      { kind: "POLICY_CHANGED", id: "floors", detail: "semantic-entity-value-and-role-acceptance-v3 -> semantic-entity-value-and-role-acceptance-v4" },
+    ]);
+    const ratcheted = buildSurfaceInventoryFloorBaseline(summary, previous, {
+      acceptanceHash: catalogFloorAcceptanceHash(evaluation.acceptanceChanges),
+    });
+    expect(ratcheted.policy).toBe("semantic-entity-value-and-role-acceptance-v4");
+    expect(evaluateSurfaceInventoryFloors(summary, ratcheted)).toMatchObject({ ok: true, ratchets: [] });
+    const unknown = { ...previous, policy: "semantic-entity-value-and-role-acceptance-v2" };
+    expect(evaluateSurfaceInventoryFloors(summary, unknown).blockingErrors).toEqual([
+      "baseline.policy must be one of semantic-entity-value-and-role-acceptance-v3, semantic-entity-value-and-role-acceptance-v4",
+    ]);
   });
 
   it("rejects malformed floors and reports census failures instead of going green", () => {

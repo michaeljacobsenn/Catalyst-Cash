@@ -24,11 +24,85 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
 // A floor ratchet may cite only the committed migration chain head; its
 // predecessor is resolved from that artifact's own committed chain policy.
-const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
+const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v4";
+// v3 baselines stay readable so a committed v3 file can be carried forward; a
+// v4 evaluation of a v3 baseline always reports the policy step as an
+// acceptance change, so it can never pass until a ratchet binds it.
+const READABLE_FLOOR_POLICIES = new Set([
+  "semantic-entity-value-and-role-acceptance-v3",
+  FLOOR_POLICY,
+]);
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
 const VALIDATED_MIGRATION_AUTHORIZATIONS = new WeakMap();
+// A DERIVED unit may leave the inventory through a chained collapse mapping only
+// for these reasons: its implementation moved out of a census-owned origin, or a
+// fail-closed result replaced it. Canonical facts and deterministic policy units
+// never retire through a collapse; they keep the identity-mapping-only rule.
+const DERIVED_RETIREMENT_REASONS = new Set([
+  "EXTRACTED_DERIVED_IMPLEMENTATION",
+  "FAIL_CLOSED_REPLACEMENT",
+]);
+// Governed derivative listings are origins that a canonical producer rewrites
+// wholesale under that producer's own gate: the rewards evidence receipt
+// (catalog:rewards-evidence:receipt:check binds its rows to the accepted evidence
+// artifact), its published mirrors (catalog:rewards:sync:check binds them to the
+// bundled receipt), and the source coverage baseline (its writer refuses any
+// membership change without a digest-bound row-membership-change approval).
+// Row-level entity churn in these listings is an acceptance-required change that
+// the ratchet hash binds, never a silent pass and never a blocking inventory
+// loss. Structural fields remain coverage units and keep the migration-only
+// removal rule, and no canonical fact lives in any of them. The receipt and its
+// mirrors churn as whole origins; in the source coverage baseline only the
+// REWARDS_EVIDENCE rowIds pin churns with the receipt, and every other listing
+// there (welcome-bonus rowIds, debt, exemptions) keeps the migration rule.
+const GOVERNED_DERIVATIVE_LISTING_ORIGINS = Object.freeze({
+  CATALOG_SOURCE_COVERAGE_BASELINE: Object.freeze({
+    "input:catalog/evidence/source-coverage-baseline.json": Object.freeze({
+      "catalog/evidence/source-coverage-baseline.json": "rewards-evidence-row-pins",
+    }),
+  }),
+  REWARDS_CATALOG: Object.freeze({
+    "table:src/modules/rewardsEvidenceReceipt.js#REWARDS_EVIDENCE_RECEIPT": Object.freeze({
+      "src/modules/rewardsEvidenceReceipt.js": "origin",
+    }),
+    "payload:REWARDS_EVIDENCE": Object.freeze({
+      "public/data/catalog.json": "origin",
+      "site/data/catalog.json": "origin",
+    }),
+  }),
+});
+const REWARDS_EVIDENCE_ROW_PIN_PATH_PREFIX = "$/sections/REWARDS_EVIDENCE/rowIds/@value=";
+// The published REWARDS_CATALOG payload lists every card the bundled catalog
+// composes from its source modules, so it is the roster a receipt pin may name.
+const REWARDS_CATALOG_ROSTER = Object.freeze({
+  surfaceId: "REWARDS_CATALOG",
+  signal: "payload:REWARDS_CATALOG",
+  origin: "public/data/catalog.json",
+});
+function governedListingChurn(surfaceId, signal, origin) {
+  return GOVERNED_DERIVATIVE_LISTING_ORIGINS[surfaceId]?.[signal]?.[origin] || null;
+}
+// A removed baseline pin is churn only when it names a card that the published
+// catalog still lists; a pin whose card left the catalog is a real removal.
+function rewardsEvidenceRowPinDigests(summary) {
+  const cards = summary.surfaces.find((surface) => surface.id === REWARDS_CATALOG_ROSTER.surfaceId)
+    ?.inventoryMetric?.signals?.find((signal) => signal.signal === REWARDS_CATALOG_ROSTER.signal)
+    ?.origins?.find((candidate) => candidate.origin === REWARDS_CATALOG_ROSTER.origin)
+    ?.entityIds || [];
+  const digests = new Set();
+  for (const entityPath of cards) {
+    const match = /^\$\/([^/@][^/]*)$/.exec(String(entityPath));
+    if (match) digests.add(digestEntityId(REWARDS_EVIDENCE_ROW_PIN_PATH_PREFIX + match[1]));
+  }
+  return digests;
+}
+function governedListingAccepts(churn, entityId, rowPinDigests) {
+  if (churn === "origin") return true;
+  if (churn === "rewards-evidence-row-pins") return rowPinDigests.has(entityId);
+  return false;
+}
 
 function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -152,7 +226,9 @@ export function validateSurfaceInventoryFloorBaseline(baseline) {
   if (baseline.metricVersion !== SURFACE_INVENTORY_METRIC_VERSION) {
     errors.push(`baseline.metricVersion must be ${SURFACE_INVENTORY_METRIC_VERSION}`);
   }
-  if (baseline.policy !== FLOOR_POLICY) errors.push(`baseline.policy must be ${FLOOR_POLICY}`);
+  if (!READABLE_FLOOR_POLICIES.has(baseline.policy)) {
+    errors.push(`baseline.policy must be one of ${[...READABLE_FLOOR_POLICIES].join(", ")}`);
+  }
   if (baseline.entityIdEncoding !== ENTITY_ID_ENCODING) {
     errors.push(`baseline.entityIdEncoding must be ${ENTITY_ID_ENCODING}`);
   }
@@ -332,10 +408,18 @@ export function buildCatalogFloorMigrationAuthorization({
       );
     }
   }
-  // The retired record's delivery mirrors collapse onto the same tombstone; no
-  // other collapse mapping authorizes a floor removal.
+  // The retired record's delivery mirrors collapse onto the same tombstone. A
+  // DERIVED source may also retire through a collapse whose every reason is a
+  // derived-retirement reason; no other collapse mapping authorizes a removal.
   for (const mapping of artifact.collapseMappings) {
     if (mapping.reasons.includes("RECORD_TOMBSTONE")) approveRemoval(mapping.source);
+    else if (
+      mapping.source.role === COVERAGE_UNIT_ROLES.DERIVED
+      && mapping.reasons.length > 0
+      && mapping.reasons.every((reason) => DERIVED_RETIREMENT_REASONS.has(reason))
+    ) {
+      approveRemoval(mapping.source);
+    }
   }
   // Index and mirror listings of a retired record id, validated by the migration
   // to name a tombstoned id and to be absent from the current census.
@@ -435,6 +519,9 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
     };
   }
 
+  if (baseline.policy !== FLOOR_POLICY) {
+    pushAcceptance(acceptanceChanges, "POLICY_CHANGED", "floors", `${baseline.policy} -> ${FLOOR_POLICY}`);
+  }
   if (baseline.contractVersion !== summary.contractVersion) {
     pushAcceptance(acceptanceChanges, "CONTRACT_VERSION_CHANGED", "contract", `${baseline.contractVersion} -> ${summary.contractVersion}`);
   }
@@ -465,6 +552,7 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
 
   const currentSurfaces = by(summary.surfaces, "id");
   const baselineSurfaces = by(baseline.surfaces, "id");
+  const rowPinDigests = rewardsEvidenceRowPinDigests(summary);
   for (const id of currentSurfaces.keys()) {
     if (!baselineSurfaces.has(id)) pushAcceptance(acceptanceChanges, "SURFACE_ADDED", id);
   }
@@ -498,38 +586,42 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
       blockingErrors.push(`SURFACE_ROLE_BINDING_HASH_INVALID ${id}`);
       continue;
     }
-    if (metric.coverageUnitCount < floor.minimumCoverageUnitCount) {
-      blockingErrors.push(
-        `SURFACE_COVERAGE_UNIT_SHRINK ${id}: current ${metric.coverageUnitCount} is below floor ${floor.minimumCoverageUnitCount}`,
-      );
-    }
+
+    // Removals are gathered before any shrink floor is judged, so that a floor
+    // may fall only by exactly the removals the chain head (or a generated
+    // evidence-delivery origin's acceptance) explains; every other removal blocks.
     const coverageChanges = addedAndRemoved(
       digestEntityIds(metric.coverageUnitIds),
       floor.requiredCoverageUnitIds,
     );
+    let approvedCoverageRemovals = 0;
     for (const unitId of coverageChanges.removed) {
       const removalId = `${id}:${unitId}`;
-      if (!migrationApproves(migrationAuthorization, "coverage", removalId)) {
-        blockingErrors.push(`COVERAGE_UNIT_REMOVED ${removalId}`);
-      }
+      if (migrationApproves(migrationAuthorization, "coverage", removalId)) approvedCoverageRemovals += 1;
+      else blockingErrors.push(`COVERAGE_UNIT_REMOVED ${removalId}`);
     }
     for (const unitId of coverageChanges.added) {
       pushAcceptance(acceptanceChanges, "COVERAGE_UNIT_ADDED", `${id}:${unitId}`);
     }
-    if (metric.factUnitCount < floor.minimumFactUnitCount) {
+    if (metric.coverageUnitCount + approvedCoverageRemovals < floor.minimumCoverageUnitCount) {
       blockingErrors.push(
-        `SURFACE_FACT_UNIT_SHRINK ${id}: current ${metric.factUnitCount} is below floor ${floor.minimumFactUnitCount}`,
+        `SURFACE_COVERAGE_UNIT_SHRINK ${id}: current ${metric.coverageUnitCount} is below floor ${floor.minimumCoverageUnitCount}`,
       );
     }
     const factChanges = addedAndRemoved(digestEntityIds(metric.factUnitIds), floor.requiredFactUnitIds);
+    let approvedFactRemovals = 0;
     for (const unitId of factChanges.removed) {
       const removalId = `${id}:${unitId}`;
-      if (!migrationApproves(migrationAuthorization, "fact", removalId)) {
-        blockingErrors.push(`FACT_UNIT_REMOVED ${removalId}`);
-      }
+      if (migrationApproves(migrationAuthorization, "fact", removalId)) approvedFactRemovals += 1;
+      else blockingErrors.push(`FACT_UNIT_REMOVED ${removalId}`);
     }
     for (const unitId of factChanges.added) {
       pushAcceptance(acceptanceChanges, "FACT_UNIT_ADDED", `${id}:${unitId}`);
+    }
+    if (metric.factUnitCount + approvedFactRemovals < floor.minimumFactUnitCount) {
+      blockingErrors.push(
+        `SURFACE_FACT_UNIT_SHRINK ${id}: current ${metric.factUnitCount} is below floor ${floor.minimumFactUnitCount}`,
+      );
     }
     if (metric.roleBindingHash !== floor.acceptedRoleBindingHash) {
       pushAcceptance(
@@ -539,47 +631,52 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
         `${floor.acceptedRoleBindingHash} -> ${metric.roleBindingHash}`,
       );
     }
-    if (metric.entityCount < floor.minimumEntityCount) {
-      blockingErrors.push(`SURFACE_ENTITY_SHRINK ${id}: current ${metric.entityCount} is below floor ${floor.minimumEntityCount}`);
-    }
-    if (metric.signalCount < floor.minimumSignalCount) {
-      blockingErrors.push(`SURFACE_SIGNAL_SHRINK ${id}: current ${metric.signalCount} is below floor ${floor.minimumSignalCount}`);
-    }
 
     const currentSignals = by(metric.signals, "signal");
     const floorSignals = by(floor.signals, "signal");
     for (const signal of currentSignals.keys()) {
       if (!floorSignals.has(signal)) pushAcceptance(acceptanceChanges, "SIGNAL_ADDED", `${id}:${signal}`);
     }
-    for (const signal of floorSignals.keys()) {
-      if (!currentSignals.has(signal)) blockingErrors.push(`SIGNAL_REMOVED ${id}:${signal}`);
+    // An origin's floor entities are all explained when each one is a removal the
+    // chain head approved; a whole signal is explained when every origin is.
+    const originExplained = (signal, originFloor) => originFloor.requiredEntityIds.length > 0
+      && originFloor.requiredEntityIds.every((entityId) =>
+        migrationApproves(migrationAuthorization, "entity", `${id}:${signal}:${originFloor.origin}:${entityId}`));
+    let approvedSignalRemovals = 0;
+    let explainedEntityRemovals = 0;
+    for (const [signal, signalFloor] of floorSignals) {
+      if (currentSignals.has(signal)) continue;
+      if (signalFloor.origins.length > 0
+        && signalFloor.origins.every((originFloor) => originExplained(signal, originFloor))) {
+        approvedSignalRemovals += 1;
+        explainedEntityRemovals += signalFloor.origins
+          .reduce((total, originFloor) => total + originFloor.requiredEntityIds.length, 0);
+      } else {
+        blockingErrors.push(`SIGNAL_REMOVED ${id}:${signal}`);
+      }
     }
     for (const [signal, currentSignal] of currentSignals) {
       const signalFloor = floorSignals.get(signal);
       if (!signalFloor) continue;
       validateCollisionMetric(currentSignal, `signal:${id}:${signal}`, blockingErrors);
-      if (currentSignal.entityCount < signalFloor.minimumEntityCount) {
-        blockingErrors.push(
-          `SIGNAL_ENTITY_SHRINK ${id}:${signal}: current ${currentSignal.entityCount} is below floor ${signalFloor.minimumEntityCount}`,
-        );
-      }
       const currentOrigins = by(currentSignal.origins, "origin");
       const floorOrigins = by(signalFloor.origins, "origin");
       for (const origin of currentOrigins.keys()) {
         if (!floorOrigins.has(origin)) pushAcceptance(acceptanceChanges, "SIGNAL_ORIGIN_ADDED", `${id}:${signal}:${origin}`);
       }
-      for (const origin of floorOrigins.keys()) {
-        if (!currentOrigins.has(origin)) blockingErrors.push(`SIGNAL_ORIGIN_REMOVED ${id}:${signal}:${origin}`);
+      let signalExplainedRemovals = 0;
+      for (const [origin, originFloor] of floorOrigins) {
+        if (currentOrigins.has(origin)) continue;
+        if (originExplained(signal, originFloor)) {
+          signalExplainedRemovals += originFloor.requiredEntityIds.length;
+        } else {
+          blockingErrors.push(`SIGNAL_ORIGIN_REMOVED ${id}:${signal}:${origin}`);
+        }
       }
       for (const [origin, currentOrigin] of currentOrigins) {
         const originFloor = floorOrigins.get(origin);
         if (!originFloor) continue;
         validateCollisionMetric(currentOrigin, `origin:${id}:${signal}:${origin}`, blockingErrors);
-        if (currentOrigin.entityCount < originFloor.minimumEntityCount) {
-          blockingErrors.push(
-            `SIGNAL_ORIGIN_ENTITY_SHRINK ${id}:${signal}:${origin}: current ${currentOrigin.entityCount} is below floor ${originFloor.minimumEntityCount}`,
-          );
-        }
         let currentEntityIds;
         try {
           currentEntityIds = digestEntityIds(currentOrigin.entityIds);
@@ -587,15 +684,27 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
           blockingErrors.push(`${error.message} ${id}:${signal}:${origin}`);
           continue;
         }
+        const churn = governedListingChurn(id, signal, origin);
         const entityChanges = addedAndRemoved(currentEntityIds, originFloor.requiredEntityIds);
+        let originExplainedRemovals = 0;
         for (const entityId of entityChanges.removed) {
           const removalId = `${id}:${signal}:${origin}:${entityId}`;
-          if (!migrationApproves(migrationAuthorization, "entity", removalId)) {
+          if (migrationApproves(migrationAuthorization, "entity", removalId)) {
+            originExplainedRemovals += 1;
+          } else if (churn && governedListingAccepts(churn, entityId, rowPinDigests)) {
+            originExplainedRemovals += 1;
+            pushAcceptance(acceptanceChanges, "GOVERNED_LISTING_ENTITY_REMOVED", removalId);
+          } else {
             blockingErrors.push(`ENTITY_REMOVED ${removalId}`);
           }
         }
         for (const entityId of entityChanges.added) {
           pushAcceptance(acceptanceChanges, "ENTITY_ADDED", `${id}:${signal}:${origin}:${entityId}`);
+        }
+        if (currentOrigin.entityCount + originExplainedRemovals < originFloor.minimumEntityCount) {
+          blockingErrors.push(
+            `SIGNAL_ORIGIN_ENTITY_SHRINK ${id}:${signal}:${origin}: current ${currentOrigin.entityCount} is below floor ${originFloor.minimumEntityCount}`,
+          );
         }
         if (currentOrigin.valueHash !== originFloor.acceptedValueHash) {
           pushAcceptance(
@@ -605,7 +714,20 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
             `${originFloor.acceptedValueHash} -> ${currentOrigin.valueHash}`,
           );
         }
+        signalExplainedRemovals += originExplainedRemovals;
       }
+      if (currentSignal.entityCount + signalExplainedRemovals < signalFloor.minimumEntityCount) {
+        blockingErrors.push(
+          `SIGNAL_ENTITY_SHRINK ${id}:${signal}: current ${currentSignal.entityCount} is below floor ${signalFloor.minimumEntityCount}`,
+        );
+      }
+      explainedEntityRemovals += signalExplainedRemovals;
+    }
+    if (metric.entityCount + explainedEntityRemovals < floor.minimumEntityCount) {
+      blockingErrors.push(`SURFACE_ENTITY_SHRINK ${id}: current ${metric.entityCount} is below floor ${floor.minimumEntityCount}`);
+    }
+    if (metric.signalCount + approvedSignalRemovals < floor.minimumSignalCount) {
+      blockingErrors.push(`SURFACE_SIGNAL_SHRINK ${id}: current ${metric.signalCount} is below floor ${floor.minimumSignalCount}`);
     }
   }
 
