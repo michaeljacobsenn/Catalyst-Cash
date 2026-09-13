@@ -108,13 +108,13 @@ describe("verify workflow cannot drift from the lane definition", () => {
     );
     expect(VERIFY_WORKFLOW).toContain("npm run test:bounded-governed");
     expect(VERIFY_WORKFLOW).toContain(
-      "OPTION_B_CANDIDATE_ROOT: $RUNNER_TEMP/freshness-input/candidate/runtime",
+      "OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime",
     );
     expect(VERIFY_WORKFLOW).toContain(
-      "OPTION_B_PRIOR_RUNTIME: $RUNNER_TEMP/freshness-input/base",
+      "OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base",
     );
     expect(VERIFY_WORKFLOW).toContain(
-      "OPTION_B_MANIFEST: $GITHUB_WORKSPACE/catalog/option-b-pilot-manifest.json",
+      "OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json",
     );
   });
 

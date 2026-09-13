@@ -137,9 +137,9 @@ jobs:
           printf 'CC_QUALIFIED_RUNTIME=%s\nCC_WATCHER_RUNTIME=%s\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"
       - name: Qualify governed bounded selection
         env:
-          OPTION_B_CANDIDATE_ROOT: $RUNNER_TEMP/freshness-input/candidate/runtime
-          OPTION_B_PRIOR_RUNTIME: $RUNNER_TEMP/freshness-input/base
-          OPTION_B_MANIFEST: $GITHUB_WORKSPACE/catalog/option-b-pilot-manifest.json
+          OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime
+          OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base
+          OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json
         run: npm run test:bounded-governed
       - name: Prove the host kernel boundary
         run: npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs
