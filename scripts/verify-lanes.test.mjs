@@ -167,6 +167,10 @@ describe("verify workflow cannot drift from the lane definition", () => {
   it("runs the verification job with a read-only token", () => {
     expect(VERIFY_WORKFLOW).toMatch(/permissions:\s*\n\s*contents:\s*read/);
   });
+
+  it("keeps a finite measured ceiling for the complete hosted verification job", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/verify:\n\s+runs-on: ubuntu-latest\n(?:\s+#.*\n){3}\s+timeout-minutes: 60/);
+  });
 });
 
 // The single most important property of the design: main is never report-only.

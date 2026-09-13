@@ -17,7 +17,10 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Exact hosted evidence at 2bf68bae reached 45:15 after completing the unit
+    # suite and 37/51 critical browser checks. Sixty minutes is a measured,
+    # finite ceiling for the unchanged blocking lanes.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout

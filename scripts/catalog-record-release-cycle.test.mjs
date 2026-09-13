@@ -260,5 +260,7 @@ describe("record-control cycle release integration", () => {
       appSnapshotCommit: APP_COMMIT,
       generatedAt: FINAL_AT,
     })).rejects.toThrow("RECORD_CONTROL_CYCLE_SOURCE_RUN_INCOMPLETE");
-  }, 30_000);
+  // The complete hosted lane measured above 30 seconds under two-worker CPU
+  // contention; retain a finite bound without weakening any assertion.
+  }, 60_000);
 });

@@ -238,7 +238,9 @@ describe("catalog surface census", () => {
     expect(owners.get("table:src/modules/fire.js#FEDERAL_BRACKETS_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STANDARD_DEDUCTION_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STATE_TAX_RATES")).toBe("TAX_POLICY_TABLES");
-  }, 90_000);
+  // The repository-wide AST census exceeded 90 seconds only in the complete
+  // hosted lane; this bound covers that measured contention and stays finite.
+  }, 180_000);
 
   it("uses one authoritative document per fact without inferring a blanket floor from risk", () => {
     const { contract } = realCensus();

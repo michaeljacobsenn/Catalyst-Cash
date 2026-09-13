@@ -57,6 +57,7 @@ const registrySurface = {
 const serialize = (value) => JSON.stringify(value, null, 2) + "\n";
 const selfHash = (value, key) => ({ ...value, [key]: sha256Canonical(value) });
 const RETAINED_LLBEAN_CAPTURE = new URL("./test-fixtures/retained-evidence/llbean-capture-9.json", import.meta.url);
+const RETAINED_LLBEAN_ASSOCIATION = new URL("./test-fixtures/retained-evidence/llbean-current-association.json", import.meta.url);
 const APPROVED_LEDGER_FIXTURE = new URL("./test-fixtures/approved-ledger-prefix-429.jsonl", import.meta.url);
 
 // Every value, entity-labelled extract, owner event and key below is disposable
@@ -199,10 +200,10 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
   it("derives native HTML from accepted retained bytes without inserting entity markers", async () => {
     const extractor = await loadAcceptedNativeRewardsExtractor();
     const capturePackage = JSON.parse(fs.readFileSync(RETAINED_LLBEAN_CAPTURE));
-    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url)));
-    const observation = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url)))
-      .observations.find((row) => row.cardName === "L.L.Bean Mastercard");
-    const target = buildRewardsEvidenceTargets(catalog).find((row) => row.cardName === observation.cardName);
+    // The full lane includes writers that exercise canonical catalog replacement.
+    // Keep this retained replay tied to the exact accepted target/observation
+    // pair instead of racing those intentional filesystem mutation tests.
+    const { target, observation } = JSON.parse(fs.readFileSync(RETAINED_LLBEAN_ASSOCIATION));
     const input = { capturePackage, target, observation, extractor,
       ledgerBytes: fs.readFileSync(APPROVED_LEDGER_FIXTURE) };
     const first = prepareNativeRewardsSourceAssociation(input), second = prepareNativeRewardsSourceAssociation(input);

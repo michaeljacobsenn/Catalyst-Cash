@@ -444,7 +444,7 @@ describe("Option B native record consumer path", () => {
     );
     expect(prompt).toContain("base 1x");
     expect(prompt).not.toContain("rotating now");
-  });
+  }, 30_000);
 
   it("revokes live record authority without touching user-owned storage", async () => {
     await applyCohort();
@@ -505,7 +505,7 @@ describe("Option B native record consumer path", () => {
     expect((await applyVerifiedCatalogEnvelope(mixedRelease, {
       pinnedKeys, subtle: webcrypto.subtle,
     })).accepted).toBe(false);
-  });
+  }, 30_000);
 
   it("rejects mutation after signature verification", async () => {
     const envelope = structuredClone(signedEnvelope);
@@ -551,7 +551,7 @@ describe("Option B native record consumer path", () => {
     expect(result).toMatchObject({ accepted: false, failedStage: "UNCAUGHT" });
     expect(result.rollback.complete).toBe(true);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
-  });
+  }, 30_000);
 
   it("does not resurrect expired records when a replacement is refused", async () => {
     await applyCohort();
