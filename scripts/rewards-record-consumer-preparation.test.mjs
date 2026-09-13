@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import fs from "node:fs";
 import {
@@ -56,6 +56,8 @@ const registrySurface = {
 };
 const serialize = (value) => JSON.stringify(value, null, 2) + "\n";
 const selfHash = (value, key) => ({ ...value, [key]: sha256Canonical(value) });
+const RETAINED_LLBEAN_CAPTURE = new URL("./test-fixtures/retained-evidence/llbean-capture-9.json", import.meta.url);
+const APPROVED_LEDGER_FIXTURE = new URL("./test-fixtures/approved-ledger-prefix-429.jsonl", import.meta.url);
 
 // Every value, entity-labelled extract, owner event and key below is disposable
 // synthetic evidence. It proves mechanics only and is never operational trust.
@@ -139,7 +141,10 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
     recordContractHash: CONTRACT_HASH, registrySurface, surface, asOf: NOW };
 }
 
-afterEach(() => revokeAllDecisionSectionRuntimeAuthorizations());
+afterEach(() => {
+  revokeAllDecisionSectionRuntimeAuthorizations();
+  vi.useRealTimers();
+});
 
 describe("rewards receipt bridge preparation; synthetic mechanics", () => {
   it("constructs the exact native six-collection package without authority", async () => {
@@ -192,12 +197,13 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
   });
   it("derives native HTML from accepted retained bytes without inserting entity markers", async () => {
     const extractor = await loadAcceptedNativeRewardsExtractor();
-    const capturePackage = JSON.parse(fs.readFileSync("/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/release-evidence-package/capture-9.json"));
+    const capturePackage = JSON.parse(fs.readFileSync(RETAINED_LLBEAN_CAPTURE));
     const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url)));
     const observation = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url)))
       .observations.find((row) => row.cardName === "L.L.Bean Mastercard");
     const target = buildRewardsEvidenceTargets(catalog).find((row) => row.cardName === observation.cardName);
-    const input = { capturePackage, target, observation, extractor };
+    const input = { capturePackage, target, observation, extractor,
+      ledgerBytes: fs.readFileSync(APPROVED_LEDGER_FIXTURE) };
     const first = prepareNativeRewardsSourceAssociation(input), second = prepareNativeRewardsSourceAssociation(input);
     expect(first).toEqual(second);
     expect(first.operationalAuthorization).toBe(false);
@@ -319,6 +325,8 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       }, { now: new Date(NOW) })).toBe(true);
     }
     it("delivers cash rules and annual fee through actual injector and consumer entries", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(NOW));
       const input = fixture(), receipt = projected();
       const { envelope } = await signed({ REWARDS_CATALOG: input.catalog, REWARDS_EVIDENCE: receipt });
       expect(injectOTACatalog(envelope.REWARDS_CATALOG, null, null, envelope.REWARDS_EVIDENCE, envelope)).toBe(true);
@@ -452,12 +460,17 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       expect(currentness.sections.map((row) => row.payloadKey)).toEqual(Object.keys(DECISION_SECTION_SURFACES).sort());
     });
     it("prepares actual partial rows with zero fabricated bindings or owner attestations", async () => {
-      const packet = await prepareRewardsConsumerPackage({ asOf: NOW });
+      const nativeAssociationProvider = vi.fn(async ({ receipt }) => Object.keys(receipt.rows)
+        .map((cardName) => ({ cardName, prepared: false, reason: "RETAINED_SOURCE_REPLAY_NOT_REQUESTED" })));
+      const packet = await prepareRewardsConsumerPackage({ asOf: NOW, nativeAssociationProvider });
       expect(packet.partialSemanticRowCount).toBe(15);
       expect(packet.projectedBindingCount).toBe(0);
       expect(packet.operationalAuthorization).toBe(false);
       expect(packet.receipt.rows["Upgrade Cash Rewards Visa"]).toBeUndefined();
       expect(packet.prerequisiteRecords.filter((row) => row.semanticReceiptPresent)).toHaveLength(15);
+      expect(packet.nativeSourceAssociations).toHaveLength(15);
+      expect(packet.nativeSourceAssociations.every((row) => row.prepared === false)).toBe(true);
+      expect(nativeAssociationProvider).toHaveBeenCalledOnce();
     });
   },
 );

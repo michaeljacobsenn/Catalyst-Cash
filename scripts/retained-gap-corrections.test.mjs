@@ -4,11 +4,13 @@ import {describe,it,expect} from "vitest";
 import {buildAthleticCorrection} from "./athletic-retained-correction.mjs";
 import {buildRewardsEvidenceTargets,evaluateNormalizedRewardsCapture} from "./catalog-rewards-evidence-audit.mjs";
 import {decodeNormalizedEvidenceCapture} from "./catalog-rewards-evidence-security.mjs";
-const qa="/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910";
+const fixture=new URL("./test-fixtures/retained-evidence/",import.meta.url);
 const read=p=>JSON.parse(fs.readFileSync(p));
 describe("exact retained gap corrections",()=>{
  it("proves LLBean5 percent and refuses the retired4 percent contract",()=>{
-  const c=read("public/data/catalog.json"),p=read(qa+"/release-evidence-package/capture-9.json"),capture=decodeNormalizedEvidenceCapture(p.observations[0].evidenceCapture);
+  const c=read("public/data/catalog.json"),artifact=read("catalog/evidence/rewards-evidence-observations.json");
+  const observation=artifact.observations.find(row=>row.cardName==="L.L.Bean Mastercard");
+  const capture=decodeNormalizedEvidenceCapture(observation.evidenceCapture);
   const target=buildRewardsEvidenceTargets(c).find(t=>t.cardName==="L.L.Bean Mastercard");
   const proposed=target.claims.find(c=>c.id==="bonus:0:merchantBrand:0:llbean");
   proposed.expectedValue=5;proposed.valueTokens=["5%","5 percent","5 cash back"];
@@ -21,7 +23,7 @@ describe("exact retained gap corrections",()=>{
   const artifact=JSON.parse(execFileSync("git",["show","1ffcce0c:catalog/evidence/cancellation-link-observations.json"],{encoding:"utf8"}));
   const links=JSON.parse(execFileSync("git",["show","1ffcce0c:public/data/catalog.json"],{encoding:"utf8"})).CANCELLATION_LINKS;
   links["the athletic"]="https://help.nytimes.com/hc/en-us/articles/360003499613";
-  const payload=read(qa+"/release-evidence-gap-package/capture-5.json");
+  const payload=read(new URL("athletic-capture-5.json",fixture));
   const now=new Date(payload.http.result.observedAt);
   const result=buildAthleticCorrection(artifact,links,payload,now);
   expect(result.reports[0].supported).toBe(true);

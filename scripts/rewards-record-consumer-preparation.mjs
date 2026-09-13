@@ -199,6 +199,7 @@ export function buildRewardsConsumerCandidateFiles({ receipt, root = ROOT }) {
 
 export async function prepareRewardsConsumerPackage({
   root = ROOT, asOf = new Date().toISOString(), receiptBridge = null,
+  nativeAssociationProvider = prepareRetainedNativeRewardsAssociations,
 } = {}) {
   if (path.resolve(root) !== ROOT) throw new TypeError("preparation uses this isolated checkout");
   const readJson = (relative) => JSON.parse(fs.readFileSync(path.join(root, relative), "utf8"));
@@ -254,7 +255,7 @@ export async function prepareRewardsConsumerPackage({
     wholeSectionPrerequisites: plan.surfaceSummaries
       .filter((row) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId)),
     outcomes: projection.outcomes, prerequisiteRecords,
-    nativeSourceAssociations: await prepareRetainedNativeRewardsAssociations({ receipt, root }),
+    nativeSourceAssociations: await nativeAssociationProvider({ receipt, root }),
     receipt: projection.receipt,
   };
 }

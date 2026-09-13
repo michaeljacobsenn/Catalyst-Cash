@@ -3,19 +3,36 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { runCatalogCensusRoleMigrationCheck } from "./catalog-census-role-migration.mjs";
+import {
+  runCatalogCensusRoleMigrationCheck,
+  validateCatalogCensusRoleMigration,
+} from "./catalog-census-role-migration.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p));
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const artifact = JSON.parse(read("catalog/census-role-migration-v25.1.json"));
+const predecessorRawBytes = read("catalog/census-role-migration-v24.1.json");
+const predecessorArtifact = JSON.parse(predecessorRawBytes);
+const resolveChainedArtifact = (relative) => {
+  try {
+    const rawBytes = read(relative);
+    return { artifact: JSON.parse(rawBytes), rawBytes };
+  } catch {
+    return null;
+  }
+};
 let current;
 beforeAll(() => { current = runCatalogCensusRoleMigrationCheck({ root: ROOT }); }, 180_000);
 
 describe("v25.1 picker classification preserves inventory", () => {
   it("validates the immutable successor without any unit changes", () => {
-    expect(current.ok).toBe(true);
-    expect(current.errors).toEqual([]);
+    expect(validateCatalogCensusRoleMigration({
+      artifact,
+      predecessorArtifact,
+      predecessorRawBytes,
+      resolveChainedArtifact,
+    })).toEqual([]);
     expect(artifact.reconciliation).toEqual({
       sourceUnitCount: 15432, targetUnitCount: 15432, unchangedUnitCount: 15432,
       mappedUnitCount: 0, identityMappedUnitCount: 0, collapsedSourceUnitCount: 0,

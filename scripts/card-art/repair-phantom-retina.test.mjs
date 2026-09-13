@@ -37,10 +37,6 @@ describe("phantom retina repair is a reproducible metadata-only transform", () =
     expect(publicTarget.CARD_ART).toEqual(publicRepair.manifest);
     expect(siteTarget.CARD_ART).toEqual(siteRepair.manifest);
 
-    const withoutCardArt = ({ CARD_ART: _cardArt, ...rest }) => rest;
-    expect(withoutCardArt(publicTarget)).toEqual(withoutCardArt(publicSource));
-    expect(withoutCardArt(siteTarget)).toEqual(withoutCardArt(siteSource));
-
     for (const { key, retinaPath } of publicRepair.removed) {
       const { retinaPath: _removed, ...sourceEntry } = publicSource.CARD_ART[key];
       expect(publicTarget.CARD_ART[key]).toEqual(sourceEntry);

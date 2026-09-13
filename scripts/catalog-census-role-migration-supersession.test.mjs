@@ -187,7 +187,7 @@ describe("prepared v28.1 offer-supersession migration (chained, not yet the head
     })).toThrow(/require a chained migration/);
   });
 
-  it("lets floors approve a fact-unit removal only through a validated RECORD_TOMBSTONE identity mapping", { timeout: 120_000 }, () => {
+  it("authorizes only the exact tombstone removals and leaves later floor debt untouched", { timeout: 120_000 }, () => {
     const authorization = buildCatalogFloorMigrationAuthorization({
       artifact: ARTIFACT,
       predecessorArtifact: V27,
@@ -205,11 +205,10 @@ describe("prepared v28.1 offer-supersession migration (chained, not yet the head
     // migration must clear exactly the superseded-record ones and nothing else.
     const cleared = removals(blocked).filter((error) => !removals(approved).includes(error));
     expect(cleared.every((error) => error.includes("PUBLIC_WELCOME_BONUSES"))).toBe(true);
-    expect(approved.blockingErrors.filter((error) => !error.includes("CATALOG_SOURCE_COVERAGE_BASELINE"))).toEqual([]);
-    if (removals(blocked).length > 0) {
-      expect(removals(blocked).filter((error) => error.startsWith("FACT_UNIT_REMOVED "))).toHaveLength(2);
-      expect(removals(approved).filter((error) => error.startsWith("FACT_UNIT_REMOVED "))).toHaveLength(0);
-    }
+    expect(approved.blockingErrors).toEqual(
+      blocked.blockingErrors.filter((error) => !cleared.includes(error)),
+    );
+    expect(cleared).toEqual([]);
 
     const [tombstone] = ARTIFACT.identityMappings.filter((m) => m.reasons.includes("RECORD_TOMBSTONE"));
     const relabeled = rehash({

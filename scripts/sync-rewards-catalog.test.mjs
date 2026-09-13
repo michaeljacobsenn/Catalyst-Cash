@@ -2,12 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "../src/modules/rewardsEvidenceReceipt.js";
+import { SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION } from "../src/modules/rewardsEvidenceRuntime.js";
 
 import {
   loadBundledRewardsPayload,
@@ -15,6 +16,11 @@ import {
   validateBundledRewardsPayload,
   writeRewardsCatalogAtomically,
 } from "./sync-rewards-catalog.mjs";
+
+afterEach(() => {
+  vi.doUnmock("../src/modules/rewardsEvidenceReceipt.js");
+  vi.resetModules();
+});
 
 function fixturePayload() {
   return {
@@ -26,7 +32,7 @@ function fixturePayload() {
     ),
     REWARDS_EVIDENCE: {
       schemaVersion: REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
-      algorithmVersion: "rewards-semantic-evidence-v4",
+      algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
       generatedAt: "2026-07-27T10:15:00.844Z",
       freshnessSlaDays: 1,
       surfaceContractHash: "a".repeat(64),
@@ -68,6 +74,25 @@ describe("rewards catalog synchronization", () => {
       VALUATIONS: {},
       VALUATIONS_METADATA: {},
     })).toThrow(/fewer than 300 rows/);
+  });
+
+  it("rejects a generated receipt algorithm the consumer runtime does not support", async () => {
+    vi.resetModules();
+    vi.doMock("../src/modules/rewardsEvidenceReceipt.js", async () => {
+      const actual = await vi.importActual("../src/modules/rewardsEvidenceReceipt.js");
+      return {
+        ...actual,
+        REWARDS_EVIDENCE_RECEIPT: {
+          ...actual.REWARDS_EVIDENCE_RECEIPT,
+          algorithmVersion: "rewards-semantic-evidence-future",
+        },
+      };
+    });
+    const { validateBundledRewardsPayload: validateWithFutureReceipt } = await import("./sync-rewards-catalog.mjs");
+    const payload = fixturePayload();
+    payload.REWARDS_EVIDENCE.algorithmVersion = "rewards-semantic-evidence-future";
+    expect(() => validateWithFutureReceipt(payload))
+      .toThrow(/evidence receipt is missing or invalid/);
   });
 
   it("loads the real app-bundle rewards source through a no-write build", async () => {

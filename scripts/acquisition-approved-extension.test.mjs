@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { acquisitionState, installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 import { APPROVED_ACQUISITION_LEDGER, acquisitionCeilingsForLedger, validateApprovedHistoricalPrefix, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 
+const APPROVED_LEDGER_FIXTURE = new URL("./test-fixtures/approved-ledger-prefix-429.jsonl", import.meta.url);
+
+function retainedLedgerBytes() {
+  return fs.readFileSync(APPROVED_LEDGER_FIXTURE);
+}
+
 let directory;
 let accounting;
 afterEach(() => {
@@ -19,7 +25,7 @@ afterEach(() => {
 // files; the realpath seam exercises approved-path resolution without changing
 // the operational ledger or installing a new configurable authority.
 function fixture() {
-  const retained = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
+  const retained = retainedLedgerBytes();
   const prefix = retained.subarray(0, validateApprovedHistoricalPrefix(retained));
   directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approved-grant-")));
   const ledger = path.join(directory, "ledger.jsonl");
@@ -33,7 +39,7 @@ function fixture() {
 }
 
 function approvedFixture() {
-  const retained = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
+  const retained = retainedLedgerBytes();
   // Use the immutable approved 374-start prefix, not mutable live consumption.
   const prefix = retained.subarray(0, validateApprovedLedgerBaseline(retained));
   directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approved-grant-")));
@@ -58,8 +64,14 @@ function approvedFixture() {
 const row = () => `${JSON.stringify({ type: "START", at: new Date().toISOString(), campaign: "offline-extension" })}\n`;
 
 describe("approved cumulative extension", () => {
-  it("reports retained consumption without changing a byte", () => {
-    const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
+  it("reports the committed retained consumption without changing a byte", () => {
+    const before = retainedLedgerBytes();
+    const readFile = fs.readFileSync.bind(fs);
+    const realpath = fs.realpathSync.bind(fs);
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) =>
+      readFile(file === APPROVED_ACQUISITION_LEDGER ? APPROVED_LEDGER_FIXTURE : file, ...args));
+    vi.spyOn(fs, "realpathSync").mockImplementation((file, ...args) =>
+      file === APPROVED_ACQUISITION_LEDGER ? APPROVED_ACQUISITION_LEDGER : realpath(file, ...args));
     const state = acquisitionState(APPROVED_ACQUISITION_LEDGER);
     const rows = before.toString("utf8").trimEnd().split("\n").map(JSON.parse);
     expect(state.accountingKnown).toBe(true);
@@ -76,7 +88,7 @@ describe("approved cumulative extension", () => {
   });
 
   it("rejects truncation and changed history, accepting only an unchanged prefix", () => {
-    const retained = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
+    const retained = retainedLedgerBytes();
     const bytes = retained.subarray(0, validateApprovedHistoricalPrefix(retained));
     expect(() => validateApprovedHistoricalPrefix(bytes.subarray(0, 50))).toThrow(/missing historical/);
     const changed = Buffer.from(bytes);
@@ -86,7 +98,7 @@ describe("approved cumulative extension", () => {
   });
 
   it("rejects suffix drift after the pinned historical prefix", () => {
-    const retained = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
+    const retained = retainedLedgerBytes();
     const baselineEnd = validateApprovedLedgerBaseline(retained);
     const changed = Buffer.from(retained);
     changed[baselineEnd - 10] ^= 1;

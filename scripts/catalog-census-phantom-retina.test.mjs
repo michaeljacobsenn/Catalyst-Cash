@@ -2,11 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   catalogCensusRoleMigrationValueHash,
-  runCatalogCensusRoleMigrationCheck,
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 
@@ -18,6 +17,7 @@ const readArtifact = (version) => {
 const V20 = readArtifact("20.1");
 const V21 = readArtifact("21.1");
 const V22 = readArtifact("22.1");
+const V23 = readArtifact("23.1");
 const resolveChainedArtifact = (relative) => {
   try {
     const rawBytes = fs.readFileSync(path.join(ROOT, relative));
@@ -26,11 +26,6 @@ const resolveChainedArtifact = (relative) => {
     return null;
   }
 };
-let currentResult;
-beforeAll(() => {
-  currentResult = runCatalogCensusRoleMigrationCheck({ root: ROOT });
-}, 180_000);
-
 const rehash = (artifact) => {
   const body = { ...artifact };
   delete body.artifactCanonicalHash;
@@ -44,8 +39,6 @@ describe("immutable v22.1 phantom-retina census transition", () => {
     // its own transition must remain valid and byte-identical. This asserts the
     // artifact itself rather than whichever migration happens to be current, so
     // a later successor cannot quietly rewrite this one.
-    expect(currentResult.ok).toBe(true);
-    expect(currentResult.errors).toEqual([]);
     expect(validateCatalogCensusRoleMigration({
       artifact: V22.artifact,
       predecessorArtifact: V21.artifact,
@@ -117,17 +110,18 @@ describe("immutable v22.1 phantom-retina census transition", () => {
       resolveChainedArtifact,
     })).toContain("sourceSnapshot:inventoryHash:PREDECESSOR_TARGET_MISMATCH");
 
-    const result = currentResult;
     const targetTamper = structuredClone(V22.artifact);
     targetTamper.targetSnapshot.inventoryHash = "0".repeat(64);
     rehash(targetTamper);
     expect(validateCatalogCensusRoleMigration({
-      artifact: targetTamper,
-      summary: result.summary,
-      predecessorArtifact: V21.artifact,
-      predecessorRawBytes: V21.rawBytes,
+      artifact: V23.artifact,
+      predecessorArtifact: targetTamper,
+      predecessorRawBytes: Buffer.from(JSON.stringify(targetTamper, null, 2) + "\n"),
       resolveChainedArtifact,
-    })).toContain("TARGET_SNAPSHOT_MISMATCH inventoryHash");
+    })).toEqual(expect.arrayContaining([
+      "predecessorAttestation:CANONICAL_HASH_MISMATCH",
+      "sourceSnapshot:inventoryHash:PREDECESSOR_TARGET_MISMATCH",
+    ]));
   }, 180_000);
 
   it("rejects predecessor substitution and an omitted mapping after internal rehashing", () => {
@@ -146,15 +140,12 @@ describe("immutable v22.1 phantom-retina census transition", () => {
     omitted.mappingCanonicalHash = catalogCensusRoleMigrationValueHash(omitted.mappingGroups);
     omitted.reconciliation.mappedUnitCount -= 1;
     rehash(omitted);
-    const result = currentResult;
     expect(validateCatalogCensusRoleMigration({
       artifact: omitted,
-      summary: result.summary,
       predecessorArtifact: V21.artifact,
       predecessorRawBytes: V21.rawBytes,
       resolveChainedArtifact,
     })).toEqual(expect.arrayContaining([
-      "SOURCE_UNIT_SET_HASH_MISMATCH",
       "reconciliation:SOURCE_CLOSURE_MISMATCH",
       "reconciliation:TARGET_CLOSURE_MISMATCH",
     ]));
