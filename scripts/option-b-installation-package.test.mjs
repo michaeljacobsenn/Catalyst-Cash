@@ -25,6 +25,8 @@ const portableSuite = candidateRoot && priorRuntime ? describe : describe.skip;
 const installationSuite = candidateRoot && priorRuntime && fs.existsSync(APPROVED_ACQUISITION_LEDGER)
   ? describe : describe.skip;
 const repository = path.resolve('.');
+const operationalLedger = JSON.parse(fs.readFileSync(path.join(repository, 'catalog/option-b-pilot-manifest.json'))).accounting.ledgerPath;
+const hasOperationalLedger = fs.existsSync(operationalLedger);
 const temp = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bounded-install-test-'));
 function inputs(overrides = {}) {
   const dir = temp();
@@ -190,7 +192,7 @@ installationSuite('inactive installation/configuration package', () => {
     finally { race.mockRestore(); }
     expect(swapped).toBe(true);
   });
-  it('actual staged launchd program refuses before bounded child launch and ledger writes', async () => {
+  it.skipIf(!hasOperationalLedger)('actual staged launchd program refuses before bounded child launch and ledger writes', async () => {
     const opts = inputs(); await prepareBoundedInstallation(opts);
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
     const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
