@@ -7,7 +7,7 @@ import { APPROVED_ACQUISITION_LEDGER } from '../acquisition-approved-extension.m
 import { sha256Canonical } from '../catalog-maintenance-adapter-contracts.mjs';
 import { signCatalogEnvelope } from '../../shared/catalogEnvelopeSignature.js';
 
-export const runtime = path.resolve(process.env.OPTION_B_CANDIDATE_ROOT);
+export const runtime = path.resolve(process.env.OPTION_B_CANDIDATE_ROOT || process.env.CC_WATCHER_RUNTIME || '');
 export const native = name => import(pathToFileURL(path.join(runtime, name)).href);
 function removeSealedTree(root) {
   if (!fs.existsSync(root)) return;

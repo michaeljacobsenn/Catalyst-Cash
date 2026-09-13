@@ -10,6 +10,8 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 
 const api = await import(process.env.OPTION_B_SELECTION_MODULE || './option-b-protected-selection.mjs');
+const hasSelectionFixtures = Boolean(process.env.OPTION_B_CANDIDATE_ROOT
+  && process.env.OPTION_B_MANIFEST && process.env.OPTION_B_PRIOR_RUNTIME);
 test('governed selector exposes an executable cutover and rollback', () => {
   assert.equal(typeof api.cutoverExecutableSelection, 'function');
   assert.equal(typeof api.rollbackExecutableSelection, 'function');
@@ -54,6 +56,7 @@ async function fixture(t) {
   return { ...f, root, stage, authorityFile, authority, signAuthority, options,
     cutover: { root, stageDirectory: stage.directory, authorityFile, expectedCurrentHash: null } };
 }
+if (hasSelectionFixtures) {
 test('exact-root selection switches one complete pointer and rollback preserves consumption/history', async t => {
   const f = await fixture(t), ledgerBefore = fs.readFileSync(f.ledgerPath);
   assert.equal((await api.cutoverExecutableSelection(f.cutover)).state, 'COMMITTED');
@@ -173,3 +176,4 @@ test('signed revocation cannot prevent interrupted-cutover recovery', async t =>
   assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
   assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
 });
+}

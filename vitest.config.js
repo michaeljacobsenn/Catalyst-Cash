@@ -1,9 +1,16 @@
-import { defineConfig, mergeConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
+import process from "node:process";
 import viteConfig from "./vite.config.js";
 
 // Bound CPU contention in the ordinary verification entry too.
 export default mergeConfig(viteConfig, defineConfig({ test: {
   maxWorkers: 2,
+  // These bounded candidate regressions use node:test and run through their
+  // governed candidate lane; Vitest must not treat their module-only imports
+  // as empty suites in the general application lane.
+  exclude: [...configDefaults.exclude,
+    "scripts/bounded-entry.test.mjs", "scripts/bounded-executable.test.mjs",
+    "scripts/bounded-native-intake.test.mjs", "scripts/bounded-selection.test.mjs"],
   // Hosted Linux exceeded five seconds in two process-heavy release checks.
   // Keep a finite ceiling; explicit per-test limits and assertions are unchanged.
   testTimeout: process.platform === "linux" ? 15_000 : 5_000,

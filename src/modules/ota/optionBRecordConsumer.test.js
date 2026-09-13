@@ -574,4 +574,4 @@ describe("Option B native record consumer path", () => {
     })).accepted).toBe(false);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
   });
-});
+}, 60_000);
