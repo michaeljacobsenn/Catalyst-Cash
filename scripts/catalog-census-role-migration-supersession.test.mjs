@@ -98,7 +98,9 @@ describe("prepared v28.1 offer-supersession migration (chained, not yet the head
       expect(result.errors).toEqual([]);
       return;
     }
-    if (DEFAULT_ARTIFACT_PATH === "catalog/census-role-migration-v29.1.json") {
+    // Every successor head (v29.1 onward) leaves v28.1's target behind the
+    // current census while keeping its delistings absent.
+    if (/^catalog\/census-role-migration-v(29|[3-9]\d)\.1\.json$/.test(DEFAULT_ARTIFACT_PATH)) {
       expect(result.ok).toBe(false);
       expect(result.errors).toContain("TARGET_SNAPSHOT_MISMATCH inventoryHash");
       expect(result.errors).not.toContain("delistedEntities[0]:ENTITY_STILL_LISTED");
