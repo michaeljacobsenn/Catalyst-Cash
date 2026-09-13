@@ -2865,20 +2865,19 @@
       "rowIds": [
         "Alliant Cashback Visa Signature Credit Card",
         "American Airlines AAdvantage MileUp Card",
-        "American Express Blue Business Cash Card",
-        "American Express Blue Business Plus Card",
-        "American Express Graphite Business Cash Unlimited Card",
         "BECU Cash Back Credit Card",
         "Costco Anywhere Visa Business Card by Citi",
         "Costco Anywhere Visa Card by Citi",
         "FNBO Evergreen Rewards Visa Card",
+        "Ink Business Preferred",
         "L.L.Bean Mastercard",
         "OnePay CashRewards World Mastercard",
         "PayPal Cashback Mastercard",
-        "Prime Business Card",
+        "Prime Visa",
+        "Southwest Rapid Rewards Plus",
+        "Southwest Rapid Rewards Priority",
         "Synchrony Premier World Mastercard",
-        "T-Mobile Visa",
-        "Upgrade Cash Rewards Visa"
+        "T-Mobile Visa"
       ],
       "debt": {
         "missingSourceRowIds": [],

@@ -26,7 +26,13 @@ describe("release integration response binding",()=>{
     const {artifact,result}=integrateReleaseObservations(baseline,selected,catalog,baseline.generatedAt);
     expect(artifact.summary.verifiedPromotedCount).toBe(result.verifiedPromotedCount);
     expect(artifact.summary.promotedDebtCount).toBe(result.promotedDebtCount);
-    expect(artifact.summary.fetchedThisRun).toBe(16);
+    // The selection is exactly the row set the bundled receipt mirrors; the
+    // run count must follow that selection, not a retained total.
+    const mirroredRows = Object.keys(catalog.REWARDS_EVIDENCE.rows);
+    expect(mirroredRows.length).toBeGreaterThan(0);
+    expect(selected.map((o)=>o.cardName).sort()).toEqual([...mirroredRows].sort());
+    expect(artifact.summary.fetchedThisRun).toBe(mirroredRows.length);
+    expect(artifact.summary.fetchedThisRun).not.toBe(baseline.summary.fetchedThisRun);
   });
   it("replays exact raw bytes while preserving observation time",()=>{const f=fixture();expect(check(f)[0]).toEqual(f.payload.observations[0]);});
   it.each(["body","product","timestamp","ledger","semantic","contract","index","invalidCaptureTime","invalidLedgerTime","invalidObservationTime","invalidRange"])("refuses %s mutation",(kind)=>{
