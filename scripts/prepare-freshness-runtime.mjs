@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
@@ -35,9 +35,10 @@ export async function prepareFreshnessRuntime({ source, output }) {
     || outputRoot === sourceRoot || outputRoot.startsWith(sourceRoot + path.sep)
     || fs.existsSync(outputRoot)) fail("OUTPUT_MUST_BE_NEW_AND_OUTSIDE_SOURCE_AND_PROMPTS");
   const verifierPath = path.join(sourceRoot, "lib/runtime-package-integrity.mjs");
+  const verifierBytes = fs.readFileSync(verifierPath);
   if (fs.lstatSync(verifierPath).isSymbolicLink()
-    || hash(fs.readFileSync(verifierPath)) !== VERIFIER_HASH) fail("UNTRUSTED_VERIFIER");
-  const verifier = await import(pathToFileURL(verifierPath).href);
+    || hash(verifierBytes) !== VERIFIER_HASH) fail("UNTRUSTED_VERIFIER");
+  const verifier = await import('data:text/javascript;base64,' + verifierBytes.toString('base64'));
   const input = verifier.verifyRuntimePackageIntegrity({ root: sourceRoot });
   if (input.rootHash !== BASE_HASH) fail("UNPINNED_BASE_PACKAGE");
   const patchPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.patch");
@@ -45,6 +46,17 @@ export async function prepareFreshnessRuntime({ source, output }) {
   const pinPath = path.join(ROOT, "scripts/runtime-patches/diagnostic-bounds.pins.json");
   const patchBytes = fs.readFileSync(patchPath);
   const boundedPatchBytes = fs.readFileSync(boundedPatchPath);
+  const executablePatchBytes = fs.readFileSync(path.join(ROOT, 'scripts/runtime-patches/bounded-executable.patch'));
+  const executableInputs = {
+    'lib/bounded-campaign.mjs': 'scripts/runtime-patches/bounded-executable/campaign.mjs',
+    'lib/bounded-pilot-authorization.mjs': 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+    'lib/catalog-envelope-signature.mjs': 'shared/catalogEnvelopeSignature.js',
+    'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
+    'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
+    'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
+    'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs',
+  };
+  const executableBytes = Object.fromEntries(Object.entries(executableInputs).map(([name, source]) => [name, fs.readFileSync(path.join(ROOT, source))]));
   const pinBytes = fs.readFileSync(pinPath);
   const pins = JSON.parse(pinBytes);
   requirePins(sourceRoot, pins, "before");
@@ -69,6 +81,10 @@ export async function prepareFreshnessRuntime({ source, output }) {
   execFileSync("git", ["apply", "-p1", "-"], { cwd: candidateRoot, input: patchBytes, stdio: ["pipe", "pipe", "pipe"] });
   requirePins(candidateRoot, pins, "after");
   execFileSync("git", ["apply", "-p1", "-"], { cwd: candidateRoot, input: boundedPatchBytes, stdio: ["pipe", "pipe", "pipe"] });
+  execFileSync('git', ['apply', '-p1', '-'], { cwd: candidateRoot, input: executablePatchBytes, stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const [name, bytes] of Object.entries(executableBytes)) {
+    fs.writeFileSync(path.join(candidateRoot, name), bytes, { flag: 'wx', mode: 0o600 });
+  }
   const outputManifest = verifier.buildRuntimePackageManifest(candidateRoot);
   fs.chmodSync(path.join(candidateRoot, MANIFEST), 0o600);
   fs.writeFileSync(path.join(candidateRoot, MANIFEST), JSON.stringify(outputManifest, null, 2) + "\n");
@@ -81,6 +97,7 @@ export async function prepareFreshnessRuntime({ source, output }) {
     sourceRoot, candidateRoot, inputRootHash: input.rootHash, outputRootHash: verified.rootHash,
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
     patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
+    executablePatchHash: hash(executablePatchBytes), executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, hash(bytes)])),
     installed: false, scheduled: false, paidExecution: false,
     qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_ADMITTED_INDEX_DISCOVERY_AND_INACTIVE_BOUNDED_PILOT_ENTRY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
     validationCommands: [

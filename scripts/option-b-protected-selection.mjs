@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+// One immutable runtime/config selection and atomic pointer. No launchd writer.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullConfiguration,
+  PRIOR_ROOT, REPOSITORY } from './option-b-installation-contract.mjs';
+import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
+import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
+import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+
+function fail(code) { throw new Error('selection: ' + code); }
+export const QUALIFIED_CANDIDATE_ROOT = 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932';
+export const QUALIFIED_MANIFEST_DIGEST = 'a887f3675d3e39a091767f855052bcb6d0c0c9a1f76f1d28f36e72afc4f6a3f1';
+export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
+const json = value => JSON.stringify(value, null, 2) + '\n';
+function sync(root) { const fd = fs.openSync(root, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function durable(file, bytes) { const fd = fs.openSync(file, 'wx', 0o600); try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function sealRuntime(target) {
+  const stat = fs.lstatSync(target);
+  if (stat.isSymbolicLink()) fail('RUNTIME_COPY_SYMLINK');
+  if (stat.isDirectory()) {
+    for (const entry of fs.readdirSync(target)) sealRuntime(path.join(target, entry));
+    fs.chmodSync(target, 0o500);
+  } else if (stat.isFile()) fs.chmodSync(target, 0o400);
+  else fail('RUNTIME_COPY_UNSAFE_ENTRY');
+}
+function removeStagedTree(target) {
+  if (!fs.existsSync(target)) return;
+  const writable = file => {
+    const stat = fs.lstatSync(file);
+    if (stat.isDirectory()) {
+      fs.chmodSync(file, 0o700);
+      for (const entry of fs.readdirSync(file)) writable(path.join(file, entry));
+    } else if (!stat.isSymbolicLink()) fs.chmodSync(file, 0o600);
+  };
+  writable(target); fs.rmSync(target, { recursive: true, force: true });
+}
+function rootPath(root) {
+  root = path.resolve(root);
+  if (fs.realpathSync(root) !== root || !fs.statSync(root).isDirectory()) fail('UNSAFE_ROOT');
+  const s = fs.statSync(root);
+  if (s.uid !== process.getuid() || (s.mode & 0o077)) fail('PROTECTED_ROOT_REQUIRED');
+  return root;
+}
+function lock(root) {
+  const directory = path.join(root, '.selection.lock');
+  try { fs.mkdirSync(directory, { mode: 0o700 }); } catch { fail('CONCURRENT_OR_INTERRUPTED_SELECTION'); }
+  const owner = { pid: process.pid, token: crypto.randomUUID() };
+  durable(path.join(directory, 'owner.json'), json(owner)); sync(directory); sync(root);
+  return { directory, owner, release() {
+    if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== owner.token) fail('LOCK_OWNER_CHANGED');
+    fs.rmSync(directory, { recursive: true }); sync(root);
+  } };
+}
+export async function stageExecutableSelection({ output, candidateRoot, manifestFile, frozenApp, priorRuntime, fullPlist }) {
+  const parent = rootPath(path.dirname(path.resolve(output)));
+  if (fs.existsSync(output) || !path.resolve(output).startsWith(parent + path.sep)) fail('NEW_STAGE_REQUIRED');
+  const metadata = JSON.parse(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+  if (metadata.status !== 'INACTIVE' || metadata.installed !== false || metadata.scheduled !== false || !metadata.executablePatchHash) fail('INACTIVE_EXECUTABLE_CANDIDATE_REQUIRED');
+  if (metadata.outputRootHash !== QUALIFIED_CANDIDATE_ROOT) fail('UNQUALIFIED_CANDIDATE_ROOT');
+  const verifiedCandidate = await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT);
+  const manifest = JSON.parse(readRegular(manifestFile));
+  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
+  if (manifest.sourceGroups.length !== 10 || manifest.accounting.maximumPilotStarts !== 50
+    || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
+  for (const [runtimeFile, sourceFile] of Object.entries({
+    'lib/bounded-campaign.mjs': 'scripts/runtime-patches/bounded-executable/campaign.mjs',
+    'lib/bounded-pilot-authorization.mjs': 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+    'lib/catalog-envelope-signature.mjs': 'shared/catalogEnvelopeSignature.js',
+    'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
+    'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
+    'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
+    'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs' })) {
+    if (metadata.executableInputHashes[runtimeFile] !== manifest.inputs.executableWatcherInputs[sourceFile]) fail('EXECUTABLE_INPUT_MISMATCH');
+  }
+  const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
+  const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
+  const fullBytes = readRegular(fullPlist), full = parsePlist(fullBytes);
+  if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
+  validateFullConfiguration(full, prior.root);
+  const dependencies = Object.fromEntries(['scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+    'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
+    'scripts/rewards-native-record-consumer-compiler.mjs', 'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
+    'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
+  const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
+    path.join(REPOSITORY, 'scripts/option-b-protected-selection.mjs'), '--supervised', '<protected-selection-root>'],
+    WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
+  const body = { schemaVersion: 1, type: 'inactive-executable-bounded-selection', mode: 'SCOPED',
+    candidate: { rootHash: verifiedCandidate.rootHash, fileCount: verifiedCandidate.fileCount },
+    manifestFile: path.resolve(manifestFile), manifestDigest: manifest.manifestDigest, app, prior,
+    priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json'))),
+    signerKeyId: 'catalog-p256-2026-07', ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
+  const temporary = fs.mkdtempSync(path.join(parent, '.selection-preparing-'));
+  try {
+    fs.cpSync(candidateRoot, path.join(temporary, 'runtime'), { recursive: true, errorOnExist: true });
+    sealRuntime(path.join(temporary, 'runtime'));
+    durable(path.join(temporary, 'candidate-metadata.json'), readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+    durable(path.join(temporary, 'selection.json'), json({ ...body, selectionHash: hash(Buffer.from(json(body))) }));
+    durable(path.join(temporary, 'prior-full.plist'), fullBytes);
+    durable(path.join(temporary, 'bounded-disabled.plist'), plistBytes(config));
+    sync(temporary); await verifyExecutableSelection(temporary); fs.renameSync(temporary, output); sync(parent);
+  } catch (e) { removeStagedTree(temporary); throw e; }
+  return verifyExecutableSelection(output);
+}
+export async function verifyExecutableSelection(directory) {
+  directory = rootPath(directory);
+  const doc = JSON.parse(readRegular(path.join(directory, 'selection.json'))), { selectionHash, ...body } = doc;
+  if (hash(Buffer.from(json(body))) !== selectionHash || body.type !== 'inactive-executable-bounded-selection'
+    || body.mode !== 'SCOPED' || body.scheduled !== false || body.config.Disabled !== true
+    || Object.keys(body.config).some(k => ['RunAtLoad', 'KeepAlive', 'StartCalendarInterval', 'StartInterval', 'WatchPaths'].includes(k))) fail('STAGE_TAMPERED_OR_FULL_EXPANSION');
+  const expectedConfig = { Label: body.config.Label, Disabled: true, ProgramArguments: [process.execPath,
+    path.join(REPOSITORY, 'scripts/option-b-protected-selection.mjs'), '--supervised', '<protected-selection-root>'],
+    WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
+  if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
+  for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
+  if (body.candidate.rootHash !== QUALIFIED_CANDIDATE_ROOT || body.manifestDigest !== QUALIFIED_MANIFEST_DIGEST) fail('UNQUALIFIED_SELECTION');
+  const candidateRoot = path.join(directory, 'runtime');
+  await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT); await verifyRuntime(body.prior.root, body.prior.rootHash);
+  if (body.prior.rootHash !== PRIOR_ROOT || hash(readRegular(path.join(directory, 'prior-full.plist'))) !== body.priorFullHash
+    || hash(readRegular(path.join(directory, 'candidate-metadata.json'))) !== body.metadataHash) fail('PRIOR_OR_METADATA_CHANGED');
+  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
+  verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
+  return { ...doc, directory };
+}
+async function authorization(root, stage, file, { restoreOnly = false } = {}) {
+  const bytes = readRegular(file), stat = fs.statSync(file), a = JSON.parse(bytes);
+  const offline = a.mode === 'OFFLINE_QUALIFICATION';
+  const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-pilot-authorization.json');
+  const destination = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-selection');
+  if (stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077)
+    || a.type !== 'governed-bounded-pilot-authorization' || a.manifestDigest !== stage.manifestDigest
+    || a.appSnapshotCommit !== stage.app.applicationSnapshotCommit || a.runtimeRootHash !== stage.candidate.rootHash || a.selectionHash !== stage.selectionHash
+    || a.closedAggregates !== true || a.scope !== 'EXACT_TEN_RECORD_CAPTURE') fail('UNAUTHORIZED_SELECTION');
+  if (offline ? !root.startsWith(path.dirname(file) + path.sep) || !root.split(path.sep).some(p => p.startsWith('bounded-offline-'))
+    : root !== destination || path.resolve(file) !== fixed || a.mode !== 'SUPERVISED') fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  const verifier = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/bounded-pilot-authorization.mjs')).href);
+  await verifier.verifyBoundedPilotAuthorization(a, { offline, restoreOnly });
+  return { bytes, a };
+}
+const pointer = root => fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
+function switchPointer(root, bytes) {
+  if (bytes === null) { fs.unlinkSync(path.join(root, 'current.json')); sync(root); return; }
+  const temp = path.join(root, '.pointer-' + crypto.randomUUID()); durable(temp, bytes);
+  fs.renameSync(temp, path.join(root, 'current.json')); sync(root);
+}
+export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {
+  root = rootPath(root); const held = lock(root); let intent;
+  try {
+    const stage = await verifyExecutableSelection(stageDirectory), auth = await authorization(root, stage, authorityFile);
+    if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
+    const before = pointer(root);
+    if ((before ? hash(before) : null) !== expectedCurrentHash) fail('STALE_CUTOVER');
+    const after = Buffer.from(json({ stageDirectory: stage.directory, selectionHash: stage.selectionHash,
+      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), previousBase64: before?.toString('base64') ?? null }));
+    intent = { ...held.owner, beforeBase64: before?.toString('base64') ?? null, afterBase64: after.toString('base64'), authorityFile: path.resolve(authorityFile), stageDirectory: stage.directory };
+    durable(path.join(held.directory, 'transaction.json'), json(intent)); sync(held.directory);
+    if (fault === 'before-switch') throw new Error('injected-before-switch');
+    if (!readRegular(authorityFile).equals(auth.bytes)) fail('AUTHORITY_CHANGED');
+    switchPointer(root, after);
+    if (fault === 'after-switch') throw new Error('injected-after-switch');
+    if (fault === 'crash-after-switch') process.exit(92);
+    durable(path.join(root, 'history-' + held.owner.token + '.json'), json({ ...intent, state: 'COMMITTED' })); sync(root);
+    held.release(); return { state: 'COMMITTED', selectionHash: stage.selectionHash, scheduled: false };
+  } catch (e) {
+    if (intent) { const current = pointer(root); if (current && current.toString('base64') === intent.afterBase64) switchPointer(root, intent.beforeBase64 === null ? null : Buffer.from(intent.beforeBase64, 'base64')); }
+    held.release(); throw e;
+  }
+}
+export async function rollbackExecutableSelection({ root, authorityFile }) {
+  root = rootPath(root); const held = lock(root);
+  try {
+    const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+    await authorization(root, stage, authorityFile, { restoreOnly: true });
+    const before = pointer(root), restored = current.previousBase64 === null ? null : Buffer.from(current.previousBase64, 'base64');
+    durable(path.join(held.directory, 'transaction.json'), json({ ...held.owner, beforeBase64: before.toString('base64'), afterBase64: restored?.toString('base64') ?? null, stageDirectory: stage.directory, authorityFile })); sync(held.directory);
+    switchPointer(root, restored);
+    durable(path.join(root, 'history-' + held.owner.token + '.json'), json({ state: 'ROLLED_BACK', from: hash(before), to: restored ? hash(restored) : null })); sync(root);
+    held.release(); return { state: 'ROLLED_BACK', ledgerRestored: false, evidenceRemoved: false };
+  } catch (e) { held.release(); throw e; }
+}
+export async function recoverExecutableSelection({ root, authorityFile, ownerToken }) {
+  root = rootPath(root); const directory = path.join(root, '.selection.lock');
+  const owner = JSON.parse(readRegular(path.join(directory, 'owner.json')));
+  if (owner.token !== ownerToken) fail('RECOVERY_OWNER_MISMATCH');
+  try { process.kill(owner.pid, 0); fail('RECOVERY_LIVE_WRITER'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+  try { fs.mkdirSync(path.join(directory, 'recovery')); } catch { fail('CONCURRENT_RECOVERY'); }
+  const intent = JSON.parse(readRegular(path.join(directory, 'transaction.json'))), stage = await verifyExecutableSelection(intent.stageDirectory);
+  await authorization(root, stage, authorityFile, { restoreOnly: true });
+  const current = pointer(root), current64 = current?.toString('base64') ?? null;
+  if (current64 !== intent.beforeBase64 && current64 !== intent.afterBase64) fail('UNKNOWN_PARTIAL_CUTOVER');
+  if (current64 === intent.afterBase64) switchPointer(root, intent.beforeBase64 === null ? null : Buffer.from(intent.beforeBase64, 'base64'));
+  durable(path.join(root, 'history-' + ownerToken + '.json'), json({ state: 'RECOVERED_TO_PRIOR', intent })); sync(root);
+  if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== ownerToken) fail('RECOVERY_OWNER_CHANGED');
+  fs.rmSync(directory, { recursive: true }); sync(root); return { state: 'RECOVERED_TO_PRIOR', ledgerRestored: false };
+}
+export async function supervisedExecutableSelection(root) {
+  root = rootPath(root);
+  if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
+  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  const { bytes, a } = await authorization(root, stage, current.authorityFile);
+  if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
+  const environment = { PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME: os.homedir(),
+    ...a.watcherEnvironment, CC_REPO: stage.app.checkout, WATCHER_STATE_DIR: a.stateRoot,
+    CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: current.authorityFile };
+  if (!a.stateRoot || !a.releaseBundle || !a.releaseBinding || !a.watcherEnvironment) fail('GOVERNED_RELEASE_AND_WATCHER_REFERENCES_REQUIRED');
+  await verifyRuntime(path.join(stage.directory, 'runtime'), QUALIFIED_CANDIDATE_ROOT);
+  const args = [path.join(stage.directory, 'runtime/tools/run-bounded-pilot.mjs'), '--pilot-manifest', stage.manifestFile,
+    '--pilot-manifest-digest', stage.manifestDigest, '--release-bundle', a.releaseBundle,
+    '--release-binding', a.releaseBinding, '--expected-app-commit', stage.app.applicationSnapshotCommit,
+    '--max-bundle-age-seconds', '604800'];
+  const child = spawn(process.execPath, args, { cwd: path.join(stage.directory, 'runtime'), env: environment, stdio: 'inherit' });
+  return new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', (code, signal) => resolve({ code: code ?? 78, signal, scheduled: false })); });
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const [mode, input] = process.argv.slice(2);
+    const result = mode === '--supervised' ? await supervisedExecutableSelection(input) : mode === '--verify' ? await verifyExecutableSelection(input)
+      : mode === '--stage' ? await stageExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--cutover' ? await cutoverExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--rollback' ? await rollbackExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--recover' ? await recoverExecutableSelection(JSON.parse(readRegular(input))) : fail('EXACT_MODE_REQUIRED');
+    console.log(json(result)); if (result.code) process.exitCode = result.code;
+  } catch (e) { console.error(e.message); process.exitCode = 78; }
+}

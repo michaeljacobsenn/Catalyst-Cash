@@ -1,0 +1,376 @@
+--- a/run.mjs
++++ b/run.mjs
+@@ -11,6 +11,8 @@
+ } from "./lib/bounded-pilot.mjs";
+
+ import fs from "node:fs";
++import { loadCampaignAuthority, persistDispatchBinding, preserveRegisteredBoundedSources } from "./lib/bounded-campaign.mjs";
++import { admissionContext } from "./lib/request-admission.mjs";
+ import os from "node:os";
+ import path from "node:path";
+ import { pathToFileURL, fileURLToPath } from "node:url";
+@@ -601,7 +603,7 @@
+   return null;
+ }
+
+-async function collectDocuments(source, requestScheduler, conditionalCache) {
++export async function collectDocuments(source, requestScheduler, conditionalCache) {
+   const documents = [];
+   for (const sourceUrl of source.urls) {
+     const fetched = await fetchDocument(source, sourceUrl, {
+@@ -643,6 +645,7 @@
+       notModified: fetched.notModified === true,
+       revalidationStatus: fetched.revalidationStatus || null,
+       transport: fetched.transport || null,
++      ...(admissionContext()?.kind === "SCOPED" ? { dispatches: fetched.dispatches } : {}),
+       transportProvenance: null,
+     };
+     const securityReason = transportSecurityReason(fetched.error);
+@@ -826,6 +829,11 @@
+         selectorRef: document.selectorRef,
+         selectorSet: document.selectorSet,
+       });
++      if (admissionContext()?.kind === "SCOPED") {
++        const campaign = admissionContext().campaign;
++        const dispatch = persistDispatchBinding({ stateRoot, context: provenanceContext, receipt: persisted.receipt, dispatches: document.dispatches, campaign });
++        campaign.bindings.push(dispatch);
++      }
+       return {
+         ...document,
+         transportProvenance: Object.freeze({
+@@ -1132,12 +1140,16 @@
+       ? {}
+       : {
+         prepareManifest: (activeLedger, baseManifest) =>
+-          applyRegisteredCatalogRecordDiscoveryOverlay(activeLedger, baseManifest, {
+-            required: options.mode === "FULL" || options.mode === "SCOPED",
+-          }),
++          (() => {
++            const prepared = applyRegisteredCatalogRecordDiscoveryOverlay(activeLedger, baseManifest, {
++              required: options.mode === "FULL" || options.mode === "SCOPED",
++            });
++            return options.mode === "SCOPED" ? { ...prepared, manifest: preserveRegisteredBoundedSources(activeLedger, prepared.manifest) } : prepared;
++          })(),
+       }),
+   });
+   manifest = context.manifest;
++  if (options.mode === "SCOPED" && !process.env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH) throw new Error("BOUNDED_CUMULATIVE_AUTHORITY_REQUIRED");
+   const transportProvenanceContext = options.mode === "DIAGNOSTIC"
+     ? { available: false, reasonCode: "DIAGNOSTIC_UNSIGNED", runtimePackageRootHash: runtimePackageIntegrity.rootHash }
+     : loadWatcherTransportProvenanceContext({
+@@ -1166,10 +1178,12 @@
+     if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
+     let sources = manifest.sources.filter((source) => source.active);
+     let boundedSourceLimits = null;
++    let campaign = null;
+     if (options.mode === "SCOPED") {
+       const boundedPilot = readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit);
+       requireAuthenticatedPilotAuthority(transportProvenanceContext);
+       sources = selectBoundedSources(manifest, boundedPilot, options.mode);
++      campaign = await loadCampaignAuthority({ file: process.env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH, pilot: boundedPilot, runtimeRootHash: runtimePackageIntegrity.rootHash, context: transportProvenanceContext, releaseBindingHash: sha256Hex(fs.readFileSync(options.releaseBindingPath)), sources });
+       boundedSourceLimits = new Map(boundedPilot.sourceGroups.map((group) => [manifest.sources.find((source) => source.urls.some((url) => url.url === group.sourceUrl))?.sourceId, group.maximumStarts]));
+     }
+     if (options.only) {
+@@ -1189,7 +1203,7 @@
+       sourceIds: sources.map((source) => source.sourceId),
+     });
+     const { publisher, attemptNamespace, results, transport } =
+-      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits });
++      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits, campaign });
+
+     const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
+     if (runKind === "FULL") {
+@@ -1312,7 +1326,7 @@
+  * recovery decisions have already been made before this runs.
+  */
+ export async function observeAdmittedSources({
+-  context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits = null,
++  context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits = null, campaign = null,
+ }) {
+   const publisher = context.publisher;
+   // The admission gate owns the exclusive inflight namespace this attempt just
+@@ -1320,7 +1334,7 @@
+   const attemptNamespace = publisher.begin(attempt.attemptId);
+   const admission = createRequestAdmissionControl(attemptNamespace, {
+     kind: runKind,
+-    sourceLimits,
++    sourceLimits, campaign, attemptId: attempt.attemptId,
+     // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
+     // capture path and adds no unregistered bytes to its namespace.
+     captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,
+@@ -1397,6 +1411,7 @@
+     { minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },
+   );
+
++  if (runKind === "SCOPED") publisher.writeArtifact(attempt.attemptId, "bounded-dispatch-bindings.json", campaign.bindings);
+   conditionalCache.persist();
+   const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
+   return { publisher, admission, attemptNamespace, requestScheduler, results, transport };
+--- a/lib/request-admission.mjs
++++ b/lib/request-admission.mjs
+@@ -1,4 +1,5 @@
+ import fs from "node:fs";
++import { isCampaignAuthority } from "./bounded-campaign.mjs";
+ import crypto from "node:crypto";
+ import path from "node:path";
+ import { AsyncLocalStorage } from "node:async_hooks";
+@@ -42,8 +43,9 @@
+ // run's request allowance was reconciled for that exact request; it asserts
+ // nothing about ledger events, evidence packets or monetary budget, which keep
+ // their own pins. An HTTP response arriving is never by itself a settlement.
+-export function createRequestAdmissionControl(namespace, { kind, captureRoot = null, sourceLimits = null } = {}) {
++export function createRequestAdmissionControl(namespace, { kind, captureRoot = null, sourceLimits = null, campaign = null, attemptId = null } = {}) {
+   if (kind !== "DIAGNOSTIC" && kind !== "FULL" && kind !== "SCOPED") throw new Error("ADMISSION_KIND_INVALID");
++  if (kind === "SCOPED" && (!isCampaignAuthority(campaign) || !attemptId)) throw new Error("CUMULATIVE_AUTHORITY_REQUIRED");
+   const journal = path.join(namespace, REQUEST_JOURNAL_NAME);
+   if (fs.existsSync(journal)) throw new Error("ADMISSION_JOURNAL_EXISTS");
+   if (captureRoot) fs.mkdirSync(captureRoot, { mode: 0o700 });
+@@ -54,7 +56,7 @@
+   const wakeups = new Set();
+   function record(event) {
+     const fd = fs.openSync(journal, "a", 0o600);
+-    try { fs.writeSync(fd, JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); fs.fsyncSync(fd); }
++    try { const bytes = Buffer.from(JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); let offset = 0; while (offset < bytes.length) { const n = fs.writeSync(fd, bytes, offset, bytes.length - offset); if (!n) throw new Error("ADMISSION_WRITE_FAILED"); offset += n; } fs.fsyncSync(fd); }
+     finally { fs.closeSync(fd); }
+   }
+   record({ type: "LIMITS", kind, ...ADMISSION_LIMITS });
+@@ -73,7 +75,10 @@
+         active += 1;
+         sourceCounts.set(sourceId, (sourceCounts.get(sourceId) ?? 0) + 1);
+         starts.set(hostname, now);
+-        try { record({ type: "STARTED", id, sourceId, url, active }); }
++        const cumulative = kind === "SCOPED" ? campaign.admit({ sourceId, url, attemptId }) : null;
++        const dispatch = cumulative ? { ...cumulative, url, id, outcome: "OPEN", status: null, bodyHash: null } : null;
++        if (dispatch) context.getStore().dispatches.push(dispatch);
++        try { record({ type: "STARTED", id, sourceId, url, active, ...(cumulative ? { cumulative } : {}) }); }
+         catch (error) { active -= 1; throw error; }
+         let settled = false;
+         return {
+@@ -89,7 +94,8 @@
+                   fs.writeFileSync(path.join(captureRoot, id + ".bin"), result.bytes, { flag: "wx", mode: 0o600 });
+                 }
+               }
+-              record({ type: "SETTLED", id, sourceId, url,
++              if (dispatch) Object.assign(dispatch, { outcome: error ? "ERROR" : "FINISHED", status: result?.status ?? null, bodyHash });
++              record({ type: "SETTLED", id, sourceId, url, ...(cumulative ? { cumulative } : {}),
+                 outcome: error ? "ERROR" : "FINISHED",
+                 status: result?.status ?? null, response: result ? { ...result, bytes: undefined } : null,
+                 bodyHash, capturedByteLength: result?.bytes?.length ?? null, error: error?.message ?? null });
+@@ -114,7 +120,7 @@
+     journalPath: journal,
+     startedCount: () => count,
+     source(sourceId, operation) {
+-      const value = { kind, enter, sourceId, deadlineAt: Date.now() + ADMISSION_LIMITS.sourceTimeoutMs };
++      const value = { kind, enter, sourceId, campaign, dispatches: [], deadlineAt: Date.now() + ADMISSION_LIMITS.sourceTimeoutMs };
+       return context.run(value, operation);
+     },
+   };
+--- a/lib/secure-transport.mjs
++++ b/lib/secure-transport.mjs
+@@ -839,8 +839,10 @@
+   } = {},
+   redirectCount = 0,
+   redirectHosts = [],
++  dispatchStart = null,
+ ) {
+   const admission = admissionContext();
++  dispatchStart ??= admission?.dispatches?.length ?? 0;
+   if (admission) {
+     timeoutMs = Math.min(timeoutMs, 15000);
+     totalTimeoutMs = Math.min(totalTimeoutMs, 45000);
+@@ -910,6 +912,7 @@
+       },
+       redirectCount + 1,
+       visitedHosts,
++      dispatchStart,
+     );
+   }
+   if (!Buffer.isBuffer(hop.bytes) || hop.bytes.length > maximumBytes) {
+@@ -925,5 +928,6 @@
+     notModified: hop.notModified === true,
+     revalidationStatus: hop.revalidationStatus || null,
+     transport: hop.transport,
++    ...(admission?.kind === "SCOPED" ? { dispatches: structuredClone(admission.dispatches.slice(dispatchStart)) } : {}),
+   };
+ }
+--- a/lib/fetch.mjs
++++ b/lib/fetch.mjs
+@@ -1,4 +1,4 @@
+-import { diagnosticContext } from "./request-admission.mjs";
++import { diagnosticContext, admissionContext } from "./request-admission.mjs";
+ import { setTimeout as sleep } from "node:timers/promises";
+
+ import { isThinExtract, looksBlocked, normalizeHtml } from "./content.mjs";
+@@ -506,6 +506,7 @@
+       });
+     }
+     if (source.fetchMode === "RENDERED" || selectorsFor(source, sourceUrl).length > 0) {
++      if (admissionContext()?.kind === "SCOPED") throw new Error("BOUNDED_RENDERED_UNSUPPORTED");
+       return await fetchRendered(url, source, sourceUrl, {
+         requestScheduler,
+         conditionalCache,
+@@ -519,6 +520,7 @@
+     });
+     if (looksBlocked(initial.status, initial.body) || isThinExtract(normalizeHtml(initial.body, source.recipe), source.recipe)) {
+       if (diagnosticContext()) return { ...initial, error: "DIAGNOSTIC_RENDERED_UNRESOLVED", status: 0 };
++      if (admissionContext()?.kind === "SCOPED") throw new Error("BOUNDED_RENDERED_UNSUPPORTED");
+       const rendered = await fetchRendered(url, source, sourceUrl, {
+         requestScheduler,
+         conditionalCache,
+--- a/lib/watcher-transport-export.mjs
++++ b/lib/watcher-transport-export.mjs
+@@ -5,6 +5,7 @@
+ import { readVerifiedWatcherTransportReceipt } from "./watcher-transport-provenance.mjs";
+
+ const HASH_RE = /^[a-f0-9]{64}$/;
++const ATTEMPT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
+ const MAX_RECEIPTS = 20_000;
+ const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
+ const MAX_RECEIPT_COLLECTION_BYTES = 128 * 1024 * 1024;
+@@ -111,7 +112,7 @@
+   return Object.freeze({ current, selected: Object.freeze(selected) });
+ }
+
+-function persistedReceiptRow(ledger, receiptCanonicalHash) {
++function persistedReceiptRow(ledger, receiptCanonicalHash, selectedAttempt = null) {
+   const rows = ledger.db.prepare(`
+     SELECT
+       provenance.*,
+@@ -142,10 +143,13 @@
+     fail("TRANSPORT_PROVENANCE_EXPORT_CLOSURE_INVALID", "selected receipt does not resolve to one persisted ledger row");
+   }
+   const row = rows[0];
+-  if (row.run_kind !== "FULL" || row.attempt_state !== "COMMITTED" || row.published_at === null) {
++  if (row.attempt_state !== "COMMITTED" || row.published_at === null
++    || (selectedAttempt
++      ? row.run_kind !== selectedAttempt.run_kind
++      : row.run_kind !== "FULL")) {
+     fail(
+       "TRANSPORT_PROVENANCE_EXPORT_ATTEMPT_UNPUBLISHED",
+-      "bridge evidence must come from a committed, immutably published FULL attempt",
++      "bridge evidence must come from the selected committed, immutably published attempt",
+     );
+   }
+   return row;
+@@ -307,21 +311,32 @@
+   return Object.freeze(selected.sort());
+ }
+
+-function latestPublishedFullAttempt(ledger) {
+-  const attempt = ledger.db.prepare(
+-    "SELECT attempt_id, registry_hash, started_at, published_at, artifact_path "
+-      + "FROM attempts "
+-      + "WHERE run_kind='FULL' AND state='COMMITTED' "
+-      + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL "
+-      + "ORDER BY started_at DESC, attempt_id DESC LIMIT 1",
+-  ).get();
++function publishedCandidateAttempt(ledger, boundedAttemptId) {
++  const exactBounded = boundedAttemptId !== null;
++  if (exactBounded && (typeof boundedAttemptId !== "string" || !ATTEMPT_ID_RE.test(boundedAttemptId))) {
++    fail("TRANSPORT_CANDIDATE_PROOF_SELECTION_INVALID", "bounded candidate proof requires an exact safe attempt id");
++  }
++  const attempt = exactBounded
++    ? ledger.db.prepare(
++        "SELECT attempt_id, run_kind, registry_hash, started_at, published_at, artifact_path "
++          + "FROM attempts WHERE attempt_id=? AND run_kind='SCOPED' AND state='COMMITTED' "
++          + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL",
++      ).get(boundedAttemptId)
++    : ledger.db.prepare(
++        "SELECT attempt_id, run_kind, registry_hash, started_at, published_at, artifact_path "
++          + "FROM attempts WHERE run_kind='FULL' AND state='COMMITTED' "
++          + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL "
++          + "ORDER BY started_at DESC, attempt_id DESC LIMIT 1",
++      ).get();
+   const currentRegistryHash = ledger.getMeta("registry_hash");
+   if (!attempt
+     || !HASH_RE.test(String(currentRegistryHash || ""))
+     || attempt.registry_hash !== currentRegistryHash) {
+     fail(
+       "TRANSPORT_CANDIDATE_PROOF_REGISTRY_MISMATCH",
+-      "latest published FULL does not bind the current source registry",
++      exactBounded
++        ? "exact published SCOPED attempt does not bind the current source registry"
++        : "latest published FULL does not bind the current source registry",
+     );
+   }
+   return Object.freeze({ ...attempt, currentRegistryHash });
+@@ -331,19 +346,20 @@
+   ledger,
+   receiptCanonicalHashes = null,
+   allCurrentAuthenticated = false,
++  boundedAttemptId = null,
+ } = {}) {
+   assertLedger(ledger);
+   const selected = explicitCandidateReceiptHashes(
+     receiptCanonicalHashes,
+     allCurrentAuthenticated,
+   );
+-  const latest = latestPublishedFullAttempt(ledger);
++  const latest = publishedCandidateAttempt(ledger, boundedAttemptId);
+   const receipts = [];
+   const contentArtifacts = new Map();
+   const sourceRegistryHashes = new Set();
+
+   for (const receiptCanonicalHash of selected) {
+-    const row = persistedReceiptRow(ledger, receiptCanonicalHash);
++    const row = persistedReceiptRow(ledger, receiptCanonicalHash, latest);
+     const source = ledger.db.prepare(
+       "SELECT active, registry_hash FROM sources WHERE source_id=?",
+     ).get(row.source_id);
+@@ -354,7 +370,7 @@
+       || source.registry_hash !== row.source_registry_entry_hash) {
+       fail(
+         "TRANSPORT_CANDIDATE_PROOF_NOT_CURRENT",
+-        "candidate proof receipt is stale, inactive, or outside the latest FULL",
++        "candidate proof receipt is stale, inactive, or outside the selected published attempt",
+       );
+     }
+     const verified = readVerifiedWatcherTransportReceipt({
+--- a/test/bounded-pilot-entry.test.mjs
++++ b/test/bounded-pilot-entry.test.mjs
+@@ -50,11 +50,9 @@
+   assert.throws(() => parseRunArguments(["--bounded-pilot-manifest", "/tmp/pilot", "--bounded-pilot-digest", "0".repeat(64), "--release-bundle", "/tmp/bundle", "--release-binding", "/tmp/binding", "--expected-app-commit", snapshot, "--max-bundle-age-seconds", "60", "--only", "x"]), /diagnostic|RUN_ARGUMENT/);
+ });
+
+-test("bounded source limits are enforced by the durable admission gate", async () => {
++test("bounded admission cannot instantiate a process-local source limit without cumulative authority", () => {
+   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bounded-admission-test-"));
+-  const gate = createRequestAdmissionControl(root, { kind: "SCOPED", sourceLimits: new Map([["issuer-alpha", 1]]) });
+-  const first = await gate.enter("https://issuer.example/alpha", "issuer-alpha", Date.now() + 1000);
+-  first.finish({ status: 200 });
+-  await assert.rejects(() => gate.enter("https://issuer.example/alpha", "issuer-alpha", Date.now() + 1000), /SOURCE_LIMIT/);
++  assert.throws(() => createRequestAdmissionControl(root,
++    { kind: "SCOPED", sourceLimits: new Map([["issuer-alpha", 1]]) }), /CUMULATIVE_AUTHORITY_REQUIRED/);
+   fs.rmSync(root, { recursive: true, force: true });
+ });
+--- a/test/fixtures/settlement-fault.mjs
++++ b/test/fixtures/settlement-fault.mjs
+@@ -13,12 +13,26 @@
+   const realWriteSync = fs.writeSync;
+   let injected = false;
++  let interruptTorn = false;
+   fs.writeSync = function (...args) {
+-    const payload = typeof args[1] === "string" ? args[1] : null;
++    const payload = typeof args[1] === "string"
++      ? args[1]
++      : Buffer.isBuffer(args[1]) ? args[1].toString("utf8") : null;
++    if (interruptTorn) {
++      interruptTorn = false;
++      const error = new Error("EIO: interrupted torn write");
++      error.code = "EIO";
++      throw error;
++    }
+     if (!injected && payload && payload.includes('"type":"SETTLED"')) {
+       injected = true;
+       if (mode === "torn") {
++        if (Buffer.isBuffer(args[1])) {
++          const partial = args[1].subarray(0, Math.max(1, Math.floor(args[1].length / 2)));
++          interruptTorn = true;
++          return realWriteSync.call(this, args[0], partial, 0, partial.length);
++        }
+         const partial = payload.slice(0, Math.max(1, Math.floor(payload.length / 2)));
+-        return realWriteSync.call(this, args[0], partial, ...args.slice(2));
++        return realWriteSync.call(this, args[0], partial);
+       }
+       const error = new Error("EIO: i/o error, write");
+       error.code = "EIO";

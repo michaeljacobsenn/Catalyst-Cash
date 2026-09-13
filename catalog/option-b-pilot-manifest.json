@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-12T22:13:37.286Z",
+  "preparedAt": "2026-09-13T03:23:28.438Z",
   "applicationSnapshotCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
   "applicationSnapshot": {
     "baseCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
@@ -1463,10 +1463,20 @@
     "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
     "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
-    "pilotToolSha256": "6d3c7d1a9dedf543a91b1579664ea22bdbf535c79b8f5caf66bfde9157e51337",
+    "pilotToolSha256": "06ed6a85825787c9c10d7b86c30d59e830b0578c33e8ec8b4280559406e74631",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
-    "boundedWatcherPatchSha256": "717956848cc7f407929e55220748b6fe880dbb20ffabb922a8bd34628af8af9a",
-    "boundedWatcherBuilderSha256": "cc975d749d91cbc9cc50b4d7f61f08a88624227a0204f7385481f119382cf7a6",
+    "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
+    "boundedWatcherBuilderSha256": "80403e53bc051fab050e5fcf437d7d40d50869cbe84d53d6ab3bed21a0e5c119",
+    "executableWatcherPatchSha256": "86496657dbb8b64e18995d65c2732b4faaa544e87565fa6e68a26b6496be8b9f",
+    "executableWatcherInputs": {
+      "scripts/acquisition-grant-ledger.mjs": "e8f828075b8e238c3ab6a29c151b96df350799ee6a4672cb3dc2a4681af829d0",
+      "scripts/acquisition-approved-extension.mjs": "5b71acb15c2b1f4f437bc117ead70d29a463acd210e0033fbca99348b992c90d",
+      "scripts/runtime-patches/bounded-executable/campaign.mjs": "8a99b855b75f6375feaad21d74b77b5b5b7650a92e24eaeeeb476a701fbfe8bf",
+      "scripts/runtime-patches/bounded-executable/authorization.mjs": "f8e35b2ff21d3351fabdffd82ca5ef910f4b1a7f552eba5b71551e24dbd0c79b",
+      "scripts/runtime-patches/bounded-executable/offline-network.mjs": "c612ca93b8f10ab61c8aa44184244459c6342349ffdf42a254dba1edddc19722",
+      "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
+      "shared/catalogSigningKeys.js": "5ad56d802f6738fb0a15769392409f322cf5588c231b5cd5caebd0ff1c17b39f"
+    },
     "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
     "watchPlanTypedAdapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e"
   },
@@ -1520,5 +1530,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "19a7a49dbd9042c430dfe26b9badf781533e850cda805b4adad1a4a13d561462"
+  "manifestDigest": "a887f3675d3e39a091767f855052bcb6d0c0c9a1f76f1d28f36e72afc4f6a3f1"
 }

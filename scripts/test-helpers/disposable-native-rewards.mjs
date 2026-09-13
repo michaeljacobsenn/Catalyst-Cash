@@ -88,7 +88,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}) {
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
-  recordExpiryOffsetsMs = {} }) {
+  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "option-b-native-proof-")));
   const runtimeRoot = path.join(root, "accepted-runtime"), stateRoot = path.join(root, "state");
   fs.mkdirSync(stateRoot);
@@ -109,7 +109,8 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const exporter = await native("lib/watcher-transport-export.mjs");
   const releaseHelper = await native("test/helpers/record-release-v2.mjs");
   const cleanupTasks = [];
-  const transport = transportHelper.createWatcherTransportFixture({ after: (f) => cleanupTasks.push(f) }, stateRoot);
+  const transport = transportHelper.createWatcherTransportFixture({ after: (f) => cleanupTasks.push(f) }, stateRoot,
+    watcherRuntimePackageRootHash ? { runtimePackageRootHash: watcherRuntimePackageRootHash } : {});
   const trust = hostHelper.createOfficialHostTestTrust();
   cleanupTasks.push(trust.cleanup);
   const ledger = new control.CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"), {
@@ -135,20 +136,21 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const recordsByUrl = Map.groupBy(selectedRecords, (record) => record.sourceCandidates[0].url);
   const recordsBySource = new Map();
   const sources = [...recordsByUrl].map(([url, sourceRecords], index) => {
-    const hostname = new globalThis.URL(url).hostname.replace(/^www\./, "");
+    const transportHostname = new globalThis.URL(url).hostname;
+    const authorityHostname = transportHostname.replace(/^www\./u, "");
     const candidateText = candidateBody(sourceRecords, rawById);
     const capture = captures.persistCaptureObject(stateRoot, Buffer.from(candidateText));
     const sourceId = "disposable-native-source-" + index;
     recordsBySource.set(sourceId, sourceRecords);
     return { sourceId, fetchMode: "HTTP",
       recipe: { version: "disposable-html-v2", minChars: 1, selectors: [], dropPatterns: [], attributeAllowlist: [], expectedContentType: "HTML" },
-      urls: [{ url, role: "PRIMARY", allowedHosts: [hostname], selector: null, contentType: "HTML" }],
+      urls: [{ url, role: "PRIMARY", allowedHosts: [transportHostname], selector: null, contentType: "HTML" }],
       facts: sourceRecords.map((r) => ({ factId: r.recordId, surfaceId: r.surfaceId,
         assertions: [r.recordIdentity.runtimeAssertion,
           { field: "sourceUrl", operator: "CONTAINS", value: url, unit: null, scope: r.recordIdentity.canonicalEntityId }],
         requiredSourceRoles: ["PRIMARY"], lifecycleFields: [] })),
       probation: { requiredSuccesses: 1, successfulNights: 0 }, singleSourceException: null,
-      metadata: { officialHostAttestations: [{ hostname, reviewedBy: "catalog-independent-safety-net", approvedBy: "catalog-maintenance-judge",
+      metadata: { officialHostAttestations: [{ hostname: authorityHostname, reviewedBy: "catalog-independent-safety-net", approvedBy: "catalog-maintenance-judge",
         verifiedAt: now, expiresAt: "2027-07-28T04:00:00.000Z", evidenceHash: capture.objectHash }] }, active: true };
   });
   const manifest = { schemaVersion: 1, generatedAt: new Date(Date.parse(now) - 60_000).toISOString(), catalogVersion: now.slice(0, 10) + ".1",
@@ -219,18 +221,20 @@ export async function prepareDisposableNativeRegistry(f, now) {
     const records = f.recordsBySource.get(source.sourceId);
     const candidateText = candidateBody(records, f.rawById);
     const raw = recordCapture(Buffer.from(candidateText));
-    const sourceUrl = source.urls[0], hostname = sourceUrl.allowedHosts[0];
+    const sourceUrl = source.urls[0];
+    const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
+    const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
     const registryHash = hash(source);
     const receipt = { schemaVersion: 2, receiptType: "CANDIDATE_PINNED_FETCH", sourceId: source.sourceId,
       sourceRegistryHash: registryHash, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
-      finalHost: hostname, allowedHosts: sourceUrl.allowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
+      finalHost: hostname, allowedHosts: receiptAllowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
       transport: "PINNED_HTTPS", httpStatus: 200, contentType: "text/html", selectorRef: null,
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now };
     const rr = recordCapture(Buffer.from(canonicalJson(receipt) + "\n"));
     ledger.db.prepare(`INSERT INTO candidate_capture_receipts(receipt_hash,source_id,source_registry_hash,source_role,requested_url,final_url,
       final_host,allowed_hosts_json,redirect_hosts_json,fetch_mode,http_status,content_type,selector_ref,content_object_hash,content_hash,byte_length,retrieved_at,created_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(rr.objectHash, source.sourceId, registryHash, "PRIMARY", sourceUrl.url, sourceUrl.url,
-      hostname, canonicalJson(sourceUrl.allowedHosts), canonicalJson([hostname]), "HTTP", 200, "text/html", null, raw.objectHash, raw.contentHash, raw.byteLength, now, now);
+      hostname, canonicalJson(receiptAllowedHosts), canonicalJson([hostname]), "HTTP", 200, "text/html", null, raw.objectHash, raw.contentHash, raw.byteLength, now, now);
     const citation = { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now, selectorRef: null, receiptHash: rr.objectHash };
     const packet = { schemaVersion: 1, packetType: "DISCOVERY_PROPOSAL", proposalId: "disposable-proposal-" + index, generatedAt: mutationAt,
@@ -256,7 +260,7 @@ export async function prepareDisposableNativeRegistry(f, now) {
   return { attestations, hostApprovals, sets };
 }
 
-export async function completeDisposableNativeRelease(f, { now, snapshot }) {
+export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture }) {
   const authority = await prepareDisposableNativeRegistry(f, now);
   const { ledger, control: { hashJson: hash, AttemptPublisher, sha256Hex }, stateRoot, plan } = f;
   const attempt = ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: f.sources.map((s) => s.sourceId) });
@@ -266,7 +270,8 @@ export async function completeDisposableNativeRelease(f, { now, snapshot }) {
   for (const source of f.sources) {
     const records = f.recordsBySource.get(source.sourceId);
     const sourceText = sourceBody(records, f.rawById);
-    const docs = f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
+    const docs = executeCapture ? await executeCapture({ source, sourceRegistryHash: attempt.registryHash,
+      attemptId: attempt.attemptId, phase: 'FIRST_PASS', retrievedAt: now, sourceText }) : f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
       attemptId: attempt.attemptId, phase: "FIRST_PASS", retrievedAt: now,
       valuesByRole: { PRIMARY: sourceText } });
     const observedHash = hash(docs.map((d) => ({ role: d.role, contentType: "HTML", contentHash: d.contentHash })));
@@ -288,6 +293,10 @@ export async function completeDisposableNativeRelease(f, { now, snapshot }) {
   const summary = { durationMs: 0, totals: { NEW_BASELINE: f.sources.length }, fullCurrent: workPlan.currentness.fullyCurrent, backlogCount: workPlan.events.length };
   publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
   publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
+  if (executeCapture) {
+    const journalPath = path.join(stateRoot, "artifacts", "inflight", attempt.attemptId, "request-admission.txt");
+    publisher.writeArtifact(attempt.attemptId, "request-admission.txt", fs.readFileSync(journalPath, "utf8"), "text/plain");
+  }
   ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
   const exported = f.exporter.buildCandidateWatcherTransportBridgeArtifactSet({ ledger, receiptCanonicalHashes: documents.map((d) => d.receiptCanonicalHash) });
   const receipts = JSON.parse(exported.artifacts.find((a) => a.name === "transport-provenance-receipts.json").bytes);

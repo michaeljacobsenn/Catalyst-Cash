@@ -58,8 +58,9 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { acquisitionCeilingsForLedger, ORIGINAL_ACQUISITION_CEILINGS } from "./acquisition-approved-extension.mjs";
+import { acquisitionCeilingsForLedger, ORIGINAL_ACQUISITION_CEILINGS, APPROVED_ACQUISITION_LEDGER, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 
 /** Original ceilings; only the explicitly scoped approved extension differs. */
 export const GRANT_CEILINGS = ORIGINAL_ACQUISITION_CEILINGS;
@@ -240,7 +241,7 @@ function sleepBriefly(milliseconds) {
  * exclusive `mkdir` fails; if some external actor nevertheless replaces the
  * directory, the changed token makes release leave that successor lock alone.
  */
-function withLedgerLock(ledgerPath, critical) {
+function withLedgerLock(ledgerPath, critical, { retainOnFailure = false } = {}) {
   const lockPath = `${ledgerPath}.lock`;
   const ownerToken = crypto.randomUUID();
   const deadline = Date.now() + LOCK_WAIT_MS;
@@ -259,17 +260,24 @@ function withLedgerLock(ledgerPath, critical) {
       sleepBriefly(5);
     }
   }
+  let completed = false;
   try {
     fs.writeFileSync(path.join(lockPath, "owner.json"),
       JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token: ownerToken }), { mode: 0o600 });
-    return critical();
+    const result = critical();
+    completed = true;
+    return result;
   } finally {
+    let pending = false;
+    try { pending = Boolean(JSON.parse(fs.readFileSync(path.join(lockPath, 'owner.json'))).pending); } catch { pending = retainOnFailure; }
+    if (!(retainOnFailure && !completed && pending)) {
     try {
       const owner = JSON.parse(fs.readFileSync(path.join(lockPath, "owner.json"), "utf8"));
       if (owner?.token === ownerToken) fs.rmSync(lockPath, { recursive: true, force: true });
     } catch {
       // Leaving it is the conservative failure: the next caller refuses rather
       // than proceeding against accounting nobody is guarding.
+    }
     }
   }
 }
@@ -328,6 +336,7 @@ export function readAcquisitionLedger(ledgerPath) {
   let malformed = 0;
   let starts = 0;
   let reportedBrowserSeconds = 0;
+  if (text !== "" && !text.endsWith("\n")) malformed += 1;
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     let parsed;
@@ -375,6 +384,103 @@ export function acquisitionState(ledgerPath) {
     malformedLines: ledger.malformed,
     ceilings,
   };
+}
+
+const PILOT_PREFIX = "approved-option-b-supervised-pilot-20260912-group-";
+const PILOT_BASELINE_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
+const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+function pilotLedgerBytes(resolved, qualification) {
+  if (resolved !== APPROVED_ACQUISITION_LEDGER && !(qualification === true
+    && resolved.startsWith(fs.realpathSync(osTemporaryDirectory()) + path.sep)
+    && resolved.split(path.sep).some(part => part.startsWith("bounded-offline-")))) {
+    throw fail("ACQUISITION_PILOT_LEDGER_UNAUTHORIZED", "bounded ledger must be the approved ledger or an isolated offline qualification copy");
+  }
+  const stat = fs.lstatSync(resolved);
+  if (!stat.isFile() || stat.nlink !== 1) throw fail("ACQUISITION_LEDGER_IDENTITY_UNRESOLVED", "regular single-link ledger required");
+  const bytes = fs.readFileSync(resolved);
+  validateApprovedLedgerBaseline(bytes);
+  let end = 0;
+  for (let i = 0; i < 429; i++) { end = bytes.indexOf(10, end) + 1; if (!end) throw fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "pilot baseline missing"); }
+  if (digest(bytes.subarray(0, end)) !== PILOT_BASELINE_HASH) throw fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "429-start pilot prefix differs");
+  return { bytes, stat };
+}
+function osTemporaryDirectory() { return os.tmpdir(); }
+
+/** One durable START in the existing ledger, never a second accounting truth.
+ * Qualification copies cannot be selected by the operational runner; its offline
+ * branch installs deterministic transport before permitting this option.
+ */
+export function admitBoundedWatcherStart({ ledgerPath, groupIndex, request, qualification = false, identity } = {}) {
+  const resolved = canonicalLedgerPath(ledgerPath);
+  if (!Number.isSafeInteger(groupIndex) || groupIndex < 0 || groupIndex > 9
+    || !request || !/^[a-f0-9-]{36}$/.test(request.requestId || "")
+    || !/^[a-f0-9]{64}$/.test(request.manifestDigest || "")
+    || !/^[a-f0-9]{40}$/.test(request.appSnapshotCommit || "")
+    || typeof request.sourceId !== "string" || !request.sourceId
+    || typeof request.attemptId !== "string" || !request.attemptId
+    || new URL(request.url).protocol !== "https:") throw fail("ACQUISITION_PILOT_INPUT_INVALID", "exact dispatch identity required");
+  return withLedgerLock(resolved, () => {
+    const { bytes, stat } = pilotLedgerBytes(resolved, qualification);
+    if (identity && (identity.dev !== stat.dev || identity.ino !== stat.ino)) throw fail("ACQUISITION_LEDGER_IDENTITY_UNRESOLVED", "ledger replaced since authority validation");
+    const committed = readAcquisitionLedger(resolved);
+    if (committed.malformed) throw fail("ACQUISITION_ACCOUNTING_UNREADABLE", "torn or malformed ledger; dispatch refused");
+    const campaign = PILOT_PREFIX + groupIndex;
+    const pilot = committed.records.filter(r => r.type === START && r.campaign.startsWith(PILOT_PREFIX));
+    if (committed.starts >= 600) throw fail("ACQUISITION_CEILING_REACHED", "global 600 starts exhausted");
+    if (pilot.length >= 50) throw fail("ACQUISITION_PILOT_CEILING_REACHED", "pilot 50 starts exhausted");
+    if (pilot.filter(r => r.campaign === campaign).length >= 5) throw fail("ACQUISITION_SOURCE_CEILING_REACHED", "source cumulative five starts exhausted");
+    const bindingBytes = Buffer.from(JSON.stringify(request));
+    const record = { type: START, at: new Date().toISOString(), campaign,
+      host: new URL(request.url).hostname, transport: "watcher-pinned-https:" + digest(bindingBytes) };
+    const recordBytes = Buffer.from(JSON.stringify(record) + "\n");
+    // The existing lock is a pending append journal, not evidence of refunded
+    // allowance. Crash/failure retains it until an operator completes these bytes.
+    const ownerPath = path.join(resolved + ".lock", "owner.json");
+    const owner = JSON.parse(fs.readFileSync(ownerPath));
+    const pending = { ...owner, pending: { offset: bytes.length, prefixHash: digest(bytes),
+      recordBase64: recordBytes.toString("base64") } };
+    const fd = fs.openSync(ownerPath, "w");
+    try { fs.writeFileSync(fd, JSON.stringify(pending)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    const lockFd = fs.openSync(resolved + ".lock", "r");
+    try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
+    appendRecord(resolved, record);
+    return { ledgerPath: resolved, offset: bytes.length, recordHash: digest(recordBytes), request: structuredClone(request) };
+  }, { retainOnFailure: true });
+}
+
+/** Explicit completion of an uncertain append. Never truncate or refund.
+ * No transport/receipt is resumed from this consumed reservation.
+ */
+export function recoverBoundedWatcherAppend({ ledgerPath, ownerToken, qualification = false } = {}) {
+  const resolved = canonicalLedgerPath(ledgerPath);
+  pilotLedgerBytes(resolved, qualification);
+  const ownerPath = path.join(resolved + ".lock", "owner.json");
+  const owner = JSON.parse(fs.readFileSync(ownerPath));
+  if (owner.token !== ownerToken || !owner.pending) throw fail("ACQUISITION_RECOVERY_REFUSED", "exact abandoned lock owner and pending append required");
+  if (!qualification) throw fail('ACQUISITION_RECOVERY_AUTHORITY_REQUIRED', 'operational recovery requires separately authorized protected repair; this private API qualifies disposable recovery only');
+  try { process.kill(owner.pid, 0); throw fail('ACQUISITION_RECOVERY_LIVE_WRITER', 'LIVE_WRITER: recovery cannot race the admission owner'); }
+  catch (error) { if (error.code !== 'ESRCH') throw error; }
+  const claim = path.join(resolved + '.lock', 'recovery');
+  try { fs.mkdirSync(claim); } catch { throw fail('ACQUISITION_RECOVERY_REFUSED', 'another recovery holds the original lock'); }
+  if (JSON.parse(fs.readFileSync(ownerPath)).token !== ownerToken) throw fail('ACQUISITION_RECOVERY_REFUSED', 'original lock changed');
+  const bytes = fs.readFileSync(resolved), pending = owner.pending;
+  const record = Buffer.from(pending.recordBase64, "base64");
+  if (!Number.isSafeInteger(pending.offset) || digest(bytes.subarray(0, pending.offset)) !== pending.prefixHash
+    || !record.toString().endsWith("\n") || validateRecord(JSON.parse(record)) === null
+    || bytes.length < pending.offset || bytes.length > pending.offset + record.length
+    || !bytes.subarray(pending.offset).equals(record.subarray(0, bytes.length - pending.offset))) {
+    throw fail("ACQUISITION_RECOVERY_REFUSED", "pending bytes do not exactly extend retained ledger");
+  }
+  const fd = fs.openSync(resolved, "a");
+  try {
+    const suffix = record.subarray(bytes.length - pending.offset);
+    let offset = 0;
+    while (offset < suffix.length) { const n = fs.writeSync(fd, suffix, offset, suffix.length - offset); if (!n) throw fail("ACQUISITION_RECOVERY_REFUSED", "write made no progress"); offset += n; }
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  if (JSON.parse(fs.readFileSync(ownerPath)).token !== ownerToken) throw fail("ACQUISITION_RECOVERY_REFUSED", "lock owner changed");
+  fs.rmSync(resolved + ".lock", { recursive: true });
+  return { consumed: true, transportResumed: false, offset: pending.offset, recordHash: digest(record) };
 }
 
 /**

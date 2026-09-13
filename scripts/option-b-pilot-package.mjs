@@ -7,18 +7,16 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { acquisitionState, installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
+import { acquisitionState } from "./acquisition-grant-ledger.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { buildRewardsEvidenceTargets } from "./catalog-rewards-evidence-audit.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { buildTypedRecordAdapterAudit, buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
 import { prepareRetainedNativeRewardsAssociations } from "./rewards-native-extract-preparation.mjs";
-import { acquireRewardsSourceGroup } from "./source-group-evidence.mjs";
 import { canonicalRewardsRecordParts } from "../shared/rewardsRecordIdentity.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_MANIFEST = path.join(ROOT, "catalog/option-b-pilot-manifest.json");
-const EVIDENCE_ROOT = path.join(path.dirname(APPROVED_ACQUISITION_LEDGER), "option-b-pilot-evidence");
 const CENSUS_PATH = path.join(path.dirname(APPROVED_ACQUISITION_LEDGER),
   "release-evidence-gap-package/operational-feasibility-census.json");
 const BASELINE_STARTS = 429;
@@ -307,6 +305,11 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       sourceGroupEvidenceSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/source-group-evidence.mjs"))),
       boundedWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/bounded-pilot.patch"))),
       boundedWatcherBuilderSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/prepare-freshness-runtime.mjs"))),
+      executableWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, 'scripts/runtime-patches/bounded-executable.patch'))),
+      executableWatcherInputs: Object.fromEntries(['scripts/acquisition-grant-ledger.mjs', 'scripts/acquisition-approved-extension.mjs',
+        'scripts/runtime-patches/bounded-executable/campaign.mjs', 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+        'scripts/runtime-patches/bounded-executable/offline-network.mjs', 'shared/catalogEnvelopeSignature.js', 'shared/catalogSigningKeys.js']
+        .map(name => [name, sha256Bytes(fs.readFileSync(path.join(ROOT, name)))])),
       watchPlanRecordContractHash: census.summary.recordContractHash,
       watchPlanTypedAdapterContractHash: currentAdapterContractHash,
     },
@@ -348,7 +351,27 @@ function verifySnapshotBoundary(manifest) {
     "scripts/prepare-freshness-runtime.mjs",
     "scripts/bounded-pilot-entry.mjs",
     "scripts/bounded-pilot-entry.test.mjs",
+    "scripts/OPTION-B-INACTIVE-INSTALLATION.md",
+    "scripts/option-b-installation-contract.mjs",
+    "scripts/option-b-installation-package.mjs",
+    "scripts/option-b-installation-package.test.mjs",
+    "scripts/acquisition-grant-ledger.mjs",
+    "scripts/bounded-dispatch-proof.mjs",
+    "scripts/bounded-entry.test.mjs",
+    "scripts/bounded-executable.test.mjs",
+    "scripts/bounded-native-intake.test.mjs",
+    "scripts/bounded-native-loader.mjs",
+    "scripts/bounded-selection.test.mjs",
+    "scripts/frozen-pilot-application.mjs",
+    "scripts/option-b-protected-selection.mjs",
+    "scripts/rewards-native-record-consumer-compiler.mjs",
+    "scripts/test-helpers/disposable-native-rewards.mjs",
+    "scripts/test-helpers/bounded-offline.mjs",
     "scripts/runtime-patches/bounded-pilot.patch",
+    "scripts/runtime-patches/bounded-executable.patch",
+    "scripts/runtime-patches/bounded-executable/authorization.mjs",
+    "scripts/runtime-patches/bounded-executable/campaign.mjs",
+    "scripts/runtime-patches/bounded-executable/offline-network.mjs",
   ]);
   const trackedChanges = execFileSync("git", ["diff", "--name-only", manifest.applicationSnapshotCommit], {
     cwd: ROOT, encoding: "utf8",
@@ -396,10 +419,13 @@ function authorityFileStatus(authority) {
   return rows;
 }
 
-export async function validatePilotManifest(manifest) {
+export async function validatePilotManifest(manifest, { frozenApplicationCheckout } = {}) {
   const { manifestDigest, ...body } = manifest;
   if (manifestDigest !== sha256Canonical(body)) throw new TypeError("pilot manifest digest mismatch");
-  verifySnapshotBoundary(manifest);
+  if (frozenApplicationCheckout) {
+    const { verifyFrozenPilotApplication } = await import('./frozen-pilot-application.mjs');
+    verifyFrozenPilotApplication({ checkout: frozenApplicationCheckout, manifest, implementation: ROOT });
+  } else verifySnapshotBoundary(manifest);
   const rebuilt = await buildPilotManifestBody({
     applicationSnapshotCommit: manifest.applicationSnapshotCommit,
     preparedAt: manifest.preparedAt,
@@ -463,53 +489,8 @@ export function acquirePilotGroupLock(outputDirectory, index) {
   };
 }
 
-async function acquireGroup(manifest, index) {
-  const readiness = await validatePilotManifest(manifest);
-  const group = manifest.sourceGroups[index];
-  if (!group) throw new TypeError("valid --acquire-index is required");
-  const outputDirectory = path.join(EVIDENCE_ROOT, manifest.manifestDigest);
-  const capturePath = path.join(outputDirectory, `capture-${index}.json`);
-  if (fs.existsSync(capturePath)) throw new TypeError("pilot source group is already captured; reacquisition refused");
-  const lock = acquirePilotGroupLock(path.join(EVIDENCE_ROOT, ".campaign-locks"), index);
-  let completed = false;
-  try {
-    const ledgerBytes = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
-    const consumedBefore = pilotGroupStarts(ledgerBytes, index);
-    const remainingGroupStarts = group.maximumStarts - consumedBefore;
-    if (remainingGroupStarts < 1) throw new TypeError("pilot source group exhausted its cumulative request bound");
-    const attemptsDirectory = path.join(outputDirectory, `attempts-${index}`);
-    const attemptNumber = fs.existsSync(attemptsDirectory) ? fs.readdirSync(attemptsDirectory).length : 0;
-    const attemptPath = path.join(attemptsDirectory, `attempt-${attemptNumber}.json`);
-    writeExclusive(attemptPath, {
-      manifestDigest: manifest.manifestDigest, index, attemptNumber, consumedBefore,
-      remainingGroupStarts, before: readiness.ledger, startedAt: new Date().toISOString(),
-    });
-    const catalog = readJson(path.join(ROOT, "public/data/catalog.json"));
-    const targetByName = new Map(selectedTargetMaps(catalog).map((target) => [target.cardName, target]));
-    const record = manifest.selectedRecords.find((candidate) => candidate.recordId === group.recordIds[0]);
-    const target = targetByName.get(record.cardName);
-    const accounting = installAcquisitionAccounting({
-      ledgerPath: APPROVED_ACQUISITION_LEDGER,
-      campaign: pilotGroupCampaign(index),
-    });
-    let acquired;
-    try {
-      acquired = await acquireRewardsSourceGroup([target], {
-        accounting, timeoutMs: 8000, maximumStarts: remainingGroupStarts,
-      });
-    } finally { accounting.restore(); }
-    const after = validateLedger(manifest);
-    const consumedAfter = pilotGroupStarts(fs.readFileSync(APPROVED_ACQUISITION_LEDGER), index);
-    if (consumedAfter < consumedBefore || consumedAfter > group.maximumStarts) {
-      throw new TypeError("pilot source group exceeded its cumulative request bound");
-    }
-    writeExclusive(capturePath, { manifestDigest: manifest.manifestDigest, index, group, before: readiness.ledger, after, ...acquired });
-    completed = true;
-    assertCompleteGroupObservation(acquired);
-    return { capturePath, starts: after.starts - readiness.ledger.starts, remaining: after.remainingStarts };
-  } finally {
-    if (completed) lock.release();
-  }
+async function acquireGroup() {
+  throw new TypeError('SUPERSEDED_UNQUALIFIED_ACQUISITION: use the exact-root governed supervised entry after separate authorization');
 }
 
 export async function runPilotPackage(args = process.argv.slice(2)) {

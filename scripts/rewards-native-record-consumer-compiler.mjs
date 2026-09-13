@@ -100,11 +100,41 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
   return root;
 }
 
+export function verifyBoundedNativeCohort(bindings, dispatchProof) {
+  const selected = dispatchProof?.selectedRecords;
+  if (!Array.isArray(bindings) || !Array.isArray(selected) || selected.length !== 10
+    || dispatchProof.selectedRecordSetHash !== sha256Canonical(selected)
+    || bindings.length !== selected.length) {
+    throw new TypeError("bounded native cohort must contain the exact ten selected records");
+  }
+  const expected = new Map();
+  for (const record of selected) {
+    const key = record.surfaceId + "\0" + record.recordId;
+    if (expected.has(key) || record.surfaceId !== "REWARDS_CATALOG") {
+      throw new TypeError("bounded native cohort selection is duplicated or outside rewards");
+    }
+    expected.set(key, record);
+  }
+  const seen = new Set();
+  for (const binding of bindings) {
+    const key = binding?.surfaceId + "\0" + binding?.recordId;
+    const record = expected.get(key);
+    if (!record || seen.has(key) || binding.recordValueHash !== record.recordValueHash
+      || binding.proofTargetHash !== record.proofTargetHash || !Array.isArray(binding.sources)
+      || binding.sources.length !== 1 || binding.sources[0].url !== record.sourceUrl) {
+      throw new TypeError("bounded native cohort differs from the exact manifest record contract");
+    }
+    seen.add(key);
+  }
+  if (seen.size !== expected.size) throw new TypeError("bounded native cohort is incomplete");
+  return Object.freeze({ recordCount: seen.size, selectedRecordSetHash: dispatchProof.selectedRecordSetHash });
+}
+
 // Caller supplies the EXISTING read-only governed ledger handle with protected
 // pins. The fixed full verifier must authenticate the entire release; an agent
 // verdict, hash-only bridge or selected signing-stage proof cannot substitute.
 export async function intakeAuthenticatedNativeRewardsRelease({
-  nativeRuntimeRoot, releaseDirectory, ledger, appSnapshotCommit, asOf,
+  nativeRuntimeRoot, releaseDirectory, ledger, appSnapshotCommit, asOf, boundedDispatchIntake,
 }) {
   if (!ledger?.db || !isCanonicalIso(asOf) || !/^[a-f0-9]{40}$/.test(appSnapshotCommit || "")) {
     throw new TypeError("real governed ledger, snapshot and current clock required");
@@ -132,6 +162,15 @@ export async function intakeAuthenticatedNativeRewardsRelease({
     embedded: [...release.receiptBridge.embedded].map(([name, entry]) => [name, Buffer.from(entry.bytes)]),
   });
   internal.ledger = ledger;
+  if (boundedDispatchIntake) {
+    const { verifyBoundedDispatchIntake } = await import('./bounded-dispatch-proof.mjs');
+    const receipts = JSON.parse(Buffer.from(
+      internal.embedded.find(([name]) => name === 'transport-provenance-receipts.json')[1],
+    ).toString('utf8'));
+    internal.boundedDispatchProof = verifyBoundedDispatchIntake({ ...boundedDispatchIntake, receipts,
+      catalogLedger: ledger, trustStore: ledger.watcherTransportTrustStore });
+    internal.boundedNativeCohort = verifyBoundedNativeCohort(internal.bindings, internal.boundedDispatchProof);
+  }
   internal.readRelease = readCatalogRecordRelease;
   internal.runtimeRoot = root;
   internal.releaseDirectory = releaseDirectory;
@@ -313,6 +352,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   // Preserve the exact authenticated native signed objects in one associated
   // receipt child. Final P-256 envelope signs both receipt and native closure.
   receipt.nativeRecordProofBridge = native.bridge;
+  if (native.boundedDispatchProof) receipt.boundedDispatchProvenance = structuredClone(native.boundedDispatchProof);
   native.compiledBindings = compiledBindings;
   native.compiledReceipt = receipt;
   native.compiledAt = asOf;

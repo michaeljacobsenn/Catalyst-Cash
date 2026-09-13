@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import { createOfflineRoleAuthority, offlineRoot } from './test-helpers/bounded-offline.mjs';
+import { signCatalogEnvelope } from '../shared/catalogEnvelopeSignature.js';
+import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
+
+const api = await import(process.env.OPTION_B_SELECTION_MODULE || './option-b-protected-selection.mjs');
+test('governed selector exposes an executable cutover and rollback', () => {
+  assert.equal(typeof api.cutoverExecutableSelection, 'function');
+  assert.equal(typeof api.rollbackExecutableSelection, 'function');
+});
+async function fixture(t) {
+  const f = offlineRoot(t), root = path.join(f.root, 'install'); fs.mkdirSync(root, { mode: 0o700 });
+  const options = { output: path.join(f.root, 'stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' };
+  const stage = await api.stageExecutableSelection(options);
+  const authorityFile = path.join(f.root, 'authority.json');
+  const pair = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64url');
+  const qualificationPublicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey('spki', pair.publicKey)).toString('base64url');
+  const signAuthority = async value => {
+    const { signature: _signature, ...unsigned } = value;
+    return signCatalogEnvelope(unsigned, { keyId: 'test-selection-authority', privateKeyPkcs8, subtle: crypto.webcrypto.subtle });
+  };
+  const validFrom = new Date(Date.now() - 1000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
+  const stateRoot = path.join(f.root, 'state'); fs.mkdirSync(stateRoot);
+  const releaseBundle = path.join(f.root, 'release-bundle'), releaseBinding = path.join(f.root, 'release-binding.json');
+  const roleAuthority = await createOfflineRoleAuthority(f.root, { manifestDigest: stage.manifestDigest,
+    appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
+    selectionHash: stage.selectionHash, sourceGroupsHash: 'd'.repeat(64), releaseBindingHash: 'c'.repeat(64),
+    releaseBundle, releaseBinding, validFrom, validUntil });
+  const authority = await signAuthority({ schemaVersion: 1, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
+    selectionAllowed: true, selectionHash: stage.selectionHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true, revoked: false,
+    manifestDigest: stage.manifestDigest, appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
+    releaseBindingHash: 'c'.repeat(64), sourceGroupsHash: 'd'.repeat(64), watcherTrustHash: 'e'.repeat(64),
+    watcherPrincipalId: 'watcher-service-test-principal', ledgerPath: f.ledgerPath, stateRoot,
+    releaseBundle, releaseBinding,
+    qualificationPublicKey, offlineTransport: { body: 'offline' },
+    watcherEnvironment: { CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: roleAuthority.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: roleAuthority.trustStoreCanonicalHash, CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: path.join(f.root, 'watcher-key.json'),
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: path.join(f.root, 'watcher-trust.json'),
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: 'e'.repeat(64) },
+    roles: { watcherPrincipalId: 'watcher-service-test-principal', ...roleAuthority.roles,
+      revocationAuthorityId: 'test-revocation-authority', appSignerKeyId: 'test-selection-authority' },
+    roleAuthorizations: roleAuthority.roleAuthorizations, revocationAuthorization: roleAuthority.revocationAuthorization,
+    validFrom, validUntil });
+  fs.writeFileSync(authorityFile, JSON.stringify(authority), { mode: 0o600 });
+  return { ...f, root, stage, authorityFile, authority, signAuthority, options,
+    cutover: { root, stageDirectory: stage.directory, authorityFile, expectedCurrentHash: null } };
+}
+test('exact-root selection switches one complete pointer and rollback preserves consumption/history', async t => {
+  const f = await fixture(t), ledgerBefore = fs.readFileSync(f.ledgerPath);
+  assert.equal((await api.cutoverExecutableSelection(f.cutover)).state, 'COMMITTED');
+  assert.ok(fs.existsSync(path.join(f.root, 'current.json')));
+  fs.appendFileSync(f.ledgerPath, JSON.stringify({ type: 'START', at: new Date().toISOString(), campaign: 'offline-consumed' }) + '\n');
+  const consumed = fs.readFileSync(f.ledgerPath);
+  await api.rollbackExecutableSelection({ root: f.root, authorityFile: f.authorityFile });
+  assert.ok(!fs.existsSync(path.join(f.root, 'current.json')));
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), consumed); assert.notDeepEqual(consumed, ledgerBefore);
+  assert.equal(fs.readdirSync(f.root).filter(n => n.startsWith('history-')).length, 2);
+});
+for (const fault of ['before-switch', 'after-switch']) test('fault ' + fault + ' restores atomic prior selection', async t => {
+  const f = await fixture(t);
+  await assert.rejects(api.cutoverExecutableSelection({ ...f.cutover, fault }), /injected/);
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  assert.equal(fs.existsSync(path.join(f.root, '.selection.lock')), false);
+});
+for (const field of ['manifestDigest', 'appSnapshotCommit', 'runtimeRootHash', 'selectionAllowed', 'revoked', 'validUntil']) test('unauthorized ' + field + ' refuses before cutover', async t => {
+  const f = await fixture(t);
+  const value = field === 'selectionAllowed' ? false : field === 'revoked' ? true : field === 'validUntil' ? new Date(0).toISOString() : '0'.repeat(64);
+  fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority({ ...f.authority, [field]: value })));
+  await assert.rejects(api.cutoverExecutableSelection(f.cutover), /UNAUTHORIZED|bounded authorization/);
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+});
+test('missing, tampered, or cross-release role authority refuses before cutover', async t => {
+  const f = await fixture(t);
+  const cases = [
+    ({ roleAuthorizations: _removed, ...authority }) => authority,
+    authority => ({ ...authority, roleAuthorizations: { ...authority.roleAuthorizations,
+      reviewer: { ...authority.roleAuthorizations.reviewer, signatureBase64: 'A'.repeat(88) } } }),
+    authority => ({ ...authority, revocationAuthorization: { ...authority.revocationAuthorization,
+      releaseBindingHash: '0'.repeat(64) } }),
+  ];
+  for (const mutate of cases) {
+    fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority(mutate(f.authority))));
+    await assert.rejects(api.cutoverExecutableSelection(f.cutover), /bounded authorization/);
+    assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  }
+});
+test('concurrent selection lock, stale CAS and tampered candidate refuse', async t => {
+  const f = await fixture(t);
+  fs.mkdirSync(path.join(f.root, '.selection.lock'));
+  await assert.rejects(api.cutoverExecutableSelection(f.cutover), /CONCURRENT/);
+  fs.rmdirSync(path.join(f.root, '.selection.lock'));
+  await api.cutoverExecutableSelection(f.cutover);
+  await assert.rejects(api.cutoverExecutableSelection(f.cutover), /STALE/);
+  const doc = JSON.parse(fs.readFileSync(path.join(f.stage.directory, 'selection.json')));
+  doc.candidate.rootHash = '0'.repeat(64); fs.writeFileSync(path.join(f.stage.directory, 'selection.json'), JSON.stringify(doc));
+  await assert.rejects(api.verifyExecutableSelection(f.stage.directory), /TAMPERED/);
+});
+test('staging pins the independently qualified root, manifest and complete FULL plist bytes', async t => {
+  const f = offlineRoot(t);
+  const candidate = path.join(f.root, 'other-candidate'); fs.mkdirSync(path.join(candidate, 'runtime'), { recursive: true });
+  fs.writeFileSync(path.join(candidate, 'candidate.json'), JSON.stringify({ status: 'INACTIVE', installed: false, scheduled: false,
+    executablePatchHash: 'a'.repeat(64), outputRootHash: '0'.repeat(64) }));
+  await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'candidate-stage'), candidateRoot: path.join(candidate, 'runtime'),
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' }), /UNQUALIFIED_CANDIDATE_ROOT/);
+  const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
+  const { manifestDigest: _digest, ...body } = manifest; body.preparedAt = new Date(Date.parse(body.preparedAt) + 1).toISOString();
+  const changedManifest = path.join(f.root, 'changed-manifest.json');
+  fs.writeFileSync(changedManifest, JSON.stringify({ ...body, manifestDigest: sha256Canonical(body) }));
+  await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'manifest-stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
+    manifestFile: changedManifest, frozenApp: '/private/tmp/bounded-frozen-app-61efa670', priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME,
+    fullPlist: '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist' }), /manifest digest/);
+  const changedPlist = path.join(f.root, 'changed.plist');
+  fs.writeFileSync(changedPlist, Buffer.concat([fs.readFileSync('/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist'), Buffer.from('\n')]));
+  await assert.rejects(api.stageExecutableSelection({ output: path.join(f.root, 'plist-stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
+    manifestFile: process.env.OPTION_B_MANIFEST, frozenApp: '/private/tmp/bounded-frozen-app-61efa670',
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: changedPlist }), /FULL_CONFIG_HASH_MISMATCH/);
+});
+test('staged immutable runtime is reverified before use', async t => {
+  const f = await fixture(t), target = path.join(f.stage.directory, 'runtime/run.mjs');
+  fs.chmodSync(target, 0o600); fs.appendFileSync(target, '\n');
+  await assert.rejects(api.verifyExecutableSelection(f.stage.directory), /runtime|hash|manifest/i);
+});
+test('watcher environment rejects inherited executable injection', async t => {
+  const f = await fixture(t);
+  fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority({ ...f.authority,
+    watcherEnvironment: { ...f.authority.watcherEnvironment, NODE_OPTIONS: '--import=/tmp/untrusted.mjs' } })));
+  await assert.rejects(api.cutoverExecutableSelection(f.cutover), /bounded authorization/);
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+});
+test('frozen application verifier rejects untracked product bytes', async t => {
+  const target = '/private/tmp/bounded-frozen-app-61efa670/src/qualification-untracked.mjs';
+  fs.writeFileSync(target, 'export const forbidden = true;\n'); t.after(() => fs.rmSync(target, { force: true }));
+  const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
+  assert.throws(() => verifyFrozenPilotApplication({ checkout: '/private/tmp/bounded-frozen-app-61efa670', manifest,
+    implementation: '/private/tmp/bounded-frozen-app-61efa670' }), /clean frozen/);
+});
+test('crash after switch denies launch and explicitly restores prior without touching ledger', async t => {
+  const f = await fixture(t), before = fs.readFileSync(f.ledgerPath);
+  const input = path.join(f.root, 'crash.json'); fs.writeFileSync(input, JSON.stringify({ ...f.cutover, fault: 'crash-after-switch' }));
+  const child = spawnSync(process.execPath, ['scripts/option-b-protected-selection.mjs', '--cutover', input], { encoding: 'utf8' });
+  assert.equal(child.status, 92, child.stderr);
+  await assert.rejects(api.supervisedExecutableSelection(f.root), /PARTIAL/);
+  const owner = JSON.parse(fs.readFileSync(path.join(f.root, '.selection.lock/owner.json')));
+  await api.recoverExecutableSelection({ root: f.root, authorityFile: f.authorityFile, ownerToken: owner.token });
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
+});
+test('signed revocation cannot prevent rollback to the prior runtime', async t => {
+  const f = await fixture(t), before = fs.readFileSync(f.ledgerPath);
+  await api.cutoverExecutableSelection(f.cutover);
+  fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority({ ...f.authority, revoked: true, selectionAllowed: false })));
+  assert.equal((await api.rollbackExecutableSelection({ root: f.root, authorityFile: f.authorityFile })).state, 'ROLLED_BACK');
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
+});
+test('signed revocation cannot prevent interrupted-cutover recovery', async t => {
+  const f = await fixture(t), before = fs.readFileSync(f.ledgerPath), input = path.join(f.root, 'revoked-crash.json');
+  fs.writeFileSync(input, JSON.stringify({ ...f.cutover, fault: 'crash-after-switch' }));
+  assert.equal(spawnSync(process.execPath, ['scripts/option-b-protected-selection.mjs', '--cutover', input], { encoding: 'utf8' }).status, 92);
+  fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority({ ...f.authority, revoked: true, selectionAllowed: false })));
+  const owner = JSON.parse(fs.readFileSync(path.join(f.root, '.selection.lock/owner.json')));
+  assert.equal((await api.recoverExecutableSelection({ root: f.root, authorityFile: f.authorityFile, ownerToken: owner.token })).state, 'RECOVERED_TO_PRIOR');
+  assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
+});

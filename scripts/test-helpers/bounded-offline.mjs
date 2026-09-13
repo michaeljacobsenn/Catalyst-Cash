@@ -1,0 +1,132 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { APPROVED_ACQUISITION_LEDGER } from '../acquisition-approved-extension.mjs';
+import { sha256Canonical } from '../catalog-maintenance-adapter-contracts.mjs';
+import { signCatalogEnvelope } from '../../shared/catalogEnvelopeSignature.js';
+
+export const runtime = path.resolve(process.env.OPTION_B_CANDIDATE_ROOT);
+export const native = name => import(pathToFileURL(path.join(runtime, name)).href);
+function removeSealedTree(root) {
+  if (!fs.existsSync(root)) return;
+  const writable = directory => {
+    fs.chmodSync(directory, 0o700);
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) writable(target);
+      else if (!entry.isSymbolicLink()) fs.chmodSync(target, 0o600);
+    }
+  };
+  writable(root);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+export function offlineRoot(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bounded-offline-')));
+  t.after(() => removeSealedTree(root));
+  const ledgerPath = path.join(root, 'acquisition-ledger.jsonl');
+  fs.copyFileSync(APPROVED_ACQUISITION_LEDGER, ledgerPath);
+  return { root, ledgerPath };
+}
+export function request(overrides = {}) {
+  return { requestId: crypto.randomUUID(), sourceId: 'source-0', url: 'https://www.citi.com/pilot',
+    attemptId: 'disposable-attempt', manifestDigest: 'a'.repeat(64), appSnapshotCommit: 'b'.repeat(40), ...overrides };
+}
+export function seed(ledgerPath, count, groupIndex = null) {
+  const rows = Array.from({ length: count }, () => ({ type: 'START', at: new Date().toISOString(),
+    campaign: groupIndex === null ? 'offline-global' : 'approved-option-b-supervised-pilot-20260912-group-' + groupIndex,
+    host: 'www.citi.com', transport: 'offline-test-consumption' }));
+  fs.appendFileSync(ledgerPath, rows.map(r => JSON.stringify(r) + '\n').join(''));
+}
+export async function createOfflineRoleAuthority(root, binding) {
+  const official = await native('lib/official-host-role-auth.mjs');
+  const bounded = await native('lib/bounded-pilot-authorization.mjs');
+  const keyStart = new Date(Date.parse(binding.validFrom) - 60_000).toISOString();
+  const keyEnd = new Date(Date.parse(binding.validUntil) + 60_000).toISOString();
+  const reviewer = crypto.generateKeyPairSync('ed25519'), judge = crypto.generateKeyPairSync('ed25519');
+  const keys = [{ credentialId: 'test-bounded-reviewer-credential', principalId: 'test-independent-reviewer',
+    actor: 'catalog-independent-safety-net', capabilities: ['REVIEW_OFFICIAL_HOST'], algorithm: 'Ed25519',
+    publicKeySpkiBase64: reviewer.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    validFrom: keyStart, validUntil: keyEnd },
+  { credentialId: 'test-bounded-judge-credential', principalId: 'test-maintenance-judge',
+    actor: 'catalog-maintenance-judge', capabilities: ['APPROVE_CATALOG_RECORD', 'APPROVE_OFFICIAL_HOST'], algorithm: 'Ed25519',
+    publicKeySpkiBase64: judge.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    validFrom: keyStart, validUntil: keyEnd }];
+  const trustCore = { schemaVersion: 1, type: 'catalog-official-host-role-trust-store', keys };
+  const trustStoreCanonicalHash = official.officialHostTrustStoreCanonicalHash(trustCore);
+  const trustStorePath = path.join(root, 'official-role-trust.json');
+  fs.writeFileSync(trustStorePath, official.canonicalOfficialHostJson({ ...trustCore, trustStoreCanonicalHash }) + '\n', { mode: 0o600 });
+  const signRole = (role, actor, capability, credentialId, principalId, privateKey) => {
+    const core = { schemaVersion: 1, type: 'bounded-pilot-role-authorization', role, actor, capability,
+      credentialId, principalId, manifestDigest: binding.manifestDigest,
+      appSnapshotCommit: binding.appSnapshotCommit, runtimeRootHash: binding.runtimeRootHash,
+      selectionHash: binding.selectionHash, sourceGroupsHash: binding.sourceGroupsHash,
+      releaseBindingHash: binding.releaseBindingHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true,
+      decision: 'AUTHORIZE_EXACT_TEN_RECORD_CAPTURE', issuedAt: binding.validFrom,
+      expiresAt: binding.validUntil, nonce: 'bounded-pilot-' + role.toLowerCase() + '-nonce', signatureAlgorithm: 'Ed25519' };
+    return { ...core, signatureBase64: crypto.sign(null, bounded.roleSigningBytes(core), privateKey).toString('base64') };
+  };
+  return { trustStorePath, trustStoreCanonicalHash,
+    roles: { reviewerPrincipalId: keys[0].principalId, judgePrincipalId: keys[1].principalId },
+    roleAuthorizations: {
+      reviewer: signRole('REVIEWER', keys[0].actor, 'REVIEW_OFFICIAL_HOST', keys[0].credentialId, keys[0].principalId, reviewer.privateKey),
+      judge: signRole('JUDGE', keys[1].actor, 'APPROVE_CATALOG_RECORD', keys[1].credentialId, keys[1].principalId, judge.privateKey),
+    },
+    revocationAuthorization: { schemaVersion: 1, type: 'bounded-pilot-revocation-authorization',
+      authorityId: 'test-revocation-authority', contract: 'EXISTING_GOVERNED_RELEASE_VERIFICATION',
+      status: 'REQUIRE_CURRENT_AT_CHILD_START', manifestDigest: binding.manifestDigest,
+      appSnapshotCommit: binding.appSnapshotCommit, releaseBindingHash: binding.releaseBindingHash,
+      releaseBundle: binding.releaseBundle, releaseBinding: binding.releaseBinding } };
+}
+export async function campaignFixture(t, { body, retry, redirect } = {}) {
+  const f = offlineRoot(t);
+  const { createWatcherTransportFixture } = await native('test/helpers/watcher-transport-fixture.mjs');
+  const { verifyRuntimePackageIntegrity } = await native('lib/runtime-package-integrity.mjs');
+  const runtimeRootHash = verifyRuntimePackageIntegrity({ root: runtime }).rootHash;
+  const stateRoot = path.join(f.root, 'state'); fs.mkdirSync(stateRoot);
+  const transport = createWatcherTransportFixture(t, stateRoot, { runtimePackageRootHash: runtimeRootHash });
+  const pilot = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || 'catalog/option-b-pilot-manifest.json'));
+  const sources = pilot.sourceGroups.map(g => ({ sourceId: 'source-' + g.index, urls: [{ url: g.sourceUrl }] }));
+  const file = path.join(f.root, 'authority.json');
+  const keyPair = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey('pkcs8', keyPair.privateKey)).toString('base64url');
+  const qualificationPublicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey('spki', keyPair.publicKey)).toString('base64url');
+  const sign = async value => {
+    const { signature: _signature, ...unsigned } = value;
+    return signCatalogEnvelope(unsigned, { keyId: 'test-bounded-pilot', privateKeyPkcs8, subtle: crypto.webcrypto.subtle });
+  };
+  const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
+  const releaseBundle = path.join(f.root, 'release-bundle'), releaseBinding = path.join(f.root, 'release-binding.json');
+  const authorityBinding = { manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
+    runtimeRootHash, selectionHash: 'e'.repeat(64), sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
+    releaseBindingHash: 'c'.repeat(64), releaseBundle, releaseBinding, validFrom, validUntil };
+  const roleAuthority = await createOfflineRoleAuthority(f.root, authorityBinding);
+  const watcherEnvironment = {
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: roleAuthority.trustStorePath,
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: roleAuthority.trustStoreCanonicalHash,
+    CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: transport.context.signingCredential.signingKeyPath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: transport.context.trustStore.trustStorePath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: transport.context.trustStore.canonicalHash,
+  };
+  const offlineTransport = { body: body || '<html><body>terms '.repeat(100) + '</body></html>',
+    log: path.join(f.root, 'dispatches.jsonl'), ...(retry === undefined ? {} : { retry }),
+    ...(redirect === undefined ? {} : { redirect }) };
+  const config = await sign({ schemaVersion: 1, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
+    scope: 'EXACT_TEN_RECORD_CAPTURE', manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
+    runtimeRootHash, releaseBindingHash: authorityBinding.releaseBindingHash, sourceGroupsHash: authorityBinding.sourceGroupsHash,
+    watcherTrustHash: transport.context.trustStore.canonicalHash, watcherPrincipalId: transport.context.signingCredential.principalId,
+    selectionAllowed: true, selectionHash: 'e'.repeat(64), closedAggregates: true, revoked: false, ledgerPath: f.ledgerPath,
+    stateRoot, releaseBundle, releaseBinding,
+    watcherEnvironment, qualificationPublicKey,
+    roles: { watcherPrincipalId: transport.context.signingCredential.principalId,
+      ...roleAuthority.roles,
+      revocationAuthorityId: 'test-revocation-authority', appSignerKeyId: 'test-bounded-pilot' },
+    roleAuthorizations: roleAuthority.roleAuthorizations, revocationAuthorization: roleAuthority.revocationAuthorization,
+    validFrom, validUntil,
+    offlineTransport });
+  fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
+  const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
+  const campaign = await loadCampaignAuthority({ file, pilot, runtimeRootHash, context: transport.context, releaseBindingHash: config.releaseBindingHash, sources });
+  return { ...f, file, config, sign, pilot, sources, transport, stateRoot, campaign, runtimeRootHash };
+}
