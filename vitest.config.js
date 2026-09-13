@@ -14,4 +14,7 @@ export default mergeConfig(viteConfig, defineConfig({ test: {
   // Hosted Linux exceeded five seconds in two process-heavy release checks.
   // Keep a finite ceiling; explicit per-test limits and assertions are unchanged.
   testTimeout: process.platform === "linux" ? 15_000 : 5_000,
+  // The native Option B fixture setup takes ~28s under the full Linux lane;
+  // retain a finite ceiling for hooks without changing test assertions.
+  hookTimeout: process.platform === "linux" ? 60_000 : 10_000,
 } }));
