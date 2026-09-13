@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import fs from "node:fs";
+import zlib from "node:zlib";
 import {
   projectRewardsConsumerReceipt,
   prepareRewardsConsumerPackage,
@@ -208,6 +209,11 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
       ledgerBytes: fs.readFileSync(APPROVED_LEDGER_FIXTURE) };
     const first = prepareNativeRewardsSourceAssociation(input), second = prepareNativeRewardsSourceAssociation(input);
     expect(first).toEqual(second);
+    const alternateObservation = structuredClone(observation);
+    const normalizedBytes = zlib.gunzipSync(Buffer.from(observation.evidenceCapture.payload, "base64"));
+    alternateObservation.evidenceCapture.payload = zlib.gzipSync(normalizedBytes, { level: 1 }).toString("base64");
+    expect(alternateObservation.evidenceCapture.payload).not.toBe(observation.evidenceCapture.payload);
+    expect(() => prepareNativeRewardsSourceAssociation({ ...input, observation: alternateObservation })).not.toThrow();
     expect(first.operationalAuthorization).toBe(false);
     expect(first.v5NormalizedTextHash).toBe(observation.contentHash);
     expect(first.nativeExtractHash).not.toBe(first.v5NormalizedTextHash);

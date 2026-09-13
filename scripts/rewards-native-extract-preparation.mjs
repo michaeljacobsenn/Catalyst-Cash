@@ -5,7 +5,7 @@ import zlib from "node:zlib";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  decodeEvidenceBody, encodeNormalizedEvidenceCapture,
+  decodeEvidenceBody, decodeNormalizedEvidenceCapture,
 } from "./catalog-rewards-evidence-security.mjs";
 import {
   buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence,
@@ -80,8 +80,8 @@ export function prepareNativeRewardsSourceAssociation({
     || target.sourceUrl !== observation.sourceUrl
     || semantic.semanticStatus !== "VERIFIED"
     || semantic.contentHash !== observation.contentHash
-    || sha256Canonical(encodeNormalizedEvidenceCapture(normalizedCapture))
-      !== sha256Canonical(observation.evidenceCapture)) {
+    || sha256Canonical(normalizedCapture)
+      !== sha256Canonical(decodeNormalizedEvidenceCapture(observation.evidenceCapture))) {
     throw new TypeError("native-to-v5 source replay association invalid");
   }
   if (!String(observation.contentType).toLowerCase().includes("html")) {
