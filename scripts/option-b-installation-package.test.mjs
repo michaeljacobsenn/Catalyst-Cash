@@ -98,6 +98,7 @@ installationSuite('inactive installation/configuration package', () => {
     const result = await prepareBoundedInstallation(opts);
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
     expect(config.Disabled).toBe(true);
+    expect(config.ProgramArguments[0]).toBe(parsePlist(fs.readFileSync(opts.fullPlist)).ProgramArguments[0]);
     expect(config.ProgramArguments[1]).toBe(path.join(repository, 'scripts/option-b-installation-package.mjs'));
     expect(config.ProgramArguments[2]).toBe('--launch-preflight');
     expect(result.boundedBlueprint.arguments[1]).toBe(path.join(candidateRoot, 'tools/run-bounded-pilot.mjs'));
@@ -193,7 +194,7 @@ installationSuite('inactive installation/configuration package', () => {
     const opts = inputs(); await prepareBoundedInstallation(opts);
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
     const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
-    const launched = spawnSync(config.ProgramArguments[0], config.ProgramArguments.slice(1), {
+    const launched = spawnSync(process.execPath, config.ProgramArguments.slice(1), {
       cwd: config.WorkingDirectory, env: { ...process.env, ...config.EnvironmentVariables }, encoding: 'utf8', timeout: 10000 });
     expect(launched.status).toBe(78);
     expect(launched.stdout + launched.stderr).toContain('CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE');
