@@ -26,7 +26,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     status: "INACTIVE", installed: false, scheduled: false, paidExecution: false,
     inputFileCount: 696,
     inputRootHash: "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32",
-    outputRootHash: "74772591b078d3f35b1b075af1835dd6ba7ed12b597e045e9bf60e2e2d0f1eda",
+    outputRootHash: "a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

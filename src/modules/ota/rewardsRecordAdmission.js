@@ -1,4 +1,3 @@
-import bundledCatalog from "../../../public/data/catalog.json";
 import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
@@ -12,11 +11,15 @@ let committed = null;
 let active = null;
 let timer = null;
 
-function baselineFor(envelope) {
+async function baselineFor(envelope) {
   const requested = envelope.RECORD_CURRENTNESS.sections.find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability.baseline;
   const predecessor = requested.kind === "PREDECESSOR";
   if (predecessor && !committed) throw new TypeError("complete admitted predecessor required");
-  const records = deriveRewardsAvailabilityRecords(predecessor ? committed.envelope.REWARDS_CATALOG : bundledCatalog.REWARDS_CATALOG);
+  const baselineCatalog = predecessor
+    ? committed.envelope.REWARDS_CATALOG
+    : (await import("../rewardsCatalog.js")).getBuiltInRewardsCatalog();
+  if (!baselineCatalog) throw new TypeError("built-in rewards baseline required");
+  const records = deriveRewardsAvailabilityRecords(baselineCatalog);
   const kind = predecessor ? "PREDECESSOR" : "BUILT_IN";
   return resolveTrustedRewardsBaseline({ kind, records,
     releaseDigest: rewardsBaselineReleaseDigest({ kind, records }) });
@@ -25,7 +28,7 @@ function baselineFor(envelope) {
 export async function prepareRewardsRecordAdmission(envelope) {
   const section = envelope.RECORD_CURRENTNESS?.sections?.find((entry) => entry.payloadKey === "REWARDS_CATALOG");
   if (section?.authorizationMode !== "PER_RECORD") return null;
-  const trustedBaseline = baselineFor(envelope);
+  const trustedBaseline = await baselineFor(envelope);
   const errors = await validateRecordCurrentnessEnvelopeBinding(envelope, { now: new Date(), trustedRewardsBaseline: trustedBaseline });
   if (errors.length) throw new TypeError(errors.join("; "));
   const capability = createRewardsRecordCapability({ envelope, trustedBaseline, now: new Date() });

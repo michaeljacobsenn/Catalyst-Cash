@@ -512,6 +512,52 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/recordAvailability.js",
+      "binding": "NESTED_CLAIM_76DC4E99A69FE60A49B0",
+      "kind": "claim",
+      "locator": "\"trusted rewards baseline is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "NESTED_CLAIM_A97ED7073F09F6D62F76",
+      "kind": "claim",
+      "locator": "\"trusted rewards baseline record closure is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "REWARDS_CARD_RECORD_DENOMINATOR",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "REWARDS_RECORD_DENOMINATOR",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
       "path": "shared/recordCurrentness.js",
       "binding": "DECISION_SECTION_SURFACES",
       "kind": "table",
@@ -566,6 +612,53 @@
       "reason": "AST-discovered semantic fact is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-26",
       "coverageRole": "CANONICAL_FACT"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "CAPABILITY_TYPE",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "NESTED_CLAIM_0153A85570F6218F155A",
+      "kind": "claim",
+      "locator": "\"PER_RECORD rewards payload binding is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "NESTED_CLAIM_024602947F4241A2A5CE",
+      "kind": "claim",
+      "locator": "\"PER_RECORD rewards authorization is not present\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordIdentity.js",
+      "binding": "NESTED_CLAIM_BCD721BFA1594AEB3A58",
+      "kind": "claim",
+      "locator": "\"abstract rewards templates are not independent catalog records\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/App.tsx",
@@ -8644,6 +8737,18 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_7ABB46B9E2F5D0760703",
+      "kind": "claim",
+      "locator": "`${coverage.eligible} of ${coverage.denominator} rewards records have current authorization. Automatic comparisons require every wallet record.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
       "binding": "NESTED_CLAIM_AD502FA7DD7F459BA4FC",
       "kind": "claim",
       "scope": "auto",
@@ -8653,18 +8758,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_B7DA920A6BD8D52DD624",
-      "kind": "claim",
-      "locator": "\"Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.\"",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -8889,13 +8982,13 @@
       "path": "src/modules/rewardsEvidenceRuntime.js",
       "binding": "NESTED_CLAIM_0FC6DA71B41F3F70E933",
       "kind": "claim",
-      "locator": "{\n    eligible: true,\n    cardKey,\n    annualFee,\n    sourceUrl: receiptRow.resolvedRow.source,\n    evidenceObservedAt: receiptRow.observedAt,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n  }",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    annualFee,\n    sourceUrl: receiptSourceUrl(receiptRow),\n    evidenceObservedAt: receiptRow.observedAt,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n  }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -8959,18 +9052,6 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_2FE99DAC49EFE27A1BBA",
-      "kind": "claim",
-      "locator": "{\n      eligible: false,\n      cardKey: null,\n      annualFee: null,\n      reason: \"record_currentness_not_authorized\",\n    }",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "REWARDS_CATALOG",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
-    },
-    {
-      "path": "src/modules/rewardsEvidenceRuntime.js",
       "binding": "NESTED_CLAIM_36C15F4AE3EC7142CCA6",
       "kind": "claim",
       "locator": "{ eligible: false, cardKey, annualFee: null, reason: freshnessFailure }",
@@ -8992,6 +9073,18 @@
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "NESTED_CLAIM_51F542405B6CA26A0A63",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, annualFee: null, reason: \"record_currentness_not_authorized\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -9019,15 +9112,15 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_B3DC1C55CC30F3423F64",
+      "binding": "NESTED_CLAIM_C31044194576DAC30C09",
       "kind": "claim",
-      "locator": "{\n    eligible: true,\n    cardKey,\n    currency,\n    ruleSourceUrl: receiptRow.resolvedRow.source,\n    ruleReviewedAt: receiptRow.observedAt.slice(0, 10),\n    evidenceObservedAt: receiptRow.observedAt,\n    evidenceAlgorithmVersion: receipt.algorithmVersion,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n    sourcePolicyHash: receiptRow.sourcePolicyHash,\n    valuationSourceUrl: null,\n    valuationReviewedAt: null,\n  }",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    currency,\n    ruleSourceUrl: receiptSourceUrl(receiptRow),\n    ruleReviewedAt: receiptRow.observedAt.slice(0, 10),\n    evidenceObservedAt: receiptRow.observedAt,\n    evidenceAlgorithmVersion: receipt.algorithmVersion,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n    sourcePolicyHash: receiptRow.sourcePolicyHash,\n    currentQuarter,\n    rotatingEligible,\n    valuationSourceUrl: null,\n    valuationReviewedAt: null,\n  }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -9043,27 +9136,15 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_CF66FC6B5A8CA35D0821",
+      "binding": "NESTED_CLAIM_DA4DE20CE3947651831F",
       "kind": "claim",
-      "locator": "{ eligible: false, cardKey: null, reason: \"record_currentness_not_authorized\" }",
+      "locator": "{ eligible: false, cardKey, reason: \"record_currentness_not_authorized\" }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
-    },
-    {
-      "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_E8400284CFFA4AD116A0",
-      "kind": "claim",
-      "locator": "{ eligible: false, cardKey, currency, reason: \"rotating_rule_unverified\" }",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "REWARDS_CATALOG",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsHistory.ts",
@@ -10780,6 +10861,30 @@
       "coverageRole": "DERIVED",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/tabs/aiChat/cardBrief.ts",
+      "binding": "NESTED_CLAIM_BF88B260613A3ADF343F",
+      "kind": "claim",
+      "locator": "false",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "src/modules/tabs/aiChat/dataProjection.ts",
+      "binding": "NESTED_CLAIM_7F0F1E62D564B9E93EE7",
+      "kind": "claim",
+      "locator": "\"Only rewards authorization status was sent because the request was not recognized; ask a clarifying question.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/tabs/aiChat/dataProjection.ts",
@@ -18782,6 +18887,101 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "GENERIC_PRODUCT_WORDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_02ABE1B59493CDB0440B",
+      "kind": "claim",
+      "locator": "return `${possessive(target)} rewards facts are unavailable because current authorized evidence is not available.`;",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_0C68C7A18FBC33D9083B",
+      "kind": "claim",
+      "locator": "`Rewards comparison authority: CLOSED (${wallet} eligible; ${global}). Do not rank cards, name a best card, or recommend one card over another. Available earn details are single-card facts only.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_1C46DB77D14932B67B94",
+      "kind": "claim",
+      "locator": "`I can share current facts for an individually verified card, but I cannot rank this wallet or name a best card because only ${eligible} of ${total} wallet cards have current authorized rewards evidence. Cards without current evidence remain unavailable rather than being treated as weaker or absent.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_2FA4CB0CDF6E252747C2",
+      "kind": "claim",
+      "locator": "`${possessive(target)} current authorized rewards facts are: ${facts.join(\"; \")}.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_6C6AE19F8A924DC601B4",
+      "kind": "claim",
+      "locator": "`${possessive(target)} annual fee is unavailable because current authorized evidence is not available.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_BCD991A3C5E4A5671570",
+      "kind": "claim",
+      "locator": "`${possessive(target)} current authorized annual fee is ${fee} ${financialBrief?.currencyCode || \"USD\"}.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_C40DFB8ED953747FABD4",
+      "kind": "claim",
+      "locator": "facts.length > 0\n    ? `${possessive(target)} current authorized rewards facts are: ${facts.join(\"; \")}.`\n    : `${possessive(target)} rewards facts are unavailable because current authorized evidence is not available.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "worker/src/lib/runtimeConfig.js",

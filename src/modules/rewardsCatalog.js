@@ -3314,7 +3314,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
 export function getBuiltInRewardsCatalogMetadata() {
   return { ...REWARDS_CATALOG_METADATA };
 }
-
+export function getBuiltInRewardsCatalog() { return structuredClone(BUNDLED_REWARDS_CATALOG); }
 export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate = new Date()) {
   if (!Array.isArray(cards) || cards.length === 0) return [];
   const missing = new Set();

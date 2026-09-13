@@ -28,7 +28,6 @@ const PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS = 65;
 const PUBLIC_CARD_INCENTIVE_MAX_VERIFIED_AGE_DAYS = 180;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
-
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

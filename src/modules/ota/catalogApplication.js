@@ -59,7 +59,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
     return { accepted: false, hotApplied: false, catalogVersion: null, admission: admission.outcome };
   }
   let prepared;
-  try { prepared = await prepareRewardsRecordAdmission(envelope, options); }
+  try { prepared = await prepareRewardsRecordAdmission(envelope); }
   catch (error) { return { accepted: false, hotApplied: false, catalogVersion: null, failedStage: "RECORD_ADMISSION", reason: error.message }; }
   if (admission.identity?.contentDigest
     && admission.identity.contentDigest === appliedReleaseDigest) {

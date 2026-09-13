@@ -33,6 +33,7 @@ import {
   buildTypedRecordProofPolicy,
 } from "./catalog-typed-record-adapters.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { evaluateInactiveCatalogRecordCandidateBridge } from "./catalog-record-candidate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const POINTER_ESCAPE_PATTERN = /~(?![01])/;
@@ -394,12 +395,26 @@ export async function runIsolatedPilot(context, options = {}) {
     // zero credit, not as a harness failure.
     bridgeError = String(error?.message || error);
   }
-  const applied = bridgeError
-    ? baseline
-    : await buildCatalogRecordEvidence({ ...evidenceOptions, receiptBridge: bridge });
-  const row = applied.rows.find((entry) =>
-    entry.surfaceId === context.record.surfaceId && entry.recordId === context.record.recordId);
+  let applied = baseline;
+  let preparation = null;
+  if (!bridgeError && context.record.surfaceId === "REWARDS_CATALOG") {
+    preparation = await evaluateInactiveCatalogRecordCandidateBridge({
+      context,
+      receiptBridge: bridge,
+      asOf: evidenceOptions.asOf,
+    });
+  } else if (!bridgeError) {
+    applied = await buildCatalogRecordEvidence({ ...evidenceOptions, receiptBridge: bridge });
+  }
+  const preparationAccepted = preparation?.accepted === true;
+  const row = preparationAccepted
+    ? preparation.row
+    : applied.rows.find((entry) =>
+      entry.surfaceId === context.record.surfaceId && entry.recordId === context.record.recordId);
   const surface = applied.surfaceSummaries.find((entry) => entry.surfaceId === context.record.surfaceId);
+  const appliedVerified = applied.rawEvidence.numerator + (preparationAccepted ? 1 : 0);
+  const appliedMonetaryEligible = applied.automaticMonetaryGuidance.eligible
+    + (preparationAccepted ? 1 : 0);
   return {
     credit: PILOT_CREDIT_NOTICE,
     bridgeError,
@@ -411,15 +426,15 @@ export async function runIsolatedPilot(context, options = {}) {
       currentSurfaceCount: baseline.evidenceCurrentness.currentSurfaceCount,
     },
     applied: {
-      verified: applied.rawEvidence.numerator,
+      verified: appliedVerified,
       denominator: applied.rawEvidence.denominator,
-      withheld: applied.serving.withheld,
-      monetaryEligible: applied.automaticMonetaryGuidance.eligible,
+      withheld: applied.serving.withheld - (preparationAccepted ? 1 : 0),
+      monetaryEligible: appliedMonetaryEligible,
       currentSurfaceCount: applied.evidenceCurrentness.currentSurfaceCount,
       // releaseBound can never be set by this builder. If it were ever true
       // here, the isolation guarantee would be broken.
       releaseBound: applied.serving.releaseBound,
-      safeServingNumerator: applied.serving.safeServingNumerator,
+      safeServingNumerator: preparationAccepted ? 0 : applied.serving.safeServingNumerator,
     },
     pilotRow: row
       ? {
@@ -443,12 +458,12 @@ export async function runIsolatedPilot(context, options = {}) {
     pilotSurface: surface
       ? {
         surfaceId: surface.surfaceId,
-        verified: surface.verified,
+        verified: surface.verified + (preparationAccepted ? 1 : 0),
         denominator: surface.denominator,
         fullyCurrent: surface.fullyCurrent,
       }
       : null,
-    validatorErrors: applied.errors,
+    validatorErrors: preparation?.reasonCodes || applied.errors,
   };
 }
 

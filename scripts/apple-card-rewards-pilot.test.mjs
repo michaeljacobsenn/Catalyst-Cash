@@ -17,8 +17,10 @@ import {
   writeCatalogRecordCandidate,
 } from "./catalog-record-candidate.mjs";
 import { buildCatalogRecordEvidence } from "./catalog-record-evidence.mjs";
+import { evaluateInactiveCatalogRecordCandidateBridge } from "./catalog-record-candidate.mjs";
+import { buildCatalogRecordReceiptBridgeBundle } from "./catalog-record-receipt-bridge.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { pilotClock } from "./pilot-evidence-cycle.mjs";
+import { buildPilotPacket, pilotClock } from "./pilot-evidence-cycle.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temporaryDirectories = [];
@@ -212,6 +214,52 @@ describe("Apple Card Rewards evidence refusal matrix", () => {
 });
 
 describe("Apple Card Rewards candidate capability and inactive writer", () => {
+  it("keeps the inactive preparation bridge outside operational rewards authorization", async () => {
+    const artifact = await buildCatalogRecordEvidence({
+      root: ROOT,
+      asOf: clock.asOf,
+      proposedRecords: successfulRun.context.proposedRecords,
+      receiptBridge: successfulRun.bridge,
+    });
+    const row = artifact.rows.find((entry) => entry.surfaceId === APPLE_CARD_PILOT.surfaceId
+      && entry.recordId === APPLE_CARD_PILOT.recordId);
+    expect(row).toMatchObject({
+      state: "EVIDENCE_DEBT",
+      servingDisposition: "WITHHOLD",
+      automaticMonetaryGuidanceEligible: false,
+      reasonCodes: ["AUTHENTICATED_NATIVE_RECORD_PROOF_REQUIRED"],
+    });
+    expect(artifact.serving.releaseBound).toBe(false);
+    expect(artifact.serving.safeServingNumerator).toBe(0);
+  }, 120_000);
+
+  it("derives preparation authority and freshness from the repository contract", async () => {
+    const forged = await loadAppleCardRewardsPilotContext({ root: ROOT });
+    forged.registrySurface = structuredClone(forged.registrySurface);
+    forged.registrySurface.sourcePolicy.authority = "caller-selected-authority";
+    forged.contractSurface = structuredClone(forged.contractSurface);
+    forged.contractSurface.freshness.tightDays = 30;
+    const artifact = await buildCatalogRecordEvidence({
+      root: ROOT,
+      asOf: pilotClock(forged).asOf,
+      proposedRecords: forged.proposedRecords,
+    });
+    const built = buildPilotPacket({ ...forged, recordContractHash: artifact.recordContractHash });
+    const bridge = buildCatalogRecordReceiptBridgeBundle(built.packet);
+    const asOf = new Date(Date.parse(built.clock.observedAt) + 2 * 86_400_000).toISOString();
+    const evaluation = await evaluateInactiveCatalogRecordCandidateBridge({
+      context: forged,
+      receiptBridge: bridge,
+      asOf,
+    });
+    expect(evaluation.accepted).toBe(false);
+    expect(evaluation.reasonCodes).toEqual(expect.arrayContaining([
+      "SOURCE_AUTHORITY_MISMATCH",
+      "BINDING_FRESHNESS_SLA_EXCEEDED",
+      "BINDING_EXPIRY_EXCEEDS_SLA",
+    ]));
+  }, 120_000);
+
   it("rejects a forged bridge and unchanged selector context", async () => {
     await expect(validateCatalogRecordCandidate({
       context: successfulRun.context,

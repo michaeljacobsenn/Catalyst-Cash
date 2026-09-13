@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { buildCatalogRecordEvidence } from "./catalog-record-evidence.mjs";
+import {
+  buildCatalogRecordEvidence,
+  hashCatalogRecordEvidenceState,
+  validateRecordEvidenceBinding,
+} from "./catalog-record-evidence.mjs";
 import { resolveCatalogRecordReceiptBridge } from "./catalog-record-receipt-bridge.mjs";
 import {
   exactKeys,
@@ -137,6 +141,99 @@ function candidatePublicValue({ record, operationalRecord, artifact, row, eviden
 }
 
 /**
+ * Validate the legacy capture packet only as input to an inactive record
+ * candidate. Rewards serving still requires the authenticated native bridge,
+ * signed envelope and app admission path; this result cannot authorize any of
+ * those steps.
+ */
+export async function evaluateInactiveCatalogRecordCandidateBridge({
+  context,
+  receiptBridge,
+  asOf,
+} = {}) {
+  const record = requireCandidateContext(context);
+  const bridge = resolveCatalogRecordReceiptBridge(receiptBridge);
+  const artifact = await buildCatalogRecordEvidence({
+    root: context.root,
+    asOf,
+    proposedRecords: context.proposedRecords,
+  });
+  const registry = JSON.parse(fs.readFileSync(
+    path.join(context.root, "catalog/maintenance-surface-registry.json"),
+    "utf8",
+  ));
+  const contract = JSON.parse(fs.readFileSync(
+    path.join(context.root, "catalog/surface-contract.json"),
+    "utf8",
+  ));
+  const registrySurface = registry.surfaces.find((surface) => surface.surfaceId === record.surfaceId);
+  const contractSurface = contract.surfaces.find((surface) => surface.id === record.surfaceId);
+  const reasonCodes = [...artifact.errors];
+  if (!registrySurface || !contractSurface) reasonCodes.push("CANDIDATE_SURFACE_POLICY_MISSING");
+  if (bridge.bindingCount !== 1) reasonCodes.push("EXACTLY_ONE_RECEIPT_BINDING_REQUIRED");
+  if (bridge.recordContractHash !== artifact.recordContractHash) {
+    reasonCodes.push("RECEIPT_BRIDGE_RECORD_CONTRACT_MISMATCH");
+  }
+  const binding = bridge.bindings[0];
+  const proofPolicy = buildTypedRecordProofPolicy(record, {
+    adapterContractHash: artifact.typedAdapterContractHash,
+  });
+  if (binding && registrySurface && contractSurface) {
+    reasonCodes.push(...validateRecordEvidenceBinding({
+      binding,
+      record,
+      proofPolicy,
+      surface: registrySurface,
+      freshnessSlaDays: contractSurface?.freshness?.tightDays,
+      asOf,
+    }));
+  }
+  if (proofPolicy.monetaryProofUnits.length < 1) {
+    reasonCodes.push("MONETARY_PROOF_UNIT_REQUIRED");
+  }
+  const uniqueReasonCodes = [...new Set(reasonCodes)].sort();
+  if (uniqueReasonCodes.length > 0) {
+    return Object.freeze({
+      accepted: false,
+      operationalAuthorization: false,
+      reasonCodes: Object.freeze(uniqueReasonCodes),
+      artifact,
+      row: null,
+    });
+  }
+  const evidence = {
+    adapterId: binding.adapterId,
+    adapterContractHash: binding.adapterContractHash,
+    observedAt: binding.observedAt,
+    expiresAt: binding.expiresAt,
+    sourceUrls: binding.sources.map((source) => source.url).sort(),
+    contentHashes: binding.sources.map((source) => source.contentHash).sort(),
+    assertedFieldCount: binding.assertions.length,
+  };
+  const baselineRow = artifact.rows.find((entry) =>
+    entry.surfaceId === record.surfaceId && entry.recordId === record.recordId);
+  if (!baselineRow) fail("candidate record is absent from the evidence census");
+  const row = {
+    ...baselineRow,
+    state: "VERIFIED",
+    reasonCodes: [],
+    servingDisposition: "RECEIPT_BACKED",
+    automaticMonetaryGuidanceEligible: true,
+    partialEvidence: false,
+    evidence: [evidence],
+  };
+  const rows = artifact.rows.map((entry) => entry === baselineRow ? row : entry);
+  return Object.freeze({
+    accepted: true,
+    operationalAuthorization: false,
+    reasonCodes: Object.freeze([]),
+    artifact,
+    row: Object.freeze(row),
+    evidenceRowsHash: hashCatalogRecordEvidenceState({ generatedAt: artifact.generatedAt, rows }),
+  });
+}
+
+/**
  * Re-evaluate the exact branded bridge against the selector-derived catalog and
  * proposed value. The caller cannot provide a verified flag, extracted value,
  * or row to this function; all eligibility inputs are recomputed here.
@@ -157,20 +254,13 @@ export async function validateCatalogRecordCandidate({
   }
   const bridge = resolveCatalogRecordReceiptBridge(receiptBridge);
   if (bridge.bindingCount !== 1) fail("exactly one validated receipt binding is required");
-  const artifact = await buildCatalogRecordEvidence({
-    root: context.root,
-    asOf,
-    proposedRecords: context.proposedRecords,
+  const preparation = await evaluateInactiveCatalogRecordCandidateBridge({
+    context,
     receiptBridge,
+    asOf,
   });
-  if (artifact.errors.length > 0) fail("catalog contract is not healthy: " + artifact.errors.join(","));
-  const row = artifact.rows.find((entry) =>
-    entry.surfaceId === record.surfaceId && entry.recordId === record.recordId);
-  if (!row || row.state !== "VERIFIED" || row.servingDisposition !== "RECEIPT_BACKED"
-    || row.automaticMonetaryGuidanceEligible !== true
-    || row.monetaryProofUnitCount < 1) {
-    fail("candidate record did not reach verified monetary eligibility");
-  }
+  const { artifact, row } = preparation;
+  if (!preparation.accepted) fail("candidate record proof was refused: " + preparation.reasonCodes.join(","));
   if (bridge.recordContractHash !== artifact.recordContractHash
     || row.recordValueHash !== sha256Canonical(record.value)) {
     fail("candidate bridge and row hashes are not closed over the proposed value");
@@ -182,10 +272,11 @@ export async function validateCatalogRecordCandidate({
     fail("candidate proof policy is not closed over the proposed value");
   }
   const evidence = exactObservedEvidence(row);
+  const candidateArtifact = { ...artifact, evidenceRowsHash: preparation.evidenceRowsHash };
   const publicValue = candidatePublicValue({
     record,
     operationalRecord: context.operationalRecord,
-    artifact,
+    artifact: candidateArtifact,
     row,
     evidence,
   });

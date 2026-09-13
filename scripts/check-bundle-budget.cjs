@@ -9,29 +9,31 @@ const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
   portfolioShell: 6900, // +ledger future-matching engine reached the feed's link actions, confirmed at 6531 B (2026-07-23)
-  cardPortfolio: 94313, // v19.1 output shrank 87 B versus origin/main; preserve the prior headroom (2026-07-28)
+  cardPortfolio: 94392, // explicit Option B authority preload edge measured at 94328 B (2026-09-13)
   cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
-  inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
+  inputForm: 134773, // explicit Option B authority preload edge measured at 134709 B (2026-09-13)
   settingsTab: 68300, // +utilization helper import edge + postcss 8.5.23 security patch shifted shared chunks, confirmed at 68045 B (2026-07-24)
   setupWizard: 44979, // v19.1 output shrank 21 B versus origin/main; preserve the prior headroom (2026-07-28)
   welcomePrimitives: 5200, // eager welcome controls, confirmed at 4646 B (2026-07-17)
   wizardPrimitives: 23500, // form-heavy controls deferred past Welcome, confirmed at 22856 B (2026-07-17)
-  onboardingFirstRender: 46479, // v19.1 output shrank 21 B versus origin/main; preserve the prior headroom (2026-07-28)
-  marketData: 45100, // two fail-closed preload edges add 92 B; confirmed at 45073 B (2026-07-28)
+  onboardingFirstRender: 46725, // explicit Option B authority preload edge measured at 46661 B (2026-09-13)
+  marketData: 45232, // explicit Option B authority preload edge measured at 45168 B (2026-09-13)
   spreadsheet: 7000,
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 521700, // v19.1 fail-closed boot guards confirmed at 521635 B (2026-07-28)
+  shellBootJs: 521982, // explicit Option B authority preload edge measured at 521918 B (2026-09-13)
   negotiation: 44593, // v19.1 output shrank 407 B versus origin/main; preserve the prior headroom (2026-07-28)
   decisionRules: 30000,
   recordCurrentness: 16000, // shared fail-closed release/currentness validator, independently capped (2026-07-28)
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
-  rewardsCatalog: 126039, // v19.1 output shrank 361 B versus origin/main; preserve the prior headroom (2026-07-28)
+  rewardsCatalog: 126700, // closed-aggregate Option B consumers measured at 126636 B (2026-09-13)
   rewardsEvidenceRuntime: 7000, // fail-closed receipt and annual-fee runtime, independently capped (2026-07-28)
   rewardsEvidenceReceipt: 17725, // v19.1 extraction preserves the prior 2232 B headroom (2026-07-28)
   rewardsCatalogWithEvidence: 148673, // v19.1 aggregate shrank 12727 B; preserves prior headroom (2026-07-28)
+  rewardsRecordContract: 19937, // isolated per-record projection and exact-identity contract, measured at 19873 B (2026-09-13)
+  rewardsRecordRuntime: 8865, // isolated admission, capability and module-owned baseline loader, measured at 8801 B (2026-09-13)
   rewardOffers: 18000,
   merchantDatabase: 41812, // v19.1 output shrank 188 B versus origin/main; preserve the prior headroom (2026-07-28)
   tickerCatalog: 25000,
@@ -102,6 +104,8 @@ function main() {
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
     rewardsEvidenceRuntime: findByPrefix(assets, "rewards-evidence-runtime-"),
     rewardsEvidenceReceipt: findByPrefix(assets, "rewards-evidence-receipt-"),
+    rewardsRecordContract: findByPrefix(assets, "rewards-record-contract-"),
+    rewardsRecordRuntime: findByPrefix(assets, "rewards-record-runtime-"),
     rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
     tickerCatalog: findByPrefix(assets, "ticker-catalog-"),
@@ -141,6 +145,8 @@ function main() {
     { metric: "rewardsEvidenceRuntime", file: selected.rewardsEvidenceRuntime.name, size: formatKb(selected.rewardsEvidenceRuntime.bytes), budget: formatKb(budgets.rewardsEvidenceRuntime) },
     { metric: "rewardsEvidenceReceipt", file: selected.rewardsEvidenceReceipt.name, size: formatKb(selected.rewardsEvidenceReceipt.bytes), budget: formatKb(budgets.rewardsEvidenceReceipt) },
     { metric: "rewardsCatalogWithEvidence", file: "rewardsCatalog + rewardsEvidenceRuntime + rewardsEvidenceReceipt", size: formatKb(rewardsCatalogWithEvidence), budget: formatKb(budgets.rewardsCatalogWithEvidence) },
+    { metric: "rewardsRecordContract", file: selected.rewardsRecordContract.name, size: formatKb(selected.rewardsRecordContract.bytes), budget: formatKb(budgets.rewardsRecordContract) },
+    { metric: "rewardsRecordRuntime", file: selected.rewardsRecordRuntime.name, size: formatKb(selected.rewardsRecordRuntime.bytes), budget: formatKb(budgets.rewardsRecordRuntime) },
     { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
     { metric: "tickerCatalog", file: selected.tickerCatalog.name, size: formatKb(selected.tickerCatalog.bytes), budget: formatKb(budgets.tickerCatalog) },
@@ -182,6 +188,8 @@ function main() {
     rewardsEvidenceRuntime: selected.rewardsEvidenceRuntime.bytes,
     rewardsEvidenceReceipt: selected.rewardsEvidenceReceipt.bytes,
     rewardsCatalogWithEvidence,
+    rewardsRecordContract: selected.rewardsRecordContract.bytes,
+    rewardsRecordRuntime: selected.rewardsRecordRuntime.bytes,
     rewardOffers: selected.rewardOffers.bytes,
     merchantDatabase: selected.merchantDatabase.bytes,
     tickerCatalog: selected.tickerCatalog.bytes,

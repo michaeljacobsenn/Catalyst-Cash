@@ -42,7 +42,12 @@ import {
   clearScheduledDecisionStateRevocationForTests,
   revokeDecisionSensitiveCatalogState,
 } from "./decisionStateRevocation.js";
-import { getRewardsRecordAccess, resetRewardsRecords } from "./rewardsRecordAdmission.js";
+import {
+  commitRewardsRecords,
+  getRewardsRecordAccess,
+  prepareRewardsRecordAdmission,
+  resetRewardsRecords,
+} from "./rewardsRecordAdmission.js";
 import { __resetSectionLedgerForTests, sectionAction } from "./sectionRollback.js";
 import { signPublicCatalogEnvelope } from "../../../worker/src/routes/catalogRoutes.js";
 import { buildCompactFinancialBrief } from "../tabs/aiChat/transport.ts";
@@ -261,6 +266,26 @@ async function applyCohort(options = {}, candidate = signedEnvelope) {
 }
 
 describe("Option B native record consumer path", () => {
+  it("does not accept a caller-provided built-in baseline", async () => {
+    const attacker = vi.fn(() => {
+      const catalog = structuredClone(catalogDocument.REWARDS_CATALOG);
+      catalog["Quicksilver Cash Rewards"]["catch-all"] = 99;
+      return catalog;
+    });
+    const envelope = structuredClone(signedEnvelope);
+    expect((await validateSignedOtaCatalogEnvelope(envelope, {
+      pinnedKeys,
+      subtle: webcrypto.subtle,
+    })).valid).toBe(true);
+    const prepared = await prepareRewardsRecordAdmission(envelope, {
+      getBuiltInRewardsCatalog: attacker,
+    });
+    expect(attacker).not.toHaveBeenCalled();
+    commitRewardsRecords(prepared);
+    expect(getRewardsRecordAccess("Quicksilver Cash Rewards", envelope.REWARDS_CATALOG,
+      envelope.REWARDS_EVIDENCE)).not.toBeNull();
+  });
+
   it("admits a real disposable native cohort into exact consumers while aggregates stay closed", async () => {
     const envelope = await applyCohort({ cache: true });
     expect(getRewardsCatalogMetadata().coverage).toEqual({

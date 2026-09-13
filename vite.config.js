@@ -93,6 +93,24 @@ export default defineConfig({
           if (id.includes("/modules/decisionRules.js")) {
             return "decision-rules";
           }
+          // Signed-value primitives and the per-record authority contracts are
+          // shared by currentness, OTA admission, and rewards consumers. Keep
+          // each layer independently visible instead of charging it to whichever
+          // legacy feature chunk Rollup happens to encounter first.
+          if (
+            id.includes("/shared/recordAvailability.js") ||
+            id.includes("/shared/rewardsRecordIdentity.js") ||
+            id.includes("/shared/nativeRewardsAuthority.js")
+          ) {
+            return "rewards-record-contract";
+          }
+          if (
+            id.includes("/shared/rewardsRecordCapability.js") ||
+            id.includes("/modules/ota/rewardsRecordAdmission.js") ||
+            id.includes("/modules/rewardsDeclaredUniverse.js")
+          ) {
+            return "rewards-record-runtime";
+          }
           // Catalog currentness is a shared fail-closed runtime. Keep it separate
           // from static catalogs so each payload retains an honest independent cap.
           if (id.includes("/shared/recordCurrentness")) {
