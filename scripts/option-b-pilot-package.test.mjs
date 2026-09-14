@@ -29,7 +29,7 @@ describe("Option B supervised pilot package", () => {
     expect(body.selectedRecords.map((row) => row.cardName)).toEqual(PILOT_CARD_NAMES);
     expect(body.sourceGroups).toHaveLength(10);
     expect(new Set(body.sourceGroups.map((group) => group.sourceUrl))).toHaveProperty("size", 10);
-    expect(body.accounting).toMatchObject({ baselineStarts: 429, remainingAtBaseline: 171, nominalPilotStarts: 10, maximumPilotStarts: 50, remainingAfterMaximum: 121, discoveryStarts: 0 });
+    expect(body.accounting).toMatchObject({ baselineStarts: 431, remainingAtBaseline: 169, nominalPilotStarts: 10, maximumPilotStarts: 50, remainingAfterMaximum: 119, discoveryStarts: 0 });
     expect(body.policy).toMatchObject({
       globalRecordDenominator: 339, selectedTargetCount: 10,
       currentEligibleRecordCount: 0, currentUnavailableRecordCount: 339,
@@ -51,6 +51,20 @@ describe("Option B supervised pilot package", () => {
       expect(record.retainedPreparation).toMatchObject({ prepared: true, operationalAuthorization: false, currentOperationalProof: false });
       expect(record.retainedPreparation.nativeExtractHash).toMatch(/^[a-f0-9]{64}$/);
       expect(record.retainedPreparation.wireResponseHash).toMatch(/^[a-f0-9]{64}$/);
+    }
+  });
+
+  it("retains the independently qualified source/fact set without renewing legacy semantics", () => {
+    expect(committedManifest.preparationQualification).toMatchObject({
+      sourceGroupsHash: "cb78c2200f0d6c3721f6688d36120eee2d4ed10c57d6e0a9950fe6b5a584e205",
+      recordAssertionsHash: "9754584c8ae012e4a74b1d9f4676f4aec9d7d82816d8c8ca19316566f17706a7",
+      currentSemanticEvidence: "EVIDENCE_DEBT", freshRecordBoundProofRequired: true,
+    });
+    expect(committedManifest.preparationQualification.currentSemanticClaimBindingDrift.map(row => row.cardName))
+      .toEqual(["Costco Anywhere Visa Business Card by Citi", "Costco Anywhere Visa Card by Citi"]);
+    for (const row of committedManifest.preparationQualification.currentSemanticClaimBindingDrift) {
+      expect(row.currentClaimSetHash).not.toBe(row.retainedClaimSetHash);
+      expect(row.decision).toBe("BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION");
     }
   });
 

@@ -12,16 +12,19 @@ import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mj
 import { buildRewardsEvidenceTargets } from "./catalog-rewards-evidence-audit.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { buildTypedRecordAdapterAudit, buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
-import { prepareRetainedNativeRewardsAssociations } from "./rewards-native-extract-preparation.mjs";
+import { loadAcceptedNativeRewardsExtractor } from "./rewards-native-extract-preparation.mjs";
+import { decodeEvidenceBody } from "./catalog-rewards-evidence-security.mjs";
 import { canonicalRewardsRecordParts } from "../shared/rewardsRecordIdentity.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_MANIFEST = path.join(ROOT, "catalog/option-b-pilot-manifest.json");
 const CENSUS_PATH = path.join(path.dirname(APPROVED_ACQUISITION_LEDGER),
   "release-evidence-gap-package/operational-feasibility-census.json");
-const BASELINE_STARTS = 429;
+const BASELINE_STARTS = 431;
 const CUMULATIVE_CEILING = 600;
 const MAXIMUM_STARTS_PER_GROUP = 5;
+const RETAINED_BASIS_COMMIT = "9b24bee9e73fb9453f4b881c936f80f7776b6fa0";
+const RETAINED_BASIS_HASH = "85cadcca92ec0c076ba2010b7dcfed49a7a05802a5515f851e9e6323546fee65";
 const APPLICATION_OVERLAY_FILES = Object.freeze([
   "src/modules/cardIncentiveRecommendation.ts",
 ]);
@@ -137,6 +140,36 @@ function authorityContract() {
   };
 }
 
+/** Requalification preserves historical preparation; it never renews semantic evidence. */
+async function retainedNativePreparation() {
+  const bytes = execFileSync("git", ["show", RETAINED_BASIS_COMMIT + ":catalog/option-b-pilot-manifest.json"], { cwd: ROOT });
+  if (sha256Bytes(bytes) !== RETAINED_BASIS_HASH) throw new TypeError("retained pilot basis drifted");
+  const basis = JSON.parse(bytes);
+  const extractor = await loadAcceptedNativeRewardsExtractor();
+  const evidenceRoot = path.dirname(APPROVED_ACQUISITION_LEDGER);
+  const native = basis.selectedRecords.map((record) => {
+    const retained = record.retainedPreparation;
+    const name = retained.retainedPackageFile;
+    if (!/^(?:capture-\d+\.json|captures\/source-coverage-group-[a-f0-9]+\.json)$/.test(name)) {
+      throw new TypeError("unsafe retained package reference");
+    }
+    const file = path.join(evidenceRoot, name.startsWith("captures/") ? name : "release-evidence-package/" + name);
+    const packageBytes = fs.readFileSync(file);
+    if (sha256Bytes(packageBytes) !== retained.retainedPackageBytesHash) throw new TypeError("retained pilot package drifted");
+    const capture = JSON.parse(packageBytes).captures.at(-1);
+    const wire = Buffer.from(capture.bodyBase64, "base64");
+    const html = decodeEvidenceBody(wire, String(capture.headers["content-encoding"] || "identity").toLowerCase(), 8 * 1024 * 1024);
+    const extract = extractor.derive({ captureBytes: html, recipe: extractor.recipe });
+    if (sha256Bytes(wire) !== retained.wireResponseHash || sha256Bytes(html) !== retained.decodedHtmlCaptureHash
+      || sha256Bytes(extract) !== retained.nativeExtractHash || extract.length !== retained.nativeExtractBytes
+      || extractor.parserArchiveHash !== retained.parserArchiveHash || extractor.parserBytesHash !== retained.parserBytesHash
+      || extractor.dependencyBytesHash !== retained.dependencyBytesHash) throw new TypeError("retained native parser bytes drifted");
+    const { semanticStatus, contentHash, normalizedCaptureHash, currentOperationalProof, ...prepared } = retained;
+    return prepared;
+  });
+  return { basis, native };
+}
+
 export async function buildPilotManifestBody({ applicationSnapshotCommit, preparedAt, baselineLedgerHash }) {
   if (!/^[a-f0-9]{40}$/.test(applicationSnapshotCommit || "")) throw new TypeError("application snapshot commit is required");
   if (new Date(preparedAt).toISOString() !== preparedAt) throw new TypeError("canonical preparedAt is required");
@@ -171,12 +204,10 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
   if (census.summary.records !== 339 || census.records.length !== 339) {
     throw new TypeError("global record denominator drifted");
   }
-  const native = await prepareRetainedNativeRewardsAssociations({
-    root: ROOT,
-    receipt: { rows: Object.fromEntries(PILOT_CARD_NAMES.map((name) => [name, {}])) },
-  });
+  const { basis: retainedBasis, native } = await retainedNativePreparation();
   const nativeByName = new Map(native.map((row) => [row.cardName, row]));
   const selectedRecords = targets.map((target) => {
+    const retainedRecord = retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName);
     const record = census.records.find((row) => row.surfaceId === "REWARDS_CATALOG"
       && row.recordId === "rewards-card:" + target.cardName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
     const observation = observations.find((row) => row.cardName === target.cardName);
@@ -206,7 +237,7 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       throw new TypeError("pilot source mapping drifted: " + target.cardName);
     }
     if (!observation || observation.semanticStatus !== "VERIFIED"
-      || observation.claimSetHash !== target.claimSetHash
+      || observation.claimSetHash !== retainedRecord.claimSetHash
       || observation.rowFactHash !== target.rowFactHash
       || observation.sourcePolicyHash !== target.sourcePolicyHash) {
       throw new TypeError("retained semantic preparation drifted: " + target.cardName);
@@ -229,7 +260,7 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       sourceUrl: target.sourceUrl,
       sourceHost: new URL(target.sourceUrl).hostname,
       allowedHosts: target.allowedHosts,
-      claimSetHash: target.claimSetHash,
+      claimSetHash: retainedRecord.claimSetHash,
       rowFactHash: target.rowFactHash,
       sourcePolicyHash: target.sourcePolicyHash,
       requiredAssertions: record.requiredAssertions,
@@ -255,6 +286,10 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
   if (new Set(groups.map((group) => group.sourceUrl)).size !== groups.length) {
     throw new TypeError("pilot URL groups unexpectedly overlap");
   }
+  if (sha256Canonical(selectedRecords) !== sha256Canonical(retainedBasis.selectedRecords)
+    || sha256Canonical(groups) !== sha256Canonical(retainedBasis.sourceGroups)) {
+    throw new TypeError("offline rebind changed the retained source/fact/assertion set");
+  }
   return {
     schemaVersion: 1,
     type: "option-b-supervised-pilot-package",
@@ -273,6 +308,21 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       rotatingDemonstration: "WITHHELD",
     },
     operationallyReady: false,
+    preparationQualification: {
+      retainedBasisCommit: RETAINED_BASIS_COMMIT,
+      retainedManifestSha256: RETAINED_BASIS_HASH,
+      sourceGroupsHash: sha256Canonical(retainedBasis.sourceGroups),
+      recordAssertionsHash: sha256Canonical(retainedBasis.selectedRecords),
+      nativeByteReplay: "EXACT_RETAINED_BYTES_ONLY",
+      currentSemanticEvidence: "EVIDENCE_DEBT",
+      currentSemanticClaimBindingDrift: targets.filter((target) => target.claimSetHash
+        !== retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash)
+        .map((target) => ({ cardName: target.cardName,
+          retainedClaimSetHash: retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash,
+          currentClaimSetHash: target.claimSetHash,
+          decision: "BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION" })),
+      freshRecordBoundProofRequired: true,
+    },
     admissionGate: [
       "CURRENT_NATIVE_PROOF_FOR_EACH_SELECTED_RECORD",
       "DISTINCT_REVIEWER_AND_JUDGE_AUTHORITY_FOR_EXACT_SNAPSHOT",
@@ -501,7 +551,11 @@ export async function runPilotPackage(args = process.argv.slice(2)) {
     const applicationSnapshotCommit = snapshotArg?.slice(23);
     const preparedAt = new Date().toISOString();
     const ledger = acquisitionState(APPROVED_ACQUISITION_LEDGER);
-    if (ledger.starts !== BASELINE_STARTS || ledger.remainingStarts !== 171) throw new TypeError("pilot must be prepared at the accepted 429/600 baseline");
+    if (!ledger.accountingKnown || ledger.starts !== BASELINE_STARTS
+      || ledger.ceilings.requestStarts !== CUMULATIVE_CEILING
+      || ledger.remainingStarts !== CUMULATIVE_CEILING - BASELINE_STARTS) {
+      throw new TypeError("pilot must be prepared at the intact 431/600 baseline");
+    }
     const baselineLedgerHash = digest(prefixBytes(fs.readFileSync(APPROVED_ACQUISITION_LEDGER), BASELINE_STARTS));
     const manifest = withManifestDigest(await buildPilotManifestBody({ applicationSnapshotCommit, preparedAt, baselineLedgerHash }));
     writeExclusive(manifestPath, manifest);

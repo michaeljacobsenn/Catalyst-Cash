@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-14T01:51:40.802Z",
-  "applicationSnapshotCommit": "53fc45d9cb2c0b00488167997945b4aae5d89e70",
+  "preparedAt": "2026-09-14T19:42:56.840Z",
+  "applicationSnapshotCommit": "1673ae71182fdcdd76dd31bfb6807e1d0d2bddd1",
   "applicationSnapshot": {
-    "baseCommit": "53fc45d9cb2c0b00488167997945b4aae5d89e70",
+    "baseCommit": "1673ae71182fdcdd76dd31bfb6807e1d0d2bddd1",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "4f675e022dd1f15dfbd2096a7c5be165a9c5b62ea819d02095b81a050652dd5a"
+    "overlayDigest": "203bd7a82af6aed44fbcce1ec38c0461d0fce9fb99d35b31c34381c8a0eee896"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -26,6 +26,29 @@
     "rotatingDemonstration": "WITHHELD"
   },
   "operationallyReady": false,
+  "preparationQualification": {
+    "retainedBasisCommit": "9b24bee9e73fb9453f4b881c936f80f7776b6fa0",
+    "retainedManifestSha256": "85cadcca92ec0c076ba2010b7dcfed49a7a05802a5515f851e9e6323546fee65",
+    "sourceGroupsHash": "cb78c2200f0d6c3721f6688d36120eee2d4ed10c57d6e0a9950fe6b5a584e205",
+    "recordAssertionsHash": "9754584c8ae012e4a74b1d9f4676f4aec9d7d82816d8c8ca19316566f17706a7",
+    "nativeByteReplay": "EXACT_RETAINED_BYTES_ONLY",
+    "currentSemanticEvidence": "EVIDENCE_DEBT",
+    "currentSemanticClaimBindingDrift": [
+      {
+        "cardName": "Costco Anywhere Visa Business Card by Citi",
+        "retainedClaimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "currentClaimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
+        "decision": "BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION"
+      },
+      {
+        "cardName": "Costco Anywhere Visa Card by Citi",
+        "retainedClaimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "currentClaimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
+        "decision": "BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION"
+      }
+    ],
+    "freshRecordBoundProofRequired": true
+  },
   "admissionGate": [
     "CURRENT_NATIVE_PROOF_FOR_EACH_SELECTED_RECORD",
     "DISTINCT_REVIEWER_AND_JUDGE_AUTHORITY_FOR_EXACT_SNAPSHOT",
@@ -1446,13 +1469,13 @@
   ],
   "accounting": {
     "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
-    "baselineStarts": 429,
-    "baselineLedgerHash": "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525",
+    "baselineStarts": 431,
+    "baselineLedgerHash": "8e92a932c4e795b78884d17fd7dd6f99404d07cf1f020bc2d9f1ca5ff8794519",
     "cumulativeCeiling": 600,
-    "remainingAtBaseline": 171,
+    "remainingAtBaseline": 169,
     "nominalPilotStarts": 10,
     "maximumPilotStarts": 50,
-    "remainingAfterMaximum": 121,
+    "remainingAfterMaximum": 119,
     "discoveryStarts": 0
   },
   "inputs": {
@@ -1463,7 +1486,7 @@
     "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
     "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
-    "pilotToolSha256": "06ed6a85825787c9c10d7b86c30d59e830b0578c33e8ec8b4280559406e74631",
+    "pilotToolSha256": "abb1a8bc5fca3b02a03956fec0ba851d7062dc578c53ee0cdb827ccad4750a81",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
     "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
     "boundedWatcherBuilderSha256": "80403e53bc051fab050e5fcf437d7d40d50869cbe84d53d6ab3bed21a0e5c119",
@@ -1530,5 +1553,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0"
+  "manifestDigest": "88ce4d53b7f6e788c7e8023491a90a3bff0f9eb09b70023364afc327c51bc305"
 }
