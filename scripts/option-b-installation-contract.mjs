@@ -11,9 +11,9 @@ import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mj
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINDING = Object.freeze({
-  acceptedCommit: '9b24bee9e73fb9453f4b881c936f80f7776b6fa0',
-  pilotSnapshot: '53fc45d9cb2c0b00488167997945b4aae5d89e70',
-  manifestDigest: '67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0',
+  acceptedCommit: 'b8de4ab6d56841d1e5db594b56ab0af3bee54908',
+  pilotSnapshot: '1673ae71182fdcdd76dd31bfb6807e1d0d2bddd1',
+  manifestDigest: '88ce4d53b7f6e788c7e8023491a90a3bff0f9eb09b70023364afc327c51bc305',
   candidateRootHash: 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932',
   boundedPatchHash: '3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572',
 });
@@ -106,7 +106,7 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
   validateBoundedPilotManifest(manifest, BINDING.manifestDigest, BINDING.pilotSnapshot);
   if (manifest.selectedRecords.length !== 10 || manifest.sourceGroups.length !== 10
     || manifest.inputs.boundedWatcherPatchSha256 !== BINDING.boundedPatchHash
-    || manifest.accounting.baselineStarts !== 429 || manifest.accounting.maximumPilotStarts !== 50) fail('manifest scope drift');
+    || manifest.accounting.baselineStarts !== 431 || manifest.accounting.maximumPilotStarts !== 50) fail('manifest scope drift');
   if (!acceptedBytes('shared/catalogSigningKeys.js').toString().includes('catalog-p256-2026-07')) fail('signer key mismatch');
   const candidate = await verifyRuntime(candidateRoot, BINDING.candidateRootHash);
   const cumulativeAccounting = verifyCumulativeAccountingFiles(candidate);
@@ -117,15 +117,15 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     || candidateMetadata.boundedPatchHash !== BINDING.boundedPatchHash
     || candidateMetadata.installed !== false || candidateMetadata.scheduled !== false) fail('stale candidate metadata');
   const ledger = acquisitionState(APPROVED_ACQUISITION_LEDGER);
-  if (!ledger.accountingKnown || ledger.starts !== 429 || ledger.ceilings.requestStarts !== 600
-    || hash(readRegular(APPROVED_ACQUISITION_LEDGER)) !== manifest.accounting.baselineLedgerHash) fail('durable 429/600 ledger baseline drift');
+  if (!ledger.accountingKnown || ledger.starts !== 431 || ledger.ceilings.requestStarts !== 600
+    || hash(readRegular(APPROVED_ACQUISITION_LEDGER)) !== manifest.accounting.baselineLedgerHash) fail('durable 431/600 ledger baseline drift');
   const fullBytes = readRegular(fullPlist);
   const full = parsePlist(fullBytes);
   if (full.Label !== 'com.catalystcash.catalog-control' || full.ProgramArguments?.[1] !== path.join(prior.root, 'tools/run-control-cycle.mjs')
     || full.WorkingDirectory !== prior.root) fail('prior FULL configuration mismatch');
   if (full.ProgramArguments.some(arg => String(arg).includes('bounded-pilot'))) fail('prior mode is not FULL');
   validateFullConfiguration(full, prior.root);
-  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 171, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior,
+  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 169, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior,
     capabilities: { cumulativeAccounting }, full, fullBytes,
     fullHash: hash(fullBytes), fullPlist: path.resolve(fullPlist) };
   verifiedInputs.add(result);
@@ -138,7 +138,9 @@ export function assessInstallationReadiness(result) {
     blockers: ['watcher snapshot authorization', 'reviewer distinct-role authorization',
     'judge distinct-role authorization', 'appSigner protected P-256 readiness', 'revocationAuthority current signed lifecycle',
     'current governed release for pilot snapshot', 'protected selector/cutover authorization',
-    'explicit installation authorization', 'explicit supervised-pilot authorization'] };
+    'explicit installation authorization', 'explicit supervised-pilot authorization',
+    ...result.manifest.preparationQualification.currentSemanticClaimBindingDrift.map(row =>
+      'unresolved current semantic claim binding: ' + row.cardName)] };
 }
 export function parsePlist(bytes) {
   // plutil parses format, including XML/binary plist, without invoking the job.

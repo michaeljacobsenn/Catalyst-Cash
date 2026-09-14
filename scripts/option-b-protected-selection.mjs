@@ -14,9 +14,16 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 
 function fail(code) { throw new Error('selection: ' + code); }
 export const QUALIFIED_CANDIDATE_ROOT = 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932';
-export const QUALIFIED_MANIFEST_DIGEST = '67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0';
+export const QUALIFIED_MANIFEST_DIGEST = '88ce4d53b7f6e788c7e8023491a90a3bff0f9eb09b70023364afc327c51bc305';
 export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
 const json = value => JSON.stringify(value, null, 2) + '\n';
+export function requireReconciledOperationalPreparation(manifest) {
+  const preparation = manifest?.preparationQualification;
+  if (!preparation || preparation.currentSemanticEvidence !== 'EVIDENCE_DEBT'
+    || preparation.freshRecordBoundProofRequired !== true
+    || !Array.isArray(preparation.currentSemanticClaimBindingDrift)
+    || preparation.currentSemanticClaimBindingDrift.length) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+}
 function sync(root) { const fd = fs.openSync(root, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 function durable(file, bytes) { const fd = fs.openSync(file, 'wx', 0o600); try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 function sealRuntime(target) {
@@ -151,6 +158,7 @@ export async function cutoverExecutableSelection({ root, stageDirectory, authori
   root = rootPath(root); const held = lock(root); let intent;
   try {
     const stage = await verifyExecutableSelection(stageDirectory), auth = await authorization(root, stage, authorityFile);
+    if (auth.a.mode !== 'OFFLINE_QUALIFICATION') requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
     if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
     const before = pointer(root);
     if ((before ? hash(before) : null) !== expectedCurrentHash) fail('STALE_CUTOVER');
@@ -201,6 +209,7 @@ export async function supervisedExecutableSelection(root) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
   const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
   const { bytes, a } = await authorization(root, stage, current.authorityFile);
   if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
   const environment = { PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME: os.homedir(),
