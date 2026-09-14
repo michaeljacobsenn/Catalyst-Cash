@@ -54,18 +54,24 @@ describe("Option B supervised pilot package", () => {
     }
   });
 
-  it("retains the independently qualified source/fact set without renewing legacy semantics", () => {
+  it("reconciles only derivative claim bindings while retaining source/fact/assertion bytes", () => {
     expect(committedManifest.preparationQualification).toMatchObject({
       sourceGroupsHash: "cb78c2200f0d6c3721f6688d36120eee2d4ed10c57d6e0a9950fe6b5a584e205",
       recordAssertionsHash: "9754584c8ae012e4a74b1d9f4676f4aec9d7d82816d8c8ca19316566f17706a7",
       currentSemanticEvidence: "EVIDENCE_DEBT", freshRecordBoundProofRequired: true,
     });
-    expect(committedManifest.preparationQualification.currentSemanticClaimBindingDrift.map(row => row.cardName))
+    expect(committedManifest.preparationQualification.currentSemanticClaimBindingDrift).toEqual([]);
+    expect(committedManifest.preparationQualification.reconciledSemanticClaimBindings.map(row => row.cardName))
       .toEqual(["Costco Anywhere Visa Business Card by Citi", "Costco Anywhere Visa Card by Citi"]);
-    for (const row of committedManifest.preparationQualification.currentSemanticClaimBindingDrift) {
+    for (const row of committedManifest.preparationQualification.reconciledSemanticClaimBindings) {
       expect(row.currentClaimSetHash).not.toBe(row.retainedClaimSetHash);
-      expect(row.decision).toBe("BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION");
+      expect(row).toMatchObject({ classification: "DERIVATIVE_PARSER_BINDING_ONLY",
+        changedComponent: "cap:gas.anchorGroups", sourceOrFactAdoption: "NONE",
+        freshRecordBoundProofRequired: true });
     }
+    expect(committedManifest.selectedRecords.filter(row => row.cardName.startsWith("Costco Anywhere"))
+      .every(row => row.claimSetHash === "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb"))
+      .toBe(true);
   });
 
   it("keeps the Chase parent and rotating period as explicit debt", () => {

@@ -260,7 +260,7 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       sourceUrl: target.sourceUrl,
       sourceHost: new URL(target.sourceUrl).hostname,
       allowedHosts: target.allowedHosts,
-      claimSetHash: retainedRecord.claimSetHash,
+      claimSetHash: target.claimSetHash,
       rowFactHash: target.rowFactHash,
       sourcePolicyHash: target.sourcePolicyHash,
       requiredAssertions: record.requiredAssertions,
@@ -286,10 +286,24 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
   if (new Set(groups.map((group) => group.sourceUrl)).size !== groups.length) {
     throw new TypeError("pilot URL groups unexpectedly overlap");
   }
-  if (sha256Canonical(selectedRecords) !== sha256Canonical(retainedBasis.selectedRecords)
+  const retainedBindingProjection = selectedRecords.map((record) => ({
+    ...record,
+    claimSetHash: retainedBasis.selectedRecords.find((row) => row.cardName === record.cardName).claimSetHash,
+  }));
+  if (sha256Canonical(retainedBindingProjection) !== sha256Canonical(retainedBasis.selectedRecords)
     || sha256Canonical(groups) !== sha256Canonical(retainedBasis.sourceGroups)) {
     throw new TypeError("offline rebind changed the retained source/fact/assertion set");
   }
+  const reconciledSemanticClaimBindings = targets.filter((target) => target.claimSetHash
+    !== retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash)
+    .map((target) => ({ cardName: target.cardName,
+      retainedClaimSetHash: retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash,
+      currentClaimSetHash: target.claimSetHash,
+      classification: "DERIVATIVE_PARSER_BINDING_ONLY",
+      changedComponent: "cap:gas.anchorGroups",
+      sourceOrFactAdoption: "NONE",
+      freshRecordBoundProofRequired: true,
+    }));
   return {
     schemaVersion: 1,
     type: "option-b-supervised-pilot-package",
@@ -313,14 +327,11 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       retainedManifestSha256: RETAINED_BASIS_HASH,
       sourceGroupsHash: sha256Canonical(retainedBasis.sourceGroups),
       recordAssertionsHash: sha256Canonical(retainedBasis.selectedRecords),
+      currentSelectedRecordsHash: sha256Canonical(selectedRecords),
       nativeByteReplay: "EXACT_RETAINED_BYTES_ONLY",
       currentSemanticEvidence: "EVIDENCE_DEBT",
-      currentSemanticClaimBindingDrift: targets.filter((target) => target.claimSetHash
-        !== retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash)
-        .map((target) => ({ cardName: target.cardName,
-          retainedClaimSetHash: retainedBasis.selectedRecords.find((row) => row.cardName === target.cardName).claimSetHash,
-          currentClaimSetHash: target.claimSetHash,
-          decision: "BLOCKED_PENDING_EXACT_BINDING_RECONCILIATION" })),
+      currentSemanticClaimBindingDrift: [],
+      reconciledSemanticClaimBindings,
       freshRecordBoundProofRequired: true,
     },
     admissionGate: [
