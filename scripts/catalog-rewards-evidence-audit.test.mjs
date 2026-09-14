@@ -30,6 +30,7 @@ import {
   selectRewardsEvidenceAuditCandidates,
   sha256,
   stableHash,
+  validateRewardsEvidenceDebtInvariant,
   validateRewardsEvidenceArtifact,
   writeRewardsEvidenceArtifactAtomically,
 } from "./catalog-rewards-evidence-audit.mjs";
@@ -818,6 +819,52 @@ describe("catalog rewards evidence audit", () => {
     });
     expect(result.semanticStatus).toBe("EVIDENCE_DEBT");
     expect(result.claimResults[0]).toMatchObject({ status: "MISSING" });
+  });
+
+  it("accepts omitted World Elite network suffix for Prime Business without crossing into Amazon Business", () => {
+    const target = "Prime Business Card";
+    const claims = extractModeledRewardsClaims(target, {
+      currency: "CASH",
+      "catch-all": 1,
+      bonusRules: [{ merchantBrands: ["amazon", "aws", "wholefoods"], multiplier: 5 }],
+      caps: { amazon_business: 150000 },
+      capPeriods: { amazon_business: "year" },
+    });
+    const capture = {
+      text: "prime business world elite mastercard amazon business world elite mastercard terms prime business world elite mastercard 5% at amazon-covered sites including amazon.com amazon business aws and whole foods market on the first $150,000 each calendar year thereafter 1% all other net purchases amazon business world elite mastercard 3% at amazon-covered sites",
+      blocks: [
+        { text: "prime business world elite mastercard or amazon business world elite mastercard rewards summary", headings: ["prime business world elite mastercard or amazon business world elite mastercard rewards summary"] },
+        { text: "prime business world elite mastercard", headings: ["prime business world elite mastercard"] },
+        { text: "5% at amazon-covered sites including amazon.com amazon business aws and whole foods market on the first $150,000 each calendar year thereafter 1%", headings: ["prime business world elite mastercard"] },
+        { text: "amazon business world elite mastercard", headings: ["amazon business world elite mastercard"] },
+        { text: "3% at amazon-covered sites", headings: ["amazon business world elite mastercard"] },
+      ],
+    };
+    const result = evaluateNormalizedRewardsCapture(target, claims, capture);
+    expect(result.identityProof.status).toBe("PROVED");
+    expect(result.claimResults.some((claim) => claim.status === "PROVED")).toBe(true);
+    const sibling = evaluateNormalizedRewardsCapture("Amazon Business Prime Card", extractModeledRewardsClaims("Amazon Business Prime Card", {
+      currency: "CASH",
+      "catch-all": 1,
+      bonusRules: [{ merchantBrands: ["amazon"], multiplier: 5 }],
+    }), capture);
+    expect(sibling.semanticStatus).toBe("EVIDENCE_DEBT");
+  });
+
+  it("exposes a pure debt invariant for preparation batches", () => {
+    const names = ["BBC", "BBP", "Graphite", "Prime", "Upgrade"];
+    expect(validateRewardsEvidenceDebtInvariant(
+      names.map((cardName) => ({ cardName, semanticStatus: "EVIDENCE_DEBT" })),
+      names,
+    )).toMatchObject({ ok: true, missing: [], violations: [] });
+    expect(validateRewardsEvidenceDebtInvariant(
+      [{ cardName: "BBC", semanticStatus: "VERIFIED" }],
+      names,
+    )).toMatchObject({
+      ok: false,
+      missing: ["BBP", "Graphite", "Prime", "Upgrade"],
+      violations: [{ cardName: "BBC", semanticStatus: "VERIFIED" }],
+    });
   });
 
   it("refuses an edge-bounded value-then-descriptor run without structural ownership", () => {

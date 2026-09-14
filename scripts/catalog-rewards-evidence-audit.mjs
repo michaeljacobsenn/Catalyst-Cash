@@ -193,6 +193,9 @@ const MILE_DENOMINATIONS = new Set([
 
 const CATEGORY_ANCHORS = Object.freeze({
   amex_travel: ["american express travel", "american express travel online", "amex travel"],
+  amazon: ["amazon", "amazon.com", "amazon fresh"],
+  amazon_business: ["amazon business", "amazon business prime"],
+  aws: ["aws", "amazon web services"],
   capital_one_travel: ["capital one travel"],
   chase_travel: ["chase travel"],
   citi_travel: ["citi travel"],
@@ -236,7 +239,7 @@ const CATEGORY_ANCHORS = Object.freeze({
 const PERIOD_ANCHORS = Object.freeze({
   month: ["per month", "monthly", "each month"],
   quarter: ["per quarter", "quarterly", "each quarter"],
-  year: ["per year", "annual", "annually", "each year"],
+  year: ["per year", "annual", "annually", "each year", "calendar year"],
   statement: ["per billing cycle", "billing cycle", "per statement", "statement period"],
 });
 
@@ -1076,7 +1079,14 @@ function blockCanProveProduct(cardName, block) {
   const headings = Array.isArray(block?.headings) ? block.headings : [];
   const deepestHeading = normalizeEvidenceText(headings.at(-1) || "");
   if (!deepestHeading) return true;
-  const conflictingVariant = deepestHeading.split(" ")
+  // Mastercard's "World Elite" network tier is not a product variant.  The
+  // U.S. Bank Prime/Amazon terms use that tier in the variant heading, so do
+  // not reject an otherwise exact Prime Business block merely because the
+  // target catalog name omits the network suffix.
+  const headingTokens = deepestHeading
+    .replace(/\bworld elite\b/g, "world")
+    .split(" ");
+  const conflictingVariant = headingTokens
     .some((token) => PRODUCT_VARIANT_TERMS.has(token) && !targetTokens.has(token));
   return !conflictingVariant;
 }
@@ -1174,14 +1184,26 @@ function buildRewardsIdentityProof(cardName, normalizedText) {
   });
   const matchedTerms = identityTermResults.map((result) => result.term);
   const exactPhrase = normalizeEvidenceText(cardName);
-  const exactPhraseIndex = tokenOccurrenceIndexes(normalizedText, exactPhrase)[0];
-  const exactPhraseProof = Number.isInteger(exactPhraseIndex)
+  const exactPhraseAliases = exactPhrase.endsWith(" business card")
+    ? [exactPhrase.replace(/ business card$/, " business world elite mastercard")]
+    : [];
+  const exactPhraseMatch = [exactPhrase, ...exactPhraseAliases]
+    .map((phrase) => ({ phrase, index: tokenOccurrenceIndexes(normalizedText, phrase)[0] }))
+    .find(({ index }) => Number.isInteger(index));
+  const exactPhraseProof = exactPhraseMatch
     ? (() => {
-        const excerptStart = Math.max(0, exactPhraseIndex - Math.floor(MAX_PROOF_EXCERPT_CHARS / 2));
+        const excerptStart = Math.max(0, exactPhraseMatch.index - Math.floor(MAX_PROOF_EXCERPT_CHARS / 2));
         const excerpt = normalizedText.slice(excerptStart, excerptStart + MAX_PROOF_EXCERPT_CHARS).trim();
-        return { status: "PROVED", phrase: exactPhrase, excerpt, excerptHash: sha256(excerpt) };
+        return {
+          status: "PROVED",
+          phrase: exactPhrase,
+          matchedPhrase: exactPhraseMatch.phrase,
+          aliasUsed: exactPhraseMatch.phrase !== exactPhrase,
+          excerpt,
+          excerptHash: sha256(excerpt),
+        };
       })()
-    : { status: "MISSING", phrase: exactPhrase };
+    : { status: "MISSING", phrase: exactPhrase, aliases: exactPhraseAliases };
   const minimumIdentityTerms = terms.length;
   const requiresExactPhrase = terms.length < 2;
   const identityProved = matchedTerms.length === minimumIdentityTerms
@@ -1393,6 +1415,31 @@ export function evaluateNormalizedRewardsCapture(cardName, claims, capture, opti
     identityProof,
     claimResults,
     ...(options.includeNormalizedCapture === true ? { normalizedCapture: capture } : {}),
+  };
+}
+
+/**
+ * Validate a bounded preparation batch without promoting any observation.
+ * This is intentionally a pure invariant check: it only inspects the supplied
+ * observations and requires every named record to remain EVIDENCE_DEBT.
+ */
+export function validateRewardsEvidenceDebtInvariant(observations, cardNames) {
+  const expected = [...new Set((Array.isArray(cardNames) ? cardNames : [])
+    .map((name) => String(name || "").trim())
+    .filter(Boolean))].sort();
+  const byCard = new Map((Array.isArray(observations) ? observations : [])
+    .filter((observation) => observation && typeof observation.cardName === "string")
+    .map((observation) => [observation.cardName, observation]));
+  const missing = expected.filter((cardName) => !byCard.has(cardName));
+  const violations = expected
+    .filter((cardName) => byCard.has(cardName) && byCard.get(cardName).semanticStatus !== "EVIDENCE_DEBT")
+    .map((cardName) => ({ cardName, semanticStatus: byCard.get(cardName).semanticStatus }));
+  return {
+    ok: missing.length === 0 && violations.length === 0,
+    expectedCardNames: expected,
+    observedCardNames: [...byCard.keys()].sort(),
+    missing,
+    violations,
   };
 }
 
