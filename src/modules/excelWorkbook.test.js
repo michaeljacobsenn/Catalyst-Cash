@@ -180,7 +180,7 @@ describe("excelWorkbook", () => {
     );
   });
 
-  it("rejects ZIP64-marked workbook metadata before decompression", async () => {
+  it("rejects ZIP64-marked compressed-size metadata before decompression", async () => {
     const archive = new Uint8Array(
       zipSync({ "[Content_Types].xml": strToU8("<Types/>") }, { level: 6 })
     );
@@ -193,7 +193,7 @@ describe("excelWorkbook", () => {
     );
 
     expect(centralDirectoryOffset).toBeGreaterThanOrEqual(0);
-    archive.fill(0xff, centralDirectoryOffset + 24, centralDirectoryOffset + 28);
+    archive.fill(0xff, centralDirectoryOffset + 20, centralDirectoryOffset + 24);
 
     await expect(loadWorkbookRows(archive.buffer)).rejects.toThrow(
       "Workbook archive uses unsupported ZIP64 metadata."
