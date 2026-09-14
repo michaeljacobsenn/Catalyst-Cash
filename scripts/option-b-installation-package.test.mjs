@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { BINDING, PRIOR_ROOT, parsePlist, verifyRuntime } from './option-b-installation-contract.mjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,6 +40,16 @@ function inputs(overrides = {}) {
   const fullPlist = path.join(dir, 'full.plist');
   fs.writeFileSync(fullPlist, JSON.stringify(full));
   return { repository, candidateRoot, priorRuntime, fullPlist, output: path.join(dir, 'package'), ...overrides };
+}
+
+async function dependencyFixture() {
+  const verified = await verifyInstallationInputs(inputs());
+  const repo = temp();
+  for (const name of Object.keys(verified.dependencies)) {
+    fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+    fs.copyFileSync(path.join(repository, name), path.join(repo, name));
+  }
+  return repo;
 }
 
 
@@ -87,6 +98,33 @@ installationSuite('inactive installation/configuration package', () => {
       fs.writeFileSync(path.join(repo, relative), 'tampered');
       await expect(verifyInstallationInputs(inputs({ repository: repo }))).rejects.toThrow('dependency mismatch: ' + relative);
     }
+  });
+  it('refuses a stale pre-D1 catalog dependency instead of weakening the adopted pin', async () => {
+    const repo = await dependencyFixture();
+    fs.writeFileSync(path.join(repo, 'public/data/catalog.json'), execFileSync('git', [
+      'show', 'c8c396257906a1dea45c226ddb16ac80eac349b8:public/data/catalog.json',
+    ], { cwd: repository }));
+    await expect(verifyInstallationInputs(inputs({ repository: repo })))
+      .rejects.toThrow('dependency mismatch: public/data/catalog.json');
+  });
+  it('accepts the exact adopted D1 catalog and refuses mixed D1/pre-D1 inputs', async () => {
+    const accepted = await verifyInstallationInputs(inputs());
+    expect(accepted.dependencies['public/data/catalog.json'])
+      .toBe('909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5');
+    const repo = await dependencyFixture();
+    fs.writeFileSync(path.join(repo, 'catalog/option-b-pilot-manifest.json'), execFileSync('git', [
+      'show', 'c8c396257906a1dea45c226ddb16ac80eac349b8:catalog/option-b-pilot-manifest.json',
+    ], { cwd: repository }));
+    await expect(verifyInstallationInputs(inputs({ repository: repo })))
+      .rejects.toThrow('dependency mismatch: catalog/option-b-pilot-manifest.json');
+  });
+  it('keeps manifest, snapshot, patch and dependency closure bound as one candidate', async () => {
+    const verified = await verifyInstallationInputs(inputs());
+    expect(verified.manifest.applicationSnapshotCommit).toBe(BINDING.pilotSnapshot);
+    expect(verified.manifest.inputs.catalogSha256).toBe('909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5');
+    expect(verified.candidate.rootHash).toBe(BINDING.candidateRootHash);
+    expect(verified.candidate.fileCount).toBeGreaterThan(0);
+    expect(Object.keys(verified.dependencies)).toContain('catalog/option-b-pilot-manifest.json');
   });
   it('keeps unauthorized snapshot, roles, signer and revocation blocked; booleans cannot authorize', async () => {
     const result = await verifyInstallationInputs(inputs());

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-13T03:23:28.438Z",
+  "preparedAt": "2026-09-14T01:31:49.158Z",
   "applicationSnapshotCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
   "applicationSnapshot": {
     "baseCommit": "61efa6708dab3caa96607e3fd11f7c3101465ceb",
@@ -1456,7 +1456,7 @@
     "discoveryStarts": 0
   },
   "inputs": {
-    "catalogSha256": "8c597be82f2794e0d3ba83af2c7c1bbbc577f02933d2b2c3902746014ecfc2ed",
+    "catalogSha256": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
     "observationsSha256": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
     "operationalCensusPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/release-evidence-gap-package/operational-feasibility-census.json",
     "operationalCensusSha256": "a0b6dc02fe40667dec3ff29e496d9a04c5a33b8cc2b378cc54cdcf5ad6b4e1c4",
@@ -1530,5 +1530,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "a887f3675d3e39a091767f855052bcb6d0c0c9a1f76f1d28f36e72afc4f6a3f1"
+  "manifestDigest": "ebeed27292badcdcfdcd39a6ad781664c5078f67d29971c0ec22f69dca013d99"
 }
