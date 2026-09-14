@@ -11,9 +11,9 @@ import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mj
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINDING = Object.freeze({
-  acceptedCommit: 'c8c396257906a1dea45c226ddb16ac80eac349b8',
-  pilotSnapshot: '61efa6708dab3caa96607e3fd11f7c3101465ceb',
-  manifestDigest: 'a887f3675d3e39a091767f855052bcb6d0c0c9a1f76f1d28f36e72afc4f6a3f1',
+  acceptedCommit: '9b24bee9e73fb9453f4b881c936f80f7776b6fa0',
+  pilotSnapshot: '53fc45d9cb2c0b00488167997945b4aae5d89e70',
+  manifestDigest: '67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0',
   candidateRootHash: 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932',
   boundedPatchHash: '3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572',
 });

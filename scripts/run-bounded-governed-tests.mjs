@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SNAPSHOT = '61efa6708dab3caa96607e3fd11f7c3101465ceb';
+const SNAPSHOT = '53fc45d9cb2c0b00488167997945b4aae5d89e70';
 const FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
 const LEDGER_PREFIX_HASH = '7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525';
 const NODE_TESTS = [

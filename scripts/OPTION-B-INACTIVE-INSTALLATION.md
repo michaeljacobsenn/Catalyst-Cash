@@ -6,14 +6,16 @@ The canonical candidate builder remains `prepare-freshness-runtime.mjs`; the imm
 base inventory and `deploy/com.catalystcash.catalog-control.plist` are the existing
 FULL configuration source. There was no governed installer in that pipeline.
 
-The installation contract pins accepted candidate commit
-`4e6b085ad6d04083811d25861eb34ec05b95c44a`, pilot snapshot
-`61efa6708dab3caa96607e3fd11f7c3101465ceb`, manifest
-`19a7a49dbd9042c430dfe26b9badf781533e850cda805b4adad1a4a13d561462`,
-candidate root `a4e3cabb523742ae6f6c39c1d124b407d1d95aa9fcac0e30deaff1d6522f186d`,
-and bounded patch `717956848cc7f407929e55220748b6fe880dbb20ffabb922a8bd34628af8af9a`.
-The application snapshot and candidate/tooling commit are distinct; this package does
-not change either, rebuild the candidate, or generate a release binding.
+The D1-requalified installation contract pins accepted candidate commit
+`9b24bee9e73fb9453f4b881c936f80f7776b6fa0`, pilot snapshot
+`53fc45d9cb2c0b00488167997945b4aae5d89e70`, manifest
+`67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0`,
+candidate root `a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932`,
+and bounded patch `3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572`.
+The candidate was rebuilt by the canonical governed builder against the adopted D1
+catalog, source baseline, census v30.1, floors v4 and application snapshot. The
+prior pre-D1 tuple is historical evidence only and is superseded by this
+requalification; its candidate and failure evidence remain preserved.
 
 ```sh
 node scripts/option-b-installation-package.mjs --stage \
@@ -58,12 +60,14 @@ Checking 429 starts during staging cannot enforce the remaining 171 or 50-start 
 allowance at transport/restart time. Do not install the direct bounded blueprint, remove
 the guard, rely on NODE_OPTIONS instrumentation, or fetch first and sign retrospectively.
 
-**BLOCKED** pending a supported governed watcher launch/accounting/replay adapter (or
-explicit candidate requalification if runtime changes prove necessary), protected
+**BLOCKED** pending operational authority for a governed watcher launch, protected
 selector/cutover authorization, a legitimate current release for the exact pilot snapshot,
 watcher/reviewer/judge role authorization, current revocation authority, and protected
-P-256 signer readiness. Distinct reviewer/judge decisions and signer authority must come
-from the existing mechanisms. An agent review cannot supply them.
+P-256 signer readiness. The candidate retains the repository's cumulative accounting and
+replay implementation; this inactive package does not grant the operational roles, current
+release, or protected cutover authority needed to invoke it. Distinct reviewer/judge
+decisions and signer authority must come from the existing mechanisms. An agent review
+cannot supply them.
 
 Legacy `option-b-pilot-package.mjs --check` still refuses the integration checkout after
 these new files because its frozen snapshot boundary excludes installation tooling. Do
@@ -79,6 +83,31 @@ OPTION_B_PRIOR_RUNTIME=/Users/michaeljacobsen/.codex/automations/catalyst-cash-c
 npx vitest run scripts/option-b-installation-package.test.mjs
 ```
 
-The planner/guard opens no network transport or watcher child, so it does not require
-a new kernel-denial launcher run. Existing kernel qualification belongs to the unchanged
-candidate only and does not qualify the missing cumulative launch adapter.
+The planner/guard opens no network transport or watcher child. Kernel-denial qualification
+must be rerun for each exact candidate tuple; the requalified run is recorded with this
+package and does not authorize launch or cutover.
+
+## D1-bound requalification record (2026-09-14)
+
+The adopted D1 catalog is the governed input. A disposable replay with the historical
+candidate refused closed with `dependency mismatch: public/data/catalog.json`; the
+canonical input is the `public/data/catalog.json` artifact produced by
+`npm run catalog:rewards:sync` (and its site mirror), not a hand-edited candidate file.
+The canonical builder then produced the retained candidate at
+`eight-gate-reconciliation-b52ede4e/requalified/d1-bound-candidate-final2/runtime`.
+Its governed identity is root `a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932`,
+720 files, patch `819eeb35e1d5f91b1245fdf83f2b5735a578478b0aadd821100dc571dc8fd5b8`,
+bounded patch `3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572`,
+and executable patch `86496657dbb8b64e18995d65c2732b4faaa544e87565fa6e68a26b6496be8b9f`.
+The manifest digest is `67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0`
+and binds snapshot `53fc45d9cb2c0b00488167997945b4aae5d89e70` plus catalog
+`909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5`.
+
+The prior accepted tuple and its dependency-mismatch evidence remain under the
+continuation `historical/accepted-candidate-a21ddcd1/` directory and are superseded,
+not deleted. Focused candidate/runtime, selector, replay, tamper, unauthorized-path,
+FULL-preservation, syntax, typecheck, lint, build, scorecard, manifest and diff checks
+passed. The established macOS denial lane passed 32 files / 478 tests under the external
+`sandbox-exec` boundary: both preflight and child exit were status 0, with
+`NETWORK_DENIAL_PROVEN` and child code 0. Raw preflight/loopback/exit records are retained
+under `requalified/macos-kernel/`.
