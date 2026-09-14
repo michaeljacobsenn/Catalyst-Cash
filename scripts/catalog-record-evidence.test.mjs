@@ -23,9 +23,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const AS_OF = REWARDS_EVIDENCE_RECEIPT.generatedAt;
 const RECEIPT_ROW_COUNT = Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length;
-// The current v5 receipt is reusable semantic evidence, while record authority
-// remains withheld until native binding closure is present.
-const EXPECTED_PARTIAL_ROW_COUNT = RECEIPT_ROW_COUNT;
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 let cachedArtifact;
@@ -181,7 +178,9 @@ describe("record-level catalog evidence", () => {
     expect(artifact.serving.policyCovered).toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.rows.every((row) =>
       !row.automaticMonetaryGuidanceEligible || row.state === "VERIFIED")).toBe(true);
-    expect(artifact.partialEvidenceRecordCount).toBe(EXPECTED_PARTIAL_ROW_COUNT);
+    // The accepted parser changes invalidate the retained v5 receipt binding.
+    // It remains diagnostic evidence only; no row receives partial authority.
+    expect(artifact.partialEvidenceRecordCount).toBe(0);
     expect(artifact.automaticMonetaryGuidance).toEqual({
       eligible: 0,
       verifiedButIneligible: 0,
@@ -205,7 +204,7 @@ describe("record-level catalog evidence", () => {
     expect(cancellation.evidenceDebt).toBe(202);
   });
 
-  it("preserves replayed rewards claim proofs without overstating complete record verification", async () => {
+  it("withholds retained rewards receipt rows when parser semantics invalidate their binding", async () => {
     const contract = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
     const rewardsSurface = contract.surfaces.find((surface) => surface.id === "REWARDS_CATALOG");
     expect(REWARDS_EVIDENCE_RECEIPT.surfaceContractHash).toBe(stableHash(rewardsSurface));
@@ -215,14 +214,16 @@ describe("record-level catalog evidence", () => {
     const partial = rewardRows.filter((row) => row.partialEvidence);
     expect(rewardRows).toHaveLength(324);
     expect(verified).toHaveLength(0);
-    expect(partial).toHaveLength(EXPECTED_PARTIAL_ROW_COUNT);
-    expect(partial.every((row) =>
-      row.reasonCodes.includes("REQUIRED_RISK_FIELDS_INCOMPLETE")
-      && row.reasonCodes.includes("OFFICIAL_HOST_ATTESTATION_INCOMPLETE"))).toBe(true);
+    expect(partial).toHaveLength(0);
+    expect(RECEIPT_ROW_COUNT).toBe(15);
+    expect(rewardRows.filter((row) => row.reasonCodes.includes("REWARDS_EVIDENCE_ARTIFACT_STALE")))
+      .toHaveLength(324);
+    expect(rewardRows.filter((row) => row.reasonCodes.includes("REWARDS_RECEIPT_BINDING_INVALID")))
+      .toHaveLength(RECEIPT_ROW_COUNT);
     expect(rewardRows.filter((row) => row.reasonCodes.includes("RECEIPT_MISSING")))
-      .toHaveLength(308);
+      .toHaveLength(0);
     expect(rewardRows.filter((row) => row.reasonCodes.includes("EMBEDDED_EVIDENCE_STATUS_NOT_VERIFIED")))
-      .toHaveLength(1);
+      .toHaveLength(0);
     expect(rewardRows.every((row) => row.state === "EVIDENCE_DEBT")).toBe(true);
     expect(rewardRows.every((row) => !row.automaticMonetaryGuidanceEligible)).toBe(true);
   });
