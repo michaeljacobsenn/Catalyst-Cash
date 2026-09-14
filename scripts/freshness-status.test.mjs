@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildFreshnessStatus } from "./freshness-status.mjs";
 import { renderFreshnessReport } from "./freshness-status-render.mjs";
 import {
+  inventoryCatalogControlMonitor,
   inventoryCiWorkflows,
   inventoryCodexAutomations,
   inventoryLaunchdJobs,
@@ -175,13 +176,28 @@ describe("operations inventory", () => {
     expect(row.reason).toBe("DEPLOYED_TRIGGER_STATE_NOT_LOCALLY_OBSERVABLE");
   });
 
+  it("reports the independent monitor and retrying outbox as configured, not deployed", () => {
+    const [row] = inventoryCatalogControlMonitor(ROOT);
+    expect(row).toMatchObject({
+      id: "catalog-control-monitor",
+      kind: "independent-monitor",
+      state: "configured",
+      reason: "DEPLOYED_MONITOR_AND_ALERT_DELIVERY_NOT_LOCALLY_OBSERVABLE",
+      detail: {
+        deploymentObserved: false,
+        alertDeliveryObserved: false,
+      },
+    });
+    expect(Object.values(row.detail.checks).every(Boolean)).toBe(true);
+  });
+
   it("enumerates CI workflows without claiming remote run history", () => {
     const rows = inventoryCiWorkflows(ROOT);
     expect(rows.some((row) => row.id === "verify.yml")).toBe(true);
     for (const row of rows) expect(row.state).toBe("configured");
   });
 
-  it("lists every release path and never marks enforcement as established", () => {
+  it("lists every release path and distinguishes local guardrails from deployed enforcement", () => {
     const rows = inventoryReleasePaths(ROOT);
     const ids = rows.map((row) => row.id);
     for (const id of [
@@ -194,9 +210,11 @@ describe("operations inventory", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    for (const row of rows) {
-      expect(row.verifiedReleaseConsumption).not.toBe("enforced");
-    }
+    expect(rows.find((row) => row.id === "wrangler-worker-deploy")?.verifiedReleaseConsumption)
+      .toBe("local-guardrail-configured");
+    expect(rows.find((row) => row.id === "wrangler-pages-deploy")?.verifiedReleaseConsumption)
+      .toBe("local-guardrail-configured");
+    for (const row of rows) expect(row.verifiedReleaseConsumption).not.toBe("enforced");
   });
 
   it("reports an absent retained runtime instead of guessing", () => {

@@ -256,6 +256,51 @@ export function inventoryWorkerCron(root) {
   }];
 }
 
+// Catalog-control monitoring is an independent Worker path, not part of the
+// Mac execution host. This inventory establishes only that the source,
+// persistence migration, scheduled hook and retrying outbox are wired in the
+// checkout. It deliberately cannot claim the Worker was deployed, the D1
+// migration was applied, or a notification destination accepted a delivery.
+export function inventoryCatalogControlMonitor(root) {
+  const paths = {
+    route: path.join(root, "worker/src/routes/catalogControlRoutes.js"),
+    alerts: path.join(root, "worker/src/routes/catalogControlAlerts.js"),
+    scheduled: path.join(root, "worker/src/routes/catalogControlScheduled.js"),
+    migration: path.join(root, "worker/migrations/0029_catalog_control_heartbeats.sql"),
+  };
+  const route = readTextIfPresent(paths.route);
+  const alerts = readTextIfPresent(paths.alerts);
+  const scheduled = readTextIfPresent(paths.scheduled);
+  const migration = readTextIfPresent(paths.migration);
+  const checks = {
+    authenticatedHeartbeatRoute: Boolean(route?.includes("/api/admin/catalog-control/heartbeat")),
+    authenticatedStatusRoute: Boolean(route?.includes("/api/admin/catalog-control/status")),
+    deadManEvaluation: Boolean(alerts?.includes("export async function monitorCatalogControl")),
+    durableAlertOutbox: Boolean(migration?.includes("catalog_control_alert_outbox")),
+    deduplicatedRetryDelivery: Boolean(
+      alerts?.includes("ON CONFLICT(fingerprint)")
+      && alerts.includes("alertBackoffMinutes")
+      && alerts.includes("requeueExpiredAlertLeases"),
+    ),
+    scheduledInvocation: Boolean(scheduled?.includes("monitorCatalogControl")),
+  };
+  const configured = Object.values(checks).every(Boolean);
+  return [{
+    id: "catalog-control-monitor",
+    kind: "independent-monitor",
+    state: configured ? "configured" : "unknown",
+    reason: configured
+      ? "DEPLOYED_MONITOR_AND_ALERT_DELIVERY_NOT_LOCALLY_OBSERVABLE"
+      : "MONITOR_SOURCE_INCOMPLETE",
+    detail: {
+      checks,
+      paths: Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, path.relative(root, value)])),
+      deploymentObserved: false,
+      alertDeliveryObserved: false,
+    },
+  }];
+}
+
 export function inventoryCiWorkflows(root) {
   const dir = path.join(root, ".github", "workflows");
   let names = [];
@@ -296,6 +341,18 @@ export function inventoryCiWorkflows(root) {
 export function inventoryReleasePaths(root) {
   const packageJson = readJsonIfPresent(path.join(root, "package.json")) || {};
   const scripts = packageJson.scripts || {};
+  const workerDeploy = scripts["deploy:worker"] || "";
+  const siteDeploy = scripts["deploy:site"] || "";
+  const workerGuarded = [
+    "release-preflight.mjs reserve worker",
+    "release-artifact.mjs stage worker",
+    "release-artifact.mjs consume worker",
+    "release-preflight.mjs confirm worker",
+  ].every((token) => workerDeploy.includes(token));
+  const siteGuarded = [
+    "release-preflight.mjs reserve site",
+    "release-preflight.mjs confirm site",
+  ].every((token) => siteDeploy.includes(token));
   const paths = [
     {
       id: "github-pages-workflow",
@@ -309,20 +366,24 @@ export function inventoryReleasePaths(root) {
     {
       id: "wrangler-worker-deploy",
       kind: "worker",
-      mechanism: `npm run deploy:worker (${scripts["deploy:worker"] || "absent"})`,
+      mechanism: `npm run deploy:worker (${workerDeploy || "absent"})`,
       credential: "local Wrangler/Cloudflare credentials",
-      present: Boolean(scripts["deploy:worker"]),
-      verifiedReleaseConsumption: "unknown",
-      note: "A local CLI deploy is not constrained by any repository gate.",
+      present: Boolean(workerDeploy),
+      verifiedReleaseConsumption: workerGuarded ? "local-guardrail-configured" : "unknown",
+      note: workerGuarded
+        ? "The repository command reserves, stages, consumes and confirms one attempt. Deployment and destination observation are still external."
+        : "The local CLI path is not fully bound to the repository release guardrail.",
     },
     {
       id: "wrangler-pages-deploy",
       kind: "static-site",
-      mechanism: `npm run deploy:site (${scripts["deploy:site"] || "absent"})`,
+      mechanism: `npm run deploy:site (${siteDeploy || "absent"})`,
       credential: "local Wrangler/Cloudflare credentials",
-      present: Boolean(scripts["deploy:site"]),
-      verifiedReleaseConsumption: "unknown",
-      note: "A local CLI deploy is not constrained by any repository gate.",
+      present: Boolean(siteDeploy),
+      verifiedReleaseConsumption: siteGuarded ? "local-guardrail-configured" : "unknown",
+      note: siteGuarded
+        ? "The repository command carries one reservation identifier through confirmation. Deployment and destination observation are still external."
+        : "The local CLI path is not fully bound to the repository release guardrail.",
     },
     {
       id: "controller-release-writer",
@@ -486,6 +547,7 @@ export function buildOperationsInventory({ root, host = defaultHostPaths(), incl
     ? inspectRetainedRuntime(host)
     : { available: false, reason: "RETAINED_RUNTIME_INSPECTION_DISABLED", dbPath: host.retainedRuntimeDb };
   return {
+    monitors: inventoryCatalogControlMonitor(root),
     schedulers: [
       ...inventoryLaunchdJobs(host),
       ...inventoryCodexAutomations(host, {
