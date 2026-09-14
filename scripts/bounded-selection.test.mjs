@@ -23,13 +23,14 @@ test('governed selector exposes an executable cutover and rollback', () => {
   assert.equal(typeof api.cutoverExecutableSelection, 'function');
   assert.equal(typeof api.rollbackExecutableSelection, 'function');
 });
-test('unresolved or missing semantic binding refuses operational execution', () => {
+test('current semantic binding passes while unresolved or missing state refuses', () => {
   const manifest = JSON.parse(fs.readFileSync('catalog/option-b-pilot-manifest.json'));
-  assert.throws(() => api.requireReconciledOperationalPreparation(manifest), /UNRESOLVED_SEMANTIC/);
+  assert.doesNotThrow(() => api.requireReconciledOperationalPreparation(manifest));
   assert.throws(() => api.requireReconciledOperationalPreparation({}), /UNRESOLVED_SEMANTIC/);
-  const reconciled = structuredClone(manifest);
-  reconciled.preparationQualification.currentSemanticClaimBindingDrift = [];
-  assert.doesNotThrow(() => api.requireReconciledOperationalPreparation(reconciled));
+  const unresolved = structuredClone(manifest);
+  unresolved.preparationQualification.currentSemanticClaimBindingDrift =
+    unresolved.preparationQualification.reconciledSemanticClaimBindings;
+  assert.throws(() => api.requireReconciledOperationalPreparation(unresolved), /UNRESOLVED_SEMANTIC/);
 });
 async function fixture(t) {
   const f = offlineRoot(t), root = path.join(f.root, 'install'); fs.mkdirSync(root, { mode: 0o700 });

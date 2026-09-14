@@ -15,7 +15,7 @@ import { buildRewardsEvidenceTargets } from './catalog-rewards-evidence-audit.mj
 const json = value => JSON.stringify(value, null, 2) + '\n';
 const LEDGER_PREFIX_HASH = '7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525';
 const SOURCE_GROUPS_HASH = 'cb78c2200f0d6c3721f6688d36120eee2d4ed10c57d6e0a9950fe6b5a584e205';
-const RECORD_ASSERTIONS_HASH = '9754584c8ae012e4a74b1d9f4676f4aec9d7d82816d8c8ca19316566f17706a7';
+const RECORD_ASSERTIONS_HASH = 'f46fe6a01b9e6e1e27aed6f33ba71855498d4d7797a9778e15cc62e11ace9938';
 function fail(reason) { throw new TypeError('A6 offline readiness: ' + reason); }
 function bindingFiles(root, names) {
   return Object.fromEntries([...names].sort().map(name => [name, sha256Bytes(readRegular(path.join(root, name)))]));

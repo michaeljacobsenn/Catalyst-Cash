@@ -84,11 +84,12 @@ describe.skipIf(!hasFixtures)('exact inactive A6 document package', () => {
     expect(documents['standing-mandate-bindings.json'].mandateHash).toBe(validateStandingMandate(value));
     expect(documents['standing-mandate-bindings.json'].ownerAdoption).toBe('NONE');
   });
-  it('preserves ten exact debt rows, two explicit claim-binding blockers, and all five excluded debts', () => {
+  it('preserves ten exact debt rows with current claim bindings and all five excluded debts', () => {
     const value = documents['source-fact-decisions.json'];
     expect(value.sourceDecisions).toHaveLength(10);
     expect(value.sourceDecisions.every(row => row.evidenceStatus === 'EVIDENCE_DEBT' && row.factAdoption === 'NONE' && row.sourceAdoption === 'NONE')).toBe(true);
-    expect(value.sourceDecisions.filter(row => row.readiness === 'EXACT_BINDING_RECONCILIATION_REQUIRED')).toHaveLength(2);
+    expect(value.sourceDecisions.filter(row => row.readiness === 'EXACT_BINDING_RECONCILIATION_REQUIRED')).toHaveLength(0);
+    expect(value.sourceDecisions.filter(row => row.readiness === 'FRESH_PROOF_REQUIRED')).toHaveLength(10);
     expect(value).toMatchObject({ adopted: false, excludedDebtRecords: ['BBC', 'BBP', 'GRAPHITE', 'PRIME', 'UPGRADE'], d3: false });
   });
   it('spends zero starts, preserves 429 prefix plus successors and keeps the pilot separate from Choice A', () => {
