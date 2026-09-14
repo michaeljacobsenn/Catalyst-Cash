@@ -266,23 +266,65 @@ export function inventoryCatalogControlMonitor(root) {
     route: path.join(root, "worker/src/routes/catalogControlRoutes.js"),
     alerts: path.join(root, "worker/src/routes/catalogControlAlerts.js"),
     scheduled: path.join(root, "worker/src/routes/catalogControlScheduled.js"),
-    migration: path.join(root, "worker/migrations/0029_catalog_control_heartbeats.sql"),
+    workerEntry: path.join(root, "worker/src/index.js"),
+    migrationBase: path.join(root, "worker/migrations/0029_catalog_control_heartbeats.sql"),
+    migrationBinding: path.join(root, "worker/migrations/0030_catalog_control_heartbeat_v5.sql"),
+    migrationCurrentness: path.join(root, "worker/migrations/0031_catalog_control_currentness.sql"),
   };
   const route = readTextIfPresent(paths.route);
   const alerts = readTextIfPresent(paths.alerts);
   const scheduled = readTextIfPresent(paths.scheduled);
-  const migration = readTextIfPresent(paths.migration);
+  const workerEntry = readTextIfPresent(paths.workerEntry);
+  const migrationBase = readTextIfPresent(paths.migrationBase);
+  const migrationBinding = readTextIfPresent(paths.migrationBinding);
+  const migrationCurrentness = readTextIfPresent(paths.migrationCurrentness);
+
+  // These are deliberately named source-contract signals. They prove that the
+  // expected modules and schema declarations are present and connected in this
+  // checkout; only the focused Worker tests execute the behavior. A local
+  // inventory still cannot prove a deployed route, migration, trigger or alert.
   const checks = {
-    authenticatedHeartbeatRoute: Boolean(route?.includes("/api/admin/catalog-control/heartbeat")),
-    authenticatedStatusRoute: Boolean(route?.includes("/api/admin/catalog-control/status")),
-    deadManEvaluation: Boolean(alerts?.includes("export async function monitorCatalogControl")),
-    durableAlertOutbox: Boolean(migration?.includes("catalog_control_alert_outbox")),
-    deduplicatedRetryDelivery: Boolean(
-      alerts?.includes("ON CONFLICT(fingerprint)")
+    routeModuleSignals: Boolean(
+      route?.includes('const HEARTBEAT_PATH = "/api/admin/catalog-control/heartbeat"')
+      && route.includes('const STATUS_PATH = "/api/admin/catalog-control/status"')
+      && route.includes("export async function handleCatalogControlRoute")
+      && route.includes("if (!isAuthorized(request, configuredToken))")
+      && route.includes("areCatalogControlTokensSeparated(heartbeatToken, statusToken)"),
+    ),
+    routeRegistrationSignals: Boolean(
+      workerEntry?.includes('from "./routes/catalogControlRoutes.js"')
+      && workerEntry.includes("const catalogControlResponse = await handleCatalogControlRoute({")
+      && workerEntry.includes("if (catalogControlResponse) return catalogControlResponse"),
+    ),
+    deadManAndRetrySignals: Boolean(
+      alerts?.includes("export async function monitorCatalogControl")
+      && alerts.includes("await flushCatalogControlAlerts")
+      && alerts.includes("ON CONFLICT(fingerprint)")
       && alerts.includes("alertBackoffMinutes")
       && alerts.includes("requeueExpiredAlertLeases"),
     ),
-    scheduledInvocation: Boolean(scheduled?.includes("monitorCatalogControl")),
+    scheduledModuleSignals: Boolean(
+      scheduled?.includes("export async function runCatalogControlScheduled")
+      && scheduled.includes("const monitorJob = Promise.resolve()")
+      && scheduled.includes(".then(() => monitor(env))")
+      && scheduled.includes("catalog_control_alert_delivery_pending"),
+    ),
+    scheduledRegistrationSignals: Boolean(
+      workerEntry?.includes('from "./routes/catalogControlScheduled.js"')
+      && workerEntry.includes("async scheduled(controller, env, ctx)")
+      && workerEntry.includes("ctx.waitUntil(runCatalogControlScheduled(controller, env))"),
+    ),
+    migrationChainSignals: Boolean(
+      migrationBase?.includes("CREATE TABLE IF NOT EXISTS catalog_control_runs")
+      && migrationBase.includes("CREATE TABLE IF NOT EXISTS catalog_control_monitor")
+      && migrationBase.includes("CREATE TABLE IF NOT EXISTS catalog_control_alert_outbox")
+      && migrationBase.includes("attempt_count INTEGER NOT NULL DEFAULT 0")
+      && migrationBase.includes("next_attempt_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP")
+      && migrationBase.includes("lease_until TEXT")
+      && migrationBinding?.includes("ADD COLUMN release_binding_receipt_canonical_hash TEXT")
+      && migrationBinding.includes("ADD COLUMN adapter_currentness_blocker_count INTEGER")
+      && migrationCurrentness?.includes("ADD COLUMN currentness_json TEXT NOT NULL DEFAULT '{}'")
+    ),
   };
   const configured = Object.values(checks).every(Boolean);
   return [{
@@ -290,10 +332,11 @@ export function inventoryCatalogControlMonitor(root) {
     kind: "independent-monitor",
     state: configured ? "configured" : "unknown",
     reason: configured
-      ? "DEPLOYED_MONITOR_AND_ALERT_DELIVERY_NOT_LOCALLY_OBSERVABLE"
-      : "MONITOR_SOURCE_INCOMPLETE",
+      ? "SOURCE_CONTRACT_SIGNALS_PRESENT_DEPLOYMENT_UNOBSERVED"
+      : "MONITOR_SOURCE_CONTRACT_INCOMPLETE",
     detail: {
       checks,
+      evidenceClass: "SOURCE_CONTRACT_SIGNALS_ONLY",
       paths: Object.fromEntries(Object.entries(paths).map(([key, value]) => [key, path.relative(root, value)])),
       deploymentObserved: false,
       alertDeliveryObserved: false,
@@ -343,16 +386,28 @@ export function inventoryReleasePaths(root) {
   const scripts = packageJson.scripts || {};
   const workerDeploy = scripts["deploy:worker"] || "";
   const siteDeploy = scripts["deploy:site"] || "";
-  const workerGuarded = [
-    "release-preflight.mjs reserve worker",
-    "release-artifact.mjs stage worker",
-    "release-artifact.mjs consume worker",
-    "release-preflight.mjs confirm worker",
-  ].every((token) => workerDeploy.includes(token));
-  const siteGuarded = [
-    "release-preflight.mjs reserve site",
-    "release-preflight.mjs confirm site",
-  ].every((token) => siteDeploy.includes(token));
+  const commandSteps = (script) => script.split(/\s+&&\s+/).map((step) => step.trim());
+  const ordered = (steps, patterns) => {
+    let cursor = -1;
+    return patterns.every((pattern) => {
+      const index = steps.findIndex((step, candidate) => candidate > cursor && pattern.test(step));
+      if (index < 0) return false;
+      cursor = index;
+      return true;
+    });
+  };
+  const workerGuarded = ordered(commandSteps(workerDeploy), [
+    /^RELEASE_ATTEMPT_ID=\$\(node scripts\/release-preflight\.mjs reserve worker\)$/,
+    /^node scripts\/release-artifact\.mjs stage worker --attempt="\$RELEASE_ATTEMPT_ID"$/,
+    /^npm run db:migration:status -- --strict$/,
+    /^node scripts\/release-artifact\.mjs consume worker --attempt="\$RELEASE_ATTEMPT_ID" --publish$/,
+    /^RELEASE_ATTEMPT_ID="\$RELEASE_ATTEMPT_ID" node scripts\/release-preflight\.mjs confirm worker$/,
+  ]);
+  const siteGuarded = ordered(commandSteps(siteDeploy), [
+    /^RELEASE_ATTEMPT_ID=\$\(node scripts\/release-preflight\.mjs reserve site\)$/,
+    /^npx wrangler pages deploy site --project-name=catalystcash$/,
+    /^RELEASE_ATTEMPT_ID="\$RELEASE_ATTEMPT_ID" node scripts\/release-preflight\.mjs confirm site$/,
+  ]);
   const paths = [
     {
       id: "github-pages-workflow",

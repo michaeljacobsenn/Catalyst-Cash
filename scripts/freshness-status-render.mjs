@@ -118,6 +118,14 @@ function renderBacklog(status, limit = 20) {
 }
 
 function renderOperations(status) {
+  const monitors = (status.operations.monitors || []).map((entry) => [
+    `\`${entry.id}\``,
+    entry.kind,
+    entry.state,
+    entry.reason || "-",
+    entry.detail?.deploymentObserved === true ? "observed" : "not observed",
+    entry.detail?.alertDeliveryObserved === true ? "observed" : "not observed",
+  ]);
   const schedulers = status.operations.schedulers.map((entry) => [
     `\`${entry.id}\``,
     entry.kind,
@@ -134,11 +142,18 @@ function renderOperations(status) {
   return [
     "## Operations",
     "",
-    "### Schedulers and execution",
-    "",
     "`configured` means a definition exists in source. `installed` means it is present",
     "on this host. `enabled` means the host would run it. Nothing here reaches",
     "independently observed: that needs a second system.",
+    "",
+    "### Independent monitoring",
+    "",
+    "Source-contract signals describe only this checkout. Deployment and alert-delivery",
+    "columns remain separate first-hand observations and fail closed when unavailable.",
+    "",
+    table(["Monitor", "Kind", "State", "Reason", "Deployment", "Alert delivery"], monitors),
+    "",
+    "### Schedulers and execution",
     "",
     table(["Job", "Kind", "State", "Reason"], schedulers),
     "",

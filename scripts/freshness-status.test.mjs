@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -28,6 +29,41 @@ const EMPTY_HOST = Object.freeze({
   codexAutomationsDir: "/nonexistent-home/.codex/automations",
   retainedRuntimeDb: "/nonexistent-home/catalog-control.sqlite",
 });
+
+const MONITOR_FIXTURE_FILES = Object.freeze([
+  "worker/src/index.js",
+  "worker/src/routes/catalogControlRoutes.js",
+  "worker/src/routes/catalogControlAlerts.js",
+  "worker/src/routes/catalogControlScheduled.js",
+  "worker/migrations/0029_catalog_control_heartbeats.sql",
+  "worker/migrations/0030_catalog_control_heartbeat_v5.sql",
+  "worker/migrations/0031_catalog_control_currentness.sql",
+]);
+
+function monitorFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "freshness-monitor-contract-"));
+  for (const relative of MONITOR_FIXTURE_FILES) {
+    const output = path.join(root, relative);
+    fs.mkdirSync(path.dirname(output), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, relative), output);
+  }
+  return root;
+}
+
+function mutateFixture(root, relative, find, replacement = "") {
+  const file = path.join(root, relative);
+  const before = fs.readFileSync(file, "utf8");
+  expect(before).toContain(find);
+  fs.writeFileSync(file, before.replace(find, replacement));
+}
+
+function releaseFixture(worker, site) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "freshness-release-contract-"));
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+    scripts: { "deploy:worker": worker, "deploy:site": site },
+  }));
+  return root;
+}
 
 function digestTree(dir) {
   const hash = crypto.createHash("sha256");
@@ -130,6 +166,11 @@ describe("freshness status builder", () => {
     for (const row of status.surfaces) {
       expect(markdown).toContain(row.surfaceId);
     }
+    const monitor = status.operations.monitors[0];
+    expect(markdown).toContain(monitor.id);
+    expect(markdown).toContain(monitor.state);
+    expect(markdown).toContain(monitor.reason);
+    expect(markdown).toContain("not observed");
   });
 });
 
@@ -176,19 +217,40 @@ describe("operations inventory", () => {
     expect(row.reason).toBe("DEPLOYED_TRIGGER_STATE_NOT_LOCALLY_OBSERVABLE");
   });
 
-  it("reports the independent monitor and retrying outbox as configured, not deployed", () => {
+  it("reports complete independent-monitor source contracts without claiming deployed behavior", () => {
     const [row] = inventoryCatalogControlMonitor(ROOT);
     expect(row).toMatchObject({
       id: "catalog-control-monitor",
       kind: "independent-monitor",
       state: "configured",
-      reason: "DEPLOYED_MONITOR_AND_ALERT_DELIVERY_NOT_LOCALLY_OBSERVABLE",
+      reason: "SOURCE_CONTRACT_SIGNALS_PRESENT_DEPLOYMENT_UNOBSERVED",
       detail: {
+        evidenceClass: "SOURCE_CONTRACT_SIGNALS_ONLY",
         deploymentObserved: false,
         alertDeliveryObserved: false,
       },
     });
     expect(Object.values(row.detail.checks).every(Boolean)).toBe(true);
+  });
+
+  it.each([
+    ["route authorization", "worker/src/routes/catalogControlRoutes.js", "if (!isAuthorized(request, configuredToken))"],
+    ["route registration", "worker/src/index.js", "const catalogControlResponse = await handleCatalogControlRoute({"],
+    ["scheduled registration", "worker/src/index.js", "ctx.waitUntil(runCatalogControlScheduled(controller, env))"],
+    ["retry delivery", "worker/src/routes/catalogControlAlerts.js", "ON CONFLICT(fingerprint)"],
+    ["binding migration", "worker/migrations/0030_catalog_control_heartbeat_v5.sql", "ADD COLUMN release_binding_receipt_canonical_hash TEXT"],
+    ["currentness migration", "worker/migrations/0031_catalog_control_currentness.sql", "ADD COLUMN currentness_json TEXT NOT NULL DEFAULT '{}'"],
+  ])("fails closed when the %s source-contract signal is absent", (_name, relative, signal) => {
+    const root = monitorFixture();
+    try {
+      mutateFixture(root, relative, signal);
+      const [row] = inventoryCatalogControlMonitor(root);
+      expect(row.state).toBe("unknown");
+      expect(row.reason).toBe("MONITOR_SOURCE_CONTRACT_INCOMPLETE");
+      expect(Object.values(row.detail.checks)).toContain(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("enumerates CI workflows without claiming remote run history", () => {
@@ -215,6 +277,35 @@ describe("operations inventory", () => {
     expect(rows.find((row) => row.id === "wrangler-pages-deploy")?.verifiedReleaseConsumption)
       .toBe("local-guardrail-configured");
     for (const row of rows) expect(row.verifiedReleaseConsumption).not.toBe("enforced");
+  });
+
+  it.each([
+    [
+      "out-of-order worker commands",
+      "node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && node scripts/release-artifact.mjs consume worker --attempt=\"$RELEASE_ATTEMPT_ID\" --publish && node scripts/release-artifact.mjs stage worker --attempt=\"$RELEASE_ATTEMPT_ID\" && npm run db:migration:status -- --strict && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
+      "npm run sync:site && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve site) && npx wrangler pages deploy site --project-name=catalystcash && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm site",
+      "wrangler-worker-deploy",
+    ],
+    [
+      "worker attempt-id discontinuity",
+      "node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && node scripts/release-artifact.mjs stage worker --attempt=\"$OTHER_ID\" && npm run db:migration:status -- --strict && node scripts/release-artifact.mjs consume worker --attempt=\"$RELEASE_ATTEMPT_ID\" --publish && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
+      "npm run sync:site && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve site) && npx wrangler pages deploy site --project-name=catalystcash && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm site",
+      "wrangler-worker-deploy",
+    ],
+    [
+      "site attempt-id discontinuity",
+      "node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && node scripts/release-artifact.mjs stage worker --attempt=\"$RELEASE_ATTEMPT_ID\" && npm run db:migration:status -- --strict && node scripts/release-artifact.mjs consume worker --attempt=\"$RELEASE_ATTEMPT_ID\" --publish && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
+      "npm run sync:site && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve site) && npx wrangler pages deploy site --project-name=catalystcash && RELEASE_ATTEMPT_ID=\"$OTHER_ID\" node scripts/release-preflight.mjs confirm site",
+      "wrangler-pages-deploy",
+    ],
+  ])("fails closed for %s", (_name, worker, site, id) => {
+    const root = releaseFixture(worker, site);
+    try {
+      expect(inventoryReleasePaths(root).find((row) => row.id === id)?.verifiedReleaseConsumption)
+        .toBe("unknown");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("reports an absent retained runtime instead of guessing", () => {
