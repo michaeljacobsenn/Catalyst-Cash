@@ -20,6 +20,15 @@ export const BINDING = Object.freeze({
 export const PRIOR_ROOT = 'd0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32';
 const VERIFIER_HASH = '7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd';
 export const RUNTIME_MANIFEST = 'runtime-package-manifest-v19.1.json';
+const CUMULATIVE_ACCOUNTING_LINKAGE = Object.freeze([
+  ['tools/run-bounded-pilot.mjs', ['--bounded-pilot-manifest', 'run.mjs']],
+  ['run.mjs', ['loadCampaignAuthority', 'observeAdmittedSources', 'campaign']],
+  ['lib/request-admission.mjs', ['campaign.admit', 'SCOPED']],
+  ['lib/bounded-campaign.mjs', ['admitBoundedWatcherStart', 'manifestDigest', 'appSnapshotCommit']],
+  ['lib/acquisition-grant-ledger.mjs', ['admitBoundedWatcherStart', 'ACQUISITION_CEILING_REACHED',
+    'ACQUISITION_PILOT_CEILING_REACHED', 'ACQUISITION_SOURCE_CEILING_REACHED']],
+  ['lib/bounded-pilot-authorization.mjs', ['verifyBoundedPilotAuthorization', 'manifestDigest', 'runtimeRootHash']],
+]);
 const DEPENDENCIES = Object.freeze([
   'catalog/option-b-pilot-manifest.json', 'scripts/prepare-freshness-runtime.mjs',
   'scripts/runtime-patches/bounded-pilot.patch', 'scripts/runtime-patches/diagnostic-bounds.patch',
@@ -64,6 +73,25 @@ export async function verifyRuntime(root, expected) {
   if (result.rootHash !== expected) fail('runtime root mismatch');
   return { root, rootHash: result.rootHash, fileCount: result.fileCount };
 }
+function verifyCumulativeAccountingFiles(candidate) {
+  if (candidate.rootHash !== BINDING.candidateRootHash) fail('cumulative accounting capability requires the exact qualified candidate root');
+  const fileHashes = {};
+  for (const [relative, requiredTokens] of CUMULATIVE_ACCOUNTING_LINKAGE) {
+    let bytes;
+    try { bytes = readRegular(path.join(candidate.root, relative)); }
+    catch { fail('cumulative accounting capability missing: ' + relative); }
+    const source = bytes.toString('utf8');
+    if (requiredTokens.some(token => !source.includes(token))) fail('cumulative accounting capability mismatch: ' + relative);
+    fileHashes[relative] = hash(bytes);
+  }
+  return Object.freeze({ status: 'QUALIFIED', contract: 'candidate-root-plus-runtime-linkage-v1',
+    runtimeRootHash: candidate.rootHash, runtimeLinkageHash: sha256Canonical(fileHashes),
+    globalStartCeiling: 600, pilotStartCeiling: 50, sourceGroupStartCeiling: 5,
+    replayAcrossManifestAndRestart: true, transportAdmissionRequired: true });
+}
+export async function verifyCumulativeAccountingCapability(root) {
+  return verifyCumulativeAccountingFiles(await verifyRuntime(root, BINDING.candidateRootHash));
+}
 const verifiedInputs = new WeakSet();
 export async function verifyInstallationInputs({ repository = REPOSITORY, candidateRoot, priorRuntime, fullPlist }) {
   repository = canonicalDirectory(repository);
@@ -81,6 +109,7 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     || manifest.accounting.baselineStarts !== 429 || manifest.accounting.maximumPilotStarts !== 50) fail('manifest scope drift');
   if (!acceptedBytes('shared/catalogSigningKeys.js').toString().includes('catalog-p256-2026-07')) fail('signer key mismatch');
   const candidate = await verifyRuntime(candidateRoot, BINDING.candidateRootHash);
+  const cumulativeAccounting = verifyCumulativeAccountingFiles(candidate);
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
   const candidateMetadata = JSON.parse(readRegular(path.join(path.dirname(candidate.root), 'candidate.json')));
   if (candidateMetadata.status !== 'INACTIVE' || candidateMetadata.outputRootHash !== candidate.rootHash
@@ -96,7 +125,8 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     || full.WorkingDirectory !== prior.root) fail('prior FULL configuration mismatch');
   if (full.ProgramArguments.some(arg => String(arg).includes('bounded-pilot'))) fail('prior mode is not FULL');
   validateFullConfiguration(full, prior.root);
-  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 171, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior, full, fullBytes,
+  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 171, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior,
+    capabilities: { cumulativeAccounting }, full, fullBytes,
     fullHash: hash(fullBytes), fullPlist: path.resolve(fullPlist) };
   verifiedInputs.add(result);
   return result;
@@ -104,9 +134,11 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
 export function assessInstallationReadiness(result) {
   if (!verifiedInputs.has(result)) fail('readiness requires verified inputs; caller booleans are not authority');
   // The accepted manifest carries no operational authority. A stage cannot grant it.
-  return { ready: false, decision: 'BLOCKED', blockers: ['watcher snapshot authorization', 'reviewer distinct-role authorization',
+  return { ready: false, decision: 'BLOCKED', capabilities: result.capabilities,
+    blockers: ['watcher snapshot authorization', 'reviewer distinct-role authorization',
     'judge distinct-role authorization', 'appSigner protected P-256 readiness', 'revocationAuthority current signed lifecycle',
-    'current governed release for pilot snapshot', 'protected selector/cutover authorization', 'CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE: sealed bounded child lacks shared-ledger/pilot/replay hook'] };
+    'current governed release for pilot snapshot', 'protected selector/cutover authorization',
+    'explicit installation authorization', 'explicit supervised-pilot authorization'] };
 }
 export function parsePlist(bytes) {
   // plutil parses format, including XML/binary plist, without invoking the job.
@@ -169,7 +201,8 @@ export function rollbackRequirements(result) {
 
 export function boundedBlueprint(result, output) {
   return { type: 'non-executable-bounded-launch-blueprint', executable: false,
-    missingCapability: 'CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE',
+    cumulativeAccounting: result.capabilities.cumulativeAccounting,
+    blockedBy: assessInstallationReadiness(result).blockers,
     arguments: directBoundedBlueprintConfig(result, output).ProgramArguments };
 }
 export function boundedConfig(result, output) {

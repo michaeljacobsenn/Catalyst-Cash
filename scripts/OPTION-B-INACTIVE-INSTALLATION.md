@@ -47,18 +47,20 @@ not an atomic cutover. No implementation of that protected cutover exists here.
 
 The actual staged plist is Disabled, has no schedule, RunAtLoad, KeepAlive or heartbeat,
 and invokes only `--launch-preflight`. The guard revalidates the package then exits 78
-with `CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE`, without launching the bounded child.
-Direct bounded arguments exist only as `boundedBlueprint`, explicitly non-executable.
-Rehashed configuration/rollback substitutions are semantically rejected. Local artifacts
-cannot supply operational authority; package verification always reports BLOCKED.
+with `OPERATIONAL_AUTHORITY_UNAVAILABLE`, without launching the bounded child. Before
+that refusal it requires the exact qualified root and the pinned cumulative-accounting
+runtime linkage: durable 600-global / 50-pilot / five-per-group admission, manifest and
+restart replay, and transport admission. Missing, mixed, tampered or unqualified runtime
+or package-capability bytes refuse closed. Direct bounded arguments exist only as
+`boundedBlueprint`, explicitly non-executable. Rehashed configuration/rollback or
+capability-metadata substitutions are semantically rejected. Local artifacts cannot
+supply operational authority; package verification always reports BLOCKED.
 
-This guard is necessary: the sealed bounded entry spawns `run.mjs`, whose request
-admission journal and source counts are per attempt. It does not call the repository's
-`installAcquisitionAccounting` or durable group-campaign locking path. The separate
-repository acquisition wrapper accounts for its own fetches, not this watcher child.
-Checking 429 starts during staging cannot enforce the remaining 171 or 50-start pilot
-allowance at transport/restart time. Do not install the direct bounded blueprint, remove
-the guard, rely on NODE_OPTIONS instrumentation, or fetch first and sign retrospectively.
+This guard is necessary because a verified capability does not issue operational
+authority. It cannot supply the protected roles, current governed release, revocation
+state, P-256 readiness, selector/cutover decision, installation decision, or supervised
+pilot authorization. Do not install the direct bounded blueprint, remove the guard, rely
+on NODE_OPTIONS instrumentation, or fetch first and sign retrospectively.
 
 **BLOCKED** pending operational authority for a governed watcher launch, protected
 selector/cutover authorization, a legitimate current release for the exact pilot snapshot,

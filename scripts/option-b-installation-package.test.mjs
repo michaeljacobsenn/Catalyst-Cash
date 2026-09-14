@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { BINDING, PRIOR_ROOT, parsePlist, verifyRuntime } from './option-b-installation-contract.mjs';
+import { BINDING, PRIOR_ROOT, parsePlist, verifyCumulativeAccountingCapability, verifyRuntime } from './option-b-installation-contract.mjs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./acquisition-approved-extension.mjs', async importOriginal => {
@@ -78,6 +78,29 @@ installationSuite('inactive installation/configuration package', () => {
     expect(result.binding.pilotSnapshot).toBe('53fc45d9cb2c0b00488167997945b4aae5d89e70');
     expect(result.manifest.selectedRecords).toHaveLength(10);
     expect(result.dependencies['shared/catalogSigningKeys.js']).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.capabilities.cumulativeAccounting).toMatchObject({
+      status: 'QUALIFIED',
+      runtimeRootHash: BINDING.candidateRootHash,
+      globalStartCeiling: 600,
+      pilotStartCeiling: 50,
+      sourceGroupStartCeiling: 5,
+    });
+    expect(result.capabilities.cumulativeAccounting.runtimeLinkageHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+  it('rejects missing, tampered and mismatched cumulative-accounting capability bytes', async () => {
+    await expect(verifyCumulativeAccountingCapability(priorRuntime)).rejects.toThrow(/root|capability/);
+    for (const [relative, mutation] of [
+      ['lib/bounded-campaign.mjs', 'missing'],
+      ['lib/acquisition-grant-ledger.mjs', 'tampered'],
+    ]) {
+      const root = path.join(temp(), 'runtime');
+      fs.cpSync(candidateRoot, root, { recursive: true });
+      const target = path.join(root, relative);
+      fs.chmodSync(target, 0o600);
+      if (mutation === 'missing') fs.unlinkSync(target);
+      else fs.appendFileSync(target, '\n// invalid capability bytes\n');
+      await expect(verifyCumulativeAccountingCapability(root)).rejects.toThrow(/root|capability|inventory|immutable manifest/);
+    }
   });
   it('rejects stale roots and verifier substitution before executing untrusted code', async () => {
     await expect(verifyInstallationInputs(inputs({ candidateRoot: priorRuntime }))).rejects.toThrow(/root/);
@@ -148,6 +171,20 @@ installationSuite('inactive installation/configuration package', () => {
     expect(result.status).toBe('INACTIVE');
     expect(fs.readFileSync(path.join(opts.output, 'prior-full.plist'))).toEqual(fs.readFileSync(opts.fullPlist));
     expect(await verifyInstallationPackage(opts.output)).toMatchObject({ status: 'INACTIVE' });
+  });
+  it('refuses missing, malformed or forged package capability metadata', async () => {
+    for (const mutate of [
+      plan => { delete plan.capabilities; },
+      plan => { plan.capabilities = []; },
+      plan => { plan.capabilities.cumulativeAccounting.globalStartCeiling = 601; },
+    ]) {
+      const opts = inputs(); await prepareBoundedInstallation(opts);
+      const planFile = path.join(opts.output, 'installation-plan.json');
+      const plan = JSON.parse(fs.readFileSync(planFile));
+      mutate(plan);
+      fs.writeFileSync(planFile, JSON.stringify(plan));
+      await expect(verifyInstallationPackage(opts.output)).rejects.toThrow(/capability selection mismatch/);
+    }
   });
   it('refuses FULL expansion, tampered config, rollback and cross-package substitution', async () => {
     for (const name of ['bounded-launchd.json', 'prior-full.plist', 'release-requirements.json']) {
@@ -230,14 +267,19 @@ installationSuite('inactive installation/configuration package', () => {
     finally { race.mockRestore(); }
     expect(swapped).toBe(true);
   });
-  it.skipIf(!hasOperationalLedger)('actual staged launchd program refuses before bounded child launch and ledger writes', async () => {
-    const opts = inputs(); await prepareBoundedInstallation(opts);
+  it.skipIf(!hasOperationalLedger)('actual staged preflight proves accounting capability but refuses operational authority without launch or ledger writes', async () => {
+    const opts = inputs(); const plan = await prepareBoundedInstallation(opts);
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
     const before = fs.readFileSync(APPROVED_ACQUISITION_LEDGER);
     const launched = spawnSync(process.execPath, config.ProgramArguments.slice(1), {
       cwd: config.WorkingDirectory, env: { ...process.env, ...config.EnvironmentVariables }, encoding: 'utf8', timeout: 10000 });
     expect(launched.status).toBe(78);
-    expect(launched.stdout + launched.stderr).toContain('CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE');
+    const preflight = JSON.parse(launched.stdout);
+    expect(preflight).toMatchObject({ decision: 'BLOCKED', reason: 'OPERATIONAL_AUTHORITY_UNAVAILABLE',
+      childLaunched: false, acquisitionPerformed: false, cumulativeAccounting: { status: 'QUALIFIED' } });
+    expect(preflight.blockers).not.toContain(expect.stringContaining('CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE'));
+    expect(plan.boundedBlueprint).toMatchObject({ executable: false,
+      cumulativeAccounting: { status: 'QUALIFIED', runtimeRootHash: BINDING.candidateRootHash } });
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(before);
     expect(fs.readFileSync(opts.fullPlist)).toEqual(fs.readFileSync(path.join(opts.output, 'prior-full.plist')));
   });

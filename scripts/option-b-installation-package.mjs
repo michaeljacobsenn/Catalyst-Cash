@@ -62,7 +62,8 @@ export async function prepareBoundedInstallation(options) {
     const plan = { schemaVersion: 1, type: 'inactive-option-b-installation-selection',
       status: 'INACTIVE', installed: false, scheduled: false, active: false,
       binding: BINDING, repository: result.repository, candidate: result.candidate,
-      prior: result.prior, ledger: result.ledger, fullPlist: result.fullPlist, dependencies: result.dependencies,
+      prior: result.prior, ledger: result.ledger, capabilities: result.capabilities,
+      fullPlist: result.fullPlist, dependencies: result.dependencies,
       release, rollback, boundedBlueprint: boundedBlueprint(result, output), files: Object.fromEntries(Object.entries(payloads).map(([name, bytes]) => [name, hash(bytes)])),
       integrityClass: 'LOCAL_OFFLINE_BYTE_VERIFICATION_NOT_AUTHORITY',
       activation: 'REFUSED; this command stages and verifies only' };
@@ -98,9 +99,13 @@ export async function verifyInstallationPackage(directory, { selectedOutput = di
   for (const name of expectedFiles) if (hash(readRegular(path.join(root, name))) !== plan.files[name]) fail('tampered artifact: ' + name);
   const result = await verifyInstallationInputs({ repository: plan.repository, candidateRoot: plan.candidate.root,
     priorRuntime: plan.prior.root, fullPlist: plan.fullPlist });
+  const capabilitySelectionMatches = plan.capabilities && typeof plan.capabilities === 'object'
+    && !Array.isArray(plan.capabilities)
+    && sha256Canonical(plan.capabilities) === sha256Canonical(result.capabilities);
   if (JSON.stringify(plan.dependencies) !== JSON.stringify(result.dependencies)
     || JSON.stringify(plan.candidate) !== JSON.stringify(result.candidate)
-    || JSON.stringify(plan.prior) !== JSON.stringify(result.prior)) fail('dependency or runtime selection mismatch');
+    || JSON.stringify(plan.prior) !== JSON.stringify(result.prior)
+    || !capabilitySelectionMatches) fail('dependency, runtime or capability selection mismatch');
   if (hash(readRegular(path.join(root, 'prior-full.plist'))) !== result.fullHash
     || plan.rollback.runtimeRoot !== result.prior.root || plan.rollback.runtimeRootHash !== PRIOR_ROOT
     || plan.rollback.fullPlistHash !== result.fullHash) fail('rollback mismatch');
@@ -116,15 +121,19 @@ export async function verifyInstallationPackage(directory, { selectedOutput = di
   const release = releaseRequirements(result, path.resolve(selectedOutput));
   if (JSON.stringify(JSON.parse(readRegular(path.join(root, 'release-requirements.json')))) !== JSON.stringify(release)
     || JSON.stringify(plan.release) !== JSON.stringify(release)) fail('release binding mismatch');
-  if (JSON.stringify(JSON.parse(readRegular(path.join(root, 'readiness.json')))) !== JSON.stringify(assessInstallationReadiness(result))) fail('caller authority or signer bypass');
+  const readiness = assessInstallationReadiness(result);
+  if (JSON.stringify(JSON.parse(readRegular(path.join(root, 'readiness.json')))) !== JSON.stringify(readiness)) fail('caller authority or signer bypass');
   await verifyRuntime(plan.candidate.root, BINDING.candidateRootHash);
-  return { status: 'INACTIVE', binding: BINDING, decision: 'BLOCKED' };
+  return { status: 'INACTIVE', binding: BINDING, decision: 'BLOCKED', capabilities: result.capabilities,
+    blockers: readiness.blockers };
 }
 async function main(args) {
   if (args[0] === '--launch-preflight' && args.length === 2) {
-    await verifyInstallationPackage(path.resolve(args[1]));
+    const verified = await verifyInstallationPackage(path.resolve(args[1]));
     process.exitCode = 78;
-    return { decision: 'BLOCKED', reason: 'CUMULATIVE_WATCHER_ACCOUNTING_UNAVAILABLE', childLaunched: false, acquisitionPerformed: false };
+    return { decision: 'BLOCKED', reason: 'OPERATIONAL_AUTHORITY_UNAVAILABLE',
+      cumulativeAccounting: verified.capabilities.cumulativeAccounting, blockers: verified.blockers,
+      childLaunched: false, acquisitionPerformed: false };
   }
   if (args[0] === '--verify' && args.length === 2) return verifyInstallationPackage(path.resolve(args[1]));
   const flags = ['--candidate', '--prior-runtime', '--full-plist', '--output'];
