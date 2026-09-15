@@ -40,11 +40,11 @@
     "baselineCanonicalHash": "6c03ffefa355880ede02aba800453eaf34ccf18eba170a2495b26316df19ec8b"
   },
   "targetSnapshot": {
-    "targetBaseCommit": "ab6e02d434188c010608f1f7de14105bfc118b30",
+    "targetBaseCommit": "0ab74cc64b9ea2498c64d9b4bff2b1cdcd61cdb7",
     "censusSchemaVersion": 11,
     "contractVersion": "2026-09-08.1",
     "inventoryMetricVersion": "catalog-semantic-entities-v9",
-    "inventoryHash": "85ef10eaff9569bdcc394eac821758e22ce733643539745e9279e3aa3d66a5a7",
+    "inventoryHash": "d5476183efcdef3e64a16f893876311728b7e2a139c365aca1af5be6bd0033ee",
     "coverageUnitCount": 15585,
     "coverageUnitHash": "78561685190bf2023ca1ed199db0244dccbb5fd1bbfab81e9f77bcfefac8505d",
     "factUnitCount": 2521,
@@ -66,7 +66,7 @@
     },
     "inventoryRoleBindingHash": "77d4488964dfe87efb38568ccc8798fe02e81aac3d079c1f165615676fa9827d",
     "roleBindingHash": "0fb9d29aa69891c3190d87410e24f76d3df59bc24f1709c49ed50a50615ae3ca",
-    "unitSetHash": "9058b5c730f8f98872fcaf45c586832c4bf734bc268523c49305978de43ba02f"
+    "unitSetHash": "f651dbbd6f0010e685a130e61fa87712fe9fc6aba384c7909f0e199071c0d868"
   },
   "reconciliation": {
     "sourceUnitCount": 15527,
@@ -128,7 +128,7 @@
           "sourceSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
           "targetSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
           "sourceValueHash": "b5b29722fc3aa7b71853896de5f3a38b77108669378f610622691577d1455ab0",
-          "targetValueHash": "437233f3814b3b77b1ccb49c0a0d7da4baae96db68879185bb4912c096480057"
+          "targetValueHash": "f476e08db6d95ccb0aa6c537f5a8f16899df184ac9d77f3f551a91b7342b95c3"
         }
       ]
     },
@@ -1036,9 +1036,9 @@
     }
   ],
   "unchangedUnitSetHash": "7bf9f5274dc7e5d47d949702ccba77b5cdd58f754738fe2f33a78c5fd8e30b51",
-  "mappingCanonicalHash": "c89e4e275ad8a577df54b4efb2059b85ee0bfe99afbdad81255f5d3dcf4076d9",
+  "mappingCanonicalHash": "29f4c7332ab4c0ec4722901c1b97a48e31454fe50c80312b0e60059477a8a805",
   "identityMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "additionCanonicalHash": "b4575a630a4307e0cb82951ef278f69ff2b75df1744d618f533502225cbb5b58",
-  "artifactCanonicalHash": "5a9c82357ddc4ff5cde079707b7b72964247548ddb9f77398a712818d9c0631f"
+  "artifactCanonicalHash": "835daef399a47367ac58c0ef02a16ded8c12524f10011999e9d015d71ce638e5"
 }

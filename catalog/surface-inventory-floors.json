@@ -4,7 +4,7 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "85ef10eaff9569bdcc394eac821758e22ce733643539745e9279e3aa3d66a5a7",
+  "acceptedInventoryHash": "d5476183efcdef3e64a16f893876311728b7e2a139c365aca1af5be6bd0033ee",
   "acceptedCoverageUnitCount": 15585,
   "acceptedCoverageUnitHash": "78561685190bf2023ca1ed199db0244dccbb5fd1bbfab81e9f77bcfefac8505d",
   "acceptedFactUnitCount": 2521,
@@ -22765,7 +22765,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "3436afbdc4deac3a98bf9e15938db39870c13d1fb4f913ee103d403fe7652adb"
+              "acceptedValueHash": "3d998142b17cfdd5212352230c5c7b8fe52f6f9aad87ada6d3e26435660e2d32"
             }
           ]
         },
