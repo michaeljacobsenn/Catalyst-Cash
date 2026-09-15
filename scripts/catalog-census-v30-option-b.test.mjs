@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
   validateCatalogCensusRoleMigration,
@@ -62,8 +61,7 @@ function authorize(artifact) {
 }
 
 describe("v30.1 chained migration for the accepted Option B rewards runtime", () => {
-  it("is the chain head, pins the byte-identical v29.1 predecessor, and starts from its target", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V30_PATH);
+  it("pins the byte-identical v29.1 predecessor and starts from its target", () => {
     expect(V30.schemaVersion).toBe(4);
     expect(chainPolicyFor(V30.migrationId)).toEqual({
       artifactPath: V29_PATH,
