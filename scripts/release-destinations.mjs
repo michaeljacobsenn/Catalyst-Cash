@@ -16,11 +16,11 @@ import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-cont
 export const RELEASE_DESTINATIONS = Object.freeze({
   worker: Object.freeze({
     id: "worker",
-    command: "npx wrangler deploy --config worker/wrangler.toml",
+    command: "npx wrangler deploy --keep-vars --config worker/wrangler.release.toml",
     credential: "local Wrangler Cloudflare credentials",
     publishedPaths: Object.freeze([
       "worker/src",
-      "worker/wrangler.toml",
+      "worker/wrangler.release.toml",
       "shared",
       "package.json",
       "package-lock.json",
@@ -29,7 +29,7 @@ export const RELEASE_DESTINATIONS = Object.freeze({
     // than as build input. Named here so a reservation can pin its bytes out of
     // the same walk that produces the content hash, instead of reading the file
     // a second time and pinning whatever the second read happened to find.
-    configPath: "worker/wrangler.toml",
+    configPath: "worker/wrangler.release.toml",
     authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
     // Hashing these paths describes the declared inputs, not the bytes Wrangler
     // uploads. What is attested is the bundle those inputs produce: `bundle`
@@ -42,7 +42,7 @@ export const RELEASE_DESTINATIONS = Object.freeze({
       // does not set `upload_source_maps`, so it is not deployed either.
       excludeSuffixes: Object.freeze([".map"]),
       command: Object.freeze([
-        "wrangler", "deploy", "--config", "worker/wrangler.toml", "--dry-run", "--outdir",
+        "wrangler", "deploy", "--keep-vars", "--config", "worker/wrangler.release.toml", "--dry-run", "--outdir",
       ]),
     }),
     buildInputsNote: "Wrangler builds from source plus installed dependencies. The attested"

@@ -73,6 +73,7 @@ import {
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
 import { RESERVED_CONFIG_PIN_VERSION, activeReleaseAttempt } from "./release-preflight.mjs";
+import { validateWorkerReleaseBinding } from "./worker-release-binding.mjs";
 
 export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract };
 
@@ -252,6 +253,13 @@ export function stageWorkerArtifact({
   // the copy: resolved against the approved config, staged with a different one.
   const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
   const stagedConfig = stagedConfigFrom(sourceConfig, CONTRACT);
+  const releaseBinding = validateWorkerReleaseBinding({
+    configToml: stagedConfig,
+    argv: workerPublishArgv({ mode: "publish" }),
+  });
+  if (!releaseBinding.ok) {
+    throw new Error(`RELEASE_BINDING_INVALID: ${releaseBinding.problems.join(", ")}`);
+  }
   if (attempt.sourceHash != null && attempt.sourceHash !== content.sourceHash) {
     throw new Error(`RESERVED_SOURCE_MISMATCH: attempt ${attemptId} reserved inputs`
       + ` ${attempt.sourceHash}, the working tree resolves ${content.sourceHash}`);
@@ -349,6 +357,7 @@ export function stageWorkerArtifact({
       sourceBytesHash: sha256(sourceConfig),
       stagedBytesHash: sha256(stagedConfig),
       settings: describeConfig(stagedConfig),
+      releaseBindingFingerprint: releaseBinding.baselineFingerprint,
     },
     tooling: { wrangler: wranglerVersion(root), node: process.version },
     sourceMapPolicy: {
@@ -451,6 +460,14 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
     }
     if (describeConfig(stagedConfig).upload_source_maps !== null) {
       add("the staged configuration enables source-map upload, which the artifact does not carry");
+    }
+    const releaseBinding = validateWorkerReleaseBinding({
+      configToml: stagedConfig,
+      argv: workerPublishArgv({ mode: "publish" }),
+    });
+    if (!releaseBinding.ok) add(`release binding is invalid: ${releaseBinding.problems.join(", ")}`);
+    else if (manifest.config?.releaseBindingFingerprint !== releaseBinding.baselineFingerprint) {
+      add("the staged release binding fingerprint does not match the pinned production baseline");
     }
     // Claims in the manifest are compared against the contract, never trusted
     // in place of it.

@@ -33,7 +33,7 @@ import {
 
 const runAsync = promisify(execFile);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.toml"), "utf8");
+const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.release.toml"), "utf8");
 const ATTEMPT = "attempt-0000-1111-2222";
 const STAGED_MODULE = 'export default { async fetch() { return new Response("staged"); } };\n';
 
@@ -48,7 +48,10 @@ let root;
  */
 function seedRoot({ module = STAGED_MODULE, config = REAL_CONFIG, extras = { "index.js.map": "{}" }, reserve = true, configPin = undefined } = {}) {
   fs.mkdirSync(path.join(root, "worker"), { recursive: true });
-  fs.writeFileSync(path.join(root, "worker/wrangler.toml"), config);
+  fs.writeFileSync(path.join(root, "worker/wrangler.release.toml"), config);
+  // Legacy mutation probes below address wrangler.toml. Hard-linking it keeps
+  // those probes aimed at the deployment-only source configuration.
+  fs.linkSync(path.join(root, "worker/wrangler.release.toml"), path.join(root, "worker/wrangler.toml"));
   const built = path.join(root, ".release-bundle/worker");
   fs.mkdirSync(built, { recursive: true });
   fs.writeFileSync(path.join(built, "index.js"), module);
@@ -151,7 +154,7 @@ describe("the staged artifact is the attested bundle", () => {
 
   it("refuses when there is no attested bundle to stage", () => {
     fs.mkdirSync(path.join(root, "worker"), { recursive: true });
-    fs.writeFileSync(path.join(root, "worker/wrangler.toml"), REAL_CONFIG);
+    fs.writeFileSync(path.join(root, "worker/wrangler.release.toml"), REAL_CONFIG);
     expect(() => stage()).toThrow(/NO_ATTESTED_BUNDLE/);
   });
 
@@ -268,7 +271,7 @@ describe("the consumption boundary rechecks everything", () => {
     stage();
     fs.writeFileSync(path.join(root, "worker/wrangler.toml"), `${REAL_CONFIG}\n[vars]\nSNEAKY = "1"\n`);
     const problems = verify().problems.join(" ");
-    expect(problems).toMatch(/worker\/wrangler\.toml has changed since the artifact was staged/);
+    expect(problems).toMatch(/worker\/wrangler\.release\.toml has changed since the artifact was staged/);
   });
 
   it("catches a staged configuration that enables source-map upload the artifact does not carry", () => {
@@ -794,7 +797,7 @@ describe("the configuration consumed is the configuration reserved", () => {
     seedRoot();
     writeAttestation({
       config: reservedConfigPinFrom("worker", {
-        sourceConfig: { path: "worker/wrangler.toml", bytes: REPOINTED },
+        sourceConfig: { path: "worker/wrangler.release.toml", bytes: REPOINTED },
       }),
     });
     expect(() => stage()).toThrow(/RESERVED_CONFIG_MISMATCH/);
@@ -806,13 +809,13 @@ describe("the configuration consumed is the configuration reserved", () => {
     const ledgerPath = path.join(root, ".release-attestations/published.json");
     const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
     ledger.published.worker.pending.config = reservedConfigPinFrom("worker", {
-      sourceConfig: { path: "worker/wrangler.toml", bytes: REPOINTED },
+      sourceConfig: { path: "worker/wrangler.release.toml", bytes: REPOINTED },
     });
     fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2));
 
     const problems = verify().problems.join(" ");
     expect(problems).toMatch(/the wrangler\.toml the tool will load hashes/);
-    expect(problems).toMatch(/worker\/wrangler\.toml hashes .* reserved/);
+    expect(problems).toMatch(/worker\/wrangler\.release\.toml hashes .* reserved/);
   });
 
   it("still consumes an isolated module after unrelated worker/src changes", () => {
@@ -875,7 +878,7 @@ describe("a reservation written by the release path itself", () => {
     const attempt = activeReleaseAttempt({ root, destination: "worker" });
 
     expect(attempt.config).toMatchObject({
-      pinVersion: 1, path: "worker/wrangler.toml", name: "wrangler.toml", entrypoint: "index.js",
+      pinVersion: 1, path: "worker/wrangler.release.toml", name: "wrangler.toml", entrypoint: "index.js",
       sourceBytesHash: sha256Of(REAL_CONFIG),
       stagedBytesHash: sha256Of(stagedConfigFrom(REAL_CONFIG)),
     });

@@ -14,7 +14,7 @@
 // source of it.
 
 const CONFIG_NAME = "wrangler.toml";
-const SOURCE_CONFIG = "worker/wrangler.toml";
+const SOURCE_CONFIG = "worker/wrangler.release.toml";
 const ENTRYPOINT = "index.js";
 const MAIN_LINE = /^main\s*=.*$/gm;
 // Reported for a reader of the manifest; the byte comparison is what enforces.

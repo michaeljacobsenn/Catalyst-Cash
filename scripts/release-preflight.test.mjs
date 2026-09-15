@@ -40,7 +40,7 @@ const OTHER_COMMIT = "c".repeat(40);
 const CONTENT_HASH = "d".repeat(64);
 const NOW = "2026-09-05T12:00:00.000Z";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.toml"), "utf8");
+const REAL_CONFIG = fs.readFileSync(path.join(REPO, "worker/wrangler.release.toml"), "utf8");
 
 // A reservation pins the configuration the publish tool will read, so the
 // resolved content a reservation is built from has to carry those bytes. Facts
@@ -51,7 +51,7 @@ function deployableWorkerContent(overrides = {}) {
     hash: CONTENT_HASH,
     kind: "BUNDLE",
     sourceHash: CONTENT_HASH,
-    sourceConfig: { path: "worker/wrangler.toml", bytes: REAL_CONFIG },
+    sourceConfig: { path: "worker/wrangler.release.toml", bytes: REAL_CONFIG },
     reason: null,
     ...overrides,
   };
@@ -657,7 +657,7 @@ describe("confirmation is bound to the invocation that reserved", () => {
 
       expect(pending.config).toMatchObject({
         pinVersion: RESERVED_CONFIG_PIN_VERSION,
-        path: "worker/wrangler.toml",
+        path: "worker/wrangler.release.toml",
         name: "wrangler.toml",
         entrypoint: "index.js",
         sourceBytesHash: sha256Bytes(Buffer.from(REAL_CONFIG, "utf8")),
@@ -701,7 +701,7 @@ describe("confirmation is bound to the invocation that reserved", () => {
         live: makeFacts({
           deployableContent: deployableWorkerContent({
             sourceHash: "e".repeat(64),
-            sourceConfig: { path: "worker/wrangler.toml", bytes: repointed },
+            sourceConfig: { path: "worker/wrangler.release.toml", bytes: repointed },
           }),
         }),
         attestationDir: dir,

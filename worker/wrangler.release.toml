@@ -1,0 +1,33 @@
+# Deployment-only Worker configuration.
+#
+# This is intentionally separate from wrangler.toml: the Controller owns the
+# live plain-text bindings and secrets. The only supported publication path
+# passes --keep-vars, and this file contains no [vars] section that could
+# redefine them. Its bytes are release-bundle and reservation inputs.
+name = "catalystcash-api"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+workers_dev = true
+preview_urls = true
+
+[[routes]]
+pattern = "api.catalystcash.app"
+custom_domain = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "catalyst-cash-db"
+database_id = "624abdaa-25bd-432a-a12b-39e2dbd7530e"
+migrations_dir = "migrations"
+
+[durable_objects]
+bindings = [
+  { name = "RATE_LIMITER", class_name = "RateLimiter" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]
+
+[triggers]
+crons = ["0 4 * * *", "17 * * * *"]
