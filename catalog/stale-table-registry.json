@@ -2,6 +2,84 @@
   "schemaVersion": 5,
   "entries": [
     {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "NESTED_CLAIM_9D52ED4A322A35CFB4A0",
+      "kind": "claim",
+      "locator": "\"APPROVE_CATALOG_RECORD\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority approval action is a deterministic protocol value governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_BUDGET_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority budget key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority policy key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_ROLE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority role policy key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_VALIDITY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority validity key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "ROLE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority role authorization key set is deterministic protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "WATCHER_ENVIRONMENT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 watcher environment key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "scripts/asc_privacy_audit.js",
       "binding": "RECOMMENDED",
       "kind": "table",
@@ -18982,6 +19060,17 @@
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "A6_AUTHORITY_ISSUANCE_BINDING_NAMES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The optional A6 issuance binding names are a deterministic runtime-configuration cohort governed by APP_RUNTIME_CONFIG.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "worker/src/lib/runtimeConfig.js",
