@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-15T17:20:15.830Z",
-  "applicationSnapshotCommit": "01af1dc66872619a48d7c67b6685b2c10b9ed8b3",
+  "preparedAt": "2026-09-15T18:17:30.228Z",
+  "applicationSnapshotCommit": "546d6b009ebd066a9d4088788aa89e9f43c6a9d7",
   "applicationSnapshot": {
-    "baseCommit": "01af1dc66872619a48d7c67b6685b2c10b9ed8b3",
+    "baseCommit": "546d6b009ebd066a9d4088788aa89e9f43c6a9d7",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "466d8518ca2026ec2af7178d6f579ac1afb5b15ef17dfc7f004cc72b41bb9a55"
+    "overlayDigest": "8d7fc6991a0570217651a3f16fc5eff5cba7bf4a674a95d97e59091b10840d19"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -1562,5 +1562,5 @@
     "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
     "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness."
   ],
-  "manifestDigest": "7d770590de5c5e2010f81427ac2d5056009bedd7e6f829829d6964d103521285"
+  "manifestDigest": "3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7"
 }
