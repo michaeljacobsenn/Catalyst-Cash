@@ -75,7 +75,7 @@ installationSuite('inactive installation/configuration package', () => {
   it('selects and verifies the exact accepted root, patch, manifest, snapshot and dependency bytes', async () => {
     const result = await verifyInstallationInputs(inputs());
     expect(result.candidate.rootHash).toBe('87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35');
-    expect(result.binding.pilotSnapshot).toBe('01af1dc66872619a48d7c67b6685b2c10b9ed8b3');
+    expect(result.binding.pilotSnapshot).toBe('546d6b009ebd066a9d4088788aa89e9f43c6a9d7');
     expect(result.manifest.selectedRecords).toHaveLength(10);
     expect(result.dependencies['shared/catalogSigningKeys.js']).toMatch(/^[a-f0-9]{64}$/);
     expect(result.capabilities.cumulativeAccounting).toMatchObject({

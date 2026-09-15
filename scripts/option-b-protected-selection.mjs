@@ -14,7 +14,7 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 
 function fail(code) { throw new Error('selection: ' + code); }
 export const QUALIFIED_CANDIDATE_ROOT = '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35';
-export const QUALIFIED_MANIFEST_DIGEST = '7d770590de5c5e2010f81427ac2d5056009bedd7e6f829829d6964d103521285';
+export const QUALIFIED_MANIFEST_DIGEST = '3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7';
 export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
 const json = value => JSON.stringify(value, null, 2) + '\n';
 export function requireReconciledOperationalPreparation(manifest) {
