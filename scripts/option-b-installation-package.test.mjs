@@ -74,8 +74,8 @@ portableSuite('portable inactive candidate bounds', () => {
 installationSuite('inactive installation/configuration package', () => {
   it('selects and verifies the exact accepted root, patch, manifest, snapshot and dependency bytes', async () => {
     const result = await verifyInstallationInputs(inputs());
-    expect(result.candidate.rootHash).toBe('a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932');
-    expect(result.binding.pilotSnapshot).toBe('1673ae71182fdcdd76dd31bfb6807e1d0d2bddd1');
+    expect(result.candidate.rootHash).toBe('87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35');
+    expect(result.binding.pilotSnapshot).toBe('c19d6ed5f419af648a6ebeba250666349d9826f7');
     expect(result.manifest.selectedRecords).toHaveLength(10);
     expect(result.dependencies['shared/catalogSigningKeys.js']).toMatch(/^[a-f0-9]{64}$/);
     expect(result.capabilities.cumulativeAccounting).toMatchObject({
@@ -263,7 +263,7 @@ installationSuite('inactive installation/configuration package', () => {
       }
       return bytes;
     });
-    try { await expect(verifyRuntime(root, 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932')).rejects.toThrow(/root|changed|hash|manifest/i); }
+    try { await expect(verifyRuntime(root, '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35')).rejects.toThrow(/root|changed|hash|manifest/i); }
     finally { race.mockRestore(); }
     expect(swapped).toBe(true);
   });

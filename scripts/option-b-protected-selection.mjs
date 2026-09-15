@@ -13,8 +13,8 @@ import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 
 function fail(code) { throw new Error('selection: ' + code); }
-export const QUALIFIED_CANDIDATE_ROOT = 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932';
-export const QUALIFIED_MANIFEST_DIGEST = '00456b7d7925632c1d81b6644bde59dbcee4e079f0c5d80fe129810909f450ed';
+export const QUALIFIED_CANDIDATE_ROOT = '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35';
+export const QUALIFIED_MANIFEST_DIGEST = '8d3134c520208fcac2bf06b5c07a5a34db3cc88b18d6638b5bda8312b6361b3d';
 export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
 const json = value => JSON.stringify(value, null, 2) + '\n';
 export function requireReconciledOperationalPreparation(manifest) {

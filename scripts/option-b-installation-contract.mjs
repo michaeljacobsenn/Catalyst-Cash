@@ -11,10 +11,10 @@ import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mj
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINDING = Object.freeze({
-  acceptedCommit: '685548bb1dbeb138287acfaa16659e637aae0e19',
-  pilotSnapshot: '1673ae71182fdcdd76dd31bfb6807e1d0d2bddd1',
-  manifestDigest: '00456b7d7925632c1d81b6644bde59dbcee4e079f0c5d80fe129810909f450ed',
-  candidateRootHash: 'a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932',
+  acceptedCommit: 'bbab64c2d2eead7c0f0d9e05b4c3d9cce3811825',
+  pilotSnapshot: 'c19d6ed5f419af648a6ebeba250666349d9826f7',
+  manifestDigest: '8d3134c520208fcac2bf06b5c07a5a34db3cc88b18d6638b5bda8312b6361b3d',
+  candidateRootHash: '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35',
   boundedPatchHash: '3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572',
 });
 export const PRIOR_ROOT = 'd0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32';

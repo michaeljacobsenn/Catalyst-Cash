@@ -10,7 +10,7 @@ The D1-requalified installation contract pins accepted candidate commit
 `9b24bee9e73fb9453f4b881c936f80f7776b6fa0`, pilot snapshot
 `53fc45d9cb2c0b00488167997945b4aae5d89e70`, manifest
 `67f854614d0c3e2f2cb87b12e1f14fd2816c95712e02688d72a532eb48f537d0`,
-candidate root `a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932`,
+candidate root `87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35`,
 and bounded patch `3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572`.
 The candidate was rebuilt by the canonical governed builder against the adopted D1
 catalog, source baseline, census v30.1, floors v4 and application snapshot. The
@@ -97,7 +97,7 @@ canonical input is the `public/data/catalog.json` artifact produced by
 `npm run catalog:rewards:sync` (and its site mirror), not a hand-edited candidate file.
 The canonical builder then produced the retained candidate at
 `eight-gate-reconciliation-b52ede4e/requalified/d1-bound-candidate-final2/runtime`.
-Its governed identity is root `a21ddcd1543aa7a3006b1ec4a4bcb85316b5aa78bb43c1093cc558fd760a0932`,
+Its governed identity is root `87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35`,
 720 files, patch `819eeb35e1d5f91b1245fdf83f2b5735a578478b0aadd821100dc571dc8fd5b8`,
 bounded patch `3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572`,
 and executable patch `86496657dbb8b64e18995d65c2732b4faaa544e87565fa6e68a26b6496be8b9f`.
