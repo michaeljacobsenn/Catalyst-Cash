@@ -2,6 +2,28 @@
   "schemaVersion": 5,
   "entries": [
     {
+      "path": "shared/a6AuthorityRevocation.js",
+      "binding": "CONTROL_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority control key set is deterministic revocation and supersession protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "AUTHORITY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority document key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/a6BoundedPilotAuthority.js",
       "binding": "NESTED_CLAIM_9D52ED4A322A35CFB4A0",
       "kind": "claim",
