@@ -181,11 +181,25 @@ test('transport completion alone cannot manufacture an authenticated receipt', a
 });
 test('authority revocation between dispatches refuses before another cumulative start', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
+  const before = ledger.readAcquisitionLedger(f.ledgerPath).starts;
   f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'before-revocation' });
   fs.writeFileSync(f.file, JSON.stringify(await f.sign({ ...f.config, revoked: true })));
   assert.throws(() => f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'after-revocation' }),
     /AUTHORITY_CHANGED_OR_REVOKED/);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 430);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, before + 1);
+});
+test('campaign rereads the protected revocation floor between dispatches before ledger admission', async t => {
+  const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
+  f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'before-floor-change' });
+  const afterFirst = ledger.readAcquisitionLedger(f.ledgerPath).starts;
+  const genesis = path.join(f.stateRoot, 'a6-authority-revocations/genesis.json');
+  const changed = JSON.parse(fs.readFileSync(genesis));
+  changed.unsignedAuthorityHash = '0'.repeat(64);
+  fs.writeFileSync(genesis, JSON.stringify(changed) + '\n', { mode: 0o600 });
+  assert.throws(() => f.campaign.admit({
+    sourceId: 'source-0', url: group.sourceUrl, attemptId: 'after-floor-change',
+  }), /GENESIS_INVALID/);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, afterFirst);
 });
 test('same-host path substitution refuses before its first dispatch is admitted', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];

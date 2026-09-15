@@ -32,6 +32,26 @@ test('current semantic binding passes while unresolved or missing state refuses'
     unresolved.preparationQualification.reconciledSemanticClaimBindings;
   assert.throws(() => api.requireReconciledOperationalPreparation(unresolved), /UNRESOLVED_SEMANTIC/);
 });
+test('dead pre-transaction selection lock recovers only when the pointer is unchanged', async t => {
+  const f = offlineRoot(t), root = path.join(f.root, 'install'); fs.mkdirSync(root, { mode: 0o700 });
+  const before = Buffer.from('{"legacy":true}\n');
+  fs.writeFileSync(path.join(root, 'current.json'), before, { mode: 0o600 });
+  const directory = path.join(root, '.selection.lock'); fs.mkdirSync(directory, { mode: 0o700 });
+  const owner = { pid: 2147483647, token: crypto.randomUUID(), phase: 'PREPARED', beforeBase64: before.toString('base64') };
+  fs.writeFileSync(path.join(directory, 'owner.json'), JSON.stringify(owner) + '\n', { mode: 0o600 });
+  assert.equal((await api.recoverExecutableSelection({
+    root, authorityFile: path.join(f.root, 'unused-authority.json'), ownerToken: owner.token,
+  })).state, 'RECOVERED_PREPARATION');
+  assert.deepEqual(fs.readFileSync(path.join(root, 'current.json')), before);
+
+  fs.mkdirSync(directory, { mode: 0o700 });
+  const changedOwner = { pid: 2147483647, token: crypto.randomUUID(), phase: 'PREPARED', beforeBase64: before.toString('base64') };
+  fs.writeFileSync(path.join(directory, 'owner.json'), JSON.stringify(changedOwner) + '\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(root, 'current.json'), '{"changed":true}\n', { mode: 0o600 });
+  await assert.rejects(api.recoverExecutableSelection({
+    root, authorityFile: path.join(f.root, 'unused-authority.json'), ownerToken: changedOwner.token,
+  }), /UNKNOWN_PREPARATION_STATE/);
+});
 async function fixture(t) {
   const f = offlineRoot(t), root = path.join(f.root, 'install'); fs.mkdirSync(root, { mode: 0o700 });
   const options = { output: path.join(f.root, 'stage'), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT,
@@ -49,14 +69,16 @@ async function fixture(t) {
   const validFrom = new Date(Date.now() - 1000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
   const stateRoot = path.join(f.root, 'state'); fs.mkdirSync(stateRoot);
   const releaseBundle = path.join(f.root, 'release-bundle'), releaseBinding = path.join(f.root, 'release-binding.json');
+  const lifecycleId = 'a6-' + 'c'.repeat(64), authorityId = lifecycleId + '-e1';
   const roleAuthority = await createOfflineRoleAuthority(f.root, { manifestDigest: stage.manifestDigest,
     appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: 'd'.repeat(64), releaseBindingHash: 'c'.repeat(64),
-    releaseBundle, releaseBinding, validFrom, validUntil });
-  const authority = await signAuthority({ schemaVersion: 1, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
+    releaseBundle, releaseBinding, validFrom, validUntil, lifecycleId, authorityId, authorityEpoch: 1 });
+  const authority = await signAuthority({ schemaVersion: 2, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
+    lifecycleId, authorityId, authorityEpoch: 1, supersedes: null,
     selectionAllowed: true, selectionHash: stage.selectionHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true, revoked: false,
     manifestDigest: stage.manifestDigest, appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
-    releaseBindingHash: 'c'.repeat(64), sourceGroupsHash: 'd'.repeat(64), watcherTrustHash: 'e'.repeat(64),
+    releaseBindingHash: 'c'.repeat(64), sourceGroupsHash: 'd'.repeat(64), policyHash: 'f'.repeat(64), watcherTrustHash: 'e'.repeat(64),
     watcherPrincipalId: 'watcher-service-test-principal', ledgerPath: f.ledgerPath, stateRoot,
     releaseBundle, releaseBinding,
     qualificationPublicKey, offlineTransport: { body: 'offline' },
@@ -83,6 +105,15 @@ test('exact-root selection switches one complete pointer and rollback preserves 
   assert.ok(!fs.existsSync(path.join(f.root, 'current.json')));
   assert.deepEqual(fs.readFileSync(f.ledgerPath), consumed); assert.notDeepEqual(consumed, ledgerBefore);
   assert.equal(fs.readdirSync(f.root).filter(n => n.startsWith('history-')).length, 2);
+});
+test('first upgraded cutover initializes an exactly absent floor despite legacy selector history', async t => {
+  const f = await fixture(t);
+  const legacy = Buffer.from('{"legacy":true}\n');
+  fs.writeFileSync(path.join(f.root, 'current.json'), legacy, { mode: 0o600 });
+  fs.writeFileSync(path.join(f.root, 'history-legacy.json'), '{}\n', { mode: 0o600 });
+  const expectedCurrentHash = crypto.createHash('sha256').update(legacy).digest('hex');
+  await api.cutoverExecutableSelection({ ...f.cutover, expectedCurrentHash });
+  assert.ok(fs.existsSync(path.join(f.authority.stateRoot, 'a6-authority-revocations/genesis.json')));
 });
 for (const fault of ['before-switch', 'after-switch']) test('fault ' + fault + ' restores atomic prior selection', async t => {
   const f = await fixture(t);

@@ -27,6 +27,7 @@ export const CATALOG_READINESS_WORKER_BINDING_NAMES = Object.freeze([
 // A6 issuance is deliberately optional until its separate deployment decision.
 // The route itself fails closed when either binding is absent.
 export const A6_AUTHORITY_ISSUANCE_BINDING_NAMES = Object.freeze([
+  "CATALOG_A6_AUTHORITY_CONTROL_TOKEN",
   "CATALOG_A6_AUTHORITY_TOKEN",
   "CATALOG_A6_ISSUANCE_POLICY_JSON",
 ]);
@@ -52,7 +53,7 @@ function isRequiredBindingConfigured(env, name) {
   if (name === "CATALOG_SIGNING_KEY_ID") {
     return value === ACTIVE_CATALOG_SIGNING_KEY_ID;
   }
-  if (name === "CATALOG_A6_AUTHORITY_TOKEN") {
+  if (name === "CATALOG_A6_AUTHORITY_TOKEN" || name === "CATALOG_A6_AUTHORITY_CONTROL_TOKEN") {
     return /^[^\s]{43,512}$/.test(value);
   }
   if (name === "CATALOG_A6_ISSUANCE_POLICY_JSON") {

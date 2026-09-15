@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +15,10 @@ import {
 } from "../shared/a6BoundedPilotAuthority.js";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
+import {
+  preflightA6AuthorityControlOutputs,
+  publishA6AuthorityControlOutputs,
+} from "./a6-authority-cli.mjs";
 
 const hash = (character) => character.repeat(64);
 
@@ -100,6 +107,39 @@ function policyAndContexts(now = new Date()) {
 }
 
 describe("A6 authority operator tooling", () => {
+  it("recovers successor-first publication without overwriting divergent output", () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "a6-control-output-test-")));
+    fs.chmodSync(root, 0o700);
+    const successorOutput = path.join(root, "successor.json");
+    const controlOutput = path.join(root, "control.json");
+    const result = { successorAuthority: { authorityId: "successor" }, control: { controlId: "control" } };
+    const request = { action: "SUPERSEDE" };
+    fs.writeFileSync(successorOutput, JSON.stringify(result.successorAuthority, null, 2) + "\n", { mode: 0o600 });
+    expect(publishA6AuthorityControlOutputs({ result, request, controlOutput, successorOutput }))
+      .toEqual({ controlOutput, successorOutput });
+    expect(JSON.parse(fs.readFileSync(controlOutput))).toEqual(result.control);
+    fs.writeFileSync(controlOutput, "{}\n", { mode: 0o600 });
+    expect(() => publishA6AuthorityControlOutputs({ result, request, controlOutput, successorOutput }))
+      .toThrow("different content");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("preflights the exact control action and distinct protected outputs before issuance", async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "a6-control-preflight-test-")));
+    const controlOutput = path.join(root, "control.json");
+    const successorOutput = path.join(root, "successor.json");
+    await expect(preflightA6AuthorityControlOutputs({ request: { action: "SUPERSEDE" }, controlOutput,
+      successorOutput, successorAuthority: {} })).resolves.toEqual({ controlOutput, successorOutput });
+    await expect(preflightA6AuthorityControlOutputs({ request: { action: "SUPERSEDE" }, controlOutput,
+      successorOutput: controlOutput, successorAuthority: {} })).rejects.toThrow("distinct");
+    await expect(preflightA6AuthorityControlOutputs({ request: { action: "REVOKE" }, controlOutput,
+      successorOutput, successorAuthority: null })).rejects.toThrow("forbids successor");
+    fs.writeFileSync(controlOutput, "{\n", { mode: 0o600 });
+    await expect(preflightA6AuthorityControlOutputs({ request: { action: "REVOKE" }, controlOutput,
+      successorOutput: null, successorAuthority: null })).rejects.toThrow("existing output is not valid protected JSON");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("builds runtime-compatible short-lived role authorizations from exact protected contexts", async () => {
     const now = new Date();
     const fixture = policyAndContexts(now);
@@ -225,5 +265,40 @@ describe("A6 authority operator tooling", () => {
       fetchImpl: replayFetch,
       pinnedKeys: { "test-a6-operator": publicKey },
     })).rejects.toThrow("response differs from the submitted authority");
+
+    const oversizedFetch = vi.fn(async () => new Response(
+      new Uint8Array((64 * 1024) + 1),
+      { status: 201 },
+    ));
+    await expect(issueA6Authority({
+      endpoint: "https://api.catalystcash.app/api/admin/catalog-control/a6-authority",
+      token: "t".repeat(48),
+      request,
+      fetchImpl: oversizedFetch,
+      pinnedKeys: { "test-a6-operator": publicKey },
+    })).rejects.toThrow("response is too large");
+
+    vi.useFakeTimers();
+    try {
+      const stalledFetch = vi.fn(async (_url, options) => new Response(new ReadableStream({
+        start(controller) {
+          options.signal.addEventListener("abort", () => controller.error(
+            new DOMException("request timed out", "AbortError"),
+          ));
+        },
+      }), { status: 201 }));
+      const pending = issueA6Authority({
+        endpoint: "https://api.catalystcash.app/api/admin/catalog-control/a6-authority",
+        token: "t".repeat(48),
+        request,
+        fetchImpl: stalledFetch,
+        pinnedKeys: { "test-a6-operator": publicKey },
+      });
+      const rejection = expect(pending).rejects.toThrow("request timed out");
+      await vi.advanceTimersByTimeAsync(8_001);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

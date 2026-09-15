@@ -30,6 +30,7 @@ import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningRe
 import { getCatalogControlReadiness } from "./catalogControlReadiness.js";
 import {
   AUTH_TOKEN,
+  CONTROL_TOKEN,
   callRoute,
   makeAuthority,
   makePolicy,
@@ -48,9 +49,15 @@ describe("A6 bounded-pilot authority", () => {
     expect(validateA6IssuancePolicy(policy)).toBe(policy);
     expect(getMissingA6AuthorityIssuanceBindings({
       CATALOG_A6_AUTHORITY_TOKEN: AUTH_TOKEN,
+      CATALOG_A6_AUTHORITY_CONTROL_TOKEN: CONTROL_TOKEN,
       CATALOG_A6_ISSUANCE_POLICY_JSON: JSON.stringify(policy),
     })).toEqual([]);
     await expect(validateUnsignedA6Authority(authority, policy, { now })).resolves.toBe(authority);
+
+    const policyTampered = structuredClone(authority);
+    policyTampered.policyHash = "9".repeat(64);
+    await expect(validateUnsignedA6Authority(policyTampered, policy, { now }))
+      .rejects.toThrow("a6_authority_request_invalid");
 
     const tampered = structuredClone(authority);
     tampered.roleAuthorizations.judge.selectionHash = "9".repeat(64);
@@ -93,6 +100,32 @@ describe("A6 bounded-pilot authority", () => {
     await expect(verifyCatalogEnvelopeSignature(payload.authority, {
       pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki },
     })).resolves.toMatchObject({ valid: true });
+  });
+
+  it("recovers an exact committed issuance after expiry and degraded release gates", async () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date("2026-09-15T12:00:00.000Z");
+      vi.setSystemTime(now);
+      const material = await signingMaterial();
+      const policy = await makePolicy(material);
+      const authority = await makeAuthority(material, policy, now);
+      const db = new (await import("./catalogControlA6AuthorityTestSupport.js")).A6LifecycleD1();
+      const first = await callRoute({ material, policy, authority, env: { DB: db } });
+      expect(first.status).toBe(201);
+      const signed = (await first.json()).authority;
+
+      vi.setSystemTime(new Date(Date.parse(authority.validUntil) + 60_000));
+      const retry = await callRoute({ material, policy, authority, env: {
+        DB: db,
+        CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: "b".repeat(40),
+        CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "",
+      } });
+      expect(retry.status).toBe(201);
+      expect((await retry.json()).authority).toEqual(signed);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fails closed for stale release bindings, shared credentials, and tampered role decisions", async () => {

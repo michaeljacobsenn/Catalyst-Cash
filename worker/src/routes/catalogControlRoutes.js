@@ -33,6 +33,8 @@ import {
   verifyHeartbeatCurrentnessHash,
 } from "./catalogControlSchema.js";
 import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
+import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
+import { getA6AuthorityReadiness } from "./catalogControlA6AuthorityReadiness.js";
 
 export {
   flushCatalogControlAlerts,
@@ -207,18 +209,22 @@ async function recordHeartbeat(db, heartbeat, canonicalPayload, options = {}) {
   };
 }
 
-function statusResponsePayload(readiness, evaluation, staleHours, expectedBinding) {
+function statusResponsePayload(readiness, a6AuthorityReadiness, evaluation, staleHours, expectedBinding) {
   const noAlertBacklog = Number(evaluation.pendingAlertCount || 0) === 0;
-  const ok = readiness.ready && evaluation.catalogReady && noAlertBacklog;
+  const a6Ready = !a6AuthorityReadiness.enabled || a6AuthorityReadiness.ready;
+  const ok = readiness.ready && a6Ready && evaluation.catalogReady && noAlertBacklog;
   return {
     payload: {
       ok,
       readiness,
+      a6AuthorityReadiness,
       livenessHealthy: evaluation.livenessHealthy,
       catalogReady: evaluation.catalogReady,
       releaseBindingCurrent: evaluation.releaseBindingCurrent,
       contractCurrent: evaluation.releaseBindingCurrent,
-      reason: !noAlertBacklog && evaluation.catalogReady
+      reason: !a6Ready
+        ? "a6_authority_not_ready"
+        : !noAlertBacklog && evaluation.catalogReady
         ? "alert_delivery_pending"
         : evaluation.reason,
       latest: evaluation.latest,
@@ -245,6 +251,14 @@ function statusResponsePayload(readiness, evaluation, staleHours, expectedBindin
 }
 
 export async function handleCatalogControlRoute({ request, url, env, workerLog }) {
+  const a6AuthorityControlResponse = await handleCatalogControlA6AuthorityControlRoute({
+    request,
+    url,
+    env,
+    workerLog,
+  });
+  if (a6AuthorityControlResponse) return a6AuthorityControlResponse;
+
   const a6AuthorityResponse = await handleCatalogControlA6AuthorityRoute({
     request,
     url,
@@ -271,14 +285,21 @@ export async function handleCatalogControlRoute({ request, url, env, workerLog }
     if (request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405);
     if (!env?.DB) return jsonResponse({ error: "catalog_control_db_unavailable" }, 503);
     try {
-      const [status, readiness] = await Promise.all([
+      const [status, readiness, a6AuthorityReadiness] = await Promise.all([
         loadMonitorStatus(env.DB),
         getCatalogControlReadiness(env, { bypassCache: true }),
+        getA6AuthorityReadiness(env),
       ]);
       const staleHours = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27);
       const expectedBinding = expectedCatalogControlBindingFromEnv(env);
       const evaluation = evaluateControlStatus(status, new Date(), staleHours, expectedBinding);
-      const result = statusResponsePayload(readiness, evaluation, staleHours, expectedBinding);
+      const result = statusResponsePayload(
+        readiness,
+        a6AuthorityReadiness,
+        evaluation,
+        staleHours,
+        expectedBinding,
+      );
       return jsonResponse(result.payload, result.status);
     } catch (error) {
       workerLog?.(env, "error", "catalog-control", "Catalog control status read failed.", { error });

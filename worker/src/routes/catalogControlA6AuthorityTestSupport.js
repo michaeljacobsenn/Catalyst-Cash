@@ -1,7 +1,12 @@
 import { webcrypto } from "node:crypto";
 import { vi } from "vitest";
 
-import { a6AuthorityInternals } from "../../../shared/a6BoundedPilotAuthority.js";
+import {
+  a6AuthorityId,
+  a6AuthorityInternals,
+  a6AuthorityLifecycleId,
+  a6IssuancePolicyHash,
+} from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import { RateLimiter } from "../lib/aiQuota.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
@@ -18,6 +23,7 @@ const HASHES = Object.freeze({
   transportTrust: "8".repeat(64),
 });
 export const AUTH_TOKEN = "a".repeat(48);
+export const CONTROL_TOKEN = "c".repeat(48);
 const HEARTBEAT_TOKEN = "h".repeat(48);
 const STATUS_TOKEN = "s".repeat(48);
 
@@ -155,6 +161,9 @@ export async function makeRoleAuthorization({ authority, policy, material, role,
     capability: isReviewer ? "REVIEW_OFFICIAL_HOST" : "APPROVE_CATALOG_RECORD",
     credentialId: policy.roleKeys[role].credentialId,
     principalId: policy.roleKeys[role].principalId,
+    lifecycleId: authority.lifecycleId,
+    authorityId: authority.authorityId,
+    authorityEpoch: authority.authorityEpoch,
     manifestDigest: authority.manifestDigest,
     appSnapshotCommit: authority.appSnapshotCommit,
     runtimeRootHash: authority.runtimeRootHash,
@@ -177,12 +186,16 @@ export async function makeRoleAuthorization({ authority, policy, material, role,
   return { ...core, signatureBase64: toBase64(signature) };
 }
 
-export async function makeAuthority(material, policy, now = new Date()) {
+export async function makeAuthority(material, policy, now = new Date(), options = {}) {
   const validFrom = new Date(now.getTime() - 30_000).toISOString();
   const validUntil = new Date(now.getTime() + 25 * 60_000).toISOString();
   const authority = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "governed-bounded-pilot-authorization",
+    lifecycleId: a6AuthorityLifecycleId(policy),
+    authorityId: a6AuthorityId(a6AuthorityLifecycleId(policy), options.authorityEpoch || 1),
+    authorityEpoch: options.authorityEpoch || 1,
+    supersedes: options.supersedes || null,
     mode: "SUPERVISED",
     scope: policy.scope,
     closedAggregates: true,
@@ -196,6 +209,7 @@ export async function makeAuthority(material, policy, now = new Date()) {
     selectionHash: policy.selectionHash,
     sourceGroupsHash: policy.sourceGroupsHash,
     releaseBindingHash: policy.releaseBindingHash,
+    policyHash: await a6IssuancePolicyHash(policy),
     releaseBundle: policy.releaseBundle,
     releaseBinding: policy.releaseBinding,
     ledgerPath: policy.ledgerPath,
@@ -243,9 +257,93 @@ export async function makeAuthority(material, policy, now = new Date()) {
   return authority;
 }
 
+export class A6LifecycleD1 {
+  constructor() { this.issuances = new Map(); this.controls = new Map(); this.failWrites = false; }
+  async batch(statements) {
+    const issuances = new Map(this.issuances), controls = new Map(this.controls);
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
+    } catch (error) {
+      this.issuances = issuances;
+      this.controls = controls;
+      throw error;
+    }
+  }
+  prepare(sql) {
+    let params = [];
+    const statement = {
+      bind: (...values) => { params = values; return statement; },
+      run: async () => {
+        if (this.failWrites) throw new Error("simulated D1 failure");
+        if (sql.includes("INSERT OR IGNORE INTO a6_authority_issuances")) {
+          const [lifecycle, epoch, id, predecessorId, predecessorHash, unsignedHash, signedJson] = params;
+          const key = lifecycle + ":" + epoch;
+          if (this.issuances.has(key)) return { meta: { changes: 0 } };
+          let allowed = epoch === 1 && ![...this.issuances.keys()].some((value) => value.startsWith(lifecycle + ":"));
+          if (epoch > 1) {
+            const prior = this.issuances.get(lifecycle + ":" + (epoch - 1));
+            allowed = prior?.authority_id === predecessorId && prior?.unsigned_authority_hash === predecessorHash
+              && [...this.controls.values()].some((control) => control.lifecycle_id === lifecycle
+                && control.action === "SUPERSEDE" && control.authority_id === predecessorId
+                && control.authority_epoch === epoch - 1 && control.unsigned_authority_hash === predecessorHash
+                && control.successor_authority_id === id && control.successor_authority_epoch === epoch
+                && control.successor_unsigned_authority_hash === unsignedHash);
+          }
+          if (!allowed) return { meta: { changes: 0 } };
+          this.issuances.set(key, { authority_id: id, unsigned_authority_hash: unsignedHash,
+            signed_authority_json: signedJson });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT OR IGNORE INTO a6_authority_controls")) {
+          const [lifecycle, sequence, controlId, action, authorityId, authorityEpoch, authorityHash,
+            successorId, successorEpoch, successorHash, previousHash, unsignedHash, signedJson,
+            signedSuccessorJson] = params;
+          const key = lifecycle + ":" + sequence;
+          if (this.controls.has(key)) return { meta: { changes: 0 } };
+          const target = this.issuances.get(lifecycle + ":" + authorityEpoch);
+          const prior = this.controls.get(lifecycle + ":" + (sequence - 1));
+          const allowed = sequence === 1
+            ? authorityEpoch === 1 && target?.authority_id === authorityId
+              && target?.unsigned_authority_hash === authorityHash
+              && ![...this.controls.keys()].some((value) => value.startsWith(lifecycle + ":"))
+            : prior?.unsigned_control_hash === previousHash && prior?.action === "SUPERSEDE"
+              && prior?.successor_authority_id === authorityId
+              && prior?.successor_authority_epoch === authorityEpoch
+              && prior?.successor_unsigned_authority_hash === authorityHash;
+          if (!allowed) return { meta: { changes: 0 } };
+          this.controls.set(key, { lifecycle_id: lifecycle, sequence, control_id: controlId, action,
+            authority_id: authorityId, authority_epoch: authorityEpoch, unsigned_authority_hash: authorityHash,
+            successor_authority_id: successorId, successor_authority_epoch: successorEpoch,
+            successor_unsigned_authority_hash: successorHash, unsigned_control_hash: unsignedHash,
+            signed_control_json: signedJson, signed_successor_authority_json: signedSuccessorJson });
+          return { meta: { changes: 1 } };
+        }
+        throw new Error("unexpected A6 lifecycle write");
+      },
+      first: async () => {
+        if (sql.includes("FROM a6_authority_issuances")) {
+          const row = this.issuances.get(params[0] + ":" + params[1]);
+          return row ? { unsigned_authority_hash: row.unsigned_authority_hash,
+            signed_authority_json: row.signed_authority_json } : null;
+        }
+        if (sql.includes("FROM a6_authority_controls")) {
+          const row = this.controls.get(params[0] + ":" + params[1]);
+          return row ? { unsigned_control_hash: row.unsigned_control_hash,
+            signed_control_json: row.signed_control_json,
+            signed_successor_authority_json: row.signed_successor_authority_json } : null;
+        }
+        throw new Error("unexpected A6 lifecycle read");
+      },
+    };
+    return statement;
+  }
+}
+
 export function makeEnv(material, policy, overrides = {}) {
   return {
-    DB: {},
+    DB: new A6LifecycleD1(),
     RATE_LIMITER: {
       idFromName: vi.fn(() => "a6-rate-limit-id"),
       get: vi.fn(() => ({
@@ -253,6 +351,7 @@ export function makeEnv(material, policy, overrides = {}) {
       })),
     },
     CATALOG_A6_AUTHORITY_TOKEN: AUTH_TOKEN,
+    CATALOG_A6_AUTHORITY_CONTROL_TOKEN: CONTROL_TOKEN,
     CATALOG_A6_ISSUANCE_POLICY_JSON: JSON.stringify(policy),
     CATALOG_CONTROL_HEARTBEAT_TOKEN: HEARTBEAT_TOKEN,
     CATALOG_CONTROL_STATUS_TOKEN: STATUS_TOKEN,
@@ -266,8 +365,9 @@ export function makeEnv(material, policy, overrides = {}) {
   };
 }
 
-export async function callRoute({ material, policy, authority, env = {}, method = "POST", token = AUTH_TOKEN, rawBody }) {
-  const request = new Request("https://api.example.test/api/admin/catalog-control/a6-authority", {
+export async function callRoute({ material, policy, authority, env = {}, method = "POST", token = AUTH_TOKEN,
+  rawBody, routePath = "/api/admin/catalog-control/a6-authority" }) {
+  const request = new Request("https://api.example.test" + routePath, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,

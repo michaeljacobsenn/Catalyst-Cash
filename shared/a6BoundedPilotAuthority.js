@@ -8,17 +8,17 @@ const COMMIT = /^[a-f0-9]{40}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const AUTHORITY_KEYS = [
-  "appSnapshotCommit", "closedAggregates", "ledgerPath", "manifestDigest", "mode",
+  "appSnapshotCommit", "authorityEpoch", "authorityId", "closedAggregates", "ledgerPath", "lifecycleId", "manifestDigest", "mode",
   "offlineTransport", "qualificationPublicKey", "releaseBinding", "releaseBindingHash",
-  "releaseBundle", "revocationAuthorization", "revoked", "roleAuthorizations", "roles",
-  "runtimeRootHash", "schemaVersion", "scope", "selectionAllowed", "selectionHash", "sourceGroupsHash",
+  "releaseBundle", "revocationAuthorization", "revoked", "roleAuthorizations", "roles", "policyHash",
+  "runtimeRootHash", "schemaVersion", "scope", "selectionAllowed", "selectionHash", "sourceGroupsHash", "supersedes",
   "stateRoot", "type", "validFrom", "validUntil", "watcherEnvironment", "watcherPrincipalId",
   "watcherTrustHash",
 ];
 const ROLE_KEYS = [
-  "actor", "appSnapshotCommit", "capability", "closedAggregates", "credentialId", "decision",
+  "actor", "appSnapshotCommit", "authorityEpoch", "authorityId", "capability", "closedAggregates", "credentialId", "decision",
   "expiresAt", "issuedAt", "manifestDigest", "nonce", "principalId", "releaseBindingHash", "role",
-  "runtimeRootHash", "schemaVersion", "scope", "selectionHash", "signatureAlgorithm",
+  "lifecycleId", "runtimeRootHash", "schemaVersion", "scope", "selectionHash", "signatureAlgorithm",
   "signatureBase64", "sourceGroupsHash", "type",
 ];
 const POLICY_KEYS = [
@@ -79,6 +79,12 @@ async function sha256Bytes(value) {
   return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", value));
 }
 
+export async function a6IssuancePolicyHash(policyInput) {
+  const policy = validateA6IssuancePolicy(policyInput);
+  const bytes = await sha256Bytes(new TextEncoder().encode(canonical(policy)));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function roleSigningBytes(core) {
   const hash = await sha256Bytes(new TextEncoder().encode(canonical(core)));
   const domain = new TextEncoder().encode(A6_ROLE_SIGNATURE_DOMAIN);
@@ -119,6 +125,17 @@ function absolute(value) {
 
 function fail(code) {
   throw new TypeError("a6_authority_" + code);
+}
+
+export function a6AuthorityLifecycleId(policyInput) {
+  const policy = validateA6IssuancePolicy(policyInput);
+  return "a6-" + policy.releaseBindingHash;
+}
+
+export function a6AuthorityId(lifecycleId, authorityEpoch) {
+  if (!/^a6-[a-f0-9]{64}$/.test(lifecycleId || "")
+    || !Number.isSafeInteger(authorityEpoch) || authorityEpoch < 1) fail("identity_invalid");
+  return lifecycleId + "-e" + authorityEpoch;
 }
 
 export function validateA6IssuancePolicy(policy) {
@@ -184,6 +201,9 @@ async function validateRoleAuthorization(authorization, { authority, policy, rol
     || authorization.actor !== expected.actor || authorization.capability !== expected.capability
     || authorization.credentialId !== key.credentialId || authorization.principalId !== key.principalId
     || authorization.manifestDigest !== authority.manifestDigest
+    || authorization.lifecycleId !== authority.lifecycleId
+    || authorization.authorityId !== authority.authorityId
+    || authorization.authorityEpoch !== authority.authorityEpoch
     || authorization.appSnapshotCommit !== authority.appSnapshotCommit
     || authorization.runtimeRootHash !== authority.runtimeRootHash
     || authorization.selectionHash !== authority.selectionHash
@@ -232,19 +252,31 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
   const policy = validateA6IssuancePolicy(policyInput);
   const nowMs = now.getTime();
   if (!Number.isFinite(nowMs) || !exact(authority, AUTHORITY_KEYS)
-    || authority.schemaVersion !== 1 || authority.type !== "governed-bounded-pilot-authorization"
+    || authority.schemaVersion !== 2 || authority.type !== "governed-bounded-pilot-authorization"
     || authority.mode !== "SUPERVISED" || authority.offlineTransport !== null
     || authority.qualificationPublicKey !== null || authority.scope !== policy.scope
     || authority.closedAggregates !== true || authority.revoked !== false || authority.selectionAllowed !== true
     || authority.manifestDigest !== policy.manifestDigest || authority.appSnapshotCommit !== policy.appSnapshotCommit
     || authority.runtimeRootHash !== policy.runtimeRootHash || authority.selectionHash !== policy.selectionHash
     || authority.sourceGroupsHash !== policy.sourceGroupsHash || authority.releaseBindingHash !== policy.releaseBindingHash
+    || authority.policyHash !== await a6IssuancePolicyHash(policy)
     || authority.releaseBundle !== policy.releaseBundle || authority.releaseBinding !== policy.releaseBinding
     || authority.ledgerPath !== policy.ledgerPath || authority.stateRoot !== policy.stateRoot
     || authority.watcherPrincipalId !== policy.watcherPrincipalId || authority.watcherTrustHash !== policy.watcherTrustHash
+    || authority.lifecycleId !== a6AuthorityLifecycleId(policy)
+    || authority.authorityId !== a6AuthorityId(authority.lifecycleId, authority.authorityEpoch)
+    || !Number.isSafeInteger(authority.authorityEpoch) || authority.authorityEpoch < 1
     || canonical(authority.roles) !== canonical(policy.roles)
     || canonical(authority.watcherEnvironment) !== canonical(policy.watcherEnvironment)
     || !exact(authority.roleAuthorizations, ["judge", "reviewer"])) fail("request_invalid");
+  if (authority.authorityEpoch === 1) {
+    if (authority.supersedes !== null) fail("supersession_invalid");
+  } else if (!exact(authority.supersedes, ["authorityEpoch", "authorityId", "unsignedAuthorityHash"])
+    || authority.supersedes.authorityEpoch !== authority.authorityEpoch - 1
+    || authority.supersedes.authorityId !== a6AuthorityId(authority.lifecycleId, authority.authorityEpoch - 1)
+    || !HASH.test(authority.supersedes.unsignedAuthorityHash || "")) {
+    fail("supersession_invalid");
+  }
   const validFrom = iso(authority.validFrom);
   const validUntil = iso(authority.validUntil);
   if (validFrom === null || validUntil === null || validUntil <= validFrom

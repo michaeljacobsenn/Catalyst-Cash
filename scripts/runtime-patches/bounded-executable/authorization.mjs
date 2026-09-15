@@ -15,10 +15,10 @@ const ALLOWED_WATCHER_ENVIRONMENT = Object.freeze([
   'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256',
 ]);
 const AUTHORITY_KEYS = Object.freeze([
-  'appSnapshotCommit', 'closedAggregates', 'ledgerPath', 'manifestDigest', 'mode', 'offlineTransport',
+  'appSnapshotCommit', 'authorityEpoch', 'authorityId', 'closedAggregates', 'ledgerPath', 'lifecycleId', 'manifestDigest', 'mode', 'offlineTransport',
   'qualificationPublicKey', 'releaseBinding', 'releaseBindingHash', 'releaseBundle',
-  'revocationAuthorization', 'revoked', 'roleAuthorizations', 'roles', 'runtimeRootHash', 'schemaVersion', 'scope', 'selectionAllowed',
-  'selectionHash', 'signature', 'sourceGroupsHash', 'stateRoot', 'type', 'validFrom',
+  'revocationAuthorization', 'revoked', 'roleAuthorizations', 'roles', 'policyHash', 'runtimeRootHash', 'schemaVersion', 'scope', 'selectionAllowed',
+  'selectionHash', 'signature', 'sourceGroupsHash', 'stateRoot', 'supersedes', 'type', 'validFrom',
   'validUntil', 'watcherEnvironment', 'watcherPrincipalId', 'watcherTrustHash',
 ]);
 const ROLE_KEYS = Object.freeze([
@@ -26,9 +26,9 @@ const ROLE_KEYS = Object.freeze([
   'revocationAuthorityId', 'watcherPrincipalId',
 ]);
 const ROLE_AUTHORIZATION_KEYS = Object.freeze([
-  'actor', 'appSnapshotCommit', 'capability', 'closedAggregates', 'credentialId', 'decision',
+  'actor', 'appSnapshotCommit', 'authorityEpoch', 'authorityId', 'capability', 'closedAggregates', 'credentialId', 'decision',
   'expiresAt', 'issuedAt', 'manifestDigest', 'nonce', 'principalId', 'releaseBindingHash', 'role',
-  'runtimeRootHash', 'schemaVersion', 'scope', 'selectionHash', 'signatureAlgorithm',
+  'lifecycleId', 'runtimeRootHash', 'schemaVersion', 'scope', 'selectionHash', 'signatureAlgorithm',
   'signatureBase64', 'sourceGroupsHash', 'type',
 ]);
 const REVOCATION_AUTHORIZATION_KEYS = Object.freeze([
@@ -59,6 +59,9 @@ function verifyRoleAuthorization(authorization, { authority, trustedKey, role, a
     || authorization.actor !== actor || authorization.capability !== capability
     || authorization.credentialId !== trustedKey.credentialId || authorization.principalId !== trustedKey.principalId
     || authorization.manifestDigest !== authority.manifestDigest
+    || authorization.lifecycleId !== authority.lifecycleId
+    || authorization.authorityId !== authority.authorityId
+    || authorization.authorityEpoch !== authority.authorityEpoch
     || authorization.appSnapshotCommit !== authority.appSnapshotCommit
     || authorization.runtimeRootHash !== authority.runtimeRootHash
     || authorization.selectionHash !== authority.selectionHash
@@ -87,14 +90,18 @@ function verifyRoleAuthorization(authorization, { authority, trustedKey, role, a
 
 export async function verifyBoundedPilotAuthorization(authority, { offline = false, restoreOnly = false, now = new Date() } = {}) {
   if (!exact(authority, AUTHORITY_KEYS) || !exact(authority.roles, ROLE_KEYS)
-    || authority.schemaVersion !== 1 || authority.type !== 'governed-bounded-pilot-authorization'
+    || authority.schemaVersion !== 2 || authority.type !== 'governed-bounded-pilot-authorization'
     || authority.mode !== (offline ? 'OFFLINE_QUALIFICATION' : 'SUPERVISED')
     || (offline ? !authority.offlineTransport || typeof authority.offlineTransport !== 'object' : authority.offlineTransport !== null)
     || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE' || authority.closedAggregates !== true
     || !HASH.test(authority.manifestDigest || '') || !COMMIT.test(authority.appSnapshotCommit || '')
     || !HASH.test(authority.runtimeRootHash || '') || !HASH.test(authority.releaseBindingHash || '')
+    || !HASH.test(authority.policyHash || '')
     || !HASH.test(authority.sourceGroupsHash || '') || !HASH.test(authority.watcherTrustHash || '')
     || !HASH.test(authority.selectionHash || '') || !ID.test(authority.watcherPrincipalId || '')
+    || authority.lifecycleId !== 'a6-' + authority.releaseBindingHash
+    || !Number.isSafeInteger(authority.authorityEpoch) || authority.authorityEpoch < 1
+    || authority.authorityId !== authority.lifecycleId + '-e' + authority.authorityEpoch
     || authority.roles.watcherPrincipalId !== authority.watcherPrincipalId
     || Object.values(authority.roles).some(value => !ID.test(value || ''))
     || new Set([authority.roles.watcherPrincipalId, authority.roles.reviewerPrincipalId,
@@ -103,6 +110,11 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
     || !absolute(authority.releaseBundle) || !absolute(authority.releaseBinding)
     || !exact(authority.watcherEnvironment, ALLOWED_WATCHER_ENVIRONMENT)
     || authority.roles.appSignerKeyId !== authority.signature?.keyId) fail('schema or role binding invalid');
+  if (authority.authorityEpoch === 1 ? authority.supersedes !== null
+    : !exact(authority.supersedes, ['authorityEpoch', 'authorityId', 'unsignedAuthorityHash'])
+      || authority.supersedes.authorityEpoch !== authority.authorityEpoch - 1
+      || authority.supersedes.authorityId !== authority.lifecycleId + '-e' + (authority.authorityEpoch - 1)
+      || !HASH.test(authority.supersedes.unsignedAuthorityHash || '')) fail('supersession binding invalid');
   for (const [key, value] of Object.entries(authority.watcherEnvironment)) {
     if (key.endsWith('_SHA256') ? !HASH.test(value || '') : !absolute(value)) fail('watcher environment invalid');
   }

@@ -7,6 +7,7 @@ import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';
 import { canonicalWatcherTransportJson, watcherTransportHashJson } from './watcher-transport-provenance.mjs';
 import { persistCaptureObject } from './capture-integrity.mjs';
 import { verifyBoundedPilotAuthorization } from './bounded-pilot-authorization.mjs';
+import { verifyA6RuntimeRevocationFloor, withA6ActiveAuthority } from './a6-authority-revocation-floor.mjs';
 
 const trustedPath = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-pilot-authorization.json');
 const campaigns = new WeakSet();
@@ -43,13 +44,15 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       || context?.signingCredential?.principalId !== 'watcher-service-test-principal') fail('QUALIFICATION_IDENTITY_REQUIRED');
   } else if (path.resolve(file) !== trustedPath || authority.mode !== 'SUPERVISED') fail('PROTECTED_AUTHORITY_REQUIRED');
   await verifyBoundedPilotAuthorization(authority, { offline });
+  const floorRoot = path.join(authority.stateRoot, 'a6-authority-revocations');
+  verifyA6RuntimeRevocationFloor({ root: floorRoot, authority });
   if (offline) {
     // The candidate itself replaces DNS/HTTPS before any disposable allowance
     // is available. This is an offline seam, never kernel-denial evidence.
     const { installOfflineTransport } = await import('../test/fixtures/bounded-offline-network.mjs');
     installOfflineTransport(authority.offlineTransport);
   }
-  if (authority.type !== 'governed-bounded-pilot-authorization' || authority.schemaVersion !== 1
+  if (authority.type !== 'governed-bounded-pilot-authorization' || authority.schemaVersion !== 2
     || authority.manifestDigest !== pilot.manifestDigest || authority.appSnapshotCommit !== pilot.applicationSnapshotCommit
     || authority.runtimeRootHash !== runtimeRootHash || authority.releaseBindingHash !== releaseBindingHash
     || authority.sourceGroupsHash !== watcherTransportHashJson(pilot.sourceGroups)
@@ -75,6 +78,7 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
     if (!(Date.parse(authority.validFrom) <= Date.now() && Date.now() < Date.parse(authority.validUntil))) fail('AUTHORITY_EXPIRED');
     if (!(context.trustStore.signer.validFromMs <= Date.now() && Date.now() < context.trustStore.signer.validUntilMs)) fail('WATCHER_EXPIRED');
     if (!fs.readFileSync(trustPath).equals(trustBytes)) fail('WATCHER_TRUST_CHANGED_OR_REVOKED');
+    verifyA6RuntimeRevocationFloor({ root: floorRoot, authority });
     const current = fs.lstatSync(credentialPath);
     if (current.isSymbolicLink() || !current.isFile() || current.dev !== credentialStat.dev || current.ino !== credentialStat.ino
       || current.mtimeMs !== credentialStat.mtimeMs || current.ctimeMs !== credentialStat.ctimeMs
@@ -91,9 +95,10 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       const sourceAttempt = attemptId + '\u0000' + sourceId;
       if (!startedSourceAttempts.has(sourceAttempt) && url !== group.sourceUrl) fail('INITIAL_URL_OUTSIDE_COHORT');
       if (new URL(url).hostname !== group.sourceHost) fail('DISPATCH_HOST_OUTSIDE_COHORT');
-      const admitted = admitBoundedWatcherStart({ ledgerPath: ledger, groupIndex: group.index, qualification: offline,
-        identity: { dev: stat.dev, ino: stat.ino }, request: { requestId: crypto.randomUUID(), sourceId, url, attemptId,
-          manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit } });
+      const admitted = withA6ActiveAuthority({ root: floorRoot, authority }, () =>
+        admitBoundedWatcherStart({ ledgerPath: ledger, groupIndex: group.index, qualification: offline,
+          identity: { dev: stat.dev, ino: stat.ino }, request: { requestId: crypto.randomUUID(), sourceId, url, attemptId,
+            manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit } }));
       startedSourceAttempts.add(sourceAttempt);
       return admitted;
     },

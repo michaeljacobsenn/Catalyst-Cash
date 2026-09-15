@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildInactiveStandingCandidate, buildWorkerDeploymentInputs, buildClientDeviceInputs,
-  buildA6OfflineDocuments, writeA6OfflinePackage } from './a6-offline-readiness-package.mjs';
+  buildA6OfflineDocuments, validateA6AuthorityStorageMigration,
+  writeA6OfflinePackage } from './a6-offline-readiness-package.mjs';
 import { validateStandingMandate } from './catalog-standing-policy.mjs';
 import { sha256Canonical, sha256Bytes } from './catalog-maintenance-adapter-contracts.mjs';
 import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
@@ -43,6 +44,10 @@ describe('A6 offline input producer', () => {
       .map(name => 'worker/migrations/' + name);
     expect(Object.keys(value.inputBindings).sort()).toEqual([
       'scripts/a6-authority-issuance.mjs',
+      'scripts/a6-authority-cli.mjs',
+      'scripts/a6-authority-revocation-floor.mjs',
+      'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
+      'shared/a6AuthorityRevocation.js',
       'shared/a6BoundedPilotAuthority.js',
       'shared/catalogEnvelopeSignature.js',
       'shared/catalogSigningKeys.js',
@@ -51,6 +56,8 @@ describe('A6 offline input producer', () => {
       'worker/src/lib/catalogSigningReadiness.js',
       'worker/src/lib/runtimeConfig.js',
       'worker/src/routes/catalogControlA6Authority.js',
+      'worker/src/routes/catalogControlA6AuthorityControl.js',
+      'worker/src/routes/catalogControlA6AuthorityReadiness.js',
       'worker/src/routes/catalogControlAlerts.js',
       'worker/src/routes/catalogControlReadiness.js',
       'worker/src/routes/catalogControlRoutes.js',
@@ -63,7 +70,18 @@ describe('A6 offline input producer', () => {
     expect(value.credentialOwnership).toMatchObject({ secretValuesIncluded: false, credentialFilesRead: false });
     expect(value).toMatchObject({ executionCommandsPrepared: true, authorityIssuance: {
       status: 'CODE_PREPARED_NOT_DEPLOYED', productionOrigin: 'https://api.catalystcash.app',
-      roleCeremony: ['core', 'review', 'judge', 'assemble', 'issue'], retries: 0, redirects: 0, timeoutMs: 8000 } });
+      roleCeremony: ['core', 'review', 'judge', 'assemble', 'issue'], retries: 0, redirects: 0, timeoutMs: 8000 },
+    authorityControl: { status: 'CODE_PREPARED_NOT_DEPLOYED',
+      distinctCredentialBinding: 'CATALOG_A6_AUTHORITY_CONTROL_TOKEN',
+      actions: ['REVOKE', 'SUPERSEDE'], credentialsIncluded: false } });
+  });
+  it('requires the exact A6 authority lifecycle/control migration columns', () => {
+    const migration = fs.readFileSync('worker/migrations/0032_a6_authority_controls.sql', 'utf8');
+    expect(validateA6AuthorityStorageMigration(migration)).toBe(true);
+    expect(() => validateA6AuthorityStorageMigration(
+      migration.replace('signed_successor_authority_json TEXT', 'successor_payload TEXT'),
+    )).toThrow('invalid A6 authority storage migration');
+    expect(() => validateA6AuthorityStorageMigration('')).toThrow('invalid A6 authority storage migration');
   });
   it('does not invent native device, OS, signing, installation or web delivery evidence', () => {
     const value = buildClientDeviceInputs({ applicationSnapshotCommit: '1'.repeat(40) });

@@ -17,6 +17,7 @@ import {
 } from "./runtimeConfig.js";
 
 const EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES = [
+  "CATALOG_A6_AUTHORITY_CONTROL_TOKEN",
   "CATALOG_A6_AUTHORITY_TOKEN",
   "CATALOG_A6_ISSUANCE_POLICY_JSON",
 ];
@@ -81,6 +82,7 @@ describe("Worker runtime configuration", () => {
       .toEqual(EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
     expect(getMissingA6AuthorityIssuanceBindings({
       CATALOG_A6_AUTHORITY_TOKEN: "configured-a6-token",
+      CATALOG_A6_AUTHORITY_CONTROL_TOKEN: "configured-a6-control-token",
       CATALOG_A6_ISSUANCE_POLICY_JSON: "configured-a6-policy",
     })).toEqual(EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
     expect(REQUIRED_WORKER_SECRETS).not.toEqual(expect.arrayContaining(

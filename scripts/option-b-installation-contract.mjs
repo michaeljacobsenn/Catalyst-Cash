@@ -28,6 +28,7 @@ const CUMULATIVE_ACCOUNTING_LINKAGE = Object.freeze([
   ['lib/acquisition-grant-ledger.mjs', ['admitBoundedWatcherStart', 'ACQUISITION_CEILING_REACHED',
     'ACQUISITION_PILOT_CEILING_REACHED', 'ACQUISITION_SOURCE_CEILING_REACHED']],
   ['lib/bounded-pilot-authorization.mjs', ['verifyBoundedPilotAuthorization', 'manifestDigest', 'runtimeRootHash']],
+  ['lib/a6-authority-revocation-floor.mjs', ['verifyA6RuntimeRevocationFloor', 'AUTHORITY_REVOKED', 'AUTHORITY_NOT_CURRENT']],
 ]);
 const DEPENDENCIES = Object.freeze([
   'catalog/option-b-pilot-manifest.json', 'scripts/prepare-freshness-runtime.mjs',

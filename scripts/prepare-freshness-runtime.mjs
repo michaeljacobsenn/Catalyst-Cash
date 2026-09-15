@@ -50,6 +50,7 @@ export async function prepareFreshnessRuntime({ source, output }) {
   const executableInputs = {
     'lib/bounded-campaign.mjs': 'scripts/runtime-patches/bounded-executable/campaign.mjs',
     'lib/bounded-pilot-authorization.mjs': 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+    'lib/a6-authority-revocation-floor.mjs': 'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
     'lib/catalog-envelope-signature.mjs': 'shared/catalogEnvelopeSignature.js',
     'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',

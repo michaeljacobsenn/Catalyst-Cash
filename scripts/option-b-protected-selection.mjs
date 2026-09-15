@@ -56,8 +56,15 @@ function rootPath(root) {
 function lock(root) {
   const directory = path.join(root, '.selection.lock');
   try { fs.mkdirSync(directory, { mode: 0o700 }); } catch { fail('CONCURRENT_OR_INTERRUPTED_SELECTION'); }
-  const owner = { pid: process.pid, token: crypto.randomUUID() };
-  durable(path.join(directory, 'owner.json'), json(owner)); sync(directory); sync(root);
+  let owner;
+  try {
+    const before = fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
+    owner = { pid: process.pid, token: crypto.randomUUID(), phase: 'PREPARED',
+      beforeBase64: before?.toString('base64') ?? null };
+    durable(path.join(directory, 'owner.json'), json(owner)); sync(directory); sync(root);
+  } catch (error) {
+    fs.rmSync(directory, { recursive: true, force: true }); sync(root); throw error;
+  }
   return { directory, owner, release() {
     if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== owner.token) fail('LOCK_OWNER_CHANGED');
     fs.rmSync(directory, { recursive: true }); sync(root);
@@ -77,6 +84,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   for (const [runtimeFile, sourceFile] of Object.entries({
     'lib/bounded-campaign.mjs': 'scripts/runtime-patches/bounded-executable/campaign.mjs',
     'lib/bounded-pilot-authorization.mjs': 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+    'lib/a6-authority-revocation-floor.mjs': 'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
     'lib/catalog-envelope-signature.mjs': 'shared/catalogEnvelopeSignature.js',
     'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
@@ -90,6 +98,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
   const dependencies = Object.fromEntries(['scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+    'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
     'scripts/rewards-native-record-consumer-compiler.mjs', 'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
     'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
@@ -133,12 +142,14 @@ export async function verifyExecutableSelection(directory) {
   verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
   return { ...doc, directory };
 }
-async function authorization(root, stage, file, { restoreOnly = false } = {}) {
-  const bytes = readRegular(file), stat = fs.statSync(file), a = JSON.parse(bytes);
+async function authorization(root, stage, file, { restoreOnly = false, authorityBytes = null } = {}) {
+  const bytes = authorityBytes || readRegular(file);
+  const stat = authorityBytes ? null : fs.statSync(file);
+  const a = JSON.parse(bytes);
   const offline = a.mode === 'OFFLINE_QUALIFICATION';
   const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-pilot-authorization.json');
   const destination = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-selection');
-  if (stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077)
+  if ((!authorityBytes && (stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077)))
     || a.type !== 'governed-bounded-pilot-authorization' || a.manifestDigest !== stage.manifestDigest
     || a.appSnapshotCommit !== stage.app.applicationSnapshotCommit || a.runtimeRootHash !== stage.candidate.rootHash || a.selectionHash !== stage.selectionHash
     || a.closedAggregates !== true || a.scope !== 'EXACT_TEN_RECORD_CAPTURE') fail('UNAUTHORIZED_SELECTION');
@@ -146,7 +157,18 @@ async function authorization(root, stage, file, { restoreOnly = false } = {}) {
     : root !== destination || path.resolve(file) !== fixed || a.mode !== 'SUPERVISED') fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
   const verifier = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/bounded-pilot-authorization.mjs')).href);
   await verifier.verifyBoundedPilotAuthorization(a, { offline, restoreOnly });
-  return { bytes, a };
+  let needsGenesis = false;
+  if (!restoreOnly) {
+    const floorRoot = path.join(a.stateRoot, 'a6-authority-revocations');
+    const markers = ['genesis.json', 'events', 'floor.json'].map(name => fs.existsSync(path.join(floorRoot, name)));
+    needsGenesis = markers.every(value => !value);
+    if (needsGenesis && a.authorityEpoch !== 1) fail('GENESIS_AUTHORITY_REQUIRED');
+    if (!needsGenesis) {
+      const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);
+      floor.verifyA6RuntimeRevocationFloor({ root: floorRoot, authority: a });
+    }
+  }
+  return { bytes, a, needsGenesis };
 }
 const pointer = root => fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
 function switchPointer(root, bytes) {
@@ -157,17 +179,32 @@ function switchPointer(root, bytes) {
 export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {
   root = rootPath(root); const held = lock(root); let intent;
   try {
-    const stage = await verifyExecutableSelection(stageDirectory), auth = await authorization(root, stage, authorityFile);
-    if (auth.a.mode !== 'OFFLINE_QUALIFICATION') requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
-    if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
     const before = pointer(root);
     if ((before ? hash(before) : null) !== expectedCurrentHash) fail('STALE_CUTOVER');
+    const stage = await verifyExecutableSelection(stageDirectory);
+    const auth = await authorization(root, stage, authorityFile);
+    if (auth.a.mode !== 'OFFLINE_QUALIFICATION') requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
+    if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
     const after = Buffer.from(json({ stageDirectory: stage.directory, selectionHash: stage.selectionHash,
-      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), previousBase64: before?.toString('base64') ?? null }));
-    intent = { ...held.owner, beforeBase64: before?.toString('base64') ?? null, afterBase64: after.toString('base64'), authorityFile: path.resolve(authorityFile), stageDirectory: stage.directory };
+      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), authorityBase64: auth.bytes.toString('base64'),
+      previousBase64: before?.toString('base64') ?? null }));
+    intent = { ...held.owner, beforeBase64: before?.toString('base64') ?? null, afterBase64: after.toString('base64'),
+      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), authorityBase64: auth.bytes.toString('base64'),
+      stageDirectory: stage.directory };
     durable(path.join(held.directory, 'transaction.json'), json(intent)); sync(held.directory);
     if (fault === 'before-switch') throw new Error('injected-before-switch');
     if (!readRegular(authorityFile).equals(auth.bytes)) fail('AUTHORITY_CHANGED');
+    const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);
+    if (auth.needsGenesis) {
+      floor.initializeA6RuntimeRevocationFloor({
+        root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
+        authority: auth.a,
+      });
+    }
+    floor.verifyA6RuntimeRevocationFloor({
+      root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
+      authority: auth.a,
+    });
     switchPointer(root, after);
     if (fault === 'after-switch') throw new Error('injected-after-switch');
     if (fault === 'crash-after-switch') process.exit(92);
@@ -182,9 +219,15 @@ export async function rollbackExecutableSelection({ root, authorityFile }) {
   root = rootPath(root); const held = lock(root);
   try {
     const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
-    await authorization(root, stage, authorityFile, { restoreOnly: true });
+    const authorityBytes = Buffer.from(current.authorityBase64 || '', 'base64');
+    if (path.resolve(authorityFile) !== current.authorityFile
+      || hash(authorityBytes) !== current.authorityHash) fail('ROLLBACK_AUTHORITY_MISMATCH');
+    await authorization(root, stage, authorityFile, { restoreOnly: true, authorityBytes });
     const before = pointer(root), restored = current.previousBase64 === null ? null : Buffer.from(current.previousBase64, 'base64');
-    durable(path.join(held.directory, 'transaction.json'), json({ ...held.owner, beforeBase64: before.toString('base64'), afterBase64: restored?.toString('base64') ?? null, stageDirectory: stage.directory, authorityFile })); sync(held.directory);
+    durable(path.join(held.directory, 'transaction.json'), json({ ...held.owner, beforeBase64: before.toString('base64'),
+      afterBase64: restored?.toString('base64') ?? null, stageDirectory: stage.directory,
+      authorityFile: current.authorityFile, authorityHash: current.authorityHash,
+      authorityBase64: current.authorityBase64 })); sync(held.directory);
     switchPointer(root, restored);
     durable(path.join(root, 'history-' + held.owner.token + '.json'), json({ state: 'ROLLED_BACK', from: hash(before), to: restored ? hash(restored) : null })); sync(root);
     held.release(); return { state: 'ROLLED_BACK', ledgerRestored: false, evidenceRemoved: false };
@@ -193,11 +236,25 @@ export async function rollbackExecutableSelection({ root, authorityFile }) {
 export async function recoverExecutableSelection({ root, authorityFile, ownerToken }) {
   root = rootPath(root); const directory = path.join(root, '.selection.lock');
   const owner = JSON.parse(readRegular(path.join(directory, 'owner.json')));
-  if (owner.token !== ownerToken) fail('RECOVERY_OWNER_MISMATCH');
+  if (owner.token !== ownerToken || owner.phase !== 'PREPARED'
+    || !(owner.beforeBase64 === null || typeof owner.beforeBase64 === 'string')) fail('RECOVERY_OWNER_MISMATCH');
   try { process.kill(owner.pid, 0); fail('RECOVERY_LIVE_WRITER'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
   try { fs.mkdirSync(path.join(directory, 'recovery')); } catch { fail('CONCURRENT_RECOVERY'); }
-  const intent = JSON.parse(readRegular(path.join(directory, 'transaction.json'))), stage = await verifyExecutableSelection(intent.stageDirectory);
-  await authorization(root, stage, authorityFile, { restoreOnly: true });
+  const transactionFile = path.join(directory, 'transaction.json');
+  if (!fs.existsSync(transactionFile)) {
+    const current = pointer(root), current64 = current?.toString('base64') ?? null;
+    if (current64 !== owner.beforeBase64) fail('UNKNOWN_PREPARATION_STATE');
+    durable(path.join(root, 'history-' + ownerToken + '.json'), json({
+      state: 'RECOVERED_PREPARATION', beforeBase64: owner.beforeBase64,
+    })); sync(root);
+    fs.rmSync(directory, { recursive: true }); sync(root);
+    return { state: 'RECOVERED_PREPARATION', ledgerRestored: false };
+  }
+  const intent = JSON.parse(readRegular(transactionFile)), stage = await verifyExecutableSelection(intent.stageDirectory);
+  const authorityBytes = Buffer.from(intent.authorityBase64 || '', 'base64');
+  if (path.resolve(authorityFile) !== path.resolve(intent.authorityFile)
+    || hash(authorityBytes) !== intent.authorityHash) fail('RECOVERY_AUTHORITY_MISMATCH');
+  await authorization(root, stage, authorityFile, { restoreOnly: true, authorityBytes });
   const current = pointer(root), current64 = current?.toString('base64') ?? null;
   if (current64 !== intent.beforeBase64 && current64 !== intent.afterBase64) fail('UNKNOWN_PARTIAL_CUTOVER');
   if (current64 === intent.afterBase64) switchPointer(root, intent.beforeBase64 === null ? null : Buffer.from(intent.beforeBase64, 'base64'));

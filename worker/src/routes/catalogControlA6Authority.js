@@ -6,6 +6,7 @@ import {
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
 } from "../../../shared/catalogSigningKeys.js";
+import { a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
 import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
 import { loadMonitorStatus } from "./catalogControlAlerts.js";
@@ -39,37 +40,108 @@ function hasCurrentReleaseBinding(env, policy) {
     && String(env?.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID;
 }
 
-function areAuthorityTokensSeparated(env, authorityToken) {
-  return [
-    env?.ADMIN_TOKEN,
-    env?.CATALYST_TESTING_BYPASS_SECRET,
-    env?.CATALOG_ADMIN_TOKEN,
-    env?.CATALOG_CONTROL_HEARTBEAT_TOKEN,
-    env?.CATALOG_CONTROL_STATUS_TOKEN,
-    env?.DISCORD_BOT_TOKEN,
-    env?.IDENTITY_SESSION_SECRET,
-    env?.INTERNAL_PROMPT_BYPASS_SECRET,
-    env?.LOGO_DEV_TOKEN,
-    env?.RC_API_KEY,
-    env?.REVENUECAT_SECRET_KEY,
-    env?.REVENUECAT_WEBHOOK_AUTH_TOKEN,
-    env?.VITE_LOGO_DEV_TOKEN,
-  ]
+function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "CATALOG_A6_AUTHORITY_TOKEN") {
+  return Object.entries({
+    ADMIN_TOKEN: env?.ADMIN_TOKEN,
+    CATALYST_TESTING_BYPASS_SECRET: env?.CATALYST_TESTING_BYPASS_SECRET,
+    CATALOG_ADMIN_TOKEN: env?.CATALOG_ADMIN_TOKEN,
+    CATALOG_A6_AUTHORITY_CONTROL_TOKEN: env?.CATALOG_A6_AUTHORITY_CONTROL_TOKEN,
+    CATALOG_A6_AUTHORITY_TOKEN: env?.CATALOG_A6_AUTHORITY_TOKEN,
+    CATALOG_CONTROL_HEARTBEAT_TOKEN: env?.CATALOG_CONTROL_HEARTBEAT_TOKEN,
+    CATALOG_CONTROL_STATUS_TOKEN: env?.CATALOG_CONTROL_STATUS_TOKEN,
+    DISCORD_BOT_TOKEN: env?.DISCORD_BOT_TOKEN,
+    IDENTITY_SESSION_SECRET: env?.IDENTITY_SESSION_SECRET,
+    INTERNAL_PROMPT_BYPASS_SECRET: env?.INTERNAL_PROMPT_BYPASS_SECRET,
+    LOGO_DEV_TOKEN: env?.LOGO_DEV_TOKEN,
+    RC_API_KEY: env?.RC_API_KEY,
+    REVENUECAT_SECRET_KEY: env?.REVENUECAT_SECRET_KEY,
+    REVENUECAT_WEBHOOK_AUTH_TOKEN: env?.REVENUECAT_WEBHOOK_AUTH_TOKEN,
+    VITE_LOGO_DEV_TOKEN: env?.VITE_LOGO_DEV_TOKEN,
+  })
+    .filter(([name]) => name !== ownBinding)
+    .map(([, token]) => token)
     .every((token) => {
       const normalized = String(token || "").trim();
       return !normalized || areCatalogControlTokensSeparated(authorityToken, normalized);
     });
 }
 
-async function enforceAuthorityRateLimit(env, nowMs = Date.now()) {
+function prepareAuthorityInsert(db, authority, unsignedHash) {
+  const supersedes = authority.supersedes;
+  return db.prepare(
+    "INSERT OR IGNORE INTO a6_authority_issuances (" +
+      "lifecycle_id, authority_epoch, authority_id, supersedes_authority_id, " +
+      "supersedes_unsigned_authority_hash, unsigned_authority_hash, signed_authority_json" +
+    ") SELECT ?, ?, ?, ?, ?, ?, ? WHERE " +
+      "(? = 1 AND NOT EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ?)) OR " +
+      "(? > 1 AND EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ? AND authority_epoch = ? " +
+        "AND authority_id = ? AND unsigned_authority_hash = ?) " +
+      "AND EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ? AND action = 'SUPERSEDE' " +
+        "AND authority_id = ? AND authority_epoch = ? AND unsigned_authority_hash = ? " +
+        "AND successor_authority_id = ? AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?))"
+  ).bind(
+    authority.lifecycleId,
+    authority.authorityEpoch,
+    authority.authorityId,
+    supersedes?.authorityId || null,
+    supersedes?.unsignedAuthorityHash || null,
+    unsignedHash,
+    JSON.stringify(authority),
+    authority.authorityEpoch,
+    authority.lifecycleId,
+    authority.authorityEpoch,
+    authority.lifecycleId,
+    authority.authorityEpoch - 1,
+    supersedes?.authorityId || null,
+    supersedes?.unsignedAuthorityHash || null,
+    authority.lifecycleId,
+    supersedes?.authorityId || null,
+    supersedes?.authorityEpoch || null,
+    supersedes?.unsignedAuthorityHash || null,
+    authority.authorityId,
+    authority.authorityEpoch,
+    unsignedHash,
+  );
+}
+
+async function persistAuthority(db, authority, unsignedHash) {
+  const result = await prepareAuthorityInsert(db, authority, unsignedHash).run();
+  if (Number(result?.meta?.changes || 0) === 1) return authority;
+  const existing = await db.prepare(
+    "SELECT unsigned_authority_hash, signed_authority_json FROM a6_authority_issuances " +
+      "WHERE lifecycle_id = ? AND authority_epoch = ?"
+  ).bind(authority.lifecycleId, authority.authorityEpoch).first();
+  if (existing?.unsigned_authority_hash !== unsignedHash) {
+    const error = new Error("a6_authority_lifecycle_conflict");
+    error.code = "A6_AUTHORITY_CONFLICT";
+    throw error;
+  }
+  return JSON.parse(existing.signed_authority_json);
+}
+
+async function findStoredAuthority(db, authority, unsignedHash) {
+  const existing = await db.prepare(
+    "SELECT unsigned_authority_hash, signed_authority_json FROM a6_authority_issuances " +
+      "WHERE lifecycle_id = ? AND authority_epoch = ?"
+  ).bind(authority.lifecycleId, authority.authorityEpoch).first();
+  if (!existing) return null;
+  if (existing.unsigned_authority_hash !== unsignedHash) {
+    const error = new Error("a6_authority_lifecycle_conflict");
+    error.code = "A6_AUTHORITY_CONFLICT";
+    throw error;
+  }
+  return JSON.parse(existing.signed_authority_json);
+}
+
+async function enforceAuthorityRateLimit(env, nowMs = Date.now(), bucket = "catalog-a6-authority") {
   if (!env?.RATE_LIMITER) return { allowed: false, unavailable: true };
   const windowMs = 5 * 60_000;
   const window = Math.floor(nowMs / windowMs);
   const limit = 5;
-  const id = env.RATE_LIMITER.idFromName("catalog-a6-authority");
+  const id = env.RATE_LIMITER.idFromName(bucket);
   const stub = env.RATE_LIMITER.get(id);
   const response = await stub.fetch(
-    `http://internal/?periodKey=a6-authority:${window}&reserve=true&limit=${limit}`,
+    `http://internal/?periodKey=${bucket}:${window}&reserve=true&limit=${limit}`,
   );
   if (!response.ok) return { allowed: false, unavailable: true };
   const result = await response.json();
@@ -113,10 +185,39 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     workerLog?.(env, "error", "catalog-control", "A6 issuance policy is unavailable.", { error });
     return jsonResponse({ error: "a6_authority_policy_not_configured" }, 503);
   }
-  if (!hasCurrentReleaseBinding(env, policy)) {
+  if (!env?.DB) {
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
-  if (!env?.DB) {
+  const body = await readRequestPayload(request, {
+    tooLargeError: "a6_authority_request_too_large",
+    invalidJsonError: "a6_authority_request_invalid_json",
+  });
+  if (!body.ok) return jsonResponse({ error: body.error }, body.status);
+  let authority;
+  let unsignedHash;
+  try {
+    const restoreTime = new Date(Math.max(
+      Date.parse(body.value?.validFrom),
+      Date.parse(body.value?.validUntil) - 1,
+    ));
+    authority = await validateUnsignedA6Authority(body.value, policy, { now: restoreTime });
+    if (authority.authorityEpoch !== 1) {
+      return jsonResponse({ error: "a6_authority_successor_requires_atomic_control" }, 409);
+    }
+    unsignedHash = await a6UnsignedAuthorityHash(authority);
+    const stored = await findStoredAuthority(env.DB, authority, unsignedHash);
+    if (stored) return jsonResponse({ authority: stored }, 201);
+  } catch (error) {
+    if (error?.code === "A6_AUTHORITY_CONFLICT") {
+      return jsonResponse({ error: "a6_authority_lifecycle_conflict" }, 409);
+    }
+    if (String(error?.message || "").startsWith("a6_authority_")) {
+      return jsonResponse({ error: "a6_authority_request_invalid" }, 400);
+    }
+    workerLog?.(env, "error", "catalog-control", "A6 authority lookup failed.", { error });
+    return jsonResponse({ error: "a6_authority_issuance_unavailable" }, 503);
+  }
+  if (!hasCurrentReleaseBinding(env, policy)) {
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
   try {
@@ -141,19 +242,21 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
   }
 
-  const body = await readRequestPayload(request, {
-    tooLargeError: "a6_authority_request_too_large",
-    invalidJsonError: "a6_authority_request_invalid_json",
-  });
-  if (!body.ok) return jsonResponse({ error: body.error }, body.status);
   try {
-    const authority = await validateUnsignedA6Authority(body.value, policy);
+    await validateUnsignedA6Authority(authority, policy);
     const signed = await signCatalogEnvelope(authority, {
       keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
       privateKeyPkcs8: String(env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim(),
     });
-    return jsonResponse({ authority: signed }, 201);
+    return jsonResponse({ authority: await persistAuthority(
+      env.DB,
+      signed,
+      unsignedHash,
+    ) }, 201);
   } catch (error) {
+    if (error?.code === "A6_AUTHORITY_CONFLICT") {
+      return jsonResponse({ error: "a6_authority_lifecycle_conflict" }, 409);
+    }
     if (String(error?.message || "").startsWith("a6_authority_")) {
       return jsonResponse({ error: "a6_authority_request_invalid" }, 400);
     }
@@ -167,4 +270,7 @@ export const catalogControlA6AuthorityInternals = Object.freeze({
   enforceAuthorityRateLimit,
   hasCurrentReleaseBinding,
   loadPolicy,
+  findStoredAuthority,
+  prepareAuthorityInsert,
+  persistAuthority,
 });

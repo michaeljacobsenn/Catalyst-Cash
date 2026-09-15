@@ -1,56 +1,66 @@
 #!/usr/bin/env node
 
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import {
   A6_AUTHORITY_PATH,
+  a6AuthorityId,
   a6AuthorityInternals,
+  a6AuthorityLifecycleId,
   validateA6IssuancePolicy,
   validateA6RoleAuthorization,
   validateUnsignedA6Authority,
 } from "../shared/a6BoundedPilotAuthority.js";
+import {
+  A6_AUTHORITY_CONTROL_PATH,
+  a6UnsignedAuthorityHash,
+  verifySignedA6Authority,
+  verifySignedA6AuthorityControl,
+} from "../shared/a6AuthorityRevocation.js";
 import { verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
-import { verifyRuntime } from "./option-b-installation-contract.mjs";
 
 const MAX_JSON_BYTES = 64 * 1024;
 const PRODUCTION_ISSUANCE_ORIGIN = "https://api.catalystcash.app";
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 const fail = (reason) => { throw new TypeError("A6 authority issuance: " + reason); };
 
+async function readBoundedResponseBody(response) {
+  if (!response.body?.getReader) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > MAX_JSON_BYTES) fail("Worker response is too large");
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_JSON_BYTES) {
+        await reader.cancel("response-too-large");
+        fail("Worker response is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
 function canonicalHash(value) {
   return crypto.createHash("sha256").update(a6AuthorityInternals.canonical(value)).digest("hex");
-}
-
-function readProtected(file, maximumBytes = MAX_JSON_BYTES) {
-  const resolved = path.resolve(file);
-  if (path.normalize(resolved) !== resolved) fail("noncanonical input path");
-  const stat = fs.lstatSync(resolved);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (stat.mode & 0o077)) {
-    fail("input is not a protected regular file");
-  }
-  if (stat.size < 2 || stat.size > maximumBytes) fail("input size is invalid");
-  return fs.readFileSync(resolved);
-}
-
-function readJson(file) {
-  try {
-    return JSON.parse(readProtected(file).toString("utf8"));
-  } catch (error) {
-    if (String(error?.message || "").startsWith("A6 authority issuance:")) throw error;
-    fail("input is not valid JSON");
-  }
-}
-
-function writeNew(file, value) {
-  const resolved = path.resolve(file);
-  const parent = fs.realpathSync(path.dirname(resolved));
-  if (parent !== path.dirname(resolved)) fail("output parent is not canonical");
-  fs.writeFileSync(resolved, json(value), { flag: "wx", mode: 0o600 });
-  return resolved;
 }
 
 function rolePolicyBinding(context) {
@@ -73,15 +83,33 @@ function assertRoleContext(policy, role, context) {
   }
 }
 
-export function buildA6AuthorityCore(policyInput, { now = new Date() } = {}) {
+export function buildA6AuthorityCore(policyInput, {
+  now = new Date(),
+  authorityEpoch = 1,
+  predecessorUnsignedAuthorityHash = null,
+} = {}) {
   const policy = validateA6IssuancePolicy(policyInput);
   const nowMs = now.getTime();
-  if (!Number.isFinite(nowMs)) fail("invalid preparation time");
+  if (!Number.isFinite(nowMs) || !Number.isSafeInteger(authorityEpoch) || authorityEpoch < 1
+    || (authorityEpoch === 1
+      ? predecessorUnsignedAuthorityHash !== null
+      : !/^[a-f0-9]{64}$/.test(predecessorUnsignedAuthorityHash || ""))) {
+    fail("invalid preparation identity or time");
+  }
+  const lifecycleId = a6AuthorityLifecycleId(policy);
   const validFrom = new Date(nowMs - 30_000).toISOString();
   const validUntil = new Date(nowMs + 25 * 60_000).toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "governed-bounded-pilot-authorization",
+    lifecycleId,
+    authorityId: a6AuthorityId(lifecycleId, authorityEpoch),
+    authorityEpoch,
+    supersedes: authorityEpoch === 1 ? null : {
+      authorityId: a6AuthorityId(lifecycleId, authorityEpoch - 1),
+      authorityEpoch: authorityEpoch - 1,
+      unsignedAuthorityHash: predecessorUnsignedAuthorityHash,
+    },
     mode: "SUPERVISED",
     scope: policy.scope,
     closedAggregates: true,
@@ -95,6 +123,7 @@ export function buildA6AuthorityCore(policyInput, { now = new Date() } = {}) {
     selectionHash: policy.selectionHash,
     sourceGroupsHash: policy.sourceGroupsHash,
     releaseBindingHash: policy.releaseBindingHash,
+    policyHash: canonicalHash(policy),
     releaseBundle: policy.releaseBundle,
     releaseBinding: policy.releaseBinding,
     ledgerPath: policy.ledgerPath,
@@ -117,6 +146,68 @@ export function buildA6AuthorityCore(policyInput, { now = new Date() } = {}) {
       releaseBundle: policy.releaseBundle,
       releaseBinding: policy.releaseBinding,
     },
+  };
+}
+
+export async function buildA6AuthorityControlRequest({
+  policy: policyInput,
+  authority,
+  floor,
+  action,
+  successorAuthority = null,
+  now = new Date(),
+  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS,
+}) {
+  const policy = validateA6IssuancePolicy(policyInput);
+  await verifySignedA6Authority(authority, policy, { now, pinnedKeys, restoreOnly: true });
+  const unsignedAuthorityHash = await a6UnsignedAuthorityHash(authority);
+  if (!floor.active || floor.active.authorityId !== authority.authorityId
+    || floor.active.authorityEpoch !== authority.authorityEpoch
+    || floor.active.unsignedAuthorityHash !== unsignedAuthorityHash) {
+    fail("control target is not the exact active authority");
+  }
+  let successor = null;
+  if (action === "SUPERSEDE") {
+    const { signature: _successorSignature, ...unsignedSuccessor } = successorAuthority || {};
+    await validateUnsignedA6Authority(unsignedSuccessor, policy, { now });
+    if (successorAuthority.lifecycleId !== authority.lifecycleId
+      || successorAuthority.authorityEpoch !== authority.authorityEpoch + 1
+      || successorAuthority.supersedes?.authorityId !== authority.authorityId
+      || successorAuthority.supersedes?.authorityEpoch !== authority.authorityEpoch
+      || successorAuthority.supersedes?.unsignedAuthorityHash !== unsignedAuthorityHash) {
+      fail("successor does not exactly supersede predecessor");
+    }
+    successor = {
+      authorityId: successorAuthority.authorityId,
+      authorityEpoch: successorAuthority.authorityEpoch,
+      unsignedAuthorityHash: await a6UnsignedAuthorityHash(successorAuthority),
+    };
+  } else if (action !== "REVOKE" || successorAuthority !== null) {
+    fail("invalid control action");
+  }
+  return {
+    schemaVersion: 2,
+    type: "a6-authority-control",
+    action,
+    reason: action === "REVOKE" ? "ROOT_REVOKE" : "ROOT_SUPERSEDE",
+    revocationAuthorityId: policy.roles.revocationAuthorityId,
+    lifecycleId: authority.lifecycleId,
+    authorityId: authority.authorityId,
+    authorityEpoch: authority.authorityEpoch,
+    unsignedAuthorityHash,
+    scope: policy.scope,
+    manifestDigest: policy.manifestDigest,
+    appSnapshotCommit: policy.appSnapshotCommit,
+    releaseBindingHash: policy.releaseBindingHash,
+    runtimeRootHash: policy.runtimeRootHash,
+    selectionHash: policy.selectionHash,
+    sourceGroupsHash: policy.sourceGroupsHash,
+    policyHash: canonicalHash(policy),
+    successor,
+    sequence: floor.sequence + 1,
+    controlId: authority.lifecycleId + "-control-" + (floor.sequence + 1),
+    previousControlHash: floor.controlHash,
+    issuedAt: now.toISOString(),
   };
 }
 
@@ -152,6 +243,9 @@ export async function createA6RolePacket({
     capability: reviewer ? "REVIEW_OFFICIAL_HOST" : "APPROVE_CATALOG_RECORD",
     credentialId: policy.roleKeys[role].credentialId,
     principalId: policy.roleKeys[role].principalId,
+    lifecycleId: authorityCore.lifecycleId,
+    authorityId: authorityCore.authorityId,
+    authorityEpoch: authorityCore.authorityEpoch,
     manifestDigest: authorityCore.manifestDigest,
     appSnapshotCommit: authorityCore.appSnapshotCommit,
     runtimeRootHash: authorityCore.runtimeRootHash,
@@ -224,6 +318,7 @@ export async function issueA6Authority({ endpoint, token, request, fetchImpl = g
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
   let response;
+  let body;
   try {
     response = await fetchImpl(url, {
       method: "POST",
@@ -232,12 +327,11 @@ export async function issueA6Authority({ endpoint, token, request, fetchImpl = g
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify(request),
     });
+    if (response.status !== 201) fail("Worker refused issuance with status " + response.status);
+    body = await readBoundedResponseBody(response);
   } finally {
     clearTimeout(timeout);
   }
-  if (response.status !== 201) fail("Worker refused issuance with status " + response.status);
-  const body = await response.text();
-  if (new TextEncoder().encode(body).length > MAX_JSON_BYTES) fail("Worker response is too large");
   let payload;
   try { payload = JSON.parse(body); } catch { fail("Worker response is not JSON"); }
   const verified = await verifyCatalogEnvelopeSignature(payload?.authority, { pinnedKeys });
@@ -249,83 +343,59 @@ export async function issueA6Authority({ endpoint, token, request, fetchImpl = g
   return payload.authority;
 }
 
-function parseArgs(args) {
-  const command = args.shift();
-  const values = {};
-  if (!command || args.length % 2) fail("command and flag/value pairs are required");
-  for (let index = 0; index < args.length; index += 2) {
-    if (!args[index].startsWith("--") || values[args[index]]) fail("duplicate or invalid flag");
-    values[args[index]] = args[index + 1];
+export async function issueA6AuthorityControl({
+  endpoint,
+  token,
+  policy,
+  request,
+  successorAuthority = null,
+  fetchImpl = globalThis.fetch,
+  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS,
+}) {
+  const url = new URL(endpoint);
+  if (url.origin !== PRODUCTION_ISSUANCE_ORIGIN || url.pathname !== A6_AUTHORITY_CONTROL_PATH
+    || url.username || url.password || url.search || url.hash || typeof fetchImpl !== "function") {
+    fail("unsafe authority-control endpoint");
   }
-  return { command, values };
-}
-
-async function roleContext(values, policy, role) {
-  for (const flag of ["--runtime", "--policy", "--authority-core", "--credential", "--output"]) {
-    if (!values[flag]) fail("missing " + flag);
+  if (!/^[^\s]{43,512}$/.test(token || "")) fail("invalid authority-control credential");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  let response;
+  let body;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST",
+      redirect: "error",
+      signal: controller.signal,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ control: request, successorAuthority }),
+    });
+    if (response.status !== 201) fail("Worker refused authority control with status " + response.status);
+    body = await readBoundedResponseBody(response);
+  } finally {
+    clearTimeout(timeout);
   }
-  const runtime = fs.realpathSync(values["--runtime"]);
-  await verifyRuntime(runtime, policy.runtimeRootHash);
-  const tooling = await import(pathToFileURL(path.join(runtime, "lib/authenticated-role-tooling.mjs")).href);
-  const trustPolicy = {
-    trustStorePath: policy.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
-    expectedTrustStoreHash: policy.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256,
-  };
-  return tooling.loadOfficialHostSigningContext({
-    role,
-    credentialPath: path.resolve(values["--credential"]),
-    trustPolicy,
-    stateRoot: policy.stateRoot,
-  });
-}
-
-async function main(args) {
-  const { command, values } = parseArgs([...args]);
-  if (command === "core") {
-    if (!values["--policy"] || !values["--output"]) fail("core requires --policy and --output");
-    return writeNew(values["--output"], buildA6AuthorityCore(readJson(values["--policy"])));
+  let payload;
+  try { payload = JSON.parse(body); } catch { fail("Worker response is not JSON"); }
+  await verifySignedA6AuthorityControl(payload?.control, policy, { pinnedKeys });
+  const { signature: _signature, ...unsigned } = payload.control;
+  if (a6AuthorityInternals.canonical(unsigned) !== a6AuthorityInternals.canonical(request)) {
+    fail("Worker response differs from the submitted authority control");
   }
-  if (command === "review" || command === "judge") {
-    const role = command === "review" ? "reviewer" : "judge";
-    const policy = validateA6IssuancePolicy(readJson(values["--policy"]));
-    const authorityCore = readJson(values["--authority-core"]);
-    const context = await roleContext(values, policy, role);
-    const reviewerPacket = role === "judge"
-      ? readJson(values["--reviewer-packet"] || fail("judge requires --reviewer-packet"))
-      : null;
-    return writeNew(values["--output"], await createA6RolePacket({
-      policy,
-      authorityCore,
-      role,
-      context,
-      reviewerPacket,
-    }));
-  }
-  if (command === "assemble") {
-    for (const flag of ["--policy", "--authority-core", "--reviewer-packet", "--judge-packet", "--output"]) {
-      if (!values[flag]) fail("missing " + flag);
+  if (request.action === "SUPERSEDE") {
+    await verifySignedA6Authority(payload?.successorAuthority, policy, { pinnedKeys });
+    const { signature: _successorSignature, ...unsignedSuccessor } = payload.successorAuthority;
+    if (a6AuthorityInternals.canonical(unsignedSuccessor)
+      !== a6AuthorityInternals.canonical(successorAuthority)) {
+      fail("Worker successor differs from the submitted successor authority");
     }
-    return writeNew(values["--output"], await assembleA6AuthorityRequest({
-      policy: readJson(values["--policy"]),
-      authorityCore: readJson(values["--authority-core"]),
-      reviewerPacket: readJson(values["--reviewer-packet"]),
-      judgePacket: readJson(values["--judge-packet"]),
-    }));
+  } else if (payload.successorAuthority !== undefined) {
+    fail("Worker returned an unexpected successor authority");
   }
-  if (command === "issue") {
-    for (const flag of ["--endpoint", "--token-file", "--request", "--output"]) {
-      if (!values[flag]) fail("missing " + flag);
-    }
-    const token = readProtected(values["--token-file"], 1024).toString("utf8").trim();
-    return writeNew(values["--output"], await issueA6Authority({
-      endpoint: values["--endpoint"],
-      token,
-      request: readJson(values["--request"]),
-    }));
-  }
-  fail("command must be core, review, judge, assemble, or issue");
+  return { control: payload.control, successorAuthority: payload.successorAuthority || null };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(json({ output: await main(process.argv.slice(2)) }));
+  const { runA6AuthorityCli } = await import("./a6-authority-cli.mjs");
+  process.stdout.write(json({ output: await runA6AuthorityCli(process.argv.slice(2)) }));
 }

@@ -31,6 +31,24 @@ function consistentMetadata(text, field) {
   return values[0];
 }
 
+export function validateA6AuthorityStorageMigration(text) {
+  const required = [
+    'CREATE TABLE IF NOT EXISTS a6_authority_issuances',
+    'lifecycle_id TEXT NOT NULL', 'authority_epoch INTEGER NOT NULL',
+    'supersedes_unsigned_authority_hash TEXT', 'unsigned_authority_hash TEXT NOT NULL',
+    'signed_authority_json TEXT NOT NULL', 'PRIMARY KEY (lifecycle_id, authority_epoch)',
+    'CREATE TABLE IF NOT EXISTS a6_authority_controls', 'sequence INTEGER NOT NULL',
+    'action TEXT NOT NULL', 'successor_unsigned_authority_hash TEXT',
+    'previous_control_hash TEXT', 'unsigned_control_hash TEXT NOT NULL',
+    'signed_control_json TEXT NOT NULL', 'signed_successor_authority_json TEXT',
+    'PRIMARY KEY (lifecycle_id, sequence)',
+  ];
+  if (typeof text !== 'string' || required.some(fragment => !text.includes(fragment))) {
+    fail('invalid A6 authority storage migration');
+  }
+  return true;
+}
+
 export function buildInactiveStandingCandidate({ requirements, inputBindings, destinations }) {
   const baselines = new Map();
   for (const row of requirements.filter(row => row.authorityMode === 'STANDING_MANDATE')) {
@@ -62,9 +80,12 @@ export function buildWorkerDeploymentInputs({ root = REPOSITORY } = {}) {
   const d1 = uniqueMatch(text, /\[\[d1_databases\]\]([\s\S]*?)(?=\n\[|$)/g, 'D1 block');
   const variable = (source, name) => uniqueMatch(source, new RegExp('^' + name + ' = "([^"\\n]+)"$', 'gm'), name);
   const migrations = fs.readdirSync(path.join(root, 'worker/migrations')).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort();
-  for (const required of ['0029_catalog_control_heartbeats.sql', '0030_catalog_control_heartbeat_v5.sql', '0031_catalog_control_currentness.sql']) {
+  for (const required of ['0029_catalog_control_heartbeats.sql', '0030_catalog_control_heartbeat_v5.sql',
+    '0031_catalog_control_currentness.sql', '0032_a6_authority_controls.sql']) {
     if (!migrations.includes(required)) fail('missing monitor migration: ' + required);
   }
+  validateA6AuthorityStorageMigration(readRegular(path.join(root,
+    'worker/migrations/0032_a6_authority_controls.sql')).toString('utf8'));
   const sentinels = Object.fromEntries([...text.matchAll(/^(CATALOG_(?:CONTROL_[A-Z_]+|PUBLIC_SOURCE_CANONICAL_HASH)) = "([^"\n]+)"$/gm)]
     .map(match => [match[1], match[2]]));
   return { schemaVersion: 1, type: 'inactive-worker-d1-deployment-inputs', status: 'INACTIVE', authorized: false,
@@ -76,11 +97,16 @@ export function buildWorkerDeploymentInputs({ root = REPOSITORY } = {}) {
     inputBindings: bindingFiles(root, ['worker/wrangler.toml', 'worker/src/index.js',
       'worker/src/routes/catalogControlRoutes.js', 'worker/src/routes/catalogControlScheduled.js',
       'worker/src/routes/catalogControlAlerts.js', 'worker/src/routes/catalogControlSecurity.js',
-      'worker/src/routes/catalogControlA6Authority.js', 'worker/src/routes/catalogControlReadiness.js',
+      'worker/src/routes/catalogControlA6Authority.js', 'worker/src/routes/catalogControlA6AuthorityControl.js',
+      'worker/src/routes/catalogControlA6AuthorityReadiness.js',
+      'worker/src/routes/catalogControlReadiness.js',
       'worker/src/routes/catalogControlSchema.js', 'worker/src/lib/catalogSigningReadiness.js',
       'worker/src/lib/runtimeConfig.js', 'worker/src/lib/aiQuota.js',
-      'shared/a6BoundedPilotAuthority.js', 'shared/catalogEnvelopeSignature.js',
-      'shared/catalogSigningKeys.js', 'scripts/a6-authority-issuance.mjs',
+      'shared/a6BoundedPilotAuthority.js', 'shared/a6AuthorityRevocation.js',
+      'shared/catalogEnvelopeSignature.js', 'shared/catalogSigningKeys.js',
+      'scripts/a6-authority-issuance.mjs', 'scripts/a6-authority-cli.mjs',
+      'scripts/a6-authority-revocation-floor.mjs',
+      'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
       ...migrations.map(name => 'worker/migrations/' + name)]),
     configuredReleaseSentinels: sentinels,
     deployment: 'NOT_PERFORMED', remoteMigrations: 'NOT_OBSERVED', remoteTriggers: 'NOT_OBSERVED',
@@ -96,6 +122,22 @@ export function buildWorkerDeploymentInputs({ root = REPOSITORY } = {}) {
       credentialBinding: 'CATALOG_A6_AUTHORITY_TOKEN', policyBinding: 'CATALOG_A6_ISSUANCE_POLICY_JSON',
       roleCeremony: ['core', 'review', 'judge', 'assemble', 'issue'],
       productionOrigin: 'https://api.catalystcash.app', retries: 0, redirects: 0, timeoutMs: 8000 },
+    authorityControl: { status: 'CODE_PREPARED_NOT_DEPLOYED', endpoint: '/api/admin/catalog-control/a6-authority-control',
+      distinctCredentialBinding: 'CATALOG_A6_AUTHORITY_CONTROL_TOKEN', actions: ['REVOKE', 'SUPERSEDE'],
+      ceremony: ['successor-core', 'review', 'judge', 'assemble', 'control', 'issue-control', 'apply'],
+      protectedFloor: '<policy.stateRoot>/a6-authority-revocations',
+      semantics: 'ROOT_SIGNED_APPEND_ONLY_MONOTONIC; SUPERSEDE_ATOMIC_WITH_SUCCESSOR; REVOKE_TERMINAL',
+      localAnchorLimit: 'SAME_UID_WHOLE_ROOT_DELETION_OR_ROLLBACK_REQUIRES_EXTERNAL_ROOT_OR_HARDWARE_OR_ONLINE_ANCHOR',
+      credentialsIncluded: false, retries: 0, redirects: 0, timeoutMs: 8000 },
+    authorityStorageReadiness: { status: 'NOT_OBSERVED', migration: '0032_a6_authority_controls.sql',
+      optionalUntilA6Deployment: true,
+      tables: { a6_authority_issuances: ['lifecycle_id', 'authority_epoch', 'authority_id',
+        'supersedes_authority_id', 'supersedes_unsigned_authority_hash', 'unsigned_authority_hash',
+        'signed_authority_json', 'created_at'],
+      a6_authority_controls: ['lifecycle_id', 'sequence', 'control_id', 'action', 'authority_id',
+        'authority_epoch', 'unsigned_authority_hash', 'successor_authority_id', 'successor_authority_epoch',
+        'successor_unsigned_authority_hash', 'previous_control_hash', 'unsigned_control_hash',
+        'signed_control_json', 'signed_successor_authority_json', 'created_at'] } },
     executionCommandsPrepared: true };
 }
 
@@ -198,8 +240,14 @@ export async function buildA6OfflineDocuments(options) {
     sourceFactDecisionHash: sha256Canonical(documents['source-fact-decisions.json']),
     mandateHash: validateStandingMandate(candidate), sourceBindings: verified.dependencies,
     preparationProducer: bindingFiles(root, ['scripts/a6-offline-readiness-package.mjs',
-      'scripts/a6-authority-issuance.mjs', 'shared/a6BoundedPilotAuthority.js',
-      'worker/src/routes/catalogControlA6Authority.js']),
+      'scripts/a6-authority-issuance.mjs', 'scripts/a6-authority-cli.mjs',
+      'scripts/a6-authority-revocation-floor.mjs', 'scripts/option-b-protected-selection.mjs',
+      'scripts/runtime-patches/bounded-executable/campaign.mjs',
+      'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
+      'shared/a6BoundedPilotAuthority.js', 'shared/a6AuthorityRevocation.js',
+      'worker/src/routes/catalogControlA6Authority.js',
+      'worker/src/routes/catalogControlA6AuthorityControl.js',
+      'worker/src/routes/catalogControlA6AuthorityReadiness.js']),
     generatedDocumentHashes: Object.fromEntries(Object.entries(documents).map(([name, value]) => [name, sha256Bytes(Buffer.from(json(value)))])),
     localPreparation: 'NOT_INDEPENDENTLY_ACCEPTED_UNTIL_SEPARATE_STABLE_BYTE_REVIEW',
     hostedCi: 'DEFERRED_BILLING_BLOCKER_NOT_PASSED', finalCaptures: 'DEFERRED_NEAR_ACTUAL_USE',
