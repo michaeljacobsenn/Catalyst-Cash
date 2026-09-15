@@ -369,6 +369,7 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       executableWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, 'scripts/runtime-patches/bounded-executable.patch'))),
       executableWatcherInputs: Object.fromEntries(['scripts/acquisition-grant-ledger.mjs', 'scripts/acquisition-approved-extension.mjs',
         'scripts/runtime-patches/bounded-executable/campaign.mjs', 'scripts/runtime-patches/bounded-executable/authorization.mjs',
+        'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
         'scripts/runtime-patches/bounded-executable/offline-network.mjs', 'shared/catalogEnvelopeSignature.js', 'shared/catalogSigningKeys.js']
         .map(name => [name, sha256Bytes(fs.readFileSync(path.join(ROOT, name)))])),
       watchPlanRecordContractHash: census.summary.recordContractHash,
