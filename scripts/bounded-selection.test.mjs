@@ -123,6 +123,25 @@ test('concurrent selection lock, stale CAS and tampered candidate refuse', async
   doc.candidate.rootHash = '0'.repeat(64); fs.writeFileSync(path.join(f.stage.directory, 'selection.json'), JSON.stringify(doc));
   await assert.rejects(api.verifyExecutableSelection(f.stage.directory), /TAMPERED/);
 });
+test('duplicate authority reissuance requires current-pointer CAS and preserves the durable ledger', async t => {
+  const f = await fixture(t);
+  const ledgerBefore = fs.readFileSync(f.ledgerPath);
+  await api.cutoverExecutableSelection(f.cutover);
+  const firstPointer = fs.readFileSync(path.join(f.root, 'current.json'));
+  const { signature: _firstSignature, ...firstUnsigned } = f.authority;
+  const reissued = await f.signAuthority(f.authority);
+  const { signature: _reissuedSignature, ...reissuedUnsigned } = reissued;
+  assert.deepEqual(reissuedUnsigned, firstUnsigned);
+  fs.writeFileSync(f.authorityFile, JSON.stringify(reissued), { mode: 0o600 });
+
+  await assert.rejects(api.cutoverExecutableSelection(f.cutover), /STALE_CUTOVER/);
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'current.json')), firstPointer);
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), ledgerBefore);
+
+  const expectedCurrentHash = crypto.createHash('sha256').update(firstPointer).digest('hex');
+  await api.cutoverExecutableSelection({ ...f.cutover, expectedCurrentHash });
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), ledgerBefore);
+});
 test('staging pins the independently qualified root, manifest and complete FULL plist bytes', async t => {
   const f = offlineRoot(t);
   const candidate = path.join(f.root, 'other-candidate'); fs.mkdirSync(path.join(candidate, 'runtime'), { recursive: true });

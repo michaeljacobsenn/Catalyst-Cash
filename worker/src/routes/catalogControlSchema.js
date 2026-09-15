@@ -348,19 +348,21 @@ export function normalizeHeartbeat(payload, now = new Date(), expectedBinding = 
   return { ok: true, value: normalized, canonicalPayload: JSON.stringify(normalized) };
 }
 
-export async function readRequestPayload(request) {
+export async function readRequestPayload(request, options = {}) {
+  const tooLargeError = options.tooLargeError || "heartbeat_too_large";
+  const invalidJsonError = options.invalidJsonError || "invalid_json";
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "heartbeat_too_large" };
+    return { ok: false, status: 413, error: tooLargeError };
   }
   const text = await request.text();
   if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "heartbeat_too_large" };
+    return { ok: false, status: 413, error: tooLargeError };
   }
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch {
-    return { ok: false, status: 400, error: "invalid_json" };
+    return { ok: false, status: 400, error: invalidJsonError };
   }
 }
 

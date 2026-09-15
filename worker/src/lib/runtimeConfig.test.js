@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  A6_AUTHORITY_ISSUANCE_BINDING_NAMES,
   CATALOG_READINESS_WORKER_BINDING_NAMES,
   CORE_LIVENESS_WORKER_SECRET_NAMES,
   REQUIRED_WORKER_SECRETS,
+  getMissingA6AuthorityIssuanceBindings,
   getMissingCatalogReadinessWorkerBindings,
   getMissingCoreLivenessWorkerSecrets,
   getMissingRequiredWorkerSecrets,
@@ -13,6 +15,11 @@ import {
   isReferralIdentityRequired,
   validateRequiredWorkerSecrets,
 } from "./runtimeConfig.js";
+
+const EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES = [
+  "CATALOG_A6_AUTHORITY_TOKEN",
+  "CATALOG_A6_ISSUANCE_POLICY_JSON",
+];
 
 const EXPECTED_CORE_LIVENESS_SECRET_NAMES = [
   "IDENTITY_SESSION_SECRET",
@@ -56,15 +63,29 @@ describe("Worker runtime configuration", () => {
     expect(CORE_LIVENESS_WORKER_SECRET_NAMES).toEqual(EXPECTED_CORE_LIVENESS_SECRET_NAMES);
     expect(CATALOG_READINESS_WORKER_BINDING_NAMES).toEqual(EXPECTED_CATALOG_READINESS_BINDING_NAMES);
     expect(REQUIRED_WORKER_SECRETS).toEqual(EXPECTED_REQUIRED_SECRET_NAMES);
+    expect(A6_AUTHORITY_ISSUANCE_BINDING_NAMES).toEqual(EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
     expect(Object.isFrozen(CORE_LIVENESS_WORKER_SECRET_NAMES)).toBe(true);
     expect(Object.isFrozen(CATALOG_READINESS_WORKER_BINDING_NAMES)).toBe(true);
     expect(Object.isFrozen(REQUIRED_WORKER_SECRETS)).toBe(true);
+    expect(Object.isFrozen(A6_AUTHORITY_ISSUANCE_BINDING_NAMES)).toBe(true);
     expect(new Set(REQUIRED_WORKER_SECRETS).size).toBe(13);
     expect(
       CORE_LIVENESS_WORKER_SECRET_NAMES.filter((name) =>
         CATALOG_READINESS_WORKER_BINDING_NAMES.includes(name)
       )
     ).toEqual([]);
+  });
+
+  it("keeps optional A6 issuance bindings outside general Worker readiness", () => {
+    expect(getMissingA6AuthorityIssuanceBindings({}))
+      .toEqual(EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
+    expect(getMissingA6AuthorityIssuanceBindings({
+      CATALOG_A6_AUTHORITY_TOKEN: "configured-a6-token",
+      CATALOG_A6_ISSUANCE_POLICY_JSON: "configured-a6-policy",
+    })).toEqual(EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
+    expect(REQUIRED_WORKER_SECRETS).not.toEqual(expect.arrayContaining(
+      EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES,
+    ));
   });
 
   it("partitions core liveness from fail-closed catalog readiness bindings", () => {

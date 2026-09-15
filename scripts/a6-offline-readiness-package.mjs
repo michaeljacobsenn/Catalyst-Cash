@@ -76,7 +76,11 @@ export function buildWorkerDeploymentInputs({ root = REPOSITORY } = {}) {
     inputBindings: bindingFiles(root, ['worker/wrangler.toml', 'worker/src/index.js',
       'worker/src/routes/catalogControlRoutes.js', 'worker/src/routes/catalogControlScheduled.js',
       'worker/src/routes/catalogControlAlerts.js', 'worker/src/routes/catalogControlSecurity.js',
-      'worker/src/lib/catalogSigningReadiness.js',
+      'worker/src/routes/catalogControlA6Authority.js', 'worker/src/routes/catalogControlReadiness.js',
+      'worker/src/routes/catalogControlSchema.js', 'worker/src/lib/catalogSigningReadiness.js',
+      'worker/src/lib/runtimeConfig.js', 'worker/src/lib/aiQuota.js',
+      'shared/a6BoundedPilotAuthority.js', 'shared/catalogEnvelopeSignature.js',
+      'shared/catalogSigningKeys.js', 'scripts/a6-authority-issuance.mjs',
       ...migrations.map(name => 'worker/migrations/' + name)]),
     configuredReleaseSentinels: sentinels,
     deployment: 'NOT_PERFORMED', remoteMigrations: 'NOT_OBSERVED', remoteTriggers: 'NOT_OBSERVED',
@@ -85,8 +89,14 @@ export function buildWorkerDeploymentInputs({ root = REPOSITORY } = {}) {
       secretValuesIncluded: false, credentialFilesRead: false },
     prerequisites: ['exact current governed release and verified release-bundle writer',
       'separate Worker/D1 deployment approval and operator', 'named incident destination without webhook secret',
+      'separate protected A6 bearer binding and exact issuance policy',
+      'role-separated reviewer then judge ceremony against the verified candidate runtime',
       'authenticated signer readiness and exact remote migration/trigger/status observations'],
-    executionCommandsPrepared: false };
+    authorityIssuance: { status: 'CODE_PREPARED_NOT_DEPLOYED', endpoint: '/api/admin/catalog-control/a6-authority',
+      credentialBinding: 'CATALOG_A6_AUTHORITY_TOKEN', policyBinding: 'CATALOG_A6_ISSUANCE_POLICY_JSON',
+      roleCeremony: ['core', 'review', 'judge', 'assemble', 'issue'],
+      productionOrigin: 'https://api.catalystcash.app', retries: 0, redirects: 0, timeoutMs: 8000 },
+    executionCommandsPrepared: true };
 }
 
 export function buildClientDeviceInputs({ root = REPOSITORY, applicationSnapshotCommit, webBuild } = {}) {
@@ -187,7 +197,9 @@ export async function buildA6OfflineDocuments(options) {
     sourceGroupsHash: SOURCE_GROUPS_HASH, recordAssertionsHash: RECORD_ASSERTIONS_HASH,
     sourceFactDecisionHash: sha256Canonical(documents['source-fact-decisions.json']),
     mandateHash: validateStandingMandate(candidate), sourceBindings: verified.dependencies,
-    preparationProducer: bindingFiles(root, ['scripts/a6-offline-readiness-package.mjs']),
+    preparationProducer: bindingFiles(root, ['scripts/a6-offline-readiness-package.mjs',
+      'scripts/a6-authority-issuance.mjs', 'shared/a6BoundedPilotAuthority.js',
+      'worker/src/routes/catalogControlA6Authority.js']),
     generatedDocumentHashes: Object.fromEntries(Object.entries(documents).map(([name, value]) => [name, sha256Bytes(Buffer.from(json(value)))])),
     localPreparation: 'NOT_INDEPENDENTLY_ACCEPTED_UNTIL_SEPARATE_STABLE_BYTE_REVIEW',
     hostedCi: 'DEFERRED_BILLING_BLOCKER_NOT_PASSED', finalCaptures: 'DEFERRED_NEAR_ACTUAL_USE',

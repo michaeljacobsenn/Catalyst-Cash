@@ -1,4 +1,5 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { validateA6IssuancePolicy } from "../../../shared/a6BoundedPilotAuthority.js";
 
 // Liveness covers only dependencies needed to serve the app's core request surface.
 // Keep this governed leaf table literal so the census can preserve every binding identity.
@@ -23,6 +24,13 @@ export const CATALOG_READINESS_WORKER_BINDING_NAMES = Object.freeze([
   "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
 ]);
 
+// A6 issuance is deliberately optional until its separate deployment decision.
+// The route itself fails closed when either binding is absent.
+export const A6_AUTHORITY_ISSUANCE_BINDING_NAMES = Object.freeze([
+  "CATALOG_A6_AUTHORITY_TOKEN",
+  "CATALOG_A6_ISSUANCE_POLICY_JSON",
+]);
+
 export const REQUIRED_WORKER_SECRETS = Object.freeze([
   ...CORE_LIVENESS_WORKER_SECRET_NAMES,
   ...CATALOG_READINESS_WORKER_BINDING_NAMES,
@@ -44,6 +52,18 @@ function isRequiredBindingConfigured(env, name) {
   if (name === "CATALOG_SIGNING_KEY_ID") {
     return value === ACTIVE_CATALOG_SIGNING_KEY_ID;
   }
+  if (name === "CATALOG_A6_AUTHORITY_TOKEN") {
+    return /^[^\s]{43,512}$/.test(value);
+  }
+  if (name === "CATALOG_A6_ISSUANCE_POLICY_JSON") {
+    if (new TextEncoder().encode(value).length > 64 * 1024) return false;
+    try {
+      validateA6IssuancePolicy(JSON.parse(value));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -57,6 +77,10 @@ export function getMissingCoreLivenessWorkerSecrets(env = {}) {
 
 export function getMissingCatalogReadinessWorkerBindings(env = {}) {
   return getMissingBindings(env, CATALOG_READINESS_WORKER_BINDING_NAMES);
+}
+
+export function getMissingA6AuthorityIssuanceBindings(env = {}) {
+  return getMissingBindings(env, A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
 }
 
 export function getMissingRequiredWorkerSecrets(env = {}) {

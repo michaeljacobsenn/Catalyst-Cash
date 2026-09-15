@@ -9995,4 +9995,18 @@ describe("RateLimiter", () => {
     const response = await limiter.fetch(new Request("http://internal/?periodKey=2026-03-27&commit=false"));
     await expect(response.json()).resolves.toEqual({ count: 0 });
   });
+
+  it("returns an explicit fail-closed admission decision for reservations", async () => {
+    const limiter = new RateLimiter({ storage: { sql: new FakeRateLimiterSql() } });
+
+    const accepted = await limiter.fetch(new Request(
+      "http://internal/?periodKey=a6-authority:1&reserve=true&limit=1",
+    ));
+    await expect(accepted.json()).resolves.toEqual({ count: 1, allowed: true, reserved: true });
+
+    const denied = await limiter.fetch(new Request(
+      "http://internal/?periodKey=a6-authority:1&reserve=true&limit=1",
+    ));
+    await expect(denied.json()).resolves.toEqual({ count: 1, allowed: false, reserved: false });
+  });
 });

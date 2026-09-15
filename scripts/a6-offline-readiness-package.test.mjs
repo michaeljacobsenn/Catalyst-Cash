@@ -39,9 +39,31 @@ describe('A6 offline input producer', () => {
       database: { name: 'catalyst-cash-db', id: '624abdaa-25bd-432a-a12b-39e2dbd7530e' }, declaredCrons: ['0 4 * * *', '17 * * * *'] });
     expect(value).toMatchObject({ authorized: false, deployment: 'NOT_PERFORMED', remoteMigrations: 'NOT_OBSERVED',
       remoteTriggers: 'NOT_OBSERVED', signingReadiness: 'NOT_OBSERVED', alertDelivery: 'NOT_OBSERVED', incidentDestination: null });
-    expect(Object.keys(value.inputBindings)).toEqual(expect.arrayContaining(['worker/migrations/0029_catalog_control_heartbeats.sql',
-      'worker/migrations/0030_catalog_control_heartbeat_v5.sql', 'worker/migrations/0031_catalog_control_currentness.sql']));
+    const migrations = fs.readdirSync('worker/migrations').filter(name => /^\d{4}_.+\.sql$/.test(name)).sort()
+      .map(name => 'worker/migrations/' + name);
+    expect(Object.keys(value.inputBindings).sort()).toEqual([
+      'scripts/a6-authority-issuance.mjs',
+      'shared/a6BoundedPilotAuthority.js',
+      'shared/catalogEnvelopeSignature.js',
+      'shared/catalogSigningKeys.js',
+      'worker/src/index.js',
+      'worker/src/lib/aiQuota.js',
+      'worker/src/lib/catalogSigningReadiness.js',
+      'worker/src/lib/runtimeConfig.js',
+      'worker/src/routes/catalogControlA6Authority.js',
+      'worker/src/routes/catalogControlAlerts.js',
+      'worker/src/routes/catalogControlReadiness.js',
+      'worker/src/routes/catalogControlRoutes.js',
+      'worker/src/routes/catalogControlScheduled.js',
+      'worker/src/routes/catalogControlSchema.js',
+      'worker/src/routes/catalogControlSecurity.js',
+      'worker/wrangler.toml',
+      ...migrations,
+    ].sort());
     expect(value.credentialOwnership).toMatchObject({ secretValuesIncluded: false, credentialFilesRead: false });
+    expect(value).toMatchObject({ executionCommandsPrepared: true, authorityIssuance: {
+      status: 'CODE_PREPARED_NOT_DEPLOYED', productionOrigin: 'https://api.catalystcash.app',
+      roleCeremony: ['core', 'review', 'judge', 'assemble', 'issue'], retries: 0, redirects: 0, timeoutMs: 8000 } });
   });
   it('does not invent native device, OS, signing, installation or web delivery evidence', () => {
     const value = buildClientDeviceInputs({ applicationSnapshotCommit: '1'.repeat(40) });

@@ -44,6 +44,34 @@ test('a different manifest and attempt cannot reset cumulative consumption', t =
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'replacement-attempt' }) });
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
 });
+test('duplicate authority reissuance across repeated reloads cannot reset durable starts', async t => {
+  const f = await campaignFixture(t);
+  const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
+  const group = f.pilot.sourceGroups[0];
+  const before = ledger.readAcquisitionLedger(f.ledgerPath).starts;
+  const admit = (campaign, attemptId) => campaign.admit({
+    sourceId: 'source-0', url: group.sourceUrl, attemptId,
+  });
+
+  admit(f.campaign, 'first-authority-use');
+  const { signature: _firstSignature, ...firstUnsigned } = f.config;
+  for (const attemptId of ['reissued-after-cutover', 'reissued-after-restart']) {
+    const reissued = await f.sign(f.config);
+    const { signature: _reissuedSignature, ...reissuedUnsigned } = reissued;
+    assert.deepEqual(reissuedUnsigned, firstUnsigned);
+    fs.writeFileSync(f.file, JSON.stringify(reissued), { mode: 0o600 });
+    const reloaded = await loadCampaignAuthority({
+      file: f.file,
+      pilot: f.pilot,
+      runtimeRootHash: f.runtimeRootHash,
+      context: f.transport.context,
+      releaseBindingHash: reissued.releaseBindingHash,
+      sources: f.sources,
+    });
+    admit(reloaded, attemptId);
+  }
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, before + 3);
+});
 for (const suffix of ['{', JSON.stringify({ type: 'START', campaign: 'bad', at: new Date().toISOString() })]) test('malformed/torn accounting blocks dispatch: ' + suffix.slice(0, 12), t => {
   const f = offlineRoot(t); fs.appendFileSync(f.ledgerPath, suffix);
   assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() }), /unreadable|torn/);

@@ -32,6 +32,7 @@ import {
   readRequestPayload,
   verifyHeartbeatCurrentnessHash,
 } from "./catalogControlSchema.js";
+import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
 
 export {
   flushCatalogControlAlerts,
@@ -244,6 +245,14 @@ function statusResponsePayload(readiness, evaluation, staleHours, expectedBindin
 }
 
 export async function handleCatalogControlRoute({ request, url, env, workerLog }) {
+  const a6AuthorityResponse = await handleCatalogControlA6AuthorityRoute({
+    request,
+    url,
+    env,
+    workerLog,
+  });
+  if (a6AuthorityResponse) return a6AuthorityResponse;
+
   const isHeartbeat = url.pathname === HEARTBEAT_PATH;
   const isStatus = url.pathname === STATUS_PATH;
   if (!isHeartbeat && !isStatus) return null;

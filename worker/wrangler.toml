@@ -56,8 +56,10 @@ CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT = "-1"
 CATALOG_CONTROL_ADAPTER_STATUS = "UNSET"
 CATALOG_CONTROL_ADAPTER_CURRENT = "false"
 # CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL, CATALOG_CONTROL_HEARTBEAT_TOKEN,
-# CATALOG_CONTROL_STATUS_TOKEN, and DISCORD_CATALOG_CONTROL_WEBHOOK_URL are
-# Cloudflare secrets, not committed vars.
+# CATALOG_CONTROL_STATUS_TOKEN, CATALOG_A6_AUTHORITY_TOKEN,
+# CATALOG_A6_ISSUANCE_POLICY_JSON, and DISCORD_CATALOG_CONTROL_WEBHOOK_URL are
+# Cloudflare secrets, not committed vars. A6 bindings stay absent until the
+# separate supervised-pilot deployment decision.
 
 # Primary web traffic should use api.catalystcash.app; native and loopback builds keep
 # using the workers.dev hostname directly to avoid local-network and certificate drift.
