@@ -11,6 +11,9 @@ import zlib from "node:zlib";
 // its runtime pin stay on v4 until a receipt is regenerated from v5 observations
 // that satisfy the release SLA.
 export const REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
+// Stage1 identifies isolated retained-capture candidates only. It does not alter
+// the canonical v5 validator, receipt, runtime pin, or freshness policy.
+export const REWARDS_EVIDENCE_V6_ALGORITHM_VERSION = "rewards-semantic-evidence-v6";
 export const REWARDS_EVIDENCE_CAPTURE_VERSION = "rewards-normalized-capture-v3";
 export const MAX_NORMALIZED_CAPTURE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_TEXT_BYTES = 2 * 1024 * 1024;
