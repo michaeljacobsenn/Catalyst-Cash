@@ -8,7 +8,7 @@ import { withLedgerLock } from "./release-preflight.mjs";
 const MODULE_URL = new URL("./release-preflight.mjs", import.meta.url).href;
 // A reservation pins the configuration the publish tool reads, so facts crossing
 // the process boundary have to carry those bytes the way the real path does.
-const REAL_CONFIG = fs.readFileSync(new URL("../worker/wrangler.toml", import.meta.url), "utf8");
+const REAL_CONFIG = fs.readFileSync(new URL("../worker/wrangler.release.toml", import.meta.url), "utf8");
 let directory;
 let children;
 
@@ -239,7 +239,7 @@ describe("release lock ownership safety", () => {
       head: "a".repeat(40), actualContentHash: "b".repeat(64), worktreeDirtyPaths: [],
       deployableContent: {
         hash: "b".repeat(64), kind: "BUNDLE", sourceHash: "c".repeat(64), reason: null,
-        sourceConfig: { path: "worker/wrangler.toml", bytes: REAL_CONFIG },
+        sourceConfig: { path: "worker/wrangler.release.toml", bytes: REAL_CONFIG },
       },
       attestation: { verifiedAt: "2026-09-06T00:00:00.000Z", actor: "isolated-test", nonce: "isolated-nonce-one" },
     };

@@ -7,6 +7,23 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("./worker-release-binding.mjs", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    validateWorkerReleaseBinding(input) {
+      const result = actual.validateWorkerReleaseBinding(input);
+      const unresolvedProblems = new Set([
+        "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
+        "BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED",
+        "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
+      ]);
+      const problems = result.problems.filter((problem) => !unresolvedProblems.has(problem));
+      return { ...result, ok: problems.length === 0, problems };
+    },
+  };
+});
+
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
@@ -188,7 +205,7 @@ describe("one attempt owns its staging", () => {
     expect(verifyStagedArtifact({ root, attemptId: other }).ok).toBe(true);
   });
 
-  it("survives a second local build racing the artifact it is about to consume", () => {
+  it("keeps a real child process from staging against unresolved production provenance", () => {
     // The freeze boundary is the staging directory: another build may replace
     // .release-bundle/worker all it likes, and the attempt's bytes do not move.
     seedRoot();
@@ -208,7 +225,7 @@ describe("one attempt owns its staging", () => {
     ].join("\n");
     const outcome = execFileSync("node", ["--input-type=module", "-e", source], { encoding: "utf8" }).trim();
 
-    expect(outcome).toBe("ATTEMPT_STAGING_EXISTS");
+    expect(outcome).toBe("RELEASE_BINDING_INVALID");
     expect(fs.readFileSync(artifactPath("index.js"), "utf8")).toBe(before);
     expect(verify().ok).toBe(true);
   }, 60_000);
@@ -483,7 +500,7 @@ describe("one attempt gets one writer", () => {
       .then(({ stdout }) => stdout.trim());
   };
 
-  it("lets exactly one of two simultaneous initial writers stage (supplemental)", async () => {
+  it("refuses both real child processes before either can stage unresolved provenance (supplemental)", async () => {
     seedRoot();
     // Supplemental, and deliberately not the proof. The exclusivity contract
     // is asserted deterministically above; this exercises two real processes,
@@ -499,13 +516,11 @@ describe("one attempt gets one writer", () => {
         const pair = [child("one", "two", barrier, attemptId), child("two", "one", barrier, attemptId)];
         const outcomes = (await Promise.all(round % 2 === 0 ? pair.reverse() : pair)).sort();
 
-        expect(outcomes.filter((value) => value.startsWith("STAGED")), `round ${round}`).toHaveLength(1);
-        expect(outcomes.filter((value) => value === "ATTEMPT_STAGING_EXISTS"), `round ${round}`).toHaveLength(1);
-        // The winner's bytes are the staged ones, and the loser changed nothing.
-        const winner = outcomes.find((value) => value.startsWith("STAGED")).split(" ")[1];
-        expect(JSON.parse(fs.readFileSync(path.join(stagingDirFor(root, attemptId), "manifest.json"), "utf8")).owner,
-          `round ${round}`).toBe(winner);
-        expect(verifyStagedArtifact({ root, attemptId }).ok, `round ${round}`).toBe(true);
+        expect(outcomes, `round ${round}`).toEqual([
+          "RELEASE_BINDING_INVALID",
+          "RELEASE_BINDING_INVALID",
+        ]);
+        expect(fs.existsSync(stagingDirFor(root, attemptId)), `round ${round}`).toBe(false);
       } finally {
         fs.rmSync(barrier, { recursive: true, force: true });
       }

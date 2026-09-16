@@ -1,8 +1,8 @@
 // Release binding contract for the Controller-owned production Worker.
 //
-// This is deliberately a name/count inventory, never a source of binding
-// values. It pins the authenticated September 15 production baseline that a
-// later authorized preflight must compare before it can reserve a release.
+// This records the September 15 historical production observations without
+// treating them as sufficient release provenance. A later authorized preflight
+// must compare authenticated exact inventories before it can reserve a release.
 
 import crypto from "node:crypto";
 
@@ -44,6 +44,11 @@ export const PRODUCTION_WORKER_BASELINE = Object.freeze({
     added: 12,
     removed: 0,
   }),
+  unresolvedEvidence: Object.freeze({
+    activeVersionSource: "UNRESOLVED",
+    exactBindingNameInventory: "UNRESOLVED",
+    exactModuleIdentityInventory: "UNRESOLVED",
+  }),
 });
 
 export const RELEASE_COMPATIBILITY_SURFACES = Object.freeze({
@@ -65,6 +70,23 @@ const SHA256 = /^[a-f0-9]{64}$/;
 
 function problem(list, value) {
   list.push(value);
+}
+
+function validateHistoricalBaseline(baseline, problems) {
+  if (baseline !== PRODUCTION_WORKER_BASELINE) {
+    problem(problems, "BASELINE_NOT_AUTHENTICATED_PRODUCTION_RECORD");
+    return;
+  }
+  const unresolved = baseline.unresolvedEvidence;
+  if (unresolved?.activeVersionSource !== "RESOLVED") {
+    problem(problems, "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED");
+  }
+  if (unresolved?.exactBindingNameInventory !== "RESOLVED") {
+    problem(problems, "BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED");
+  }
+  if (unresolved?.exactModuleIdentityInventory !== "RESOLVED") {
+    problem(problems, "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED");
+  }
 }
 
 export function releaseBindingFingerprint(baseline = PRODUCTION_WORKER_BASELINE) {
@@ -89,16 +111,17 @@ export function validateWorkerReleaseBinding({ configToml, argv, baseline = PROD
   ]) {
     if (!config.includes(expected)) problem(problems, `CONFIG_MISSING:${expected}`);
   }
-  if (!SHA256.test(baseline.worker.activeEntrypointSha256) || !SHA256.test(baseline.worker.activeConfigSha256)) {
+  if (!SHA256.test(baseline.worker?.activeEntrypointSha256) || !SHA256.test(baseline.worker?.activeConfigSha256)) {
     problem(problems, "BASELINE_PROVENANCE_HASH_INVALID");
   }
-  if (baseline.bindings.plainTextNameCount !== 51 || baseline.bindings.secretNameCount !== 25
-    || baseline.bindings.forbiddenNameCount !== 0) problem(problems, "BASELINE_BINDING_INVENTORY_DRIFT");
+  if (baseline.bindings?.plainTextNameCount !== 51 || baseline.bindings?.secretNameCount !== 25
+    || baseline.bindings?.forbiddenNameCount !== 0) problem(problems, "BASELINE_BINDING_INVENTORY_DRIFT");
   const sections = baseline.sourceSectionComparison;
-  if (sections.active !== 97 || sections.retained !== 97 || sections.byteIdentical !== 72
-    || sections.changed !== RELEASE_COMPATIBILITY_SURFACES.retained.length
-    || sections.added !== RELEASE_COMPATIBILITY_SURFACES.added.length || sections.removed !== 0) {
+  if (sections?.active !== 97 || sections?.retained !== 97 || sections?.byteIdentical !== 72
+    || sections?.changed !== RELEASE_COMPATIBILITY_SURFACES.retained.length
+    || sections?.added !== RELEASE_COMPATIBILITY_SURFACES.added.length || sections?.removed !== 0) {
     problem(problems, "BASELINE_SECTION_COMPARISON_DRIFT");
   }
+  validateHistoricalBaseline(baseline, problems);
   return { ok: problems.length === 0, problems, baselineFingerprint: releaseBindingFingerprint(baseline) };
 }
