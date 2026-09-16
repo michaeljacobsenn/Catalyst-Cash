@@ -5,6 +5,8 @@ vi.mock("./lib/catalogSigningReadiness.js", () => ({
 }));
 
 import worker from "./index.js";
+import { validateConfiguredCatalogSigningKeyPair } from "./lib/catalogSigningReadiness.js";
+import { withComputedCurrentnessHash } from "./routes/catalogControlSchema.js";
 import {
   AUTH_VALUE,
   BINDING_ENV,
@@ -36,6 +38,30 @@ function makeInertEnv(overrides = {}) {
 
 function inertContext() {
   return { waitUntil: vi.fn() };
+}
+
+async function callWorkerCatalogControl(path, env, options = {}) {
+  const request = new Request("https://api.catalystcash.app" + path, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + (options.token || STATUS_AUTH_VALUE),
+      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  return worker.fetch(request, env, inertContext());
+}
+
+function clearObservedEffects(effects) {
+  for (const effect of effects) effect.mockClear();
+}
+
+function expectNoHealthSideEffects({ context, databasePrepare, outbound, readiness, signing }) {
+  expect(context.waitUntil).not.toHaveBeenCalled();
+  expect(databasePrepare).not.toHaveBeenCalled();
+  expect(outbound).not.toHaveBeenCalled();
+  expect(readiness).not.toHaveBeenCalled();
+  expect(signing).not.toHaveBeenCalled();
 }
 
 describe("inert A6 release entrypoint contracts", () => {
@@ -115,6 +141,93 @@ describe("inert A6 release entrypoint contracts", () => {
     await expect(status.json()).resolves.toMatchObject({
       ok: true,
       a6AuthorityReadiness: { enabled: false, ready: false },
+    });
+  });
+
+  it("keeps public health separate from synthetic candidate heartbeat readiness, not authenticated predecessor evidence or real Controller acceptance", async () => {
+    const database = new CatalogControlD1();
+    const databasePrepare = vi.spyOn(database, "prepare");
+    const outbound = vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("unexpected outbound transport")
+    );
+    const readiness = vi.mocked(validateConfiguredCatalogSigningKeyPair);
+    readiness.mockClear();
+    readiness.mockResolvedValue(true);
+    const signing = vi.spyOn(crypto.subtle, "sign");
+    const env = makeInertEnv({ DB: database });
+    const healthBeforeContext = inertContext();
+
+    const healthBefore = await worker.fetch(
+      new Request("https://api.catalystcash.app/health"), env, healthBeforeContext
+    );
+    expect(healthBefore.status).toBe(200);
+    const healthBeforePayload = await healthBefore.json();
+    expect(healthBeforePayload.version).toBe("1.2");
+    expect(Object.keys(healthBeforePayload)).toEqual([
+      "status",
+      "version",
+      "providers",
+      "defaultProvider",
+      "defaultModel",
+      "plaid",
+      "requiredSecretsConfigured",
+    ]);
+    expectNoHealthSideEffects({
+      context: healthBeforeContext,
+      databasePrepare,
+      outbound,
+      readiness,
+      signing,
+    });
+
+    clearObservedEffects([databasePrepare, outbound, readiness, signing]);
+    const missingHeartbeatStatus = await callWorkerCatalogControl(
+      "/api/admin/catalog-control/status", env
+    );
+    expect(missingHeartbeatStatus.status).toBe(503);
+    await expect(missingHeartbeatStatus.json()).resolves.toMatchObject({
+      ok: false,
+      reason: "missing",
+    });
+    expect(databasePrepare).toHaveBeenCalled();
+    expect(readiness).toHaveBeenCalled();
+
+    clearObservedEffects([databasePrepare, outbound, readiness, signing]);
+    const syntheticHeartbeat = await withComputedCurrentnessHash(makeHeartbeat());
+    const acceptedHeartbeat = await callWorkerCatalogControl(
+      "/api/admin/catalog-control/heartbeat", env, {
+        method: "POST",
+        token: AUTH_VALUE,
+        body: syntheticHeartbeat,
+      }
+    );
+    expect(acceptedHeartbeat.status).toBe(201);
+
+    clearObservedEffects([databasePrepare, outbound, readiness, signing]);
+    const healthyCatalogStatus = await callWorkerCatalogControl(
+      "/api/admin/catalog-control/status", env
+    );
+    expect(healthyCatalogStatus.status).toBe(200);
+    await expect(healthyCatalogStatus.json()).resolves.toMatchObject({
+      ok: true,
+      reason: null,
+    });
+    expect(databasePrepare).toHaveBeenCalled();
+    expect(readiness).toHaveBeenCalled();
+
+    clearObservedEffects([databasePrepare, outbound, readiness, signing]);
+    const healthAfterContext = inertContext();
+    const healthAfter = await worker.fetch(
+      new Request("https://api.catalystcash.app/health"), env, healthAfterContext
+    );
+    expect(healthAfter.status).toBe(200);
+    await expect(healthAfter.json()).resolves.toEqual(healthBeforePayload);
+    expectNoHealthSideEffects({
+      context: healthAfterContext,
+      databasePrepare,
+      outbound,
+      readiness,
+      signing,
     });
   });
 });
