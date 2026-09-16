@@ -23,7 +23,6 @@ const CONFIG = fs.readFileSync(path.join(ROOT, "worker/wrangler.release.toml"), 
 const ATTEMPT = "attempt-binding-refusal-01";
 const UNRESOLVED_PROBLEMS = [
   "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
-  "BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED",
   "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
 ];
 const STALE_FINGERPRINT = "0".repeat(64);

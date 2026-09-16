@@ -10,6 +10,7 @@ import {
   RELEASE_COMPATIBILITY_SURFACES,
   WORKER_KEEP_VARS_FLAG,
   WORKER_RELEASE_CONFIG_PATH,
+  bindingInventoryFingerprint,
   releaseBindingFingerprint,
   validateWorkerReleaseBinding,
 } from "./worker-release-binding.mjs";
@@ -20,7 +21,6 @@ const publishArgv = workerPublishArgv({ mode: "publish" });
 const STALE_FINGERPRINT = "0".repeat(64);
 const UNRESOLVED_PROBLEMS = [
   "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
-  "BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED",
   "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
 ];
 
@@ -41,11 +41,25 @@ function historicalBaselineClone(overrides = {}) {
   };
 }
 
+function bindingMutation(mutator) {
+  const bindings = {
+    ...PRODUCTION_WORKER_BASELINE.bindings,
+    plainTextNames: [...PRODUCTION_WORKER_BASELINE.bindings.plainTextNames],
+    secretNames: [...PRODUCTION_WORKER_BASELINE.bindings.secretNames],
+    versionMetadataNames: [...PRODUCTION_WORKER_BASELINE.bindings.versionMetadataNames],
+    d1: { ...PRODUCTION_WORKER_BASELINE.bindings.d1 },
+    durableObject: { ...PRODUCTION_WORKER_BASELINE.bindings.durableObject },
+  };
+  mutator(bindings);
+  return bindings;
+}
+
 describe("Controller-owned Worker release binding", () => {
-  it("keeps the no-vars configuration and Wrangler keep-vars consumption checks active while historical provenance refuses", () => {
+  it("keeps the no-vars configuration and Wrangler keep-vars consumption checks active while source and module provenance refuse", () => {
     const result = validateWorkerReleaseBinding({ configToml: config, argv: publishArgv });
     expect(result).toMatchObject({ ok: false });
     expect(result.problems).toEqual(expect.arrayContaining(UNRESOLVED_PROBLEMS));
+    expect(result.problems).not.toContain("BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED");
     expect(config).not.toMatch(/^\s*\[vars\]\s*$/m);
     expect(publishArgv.filter((value) => value === WORKER_KEEP_VARS_FLAG)).toHaveLength(1);
     expect(RELEASE_DESTINATIONS.worker.configPath).toBe(WORKER_RELEASE_CONFIG_PATH);
@@ -53,19 +67,37 @@ describe("Controller-owned Worker release binding", () => {
     expect(RELEASE_DESTINATIONS.worker.publishedPaths).toContain(WORKER_RELEASE_CONFIG_PATH);
   });
 
-  it("retains historical identity and aggregate counts without presenting them as exact authenticated inventories", () => {
+  it("records authenticated name/type attribution without presenting it as cryptographic source proof", () => {
     expect(PRODUCTION_WORKER_BASELINE.worker).toMatchObject({
+      deploymentId: "873fcf49-3ce5-467c-a9ac-ec83c6858759",
       versionId: "5734ee19-7784-4b29-b3ea-2450aca55561",
       etag: "3f096acd81b3d9627bba57bad47b5e2d40085eb9914bbd8197a3b5f3b42a5cd6",
     });
     expect(PRODUCTION_WORKER_BASELINE.bindings).toMatchObject({
-      plainTextNameCount: 51, secretNameCount: 25, forbiddenNameCount: 0,
-      d1: { binding: "DB", databaseName: "catalyst-cash-db", databaseId: "624abdaa-25bd-432a-a12b-39e2dbd7530e" },
-      durableObject: { binding: "RATE_LIMITER", className: "RateLimiter" },
+      plainTextNameCount: 51, secretNameCount: 25, versionMetadataNameCount: 1, forbiddenNameCount: 0,
+      d1: { binding: "DB", type: "d1", databaseName: "catalyst-cash-db", databaseId: "624abdaa-25bd-432a-a12b-39e2dbd7530e" },
+      durableObject: { binding: "RATE_LIMITER", type: "durable_object_namespace", className: "RateLimiter" },
+      versionMetadataNames: ["CF_VERSION_METADATA"],
     });
+    expect(PRODUCTION_WORKER_BASELINE.bindings.plainTextNames).toHaveLength(51);
+    expect(PRODUCTION_WORKER_BASELINE.bindings.secretNames).toHaveLength(25);
+    expect(PRODUCTION_WORKER_BASELINE.bindings.plainTextNames).toEqual(
+      [...PRODUCTION_WORKER_BASELINE.bindings.plainTextNames].sort()
+    );
+    expect(PRODUCTION_WORKER_BASELINE.bindings.secretNames).toEqual(
+      [...PRODUCTION_WORKER_BASELINE.bindings.secretNames].sort()
+    );
+    expect(bindingInventoryFingerprint(PRODUCTION_WORKER_BASELINE.bindings))
+      .toBe(PRODUCTION_WORKER_BASELINE.bindings.exactNameTypeFingerprint);
+    expect(PRODUCTION_WORKER_BASELINE.bindings.observation).toMatchObject({
+      provenance: "authenticated-read-only-wrangler-versions-view",
+      beforeAndAfterReads: 2,
+      versionCoveragePercent: 100,
+    });
+    expect(PRODUCTION_WORKER_BASELINE.bindings.observation.limitation).toMatch(/not cryptographic active-source proof/);
     expect(PRODUCTION_WORKER_BASELINE.unresolvedEvidence).toEqual({
       activeVersionSource: "UNRESOLVED",
-      exactBindingNameInventory: "UNRESOLVED",
+      exactBindingNameInventory: "RESOLVED",
       exactModuleIdentityInventory: "UNRESOLVED",
     });
     expect(PRODUCTION_WORKER_BASELINE.routing).toMatchObject({
@@ -73,20 +105,91 @@ describe("Controller-owned Worker release binding", () => {
       crons: ["0 4 * * *", "17 * * * *"],
     });
     expect(releaseBindingFingerprint()).toMatch(/^[a-f0-9]{64}$/);
-    expect(JSON.stringify(PRODUCTION_WORKER_BASELINE)).not.toMatch(/(?:secret[_-]?value|api[_-]?key|token[_-]?value)/i);
+    expect(JSON.stringify(PRODUCTION_WORKER_BASELINE)).not.toMatch(/(?:secret[_-]?value|token[_-]?value)/i);
   });
 
-  it("does not let same-count substitutions, claimed module identity, caller flags, hashes, or stale fingerprints bypass unresolved evidence", () => {
+  it("freezes nested binding evidence so attempted mutations cannot change its fingerprints", () => {
+    const { bindings } = PRODUCTION_WORKER_BASELINE;
+    const inventoryFingerprint = bindingInventoryFingerprint(bindings);
+    const baselineFingerprint = releaseBindingFingerprint();
+    const inventory = {
+      plainTextNames: [...bindings.plainTextNames],
+      secretNames: [...bindings.secretNames],
+      versionMetadataNames: [...bindings.versionMetadataNames],
+      d1: { ...bindings.d1 },
+      durableObject: { ...bindings.durableObject },
+    };
+    const mutations = [
+      () => bindings.plainTextNames.push("UNEXPECTED_BINDING"),
+      () => { bindings.secretNames[0] = "REPLACED_SECRET"; },
+      () => bindings.versionMetadataNames.pop(),
+      () => { bindings.d1.type = "durable_object_namespace"; },
+      () => { bindings.durableObject.className = "ReplacedLimiter"; },
+    ];
+
+    for (const value of [
+      bindings.plainTextNames, bindings.secretNames, bindings.versionMetadataNames,
+      bindings.d1, bindings.durableObject,
+    ]) expect(Object.isFrozen(value)).toBe(true);
+    for (const mutate of mutations) expect(mutate).toThrow(TypeError);
+    expect(bindings.plainTextNames).toEqual(inventory.plainTextNames);
+    expect(bindings.secretNames).toEqual(inventory.secretNames);
+    expect(bindings.versionMetadataNames).toEqual(inventory.versionMetadataNames);
+    expect(bindings.d1).toEqual(inventory.d1);
+    expect(bindings.durableObject).toEqual(inventory.durableObject);
+    expect(bindingInventoryFingerprint(bindings)).toBe(inventoryFingerprint);
+    expect(releaseBindingFingerprint()).toBe(baselineFingerprint);
+  });
+
+  it("rejects every exact name/type inventory mutation even when aggregate counts could be preserved", () => {
+    const expectedFingerprint = PRODUCTION_WORKER_BASELINE.bindings.exactNameTypeFingerprint;
+    const mutations = [
+      ["same-count substitution", (bindings) => {
+        bindings.plainTextNames.splice(bindings.plainTextNames.indexOf("GATING_MODE"), 1, "GATING_MODE_REPLACED");
+      }],
+      ["deletion", (bindings) => {
+        bindings.secretNames.splice(bindings.secretNames.indexOf("OPENAI_API_KEY"), 1);
+        bindings.secretNameCount -= 1;
+      }],
+      ["addition", (bindings) => {
+        bindings.plainTextNames.push("UNEXPECTED_BINDING");
+        bindings.plainTextNameCount += 1;
+      }],
+      ["rename", (bindings) => {
+        bindings.versionMetadataNames.splice(0, 1, "CF_VERSION_METADATA_RENAMED");
+      }],
+      ["type swap", (bindings) => {
+        bindings.durableObject.type = "d1";
+      }],
+    ];
+
+    for (const [label, mutate] of mutations) {
+      const bindings = bindingMutation(mutate);
+      expect(bindingInventoryFingerprint(bindings), label).not.toBe(expectedFingerprint);
+      const result = validateWorkerReleaseBinding({
+        configToml: config,
+        argv: publishArgv,
+        baseline: historicalBaselineClone({ bindings }),
+      });
+      expect(result.ok, label).toBe(false);
+      expect(result.problems, label).toContain("BASELINE_BINDING_INVENTORY_DRIFT");
+      expect(result.problems, label).toContain("BASELINE_NOT_AUTHENTICATED_PRODUCTION_RECORD");
+    }
+  });
+
+  it("does not let caller flags, hashes, stale fingerprints, or claimed resolved evidence bypass hard stops", () => {
     const candidates = [
-      historicalBaselineClone({
-        bindings: { plainTextNameCount: 51, secretNameCount: 25, forbiddenNameCount: 0 },
-      }),
       historicalBaselineClone({
         unresolvedEvidence: {
           activeVersionSource: "RESOLVED",
           exactBindingNameInventory: "RESOLVED",
           exactModuleIdentityInventory: "RESOLVED",
         },
+      }),
+      historicalBaselineClone({
+        bindings: bindingMutation((bindings) => {
+          bindings.plainTextNames.splice(bindings.plainTextNames.indexOf("GATING_MODE"), 1, "GATING_MODE_REPLACED");
+        }),
       }),
     ];
 
@@ -135,7 +238,10 @@ describe("Controller-owned Worker release binding", () => {
       },
       {
         input: { configToml: config, argv: publishArgv, baseline: historicalBaselineClone({
-          bindings: { plainTextNameCount: 50 },
+          bindings: bindingMutation((bindings) => {
+            bindings.plainTextNames.pop();
+            bindings.plainTextNameCount -= 1;
+          }),
         }) },
         problem: "BASELINE_BINDING_INVENTORY_DRIFT",
       },
