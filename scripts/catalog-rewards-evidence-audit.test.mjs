@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
 import os from "node:os";
@@ -32,12 +33,14 @@ import {
   stableHash,
   validateRewardsEvidenceDebtInvariant,
   validateRewardsEvidenceArtifact,
+  runRewardsEvidenceAudit,
   writeRewardsEvidenceArtifactAtomically,
 } from "./catalog-rewards-evidence-audit.mjs";
 import {
   REWARDS_EVIDENCE_ALGORITHM_VERSION,
   encodeNormalizedEvidenceCapture,
 } from "./catalog-rewards-evidence-security.mjs";
+import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
 
 function fixtureCatalog() {
   return {
@@ -1797,5 +1800,90 @@ describe("catalog rewards evidence audit", () => {
       }
     }
     expect(canonicalJson([...allowlist].sort())).toContain("creditcards.chase.com");
+  });
+});
+
+describe("catalog rewards evidence audit reconciliation construction; synthetic preparation only", () => {
+  it("runs the exported audit prepare path with injected evidence, retains drift, and never writes", async () => {
+    const parent = {
+      cardName: "Fixture Card", algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      claimSetHash: "claims-old", rowFactHash: "facts-old", sourcePolicyHash: "policy-old",
+      sourceUrl: "https://issuer.example/old", observedAt: "2026-09-15T12:00:00.000Z",
+      fetchStatus: "OK", semanticStatus: "EVIDENCE_DEBT", capture: { identity: "retained" },
+    };
+    const target = {
+      cardName: "Fixture Card", claimSetHash: parent.claimSetHash, rowFactHash: parent.rowFactHash,
+      sourcePolicyHash: parent.sourcePolicyHash, sourceUrl: parent.sourceUrl,
+      cohort: "PROMOTED_VERIFIED",
+    };
+    const replacement = {
+      ...parent, observedAt: "2026-09-16T17:00:00.000Z", capture: { identity: "fresh" },
+    };
+    const existing = {
+      observations: [parent], observationsHash: stableHash([parent]),
+    };
+    const parentArtifactBytes = JSON.stringify(existing);
+    const parentArtifactHash = crypto.createHash("sha256").update(parentArtifactBytes).digest("hex");
+    let writeAttempted = false;
+    const result = await runRewardsEvidenceAudit({
+      mode: "prepare", generatedAt: "2026-09-16T17:00:00.000Z", concurrency: 1, timeoutMs: 1_000,
+      reconciliation: {
+        parentArtifactHash,
+        parentArtifactBytes,
+        policy: null,
+        newObservations: [replacement],
+      },
+      preparationInputs: {
+        catalog: { version: "fixture", REWARDS_CATALOG: {}, REWARDS_EVIDENCE: { rows: {} } },
+        freshnessSlaDays: 1, targets: [target], existing,
+        operations: {
+          algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+          allowedHosts: [], hostAttestationOwners: [], defaultLimit: 1,
+          maxRedirects: 0, maxResponseBytes: 1, maxResponseHeaderBytes: 1,
+          stableHash, surfaceContractHash: () => "surface-contract-fixture",
+          validateArtifact: (artifact, _catalog, options) => {
+            const history = validateReconciledRewardsEvidenceHistory({
+              artifact, parentArtifact: options.historyParentArtifact,
+              parentArtifactHash: options.historyParentArtifactHash, targets: options.historyTargets,
+            });
+            return {
+              errors: history.errors, structuralErrors: history.errors,
+              totalRowCount: 1, promotedRowCount: 1, verifiedPromotedCount: 0, promotedDebtCount: 1,
+              exactCandidateDebtCount: 0, semanticallyVerifiedCandidateDebtCount: 0,
+              unmatchedDebtCount: 0, observedRowCount: artifact.observations.length,
+            };
+          },
+          observationFactSourceMatchesTarget: () => false,
+          observationMatchesTarget: () => false,
+          replayObservation: () => { throw new Error("replay must not run"); },
+          selectCandidates: () => { throw new Error("fetch selection must not run"); },
+          fetchObservation: async () => { throw new Error("fetch must not run"); },
+          mapWithConcurrency: async () => { throw new Error("fetch must not run"); },
+          sanitizeObservation: () => { throw new Error("sanitize must not run"); },
+          buildCatalogDebt: () => [],
+          writeArtifact: () => { writeAttempted = true; },
+          log: () => {}, logError: () => {}, setExitCode: () => {},
+        },
+      },
+    });
+    expect(writeAttempted).toBe(false);
+    expect(result.structuralErrors).toEqual([]);
+    expect(result.artifact.observations).toEqual([]);
+    expect(result.artifact.retainedHistory).toHaveLength(1);
+    expect(result.artifact.retainedHistory[0]).toMatchObject({
+      disposition: "SEMANTIC_SUCCESSOR_REQUIRED", parentArtifactHash, observation: parent,
+    });
+    expect(result.artifact.policyDebt).toEqual([expect.objectContaining({
+      disposition: "SEMANTIC_SUCCESSOR_REQUIRED", observation: replacement,
+    })]);
+    expect(result.artifact.reconciliationPolicy).toMatchObject({
+      schemaVersion: 5,
+      parserSourceIdentity: {
+        algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+        sourceFiles: expect.arrayContaining([
+          expect.objectContaining({ dependencyPath: "scripts/catalog-rewards-evidence-audit.mjs" }),
+        ]),
+      },
+    });
   });
 });

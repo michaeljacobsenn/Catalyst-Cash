@@ -11,6 +11,7 @@ import {
   validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
+import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATALOG_RELATIVE_PATH = "public/data/catalog.json";
@@ -177,6 +178,14 @@ export function buildRewardsEvidenceReceipt({
     throw new Error("receipt generation requires the one-day REWARDS_CATALOG SLA");
   }
   const targets = buildRewardsEvidenceTargets(catalog);
+  if (classifyRewardsEvidenceArtifact(artifact).kind === "RECONCILED") {
+    const validation = validateRewardsEvidenceArtifact(artifact, catalog, {
+      now, freshnessSlaDays, enforcePromotedGate: false,
+    });
+    if (validation.structuralErrors.length > 0) {
+      throw new Error(`receipt generation requires a structurally valid artifact: ${validation.structuralErrors.join("; ")}`);
+    }
+  }
   assertArtifactEnvelope(artifact, catalog, surface, targets);
   const targetByName = new Map(targets.map((target) => [target.cardName, target]));
   const observationByName = buildObservationMap(artifact.observations);

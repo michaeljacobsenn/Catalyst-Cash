@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import {
+  buildRewardsConsumerReadiness,
   projectRewardsConsumerReceipt,
   prepareRewardsConsumerPackage,
 } from "./rewards-record-consumer-preparation.mjs";
@@ -18,8 +19,17 @@ import {
   serializeCatalogRecordReceiptBridge,
   validateCatalogRecordReceiptBridgeBundle,
 } from "./catalog-record-receipt-bridge.mjs";
-import { buildRewardsEvidenceTargets, stableHash } from "./catalog-rewards-evidence-audit.mjs";
+import {
+  buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence, getRewardsSurfaceContractHash, stableHash, validateRewardsEvidenceArtifact,
+} from "./catalog-rewards-evidence-audit.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
+import {
+  canonicalRewardsEvidenceHistoryHash,
+  currentRewardsParserExecution,
+  reconcileRewardsEvidenceHistory,
+  resolveGovernedRewardsEvidencePolicy,
+} from "./rewards-evidence-reconciliation.mjs";
 import {
   getRewardsDecisionBindingFailure, isRewardsCatalogMutationAuthorized,
 } from "../src/modules/rewardsCatalogTrust.js";
@@ -50,6 +60,7 @@ const EXPIRES = "2026-09-13T11:00:00.000Z";
 const CARD = "Alliant Cashback Visa Signature Credit Card";
 const RECORD_ID = "rewards-card:alliant-cashback-visa-signature-credit-card";
 const CONTRACT_HASH = "a".repeat(64), ADAPTER_HASH = "b".repeat(64);
+const SOURCE = "https://creditcards.chase.com/synthetic-terms";
 const surface = JSON.parse(fs.readFileSync(new URL("../catalog/surface-contract.json", import.meta.url)))
   .surfaces.find((row) => row.id === "REWARDS_CATALOG");
 const registrySurface = {
@@ -63,10 +74,10 @@ const APPROVED_LEDGER_FIXTURE = new URL("./test-fixtures/approved-ledger-prefix-
 
 // Every value, entity-labelled extract, owner event and key below is disposable
 // synthetic evidence. It proves mechanics only and is never operational trust.
-function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
+function fixture({ mutateBinding, omitHost = false, omitJudge = false, sourceEvidence = null } = {}) {
   const rules = {
     currency: "CASH", "catch-all": 2, annualFee: 0,
-    source: "https://official.example/terms", lastReviewed: "2026-09-12",
+    source: SOURCE, lastReviewed: "2026-09-12",
   };
   const catalog = { [CARD]: rules };
   const record = { surfaceId: "REWARDS_CATALOG", recordId: RECORD_ID, value: { cardKey: CARD, ...rules }, tombstone: false };
@@ -74,12 +85,13 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
   const valueForPath = (fieldPath) => record.value[fieldPath.slice(1)];
   const lines = policy.requiredAssertions.map((assertion) =>
     assertion.fieldPath.slice(1) + ": " + valueForPath(assertion.fieldPath));
-  const text = ["entity: " + RECORD_ID, ...lines].join("\n");
-  const captureBytes = Buffer.from(JSON.stringify({ text, blocks: [], title: CARD }));
-  const contentHash = sha256Bytes(text), captureHash = sha256Bytes(captureBytes);
+  const text = sourceEvidence?.text || ["entity: " + RECORD_ID, ...lines].join("\n");
+  const captureBytes = sourceEvidence?.captureBytes || Buffer.from(JSON.stringify({ text, blocks: [], title: CARD }));
+  const contentHash = sourceEvidence?.contentHash || sha256Bytes(text);
+  const captureHash = sourceEvidence?.captureHash || sha256Bytes(captureBytes);
   const sources = [{
     url: rules.source, finalUrl: rules.source, contentHash, captureHash,
-    observedAt: OBSERVED, redirectHosts: ["official.example"],
+    observedAt: OBSERVED, redirectHosts: [new URL(rules.source).hostname],
   }];
   const binding = {
     schemaVersion: 2, adapterId: policy.adapterId, adapterContractHash: ADAPTER_HASH,
@@ -98,7 +110,7 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
       };
     }).sort((left, right) => left.proofUnit.localeCompare(right.proofUnit)),
     officialHostAttestations: [{
-      hostname: "official.example", reviewedBy: "catalog-independent-safety-net",
+      hostname: new URL(rules.source).hostname, reviewedBy: "catalog-independent-safety-net",
       approvedBy: "catalog-maintenance-judge", evidenceHash: contentHash,
     }],
   };
@@ -106,7 +118,7 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
   const bindingCanonicalHash = sha256Canonical(binding);
   const host = selfHash({
     schemaVersion: 1, type: "catalog-official-host-attestation", surfaceId: record.surfaceId,
-    recordId: RECORD_ID, hostname: "official.example",
+    recordId: RECORD_ID, hostname: new URL(rules.source).hostname,
     reviewedBy: "catalog-independent-safety-net", approvedBy: "catalog-maintenance-judge",
     sourceContentHash: contentHash, sourceCaptureHash: captureHash, bindingCanonicalHash,
     reviewedAt: "2026-09-12T11:01:00.000Z", approvedAt: "2026-09-12T11:02:00.000Z", decision: "APPROVED",
@@ -140,7 +152,122 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false } = {}) {
     } },
   };
   return { receipt, catalog, receiptBridge: bridge, adapterContractHash: ADAPTER_HASH,
-    recordContractHash: CONTRACT_HASH, registrySurface, surface, asOf: NOW };
+    recordContractHash: CONTRACT_HASH, registrySurface, surface, asOf: NOW, binding, policy };
+}
+
+function syntheticPreparationFixture({ mutateBinding } = {}) {
+  const base = fixture();
+  const catalog = { REWARDS_CATALOG: base.catalog, PUBLIC_WELCOME_BONUSES: [] };
+  const target = buildRewardsEvidenceTargets(catalog).find((entry) => entry.cardName === CARD);
+  const labels = [
+    "entity: " + RECORD_ID, "cardKey: " + CARD, "currency: CASH", "catch-all: 2", "annualFee: 0",
+    "source: " + SOURCE, "lastReviewed: 2026-09-12",
+  ].join("\n");
+  const body = `<html><head><title>${CARD}</title></head><body><main><h1>${CARD}</h1><p>Earn 2% cash back on all other eligible purchases. Annual fee: $0.</p><pre>${labels}</pre><p>Review the official rewards program terms, eligibility rules, exclusions, purchase definitions, and account disclosures before applying. Rewards are subject to the issuer agreement and the account must remain open and in good standing.</p></main></body></html>`;
+  const semanticWithCapture = evaluateRewardsSemanticEvidence(CARD, target.claims, body, "text/html", {
+    includeNormalizedCapture: true,
+  });
+  const { normalizedCapture, ...semantic } = semanticWithCapture;
+  const evidenceCapture = encodeNormalizedEvidenceCapture(normalizedCapture);
+  const sourceExtract = [
+    "entity: " + RECORD_ID, "cardKey: " + CARD, "currency: CASH", "catch-all: 2",
+    "annualFee: 0", "source: " + SOURCE, "lastReviewed: 2026-09-12",
+  ].join("\n");
+  const sourceEvidence = {
+    text: sourceExtract,
+    contentHash: sha256Bytes(sourceExtract),
+    captureHash: evidenceCapture.captureHash,
+    captureBytes: zlib.gunzipSync(Buffer.from(evidenceCapture.payload, "base64")),
+  };
+  const input = fixture({ sourceEvidence, mutateBinding });
+  const observation = {
+    cardName: target.cardName, cohort: target.cohort, sourceOrigin: target.sourceOrigin,
+    sourceUrl: target.sourceUrl, claimSetHash: target.claimSetHash, rowFactHash: target.rowFactHash,
+    sourcePolicyHash: target.sourcePolicyHash, algorithmVersion: "rewards-semantic-evidence-v5",
+    observedAt: OBSERVED, fetchStatus: "OK", httpStatus: 200, finalUrl: target.sourceUrl,
+    finalHost: new URL(target.sourceUrl).hostname, redirectCount: 0,
+    redirectHosts: [new URL(target.sourceUrl).hostname], contentType: "text/html",
+    contentBytes: Buffer.byteLength(body), evidenceCapture, ...semantic,
+  };
+  const parentArtifact = {
+    observations: [observation], observationsHash: canonicalRewardsEvidenceHistoryHash([observation]),
+    catalogDebt: [], retainedHistory: [],
+  };
+  const parentArtifactBytes = JSON.stringify(parentArtifact);
+  const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
+  const reconciliation = reconcileRewardsEvidenceHistory({
+    parentArtifact, parentArtifactBytes, parentArtifactHash,
+    targets: [{ ...target, algorithmVersion: "rewards-semantic-evidence-v5" }], policy: null, asOf: NOW,
+  });
+  const artifact = {
+    schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v5", generatedAt: NOW,
+    rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG),
+    surfaceContractHash: getRewardsSurfaceContractHash(),
+    sourceRegistryHash: stableHash([{ cardName: target.cardName, sourcePolicyHash: target.sourcePolicyHash }]),
+    policy: { freshnessSlaDays: 1 }, catalogDebt: [], catalogDebtHash: stableHash([]),
+    observations: reconciliation.observations, observationsHash: stableHash(reconciliation.observations),
+    predecessorEnvelope: reconciliation.predecessorEnvelope,
+    retainedCatalogDebt: reconciliation.retainedCatalogDebt,
+    retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash,
+    retainedHistory: reconciliation.retainedHistory,
+    retainedHistoryHash: reconciliation.retainedHistoryHash,
+    policyDebt: reconciliation.policyDebt,
+    policyDebtHash: reconciliation.policyDebtHash,
+    accounting: reconciliation.accounting, dispositions: reconciliation.dispositions,
+  };
+  const planRecord = {
+    surfaceId: "REWARDS_CATALOG", recordId: RECORD_ID,
+    recordValueHash: input.binding.recordValueHash, adapterId: input.binding.adapterId,
+    adapterContractHash: input.binding.adapterContractHash, proofTargetHash: input.binding.proofTargetHash,
+    sourceAuthority: input.binding.sourceAuthority, minimumAuthoritativeSources: 1, freshnessSlaDays: 1,
+    evidenceDebtReasonCodes: [], sourceCandidates: [{ url: SOURCE }], requiredAssertions: input.policy.requiredAssertions,
+  };
+  return {
+    artifact, input, catalog, plan: {
+      records: [planRecord], recordSetHash: sha256Canonical([planRecord]), recordContractHash: CONTRACT_HASH,
+      typedAdapterContractHash: ADAPTER_HASH, planCanonicalHash: "synthetic-plan", surfaceSummaries: [],
+    },
+  };
+}
+
+function syntheticReplacementPreparationFixture() {
+  const values = syntheticPreparationFixture();
+  const replacement = values.artifact.observations[0];
+  const parent = { ...replacement, observedAt: "2026-09-12T10:00:00.000Z" };
+  const parentArtifact = {
+    observations: [parent], observationsHash: canonicalRewardsEvidenceHistoryHash([parent]),
+    catalogDebt: [], retainedHistory: [],
+  };
+  const parentArtifactBytes = JSON.stringify(parentArtifact);
+  const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
+  const targets = [{
+    cardName: replacement.cardName, algorithmVersion: replacement.algorithmVersion,
+    claimSetHash: replacement.claimSetHash, rowFactHash: replacement.rowFactHash,
+    sourcePolicyHash: replacement.sourcePolicyHash, sourceUrl: replacement.sourceUrl,
+  }];
+  const policy = resolveGovernedRewardsEvidencePolicy({
+    parentObservations: [parent], targets, parserExecution: currentRewardsParserExecution(),
+  });
+  const reconciliation = reconcileRewardsEvidenceHistory({
+    parentArtifact, parentArtifactBytes, parentArtifactHash, targets, policy,
+    newObservations: [replacement], asOf: NOW,
+  });
+  values.artifact = {
+    ...values.artifact,
+    observations: reconciliation.observations,
+    observationsHash: stableHash(reconciliation.observations),
+    reconciliationPolicy: reconciliation.reconciliationPolicy,
+    predecessorEnvelope: reconciliation.predecessorEnvelope,
+    retainedCatalogDebt: reconciliation.retainedCatalogDebt,
+    retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash,
+    retainedHistory: reconciliation.retainedHistory,
+    retainedHistoryHash: reconciliation.retainedHistoryHash,
+    policyDebt: reconciliation.policyDebt,
+    policyDebtHash: reconciliation.policyDebtHash,
+    accounting: reconciliation.accounting,
+    dispositions: reconciliation.dispositions,
+  };
+  return values;
 }
 
 afterEach(() => {
@@ -169,34 +296,59 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     expect(() => resolveCompiledNativeRecordBindings({ type: "authenticated-native-rewards-preparation" }, NOW)).toThrow("authenticated");
     await expect(intakeAuthenticatedNativeRewardsRelease({ asOf: NOW, appSnapshotCommit: "f".repeat(40), ledger: null })).rejects.toThrow("real governed ledger");
   });
+  it("builds selected-record readiness before any receipt projection and keeps authority false", () => {
+    const records = [{
+      surfaceId: "REWARDS_CATALOG", recordId: "rewards-card:missing", recordValueHash: "a".repeat(64),
+      adapterId: "rewards-catalog-typed-record-v2", adapterContractHash: "b".repeat(64),
+      proofTargetHash: "c".repeat(64), sourceAuthority: "official-source",
+      minimumAuthoritativeSources: 1, freshnessSlaDays: 1, evidenceDebtReasonCodes: [],
+      sourceCandidates: [{ url: "https://official.example/terms" }], requiredAssertions: [],
+    }];
+    const readiness = buildRewardsConsumerReadiness({ plan: {
+      records, recordSetHash: sha256Canonical(records), recordContractHash: CONTRACT_HASH,
+    }, asOf: NOW });
+    expect(readiness.operationalAuthorization).toBe(false);
+    expect(readiness.outcomes).toEqual([expect.objectContaining({
+      recordId: "rewards-card:missing", bindingStatus: "MISSING", preparationStatus: "BLOCKED",
+      reasonCodes: ["NATIVE_TO_APP_RECORD_BINDING_MISSING"],
+    })]);
+  });
   it("reconciles rewards and rotating native bindings against the exact app plan", () => {
     const makeRecord = (surfaceId, recordId) => ({
       surfaceId, recordId, recordValueHash: sha256Canonical({ recordId }),
       adapterId: surfaceId === "REWARDS_CATALOG" ? "rewards-catalog-typed-record-v2" : "rotating-categories-typed-record-v2",
       adapterContractHash: ADAPTER_HASH, proofTargetHash: sha256Canonical({ recordId, proof: true }),
-      sourceAuthority: "official-source", minimumAuthoritativeSources: 1, freshnessSlaDays: 1,
-      requiredAssertions: [{ proofUnit: "record:/value", fieldPath: "/value", fieldPattern: "/value",
+       sourceAuthority: "official-source", minimumAuthoritativeSources: 1, freshnessSlaDays: 1,
+       sourceCandidates: [{ url: "https://official.example/terms" }], requiredAssertions: [{ proofUnit: "record:/value", fieldPath: "/value", fieldPattern: "/value",
         role: "SOURCE_FACT", type: "string", valueHash: sha256Canonical(recordId) }],
     });
     const records = [
       makeRecord("REWARDS_CATALOG", "rewards-card:synthetic"),
       makeRecord("ROTATING_CATEGORIES", "rotating:synthetic:2026-Q3"),
     ];
+    const sourceContentHash = "c".repeat(64);
     const bindings = records.map((record) => ({
-      ...record, assertions: record.requiredAssertions, sources: [{ url: "https://official.example/terms" }],
+      ...record,
+      assertions: record.requiredAssertions.map((assertion) => ({
+        proofUnit: assertion.proofUnit, fieldPath: assertion.fieldPath, fieldPattern: assertion.fieldPattern,
+        role: assertion.role, valueHash: assertion.valueHash,
+        valueType: assertion.type, sourceIndex: 0, sourceContentHash,
+      })),
+      sources: [{ url: "https://official.example/terms", contentHash: sourceContentHash, captureHash: "d".repeat(64) }],
       observedAt: OBSERVED, expiresAt: EXPIRES,
     }));
-    const result = reconcileNativeRewardsBindings({ bindings, plan: { records }, asOf: NOW });
+    const exactPlan = { records, recordSetHash: sha256Canonical(records) };
+    const result = reconcileNativeRewardsBindings({ bindings, plan: exactPlan, asOf: NOW });
     expect(result.bindings.map((binding) => binding.surfaceId).sort()).toEqual([
       "REWARDS_CATALOG", "ROTATING_CATEGORIES",
     ]);
     expect(result.outcomes.every((row) => row.bindingPrepared)).toBe(true);
     const changed = structuredClone(bindings);
     changed[1].recordValueHash = "e".repeat(64);
-    expect(reconcileNativeRewardsBindings({ bindings: changed, plan: { records }, asOf: NOW })
+    expect(reconcileNativeRewardsBindings({ bindings: changed, plan: exactPlan, asOf: NOW })
       .bindings.map((binding) => binding.surfaceId)).toEqual(["REWARDS_CATALOG"]);
     expect(reconcileNativeRewardsBindings({ bindings: [...bindings, structuredClone(bindings[1])],
-      plan: { records }, asOf: NOW }).bindings.map((binding) => binding.surfaceId)).toEqual(["REWARDS_CATALOG"]);
+      plan: exactPlan, asOf: NOW }).bindings.map((binding) => binding.surfaceId)).toEqual(["REWARDS_CATALOG"]);
   });
   it("derives native HTML from accepted retained bytes without inserting entity markers", async () => {
     const extractor = await loadAcceptedNativeRewardsExtractor();
@@ -280,8 +432,278 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     const bundle = serializeCatalogRecordReceiptBridge(fixture().receiptBridge);
     bundle.artifacts.find((artifact) => artifact.kind === "SOURCE_EXTRACT").bytesBase64 = Buffer.from("substituted").toString("base64");
     expect(() => validateCatalogRecordReceiptBridgeBundle(bundle)).toThrow();
+    });
   });
-});
+  it("runs actual validator, receipt construction, and preparation for fresh synthetic evidence without authority", async () => {
+    const values = syntheticPreparationFixture();
+    const validation = validateRewardsEvidenceArtifact(values.artifact, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    });
+    expect(validation.promotedDebt, JSON.stringify(validation.structuralErrors)).toEqual([]);
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: values.artifact, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("READY_FOR_FURTHER_REVIEW");
+    expect(packet.operationalAuthorization).toBe(false);
+    expect(packet.receipt.rows).toHaveProperty(CARD);
+    expect(packet.nativeReadiness.outcomes).toEqual([expect.objectContaining({
+      recordId: RECORD_ID, bindingPrepared: true, preparationStatus: "READY",
+    })]);
+    expect(packet.projectedBindingCount).toBe(1);
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it("keeps a structurally valid current-v5 replacement policy-blocked without receipt or runtime", async () => {
+    const values = syntheticReplacementPreparationFixture();
+    const validation = validateRewardsEvidenceArtifact(values.artifact, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    });
+    expect(validation.structuralErrors).toEqual([]);
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: values.artifact, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes.some((code) => code.includes("RECONCILIATION_POLICY_BLOCKED:SEMANTIC_SUCCESSOR_REQUIRED"))).toBe(true);
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it("blocks a rehashed qualifying current-v5 row whose byte-identified parent omitted that card", async () => {
+    const values = syntheticPreparationFixture();
+    const artifact = values.artifact;
+    const parent = JSON.parse(Buffer.from(artifact.predecessorEnvelope.parentArtifactBytesBase64, "base64").toString("utf8"));
+    parent.observations = [];
+    parent.observationsHash = canonicalRewardsEvidenceHistoryHash([]);
+    const parentBytes = Buffer.from(JSON.stringify(parent));
+    artifact.predecessorEnvelope = {
+      ...artifact.predecessorEnvelope,
+      parentArtifactHash: createHash("sha256").update(parentBytes).digest("hex"),
+      parentArtifactBytesBase64: parentBytes.toString("base64"),
+    };
+    artifact.dispositions = [{ cardName: CARD, disposition: "NEW_CURRENT", retained: false }];
+    artifact.accounting = {
+      ...artifact.accounting,
+      parentObservationCount: 0,
+      currentObservationCount: 1,
+      retainedHistoryCount: 0,
+      policyDebtCount: 0,
+      missingCurrentTargetCount: 0,
+      missingCurrentTargetCardNames: [],
+      dispositionCount: 1,
+    };
+    const validation = validateRewardsEvidenceArtifact(artifact, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    });
+    expect(validation.structuralErrors).toContain("reconciled history: CURRENT_OBSERVATION_PARENT_REQUIRED");
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes).toContain(
+      "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:reconciled history: CURRENT_OBSERVATION_PARENT_REQUIRED",
+    );
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it("blocks consumer preparation when a byte-consistent child inherits a rejected parent-current row", async () => {
+    const values = syntheticPreparationFixture();
+    const rejectedParent = structuredClone(values.artifact);
+    const legacy = JSON.parse(Buffer.from(rejectedParent.predecessorEnvelope.parentArtifactBytesBase64, "base64").toString("utf8"));
+    legacy.observations = [];
+    legacy.observationsHash = canonicalRewardsEvidenceHistoryHash([]);
+    const legacyBytes = Buffer.from(JSON.stringify(legacy));
+    rejectedParent.predecessorEnvelope = {
+      ...rejectedParent.predecessorEnvelope,
+      parentArtifactHash: createHash("sha256").update(legacyBytes).digest("hex"),
+      parentArtifactBytesBase64: legacyBytes.toString("base64"),
+    };
+    rejectedParent.dispositions = [{ cardName: CARD, disposition: "NEW_CURRENT", retained: false }];
+    rejectedParent.accounting = {
+      ...rejectedParent.accounting,
+      parentObservationCount: 0, currentObservationCount: 1, retainedHistoryCount: 0,
+      policyDebtCount: 0, missingCurrentTargetCount: 0, missingCurrentTargetCardNames: [], dispositionCount: 1,
+    };
+    const rejectedBytes = Buffer.from(JSON.stringify(rejectedParent));
+    const child = structuredClone(values.artifact);
+    child.predecessorEnvelope = {
+      schemaVersion: 1,
+      parentArtifactHash: createHash("sha256").update(rejectedBytes).digest("hex"),
+      parentArtifactBytesBase64: rejectedBytes.toString("base64"),
+    };
+    child.dispositions = [{ cardName: CARD, disposition: "CURRENT", retained: false }];
+    child.accounting = {
+      ...child.accounting,
+      parentObservationCount: 1, currentObservationCount: 1, retainedHistoryCount: 0,
+      policyDebtCount: 0, missingCurrentTargetCount: 0, missingCurrentTargetCardNames: [], dispositionCount: 1,
+    };
+    const validation = validateRewardsEvidenceArtifact(child, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    });
+    expect(validation.structuralErrors).toContain(
+      "reconciled history: RECONCILIATION_PREDECESSOR_INELIGIBLE:CURRENT_OBSERVATION_PARENT_REQUIRED",
+    );
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: child, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes).toContain(
+      "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:reconciled history: RECONCILIATION_PREDECESSOR_INELIGIBLE:CURRENT_OBSERVATION_PARENT_REQUIRED",
+    );
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it("blocks consumer preparation for a child wrapping a stripped reconciled predecessor envelope", async () => {
+    const values = syntheticPreparationFixture();
+    const strippedParent = structuredClone(values.artifact);
+    delete strippedParent.predecessorEnvelope;
+    expect(validateRewardsEvidenceArtifact(strippedParent, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    }).structuralErrors).toContain("reconciled history: RECONCILIATION_PREDECESSOR_MISSING");
+    const strippedBytes = Buffer.from(JSON.stringify(strippedParent));
+    const child = structuredClone(values.artifact);
+    child.predecessorEnvelope = {
+      schemaVersion: 1,
+      parentArtifactHash: createHash("sha256").update(strippedBytes).digest("hex"),
+      parentArtifactBytesBase64: strippedBytes.toString("base64"),
+    };
+    const validation = validateRewardsEvidenceArtifact(child, values.catalog, {
+      now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+    });
+    expect(validation.structuralErrors).toContain(
+      "reconciled history: RECONCILIATION_PREDECESSOR_INELIGIBLE:RECONCILIATION_PREDECESSOR_MISSING",
+    );
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: child, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes).toContain(
+      "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:reconciled history: RECONCILIATION_PREDECESSOR_INELIGIBLE:RECONCILIATION_PREDECESSOR_MISSING",
+    );
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it.each(["missing", "wrong"])("blocks a %s replacement policy without receipt or runtime", async (kind) => {
+    const values = syntheticReplacementPreparationFixture();
+    values.artifact.reconciliationPolicy = kind === "missing" ? null : {
+      ...values.artifact.reconciliationPolicy,
+      parserSourceIdentity: {
+        ...values.artifact.reconciliationPolicy.parserSourceIdentity,
+        sourceHash: "e".repeat(64),
+      },
+    };
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: values.artifact, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes.some((code) => code.startsWith("CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:reconciled history:"))).toBe(true);
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
+  it.each([
+    ["empty current evidence", () => {
+      const values = syntheticPreparationFixture();
+      values.artifact.observations = [];
+      values.artifact.observationsHash = stableHash([]);
+      values.artifact.accounting.currentObservationCount = 0;
+      values.artifact.accounting.missingCurrentTargetCount = 1;
+      values.artifact.accounting.missingCurrentTargetCardNames = [CARD];
+      return values;
+    }, "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID"],
+    ["mismatched capture association", () => {
+      const values = syntheticPreparationFixture();
+      values.artifact.observations[0].evidenceCapture = { ...values.artifact.observations[0].evidenceCapture, captureHash: "e".repeat(64) };
+      values.artifact.observationsHash = stableHash(values.artifact.observations);
+      return values;
+    }, "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID"],
+    ["stale semantic evidence", () => {
+      const values = syntheticPreparationFixture();
+      values.artifact.observations[0].observedAt = "2026-09-10T11:00:00.000Z";
+      values.artifact.observationsHash = stableHash(values.artifact.observations);
+      return values;
+    }, "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID"],
+    ["forged reconciled policy disposition", () => {
+      const values = syntheticPreparationFixture();
+      values.artifact.dispositions[0].disposition = "BLOCKED_POLICY";
+      return values;
+    }, "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID"],
+    ["conflicting supplied role", () => {
+      const values = syntheticPreparationFixture();
+      values.plan.records[0].requiredAssertions[0].role = "DERIVED_FACT";
+      values.plan.recordSetHash = sha256Canonical(values.plan.records);
+      return values;
+    }, "NATIVE_TO_APP_REQUIRED_ASSERTIONS_MISMATCH"],
+    ["conflicting supplied pattern", () => {
+      const values = syntheticPreparationFixture();
+      values.plan.records[0].requiredAssertions[0].fieldPattern = "/forged";
+      values.plan.recordSetHash = sha256Canonical(values.plan.records);
+      return values;
+    }, "NATIVE_TO_APP_REQUIRED_ASSERTIONS_MISMATCH"],
+    ["missing binding", () => {
+      const values = syntheticPreparationFixture();
+      values.input.receiptBridge = null;
+      return values;
+    }, "NATIVE_TO_APP_RECORD_BINDING_MISSING"],
+    ["incompatible binding", () => {
+      const values = syntheticPreparationFixture();
+      values.plan.records[0].recordValueHash = "e".repeat(64);
+      values.plan.recordSetHash = sha256Canonical(values.plan.records);
+      return values;
+    }, "NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
+    ["stale binding", () => syntheticPreparationFixture({ mutateBinding: (binding) => {
+      binding.expiresAt = "2026-09-12T11:05:00.000Z";
+    } }), "NATIVE_TO_APP_STALE"],
+    ["future-invalid binding", () => ({
+      ...syntheticPreparationFixture(), asOf: "2026-09-12T10:00:00.000Z",
+    }), "NATIVE_TO_APP_FUTURE_INVALID"],
+    ["blocked policy", () => {
+      const values = syntheticPreparationFixture();
+      values.plan.records[0].evidenceDebtReasonCodes = ["BLOCKED_POLICY"];
+      values.plan.recordSetHash = sha256Canonical(values.plan.records);
+      return values;
+    }, "NATIVE_TO_APP_POLICY_BLOCKED:BLOCKED_POLICY"],
+  ])("blocks package preparation for %s without receipt or runtime output", async (_label, makeValues, reason) => {
+    const values = makeValues();
+    const packet = await prepareRewardsConsumerPackage({
+      asOf: values.asOf || NOW, receiptBridge: values.input.receiptBridge,
+      preparationInputs: {
+        syntheticOnly: true, catalog: values.catalog, surface: values.input.surface,
+        registry: { surfaces: [{ surfaceId: "REWARDS_CATALOG", ...registrySurface }] },
+        plan: values.plan, artifact: values.artifact, nativeSourceAssociations: [],
+      },
+    });
+    expect(packet.preparationStatus).toBe("BLOCKED");
+    expect(packet.reasonCodes.some((code) => code === reason || code.startsWith(reason + ":"))).toBe(true);
+    expect(packet.receipt).toBeUndefined();
+    expect(packet.nativeSourceAssociations).toEqual([]);
+  });
 
 describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semantic-evidence-v5")(
   "isolated consumer candidate; disposable synthetic authority only", () => {
@@ -475,16 +897,16 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
         return readDirectory(directory, ...args);
       });
       const packet = await prepareRewardsConsumerPackage({ asOf: NOW });
-      expect(packet.partialSemanticRowCount).toBe(15);
-      expect(packet.projectedBindingCount).toBe(0);
+      expect(packet.preparationStatus).toBe("BLOCKED");
       expect(packet.operationalAuthorization).toBe(false);
-      expect(packet.receipt.rows["Upgrade Cash Rewards Visa"]).toBeUndefined();
-      expect(packet.prerequisiteRecords.filter((row) => row.semanticReceiptPresent)).toHaveLength(15);
-      expect(packet.nativeSourceAssociations).toHaveLength(15);
-      expect(packet.nativeSourceAssociations.every((row) => row.prepared === false)).toBe(true);
-      expect(packet.nativeSourceAssociations.every(
-        (row) => row.reason === "RETAINED_RELEASE_CAPTURE_MISSING",
-      )).toBe(true);
+      expect(packet.partialSemanticRowCount).toBe(0);
+      expect(packet.projectedBindingCount).toBe(0);
+      expect(packet.receipt).toBeUndefined();
+      expect(packet.nativeSourceAssociations).toEqual([]);
+      expect(packet.reasonCodes.some((reason) => reason.startsWith(
+        "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:observation source, row, policy, algorithm, or claim roster drift:",
+      ))).toBe(true);
+      expect(packet.prerequisiteRecords.every((row) => row.runtimeBindingPrepared === false)).toBe(true);
     });
   },
 );

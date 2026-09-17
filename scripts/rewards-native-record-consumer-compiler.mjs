@@ -17,6 +17,7 @@ import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-secu
 import { canonicalRewardsRecordParts } from "./catalog-decision-record-values.mjs";
 import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
@@ -178,53 +179,7 @@ export async function intakeAuthenticatedNativeRewardsRelease({
   return capability;
 }
 
-export function reconcileNativeRewardsBindings({ bindings, plan, asOf }) {
-  if (!Array.isArray(bindings) || !Array.isArray(plan?.records) || !isCanonicalIso(asOf)) {
-    throw new TypeError("native binding reconciliation inputs invalid");
-  }
-  const governedSurfaces = new Set(["REWARDS_CATALOG", "ROTATING_CATEGORIES"]);
-  const counts = new Map();
-  for (const binding of bindings) {
-    if (!governedSurfaces.has(binding?.surfaceId)) continue;
-    const key = binding.surfaceId + "\0" + binding.recordId;
-    counts.set(key, (counts.get(key) || 0) + 1);
-  }
-  const accepted = [], outcomes = [];
-  for (const binding of bindings) {
-    if (!governedSurfaces.has(binding?.surfaceId)) continue;
-    const key = binding.surfaceId + "\0" + binding.recordId;
-    const record = plan.records.find((candidate) => candidate.surfaceId === binding.surfaceId
-      && candidate.recordId === binding.recordId);
-    const errors = [];
-    if (counts.get(key) !== 1) errors.push("NATIVE_TO_APP_DUPLICATE_RECORD_BINDING");
-    if (!record || binding.recordValueHash !== record?.recordValueHash
-      || binding.adapterId !== record?.adapterId
-      || binding.adapterContractHash !== record?.adapterContractHash
-      || binding.proofTargetHash !== record?.proofTargetHash
-      || binding.sourceAuthority !== record?.sourceAuthority) {
-      errors.push("NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH");
-    }
-    const assertions = new Map((binding.assertions || []).map((assertion) => [assertion.proofUnit, assertion]));
-    if (!record || assertions.size !== record.requiredAssertions.length
-      || record.requiredAssertions.some((expected) => {
-        const actual = assertions.get(expected.proofUnit);
-        return !actual || actual.fieldPath !== expected.fieldPath || actual.fieldPattern !== expected.fieldPattern
-          || actual.valueHash !== expected.valueHash || actual.role !== expected.role || actual.type !== expected.type;
-      })) errors.push("NATIVE_TO_APP_REQUIRED_ASSERTIONS_MISMATCH");
-    const observed = Date.parse(binding.observedAt), expires = Date.parse(binding.expiresAt);
-    if (!record || !Array.isArray(binding.sources)
-      || binding.sources.length < record.minimumAuthoritativeSources
-      || !Number.isFinite(observed) || !Number.isFinite(expires)
-      || expires <= Date.parse(asOf) || expires <= observed
-      || expires - observed > record.freshnessSlaDays * 86_400_000) {
-      errors.push("NATIVE_TO_APP_SOURCE_OR_LIFECYCLE_MISMATCH");
-    }
-    if (errors.length === 0) accepted.push(structuredClone(binding));
-    outcomes.push({ surfaceId: binding.surfaceId, recordId: binding.recordId,
-      bindingPrepared: errors.length === 0, reasonCodes: [...new Set(errors)] });
-  }
-  return { bindings: accepted, outcomes };
-}
+export { reconcileNativeRewardsBindings };
 
 export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   capability, asOf = new Date().toISOString(),

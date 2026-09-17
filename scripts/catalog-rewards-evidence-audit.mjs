@@ -9,6 +9,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isAcquisitionAccountingError } from "./acquisition-grant-ledger.mjs";
+import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
+import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import {
+  currentRewardsParserExecution,
+  resolveGovernedRewardsEvidencePolicy,
+} from "./rewards-evidence-reconciliation.mjs";
 
 import { JSDOM, VirtualConsole } from "jsdom";
 
@@ -1911,13 +1918,18 @@ function readFreshnessSlaDays() {
   return tightDays;
 }
 
-function readExistingArtifact() {
+function readExistingArtifactBytes() {
   if (!fs.existsSync(OBSERVATIONS_PATH)) return null;
   const stat = fs.lstatSync(OBSERVATIONS_PATH);
   if (!stat.isFile() || stat.isSymbolicLink()) {
     throw new Error("Rewards evidence artifact must be a regular non-symlink file");
   }
-  return JSON.parse(fs.readFileSync(OBSERVATIONS_PATH, "utf8"));
+  return fs.readFileSync(OBSERVATIONS_PATH);
+}
+
+function readExistingArtifact() {
+  const bytes = readExistingArtifactBytes();
+  return bytes ? JSON.parse(bytes) : null;
 }
 
 function isSha256(value) {
@@ -2062,6 +2074,18 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     }
     if (artifact.catalogDebtHash !== stableHash(artifact.catalogDebt || [])) {
       structuralErrors.push("catalogDebtHash does not match catalogDebt");
+    }
+    if (classifyRewardsEvidenceArtifact(artifact).kind === "RECONCILED"
+      || options.historyParentArtifact !== undefined) {
+      const history = validateReconciledRewardsEvidenceHistory({
+        artifact,
+        parentArtifact: options.historyParentArtifact,
+        parentArtifactHash: options.historyParentArtifactHash,
+        targets: options.historyTargets || targets.map((target) => ({
+          ...target, algorithmVersion: artifact.algorithmVersion,
+        })),
+      });
+      structuralErrors.push(...history.errors.map((error) => "reconciled history: " + error));
     }
   }
 
@@ -2264,136 +2288,68 @@ function buildCatalogDebt(targets, observationByName) {
 }
 
 export async function runRewardsEvidenceAudit(options) {
-  const catalog = readCatalog();
-  const freshnessSlaDays = readFreshnessSlaDays();
-  const targets = buildRewardsEvidenceTargets(catalog);
+  const preparationInputs = options.preparationInputs || null;
+  if (preparationInputs && options.mode !== "prepare") {
+    throw new TypeError("injected audit inputs are limited to non-writing prepare mode");
+  }
+  const catalog = preparationInputs?.catalog || readCatalog();
+  const freshnessSlaDays = preparationInputs?.freshnessSlaDays || readFreshnessSlaDays();
+  const targets = preparationInputs?.targets || buildRewardsEvidenceTargets(catalog);
   const releaseLock = options.mode === "write" || options.mode === "replay"
     ? acquireExclusiveEvidenceLock(OBSERVATIONS_LOCK_PATH)
     : null;
   try {
-    const existing = readExistingArtifact();
-  if (options.mode === "status" || options.mode === "check") {
-    const result = validateRewardsEvidenceArtifact(existing, catalog, {
+    const existing = preparationInputs?.existing === undefined
+      ? readExistingArtifact()
+      : preparationInputs.existing;
+    const parentArtifactBytes = preparationInputs?.parentArtifactBytes
+      || options.reconciliation?.parentArtifactBytes || (
+        options.mode === "write" || options.mode === "replay" ? readExistingArtifactBytes() : null
+      );
+    const constructionOptions = { ...options, generatedAt: options.generatedAt || new Date().toISOString() };
+    if (parentArtifactBytes) {
+      const parserExecution = currentRewardsParserExecution();
+      constructionOptions.reconciliation = {
+        ...(constructionOptions.reconciliation || {}),
+        parentArtifactBytes,
+        policy: parserExecution ? resolveGovernedRewardsEvidencePolicy({
+          parentObservations: existing?.observations || [],
+          targets: targets.map((target) => ({ ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION })),
+          parserExecution,
+        }) : null,
+      };
+    }
+    return await runRewardsEvidenceAuditConstruction({
+      options: constructionOptions,
+      catalog,
       freshnessSlaDays,
-      enforcePromotedGate: options.mode === "check",
-      requiredPromotedCardNames: options.mode === "check"
-        ? Object.keys(catalog.REWARDS_EVIDENCE?.rows || {}).sort()
-        : null,
+      targets: targets.map((target) => ({ ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION })),
+      existing,
+      operations: preparationInputs?.operations || {
+        algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+        allowedHosts: REWARDS_EVIDENCE_ALLOWED_HOSTS,
+        hostAttestationOwners: OFFICIAL_HOST_ATTESTATION_OWNERS,
+        defaultLimit: DEFAULT_LIMIT,
+        maxRedirects: MAX_REDIRECTS,
+        maxResponseBytes: MAX_RESPONSE_BYTES,
+        maxResponseHeaderBytes: MAX_RESPONSE_HEADER_BYTES,
+        stableHash,
+        surfaceContractHash: getRewardsSurfaceContractHash,
+        validateArtifact: validateRewardsEvidenceArtifact,
+        observationFactSourceMatchesTarget,
+        observationMatchesTarget,
+        replayObservation: replayRewardsEvidenceObservation,
+        selectCandidates: selectRewardsEvidenceAuditCandidates,
+        fetchObservation: fetchRewardsEvidenceObservation,
+        mapWithConcurrency,
+        sanitizeObservation: sanitizeRewardsObservationForStorage,
+        buildCatalogDebt,
+        writeArtifact: (artifact) => writeRewardsEvidenceArtifactAtomically(OBSERVATIONS_PATH, artifact),
+        log: (message) => console.log(message),
+        logError: (message) => console.error(message),
+        setExitCode: (code) => { process.exitCode = code; },
+      },
     });
-    for (const error of options.mode === "check" ? result.errors : result.structuralErrors) {
-      console.error(`- ${error}`);
-    }
-    console.log(JSON.stringify(result, null, 2));
-    if (options.mode === "check" && result.errors.length > 0) process.exitCode = 1;
-    return result;
-  }
-
-  const currentTargetByName = new Map(targets.map((target) => [target.cardName, target]));
-  const existingByName = new Map(
-    (Array.isArray(existing?.observations) ? existing.observations : [])
-      .filter((observation) => currentTargetByName.has(observation?.cardName))
-      .map((observation) => [observation.cardName, observation]),
-  );
-  const previous = new Map();
-  const replayed = [];
-  let fetched = [];
-  if (options.mode === "replay") {
-    for (const target of targets) {
-      const observation = existingByName.get(target.cardName);
-      if (!observation || !observationFactSourceMatchesTarget(observation, target)) continue;
-      const replay = replayRewardsEvidenceObservation(target, observation);
-      previous.set(target.cardName, replay);
-      replayed.push(replay);
-    }
-    if (replayed.length === 0) {
-      throw new Error("No contract-matching rewards evidence captures were available for replay");
-    }
-  } else {
-    for (const observation of existingByName.values()) {
-      const target = currentTargetByName.get(observation.cardName);
-      if (observationMatchesTarget(observation, target)) previous.set(observation.cardName, observation);
-    }
-    const selected = selectRewardsEvidenceAuditCandidates(targets, previous, {
-      ...options,
-      freshnessSlaDays,
-      now: new Date(),
-    });
-    if (selected.length === 0) throw new Error("No fetchable rewards evidence targets matched this bounded run");
-    fetched = await mapWithConcurrency(
-      selected,
-      options.concurrency,
-      (target) => fetchRewardsEvidenceObservation(target, options.timeoutMs, {
-        previousObservation: previous.get(target.cardName) || null,
-      }),
-    );
-    for (const observation of fetched) previous.set(observation.cardName, observation);
-  }
-  const observations = targets.flatMap((target) => {
-    const observation = previous.get(target.cardName);
-    return observation ? [sanitizeRewardsObservationForStorage(observation)] : [];
-  });
-  const observationByName = new Map(observations.map((observation) => [observation.cardName, observation]));
-  const catalogDebt = buildCatalogDebt(targets, observationByName);
-  const artifact = {
-    schemaVersion: 2,
-    algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
-    catalogVersion: String(catalog.version || "unknown"),
-    generatedAt: new Date().toISOString(),
-    rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG),
-    surfaceContractHash: getRewardsSurfaceContractHash(),
-    sourceRegistryHash: stableHash(targets.map((target) => ({
-      cardName: target.cardName,
-      sourcePolicyHash: target.sourcePolicyHash,
-    }))),
-    policy: {
-      sourceDiscovery: "PUBLIC_WELCOME_BONUSES exact raw-name equality only; no normalization or fuzzy matching",
-      allowedHosts: REWARDS_EVIDENCE_ALLOWED_HOSTS,
-      hostAttestationOwners: OFFICIAL_HOST_ATTESTATION_OWNERS,
-      hostPolicy: "Redirects are limited to the source-specific reviewed issuer host group",
-      defaultBatchLimit: DEFAULT_LIMIT,
-      concurrency: options.concurrency,
-      timeoutMs: options.timeoutMs,
-      maxRedirects: MAX_REDIRECTS,
-      maxResponseBytes: MAX_RESPONSE_BYTES,
-      maxResponseHeaderBytes: MAX_RESPONSE_HEADER_BYTES,
-      dnsPolicy: "Resolve and review every HTTPS hop, then pin the request to reviewed public addresses",
-      semanticPolicy: "Every modeled reward rate, category, merchant, program, temporal category, and cap must have nearby official text",
-      promotionPolicy: "Candidate evidence remains explicit debt until a separate governed catalog change",
-      freshnessSlaDays,
-    },
-    catalogDebt,
-    catalogDebtHash: stableHash(catalogDebt),
-    observations,
-    observationsHash: stableHash(observations),
-  };
-  const provisional = validateRewardsEvidenceArtifact(artifact, catalog, {
-    freshnessSlaDays,
-    enforcePromotedGate: false,
-  });
-  artifact.summary = {
-    totalRowCount: provisional.totalRowCount,
-    promotedRowCount: provisional.promotedRowCount,
-    verifiedPromotedCount: provisional.verifiedPromotedCount,
-    promotedDebtCount: provisional.promotedDebtCount,
-    exactCandidateDebtCount: provisional.exactCandidateDebtCount,
-    semanticallyVerifiedCandidateDebtCount: provisional.semanticallyVerifiedCandidateDebtCount,
-    unmatchedDebtCount: provisional.unmatchedDebtCount,
-    observedRowCount: provisional.observedRowCount,
-    fetchedThisRun: fetched.length,
-    replayedThisRun: replayed.length,
-  };
-  writeRewardsEvidenceArtifactAtomically(OBSERVATIONS_PATH, artifact);
-  console.log(JSON.stringify({
-    attempted: fetched.length,
-    replayed: replayed.length,
-    fetchStatuses: Object.fromEntries(
-      [...new Set(fetched.map((entry) => entry.fetchStatus))]
-        .sort()
-        .map((status) => [status, fetched.filter((entry) => entry.fetchStatus === status).length]),
-    ),
-    ...artifact.summary,
-  }, null, 2));
-  return provisional;
   } finally {
     if (releaseLock) releaseLock();
   }

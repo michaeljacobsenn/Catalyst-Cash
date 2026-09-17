@@ -4,11 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  buildCurrentRewardsEvidenceReceipt,
+  buildRewardsEvidenceReceipt,
   renderRewardsEvidenceReceipt,
   rewardsSurfaceFromContract,
 } from "./generate-rewards-evidence-receipt.mjs";
-import { buildRewardsEvidenceTargets, stableHash } from "./catalog-rewards-evidence-audit.mjs";
+import {
+  buildRewardsEvidenceTargets, stableHash, validateRewardsEvidenceArtifact,
+} from "./catalog-rewards-evidence-audit.mjs";
 import { decodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import {
@@ -24,6 +26,7 @@ import { canonicalRewardsRecordParts } from "./catalog-decision-record-values.mj
 import {
   isCanonicalIso, sha256Bytes, sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
+import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = "rewards-semantic-evidence-v5";
@@ -61,6 +64,7 @@ export function projectRewardsConsumerReceipt({
     .map((binding) => [binding.recordId, binding]));
   const result = structuredClone(receipt);
   const outcomes = [];
+  const validatedBindingProfiles = new Map();
   for (const [cardName, row] of Object.entries(result.rows)) {
     // Never retain a caller's unvalidated projection.
     delete row.recordEvidenceBinding;
@@ -102,12 +106,19 @@ export function projectRewardsConsumerReceipt({
       if (binding.observedAt !== row.observedAt
         || binding.sources.length !== 1
         || binding.sources.some((source) => source.url !== row.resolvedRow.source
-          || source.contentHash !== row.contentHash
           || source.captureHash !== row.evidenceCaptureHash)) {
         errors.push("SEMANTIC_TO_TYPED_SOURCE_ASSOCIATION_INVALID");
       }
     }
     if (errors.length === 0) {
+      validatedBindingProfiles.set(recordId, {
+        bindingCanonicalHash: sha256Canonical(binding),
+        assertions: policy.requiredAssertions.map((assertion) => ({
+          proofUnit: assertion.proofUnit, fieldPath: assertion.fieldPath,
+          fieldPattern: assertion.fieldPattern, role: assertion.role,
+          valueHash: assertion.valueHash, valueType: assertion.type,
+        })),
+      });
       row.recordEvidenceBinding = {
         schemaVersion: 1, adapterId: VERSION, surfaceId: record.surfaceId,
         recordId, recordValueHash: binding.recordValueHash,
@@ -132,7 +143,64 @@ export function projectRewardsConsumerReceipt({
       semanticProofTargetHash: row.rowFactHash,
     });
   }
-  return { receipt: result, outcomes, bridgeHash: resolution.bundleCanonicalHash };
+  return { receipt: result, outcomes, bridgeHash: resolution.bundleCanonicalHash, validatedBindingProfiles };
+}
+
+function planClosedBridgeBindings(bindings, profiles) {
+  return bindings.map((binding) => {
+    const profile = profiles?.get(binding.recordId);
+    const profilesByProofUnit = new Map(profile?.assertions?.map((assertion) => [
+      assertion.proofUnit, assertion,
+    ]));
+    const profileMatchesBinding = profile?.bindingCanonicalHash === sha256Canonical(binding);
+    return {
+      ...binding,
+      assertions: (binding.assertions || []).map((assertion) => {
+        const validated = profilesByProofUnit.get(assertion.proofUnit);
+        if (!profileMatchesBinding || !validated || assertion.fieldPath !== validated.fieldPath
+          || assertion.valueHash !== validated.valueHash || assertion.valueType !== validated.valueType) return assertion;
+        return { ...assertion, fieldPattern: validated.fieldPattern, role: validated.role };
+      }),
+    };
+  });
+}
+
+export function buildRewardsConsumerReadiness({
+  plan, receiptBridge = null, asOf, validatedBindingProfiles = null,
+}) {
+  if (!isCanonicalIso(asOf) || !Array.isArray(plan?.records)) {
+    throw new TypeError("rewards consumer readiness inputs invalid");
+  }
+  const resolution = resolveCatalogRecordReceiptBridge(receiptBridge);
+  const governed = plan.records.filter((record) =>
+    ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(record.surfaceId));
+  if (receiptBridge && resolution.recordContractHash !== plan.recordContractHash) {
+    return {
+      operationalAuthorization: false,
+      bridgeHash: resolution.bundleCanonicalHash,
+      bindings: [],
+      outcomes: governed.map((record) => ({
+        surfaceId: record.surfaceId,
+        recordId: record.recordId,
+        policyStatus: "BLOCKED",
+        bindingStatus: "INCOMPATIBLE",
+        currentnessStatus: "NOT_EVALUATED",
+        preparationStatus: "BLOCKED",
+        bindingPrepared: false,
+        reasonCodes: ["NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
+      })),
+    };
+  }
+  const reconciliation = reconcileNativeRewardsBindings({
+    bindings: planClosedBridgeBindings(resolution.bindings, validatedBindingProfiles),
+    plan,
+    asOf,
+  });
+  return {
+    ...reconciliation,
+    bridgeHash: resolution.bundleCanonicalHash,
+    operationalAuthorization: false,
+  };
 }
 
 export function buildRewardsConsumerCandidateFiles({ receipt, root = ROOT }) {
@@ -199,22 +267,116 @@ export function buildRewardsConsumerCandidateFiles({ receipt, root = ROOT }) {
 
 export async function prepareRewardsConsumerPackage({
   root = ROOT, asOf = new Date().toISOString(), receiptBridge = null,
+  preparationInputs = null,
 } = {}) {
   if (path.resolve(root) !== ROOT) throw new TypeError("preparation uses this isolated checkout");
+  if (preparationInputs !== null && preparationInputs?.syntheticOnly !== true) {
+    throw new TypeError("preparation inputs are limited to explicitly synthetic tests");
+  }
   const readJson = (relative) => JSON.parse(fs.readFileSync(path.join(root, relative), "utf8"));
-  const catalog = readJson("public/data/catalog.json");
-  const surface = rewardsSurfaceFromContract(readJson("catalog/surface-contract.json"));
-  const registry = readJson("catalog/maintenance-surface-registry.json");
+  const catalog = preparationInputs?.catalog || readJson("public/data/catalog.json");
+  const surface = preparationInputs?.surface
+    || rewardsSurfaceFromContract(readJson("catalog/surface-contract.json"));
+  const registry = preparationInputs?.registry || readJson("catalog/maintenance-surface-registry.json");
   const registrySurface = registry.surfaces.find((row) => row.surfaceId === "REWARDS_CATALOG");
-  const receipt = buildCurrentRewardsEvidenceReceipt({ root, now: new Date(asOf) });
-  const plan = await buildCatalogRecordWatchPlan({ root, generatedAt: asOf });
+  const plan = preparationInputs?.plan || await buildCatalogRecordWatchPlan({ root, generatedAt: asOf });
+  const artifact = preparationInputs?.artifact || readJson("catalog/evidence/rewards-evidence-observations.json");
+  const artifactValidation = validateRewardsEvidenceArtifact(
+    artifact,
+    catalog,
+    { now: new Date(asOf), freshnessSlaDays: surface.freshness.tightDays, enforcePromotedGate: false },
+  );
+  if (artifactValidation.structuralErrors.length > 0) {
+    const nativeReadiness = buildRewardsConsumerReadiness({ plan, receiptBridge, asOf });
+    const reasonCodes = [
+      ...artifactValidation.structuralErrors.map((error) =>
+        "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:" + error),
+      ...nativeReadiness.outcomes.flatMap((outcome) => outcome.reasonCodes),
+    ].filter((reason, index, all) => all.indexOf(reason) === index).sort();
+    const prerequisiteRecords = plan.records
+      .filter((record) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(record.surfaceId))
+      .map((record) => ({
+        ...record, semanticReceiptPresent: false, runtimeBindingPrepared: false,
+        runtimeBindingReasons: reasonCodes,
+        captureAssociation: null,
+        missingInputs: record.requiredAssertions.map((assertion) => ({
+          proofUnit: assertion.proofUnit, fieldPath: assertion.fieldPath,
+          valueHash: assertion.valueHash, valueType: assertion.type,
+          prerequisite: "current rewards evidence artifact with exact target associations",
+        })),
+      }));
+    return {
+      schemaVersion: 1, type: "rewards-consumer-preparation", asOf, operationalAuthorization: false,
+      preparationStatus: "BLOCKED", reasonCodes, partialSemanticRowCount: 0, projectedBindingCount: 0,
+      recordContractHash: plan.recordContractHash, typedAdapterContractHash: plan.typedAdapterContractHash,
+      watchPlanHash: plan.planCanonicalHash,
+      wholeSectionPrerequisites: plan.surfaceSummaries
+        .filter((row) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId)),
+      outcomes: prerequisiteRecords.map((record) => ({
+        recordId: record.recordId, surfaceId: record.surfaceId, runtimeBindingPrepared: false,
+        reasonCodes,
+      })),
+      prerequisiteRecords,
+      nativeReadiness,
+      nativeSourceAssociations: [],
+    };
+  }
+  const debtNames = new Set(artifactValidation.promotedDebt.map((entry) => entry.cardName));
+  const verifiedPromotedCardNames = buildRewardsEvidenceTargets(catalog)
+    .filter((target) => target.cohort === "PROMOTED_VERIFIED" && !debtNames.has(target.cardName))
+    .map((target) => target.cardName);
+  const receipt = buildRewardsEvidenceReceipt({
+    artifact, catalog, surface, now: new Date(asOf), verifiedPromotedCardNames,
+  });
   const projection = projectRewardsConsumerReceipt({
     receipt, catalog: catalog.REWARDS_CATALOG,
     adapterContractHash: plan.typedAdapterContractHash,
     recordContractHash: plan.recordContractHash,
     registrySurface, surface, receiptBridge, asOf,
   });
-  const observations = readJson("catalog/evidence/rewards-evidence-observations.json").observations;
+  const nativeReadiness = buildRewardsConsumerReadiness({
+    plan, receiptBridge, asOf, validatedBindingProfiles: projection.validatedBindingProfiles,
+  });
+  const observations = artifact.observations;
+  const governedRecords = plan.records.filter((record) =>
+    ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(record.surfaceId));
+  const projectionByRecordId = new Map(projection.outcomes.map((outcome) => [outcome.recordId, outcome]));
+  const dispositionByCardName = new Map((artifact.dispositions || []).map((entry) => [entry.cardName, entry]));
+  const projectionFailures = governedRecords.flatMap((record) => {
+    const outcome = projectionByRecordId.get(record.recordId);
+    const native = nativeReadiness.outcomes.find((entry) => entry.recordId === record.recordId
+      && entry.surfaceId === record.surfaceId);
+    const reasons = [];
+    const cardName = outcome?.cardName || Object.keys(catalog.REWARDS_CATALOG || {}).find((name) =>
+      "rewards-card:" + normalizeIdentity(name) === record.recordId);
+    const disposition = cardName && dispositionByCardName.get(cardName);
+    if (!outcome) reasons.push("CURRENT_SEMANTIC_RECEIPT_MISSING");
+    else if (!outcome.runtimeBindingPrepared) reasons.push(...outcome.reasonCodes);
+    if (disposition && !["CURRENT", "NEW_CURRENT"].includes(disposition.disposition)) {
+      reasons.push("RECONCILIATION_POLICY_BLOCKED:" + disposition.disposition);
+    }
+    if (!native?.bindingPrepared) reasons.push(...(native?.reasonCodes || ["NATIVE_TO_APP_RECORD_BINDING_MISSING"]));
+    return reasons;
+  });
+  if (projectionFailures.length > 0) {
+    const reasonCodes = [...new Set(projectionFailures)].sort();
+    return {
+      schemaVersion: 1, type: "rewards-consumer-preparation", asOf, operationalAuthorization: false,
+      preparationStatus: "BLOCKED", reasonCodes, partialSemanticRowCount: 0, projectedBindingCount: 0,
+      recordContractHash: plan.recordContractHash, typedAdapterContractHash: plan.typedAdapterContractHash,
+      watchPlanHash: plan.planCanonicalHash,
+      wholeSectionPrerequisites: plan.surfaceSummaries
+        .filter((row) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId)),
+      outcomes: governedRecords.map((record) => ({
+        recordId: record.recordId, surfaceId: record.surfaceId, runtimeBindingPrepared: false, reasonCodes,
+      })),
+      prerequisiteRecords: governedRecords.map((record) => ({
+        ...record, semanticReceiptPresent: false, runtimeBindingPrepared: false,
+        runtimeBindingReasons: reasonCodes, captureAssociation: null,
+      })),
+      nativeReadiness, nativeSourceAssociations: [],
+    };
+  }
   const prerequisiteRecords = plan.records
     .filter((record) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(record.surfaceId))
     .map((record) => {
@@ -245,7 +407,7 @@ export async function prepareRewardsConsumerPackage({
     });
   return {
     schemaVersion: 1, type: "rewards-consumer-preparation",
-    asOf, operationalAuthorization: false,
+    asOf, operationalAuthorization: false, preparationStatus: "READY_FOR_FURTHER_REVIEW", reasonCodes: [],
     partialSemanticRowCount: Object.keys(receipt.rows).length,
     projectedBindingCount: projection.outcomes.filter((row) => row.runtimeBindingPrepared).length,
     recordContractHash: plan.recordContractHash,
@@ -254,7 +416,9 @@ export async function prepareRewardsConsumerPackage({
     wholeSectionPrerequisites: plan.surfaceSummaries
       .filter((row) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId)),
     outcomes: projection.outcomes, prerequisiteRecords,
-    nativeSourceAssociations: await prepareRetainedNativeRewardsAssociations({ receipt, root }),
+    nativeReadiness,
+    nativeSourceAssociations: preparationInputs?.nativeSourceAssociations
+      || await prepareRetainedNativeRewardsAssociations({ receipt, root }),
     receipt: projection.receipt,
   };
 }
