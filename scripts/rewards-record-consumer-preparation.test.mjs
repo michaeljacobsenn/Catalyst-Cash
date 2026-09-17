@@ -6,6 +6,8 @@ import {
   buildRewardsConsumerReadiness,
   projectRewardsConsumerReceipt,
   prepareRewardsConsumerPackage,
+  prepareAuthenticatedRewardsConsumerEvidence,
+  validateHistoricalRewardsProjection,
 } from "./rewards-record-consumer-preparation.mjs";
 import {
   buildNativeRewardsBridgeCandidate, intakeAuthenticatedNativeRewardsRelease,
@@ -223,7 +225,7 @@ function syntheticPreparationFixture({ mutateBinding } = {}) {
     evidenceDebtReasonCodes: [], sourceCandidates: [{ url: SOURCE }], requiredAssertions: input.policy.requiredAssertions,
   };
   return {
-    artifact, input, catalog, plan: {
+    artifact, parentArtifact, parentArtifactHash, input, catalog, plan: {
       records: [planRecord], recordSetHash: sha256Canonical([planRecord]), recordContractHash: CONTRACT_HASH,
       typedAdapterContractHash: ADAPTER_HASH, planCanonicalHash: "synthetic-plan", surfaceSummaries: [],
     },
@@ -295,6 +297,28 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     await expect(compileAuthenticatedNativeRewardsConsumerReceipt({ capability: bridge, asOf: NOW })).rejects.toThrow("authenticated");
     expect(() => resolveCompiledNativeRecordBindings({ type: "authenticated-native-rewards-preparation" }, NOW)).toThrow("authenticated");
     await expect(intakeAuthenticatedNativeRewardsRelease({ asOf: NOW, appSnapshotCommit: "f".repeat(40), ledger: null })).rejects.toThrow("real governed ledger");
+  });
+  it("retains exact-parent diagnostics while refusing unexplained historical projection drift", () => {
+    const values = syntheticPreparationFixture();
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: values.artifact, parentArtifact: values.parentArtifact,
+      parentArtifactHash: values.parentArtifactHash, catalog: values.catalog, asOf: NOW,
+    })).toThrow("PARENT_ARTIFACT_INVALID");
+    const forged = structuredClone(values.artifact);
+    forged.accounting.retainedHistoryCount = 999;
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: forged, parentArtifact: values.parentArtifact,
+      parentArtifactHash: values.parentArtifactHash, catalog: values.catalog, asOf: NOW,
+    })).toThrow("unexplained drift");
+  });
+  it("rejects caller-constructed historical and native capability lookalikes", async () => {
+    await expect(prepareAuthenticatedRewardsConsumerEvidence({
+      historicalProjection: { type: "validated-historical-rewards-projection" },
+      nativeCapability: { type: "authenticated-native-rewards-preparation" }, asOf: NOW,
+    })).rejects.toThrow("historical projection capability");
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: {}, parentArtifact: {}, parentArtifactHash: "not-a-hash", catalog: {}, asOf: NOW,
+    })).toThrow("historical rewards projection inputs");
   });
   it("builds selected-record readiness before any receipt projection and keeps authority false", () => {
     const records = [{

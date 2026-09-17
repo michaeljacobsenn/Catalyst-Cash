@@ -6,6 +6,7 @@ import { register } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { campaignFixture, createOfflineRoleAuthority, runtime, native } from './test-helpers/bounded-offline.mjs';
 import { createDisposableNativeRewards } from './test-helpers/disposable-native-rewards.mjs';
+import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
 register('./bounded-native-loader.mjs', import.meta.url);
 
 test('exact ten-record CLI uses governed registration, durable dispatch and original authenticated receipts', async t => {
@@ -71,11 +72,14 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
   const again = invoke([path.join(runtime, 'tools/sync-record-release.mjs'), '--release', recordDir,
     '--expected-app-commit', c.pilot.applicationSnapshotCommit, '--max-age-seconds', '600']); assert.equal(again.status, 0, again.stderr);
   const releaseBindingHash = f.control.sha256Hex(fs.readFileSync(binding));
+  const lifecycleId = 'a6-' + releaseBindingHash;
   const roleAuthority = await createOfflineRoleAuthority(c.root, { manifestDigest: c.pilot.manifestDigest,
+    lifecycleId, authorityId: lifecycleId + '-e1', authorityEpoch: 1,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, runtimeRootHash: c.runtimeRootHash,
     selectionHash: c.config.selectionHash, sourceGroupsHash: c.config.sourceGroupsHash, releaseBindingHash,
     releaseBundle: bundle, releaseBinding: binding, validFrom: c.config.validFrom, validUntil: c.config.validUntil });
   const config = await c.sign({ ...c.config, watcherTrustHash: f.transport.context.trustStore.canonicalHash,
+    lifecycleId, authorityId: lifecycleId + '-e1', authorityEpoch: 1, supersedes: null,
     releaseBindingHash,
     releaseBundle: bundle, releaseBinding: binding, stateRoot: f.stateRoot,
     watcherPrincipalId: f.transport.context.signingCredential.principalId,
@@ -88,6 +92,8 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: f.transport.context.trustStore.trustStorePath,
       CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: f.transport.context.trustStore.canonicalHash } });
   fs.writeFileSync(c.file, JSON.stringify(config));
+  fs.rmSync(path.join(f.stateRoot, 'a6-authority-revocations'), { recursive: true, force: true });
+  await initializeA6AuthorityRevocationFloor({ root: path.join(f.stateRoot, 'a6-authority-revocations'), authority: config });
   const result = invoke([path.join(runtime, 'tools/run-bounded-pilot.mjs'), '--pilot-manifest', process.env.OPTION_B_MANIFEST || path.resolve(process.cwd(), 'catalog/option-b-pilot-manifest.json'),
     '--pilot-manifest-digest', c.pilot.manifestDigest, ...trust]);
   assert.ok([0, 4].includes(result.status), result.stderr + result.stdout);
@@ -101,6 +107,12 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
     const boundedAttempt = l.db.prepare('SELECT attempt_id,run_kind,state,published_at FROM attempts WHERE attempt_id=?').get(receiptRows[0].attempt_id);
     assert.deepEqual({ runKind: boundedAttempt.run_kind, state: boundedAttempt.state, published: boundedAttempt.published_at !== null },
       { runKind: 'SCOPED', state: 'COMMITTED', published: true });
+    const published = l.verifyPublishedAttempt(boundedAttempt.attempt_id);
+    const dispatchArtifact = published.artifacts.find(artifact => artifact.name === 'bounded-dispatch-bindings.json');
+    assert.ok(dispatchArtifact);
+    const dispatchBindings = JSON.parse(fs.readFileSync(path.join(published.attempt.artifact_path, dispatchArtifact.name), 'utf8'));
+    assert.equal(dispatchBindings.length, 10);
+    assert.equal(new Set(dispatchBindings.map(entry => entry.binding.sourceId)).size, 10);
     const starts = fs.readFileSync(c.ledgerPath, 'utf8').trim().split('\n').map(JSON.parse).filter(r => r.campaign.startsWith('approved-option-b-'));
     assert.equal(starts.length, 10);
     const exported = (await native('lib/watcher-transport-export.mjs')).buildCandidateWatcherTransportBridgeArtifactSet({ ledger: l,

@@ -22,6 +22,10 @@ import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconci
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
 const AUTHENTICATED_RELEASES = new WeakMap();
+const UNRESOLVED_POLICY_DEBT_RECORD_IDS = new Set([
+  "rewards-card:costco-anywhere-visa-business-card-by-citi",
+  "rewards-card:costco-anywhere-visa-card-by-citi",
+]);
 const COLLECTION_KINDS = {
   "host-approvals.json": "HOST_APPROVALS",
   "host-attestations.json": "HOST_ATTESTATIONS",
@@ -212,14 +216,32 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     binding.surfaceId + "\0" + binding.recordId, binding,
   ]));
   const outcomes = [];
-  for (const [cardName, target] of targets) {
-    const recordValue = canonicalRewardsRecordParts(catalog.REWARDS_CATALOG, cardName).recordValue;
-    const record = plan.records.find((candidate) => candidate.surfaceId === "REWARDS_CATALOG"
-      && candidate.recordValueHash === sha256Canonical(recordValue));
+  const selectedRecords = native.boundedDispatchProof?.selectedRecords;
+  const boundedCohort = native.boundedDispatchProof !== undefined;
+  if (boundedCohort && (!Array.isArray(selectedRecords) || selectedRecords.length !== 10)) {
+    throw new TypeError("exact selected native cohort required for compilation");
+  }
+  const selectedByKey = boundedCohort
+    ? new Map(selectedRecords.map((record) => [record.surfaceId + "\0" + record.recordId, record]))
+    : new Map(plan.records.filter((record) => record.surfaceId === "REWARDS_CATALOG"
+      && nativeByKey.has(record.surfaceId + "\0" + record.recordId))
+      .map((record) => [record.surfaceId + "\0" + record.recordId, record]));
+  if (boundedCohort && (selectedByKey.size !== 10 || [...selectedByKey.values()].some((record) =>
+    record.surfaceId !== "REWARDS_CATALOG"))) {
+    throw new TypeError("selected native cohort must contain ten distinct rewards records");
+  }
+  for (const record of selectedByKey.values()) {
+    const cardName = Object.keys(catalog.REWARDS_CATALOG).find((candidate) =>
+      "rewards-card:" + candidate.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/&/g, " and ").replace(/\+/g, " plus ").toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") === record.recordId);
+    const target = targets.get(cardName);
     const binding = nativeByKey.get(record.surfaceId + "\0" + record.recordId);
     const source = binding?.sources?.[0];
     const raw = source && embedded.get("captures/" + source.captureHash + ".bin");
-    if (!raw || source.url !== target.sourceUrl || Date.parse(binding.expiresAt) <= Date.parse(asOf)) continue;
+    if (!target || !binding || !raw || source.url !== target.sourceUrl
+      || Date.parse(binding.expiresAt) <= Date.parse(asOf)
+      || UNRESOLVED_POLICY_DEBT_RECORD_IDS.has(record.recordId)) continue;
     const semantic = evaluateRewardsSemanticEvidence(cardName, target.claims, raw, source.captureMediaType,
       { includeNormalizedCapture: true });
     if (semantic.semanticStatus !== "VERIFIED" || !semantic.normalizedCapture) continue;
@@ -229,6 +251,9 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
       ...(resolved.inheritanceChain.length > 1 ? { inheritanceChain: resolved.inheritanceChain } : {}),
       observedAt: binding.observedAt, provedClaimIds: semantic.claimResults.map((claim) => claim.claimId).sort(),
       resolvedRow: resolved.row, rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash };
+  }
+  if (Object.keys(receipt.rows).length > selectedByKey.size) {
+    throw new TypeError("compiled receipt contains a non-selected record");
   }
   for (const [cardName, row] of Object.entries(receipt.rows)) {
     const recordValue = canonicalRewardsRecordParts(catalog.REWARDS_CATALOG, cardName).recordValue;
@@ -302,16 +327,48 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
         };
       }
     }
+    if (UNRESOLVED_POLICY_DEBT_RECORD_IDS.has(record.recordId)) errors.push("POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED");
     outcomes.push({ cardName, recordId: record.recordId, runtimeBindingPrepared: errors.length === 0, reasonCodes: errors });
   }
+  const terminalByRecordId = new Set(outcomes.map((outcome) => outcome.recordId));
+  for (const record of selectedByKey.values()) {
+    if (terminalByRecordId.has(record.recordId)) continue;
+    const cardName = Object.keys(catalog.REWARDS_CATALOG).find((candidate) =>
+      "rewards-card:" + candidate.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/&/g, " and ").replace(/\+/g, " plus ").toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") === record.recordId);
+    const reconciliationOutcome = reconciliation.outcomes.find((outcome) =>
+      outcome.surfaceId === record.surfaceId && outcome.recordId === record.recordId);
+    outcomes.push({ cardName: cardName || null, recordId: record.recordId, runtimeBindingPrepared: false,
+      reasonCodes: UNRESOLVED_POLICY_DEBT_RECORD_IDS.has(record.recordId)
+        ? ["POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED"]
+        : reconciliationOutcome?.reasonCodes?.length
+          ? reconciliationOutcome.reasonCodes : ["NATIVE_TO_SEMANTIC_CAPTURE_OR_ASSERTION_FAILURE"] });
+  }
+  outcomes.sort((left, right) => left.recordId < right.recordId ? -1 : left.recordId > right.recordId ? 1 : 0);
+  if (outcomes.length !== selectedByKey.size) throw new TypeError("selected compiler outcomes incomplete");
   // Preserve the exact authenticated native signed objects in one associated
   // receipt child. Final P-256 envelope signs both receipt and native closure.
-  receipt.nativeRecordProofBridge = native.bridge;
+  receipt.nativeRecordProofBridge = structuredClone(native.bridge);
   if (native.boundedDispatchProof) receipt.boundedDispatchProvenance = structuredClone(native.boundedDispatchProof);
-  native.compiledBindings = compiledBindings;
-  native.compiledReceipt = receipt;
+  const eligibleRecordIds = new Set(outcomes.filter((outcome) => outcome.runtimeBindingPrepared)
+    .map((outcome) => outcome.recordId));
+  native.compiledBindings = boundedCohort
+    ? compiledBindings.filter((binding) => eligibleRecordIds.has(binding.recordId))
+    : [
+      ...compiledBindings,
+      // Rotating entries remain associated with their verified parent receipt at
+      // currentness projection time. Preserve this established consumer input
+      // without carrying an uncompiled base-card binding across the boundary.
+      ...native.bindings.filter((binding) => binding.surfaceId === "ROTATING_CATEGORIES"),
+    ];
+  native.compiledReceipt = structuredClone(receipt);
   native.compiledAt = asOf;
-  return { operationalAuthorization: false, receipt, outcomes, nativeReconciliation: reconciliation.outcomes,
+  const eligibleRecordCount = eligibleRecordIds.size;
+  return { operationalAuthorization: false, receipt: structuredClone(receipt), outcomes: structuredClone(outcomes),
+    nativeReconciliation: structuredClone(reconciliation.outcomes),
+    accounting: Object.freeze({ recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount,
+      selectedDebtRecordCount: 10 - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount }),
     nativeBridgeHash: capability.bridgeHash };
 }
 
@@ -330,6 +387,9 @@ export function resolveCompiledNativeRecordBindings(capability, asOf) {
     throw new TypeError("authenticated native release changed before evidence integration");
   }
   verifyAcceptedRuntimeBytes(native.runtimeRoot);
+  if (native.compiledReceipt?.nativeRecordProofBridge?.bundleCanonicalHash !== capability.bridgeHash) {
+    throw new TypeError("authenticated native compiled receipt binding changed");
+  }
   return { bindings: structuredClone(native.compiledBindings), bridgeHash: capability.bridgeHash,
     receipt: structuredClone(native.compiledReceipt) };
 }

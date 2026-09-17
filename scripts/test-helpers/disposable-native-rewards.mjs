@@ -31,7 +31,7 @@ function counts(records) {
     uniqueSourceUrlCount: new Set(records.flatMap((r) => r.sourceCandidates.map((s) => s.url))).size };
 }
 
-async function nativePlan(now, selected, hash, sourceOverrides = {}) {
+async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOverrides = {}) {
   const app = await buildCatalogRecordWatchPlan({ generatedAt: now });
   const records = app.records.filter((r) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(r.surfaceId))
     .map((r) => {
@@ -56,7 +56,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}) {
         capabilityReasonCode: ready ? null : "SOURCE_CAPTURE_DESCRIPTOR_REQUIRED",
         coveredProofUnits: ready ? requiredBindingProofUnits : [] }));
       const present = sourceCandidates.length > 0;
-      return { ...r, requiredFieldPolicy: "surface-contract-lifecycle-schema", recordIdentity, requiredBindingProofUnits,
+      return { ...r, ...(adapterOverrides[r.recordId] ? { adapterId: adapterOverrides[r.recordId] } : {}), requiredFieldPolicy: "surface-contract-lifecycle-schema", recordIdentity, requiredBindingProofUnits,
         sourceCandidates, sourceSiblingRosters: [], sourcePresenceState: present ? "URL_PRESENT" : "SOURCE_DISCOVERY_REQUIRED",
         watchState: ready ? "DETERMINISTIC_EXTRACTION_READY" : present ? "SOURCE_DESCRIPTOR_REQUIRED" : "SOURCE_DISCOVERY_REQUIRED",
         controlRoute: ready ? "DETERMINISTIC_WATCHER" : present ? "SOURCE_CAPABILITY_QUEUE" : "SOURCE_DISCOVERY_QUEUE",
@@ -88,7 +88,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}) {
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
-  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash }) {
+  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {} }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "option-b-native-proof-")));
   const runtimeRoot = path.join(root, "accepted-runtime"), stateRoot = path.join(root, "state");
   fs.mkdirSync(stateRoot);
@@ -116,7 +116,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const ledger = new control.CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"), {
     clock: () => new Date(now), officialHostTrustPolicy: trust.trustPolicy, ...transport.ledgerOptions });
   const hash = control.hashJson;
-  const plan = await nativePlan(now, selected, hash, sourceOverrides);
+  const plan = await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides);
   const recordControl = await native("lib/record-control.mjs");
   try {
     recordControl.validateCatalogRecordWatchPlan(plan);

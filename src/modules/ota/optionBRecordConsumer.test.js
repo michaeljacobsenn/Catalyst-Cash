@@ -3,7 +3,10 @@ import { webcrypto } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildRewardsEvidenceTargets } from "../../../scripts/catalog-rewards-evidence-audit.mjs";
-import { buildCatalogRecordEvidence } from "../../../scripts/catalog-record-evidence.mjs";
+import {
+  buildCatalogRecordEvidence,
+  hashCatalogRecordEvidenceState,
+} from "../../../scripts/catalog-record-evidence.mjs";
 import { buildRecordCurrentnessPayload } from "../../../scripts/catalog-record-currentness-payload.mjs";
 import {
   completeDisposableNativeRelease,
@@ -15,6 +18,7 @@ import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKey
 import { authenticateNativeRewardsAuthority } from "../../../shared/nativeRewardsAuthority.js";
 import {
   RECORD_AUTHORIZATION_MODES,
+  hashRecordAvailabilityStates,
   resolveTrustedRewardsBaseline,
   rewardsBaselineReleaseDigest,
 } from "../../../shared/recordAvailability.js";
@@ -86,17 +90,18 @@ async function buildSignedCohort({
   releaseId = "disposable-option-b-app-release",
   version = "2026.09.12.option-b.1",
   generatedAt = NOW,
+  evidenceOverride = null,
   mutateBeforeSign = null,
   bypassWorkerPreparation = false,
 } = {}) {
-  const evidence = generatedAt === NOW ? evidenceDocument : await buildCatalogRecordEvidence({
+  const evidence = evidenceOverride ?? (generatedAt === NOW ? evidenceDocument : await buildCatalogRecordEvidence({
     asOf: generatedAt,
     nativeReceiptBridge: nativeReceiptCapability,
-  });
-  const receipt = generatedAt === NOW ? receiptDocument : {
+  }));
+  const receipt = evidenceOverride || generatedAt !== NOW ? {
     ...receiptDocument,
     recordEvidenceState: { generatedAt, rows: evidence.rows },
-  };
+  } : receiptDocument;
   const currentness = await buildRecordCurrentnessPayload({
     catalog: { REWARDS_CATALOG: catalogDocument.REWARDS_CATALOG },
     evidence,
@@ -379,6 +384,111 @@ describe("Option B native record consumer path", () => {
     expect(rankOptimalCards(wallet.map((card) => card.id === "bcp"
       ? { ...card, cancelledAt: "2026-09-12T17:00" }
       : card), "groceries", {}, options)).toBeNull();
+  });
+
+  it("derives Chase child dependency withholding from parent evidence while unrelated records progress", async () => {
+    const parentRecordId = "rewards-card:chase-freedom";
+    const childRecordId = "rotating:chase-freedom:2026-Q3";
+    const evidence = structuredClone(evidenceDocument);
+    const parent = evidence.rows.find((row) => row.recordId === parentRecordId);
+    const child = evidence.rows.find((row) => row.recordId === childRecordId);
+    expect(parent).toMatchObject({ state: "VERIFIED", servingDisposition: "RECEIPT_BACKED" });
+    expect(child).toMatchObject({ state: "VERIFIED", servingDisposition: "RECEIPT_BACKED" });
+    Object.assign(parent, {
+      state: "EVIDENCE_DEBT", reasonCodes: ["PARENT_SOURCE_UNAVAILABLE"],
+      servingDisposition: "WITHHOLD", automaticMonetaryGuidanceEligible: false, evidence: [],
+    });
+    const parentSummary = evidence.surfaceSummaries.find((summary) => summary.surfaceId === parent.surfaceId);
+    parentSummary.verified -= 1;
+    parentSummary.evidenceDebt += 1;
+    parentSummary.rawBreadthPercent = (parentSummary.verified / parentSummary.denominator) * 100;
+    parentSummary.fullyCurrent = false;
+    evidence.evidenceRowsHash = hashCatalogRecordEvidenceState({ generatedAt: evidence.generatedAt, rows: evidence.rows });
+    const withheld = await buildSignedCohort({
+      releaseId: "disposable-option-b-withheld-chase-parent",
+      version: "2026.09.12.option-b.withheld-parent",
+      evidenceOverride: evidence,
+      bypassWorkerPreparation: true,
+    });
+    const availability = withheld.RECORD_CURRENTNESS.sections
+      .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+    const computedParent = availability.recordStates.find((state) => state.recordId === parentRecordId);
+    const computedChild = availability.recordStates.find((state) => state.recordId === childRecordId);
+    expect(computedParent).toMatchObject({ status: "UNAVAILABLE", unavailableReasonCodes: ["PARENT_SOURCE_UNAVAILABLE"] });
+    expect(computedChild).toMatchObject({ status: "UNAVAILABLE", dependencies: [parentRecordId],
+      unavailableReasonCodes: ["DEPENDENCY_UNAVAILABLE"] });
+    expect(availability.eligibleRecordCount).toBe(2);
+    expect(availability.unavailableRecordCount).toBe(337);
+    expect(availability.recordStatesHash).toBe(hashRecordAvailabilityStates(availability.recordStates));
+    expect((await validateSignedOtaCatalogEnvelope(withheld, { pinnedKeys, subtle: webcrypto.subtle })).valid).toBe(true);
+    await applyCohort({ cache: true }, withheld);
+    expect(storage.has(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBe(true);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+    expect(getHomeRewardRuleEvidence("Chase Freedom").eligible).toBe(false);
+    expect(getVerifiedCardMultiplier({ name: "Chase Freedom", activeRotatingCategories: ["gas"] }, "gas",
+      { referenceDate: new Date(NOW) })).toBeNull();
+    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 2, unavailable: 337, denominator: 339 });
+    resetRewardsRecords();
+    resetRewardsCatalogToBundled();
+    __resetAppliedReleaseDigestForTests();
+    __resetSessionFloorForTests();
+    expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(true);
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+    expect(getHomeRewardRuleEvidence("Chase Freedom").eligible).toBe(false);
+  });
+
+  it("rejects a downstream native binding mismatch after authenticating the disposable release", async () => {
+    await applyCohort();
+    const blocked = await buildSignedCohort({
+      releaseId: "disposable-option-b-downstream-binding-mismatch",
+      version: "2026.09.12.option-b.binding-mismatch",
+      bypassWorkerPreparation: true,
+      mutateBeforeSign: (payload) => {
+        const availability = payload.RECORD_CURRENTNESS.sections
+          .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+        const record = availability.recordStates.find((state) =>
+          state.recordId === "rewards-card:quicksilver-cash-rewards");
+        record.nativeBindingHash = "0".repeat(64);
+        availability.recordStatesHash = hashRecordAvailabilityStates(availability.recordStates);
+      },
+    });
+    expect((await validateSignedOtaCatalogEnvelope(blocked, { pinnedKeys, subtle: webcrypto.subtle })).valid).toBe(true);
+    await expect(prepareRewardsRecordAdmission(blocked)).rejects
+      .toThrow("record_availability_signed_association_invalid:rewards-card:quicksilver-cash-rewards");
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
+  });
+
+  it("keeps a valid native cohort usable when one downstream app-contract row is debt", async () => {
+    const debt = await buildSignedCohort({
+      releaseId: "disposable-option-b-record-local-app-contract-debt",
+      version: "2026.09.12.option-b.app-contract-debt",
+      bypassWorkerPreparation: true,
+      mutateBeforeSign: (payload) => {
+        const availability = payload.RECORD_CURRENTNESS.sections
+          .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+        const record = availability.recordStates.find((state) =>
+          state.recordId === "rewards-card:quicksilver-cash-rewards");
+        expect(validateNativeRewardsProofAssociation(payload.REWARDS_EVIDENCE,
+          payload.REWARDS_EVIDENCE.rows["Quicksilver Cash Rewards"])).toBe(true);
+        Object.assign(record, {
+          status: "UNAVAILABLE", baselineRecordValueHash: record.recordValueHash, dependencies: [],
+          effectiveFrom: null, effectiveThrough: null, evidenceBindingHash: null, expiresAt: null,
+          nativeBindingHash: null, nativeBridgeHash: null, observedAt: null, parentReceiptRowHash: null,
+          parentRecordId: null, receiptRowHash: null,
+          unavailableReasonCodes: ["NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
+        });
+        availability.eligibleRecordCount -= 1;
+        availability.unavailableRecordCount += 1;
+        availability.recordStatesHash = hashRecordAvailabilityStates(availability.recordStates);
+      },
+    });
+    expect((await validateSignedOtaCatalogEnvelope(debt, { pinnedKeys, subtle: webcrypto.subtle })).valid).toBe(true);
+    await applyCohort({}, debt);
+    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 3, unavailable: 336, denominator: 339 });
+    expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
+    expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(true);
+    expect(getVerifiedCardMultiplier({ name: "Chase Freedom", activeRotatingCategories: ["gas"] }, "gas",
+      { referenceDate: new Date(NOW) })?.multiplier).toBe(5);
   });
 
   it("expires records independently and replays only the still-current cached cohort", async () => {

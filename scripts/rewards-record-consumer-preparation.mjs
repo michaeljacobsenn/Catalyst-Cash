@@ -24,14 +24,109 @@ import {
 import { prepareRetainedNativeRewardsAssociations } from "./rewards-native-extract-preparation.mjs";
 import { canonicalRewardsRecordParts } from "./catalog-decision-record-values.mjs";
 import {
-  isCanonicalIso, sha256Bytes, sha256Canonical,
+  isCanonicalIso, isHash, sha256Bytes, sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
+import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import {
+  compileAuthenticatedNativeRewardsConsumerReceipt,
+  resolveCompiledNativeRecordBindings,
+} from "./rewards-native-record-consumer-compiler.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = "rewards-semantic-evidence-v5";
 const DAY_MS = 86_400_000;
 const CANDIDATE_HASH_HELPER = fs.readFileSync(new URL("./rewards-consumer-templates/catalogValueHash.mjs", import.meta.url), "utf8");
+const HISTORICAL_REWARDS_PROJECTIONS = new WeakMap();
+const AUTHENTICATED_REWARDS_CONSUMER_EVIDENCE = new WeakMap();
+
+// Channel A binds an exact reconciled artifact to its byte-identified parent.
+// Parent diagnostics are retained as diagnostics; only unexplained projection
+// failures reject the capability. This capability has no authority by itself.
+export function validateHistoricalRewardsProjection({
+  artifact, parentArtifact, parentArtifactHash, catalog, asOf,
+}) {
+  if (!isCanonicalIso(asOf) || !artifact || !parentArtifact || !isHash(parentArtifactHash)) {
+    throw new TypeError("historical rewards projection inputs invalid");
+  }
+  const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({
+    ...target, algorithmVersion: artifact.algorithmVersion,
+  }));
+  const validationOptions = { now: new Date(asOf), freshnessSlaDays: 1, enforcePromotedGate: false };
+  const parentDiagnostics = validateRewardsEvidenceArtifact(parentArtifact, catalog, validationOptions);
+  const artifactDiagnostics = validateRewardsEvidenceArtifact(artifact, catalog, validationOptions);
+  const projection = validateReconciledRewardsEvidenceHistory({
+    artifact, parentArtifact, parentArtifactHash, targets,
+  });
+  const parentByName = new Map(parentArtifact.observations.map((observation) => [observation?.cardName, observation]));
+  const explainedParentDiagnostic = (error) => {
+    const match = /^observation source, row, policy, algorithm, or claim roster drift: (.+)$/.exec(error);
+    const parent = match && parentByName.get(match[1]);
+    return Boolean(parent && artifact.retainedHistory?.some((entry) => (
+      entry?.parentArtifactHash === parentArtifactHash
+      && entry.parentObservationHash === stableHash(parent)
+      && stableHash(entry.observation) === stableHash(parent)
+    )));
+  };
+  const structuralErrors = [
+    ...parentDiagnostics.structuralErrors
+      .filter((error) => !explainedParentDiagnostic(error))
+      .map((error) => "PARENT_ARTIFACT_INVALID:" + error),
+    ...artifactDiagnostics.structuralErrors.map((error) => "ARTIFACT_INVALID:" + error),
+  ];
+  if (structuralErrors.length > 0 || !projection.valid) {
+    throw new TypeError("historical rewards projection has unexplained drift: " + [
+      ...new Set([...structuralErrors, ...projection.errors]),
+    ].sort().join(","));
+  }
+  const capability = Object.freeze({
+    type: "validated-historical-rewards-projection", operationalAuthorization: false,
+  });
+  HISTORICAL_REWARDS_PROJECTIONS.set(capability, Object.freeze({
+    parentDiagnosticCount: parentDiagnostics.structuralErrors.length,
+    projectionErrorCount: projection.errors.length,
+  }));
+  return capability;
+}
+
+export async function prepareAuthenticatedRewardsConsumerEvidence({
+  historicalProjection, nativeCapability, asOf,
+}) {
+  const historical = HISTORICAL_REWARDS_PROJECTIONS.get(historicalProjection);
+  if (!historical) throw new TypeError("validated historical projection capability required");
+  const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({
+    capability: nativeCapability, asOf,
+  });
+  const native = resolveCompiledNativeRecordBindings(nativeCapability, asOf);
+  const capability = Object.freeze({
+    type: "authenticated-rewards-consumer-evidence", operationalAuthorization: false,
+  });
+  AUTHENTICATED_REWARDS_CONSUMER_EVIDENCE.set(capability, Object.freeze({
+    nativeCapability, preparedAt: asOf, historicalParentDiagnosticCount: historical.parentDiagnosticCount,
+    compilerOutcomes: structuredClone(compiled.outcomes), receipt: structuredClone(compiled.receipt),
+    nativeBindingCount: native.bindings.length, nativeBridgeHash: native.bridgeHash,
+  }));
+  return capability;
+}
+
+export function resolveAuthenticatedRewardsConsumerEvidence(capability, asOf) {
+  const prepared = AUTHENTICATED_REWARDS_CONSUMER_EVIDENCE.get(capability);
+  if (!prepared || !isCanonicalIso(asOf) || Date.parse(asOf) < Date.parse(prepared.preparedAt)
+    || Date.parse(asOf) - Date.parse(prepared.preparedAt) > 300_000) {
+    throw new TypeError("authenticated rewards consumer evidence capability required within five minutes");
+  }
+  const native = resolveCompiledNativeRecordBindings(prepared.nativeCapability, asOf);
+  if (native.bridgeHash !== prepared.nativeBridgeHash) {
+    throw new TypeError("authenticated rewards consumer evidence native binding changed");
+  }
+  return Object.freeze({
+    type: "authenticated-rewards-consumer-evidence", operationalAuthorization: false,
+    nativeCapability: prepared.nativeCapability, preparedAt: prepared.preparedAt,
+    historicalParentDiagnosticCount: prepared.historicalParentDiagnosticCount,
+    compilerOutcomes: structuredClone(prepared.compilerOutcomes), receipt: structuredClone(prepared.receipt),
+    nativeBindingCount: prepared.nativeBindingCount, nativeBridgeHash: prepared.nativeBridgeHash,
+  });
+}
 
 function normalizeIdentity(value) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")

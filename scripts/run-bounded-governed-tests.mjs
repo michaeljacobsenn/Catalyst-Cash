@@ -1,85 +1,202 @@
 #!/usr/bin/env node
-// Hosted, offline qualification for the exact inactive Option B candidate.
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+// Offline qualification for one sealed candidate tuple; canonical production pins stay unchanged.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
-const LEDGER_PREFIX_HASH = '7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525';
-const LEDGER_BASELINE_HASH = '8e92a932c4e795b78884d17fd7dd6f99404d07cf1f020bc2d9f1ca5ff8794519';
+import {
+  buildDisposableContract,
+  buildDisposableSelector,
+  canonicalHash,
+  deriveDisposableManifest,
+  sha256,
+  verifyReviewedCandidate,
+  writeDisposableSelector,
+} from "./disposable-governed-tuple.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TRESTLE_BATCH = "/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are-the-new-native-gpt/outputs/opencode-upgrade/trestle_batch_proposed.py";
+const FULL_PLIST_HASH = "3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd";
+const LEDGER_PREFIX_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
+const LEDGER_BASELINE_HASH = "8e92a932c4e795b78884d17fd7dd6f99404d07cf1f020bc2d9f1ca5ff8794519";
+const CANONICAL_CANDIDATE_ROOT = "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/opencode/option-b-runtime-20260917-corrected/runtime";
+const CANONICAL_PRIOR_RUNTIME = "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19";
+const CANONICAL_CONTRACT_COMMIT = "0bac3b8bdcc3418fae68d577be6f82af00a38914";
+const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
 const NODE_TESTS = [
-  'scripts/bounded-entry.test.mjs',
-  'scripts/bounded-executable.test.mjs',
-  'scripts/bounded-native-intake.test.mjs',
-  'scripts/bounded-selection.test.mjs',
+  "scripts/bounded-entry.test.mjs",
+  "scripts/bounded-executable.test.mjs",
+  "scripts/bounded-native-intake.test.mjs",
+  "scripts/bounded-selection.test.mjs",
 ];
-const VITEST_TESTS = [
-  'scripts/a6-authority-issuance.test.mjs',
-  'scripts/option-b-installation-package.test.mjs',
-  'scripts/option-b-pilot-package.test.mjs',
-  'worker/src/routes/catalogControlA6Authority.test.js',
-];
-const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-function requiredDirectory(name) {
-  const value = process.env[name];
-  if (!value || !fs.existsSync(value) || !fs.statSync(value).isDirectory()) throw new Error('missing governed test input: ' + name);
+
+function requiredDirectory(name, fallback) {
+  const value = process.env[name] || fallback;
+  if (!value || !fs.existsSync(value) || !fs.statSync(value).isDirectory()) {
+    throw new Error(`missing governed test input: ${name}`);
+  }
   return fs.realpathSync(value);
 }
+
 function requiredFile(name) {
   const value = process.env[name];
-  if (!value || !fs.existsSync(value) || !fs.statSync(value).isFile()) throw new Error('missing governed test input: ' + name);
+  if (!value || !fs.existsSync(value) || !fs.statSync(value).isFile()) {
+    throw new Error(`missing governed test input: ${name}`);
+  }
   return fs.realpathSync(value);
 }
-function run(label, executable, args, env) {
-  const child = spawnSync(executable, args, { cwd: ROOT, env, stdio: 'inherit' });
+
+function run(label, executable, args, env, cwd = ROOT) {
+  const child = spawnSync(executable, args, { cwd, env, stdio: "inherit" });
   if (child.error) throw child.error;
-  if (child.status !== 0) throw new Error(label + ' failed with exit ' + child.status);
+  if (child.status !== 0) throw new Error(`${label} failed with exit ${child.status}`);
 }
 
-const candidateRoot = requiredDirectory('OPTION_B_CANDIDATE_ROOT');
-const priorRuntime = requiredDirectory('OPTION_B_PRIOR_RUNTIME');
-const manifest = requiredFile('OPTION_B_MANIFEST');
-const manifestDocument = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-const snapshot = manifestDocument.applicationSnapshotCommit;
-if (!/^[a-f0-9]{40}$/.test(snapshot)) throw new Error('invalid governed application snapshot commit');
-execFileSync('git', ['cat-file', '-e', snapshot + '^{commit}'], { cwd: ROOT, stdio: 'ignore' });
-const fullPlist = path.join(ROOT, 'scripts/test-fixtures/qualified-full.plist');
-const disposableLedgerPrefix = path.join(ROOT, 'scripts/test-fixtures/approved-ledger-prefix-429.jsonl');
-const disposableLedgerBaseline = path.join(ROOT, 'scripts/test-fixtures/approved-ledger-prefix-431.jsonl');
-if (hash(fs.readFileSync(fullPlist)) !== FULL_PLIST_HASH) throw new Error('qualified FULL fixture hash mismatch');
-if (hash(fs.readFileSync(disposableLedgerPrefix)) !== LEDGER_PREFIX_HASH) throw new Error('disposable ledger prefix hash mismatch');
-if (hash(fs.readFileSync(disposableLedgerBaseline)) !== LEDGER_BASELINE_HASH) throw new Error('disposable ledger baseline hash mismatch');
-const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bounded-governed-')));
-const frozenApp = path.join(temporary, 'frozen-app');
-const implementation = path.join(temporary, 'implementation');
+function scanGenerated(fileName, content) {
+  const input = JSON.stringify({ files: [{ file_name: fileName, content }] });
+  const result = execFileSync("python3", [TRESTLE_BATCH, "--cwd", ROOT], { input, encoding: "utf8" });
+  const report = JSON.parse(result);
+  if (!report.ok || report.scans?.some(scan => !scan.clean)) throw new Error(`generated file scan failed: ${fileName}`);
+}
+
+async function expectRefusal(action, pattern, label) {
+  try {
+    await action();
+  } catch (error) {
+    if (pattern.test(String(error))) return;
+    throw error;
+  }
+  throw new Error(`disposable governed tuple: ${label} unexpectedly succeeded`);
+}
+
+const candidateRoot = requiredDirectory("OPTION_B_CANDIDATE_ROOT");
+const priorRuntime = requiredDirectory("OPTION_B_PRIOR_RUNTIME");
+const canonicalCandidateRoot = requiredDirectory("OPTION_B_CANONICAL_CANDIDATE_ROOT", CANONICAL_CANDIDATE_ROOT);
+const canonicalPriorRuntime = requiredDirectory("OPTION_B_CANONICAL_PRIOR_RUNTIME", CANONICAL_PRIOR_RUNTIME);
+const manifestPath = requiredFile("OPTION_B_MANIFEST");
+const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+const snapshot = manifest.applicationSnapshotCommit;
+if (!/^[a-f0-9]{40}$/.test(snapshot)) throw new Error("invalid governed application snapshot commit");
+execFileSync("git", ["cat-file", "-e", `${snapshot}^{commit}`], { cwd: ROOT, stdio: "ignore" });
+const fullPlist = path.join(ROOT, "scripts/test-fixtures/qualified-full.plist");
+const prefix429 = path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-429.jsonl");
+const baseline431 = path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-431.jsonl");
+if (sha256(fs.readFileSync(fullPlist)) !== FULL_PLIST_HASH) throw new Error("qualified FULL fixture hash mismatch");
+if (sha256(fs.readFileSync(prefix429)) !== LEDGER_PREFIX_HASH) throw new Error("disposable 429-prefix hash mismatch");
+if (sha256(fs.readFileSync(baseline431)) !== LEDGER_BASELINE_HASH) throw new Error("disposable 431-baseline hash mismatch");
+const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-governed-")));
+const frozenApp = path.join(temporary, "frozen-app");
+const implementation = path.join(temporary, "implementation");
+const canonicalApp = path.join(temporary, "canonical-app");
 const worktrees = [];
+
 try {
-  for (const checkout of [frozenApp, implementation]) {
-    execFileSync('git', ['worktree', 'add', '--detach', checkout, snapshot], { cwd: ROOT, stdio: 'inherit' });
+  for (const [checkout, commit] of [[frozenApp, snapshot], [implementation, snapshot], [canonicalApp, CANONICAL_CONTRACT_COMMIT]]) {
+    execFileSync("git", ["worktree", "add", "--detach", checkout, commit], { cwd: ROOT, stdio: "inherit" });
     worktrees.push(checkout);
   }
-  // The governed contract allows tooling to evolve while product bytes stay at the
-  // exact pilot snapshot. Keep the verifier's frozen checkout clean and place the
-  // current reviewed tooling only in the separate implementation checkout.
-  fs.cpSync(path.join(ROOT, 'scripts'), path.join(implementation, 'scripts'), { recursive: true, force: true });
-  const env = { ...process.env, CC_WATCHER_RUNTIME: candidateRoot,
-    OPTION_B_CANDIDATE_ROOT: candidateRoot, OPTION_B_PRIOR_RUNTIME: priorRuntime,
-    OPTION_B_MANIFEST: manifest, OPTION_B_FROZEN_APP: frozenApp, OPTION_B_FULL_PLIST: fullPlist,
-    OPTION_B_SELECTION_MODULE: pathToFileURL(path.join(implementation, 'scripts/option-b-protected-selection.mjs')).href };
-  run('governed node:test suite', process.execPath, ['--test', ...NODE_TESTS], {
-    ...env, OPTION_B_DISPOSABLE_LEDGER: disposableLedgerPrefix,
+  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(canonicalApp, "node_modules"), "dir");
+  // Tooling evolves in this disposable checkout; frozen application bytes remain separate.
+  fs.cpSync(path.join(ROOT, "scripts"), path.join(implementation, "scripts"), { recursive: true, force: true });
+
+  const canonicalSelector = await import(pathToFileURL(path.join(ROOT, "scripts/option-b-protected-selection.mjs")).href);
+  if (canonicalSelector.QUALIFIED_CANDIDATE_ROOT !== CANONICAL_SELECTOR_ROOT) {
+    throw new Error("canonical production selector pin changed");
+  }
+  await expectRefusal(() => canonicalSelector.stageExecutableSelection({
+    output: path.join(temporary, "canonical-rejection"), candidateRoot, manifestFile: manifestPath,
+    frozenApp, priorRuntime, fullPlist,
+  }), /UNQUALIFIED_CANDIDATE_ROOT/, "canonical selector must reject the new tuple");
+
+  const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: ROOT });
+  const disposableManifest = deriveDisposableManifest(manifest, tuple);
+  const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");
+  const manifestBytes = JSON.stringify(disposableManifest, null, 2) + "\n";
+  scanGenerated("catalog/disposable-option-b-pilot-manifest.json", manifestBytes);
+  fs.writeFileSync(disposableManifestPath, manifestBytes, { mode: 0o600 });
+
+  const contractPath = path.join(implementation, "scripts/disposable-option-b-installation-contract.mjs");
+  const contract = buildDisposableContract({
+    source: path.join(implementation, "scripts/option-b-installation-contract.mjs"),
+    rootHash: tuple.rootHash,
   });
-  run('portable installation and pilot suite', process.execPath,
-    ['./node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', ...VITEST_TESTS], {
-      ...env, OPTION_B_DISPOSABLE_LEDGER: disposableLedgerBaseline,
-    });
+  scanGenerated("scripts/disposable-option-b-installation-contract.mjs", contract.content);
+  writeDisposableSelector({ target: contractPath, selector: contract });
+  const selectorPath = path.join(implementation, "scripts/disposable-option-b-protected-selection.mjs");
+  const selector = buildDisposableSelector({
+    source: path.join(implementation, "scripts/option-b-protected-selection.mjs"),
+    rootHash: tuple.rootHash,
+    manifestDigest: disposableManifest.manifestDigest,
+  });
+  scanGenerated("scripts/disposable-option-b-protected-selection.mjs", selector.content);
+  writeDisposableSelector({ target: selectorPath, selector });
+
+  const badManifest = structuredClone(disposableManifest);
+  badManifest.inputs.executableWatcherInputs["shared/catalogSigningKeys.js"] = "0".repeat(64);
+  const { manifestDigest: _ignored, ...badBody } = badManifest;
+  badManifest.manifestDigest = canonicalHash(badBody);
+  const badManifestPath = path.join(temporary, "self-consistent-unpinned-manifest.json");
+  const badManifestBytes = JSON.stringify(badManifest, null, 2) + "\n";
+  scanGenerated("catalog/self-consistent-unpinned-manifest.json", badManifestBytes);
+  fs.writeFileSync(badManifestPath, badManifestBytes, { mode: 0o600 });
+  const mismatchSelectorPath = path.join(implementation, "scripts/disposable-mismatch-selector.mjs");
+  const mismatchSelector = buildDisposableSelector({
+    source: path.join(implementation, "scripts/option-b-protected-selection.mjs"),
+    rootHash: tuple.rootHash,
+    manifestDigest: badManifest.manifestDigest,
+  });
+  scanGenerated("scripts/disposable-mismatch-selector.mjs", mismatchSelector.content);
+  writeDisposableSelector({ target: mismatchSelectorPath, selector: mismatchSelector });
+  const mismatchSelectorApi = await import(pathToFileURL(mismatchSelectorPath).href);
+  await expectRefusal(() => mismatchSelectorApi.stageExecutableSelection({
+    output: path.join(temporary, "mismatch-stage"), candidateRoot, manifestFile: badManifestPath,
+    frozenApp, priorRuntime, fullPlist,
+  }), /EXECUTABLE_INPUT_MISMATCH/, "self-consistent unpinned input map");
+
+  console.log(JSON.stringify({ disposableTuple: {
+    candidateRootHash: tuple.rootHash,
+    executablePatchHash: tuple.executablePatchHash,
+    contract: { originalHash: contract.originalHash, generatedHash: contract.generatedHash, delta: contract.delta },
+    manifestOriginalHash: sha256(fs.readFileSync(manifestPath)),
+    manifestGeneratedHash: sha256(Buffer.from(manifestBytes)),
+    selector: { originalHash: selector.originalHash, generatedHash: selector.generatedHash, delta: selector.delta },
+    fixtures: { prefix429: LEDGER_PREFIX_HASH, baseline431: LEDGER_BASELINE_HASH },
+  } }));
+
+  run("canonical installation artifact qualification", process.execPath, [
+    path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
+    "scripts/option-b-installation-package.test.mjs",
+  ], {
+    ...process.env,
+    OPTION_B_CANDIDATE_ROOT: canonicalCandidateRoot,
+    CC_WATCHER_RUNTIME: canonicalCandidateRoot,
+    OPTION_B_PRIOR_RUNTIME: canonicalPriorRuntime,
+    OPTION_B_DISPOSABLE_LEDGER: baseline431,
+  }, canonicalApp);
+
+  const tupleEnv = {
+    ...process.env,
+    CC_WATCHER_RUNTIME: candidateRoot,
+    OPTION_B_CANDIDATE_ROOT: candidateRoot,
+    OPTION_B_PRIOR_RUNTIME: canonicalPriorRuntime,
+    OPTION_B_MANIFEST: disposableManifestPath,
+    OPTION_B_FROZEN_APP: frozenApp,
+    OPTION_B_FULL_PLIST: fullPlist,
+    OPTION_B_SELECTION_MODULE: pathToFileURL(selectorPath).href,
+    OPTION_B_DISPOSABLE_LEDGER: baseline431,
+  };
+  run("governed disposable node:test suite", process.execPath, ["--test", ...NODE_TESTS], tupleEnv);
+  run("disposable pilot and authority suite", process.execPath, [
+    path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
+    "scripts/a6-authority-issuance.test.mjs",
+    "scripts/option-b-pilot-package.test.mjs",
+    "worker/src/routes/catalogControlA6Authority.test.js",
+  ], tupleEnv);
 } finally {
   for (const checkout of worktrees.reverse()) {
-    execFileSync('git', ['worktree', 'remove', '--force', checkout], { cwd: ROOT, stdio: 'inherit' });
+    execFileSync("git", ["worktree", "remove", "--force", checkout], { cwd: ROOT, stdio: "inherit" });
   }
   fs.rmSync(temporary, { recursive: true, force: true });
 }

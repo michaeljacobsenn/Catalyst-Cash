@@ -334,6 +334,25 @@ describe("record-level catalog evidence", () => {
     expect(artifact.evidenceStateCounts.INACCESSIBLE).toBe(1);
   });
 
+  it("rejects caller-constructed native preparation objects before record evidence construction", async () => {
+    await expect(buildCatalogRecordEvidence({
+      root: ROOT,
+      asOf: AS_OF,
+      nativeReceiptBridge: { type: "authenticated-native-rewards-preparation" },
+    })).rejects.toThrow("authenticated native capability");
+  });
+
+  it("rejects caller-constructed joined evidence and conflicting native inputs", async () => {
+    await expect(buildCatalogRecordEvidence({
+      root: ROOT, asOf: AS_OF,
+      authenticatedRewardsConsumerEvidence: { type: "authenticated-rewards-consumer-evidence" },
+    })).rejects.toThrow("authenticated rewards consumer evidence");
+    await expect(buildCatalogRecordEvidence({
+      root: ROOT, asOf: AS_OF,
+      authenticatedRewardsConsumerEvidence: { type: "authenticated-rewards-consumer-evidence" },
+      nativeReceiptBridge: { type: "authenticated-native-rewards-preparation" },
+    })).rejects.toThrow("choose one");
+  });
   it("cannot self-assert a release binding from an unsigned local object", async () => {
     const artifact = await buildCatalogRecordEvidence({
       root: ROOT,

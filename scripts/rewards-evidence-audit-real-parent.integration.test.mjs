@@ -16,6 +16,7 @@ import {
   REWARDS_EVIDENCE_ALGORITHM_VERSION,
 } from "./catalog-rewards-evidence-security.mjs";
 import { reconcileRewardsEvidenceHistory } from "./rewards-evidence-reconciliation.mjs";
+import { validateHistoricalRewardsProjection } from "./rewards-record-consumer-preparation.mjs";
 
 const AS_OF = "2026-09-16T17:00:00.000Z";
 const IDENTITY_FIELDS = [
@@ -212,6 +213,64 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     expect(result.artifact.policyDebtHash).toMatch(/^[a-f0-9]{64}$/);
     expect(result.artifact.predecessorEnvelope.parentArtifactHash)
       .toBe(crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"));
+    expect(validateHistoricalRewardsProjection({
+      artifact: result.artifact, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      catalog, asOf: AS_OF,
+    })).toMatchObject({
+      type: "validated-historical-rewards-projection", operationalAuthorization: false,
+    });
+    const invalidObservationsHash = structuredClone(result.artifact);
+    invalidObservationsHash.observationsHash = "0".repeat(64);
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: invalidObservationsHash, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      catalog, asOf: AS_OF,
+    })).toThrow("ARTIFACT_INVALID:observationsHash does not match observations");
+    const parentHashMismatch = structuredClone(existing);
+    parentHashMismatch.observationsHash = "0".repeat(64);
+    const parentHashMismatchBytes = Buffer.from(JSON.stringify(parentHashMismatch));
+    const parentHashMismatchHash = crypto.createHash("sha256").update(parentHashMismatchBytes).digest("hex");
+    const parentHashMismatchChild = structuredClone(result.artifact);
+    parentHashMismatchChild.predecessorEnvelope = {
+      ...parentHashMismatchChild.predecessorEnvelope,
+      parentArtifactHash: parentHashMismatchHash,
+      parentArtifactBytesBase64: parentHashMismatchBytes.toString("base64"),
+    };
+    parentHashMismatchChild.retainedHistory = parentHashMismatchChild.retainedHistory.map((entry) => ({
+      ...entry, parentArtifactHash: parentHashMismatchHash,
+    }));
+    parentHashMismatchChild.retainedHistoryHash = stableHash(parentHashMismatchChild.retainedHistory);
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: parentHashMismatchChild, parentArtifact: parentHashMismatch,
+      parentArtifactHash: parentHashMismatchHash, catalog, asOf: AS_OF,
+    })).toThrow("PARENT_ARTIFACT_INVALID:observationsHash does not match observations");
+    const substitutedTarget = structuredClone(result.artifact);
+    substitutedTarget.observations[0].rowFactHash = "0".repeat(64);
+    substitutedTarget.observationsHash = stableHash(substitutedTarget.observations);
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: substitutedTarget, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      catalog, asOf: AS_OF,
+    })).toThrow("ARTIFACT_INVALID:observation source, row, policy, algorithm, or claim roster drift");
+    const malformedAncestry = structuredClone(result.artifact);
+    malformedAncestry.predecessorEnvelope.parentArtifactBytesBase64 = "not-canonical-base64";
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: malformedAncestry, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      catalog, asOf: AS_OF,
+    })).toThrow("RECONCILIATION_PREDECESSOR_ALTERED");
+    const accountingDrift = structuredClone(result.artifact);
+    accountingDrift.accounting.retainedHistoryCount += 1;
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: accountingDrift, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      catalog, asOf: AS_OF,
+    })).toThrow("unexplained drift");
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: result.artifact, parentArtifact: existing, parentArtifactHash: "0".repeat(64),
+      catalog, asOf: AS_OF,
+    })).toThrow("unexplained drift");
     expect(result.artifact.retainedCatalogDebt).toEqual(existing.catalogDebt);
     expect(result.artifact.retainedCatalogDebtHash).toBe(stableHash(existing.catalogDebt));
     const preserved = preserveByCardName(result.artifact);

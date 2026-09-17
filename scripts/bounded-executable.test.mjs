@@ -15,7 +15,7 @@ test('scoped admission exists at the singular durable ledger boundary', () => {
 
 for (const limit of ['global', 'pilot', 'source']) test('two processes race for last ' + limit + ' start', async t => {
   const f = offlineRoot(t);
-  if (limit === 'global') seed(f.ledgerPath, 170);
+  if (limit === 'global') seed(f.ledgerPath, 168);
   if (limit === 'pilot') for (let i = 0; i < 10; i++) seed(f.ledgerPath, i ? 5 : 4, i);
   if (limit === 'source') seed(f.ledgerPath, 4, 0);
   const module = pathToFileURL(path.resolve('scripts/acquisition-grant-ledger.mjs')).href;
@@ -26,7 +26,7 @@ for (const limit of ['global', 'pilot', 'source']) test('two processes race for 
   const results = await Promise.all([run(), run()]);
   assert.equal(results.filter(r => r.status === 0).length, 1, JSON.stringify(results));
   const after = ledger.readAcquisitionLedger(f.ledgerPath);
-  assert.equal(after.starts, limit === 'global' ? 600 : limit === 'pilot' ? 479 : 434);
+  assert.equal(after.starts, limit === 'global' ? 600 : limit === 'pilot' ? 481 : 436);
 });
 test('symlink alias shares accounting; manifest and restart never reset consumption', t => {
   const f = offlineRoot(t); seed(f.ledgerPath, 4, 0);
@@ -34,7 +34,7 @@ test('symlink alias shares accounting; manifest and restart never reset consumpt
   ledger.admitBoundedWatcherStart({ ledgerPath: alias, groupIndex: 0, qualification: true, request: request() });
   assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'restarted' }) }), /five starts/);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 434);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 436);
 });
 test('a different manifest and attempt cannot reset cumulative consumption', t => {
   const f = offlineRoot(t);
@@ -42,7 +42,7 @@ test('a different manifest and attempt cannot reset cumulative consumption', t =
     request: request({ manifestDigest: 'a'.repeat(64), attemptId: 'first-attempt' }) });
   ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'replacement-attempt' }) });
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 433);
 });
 test('duplicate authority reissuance across repeated reloads cannot reset durable starts', async t => {
   const f = await campaignFixture(t);
@@ -106,7 +106,7 @@ test('append failure retains uncertain consumption until explicit exact recovery
   owner.pid = 2147483647; fs.writeFileSync(ownerPath, JSON.stringify(owner));
   const recovered = ledger.recoverBoundedWatcherAppend({ ledgerPath: f.ledgerPath, ownerToken: owner.token, qualification: true });
   assert.equal(recovered.transportResumed, false);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 430);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 432);
 });
 test('two recovery processes cannot complete one uncertain append twice', async t => {
   const f = offlineRoot(t), before = fs.readFileSync(f.ledgerPath);
@@ -122,7 +122,7 @@ test('two recovery processes cannot complete one uncertain append twice', async 
     p.on('exit', status => resolve(status)); });
   const statuses = await Promise.all([run(), run()]);
   assert.equal(statuses.filter(status => status === 0).length, 1, JSON.stringify(statuses));
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 430);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 432);
 });
 for (const behavior of ['redirect', 'retry', 'normal']) test('real request gate counts each ' + behavior + ' dispatch and retains identities', async t => {
   const f = await campaignFixture(t, { [behavior]: true });
@@ -135,7 +135,7 @@ for (const behavior of ['redirect', 'retry', 'normal']) test('real request gate 
   const response = await gate.source('source-0', () => fetchPinnedHttps(g.sourceUrl, { url: g.sourceUrl, allowedHosts: [g.sourceHost], contentType: 'HTML' },
     { conditionalCache: createPersistentConditionalRequestCache({ stateRoot: f.stateRoot }), requestScheduler: createHostRequestScheduler({ minimumDelayMs: 2000, maximumDelayMs: 2000 }) }));
   const expected = behavior === 'normal' ? 1 : 2;
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 429 + expected);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431 + expected);
   assert.equal(response.dispatches.length, expected);
   assert.equal(new Set(response.dispatches.map(d => d.request.requestId)).size, expected);
   assert.ok(response.dispatches.every(d => d.outcome === 'FINISHED'));
@@ -163,7 +163,7 @@ test('crash after durable admission leaves an open request and restart consumes 
     slot.finish(null, new Error('deliberate refusal before transport'));
   });
   assert.equal(validateAdmissionJournalText(fs.readFileSync(restarted.journalPath, 'utf8')), null);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 433);
 });
 test('transport completion alone cannot manufacture an authenticated receipt', async t => {
   const f = await campaignFixture(t), { createRequestAdmissionControl, validateAdmissionJournalText } = await native('lib/request-admission.mjs');
@@ -177,7 +177,7 @@ test('transport completion alone cannot manufacture an authenticated receipt', a
   assert.equal(response.dispatches.length, 1);
   assert.equal(validateAdmissionJournalText(fs.readFileSync(gate.journalPath, 'utf8')), null);
   assert.equal(f.campaign.bindings.length, 0);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 430);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 432);
 });
 test('authority revocation between dispatches refuses before another cumulative start', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
@@ -206,5 +206,5 @@ test('same-host path substitution refuses before its first dispatch is admitted'
   const wrong = new URL(group.sourceUrl); wrong.pathname += '/different-product';
   assert.throws(() => f.campaign.admit({ sourceId: 'source-0', url: wrong.href, attemptId: 'wrong-initial-url' }),
     /INITIAL_URL_OUTSIDE_COHORT/);
-  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 429);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
 });

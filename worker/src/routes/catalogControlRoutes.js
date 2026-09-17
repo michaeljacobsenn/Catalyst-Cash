@@ -24,7 +24,7 @@ import {
   areCatalogControlTokensSeparated,
   expectedCatalogControlBindingFromEnv,
   isAuthorized,
-  isExpectedCatalogControlBindingConfigured,
+  validateCaptureExpectedCatalogControlBinding,
   jsonResponse,
   normalizeHeartbeat,
   parseBoundedHours,
@@ -315,7 +315,7 @@ export async function handleCatalogControlRoute({ request, url, env, workerLog }
   const body = await readRequestPayload(request);
   if (!body.ok) return jsonResponse({ error: body.error }, body.status);
   const expectedBinding = expectedCatalogControlBindingFromEnv(env);
-  if (!isExpectedCatalogControlBindingConfigured(expectedBinding)) {
+  if (validateCaptureExpectedCatalogControlBinding(expectedBinding).length > 0) {
     return jsonResponse({ error: "catalog_control_binding_not_configured" }, 503);
   }
   const parsed = normalizeHeartbeat(body.value, new Date(), expectedBinding);

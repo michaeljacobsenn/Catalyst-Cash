@@ -3,7 +3,6 @@ import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningRe
 
 import {
   ACTIONABLE_COUNT_KEYS,
-  ADAPTER_STATUS_COUNT_KEYS,
   CONTRACT_VERSION,
   COUNT_KEYS,
   HASH_PATTERN,
@@ -15,6 +14,7 @@ import {
   isValidAdapterResolutionCore,
   isValidCurrentnessCore,
   isValidDiscordWebhookUrl,
+  validateCaptureExpectedCatalogControlBinding,
   validateExpectedCatalogControlBinding,
 } from "./catalogControlSchema.js";
 
@@ -183,7 +183,9 @@ export async function getCatalogControlReadiness(env = {}, options = {}) {
     errors.push("discord_webhook_invalid");
   }
   const expectedBinding = expectedCatalogControlBindingFromEnv(env);
-  errors.push(...validateExpectedCatalogControlBinding(expectedBinding).map(
+  const validateBinding = options.capture === true
+    ? validateCaptureExpectedCatalogControlBinding : validateExpectedCatalogControlBinding;
+  errors.push(...validateBinding(expectedBinding).map(
     (error) => "catalog_control_binding_" + error
   ));
   if (!env.DB) {
@@ -380,8 +382,8 @@ function isAuthoritativeFullCurrent(summary, expectedBinding) {
   );
 }
 
-function hasCurrentReleaseBinding(summary, expectedBinding) {
-  if (!summary?.integrityValid || validateExpectedCatalogControlBinding(expectedBinding).length > 0) {
+export function hasCaptureReleaseBinding(summary, expectedBinding) {
+  if (!summary?.integrityValid || validateCaptureExpectedCatalogControlBinding(expectedBinding).length > 0) {
     return false;
   }
   const hashes = summary.hashes;
@@ -412,10 +414,9 @@ function hasCurrentReleaseBinding(summary, expectedBinding) {
     hashes.artifactIndexCanonicalHash === expectedBinding.artifactIndexCanonicalHash &&
     hashes.releaseBindingReceiptCanonicalHash ===
       expectedBinding.releaseBindingReceiptCanonicalHash &&
+    // Capture binds the release hashes and observed structural surface count.
+    // Publication separately requires the configured FULL_PASS adapter state.
     summary.adapterResolution.surfaceCount === expectedBinding.surfaceCount &&
-    ADAPTER_STATUS_COUNT_KEYS.every(
-      (key) => summary.adapterResolution.statusCounts[key] === expectedBinding.adapterStatusCounts[key]
-    ) &&
     summary.currentness.expectedSurfaceCount === expectedBinding.surfaceCount &&
     summary.currentness.expectedComponentCount === expectedBinding.componentCount
   );
@@ -450,7 +451,8 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
     (!Number.isFinite(acceptedAtMs) || (Number.isFinite(latestAtMs) && latestAtMs >= acceptedAtMs))
   );
   const livenessHealthy = !stale && !latestUnacceptedActive;
-  const releaseBindingCurrent = hasCurrentReleaseBinding(latestLivenessAccepted, expectedBinding);
+  const releaseBindingCurrent = hasCaptureReleaseBinding(latestLivenessAccepted, expectedBinding);
+  const captureReady = Boolean(livenessHealthy && releaseBindingCurrent);
   const catalogReady = Boolean(
     livenessHealthy &&
     latestLivenessAccepted?.status === "completed" &&
@@ -470,6 +472,7 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
   return {
     livenessHealthy,
     catalogReady,
+    captureReady,
     releaseBindingCurrent,
     contractCurrent: releaseBindingCurrent,
     reason,

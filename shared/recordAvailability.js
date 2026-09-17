@@ -102,7 +102,11 @@ function decodeBase64Bytes(value) {
     const encoded = String(value || "");
     const binary = globalThis.atob(encoded);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return globalThis.btoa(String.fromCharCode(...bytes)) === encoded ? bytes : null;
+    let canonical = "";
+    for (let offset = 0; offset < bytes.length;) {
+      canonical += String.fromCharCode(...bytes.subarray(offset, offset += 0x8000));
+    }
+    return globalThis.btoa(canonical) === encoded ? bytes : null;
   } catch {
     return null;
   }

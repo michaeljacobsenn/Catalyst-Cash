@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { resolveCompiledNativeRecordBindings } from "./rewards-native-record-consumer-compiler.mjs";
+import { resolveAuthenticatedRewardsConsumerEvidence } from "./rewards-record-consumer-preparation.mjs";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -456,14 +457,23 @@ export async function buildCatalogRecordEvidence(options = {}) {
     asOf = new Date().toISOString(),
     receiptBridge = null,
     nativeReceiptBridge = null,
+    authenticatedRewardsConsumerEvidence = null,
     inaccessibleRecords = [],
     maintenanceReceipts = [],
     proposedRecords = [],
   } = options;
   if (!canonicalIso(asOf)) throw new TypeError("asOf must be a canonical ISO timestamp");
   if (!Array.isArray(proposedRecords)) throw new TypeError("proposedRecords must be an array");
-  const nativeResolution = resolveCompiledNativeRecordBindings(nativeReceiptBridge, asOf);
+  if (authenticatedRewardsConsumerEvidence !== null && nativeReceiptBridge !== null) {
+    throw new TypeError("choose one authenticated native or joined consumer evidence capability");
+  }
+  const joined = authenticatedRewardsConsumerEvidence === null ? null
+    : resolveAuthenticatedRewardsConsumerEvidence(authenticatedRewardsConsumerEvidence, asOf);
+  const nativeResolution = resolveCompiledNativeRecordBindings(joined?.nativeCapability ?? nativeReceiptBridge, asOf);
   const nativeByKey = new Map(nativeResolution.bindings.map((binding) => [bindingKey(binding.surfaceId, binding.recordId), binding]));
+  const compilerOutcomeByKey = new Map((joined?.compilerOutcomes || []).map((outcome) => [
+    bindingKey("REWARDS_CATALOG", outcome.recordId), outcome,
+  ]));
   const bridgeResolution = resolveCatalogRecordReceiptBridge(receiptBridge);
   const receiptBindings = bridgeResolution.bindings;
   const extraction = await extractCatalogRecordSelectors({ root });
@@ -556,6 +566,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
     });
     const binding = bindingByKey.get(key);
     const nativeBinding = nativeByKey.get(key);
+    const compilerOutcome = compilerOutcomeByKey.get(key);
     const inaccessibleRecord = inaccessible.byKey.get(key);
     let state = EVIDENCE_DEBT;
     let reasonCodes = ["RECEIPT_MISSING"];
@@ -595,6 +606,9 @@ export async function buildCatalogRecordEvidence(options = {}) {
             : null,
         }];
       }
+    } else if (compilerOutcome?.runtimeBindingPrepared === false
+      && requiresAuthenticatedNativeRecordProof(record.surfaceId)) {
+      reasonCodes = [...new Set(compilerOutcome.reasonCodes)].sort();
     } else if (binding) {
       if (requiresAuthenticatedNativeRecordProof(record.surfaceId)) {
         reasonCodes = ["AUTHENTICATED_NATIVE_RECORD_PROOF_REQUIRED"];

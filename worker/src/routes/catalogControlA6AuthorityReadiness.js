@@ -50,7 +50,7 @@ export async function getA6AuthorityReadiness(env = {}) {
   if (controlToken && !catalogControlA6AuthorityInternals.areAuthorityTokensSeparated(
     env, controlToken, "CATALOG_A6_AUTHORITY_CONTROL_TOKEN",
   )) errors.push("a6_authority_control_token_not_separated");
-  if (policy && !catalogControlA6AuthorityInternals.hasCurrentReleaseBinding(env, policy)) {
+  if (policy && !catalogControlA6AuthorityInternals.hasCaptureReleaseBinding(env, policy)) {
     errors.push("a6_authority_release_not_current");
   }
   if (!await validateConfiguredCatalogSigningKeyPair(env)) errors.push("a6_authority_signer_not_ready");

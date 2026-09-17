@@ -70,6 +70,15 @@ function lock(root) {
     fs.rmSync(directory, { recursive: true }); sync(root);
   } };
 }
+function executableInputHash(value) {
+  if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(["algorithm", "digest", "encoding"])
+    || value.algorithm !== "sha256" || value.encoding !== "hex"
+    || !/^[a-f0-9]{64}$/.test(String(value.digest || ""))) return null;
+  return value.digest;
+}
+
 export async function stageExecutableSelection({ output, candidateRoot, manifestFile, frozenApp, priorRuntime, fullPlist }) {
   const parent = rootPath(path.dirname(path.resolve(output)));
   if (fs.existsSync(output) || !path.resolve(output).startsWith(parent + path.sep)) fail('NEW_STAGE_REQUIRED');
@@ -90,7 +99,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
     'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
     'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs' })) {
-    if (metadata.executableInputHashes[runtimeFile] !== manifest.inputs.executableWatcherInputs[sourceFile]) fail('EXECUTABLE_INPUT_MISMATCH');
+    if (executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== manifest.inputs.executableWatcherInputs[sourceFile]) fail('EXECUTABLE_INPUT_MISMATCH');
   }
   const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);

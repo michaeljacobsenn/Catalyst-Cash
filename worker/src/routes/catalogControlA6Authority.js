@@ -31,13 +31,17 @@ function loadPolicy(env) {
   return validateA6IssuancePolicy(JSON.parse(encoded));
 }
 
-function hasCurrentReleaseBinding(env, policy) {
+function hasCaptureReleaseBinding(env, policy) {
   return String(env?.CATALOG_CONTROL_APP_SNAPSHOT_COMMIT || "").trim() === policy.appSnapshotCommit
     && String(env?.CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH || "").trim()
       === policy.releaseBindingReceiptCanonicalHash
-    && String(env?.CATALOG_CONTROL_ADAPTER_CURRENT || "").trim() === "true"
-    && String(env?.CATALOG_CONTROL_ADAPTER_STATUS || "").trim() === "FULL_PASS"
     && String(env?.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID;
+}
+
+function hasCurrentReleaseBinding(env, policy) {
+  return hasCaptureReleaseBinding(env, policy)
+    && String(env?.CATALOG_CONTROL_ADAPTER_CURRENT || "").trim() === "true"
+    && String(env?.CATALOG_CONTROL_ADAPTER_STATUS || "").trim() === "FULL_PASS";
 }
 
 function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "CATALOG_A6_AUTHORITY_TOKEN") {
@@ -217,13 +221,13 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     workerLog?.(env, "error", "catalog-control", "A6 authority lookup failed.", { error });
     return jsonResponse({ error: "a6_authority_issuance_unavailable" }, 503);
   }
-  if (!hasCurrentReleaseBinding(env, policy)) {
+  if (!hasCaptureReleaseBinding(env, policy)) {
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
   try {
     const [status, readiness] = await Promise.all([
       loadMonitorStatus(env.DB),
-      getCatalogControlReadiness(env, { bypassCache: true }),
+      getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
     ]);
     const evaluation = evaluateControlStatus(
       status,
@@ -231,7 +235,7 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27),
       expectedCatalogControlBindingFromEnv(env),
     );
-    if (!readiness.ready || !evaluation.catalogReady || !evaluation.releaseBindingCurrent) {
+    if (!readiness.ready || !evaluation.captureReady) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
@@ -266,9 +270,10 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
 }
 
 export const catalogControlA6AuthorityInternals = Object.freeze({
-  areAuthorityTokensSeparated,
-  enforceAuthorityRateLimit,
-  hasCurrentReleaseBinding,
+   areAuthorityTokensSeparated,
+   enforceAuthorityRateLimit,
+   hasCaptureReleaseBinding,
+   hasCurrentReleaseBinding,
   loadPolicy,
   findStoredAuthority,
   prepareAuthorityInsert,

@@ -11,6 +11,7 @@ const VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const BOUNDED_PATCH = "bounded-pilot.patch";
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const executableInputDigest = (bytes) => Object.freeze({ algorithm: "sha256", encoding: "hex", digest: hash(bytes) });
 function fail(message) { throw new Error("runtime candidate: " + message); }
 function requirePins(root, pins, phase) {
   for (const [relative, pin] of Object.entries(pins)) {
@@ -98,7 +99,7 @@ export async function prepareFreshnessRuntime({ source, output }) {
     sourceRoot, candidateRoot, inputRootHash: input.rootHash, outputRootHash: verified.rootHash,
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
     patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
-    executablePatchHash: hash(executablePatchBytes), executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, hash(bytes)])),
+    executablePatchHash: hash(executablePatchBytes), executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, executableInputDigest(bytes)])),
     installed: false, scheduled: false, paidExecution: false,
     qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_ADMITTED_INDEX_DISCOVERY_AND_INACTIVE_BOUNDED_PILOT_ENTRY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
     validationCommands: [

@@ -11,7 +11,7 @@ vi.mock("./catalogControlAlerts.js", () => ({
   purgeCatalogControlHistory: vi.fn(),
 }));
 vi.mock("./catalogControlReadiness.js", () => ({
-  evaluateControlStatus: vi.fn(() => ({ catalogReady: true, releaseBindingCurrent: true })),
+  evaluateControlStatus: vi.fn(() => ({ catalogReady: true, captureReady: true, releaseBindingCurrent: true })),
   getCatalogControlReadiness: vi.fn(async () => ({ ready: true })),
   isLivenessAcceptedSummary: vi.fn(() => true),
   publicRunSummary: vi.fn(),

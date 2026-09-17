@@ -98,11 +98,18 @@
      // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
      // capture path and adds no unregistered bytes to its namespace.
      captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,
-@@ -1397,6 +1411,7 @@
+@@ -1397,6 +1411,14 @@
      { minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },
    );
 
-+  if (runKind === "SCOPED") publisher.writeArtifact(attempt.attemptId, "bounded-dispatch-bindings.json", campaign.bindings);
++  if (runKind === "SCOPED") {
++    const bindingSourceIds = new Set(campaign?.bindings.map((entry) => entry.binding.sourceId));
++    if (campaign?.bindings.length !== sources.length || bindingSourceIds.size !== sources.length
++      || sources.some((source) => !bindingSourceIds.has(source.sourceId))) {
++      throw new Error("BOUNDED_DISPATCH_BINDING_CLOSURE_INCOMPLETE");
++    }
++    publisher.writeArtifact(attempt.attemptId, "bounded-dispatch-bindings.json", campaign.bindings);
++  }
    conditionalCache.persist();
    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
    return { publisher, admission, attemptNamespace, requestScheduler, results, transport };

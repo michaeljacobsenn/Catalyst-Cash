@@ -14,14 +14,24 @@ export function installOfflineTransport(config = {}) {
     request.destroy = error => request.emit('error', error);
     request.end = () => {
       count++;
-      if (config.log) fs.appendFileSync(config.log, JSON.stringify({ host: options.hostname, path: options.path, count }) + '\n');
+      const validators = config.conditional304 && typeof config.conditional304 === 'object'
+        ? config.conditional304 : null;
+      const headers = options.headers || {};
+      const conditional = validators !== null && headers['if-none-match'] === validators.etag
+        && headers['if-modified-since'] === validators.lastModified;
+      if (config.log) fs.appendFileSync(config.log, JSON.stringify({
+        host: options.hostname, path: options.path, count,
+        ifNoneMatch: headers['if-none-match'] || null,
+        ifModifiedSince: headers['if-modified-since'] || null,
+      }) + '\n');
       if (config.crash === 'after-transport') process.exit(91);
       const response = new PassThrough();
       response.setTimeout = () => response;
-      response.statusCode = config.retry && count === 1 ? 503 : config.redirect && options.path !== '/final' ? 302 : 200;
-      response.headers = { 'content-type': 'text/html' };
+      response.statusCode = conditional ? 304 : config.retry && count === 1 ? 503 : config.redirect && options.path !== '/final' ? 302 : 200;
+      response.headers = { 'content-type': 'text/html',
+        ...(validators ? { etag: validators.etag, 'last-modified': validators.lastModified } : {}) };
       if (response.statusCode === 302) response.headers.location = '/final';
-      queueMicrotask(() => { callback(response); response.end(config.bodies?.['https://' + options.hostname + options.path] || config.body || '<html><body>offline terms</body></html>'); });
+      queueMicrotask(() => { callback(response); response.end(conditional ? '' : config.bodies?.['https://' + options.hostname + options.path] || config.body || '<html><body>offline terms</body></html>'); });
     };
     return request;
   };

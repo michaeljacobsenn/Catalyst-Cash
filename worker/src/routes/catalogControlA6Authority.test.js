@@ -11,7 +11,7 @@ vi.mock("./catalogControlAlerts.js", () => ({
   purgeCatalogControlHistory: vi.fn(),
 }));
 vi.mock("./catalogControlReadiness.js", () => ({
-  evaluateControlStatus: vi.fn(() => ({ catalogReady: true, releaseBindingCurrent: true })),
+  evaluateControlStatus: vi.fn(() => ({ catalogReady: true, captureReady: true, releaseBindingCurrent: true })),
   getCatalogControlReadiness: vi.fn(async () => ({ ready: true })),
   isLivenessAcceptedSummary: vi.fn(() => true),
   publicRunSummary: vi.fn(),
@@ -27,7 +27,7 @@ import {
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import { getMissingA6AuthorityIssuanceBindings } from "../lib/runtimeConfig.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
-import { getCatalogControlReadiness } from "./catalogControlReadiness.js";
+import { evaluateControlStatus, getCatalogControlReadiness } from "./catalogControlReadiness.js";
 import {
   AUTH_TOKEN,
   CONTROL_TOKEN,
@@ -100,6 +100,29 @@ describe("A6 bounded-pilot authority", () => {
     await expect(verifyCatalogEnvelopeSignature(payload.authority, {
       pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki },
     })).resolves.toMatchObject({ valid: true });
+  });
+
+  it("permits capture bootstrap with an exact binding despite publication-only status", async () => {
+    const material = await signingMaterial();
+    const policy = await makePolicy(material);
+    const authority = await makeAuthority(material, policy);
+    vi.mocked(getCatalogControlReadiness).mockResolvedValueOnce({ ready: true });
+    const response = await callRoute({ material, policy, authority, env: {
+      CATALOG_CONTROL_ADAPTER_CURRENT: "false", CATALOG_CONTROL_ADAPTER_STATUS: "BLOCKED",
+    } });
+    expect(response.status).toBe(201);
+  });
+
+  it("refuses capture when the exact binding is not healthy even when publication is mocked ready", async () => {
+    const material = await signingMaterial();
+    const policy = await makePolicy(material);
+    const authority = await makeAuthority(material, policy);
+    vi.mocked(getCatalogControlReadiness).mockResolvedValueOnce({ ready: true });
+    vi.mocked(evaluateControlStatus)
+      .mockReturnValueOnce({ catalogReady: true, captureReady: false, releaseBindingCurrent: true });
+    const response = await callRoute({ material, policy, authority });
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "a6_authority_release_not_current" });
   });
 
   it("recovers an exact committed issuance after expiry and degraded release gates", async () => {

@@ -1,0 +1,129 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
+const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
+const EXECUTABLE_INPUTS = Object.freeze({
+  "lib/bounded-campaign.mjs": "scripts/runtime-patches/bounded-executable/campaign.mjs",
+  "lib/bounded-pilot-authorization.mjs": "scripts/runtime-patches/bounded-executable/authorization.mjs",
+  "lib/a6-authority-revocation-floor.mjs": "scripts/runtime-patches/bounded-executable/revocation-floor.mjs",
+  "lib/catalog-envelope-signature.mjs": "shared/catalogEnvelopeSignature.js",
+  "lib/catalog-signing-keys.mjs": "shared/catalogSigningKeys.js",
+  "lib/acquisition-grant-ledger.mjs": "scripts/acquisition-grant-ledger.mjs",
+  "lib/acquisition-approved-extension.mjs": "scripts/acquisition-approved-extension.mjs",
+  "test/fixtures/bounded-offline-network.mjs": "scripts/runtime-patches/bounded-executable/offline-network.mjs",
+});
+
+export function sha256(bytes) {
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function canonicalHash(value) {
+  return sha256(Buffer.from(canonicalJson(value)));
+}
+
+function fail(message) {
+  throw new Error(`disposable governed tuple: ${message}`);
+}
+
+function executableInputHash(value) {
+  if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(["algorithm", "digest", "encoding"])
+    || value.algorithm !== "sha256" || value.encoding !== "hex"
+    || !/^[a-f0-9]{64}$/.test(String(value.digest || ""))) return null;
+  return value.digest;
+}
+
+export async function verifyReviewedCandidate({ candidateRoot, implementationRoot }) {
+  const metadataPath = path.join(path.dirname(candidateRoot), "candidate.json");
+  const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
+  const verifierBytes = fs.readFileSync(path.join(candidateRoot, "lib/runtime-package-integrity.mjs"));
+  if (sha256(verifierBytes) !== RUNTIME_VERIFIER_HASH) fail("untrusted runtime verifier");
+  const verifier = await import(`data:text/javascript;base64,${verifierBytes.toString("base64")}`);
+  const integrity = verifier.verifyRuntimePackageIntegrity({ root: candidateRoot });
+  if (integrity.rootHash !== metadata.outputRootHash || metadata.status !== "INACTIVE"
+    || metadata.installed !== false || metadata.scheduled !== false) {
+    fail("candidate integrity or inactive metadata mismatch");
+  }
+  const executablePatchHash = sha256(fs.readFileSync(path.join(implementationRoot, "scripts/runtime-patches/bounded-executable.patch")));
+  if (executablePatchHash !== metadata.executablePatchHash) fail("reviewed executable patch mismatch");
+  const executableWatcherInputs = {};
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const sourceHash = sha256(fs.readFileSync(path.join(implementationRoot, sourceFile)));
+    if (executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== sourceHash) {
+      fail(`reviewed executable input mismatch: ${runtimeFile}`);
+    }
+    executableWatcherInputs[sourceFile] = sourceHash;
+  }
+  return Object.freeze({
+    rootHash: integrity.rootHash,
+    fileCount: integrity.fileCount,
+    executablePatchHash,
+    executableWatcherInputs: Object.freeze(executableWatcherInputs),
+  });
+}
+
+export function deriveDisposableManifest(original, tuple) {
+  const { manifestDigest: originalDigest, ...body } = structuredClone(original);
+  if (canonicalHash(body) !== originalDigest || body.selectedRecords?.length !== 10 || body.sourceGroups?.length !== 10
+    || body.policy?.globalRecordDenominator !== 339 || body.policy?.selectedTargetCount !== 10
+    || body.accounting?.baselineStarts !== 431 || body.accounting?.maximumPilotStarts !== 50
+    || body.operationallyReady !== false) {
+    fail("canonical roster, limits, policy, baseline, or inactive state drifted");
+  }
+  body.inputs.executableWatcherPatchSha256 = tuple.executablePatchHash;
+  body.inputs.executableWatcherInputs = tuple.executableWatcherInputs;
+  return Object.freeze({ ...body, manifestDigest: canonicalHash(body) });
+}
+
+export function buildDisposableContract({ source, rootHash }) {
+  const original = fs.readFileSync(source, "utf8");
+  const candidateLiteral = /candidateRootHash: '[a-f0-9]{64}',/;
+  if ((original.match(candidateLiteral) || []).length !== 1) fail("contract candidate pin is not singular");
+  const generated = original.replace(candidateLiteral, "candidateRootHash: '" + rootHash + "',");
+  if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("contract specialization is not disposable");
+  return Object.freeze({
+    content: generated,
+    originalHash: sha256(Buffer.from(original)),
+    generatedHash: sha256(Buffer.from(generated)),
+    delta: Object.freeze({ candidateRootHash: [CANONICAL_SELECTOR_ROOT, rootHash] }),
+  });
+}
+
+export function buildDisposableSelector({ source, rootHash, manifestDigest }) {
+  const original = fs.readFileSync(source, "utf8");
+  const rootLiteral = /export const QUALIFIED_CANDIDATE_ROOT = '[a-f0-9]{64}';/;
+  const digestLiteral = /export const QUALIFIED_MANIFEST_DIGEST = '([a-f0-9]{64})';/;
+  const originalDigest = original.match(digestLiteral)?.[1];
+  if ((original.match(rootLiteral) || []).length !== 1 || !originalDigest) {
+    fail("selector literals are not singular");
+  }
+  const generated = original.replace(rootLiteral, `export const QUALIFIED_CANDIDATE_ROOT = '${rootHash}';`)
+    .replace(digestLiteral, `export const QUALIFIED_MANIFEST_DIGEST = '${manifestDigest}';`)
+    .replace("from './option-b-installation-contract.mjs';", "from './disposable-option-b-installation-contract.mjs';");
+  if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
+  return Object.freeze({
+    content: generated,
+    originalHash: sha256(Buffer.from(original)),
+    generatedHash: sha256(Buffer.from(generated)),
+    delta: Object.freeze({
+      qualifiedCandidateRoot: [CANONICAL_SELECTOR_ROOT, rootHash],
+      qualifiedManifestDigest: [originalDigest, manifestDigest],
+    }),
+  });
+}
+
+export function writeDisposableSelector({ target, selector }) {
+  fs.writeFileSync(target, selector.content, { mode: 0o600 });
+  return selector;
+}

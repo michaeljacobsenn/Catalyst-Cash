@@ -35,6 +35,9 @@ describe("optional A6 authority readiness", () => {
     const policy = await makePolicy(material);
     const ready = makeEnv(material, policy, { DB: schemaDb() });
     expect(await getA6AuthorityReadiness(ready)).toEqual({ enabled: true, ready: true, errors: [] });
+    expect(await getA6AuthorityReadiness({ ...ready,
+      CATALOG_CONTROL_ADAPTER_CURRENT: "false", CATALOG_CONTROL_ADAPTER_STATUS: "BLOCKED",
+    })).toEqual({ enabled: true, ready: true, errors: [] });
 
     const missingColumn = await getA6AuthorityReadiness({ ...ready, DB: schemaDb("signed_successor_authority_json") });
     expect(missingColumn.ready).toBe(false);

@@ -2,9 +2,19 @@ import fs from "node:fs";
 import { describe,it,expect } from "vitest";
 import { digest } from "./source-group-release-package.mjs";
 import { validateReleaseCapture, integrateReleaseObservations } from "./source-group-release-integration.mjs";
-import { evaluateRewardsSemanticEvidence } from "./catalog-rewards-evidence-audit.mjs";
-import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
+import {
+  buildRewardsEvidenceTargets,
+  evaluateRewardsSemanticEvidence,
+  getRewardsSurfaceContractHash,
+  stableHash,
+} from "./catalog-rewards-evidence-audit.mjs";
+import {
+  encodeNormalizedEvidenceCapture,
+  REWARDS_EVIDENCE_ALGORITHM_VERSION,
+} from "./catalog-rewards-evidence-security.mjs";
 const date="2026-09-12T02:00:00.000Z";
+const historicalEvidencePath=new URL("../catalog/evidence/rewards-evidence-observations.json",import.meta.url);
+const catalogPath=new URL("../public/data/catalog.json",import.meta.url);
 function fixture() {
   const target={cardName:"PayPal Cashback Mastercard",sourceUrl:"https://www.paypal.com/example",cohort:"PROMOTED_VERIFIED",sourceOrigin:"CATALOG_ROW",claimSetHash:"claim",rowFactHash:"row",sourcePolicyHash:"policy",claims:[]};
   const bytes=Buffer.from("<html><title>PayPal Cashback Mastercard</title><body><h1>PayPal Cashback Mastercard</h1><p>1.5% cash back on all purchases. This official product page explains the PayPal Cashback Mastercard rewards program. Eligible purchases earn cash back with this credit card, subject to the program terms and exclusions. Review all terms before applying for this credit card. The rewards program applies to eligible purchases only.</p></body></html>");
@@ -18,21 +28,65 @@ function fixture() {
 }
 const check=({payload,group,ledger})=>validateReleaseCapture(payload,group,0,"manifest",ledger);
 describe("release integration response binding",()=>{
-  it("derives summary counts from validation rather than retaining stale totals",()=>{
-    const catalog=JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json",import.meta.url)));
-    const baseline=JSON.parse(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json",import.meta.url)));
-    baseline.summary.verifiedPromotedCount=-1;
-    const selected=baseline.observations.filter(o=>Object.hasOwn(catalog.REWARDS_EVIDENCE.rows,o.cardName));
-    const {artifact,result}=integrateReleaseObservations(baseline,selected,catalog,baseline.generatedAt);
-    expect(artifact.summary.verifiedPromotedCount).toBe(result.verifiedPromotedCount);
-    expect(artifact.summary.promotedDebtCount).toBe(result.promotedDebtCount);
-    // The selection is exactly the row set the bundled receipt mirrors; the
-    // run count must follow that selection, not a retained total.
-    const mirroredRows = Object.keys(catalog.REWARDS_EVIDENCE.rows);
-    expect(mirroredRows.length).toBeGreaterThan(0);
-    expect(selected.map((o)=>o.cardName).sort()).toEqual([...mirroredRows].sort());
-    expect(artifact.summary.fetchedThisRun).toBe(mirroredRows.length);
+  it("derives summary counts from validation for an isolated current roster",()=>{
+    const fullCatalog=JSON.parse(fs.readFileSync(catalogPath));
+    const cardName="PayPal Cashback Mastercard";
+    const catalog={
+      REWARDS_CATALOG:{[cardName]:fullCatalog.REWARDS_CATALOG[cardName]},
+      PUBLIC_WELCOME_BONUSES:[],
+      REWARDS_EVIDENCE:{rows:{[cardName]:fullCatalog.REWARDS_EVIDENCE.rows[cardName]}},
+    };
+    const [target]=buildRewardsEvidenceTargets(catalog);
+    const claimText=target.claims.map((claim)=>`${claim.anchorGroups[0][0]} ${claim.valueTokens[0]}`).join(". " );
+    const body=`<html><head><title>${target.cardName}</title></head><body><main><h1>${target.cardName}</h1><p>${target.cardName}. ${claimText}.</p><p>Review the official rewards program terms, eligibility rules, exclusions, purchase definitions, and account disclosures before applying. Rewards are subject to the issuer agreement and the account must remain open and in good standing.</p></main></body></html>`;
+    const {normalizedCapture,...semantic}=evaluateRewardsSemanticEvidence(target.cardName,target.claims,body,"text/html",{includeNormalizedCapture:true});
+    const observation={
+      cardName:target.cardName,cohort:target.cohort,sourceOrigin:target.sourceOrigin,
+      sourceUrl:target.sourceUrl,claimSetHash:target.claimSetHash,rowFactHash:target.rowFactHash,
+      sourcePolicyHash:target.sourcePolicyHash,algorithmVersion:REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      observedAt:date,fetchStatus:"OK",httpStatus:200,finalUrl:target.sourceUrl,
+      finalHost:new URL(target.sourceUrl).hostname,redirectCount:0,
+      redirectHosts:[new URL(target.sourceUrl).hostname],contentType:"text/html",
+      contentBytes:Buffer.byteLength(body),evidenceCapture:encodeNormalizedEvidenceCapture(normalizedCapture),
+      ...semantic,
+    };
+    const baseline={
+      schemaVersion:2,algorithmVersion:REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      surfaceContractHash:getRewardsSurfaceContractHash(),
+      sourceRegistryHash:stableHash([{cardName:target.cardName,sourcePolicyHash:target.sourcePolicyHash}]),
+      rewardsCatalogHash:stableHash(catalog.REWARDS_CATALOG),
+      catalogDebt:[],catalogDebtHash:stableHash([]),
+      observations:[observation],observationsHash:stableHash([observation]),
+      summary:{verifiedPromotedCount:-1,promotedDebtCount:-1,fetchedThisRun:999,replayedThisRun:999},
+    };
+    const {artifact,result}=integrateReleaseObservations(baseline,[observation],catalog,date);
+    expect(result.structuralErrors).toEqual([]);
+    expect(artifact.summary).toEqual({
+      verifiedPromotedCount:result.verifiedPromotedCount,
+      promotedDebtCount:result.promotedDebtCount,
+      fetchedThisRun:1,replayedThisRun:1,
+    });
+    expect(artifact.summary).toMatchObject({verifiedPromotedCount:1,promotedDebtCount:0});
     expect(artifact.summary.fetchedThisRun).not.toBe(baseline.summary.fetchedThisRun);
+  });
+  it("refuses canonical historical observations when their roster drifts and leaves them read-only",()=>{
+    const bytes=fs.readFileSync(historicalEvidencePath);
+    const baseline=JSON.parse(bytes);
+    const catalog=JSON.parse(fs.readFileSync(catalogPath));
+    const selected=baseline.observations.filter((observation)=>Object.hasOwn(catalog.REWARDS_EVIDENCE.rows,observation.cardName));
+    const targetByName=new Map(buildRewardsEvidenceTargets(catalog).map((target)=>[target.cardName,target]));
+    const stale=baseline.observations.filter((observation)=>{
+      const target=targetByName.get(observation.cardName);
+      return target && ["sourceUrl","claimSetHash","rowFactHash","sourcePolicyHash"].some((key)=>observation[key]!==target[key]);
+    });
+    expect(baseline.observations).toHaveLength(220);
+    expect(selected).toHaveLength(Object.keys(catalog.REWARDS_EVIDENCE.rows).length);
+    expect(stale).toHaveLength(20);
+    let refusal;
+    try { integrateReleaseObservations(baseline,selected,catalog,baseline.generatedAt); } catch (error) { refusal=String(error); }
+    expect(refusal).toContain("observation source, row, policy, algorithm, or claim roster drift");
+    for(const observation of stale) expect(refusal).toContain(observation.cardName);
+    expect(fs.readFileSync(historicalEvidencePath)).toEqual(bytes);
   });
   it("replays exact raw bytes while preserving observation time",()=>{const f=fixture();expect(check(f)[0]).toEqual(f.payload.observations[0]);});
   it.each(["body","product","timestamp","ledger","semantic","contract","index","invalidCaptureTime","invalidLedgerTime","invalidObservationTime","invalidRange"])("refuses %s mutation",(kind)=>{
