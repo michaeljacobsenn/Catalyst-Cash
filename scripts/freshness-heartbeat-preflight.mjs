@@ -18,7 +18,7 @@ export async function preflightSyntheticCatalogControlHeartbeat({ heartbeat, int
   const status = responseStatus(response);
   if (status === null) return Object.freeze({ status: "REFUSED", scope: "LOCAL_SYNTHETIC_PREP", reason: "FAKE_INTAKE_RESPONSE_INVALID", operationalReady: false, deliveryProof: "NONE" });
   let body = null;
-  try { body = await response.json(); } catch {}
+  try { body = await response.json(); } catch { /* Non-JSON responses retain null and fail closed below. */ }
   if (status >= 200 && status < 300 && body?.ok === true) {
     return Object.freeze({ status: "SCOPED_COMPATIBLE", scope: "LOCAL_SYNTHETIC_PREP", reason: "FAKE_INTAKE_ACCEPTED", operationalReady: false, deliveryProof: "NONE" });
   }
