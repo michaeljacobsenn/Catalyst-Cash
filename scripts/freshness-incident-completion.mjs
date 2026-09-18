@@ -1,15 +1,8 @@
 #!/usr/bin/env node
 // Completing an incident row: evidence in, acknowledgement out, or an exact refusal.
 //
-// A completed cycle leaves an incident row behind, and that row pins the
-// attempt that raised it. Nothing in this repository ever cleared one, so the
-// A3 state root grew an attempt's artifacts per cycle with no way back. This is
-// the missing connection: from an open row, through the runtime's own evidence
-// submission, verification and registration, to the runtime's own
-// acknowledgement — and, when the runtime does not authorize that
-// acknowledgement, to a refusal that changes nothing.
-//
-// Three rules govern everything below.
+// An open row pins its attempt; completion follows the runtime's evidence,
+// verification, registration, acknowledgement, or exact refusal path.
 //
 // The runtime is the authority. There is no second rule table here. Which
 // disposition a category allows, which proof a rule demands, which actor may
@@ -50,6 +43,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { loadDurableRuntime, openDurableState } from "./apple-card-durable-lifecycle.mjs";
+import { buildFreshnessRepairPackets } from "./freshness-repair-packet.mjs";
 
 /**
  * Which gateway the runtime requires for an event.
@@ -686,13 +680,7 @@ export function completeIncident(state, gateways, handle, request) {
   }
 }
 
-/**
- * One completion pass over every open row.
- *
- * `requests` is keyed by event category, because a disposition is a decision
- * about a kind of incident rather than about one row. A category with no
- * request is still inspected and still reported; it is simply never completed.
- */
+/** Complete open rows; unrequested categories are inspected but never completed. */
 export function completeIncidents(state, gateways, { requests = {} } = {}) {
   const results = [];
   for (const event of openIncidents(state)) {
@@ -704,22 +692,62 @@ export function completeIncidents(state, gateways, { requests = {} } = {}) {
   return results;
 }
 
-/**
- * What this pass did, what it refused, and what retention can therefore not
- * reclaim.
- *
- * The refusal counts are the point of the report. A state whose rows all refuse
- * is not a state with nothing to do; it is a state accumulating a pinned
- * attempt per cycle, and the reason each row gives is the exact contract that
- * would have to be satisfied for that to stop.
- */
-export function buildIncidentCompletionReport(state, results, { checkedAt }) {
+const PUBLIC_REPAIR_DECISION = Object.freeze(["schemaVersion", "type", "decisionRequired", "incidentId", "nativeCategory", "code", "detail", "permittedNextStep", "packets", "coverage"]);
+const PUBLIC_REPAIR_CODE = /^REPAIR_[A-Z0-9_]{3,96}$/;
+const PUBLIC_INCIDENT_ID = /^evt-[A-Za-z0-9-]{8,160}$/;
+const PUBLIC_NATIVE_CATEGORY = /^[A-Z][A-Z0-9_]{2,80}$/;
+function publicRepairText(value, max = 240) {
+  return typeof value === "string" && value.length > 0 && value.length <= max && /^[A-Za-z0-9 .,;:()/_-]+$/.test(value) ? value : null;
+}
+function publicRepairCoverage(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const fields = ["actionableEvents", "totalActionableEvents", "scannedEvents", "returnedEvents", "remainingEvents", "projectedPackets", "decisionRequiredEvents"];
+  const output = {};
+  for (const field of fields) if (Number.isInteger(value[field]) && value[field] >= 0) output[field] = value[field];
+  return Object.keys(output).length ? Object.freeze(output) : null;
+}
+function publicRepairItem(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const output = {};
+  for (const key of PUBLIC_REPAIR_DECISION) {
+    if (key === "schemaVersion" && value[key] === 1) output[key] = 1;
+    else if (key === "type" && value[key] === "catalyst-freshness-repair-decision") output[key] = value[key];
+    else if (key === "decisionRequired" && value[key] === true) output[key] = true;
+    else if (key === "code" && typeof value[key] === "string" && PUBLIC_REPAIR_CODE.test(value[key])) output[key] = value[key];
+    else if (key === "incidentId" && typeof value[key] === "string" && PUBLIC_INCIDENT_ID.test(value[key])) output[key] = value[key];
+    else if (key === "nativeCategory" && typeof value[key] === "string" && PUBLIC_NATIVE_CATEGORY.test(value[key])) output[key] = value[key];
+    else if (["detail", "permittedNextStep"].includes(key)) {
+      const text = publicRepairText(value[key]);
+      if (text !== null) output[key] = text;
+    } else if (key === "packets" && Array.isArray(value[key]) && value[key].length === 0) output[key] = [];
+    else if (key === "coverage") {
+      const coverage = publicRepairCoverage(value[key]);
+      if (coverage !== null) output[key] = coverage;
+    }
+  }
+  return output.schemaVersion === 1 && output.type === "catalyst-freshness-repair-decision" && output.decisionRequired === true && typeof output.code === "string" && typeof output.permittedNextStep === "string" ? Object.freeze(output) : null;
+}
+function publicRepairDecision(repair) {
+  if (!repair?.decisionRequired) return null;
+  const decisions = Array.isArray(repair.decisions) ? repair.decisions.map(publicRepairItem).filter(Boolean) : [];
+  const globalDecision = Array.isArray(repair.decisions) ? null : publicRepairItem(repair);
+  return Object.freeze({ decisions: Object.freeze(decisions), coverage: publicRepairCoverage(repair.coverage), globalDecision });
+}
+
+/** Report completion outcomes plus any separately trusted readonly repair packets. */
+export function buildIncidentCompletionReport(state, results, {
+  checkedAt, repairStateRoot = null, repairCheckoutRoot = null, repairAssignmentPath = null,
+} = {}) {
+  const repair = repairStateRoot === null && repairCheckoutRoot === null
+    ? null : buildFreshnessRepairPackets({
+      stateRoot: repairStateRoot, checkoutRoot: repairCheckoutRoot, assignmentPath: repairAssignmentPath,
+    });
   const refusals = {};
   for (const result of results) {
     if (!result.refusal) continue;
     refusals[result.refusal.code] = (refusals[result.refusal.code] ?? 0) + 1;
   }
-  const pins = incidentPinAttribution(state);
+  const pins = state === null ? null : incidentPinAttribution(state);
   return {
     schemaVersion: 1,
     type: "catalog-incident-completion",
@@ -739,6 +767,9 @@ export function buildIncidentCompletionReport(state, results, { checkedAt }) {
     refused: results.filter((result) => Boolean(result.refusal)).length,
     refusalsByCode: refusals,
     pins,
+    inspection: state === null ? { available: false, reason: repair ? "IMMUTABLE_RETAINED_REPAIR_SNAPSHOT" : "NO_REPAIR_SNAPSHOT" } : { available: true },
+    repairPackets: repair?.packets ?? [],
+    repairDecision: publicRepairDecision(repair),
     // Stated, not assumed: this path opens no admission namespace and begins no
     // attempt, so it can never consume an allowance.
     requests: 0,
@@ -756,9 +787,21 @@ function argumentValue(args, flag) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const stateRoot = argumentValue(args, "--state-root");
-  if (!stateRoot) throw new Error("--state-root is required");
   const requestsArgument = argumentValue(args, "--requests");
+  const repairStateRoot = argumentValue(args, "--repair-state-root");
+  const repairCheckoutRoot = argumentValue(args, "--repair-checkout-root");
+  const repairAssignmentPath = argumentValue(args, "--repair-assignment");
   const complete = args.includes("--complete");
+  if (repairStateRoot !== null || repairCheckoutRoot !== null) {
+    if (complete || requestsArgument !== null) throw new Error("repair packet input cannot be combined with completion inputs");
+    const report = buildIncidentCompletionReport(null, [], {
+      checkedAt: new Date().toISOString(), repairStateRoot, repairCheckoutRoot, repairAssignmentPath,
+    });
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write("\nINCIDENT REPAIR PACKETS. Local-only; no durable state opened.\n");
+    process.exitCode = 0;
+  } else {
+  if (!stateRoot) throw new Error("--state-root is required");
   const runtime = await loadDurableRuntime();
   const gateways = await loadIncidentGateways(runtime);
   let state = null;
@@ -782,5 +825,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = 1;
   } finally {
     state?.close();
+  }
   }
 }

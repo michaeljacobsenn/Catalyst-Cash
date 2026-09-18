@@ -437,15 +437,15 @@ export async function runScopedEvidenceCycle({
   const capture = await captureThroughAdmission({
     runtime, ledger: state.ledger, admission, source, url,
   });
-  if (capture.transportError) throw new Error(capture.transportError.message);
-  // The runtime's own accounting validator, over the exact journal bytes the
-  // gate wrote into this attempt's namespace. Nothing below runs on unsettled
-  // accounting, and the bytes it judged are the bytes registered as an artifact.
+  const recipeThin = capture.transportError?.code === "CANDIDATE_RECIPE_THIN";
+  if (capture.transportError && !recipeThin) throw new Error(capture.transportError.message);
+  // The runtime accounting validator judges the exact journal bytes the gate
+  // wrote into this attempt namespace. Nothing below runs on unsettled accounting.
   const accounting = runtime.assertResolvedRequestAccounting({
     ledger: state.ledger, attempt, attemptNamespace: namespace,
   });
-  const admitted = admittedResponseBytes(capture.accounting, captureRoot);
-  const signed = signedTransportDocument(evidenceRuntime, {
+  const admitted = recipeThin ? null : admittedResponseBytes(capture.accounting, captureRoot);
+  const signed = recipeThin ? null : signedTransportDocument(evidenceRuntime, {
     context: identity.context,
     stateRoot: state.stateRoot,
     source,
@@ -455,29 +455,40 @@ export async function runScopedEvidenceCycle({
     captureBytes: admitted.bytes,
     httpStatus: capture.receipt.httpStatus,
   });
-  const status = evidenceRuntime.classifyObservation(
-    snapshot.acceptedHash ?? null, signed.document.contentHash);
-  const bindings = [{ factId: EVIDENCE_FACT_ID, ok: true, missingAssertions: [] }];
+  const status = recipeThin
+    ? "RECIPE_THIN"
+    : evidenceRuntime.classifyObservation(snapshot.acceptedHash ?? null, signed.document.contentHash);
+  const bindings = [{
+    factId: EVIDENCE_FACT_ID,
+    ok: !recipeThin,
+    missingAssertions: recipeThin ? ["recipeThin"] : [],
+  }];
+  const observedAt = new Date().toISOString();
   const observation = {
     sourceId: source.sourceId,
     status,
-    observedHash: signed.document.contentHash,
-    observedAt: new Date().toISOString(),
+    observedHash: recipeThin ? null : signed.document.contentHash,
+    observedAt,
     evidence: {
-      extractHash: signed.document.contentHash,
-      finalHost: new URL(url).hostname,
-      httpStatus: capture.receipt.httpStatus,
-      contentType: "HTML",
+      extractHash: recipeThin ? null : signed.document.contentHash,
+      finalHost: recipeThin ? null : new URL(url).hostname,
+      httpStatus: recipeThin ? 0 : capture.receipt.httpStatus,
+      contentType: recipeThin ? "UNKNOWN" : "HTML",
       recipeVersion: source.recipe.version,
-      redirectHosts: capture.receipt.redirectHosts,
-      documents: [signed.document],
+      redirectHosts: recipeThin ? [] : capture.receipt.redirectHosts,
+      documents: recipeThin ? [] : [signed.document],
       bindings,
       passes: [{
         phase: "FIRST_PASS",
-        retrievedAt: signed.document.retrievedAt,
-        observedHash: signed.document.contentHash,
-        outcome: "SUCCESS",
-        failures: [],
+        retrievedAt: recipeThin ? attempt.startedAt : signed.document.retrievedAt,
+        observedHash: recipeThin ? null : signed.document.contentHash,
+        outcome: recipeThin ? "FAILED" : "SUCCESS",
+        failures: recipeThin ? [{
+          role: source.urls[0].role,
+          code: capture.transportError.code,
+          httpStatus: 0,
+          finalHost: null,
+        }] : [],
       }],
     },
     queueItems: [],
@@ -499,7 +510,7 @@ export async function runScopedEvidenceCycle({
     ...workPlan, currentness: preview.currentness,
   });
   state.publisher.writeArtifact(attempt.attemptId, "run-summary.json", {
-    status, observedHash: signed.document.contentHash, scheduledFor,
+    status, observedHash: observation.observedHash, scheduledFor,
   });
   state.publisher.writeArtifact(
     attempt.attemptId, runtime.REQUEST_JOURNAL_NAME, accounting.text, "text/plain");
