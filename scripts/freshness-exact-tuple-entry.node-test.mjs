@@ -6,16 +6,17 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { offlineRoot } from "./test-helpers/bounded-offline.mjs";
-import { verifyExactInputs } from "./freshness-exact-tuple.mjs";
+import { verifyExactInputs, resolveExactTuple } from "./freshness-exact-tuple.mjs";
 
 const selector = await import(process.env.OPTION_B_SELECTION_MODULE);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const frozenApp = process.env.OPTION_B_FROZEN_APP;
 const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
+const fullTuple = resolveExactTuple(manifest.localMaintenanceTuple, process.env.OPTION_B_CANDIDATE_ROOT);
 const cli = (stage, args) => spawnSync(process.execPath, [path.join(root, "scripts/freshness-maintenance-bridge.mjs"), "--stage", stage, ...args], { encoding: "utf8", timeout: 120_000 });
 test("exact stage and simulated maintenance bridge bind wrappers and reject dependency/product drift", async t => {
   // Admission precedes test state creation; .tmp-* is the committed ignored test area.
-  verifyExactInputs(root, manifest.localMaintenanceTuple.implementation, { generated: true });
+  verifyExactInputs(root, fullTuple.implementation, { generated: true });
   const maintenanceRoot = fs.mkdtempSync(path.join(root, ".tmp-m3-maintenance-"));
   t.after(() => fs.rmSync(maintenanceRoot, { recursive: true, force: true }));
   const direct = args => spawnSync(process.execPath, [path.join(root, "scripts/freshness-local-maintenance.mjs"), ...args], { encoding: "utf8", timeout: 15_000 });
@@ -23,7 +24,7 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
   assert.equal(initialized.status, 0, initialized.stderr);
   const checked = direct(["status", "--root", maintenanceRoot]);
   assert.equal(checked.status, 0, checked.stderr);
-  verifyExactInputs(root, manifest.localMaintenanceTuple.implementation, { generated: true });
+  verifyExactInputs(root, fullTuple.implementation, { generated: true });
   const f = offlineRoot(t);
   const stage = await selector.stageExecutableSelection({ output: path.join(f.root, "stage"), candidateRoot: process.env.OPTION_B_CANDIDATE_ROOT, manifestFile: process.env.OPTION_B_MANIFEST, frozenApp, priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: process.env.OPTION_B_FULL_PLIST });
   assert.equal(stage.app.applicationSnapshotCommit, manifest.localMaintenanceTuple.application.commit);

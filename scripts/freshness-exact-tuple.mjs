@@ -66,7 +66,25 @@ export function createExactTuple({ applicationRoot, implementationRoot, applicat
   const body = { schemaVersion: 1, mode: "LOCAL_SYNTHETIC_PREP", enabled: false, transport: "SYNTHETIC_ONLY", runtimeAI: 0, application, implementation };
   return { ...body, digest: sha256Canonical(body) };
 }
+// The bounded CLI has a 1,000-key JSON limit. Keep complete inventories in the
+// sealed runtime artifact, not inline in the bounded manifest.
+export function exactTupleReference(tuple) {
+  return { schemaVersion: 1, type: "sealed-local-maintenance-input-reference", digest: tuple.digest,
+    application: { commit: tuple.application.commit, digest: tuple.application.digest },
+    implementation: { commit: tuple.implementation.commit, digest: tuple.implementation.digest },
+    mode: tuple.mode, enabled: tuple.enabled, transport: tuple.transport, runtimeAI: tuple.runtimeAI };
+}
+export function resolveExactTuple(tuple, runtimeRoot) {
+  if (tuple?.type !== "sealed-local-maintenance-input-reference") return tuple;
+  if (!runtimeRoot) fail("SEALED_INPUT_ARTIFACT_REQUIRED");
+  const file = path.join(runtimeRoot, "lib/local-maintenance-inputs.json");
+  if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) fail("UNSAFE_INPUT_ARTIFACT");
+  const retained = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (sha256Canonical(exactTupleReference(retained)) !== sha256Canonical(tuple)) fail("RUNTIME_INPUT_REFERENCE_MISMATCH");
+  return retained;
+}
 export function verifyExactTuple({ tuple, applicationRoot, implementationRoot, runtimeRoot }) {
+  tuple = resolveExactTuple(tuple, runtimeRoot);
   const { digest, ...body } = tuple ?? {};
   if (digest !== sha256Canonical(body) || body.schemaVersion !== 1 || body.mode !== "LOCAL_SYNTHETIC_PREP" || body.enabled !== false || body.transport !== "SYNTHETIC_ONLY" || body.runtimeAI !== 0) fail("INVALID_PREP_CONTRACT");
   for (const name of REQUIRED) if (!body.implementation?.files?.[name]) fail("REQUIRED_INPUT_OMITTED");

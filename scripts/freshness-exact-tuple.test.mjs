@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
-import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
+import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTestDependencies, exactTupleReference, resolveExactTuple } from "./freshness-exact-tuple.mjs";
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
@@ -39,6 +39,24 @@ it("binds all tracked wrappers, product and patches at exact commit; replay has 
   const f = fixture();
   expect(f.verify()).toMatchObject({ enabled: false, authority: "NONE", applicationCommit: f.commit });
   expect(captureExactInputs(f.root, f.commit)).toEqual(f.tuple.implementation);
+});
+
+it("compact bounded manifest reference retains full sealed inventory and refuses substitutions", () => {
+  const f = fixture();
+  const runtime = path.join(f.root, ".git/sealed-runtime");
+  fs.mkdirSync(path.join(runtime, "lib"), { recursive: true });
+  const file = path.join(runtime, "lib/local-maintenance-inputs.json");
+  fs.writeFileSync(file, JSON.stringify(f.tuple));
+  const reference = exactTupleReference(f.tuple);
+  expect(reference.implementation.files).toBeUndefined();
+  expect(resolveExactTuple(reference, runtime)).toEqual(f.tuple);
+  expect(verifyExactTuple({ tuple: reference, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toMatchObject({ digest: f.tuple.digest, authority: "NONE" });
+  expect(() => resolveExactTuple(reference)).toThrow("SEALED_INPUT_ARTIFACT_REQUIRED");
+  expect(() => resolveExactTuple({ ...reference, digest: "0".repeat(64) }, runtime)).toThrow("RUNTIME_INPUT_REFERENCE_MISMATCH");
+  const altered = structuredClone(f.tuple);
+  delete altered.implementation.files["scripts/freshness-calendar-owner.mjs"];
+  fs.writeFileSync(file, JSON.stringify(altered));
+  expect(() => verifyExactTuple({ tuple: reference, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toThrow("INVALID_PREP_CONTRACT");
 });
 it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled", "runtime"])("refuses discriminating exact input change: %s", fault => {
   const f = fixture();

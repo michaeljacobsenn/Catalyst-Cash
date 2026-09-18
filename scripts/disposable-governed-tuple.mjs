@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
@@ -98,7 +98,7 @@ export function deriveDisposableManifest(original, tuple) {
       return [name, entry.sha256];
     }));
     body.applicationSnapshot = { baseCommit: body.applicationSnapshotCommit, overlayFiles, overlayDigest: canonicalHash({ baseCommit: body.applicationSnapshotCommit, overlayFiles }) };
-    body.localMaintenanceTuple = tuple.exactTuple;
+    body.localMaintenanceTuple = exactTupleReference(tuple.exactTuple);
   }
   body.inputs.executableWatcherPatchSha256 = tuple.executablePatchHash;
   body.inputs.executableWatcherInputs = tuple.executableWatcherInputs;
