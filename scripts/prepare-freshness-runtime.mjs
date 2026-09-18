@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
@@ -28,7 +29,8 @@ function canonicalDirectory(directory) {
 }
 
 /** Builds an inactive artifact only; never installs dependencies or changes the installed runtime. */
-export async function prepareFreshnessRuntime({ source, output }) {
+export async function prepareFreshnessRuntime({ source, output, exactTuple = null, applicationRoot = null }) {
+  if (exactTuple) verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
   const sourceRoot = canonicalDirectory(source);
   const outputRoot = path.resolve(output);
   canonicalDirectory(path.dirname(outputRoot));
@@ -87,6 +89,14 @@ export async function prepareFreshnessRuntime({ source, output }) {
   for (const [name, bytes] of Object.entries(executableBytes)) {
     fs.writeFileSync(path.join(candidateRoot, name), bytes, { flag: 'wx', mode: 0o600 });
   }
+  if (exactTuple) {
+    verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
+    const content = JSON.stringify(exactTuple, null, 2) + "\n";
+    const report = JSON.parse(execFileSync("python3", ["/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are-the-new-native-gpt/outputs/opencode-upgrade/trestle_batch_proposed.py", "--cwd", candidateRoot], { input: JSON.stringify({ files: [{ file_name: "lib/local-maintenance-inputs.json", content }] }), encoding: "utf8" }));
+    if (!report.ok || report.scans?.some(scan => !scan.clean)) fail("EXACT_INPUT_SCAN_FAILED");
+    fs.writeFileSync(path.join(candidateRoot, "lib/local-maintenance-inputs.json"), content, { flag: "wx", mode: 0o600 });
+    execFileSync("trestle", ["scan", path.join(candidateRoot, "lib/local-maintenance-inputs.json")], { stdio: "pipe" });
+  }
   const outputManifest = verifier.buildRuntimePackageManifest(candidateRoot);
   fs.chmodSync(path.join(candidateRoot, MANIFEST), 0o600);
   fs.writeFileSync(path.join(candidateRoot, MANIFEST), JSON.stringify(outputManifest, null, 2) + "\n");
@@ -101,6 +111,7 @@ export async function prepareFreshnessRuntime({ source, output }) {
     patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
     executablePatchHash: hash(executablePatchBytes), executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, executableInputDigest(bytes)])),
     installed: false, scheduled: false, paidExecution: false,
+    ...(exactTuple ? { localMaintenanceTupleDigest: exactTuple.digest, sourceCommit: exactTuple.implementation.commit, applicationSnapshotCommit: exactTuple.application.commit } : {}),
     qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_ADMITTED_INDEX_DISCOVERY_AND_INACTIVE_BOUNDED_PILOT_ENTRY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",
     validationCommands: [
       "node tools/verify-syntax.mjs",

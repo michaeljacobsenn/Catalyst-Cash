@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
@@ -44,7 +45,7 @@ function executableInputHash(value) {
   return value.digest;
 }
 
-export async function verifyReviewedCandidate({ candidateRoot, implementationRoot }) {
+export async function verifyReviewedCandidate({ candidateRoot, implementationRoot, applicationRoot = null, exactTuple = null }) {
   const metadataPath = path.join(path.dirname(candidateRoot), "candidate.json");
   const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
   const verifierBytes = fs.readFileSync(path.join(candidateRoot, "lib/runtime-package-integrity.mjs"));
@@ -54,6 +55,13 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
   if (integrity.rootHash !== metadata.outputRootHash || metadata.status !== "INACTIVE"
     || metadata.installed !== false || metadata.scheduled !== false) {
     fail("candidate integrity or inactive metadata mismatch");
+  }
+  if (exactTuple) {
+    verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot, runtimeRoot: candidateRoot });
+    if (metadata.localMaintenanceTupleDigest !== exactTuple.digest || metadata.sourceCommit !== exactTuple.implementation.commit || metadata.applicationSnapshotCommit !== exactTuple.application.commit) fail("candidate exact tuple mismatch");
+    for (const [field, file] of Object.entries({ patchHash: "diagnostic-bounds.patch", boundedPatchHash: "bounded-pilot.patch", patchPinsHash: "diagnostic-bounds.pins.json" })) {
+      if (metadata[field] !== sha256(fs.readFileSync(path.join(implementationRoot, "scripts/runtime-patches", file)))) fail("runtime patch input mismatch");
+    }
   }
   const executablePatchHash = sha256(fs.readFileSync(path.join(implementationRoot, "scripts/runtime-patches/bounded-executable.patch")));
   if (executablePatchHash !== metadata.executablePatchHash) fail("reviewed executable patch mismatch");
@@ -66,6 +74,7 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
     executableWatcherInputs[sourceFile] = sourceHash;
   }
   return Object.freeze({
+    ...(exactTuple ? { exactTuple } : {}),
     rootHash: integrity.rootHash,
     fileCount: integrity.fileCount,
     executablePatchHash,
@@ -81,16 +90,29 @@ export function deriveDisposableManifest(original, tuple) {
     || body.operationallyReady !== false) {
     fail("canonical roster, limits, policy, baseline, or inactive state drifted");
   }
+  if (tuple.exactTuple) {
+    body.applicationSnapshotCommit = tuple.exactTuple.application.commit;
+    const overlayFiles = Object.fromEntries(Object.keys(body.applicationSnapshot.overlayFiles).map(name => {
+      const entry = tuple.exactTuple.application.files[name];
+      if (!entry) fail("application input omitted");
+      return [name, entry.sha256];
+    }));
+    body.applicationSnapshot = { baseCommit: body.applicationSnapshotCommit, overlayFiles, overlayDigest: canonicalHash({ baseCommit: body.applicationSnapshotCommit, overlayFiles }) };
+    body.localMaintenanceTuple = tuple.exactTuple;
+  }
   body.inputs.executableWatcherPatchSha256 = tuple.executablePatchHash;
   body.inputs.executableWatcherInputs = tuple.executableWatcherInputs;
   return Object.freeze({ ...body, manifestDigest: canonicalHash(body) });
 }
 
-export function buildDisposableContract({ source, rootHash }) {
+export function buildDisposableContract({ source, rootHash, exactTuple = null, manifestDigest = null }) {
   const original = fs.readFileSync(source, "utf8");
   const candidateLiteral = /candidateRootHash: '[a-f0-9]{64}',/;
   if ((original.match(candidateLiteral) || []).length !== 1) fail("contract candidate pin is not singular");
-  const generated = original.replace(candidateLiteral, "candidateRootHash: '" + rootHash + "',");
+  let generated = original.replace(candidateLiteral, "candidateRootHash: '" + rootHash + "',");
+  if (exactTuple) {
+    generated = generated.replace(/pilotSnapshot: '[a-f0-9]{40}',/, `pilotSnapshot: '${exactTuple.application.commit}',`).replace(/acceptedCommit: '[a-f0-9]{40}',/, `acceptedCommit: '${exactTuple.implementation.commit}',`).replace(/manifestDigest: '[a-f0-9]{64}',/, `manifestDigest: '${manifestDigest}',`);
+  }
   if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("contract specialization is not disposable");
   return Object.freeze({
     content: generated,
@@ -100,7 +122,7 @@ export function buildDisposableContract({ source, rootHash }) {
   });
 }
 
-export function buildDisposableSelector({ source, rootHash, manifestDigest }) {
+export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null }) {
   const original = fs.readFileSync(source, "utf8");
   const rootLiteral = /export const QUALIFIED_CANDIDATE_ROOT = '[a-f0-9]{64}';/;
   const digestLiteral = /export const QUALIFIED_MANIFEST_DIGEST = '([a-f0-9]{64})';/;
@@ -108,9 +130,19 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest }) {
   if ((original.match(rootLiteral) || []).length !== 1 || !originalDigest) {
     fail("selector literals are not singular");
   }
-  const generated = original.replace(rootLiteral, `export const QUALIFIED_CANDIDATE_ROOT = '${rootHash}';`)
+  let generated = original.replace(rootLiteral, `export const QUALIFIED_CANDIDATE_ROOT = '${rootHash}';`)
     .replace(digestLiteral, `export const QUALIFIED_MANIFEST_DIGEST = '${manifestDigest}';`)
     .replace("from './option-b-installation-contract.mjs';", "from './disposable-option-b-installation-contract.mjs';");
+  if (exactTuple) {
+    generated = generated.replace("#!/usr/bin/env node\n", "#!/usr/bin/env node\nimport { verifyExactTuple } from \"./freshness-exact-tuple.mjs\";\n");
+    generated = generated.replace("const dependencies = Object.fromEntries([", "const dependencies = Object.fromEntries(['scripts/disposable-option-b-installation-contract.mjs', 'scripts/disposable-option-b-protected-selection.mjs', 'scripts/freshness-maintenance-bridge.mjs', 'scripts/freshness-exact-tuple.mjs', " );
+    generated = generated.replace("  const app = verifyFrozenPilotApplication", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: frozenApp, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
+  if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
+  const app = verifyFrozenPilotApplication`);
+    generated = generated.replace("  return { ...doc, directory };", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: body.app.checkout, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
+  if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
+  return { ...doc, directory };`);
+  }
   if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
   return Object.freeze({
     content: generated,

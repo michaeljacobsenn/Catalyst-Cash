@@ -1,0 +1,80 @@
+// Local qualification bindings only. Hashes and static status never confer authority.
+import fs from "node:fs";
+import crypto from "node:crypto";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { sha256Canonical, sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
+
+const GENERATED = new Set([
+  "scripts/disposable-option-b-installation-contract.mjs",
+  "scripts/disposable-option-b-protected-selection.mjs",
+  "scripts/disposable-mismatch-selector.mjs",
+]);
+const REQUIRED = [
+  "scripts/freshness-local-maintenance.mjs", "scripts/freshness-calendar-owner.mjs",
+  "scripts/freshness-maintenance-transfer.mjs", "scripts/freshness-notification-outbox.mjs",
+  "scripts/freshness-state-locks.mjs", "scripts/freshness-budget-ledger.mjs",
+  "scripts/freshness-incident-completion.mjs", "scripts/freshness-repair-packet.mjs",
+  "scripts/freshness-exact-tuple.mjs", "scripts/freshness-maintenance-bridge.mjs",
+  "scripts/run-bounded-governed-tests.mjs", "scripts/disposable-governed-tuple.mjs",
+  "scripts/option-b-protected-selection.mjs", "scripts/option-b-installation-contract.mjs",
+  "scripts/catalog-maintenance-adapter-contracts.mjs",
+  "scripts/prepare-freshness-runtime.mjs", "scripts/runtime-patches/diagnostic-bounds.patch",
+  "scripts/runtime-patches/diagnostic-bounds.pins.json", "scripts/runtime-patches/bounded-pilot.patch",
+  "scripts/runtime-patches/bounded-executable.patch", "package.json", "package-lock.json",
+];
+function fail(code) { throw new Error(`exact tuple: ${code}`); }
+function git(root, args) { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim(); }
+function filesAt(root, commit) {
+  const entries = git(root, ["ls-tree", "-rz", "--full-tree", commit]).split("\0").filter(Boolean);
+  return Object.fromEntries(entries.map((entry) => {
+    const [header, name] = entry.split("\t");
+    const [mode, type, object] = header.split(" ");
+    if (type !== "blob" || !["100644", "100755"].includes(mode) || !name || path.isAbsolute(name) || name.split("/").includes("..")) fail("UNSUPPORTED_INPUT");
+    return [name, { mode, object }];
+  }));
+}
+export function captureExactInputs(root, commit, { generated = false } = {}) {
+  if (!/^[a-f0-9]{40}$/.test(commit) || fs.realpathSync(root) !== path.resolve(root) || git(root, ["rev-parse", "HEAD"]) !== commit) fail("EXACT_COMMIT_REQUIRED");
+  if (git(root, ["diff", "HEAD", "--name-only"])) fail("TRACKED_INPUT_DRIFT");
+  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
+  if (untracked.some((name) => !generated || !GENERATED.has(name))) fail("UNTRACKED_INPUT");
+  const tree = filesAt(root, commit);
+  const files = Object.fromEntries(Object.entries(tree).map(([name, { mode, object }]) => {
+    const file = path.join(root, name), stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || fs.realpathSync(file) !== file) fail("UNSAFE_INPUT");
+    const bytes = fs.readFileSync(file);
+    const blob = crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+    if (blob !== object) fail("INPUT_BYTES_DRIFT");
+    return [name, { mode, sha256: sha256Bytes(bytes) }];
+  }));
+  const body = { commit, tree: git(root, ["rev-parse", `${commit}^{tree}`]), files };
+  return { ...body, digest: sha256Canonical(body) };
+}
+export function verifyExactInputs(root, binding, options) {
+  if (!binding || sha256Canonical(captureExactInputs(root, binding.commit, options)) !== sha256Canonical(binding)) fail("INPUT_CLOSURE_MISMATCH");
+}
+export function verifyExactLauncher(root, commit) {
+  const binding = captureExactInputs(root, commit);
+  for (const name of REQUIRED) if (!binding.files[name]) fail("REQUIRED_INPUT_OMITTED");
+  return binding;
+}
+export function createExactTuple({ applicationRoot, implementationRoot, applicationCommit, implementationCommit }) {
+  const application = captureExactInputs(applicationRoot, applicationCommit);
+  const implementation = captureExactInputs(implementationRoot, implementationCommit);
+  for (const name of REQUIRED) if (!implementation.files[name]) fail("REQUIRED_INPUT_OMITTED");
+  const body = { schemaVersion: 1, mode: "LOCAL_SYNTHETIC_PREP", enabled: false, transport: "SYNTHETIC_ONLY", runtimeAI: 0, application, implementation };
+  return { ...body, digest: sha256Canonical(body) };
+}
+export function verifyExactTuple({ tuple, applicationRoot, implementationRoot, runtimeRoot }) {
+  const { digest, ...body } = tuple ?? {};
+  if (digest !== sha256Canonical(body) || body.schemaVersion !== 1 || body.mode !== "LOCAL_SYNTHETIC_PREP" || body.enabled !== false || body.transport !== "SYNTHETIC_ONLY" || body.runtimeAI !== 0) fail("INVALID_PREP_CONTRACT");
+  for (const name of REQUIRED) if (!body.implementation?.files?.[name]) fail("REQUIRED_INPUT_OMITTED");
+  verifyExactInputs(applicationRoot, body.application);
+  verifyExactInputs(implementationRoot, body.implementation, { generated: true });
+  if (runtimeRoot) {
+    const retained = JSON.parse(fs.readFileSync(path.join(runtimeRoot, "lib/local-maintenance-inputs.json"), "utf8"));
+    if (sha256Canonical(retained) !== sha256Canonical(tuple)) fail("RUNTIME_INPUT_CLOSURE_MISMATCH");
+  }
+  return { digest, applicationCommit: body.application.commit, implementationCommit: body.implementation.commit, enabled: false, authority: "NONE" };
+}

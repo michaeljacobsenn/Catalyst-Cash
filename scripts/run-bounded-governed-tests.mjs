@@ -5,16 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createExactTuple, verifyExactLauncher } from "./freshness-exact-tuple.mjs";
 
-import {
-  buildDisposableContract,
-  buildDisposableSelector,
-  canonicalHash,
-  deriveDisposableManifest,
-  sha256,
-  verifyReviewedCandidate,
-  writeDisposableSelector,
-} from "./disposable-governed-tuple.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TRESTLE_BATCH = "/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are-the-new-native-gpt/outputs/opencode-upgrade/trestle_batch_proposed.py";
@@ -71,13 +63,21 @@ async function expectRefusal(action, pattern, label) {
   throw new Error(`disposable governed tuple: ${label} unexpectedly succeeded`);
 }
 
-const candidateRoot = requiredDirectory("OPTION_B_CANDIDATE_ROOT");
+const exactSnapshot = process.env.OPTION_B_EXACT_APPLICATION_COMMIT || null;
+const sourceCommit = process.env.OPTION_B_EXACT_SOURCE_COMMIT || null;
+if (Boolean(exactSnapshot) !== Boolean(sourceCommit)) throw new Error("both exact commit inputs are required");
+// Bind the actual executing checkout, including the canonical selector closure,
+// before importing generators or creating worktrees/candidates/output directories.
+const launcherBinding = sourceCommit ? verifyExactLauncher(ROOT, sourceCommit) : null;
+const { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest, sha256, verifyReviewedCandidate, writeDisposableSelector } = await import("./disposable-governed-tuple.mjs");
+let candidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_B_CANDIDATE_ROOT");
 const priorRuntime = requiredDirectory("OPTION_B_PRIOR_RUNTIME");
-const canonicalCandidateRoot = requiredDirectory("OPTION_B_CANONICAL_CANDIDATE_ROOT", CANONICAL_CANDIDATE_ROOT);
-const canonicalPriorRuntime = requiredDirectory("OPTION_B_CANONICAL_PRIOR_RUNTIME", CANONICAL_PRIOR_RUNTIME);
+const canonicalCandidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_B_CANONICAL_CANDIDATE_ROOT", CANONICAL_CANDIDATE_ROOT);
+const canonicalPriorRuntime = exactSnapshot ? priorRuntime : requiredDirectory("OPTION_B_CANONICAL_PRIOR_RUNTIME", CANONICAL_PRIOR_RUNTIME);
 const manifestPath = requiredFile("OPTION_B_MANIFEST");
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-const snapshot = manifest.applicationSnapshotCommit;
+const snapshot = exactSnapshot || manifest.applicationSnapshotCommit;
+if (sourceCommit && !/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("invalid exact source commit");
 if (!/^[a-f0-9]{40}$/.test(snapshot)) throw new Error("invalid governed application snapshot commit");
 execFileSync("git", ["cat-file", "-e", `${snapshot}^{commit}`], { cwd: ROOT, stdio: "ignore" });
 const fullPlist = path.join(ROOT, "scripts/test-fixtures/qualified-full.plist");
@@ -86,20 +86,39 @@ const baseline431 = path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefi
 if (sha256(fs.readFileSync(fullPlist)) !== FULL_PLIST_HASH) throw new Error("qualified FULL fixture hash mismatch");
 if (sha256(fs.readFileSync(prefix429)) !== LEDGER_PREFIX_HASH) throw new Error("disposable 429-prefix hash mismatch");
 if (sha256(fs.readFileSync(baseline431)) !== LEDGER_BASELINE_HASH) throw new Error("disposable 431-baseline hash mismatch");
-const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-governed-")));
+if (process.argv.includes("--preflight-only")) {
+  if (!launcherBinding) throw new Error("exact commits required for launcher preflight");
+  console.log(JSON.stringify({ status: "EXACT_LAUNCHER_VERIFIED", sourceCommit, applicationSnapshotCommit: snapshot, inputDigest: launcherBinding.digest, dependentArtifactsCreated: false }));
+  process.exit(0);
+}
+const retainedOutput = process.env.OPTION_B_QUALIFICATION_OUTPUT;
+if (retainedOutput && fs.existsSync(retainedOutput)) throw new Error("qualification output must be new");
+if (retainedOutput) fs.mkdirSync(retainedOutput, { mode: 0o700 });
+const temporary = fs.realpathSync(retainedOutput || fs.mkdtempSync(path.join(os.tmpdir(), "bounded-governed-")));
+let exactTuple = null;
 const frozenApp = path.join(temporary, "frozen-app");
 const implementation = path.join(temporary, "implementation");
 const canonicalApp = path.join(temporary, "canonical-app");
 const worktrees = [];
 
 try {
-  for (const [checkout, commit] of [[frozenApp, snapshot], [implementation, snapshot], [canonicalApp, CANONICAL_CONTRACT_COMMIT]]) {
+  const checkouts = [[frozenApp, snapshot], [implementation, sourceCommit || snapshot], ...(!exactSnapshot ? [[canonicalApp, CANONICAL_CONTRACT_COMMIT]] : [])];
+  for (const [checkout, commit] of checkouts) {
     execFileSync("git", ["worktree", "add", "--detach", checkout, commit], { cwd: ROOT, stdio: "inherit" });
     worktrees.push(checkout);
   }
-  fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(canonicalApp, "node_modules"), "dir");
+  if (!exactSnapshot) fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(canonicalApp, "node_modules"), "dir");
   // Tooling evolves in this disposable checkout; frozen application bytes remain separate.
-  fs.cpSync(path.join(ROOT, "scripts"), path.join(implementation, "scripts"), { recursive: true, force: true });
+  if (!exactSnapshot) fs.cpSync(path.join(ROOT, "scripts"), path.join(implementation, "scripts"), { recursive: true, force: true });
+  else {
+    exactTuple = createExactTuple({ applicationRoot: frozenApp, implementationRoot: implementation, applicationCommit: snapshot, implementationCommit: sourceCommit });
+    const builder = await import(pathToFileURL(path.join(implementation, "scripts/prepare-freshness-runtime.mjs")).href);
+    verifyExactLauncher(ROOT, sourceCommit);
+    const prepared = await builder.prepareFreshnessRuntime({ source: priorRuntime, output: path.join(temporary, "candidate"), exactTuple, applicationRoot: frozenApp });
+    candidateRoot = prepared.candidateRoot;
+    fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(implementation, "node_modules"), "dir");
+    run("candidate post-write scan", "trestle", ["scan", path.dirname(candidateRoot)], process.env);
+  }
 
   const canonicalSelector = await import(pathToFileURL(path.join(ROOT, "scripts/option-b-protected-selection.mjs")).href);
   if (canonicalSelector.QUALIFIED_CANDIDATE_ROOT !== CANONICAL_SELECTOR_ROOT) {
@@ -110,7 +129,7 @@ try {
     frozenApp, priorRuntime, fullPlist,
   }), /UNQUALIFIED_CANDIDATE_ROOT/, "canonical selector must reject the new tuple");
 
-  const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: ROOT });
+  const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: exactSnapshot ? implementation : ROOT, applicationRoot: frozenApp, exactTuple });
   const disposableManifest = deriveDisposableManifest(manifest, tuple);
   const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");
   const manifestBytes = JSON.stringify(disposableManifest, null, 2) + "\n";
@@ -120,7 +139,7 @@ try {
   const contractPath = path.join(implementation, "scripts/disposable-option-b-installation-contract.mjs");
   const contract = buildDisposableContract({
     source: path.join(implementation, "scripts/option-b-installation-contract.mjs"),
-    rootHash: tuple.rootHash,
+    rootHash: tuple.rootHash, exactTuple, manifestDigest: disposableManifest.manifestDigest,
   });
   scanGenerated("scripts/disposable-option-b-installation-contract.mjs", contract.content);
   writeDisposableSelector({ target: contractPath, selector: contract });
@@ -128,7 +147,7 @@ try {
   const selector = buildDisposableSelector({
     source: path.join(implementation, "scripts/option-b-protected-selection.mjs"),
     rootHash: tuple.rootHash,
-    manifestDigest: disposableManifest.manifestDigest,
+    manifestDigest: disposableManifest.manifestDigest, exactTuple,
   });
   scanGenerated("scripts/disposable-option-b-protected-selection.mjs", selector.content);
   writeDisposableSelector({ target: selectorPath, selector });
@@ -145,7 +164,7 @@ try {
   const mismatchSelector = buildDisposableSelector({
     source: path.join(implementation, "scripts/option-b-protected-selection.mjs"),
     rootHash: tuple.rootHash,
-    manifestDigest: badManifest.manifestDigest,
+    manifestDigest: badManifest.manifestDigest, exactTuple,
   });
   scanGenerated("scripts/disposable-mismatch-selector.mjs", mismatchSelector.content);
   writeDisposableSelector({ target: mismatchSelectorPath, selector: mismatchSelector });
@@ -155,7 +174,9 @@ try {
     frozenApp, priorRuntime, fullPlist,
   }), /EXECUTABLE_INPUT_MISMATCH/, "self-consistent unpinned input map");
 
+  run("generated tuple post-write scan", "trestle", ["scan", temporary], process.env);
   console.log(JSON.stringify({ disposableTuple: {
+    exactTupleDigest: exactTuple?.digest, applicationSnapshotCommit: snapshot, sourceCommit, candidateRoot, frozenApp, implementation,
     candidateRootHash: tuple.rootHash,
     executablePatchHash: tuple.executablePatchHash,
     contract: { originalHash: contract.originalHash, generatedHash: contract.generatedHash, delta: contract.delta },
@@ -165,7 +186,7 @@ try {
     fixtures: { prefix429: LEDGER_PREFIX_HASH, baseline431: LEDGER_BASELINE_HASH },
   } }));
 
-  run("canonical installation artifact qualification", process.execPath, [
+  if (!exactSnapshot) run("canonical installation artifact qualification", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
     "scripts/option-b-installation-package.test.mjs",
   ], {
@@ -187,16 +208,20 @@ try {
     OPTION_B_SELECTION_MODULE: pathToFileURL(selectorPath).href,
     OPTION_B_DISPOSABLE_LEDGER: baseline431,
   };
-  run("governed disposable node:test suite", process.execPath, ["--test", ...NODE_TESTS], tupleEnv);
+  if (exactSnapshot) {
+    tupleEnv.OPTION_B_EXACT_TUPLE = "true";
+    const exactTests = ["scripts/freshness-exact-tuple-entry.node-test.mjs", ...NODE_TESTS];
+    run("exact committed tuple node:test suite", process.execPath, ["--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
+  } else run("governed disposable node:test suite", process.execPath, ["--test", ...NODE_TESTS], tupleEnv);
   run("disposable pilot and authority suite", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
     "scripts/a6-authority-issuance.test.mjs",
     "scripts/option-b-pilot-package.test.mjs",
     "worker/src/routes/catalogControlA6Authority.test.js",
-  ], tupleEnv);
+  ], tupleEnv, exactSnapshot ? implementation : ROOT);
 } finally {
-  for (const checkout of worktrees.reverse()) {
+  for (const checkout of retainedOutput ? [] : worktrees.reverse()) {
     execFileSync("git", ["worktree", "remove", "--force", checkout], { cwd: ROOT, stdio: "inherit" });
   }
-  fs.rmSync(temporary, { recursive: true, force: true });
+  if (!retainedOutput) fs.rmSync(temporary, { recursive: true, force: true });
 }
