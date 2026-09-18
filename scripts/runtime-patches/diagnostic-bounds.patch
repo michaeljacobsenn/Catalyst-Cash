@@ -1,12 +1,23 @@
 diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
---- a/lib/fetch.mjs	2026-09-08 11:20:09
-+++ b/lib/fetch.mjs	2026-09-08 11:20:09
+--- a/lib/fetch.mjs
++++ b/lib/fetch.mjs
 @@ -1,3 +1,4 @@
 +import { diagnosticContext } from "./request-admission.mjs";
  import { setTimeout as sleep } from "node:timers/promises";
- 
+
  import { isThinExtract, looksBlocked, normalizeHtml } from "./content.mjs";
-@@ -471,6 +472,12 @@
+@@ -445,7 +446,9 @@
+     const status = response ? response.status() : primary.status;
+     const contentForAudit = selectorHtml === null ? body : selectorHtml;
+     const documentFailure = renderedDocumentFailure(status, body, contentForAudit, source.recipe);
+-    if (documentFailure) throw new Error(documentFailure);
++    // Preserve a successfully transported thin DOM for the normal watcher failure proof.
++    // Blocked/unsupported topology still refuses; thinness never makes content eligible.
++    if (documentFailure && documentFailure !== "RENDERED_THIN_EXTRACT") throw new Error(documentFailure);
+     return {
+       status,
+       finalUrl: page.url(),
+@@ -471,6 +474,12 @@
    { requestScheduler = null, conditionalCache = null, retryOptions = {} } = {},
  ) {
    const url = sourceUrl.url;
@@ -19,7 +30,7 @@ diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
    if (source.fetchMode === "AGENT") {
      return {
        status: 0,
-@@ -511,6 +518,7 @@
+@@ -511,6 +520,7 @@
        retryOptions,
      });
      if (looksBlocked(initial.status, initial.body) || isThinExtract(normalizeHtml(initial.body, source.recipe), source.recipe)) {
@@ -28,8 +39,8 @@ diff -ruN a/lib/fetch.mjs b/lib/fetch.mjs
          requestScheduler,
          conditionalCache,
 diff -ruN a/lib/official-index-discovery.mjs b/lib/official-index-discovery.mjs
---- a/lib/official-index-discovery.mjs	1969-12-31 19:00:00
-+++ b/lib/official-index-discovery.mjs	2026-09-08 11:20:09
+--- a/lib/official-index-discovery.mjs
++++ b/lib/official-index-discovery.mjs
 @@ -0,0 +1,442 @@
 +import crypto from "node:crypto";
 +
@@ -474,8 +485,8 @@ diff -ruN a/lib/official-index-discovery.mjs b/lib/official-index-discovery.mjs
 +  return { ...result, resultCanonicalHash: hash(JSON.stringify(result)) };
 +}
 diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
---- a/lib/request-admission.mjs	1969-12-31 19:00:00
-+++ b/lib/request-admission.mjs	2026-09-08 11:20:09
+--- a/lib/request-admission.mjs
++++ b/lib/request-admission.mjs
 @@ -0,0 +1,202 @@
 +import fs from "node:fs";
 +import crypto from "node:crypto";
@@ -680,8 +691,8 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 +  return { present: true, reasonCode: validateAdmissionJournalText(text), text };
 +}
 diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
---- a/lib/retention-health.mjs	2026-09-08 11:20:09
-+++ b/lib/retention-health.mjs	2026-09-08 11:20:09
+--- a/lib/retention-health.mjs
++++ b/lib/retention-health.mjs
 @@ -35,10 +35,20 @@
    "removedRollbackBundles",
    "retainedBytes",
@@ -710,7 +721,7 @@ diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
 +  RETENTION_UNRESOLVED_INFLIGHT: "HIGH",
    RETENTION_UNSAFE_ENTRY: "HIGH",
  });
- 
+
 @@ -152,6 +163,13 @@
    assertCount(operational.removedGatewayPackets, "operational.removedGatewayPackets");
    assertCount(operational.removedRollbackBundles, "operational.removedRollbackBundles");
@@ -734,25 +745,24 @@ diff -ruN a/lib/retention-health.mjs b/lib/retention-health.mjs
    if (capture.quota.status === "HARD_EXCEEDED") issues.push("CAPTURE_HARD_QUOTA_EXCEEDED");
    if (operational.quota.status === "SOFT_EXCEEDED") issues.push("OPERATIONAL_SOFT_QUOTA_EXCEEDED");
 diff -ruN a/lib/retention.mjs b/lib/retention.mjs
---- a/lib/retention.mjs	2026-09-08 11:20:09
-+++ b/lib/retention.mjs	2026-09-08 11:20:09
-@@ -1,6 +1,12 @@
+--- a/lib/retention.mjs
++++ b/lib/retention.mjs
+@@ -1,5 +1,11 @@
  import fs from "node:fs";
  import path from "node:path";
- 
++
 +import {
 +  ADMISSION_UNRESOLVED_REASONS,
 +  REQUEST_JOURNAL_NAME,
 +  readAdmissionJournal,
 +} from "./request-admission.mjs";
-+
+
  const DAY_MS = 86400000;
  const HASH_RE = /^[a-f0-9]{64}$/;
- const SAFE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 @@ -172,6 +178,35 @@
    return { attemptIds, captureMetadataPaths, captureObjectHashes, packetPaths, unsafe };
  }
- 
+
 +// A namespace is resolved only when every durably started request carries a
 +// valid, exactly associated settlement. The judgement itself belongs to the
 +// admission module, so retention and run finalization can never disagree about
@@ -848,8 +858,8 @@ diff -ruN a/lib/retention.mjs b/lib/retention.mjs
        attempts.unsafe +
        diagnostics.unsafe +
 diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
---- a/lib/secure-transport.mjs	2026-09-08 11:20:09
-+++ b/lib/secure-transport.mjs	2026-09-08 11:20:09
+--- a/lib/secure-transport.mjs
++++ b/lib/secure-transport.mjs
 @@ -1,3 +1,4 @@
 +import { admissionContext } from "./request-admission.mjs";
  import { createHash } from "node:crypto";
@@ -857,7 +867,7 @@ diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
  import https from "node:https";
 @@ -753,6 +754,23 @@
  }
- 
+
  async function performPinnedHop(parsed, pinned, sourceUrl, { timeoutMs, maximumBytes, conditionalHeaders: requestValidators }) {
 +  const admission = admissionContext();
 +  const slot = admission ? await admission.enter(parsed.href, admission.sourceId, admission.deadlineAt) : null;
@@ -913,7 +923,7 @@ diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
 +  } catch (error) { failure = error; throw error; }
 +  finally { clearTimeout(timer); slot?.finish(result, failure); }
  }
- 
+
  export async function fetchPinnedHttps(
 @@ -816,6 +840,14 @@
    redirectCount = 0,
@@ -950,8 +960,8 @@ diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
          timeoutMs: remainingTimeoutMs,
          maximumBytes,
 diff -ruN a/run.mjs b/run.mjs
---- a/run.mjs	2026-09-08 11:20:09
-+++ b/run.mjs	2026-09-08 11:20:09
+--- a/run.mjs
++++ b/run.mjs
 @@ -1,4 +1,9 @@
  #!/usr/bin/env node
 +import {
@@ -959,7 +969,7 @@ diff -ruN a/run.mjs b/run.mjs
 +  createRequestAdmissionControl,
 +  readAdmissionJournal,
 +} from "./lib/request-admission.mjs";
- 
+
  import fs from "node:fs";
  import os from "node:os";
 @@ -87,6 +92,7 @@
@@ -1029,10 +1039,79 @@ diff -ruN a/run.mjs b/run.mjs
          }
        },
      };
-@@ -1008,6 +1026,44 @@
+@@ -382,7 +400,8 @@
+   if (!Array.isArray(documents) || documents.length === 0) {
+     throw new Error("CAPTURE_DOCUMENTS_EMPTY");
+   }
+-  const successful = documents.filter((item) => item.ok);
++  const successful = documents.filter((item) => item.ok ||
++    (item.failure === "RECIPE_THIN" && item.transportProvenance?.receiptReference));
+   const transportFlags = successful.map((document) =>
+     Buffer.isBuffer(document.captureBytes) && Buffer.isBuffer(document.extraction?.bytes));
+   if (transportFlags.some(Boolean) && !transportFlags.every(Boolean)) {
+@@ -646,13 +665,21 @@
+     const captureBytes = fetched.mode === "rendered"
+       ? Buffer.from(renderedSelectorScope ? fetched.selectorHtml : fetched.body, "utf8")
+       : Buffer.from(fetched.bytes);
+-    const extraction = deriveWatcherTransportExtract({
++    let extraction;
++    try {
++      extraction = deriveWatcherTransportExtract({
+       captureBytes,
+       captureKind,
+       mediaType: fetched.responseContentType || fetched.contentType,
+       expectedContentType: expectedContentType(sourceUrl),
+       recipe: source.recipe,
+     });
++    } catch (error) {
++      // Empty/unsupported extraction has no verifiable receipt; retain failure debt.
++      if (error?.code !== "TRANSPORT_PROVENANCE_EXTRACTION_INVALID") throw error;
++      documents.push({ ...base, captureBytes, captureKind, failure: "RECIPE_THIN" });
++      continue;
++    }
+     const extract = fetched.mode === "bytes" ? "" : extraction.bytes.toString("utf8");
+     if (fetched.mode !== "bytes" && isThinExtract(extract, source.recipe)) {
+       documents.push({
+@@ -661,6 +688,7 @@
+         captureKind,
+         extraction,
+         extract,
++        contentHash: sha256Hex(extraction.bytes),
+         failure: "RECIPE_THIN",
+       });
+       continue;
+@@ -747,7 +775,7 @@
+ }) {
+   if (!Array.isArray(documents)) throw new Error("TRANSPORT_PROVENANCE_DOCUMENTS_INVALID");
+   return documents.map((document) => {
+-    if (!document.ok) return document;
++    if (!document.ok && (document.failure !== "RECIPE_THIN" || !document.extraction)) return document;
+     if (!provenanceContext?.available) {
+       return {
+         ...document,
+@@ -875,7 +903,7 @@
+     }));
+ }
+
+-async function observeSource(
++export async function observeSource(
+   ledger,
+   attemptId,
+   sourceRegistryHash,
+@@ -945,7 +973,8 @@
+   }
+
+   const documents = [...firstDocuments, ...confirmationDocuments];
+-  const captured = documents.some((document) => document.ok)
++  const captured = documents.some((document) => document.ok ||
++    (document.failure === "RECIPE_THIN" && document.transportProvenance?.receiptReference))
+     ? captureDocuments(attemptId, source.sourceId, documents, ledger.stateRoot)
+     : { metadataHash: null, metadataPath: null, captures: [], duplicate: false };
+   const queueItems = [
+@@ -1008,6 +1037,44 @@
    ].join("\n") + "\n";
  }
- 
+
 +/**
 + * Nothing an attempt did can settle its own accounting after the fact.
 + *
@@ -1074,7 +1153,7 @@ diff -ruN a/run.mjs b/run.mjs
  async function main() {
    const runtimePackageIntegrity = verifyRuntimePackageIntegrity({ root: HERE });
    const started = Date.now();
-@@ -1055,6 +1111,7 @@
+@@ -1055,6 +1122,7 @@
    const context = openRunLedger(manifest, {
      mode: options.mode,
      canonicalStateRoot: STATE_ROOT,
@@ -1082,7 +1161,7 @@ diff -ruN a/run.mjs b/run.mjs
      ledgerOptions: {
        watcherTransportRuntimePackageRootHash: runtimePackageIntegrity.rootHash,
      },
-@@ -1068,7 +1125,9 @@
+@@ -1068,7 +1136,9 @@
        }),
    });
    manifest = context.manifest;
@@ -1093,7 +1172,7 @@ diff -ruN a/run.mjs b/run.mjs
      stateRoot: context.stateRoot,
      forbiddenRoots: [path.join(context.stateRoot, "artifacts")],
      runtimePackageRootHash: runtimePackageIntegrity.rootHash,
-@@ -1109,82 +1168,10 @@
+@@ -1109,82 +1179,10 @@
        epoch: new Date().toISOString().slice(0, 10),
        sourceIds: sources.map((source) => source.sourceId),
      });
@@ -1169,17 +1248,18 @@ diff -ruN a/run.mjs b/run.mjs
 -      },
 -      { minimumDelayMs: 0, maximumDelayMs: 0 },
 -    );
-+    const { publisher, attemptNamespace, results, transport } =
-+      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext });
- 
+-
 -    conditionalCache.persist();
 -    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
 -
++    const { publisher, attemptNamespace, results, transport } =
++      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext });
++
 +    const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
      if (runKind === "FULL") {
        recordGovernedReleaseCheckpoints({
          ledger,
-@@ -1201,6 +1188,7 @@
+@@ -1201,6 +1199,7 @@
      });
      operationalRetention = pruneOperationalArtifacts(context.stateRoot, new Date(), {
        pins: retentionPins,
@@ -1187,7 +1267,7 @@ diff -ruN a/run.mjs b/run.mjs
        softQuotaBytes: RETENTION_QUOTAS.operationalSoftBytes,
        hardQuotaBytes: RETENTION_QUOTAS.operationalHardBytes,
      });
-@@ -1246,6 +1234,9 @@
+@@ -1246,6 +1245,9 @@
      });
      publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
      publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
@@ -1197,7 +1277,7 @@ diff -ruN a/run.mjs b/run.mjs
      ledger.commitAttempt(
        attempt.attemptId,
        buildAttemptCommitSummary(summary),
-@@ -1266,7 +1257,7 @@
+@@ -1266,7 +1268,7 @@
      process.stdout.write(output);
      process.stdout.write(
        runKind === "DIAGNOSTIC"
@@ -1206,12 +1286,10 @@ diff -ruN a/run.mjs b/run.mjs
          : "Artifacts: " + published.artifactPath + "\n",
      );
      process.stdout.write("Capture retention: " + JSON.stringify(captureRetention) + "\n");
-@@ -1289,6 +1280,105 @@
-       ledger = null;
-     }
+@@ -1291,6 +1293,105 @@
    }
-+}
-+
+ }
+
 +/**
 + * Observes every scoped source under one run-owned admission gate.
 + *
@@ -1309,12 +1387,14 @@ diff -ruN a/run.mjs b/run.mjs
 +  conditionalCache.persist();
 +  const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);
 +  return { publisher, admission, attemptNamespace, requestScheduler, results, transport };
- }
- 
++}
++
  const executedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;
+ if (import.meta.url === executedPath) {
+   main().catch((error) => {
 diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
---- a/test/diagnostic-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/diagnostic-entry.test.mjs	2026-09-08 11:20:09
+--- a/test/diagnostic-entry.test.mjs
++++ b/test/diagnostic-entry.test.mjs
 @@ -0,0 +1,289 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1606,8 +1686,8 @@ diff -ruN a/test/diagnostic-entry.test.mjs b/test/diagnostic-entry.test.mjs
 +  assert.deepEqual(fs.readdirSync(namespace), [REQUEST_JOURNAL_NAME]);
 +});
 diff -ruN a/test/discovery-entry.test.mjs b/test/discovery-entry.test.mjs
---- a/test/discovery-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/discovery-entry.test.mjs	2026-09-08 11:20:09
+--- a/test/discovery-entry.test.mjs
++++ b/test/discovery-entry.test.mjs
 @@ -0,0 +1,367 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -1977,8 +2057,8 @@ diff -ruN a/test/discovery-entry.test.mjs b/test/discovery-entry.test.mjs
 +  assert.equal(result.indexes[0].contentHash, sha256Hex(fixtureDocument(DEFAULT_BODY)));
 +});
 diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-network.mjs
---- a/test/fixtures/admission-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/admission-network.mjs	2026-09-08 11:20:09
+--- a/test/fixtures/admission-network.mjs
++++ b/test/fixtures/admission-network.mjs
 @@ -0,0 +1,74 @@
 +// Controlled network seam for admission-gate tests. No sockets are opened:
 +// public DNS and HTTPS are replaced with deterministic streams.
@@ -2055,8 +2135,8 @@ diff -ruN a/test/fixtures/admission-network.mjs b/test/fixtures/admission-networ
 +  process.env.ADMISSION_NETWORK_BODY || DEFAULT_BODY,
 +);
 diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-network.mjs
---- a/test/fixtures/diagnostic-network.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/diagnostic-network.mjs	2026-09-08 11:20:09
+--- a/test/fixtures/diagnostic-network.mjs
++++ b/test/fixtures/diagnostic-network.mjs
 @@ -0,0 +1,31 @@
 +// Controlled network seam for child-process diagnostic entry tests only.
 +// No sockets are opened: public DNS and HTTPS are replaced before run.mjs loads.
@@ -2090,8 +2170,8 @@ diff -ruN a/test/fixtures/diagnostic-network.mjs b/test/fixtures/diagnostic-netw
 +  return req;
 +};
 diff -ruN a/test/fixtures/settlement-fault.mjs b/test/fixtures/settlement-fault.mjs
---- a/test/fixtures/settlement-fault.mjs	1969-12-31 19:00:00
-+++ b/test/fixtures/settlement-fault.mjs	2026-09-08 11:20:09
+--- a/test/fixtures/settlement-fault.mjs
++++ b/test/fixtures/settlement-fault.mjs
 @@ -0,0 +1,29 @@
 +// Controlled storage faults for accounting tests, enabled only by
 +// ADMISSION_SETTLEMENT_FAULT so the preload is inert otherwise. Both faults hit
@@ -2123,8 +2203,8 @@ diff -ruN a/test/fixtures/settlement-fault.mjs b/test/fixtures/settlement-fault.
 +  };
 +}
 diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.mjs
---- a/test/full-admission-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/full-admission-entry.test.mjs	2026-09-08 11:20:09
+--- a/test/full-admission-entry.test.mjs
++++ b/test/full-admission-entry.test.mjs
 @@ -0,0 +1,300 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -2427,8 +2507,8 @@ diff -ruN a/test/full-admission-entry.test.mjs b/test/full-admission-entry.test.
 +    (error) => error.code === "ATTEMPT_NOT_RUNNING");
 +});
 diff -ruN a/test/full-governed-entry.test.mjs b/test/full-governed-entry.test.mjs
---- a/test/full-governed-entry.test.mjs	1969-12-31 19:00:00
-+++ b/test/full-governed-entry.test.mjs	2026-09-08 11:20:09
+--- a/test/full-governed-entry.test.mjs
++++ b/test/full-governed-entry.test.mjs
 @@ -0,0 +1,236 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -2667,8 +2747,8 @@ diff -ruN a/test/full-governed-entry.test.mjs b/test/full-governed-entry.test.mj
 +  assert.equal(fs.existsSync(namespaceRoot), true);
 +});
 diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
---- a/test/governed-release.test.mjs	2026-09-08 11:20:09
-+++ b/test/governed-release.test.mjs	2026-09-08 11:20:09
+--- a/test/governed-release.test.mjs
++++ b/test/governed-release.test.mjs
 @@ -16,6 +16,13 @@
  } from "../lib/control-plane.mjs";
  import { evaluateOperationalCurrentnessScore } from "../lib/currentness-score.mjs";
@@ -2686,7 +2766,7 @@ diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
 @@ -25,12 +32,6 @@
    verifyRegisteredGovernedRelease,
  } from "../lib/governed-release.mjs";
- 
+
 -const APP_ROOT = path.resolve(
 -  process.env.CC_REPO || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "catalog-control-app-v19"),
 -);
@@ -2938,12 +3018,12 @@ diff -ruN a/test/governed-release.test.mjs b/test/governed-release.test.mjs
 -    fullCensusBytes: Buffer.from(JSON.stringify(census, null, 2) + "\n"),
 -  };
 -}
- 
+
  test("watcher heartbeat identity exactly matches the Worker receiver contract", async () => {
    const workerContract = await import(pathToFileURL(WORKER_CONTROL_CONTRACT).href);
 diff -ruN a/test/helpers/governed-record-fixture.mjs b/test/helpers/governed-record-fixture.mjs
---- a/test/helpers/governed-record-fixture.mjs	1969-12-31 19:00:00
-+++ b/test/helpers/governed-record-fixture.mjs	2026-09-08 11:20:09
+--- a/test/helpers/governed-record-fixture.mjs
++++ b/test/helpers/governed-record-fixture.mjs
 @@ -0,0 +1,213 @@
 +import { hashJson } from "../../lib/control-plane.mjs";
 +import { buildRecordReleaseFixture, writeRecordReleaseFixture } from "./record-release-v2.mjs";
@@ -3159,8 +3239,8 @@ diff -ruN a/test/helpers/governed-record-fixture.mjs b/test/helpers/governed-rec
 +  return { directory, plan, release };
 +}
 diff -ruN a/test/helpers/governed-release-fixture.mjs b/test/helpers/governed-release-fixture.mjs
---- a/test/helpers/governed-release-fixture.mjs	1969-12-31 19:00:00
-+++ b/test/helpers/governed-release-fixture.mjs	2026-09-08 11:20:09
+--- a/test/helpers/governed-release-fixture.mjs
++++ b/test/helpers/governed-release-fixture.mjs
 @@ -0,0 +1,350 @@
 +import fs from "node:fs";
 +import path from "node:path";
@@ -3513,8 +3593,8 @@ diff -ruN a/test/helpers/governed-release-fixture.mjs b/test/helpers/governed-re
 +  };
 +}
 diff -ruN a/test/official-index-discovery.test.mjs b/test/official-index-discovery.test.mjs
---- a/test/official-index-discovery.test.mjs	1969-12-31 19:00:00
-+++ b/test/official-index-discovery.test.mjs	2026-09-08 11:20:09
+--- a/test/official-index-discovery.test.mjs
++++ b/test/official-index-discovery.test.mjs
 @@ -0,0 +1,267 @@
 +import assert from "node:assert/strict";
 +import test from "node:test";
@@ -3784,8 +3864,8 @@ diff -ruN a/test/official-index-discovery.test.mjs b/test/official-index-discove
 +
 +const signed = (manifest) => ({ ...manifest, batchCanonicalHash: batchIntegrityHash(manifest) });
 diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
---- a/test/retention-health.test.mjs	2026-09-08 11:20:09
-+++ b/test/retention-health.test.mjs	2026-09-08 11:20:09
+--- a/test/retention-health.test.mjs
++++ b/test/retention-health.test.mjs
 @@ -75,6 +75,14 @@
      removedRollbackBundles: 0,
      retainedPins: { attemptIds: 0, gatewayPackets: 0, rollbackBundles: 0 },
@@ -3802,8 +3882,8 @@ diff -ruN a/test/retention-health.test.mjs b/test/retention-health.test.mjs
      pruneDeferred: false,
      retainedBytes: {
 diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-inflight-accounting.test.mjs
---- a/test/retention-inflight-accounting.test.mjs	1969-12-31 19:00:00
-+++ b/test/retention-inflight-accounting.test.mjs	2026-09-08 11:20:09
+--- a/test/retention-inflight-accounting.test.mjs
++++ b/test/retention-inflight-accounting.test.mjs
 @@ -0,0 +1,302 @@
 +import assert from "node:assert/strict";
 +import fs from "node:fs";
@@ -4108,8 +4188,8 @@ diff -ruN a/test/retention-inflight-accounting.test.mjs b/test/retention-infligh
 +  assert.equal(linked.text, null);
 +});
 diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
---- a/test/retention.test.mjs	2026-09-08 11:20:09
-+++ b/test/retention.test.mjs	2026-09-08 11:20:09
+--- a/test/retention.test.mjs
++++ b/test/retention.test.mjs
 @@ -98,6 +98,14 @@
      removedInflight: 0,
      removedGatewayPackets: 2,
@@ -4126,8 +4206,8 @@ diff -ruN a/test/retention.test.mjs b/test/retention.test.mjs
        attemptIds: 1,
        gatewayPackets: 0,
 diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
---- a/test/run-capture.test.mjs	2026-09-08 11:20:09
-+++ b/test/run-capture.test.mjs	2026-09-08 11:20:09
+--- a/test/run-capture.test.mjs
++++ b/test/run-capture.test.mjs
 @@ -214,6 +214,7 @@
    assert.deepEqual(parseRunArguments(governedArguments), {
      mode: "FULL",
@@ -4137,8 +4217,8 @@ diff -ruN a/test/run-capture.test.mjs b/test/run-capture.test.mjs
      releaseBindingPath: "/trusted/release-binding.json",
      expectedAppCommit,
 diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manifest.test.mjs
---- a/test/runtime-package-manifest.test.mjs	2026-09-08 11:20:09
-+++ b/test/runtime-package-manifest.test.mjs	2026-09-08 11:20:09
+--- a/test/runtime-package-manifest.test.mjs
++++ b/test/runtime-package-manifest.test.mjs
 @@ -127,7 +127,8 @@
      "parseRunArguments(process.argv.slice(2))",
      "readGovernedReleaseBundle({",
@@ -4150,8 +4230,8 @@ diff -ruN a/test/runtime-package-manifest.test.mjs b/test/runtime-package-manife
      assert.ok(
        source.indexOf(laterOperation) > integrityCall,
 diff -ruN a/tools/discover-official-index.mjs b/tools/discover-official-index.mjs
---- a/tools/discover-official-index.mjs	1969-12-31 19:00:00
-+++ b/tools/discover-official-index.mjs	2026-09-08 11:20:09
+--- a/tools/discover-official-index.mjs
++++ b/tools/discover-official-index.mjs
 @@ -0,0 +1,139 @@
 +#!/usr/bin/env node
 +/**
@@ -4291,4 +4371,554 @@ diff -ruN a/tools/discover-official-index.mjs b/tools/discover-official-index.mj
 +  throw error;
 +} finally {
 +  context.close();
++}
+diff -ruN a/lib/control-plane.mjs b/lib/control-plane.mjs
+--- a/lib/control-plane.mjs
++++ b/lib/control-plane.mjs
+@@ -1,4 +1,5 @@
+ import crypto from "node:crypto";
++import { nativeThinOrigin } from "./native-thin-proof.mjs";
+ import fs from "node:fs";
+ import net from "node:net";
+ import path from "node:path";
+@@ -2905,6 +2906,7 @@
+     } else {
+       invariant(observation.observedHash === null, "SCHEMA_INVALID", `${observation.status} must not retain a content hash`);
+     }
++    const thinOrigin = nativeThinOrigin({ observation, verifiedDocuments, sourceManifest, attemptId });
+     let captureMetadata = null;
+     if (verifiedDocuments.length > 0) {
+       try {
+@@ -3106,7 +3108,8 @@
+           attemptId,
+           observationHash: observation.observedHash,
+           acceptedHashAtCreation: source.accepted_hash,
+-          payload: { reasonCode: observation.status, evidenceHash: hashJson(observation.evidence) },
++          payload: { reasonCode: observation.status, evidenceHash: hashJson(observation.evidence),
++            ...(thinOrigin ? { nativeThinOrigin: thinOrigin } : {}) },
+           timestamp: observation.observedAt,
+         });
+         createdEvents.push(event);
+@@ -6020,6 +6023,43 @@
+     };
+   }
+
++  verifyNativeThinEvent(eventId) {
++    assertId(eventId, "eventId");
++    const event = this.db.prepare("SELECT * FROM events WHERE event_id=?").get(eventId);
++    const origin = event && JSON.parse(event.payload_json).nativeThinOrigin;
++    invariant(event?.category === "RECIPE_THIN" && origin?.schemaVersion === 1,
++      "NATIVE_THIN_PROOF_UNAVAILABLE", "event has no native thin origin");
++    const observation = this.db.prepare("SELECT * FROM observations WHERE observation_id=?").get(origin.observationId);
++    const attempt = this.db.prepare("SELECT * FROM attempts WHERE attempt_id=?").get(origin.attemptId);
++    invariant(observation && attempt && observation.attempt_id === origin.attemptId
++      && observation.source_id === event.source_id && observation.source_id === origin.sourceId
++      && observation.status === "RECIPE_THIN" && observation.observed_hash === null,
++      "NATIVE_THIN_PROOF_INVALID", "native origin parent binding differs");
++    this.#verifyObservationCaptureMetadata(observation);
++    const evidence = JSON.parse(observation.evidence_json);
++    invariant(hashJson(evidence) === origin.evidenceHash,
++      "NATIVE_THIN_PROOF_INVALID", "native origin evidence differs");
++    const documents = this.#observationDocuments(observation.observation_id);
++    invariant(hashJson(documents) === hashJson(evidence.documents),
++      "NATIVE_THIN_PROOF_INVALID", "native origin document rows differ");
++    const verifiedDocuments = documents.map((document) => {
++      const transport = verifyTransportObservationDocument({ stateRoot: this.stateRoot,
++        trustStore: this.watcherTransportTrustStore,
++        runtimePackageRootHash: this.watcherTransportRuntimePackageRootHash,
++        attempt, sourceRow: { source_id: origin.sourceId, registry_hash: origin.sourceRegistryEntryHash },
++        document, field: "native thin origin document" });
++      return { document, transport, verified: transport.extract };
++    });
++    const sourceManifest = verifiedDocuments.find((item) => item.transport.receipt)?.transport.receipt.sourceRegistryEntry;
++    invariant(sourceManifest, "NATIVE_THIN_PROOF_UNAVAILABLE", "native origin lacks signed source snapshot");
++    const recomputed = nativeThinOrigin({ observation: { status: observation.status,
++      sourceId: observation.source_id, evidence }, verifiedDocuments, sourceManifest, attemptId: origin.attemptId });
++    invariant(recomputed && hashJson(recomputed) === hashJson(origin),
++      "NATIVE_THIN_PROOF_INVALID", "native origin differs from authenticated historical proof");
++    return Object.freeze({ origin: recomputed, observationId: observation.observation_id,
++      attemptId: observation.attempt_id, sourceManifest });
++  }
++
+   retentionPins() {
+     const operationalAttemptIds = new Set(this.db.prepare(`
+       SELECT DISTINCT attempt_id FROM events
+@@ -6078,6 +6118,16 @@
+       `).all(source.source_id, proofCount)) {
+         exactObservationMap.set(row.observation_id, row);
+       }
++    }
++    // Event attempt_id is a mutable latest-occurrence pointer; never use it as origin.
++    for (const event of this.db.prepare(`SELECT event_id, payload_json FROM events
++      WHERE category='RECIPE_THIN' AND (status IN ('PENDING','CLAIMED')
++        OR EXISTS (SELECT 1 FROM verified_packets p WHERE p.event_id=events.event_id))`).all()) {
++      if (!JSON.parse(event.payload_json).nativeThinOrigin) continue;
++      const verified = this.verifyNativeThinEvent(event.event_id);
++      operationalAttemptIds.add(verified.attemptId);
++      const row = this.db.prepare("SELECT * FROM observations WHERE observation_id=?").get(verified.observationId);
++      exactObservationMap.set(row.observation_id, row);
+     }
+     const exactObservations = [...exactObservationMap.values()]
+       .sort((left, right) =>
+diff -ruN a/lib/native-thin-proof.mjs b/lib/native-thin-proof.mjs
+--- a/lib/native-thin-proof.mjs
++++ b/lib/native-thin-proof.mjs
+@@ -0,0 +1,39 @@
++import { isThinExtract } from "./content.mjs";
++import { watcherTransportHashJson } from "./watcher-transport-provenance.mjs";
++
++// Called only after the ledger's receipt, raw-byte and deterministic-extract verifier.
++// This is failure evidence, never an eligibility assertion or a successful observation.
++export function nativeThinOrigin({ observation, verifiedDocuments, sourceManifest, attemptId }) {
++  if (observation.status !== "RECIPE_THIN") return null;
++  const pass = observation.evidence.passes.find((item) => item.phase === "FIRST_PASS");
++  const failures = pass?.failures.filter((item) => item.code === "RECIPE_THIN") || [];
++  if (!failures.length) return null;
++  const receipts = [];
++  for (const failure of failures) {
++    const matches = verifiedDocuments.filter(({ document }) =>
++      document.phase === "FIRST_PASS" && document.role === failure.role);
++    // Old generic failures, unsupported receipts and empty extracts remain unproven debt.
++    if (matches.length !== 1 || !matches[0].transport?.receipt) return null;
++    const { document, transport, verified } = matches[0];
++    const receipt = transport.receipt;
++    if (!verified.bytes.length || !["WATCHER_NORMALIZE_HTML_V1", "WATCHER_STRICT_JSON_ROOT_CANONICAL_V1"].includes(receipt.extraction.algorithm)) return null;
++    if (receipt.httpStatus < 200 || receipt.httpStatus >= 300
++      || receipt.httpStatus !== failure.httpStatus
++      || new URL(receipt.finalUrl).hostname.toLowerCase().replace(/^www\./, "") !== failure.finalHost
++      || observation.evidence.recipeVersion !== sourceManifest.recipe.version
++      || watcherTransportHashJson(receipt.sourceRegistryEntry.recipe) !== watcherTransportHashJson(sourceManifest.recipe)
++      || !isThinExtract(verified.bytes.toString("utf8"), sourceManifest.recipe)) {
++      const error = new Error("native thin failure differs from its authenticated extraction");
++      error.code = "NATIVE_THIN_PROOF_INVALID";
++      throw error;
++    }
++    receipts.push({ phase: document.phase, role: document.role,
++      receiptCanonicalHash: receipt.receiptCanonicalHash,
++      rawObjectHash: document.rawObjectHash, extractObjectHash: document.objectHash });
++  }
++  return Object.freeze({ schemaVersion: 1, type: "NATIVE_RECIPE_THIN_ORIGIN",
++    observationId: `${attemptId}:${observation.sourceId}`, attemptId,
++    sourceId: observation.sourceId, sourceRegistryEntryHash: watcherTransportHashJson(sourceManifest),
++    recipeHash: watcherTransportHashJson(sourceManifest.recipe),
++    evidenceHash: watcherTransportHashJson(observation.evidence), receipts });
++}
+diff -ruN a/test/native-thin-proof.test.mjs b/test/native-thin-proof.test.mjs
+--- a/test/native-thin-proof.test.mjs
++++ b/test/native-thin-proof.test.mjs
+@@ -0,0 +1,294 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import https from "node:https";
++import dns from "node:dns/promises";
++import { EventEmitter } from "node:events";
++import { PassThrough } from "node:stream";
++import test from "node:test";
++import { CatalogLedger, hashJson } from "../lib/control-plane.mjs";
++import { captureObjectPath, persistCaptureObject, readVerifiedCaptureObject } from "../lib/capture-integrity.mjs";
++import { closeBrowser } from "../lib/fetch.mjs";
++import { observeSource } from "../run.mjs";
++import { createWatcherTransportFixture } from "./helpers/watcher-transport-fixture.mjs";
++
++function manifest() {
++  return { schemaVersion: 1, generatedAt: new Date().toISOString(), catalogVersion: "thin-test",
++    inventoryOriginHash: hashJson("inventory"), surfaceContractHash: hashJson("contract"),
++    componentCensusHash: hashJson("census"), componentsDiscovered: 1,
++    surfaces: [{ surfaceId: "PUBLIC_OFFERS", inventoryVersion: "test", inventoryHash: hashJson("entries"),
++      inventoryCount: 1, evidenceClass: "FINANCIAL", maintenanceAdapter: "offer-adapter",
++      expansionCadenceDays: 7, tightSlaDays: 1, slowSlaDays: 7, owner: "catalog-writer", lifecycleFields: [],
++      sourcePolicy: { requiredOfficialSources: 1, officialOnly: true, allowSingleSourceException: false },
++      classificationStatus: "MIGRATION_REQUIRED", active: true }],
++    sources: [{ sourceId: "issuer-thin", fetchMode: "HTTP",
++      recipe: { version: "original", minChars: 100, selectors: [], dropPatterns: [], attributeAllowlist: [], expectedContentType: "JSON" },
++      urls: [{ url: "https://issuer.example/thin", role: "PRIMARY", allowedHosts: ["issuer.example"], selector: null, contentType: "JSON" }],
++      facts: [{ factId: "offer-a", surfaceId: "PUBLIC_OFFERS", assertions: [
++        { field: "canonicalEntityId", operator: "IDENTITY", value: "offer-a", unit: null, scope: "offer-a" },
++        { field: "amount", operator: "EQUALS", value: 100, unit: "USD", scope: "offer-a" }
++      ], requiredSourceRoles: ["PRIMARY"], lifecycleFields: [] }], probation: { requiredSuccesses: 2, successfulNights: 0 }, singleSourceException: null,
++      metadata: {}, active: true }] };
++}
++function removeTree(root) {
++  if (!fs.existsSync(root)) return;
++  if (fs.lstatSync(root).isDirectory()) {
++    fs.chmodSync(root, 0o700);
++    for (const name of fs.readdirSync(root)) removeTree(path.join(root, name));
++    fs.rmdirSync(root);
++  } else { fs.chmodSync(root, 0o600); fs.unlinkSync(root); }
++}
++async function fixture(t, { signed = true, body = '{"value":"' + '\\u0061'.repeat(30) + '"}', transform = null, html = false, empty = false, now = "2026-09-19T12:00:00.000Z", legacyQueueItem = null } = {}) {
++  // One explicit UTC clock drives ledger, watcher observations and signed receipts.
++  t.mock.timers.enable({ apis: ["Date"], now: new Date(now) });
++  const clock = () => new Date();
++  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "native-thin-")));
++  const identity = createWatcherTransportFixture(t, root);
++  const dbPath = path.join(root, "ledger.sqlite");
++  let ledger = new CatalogLedger(dbPath, { ...identity.ledgerOptions, clock });
++  const registered = manifest();
++  registered.generatedAt = clock().toISOString();
++  if (html) { registered.sources[0].recipe.expectedContentType = "HTML"; registered.sources[0].urls[0].contentType = "HTML"; }
++  if (empty) registered.sources[0].recipe.dropPatterns = ["[\\s\\S]*"];
++  ledger.syncManifest(registered);
++  const legacyEvent = legacyQueueItem ? ledger.enqueueControlEvent(legacyQueueItem) : null;
++  const attempt = ledger.beginAttempt({ runKind: "FULL", epoch: clock().toISOString().slice(0, 10), sourceIds: ["issuer-thin"] });
++  const originalRequest = https.request, originalLookup = dns.lookup;
++  let calls = 0, candidate;
++  dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
++  https.request = (_options, callback) => {
++    const req = new EventEmitter();
++    req.destroy = (error) => req.emit("error", error);
++    req.end = () => {
++      calls += 1;
++      const response = new PassThrough();
++      response.setTimeout = () => response;
++      response.statusCode = 200;
++      response.headers = { "content-type": html ? "text/html" : "application/json" };
++      queueMicrotask(() => { callback(response); response.end(body); });
++    };
++    return req;
++  };
++  const record = ledger.recordObservation.bind(ledger);
++  ledger.recordObservation = (id, observation) => {
++    if (legacyQueueItem) observation.queueItems.push(structuredClone(legacyQueueItem));
++    candidate = structuredClone(observation);
++    if (transform) transform(observation, { root, ledger, attempt, registered });
++    return record(attempt.attemptId, observation);
++  };
++  t.after(() => { ledger.close(); removeTree(root); });
++  let result, error;
++  try {
++    result = await observeSource(ledger, attempt.attemptId, attempt.registryHash,
++      registered.sources[0], null, null, signed ? identity.context : { available: false });
++  } catch (caught) { error = caught; }
++  finally { await closeBrowser(); https.request = originalRequest; dns.lookup = originalLookup; }
++  return { root, identity, attempt, registered, candidate, result, error, calls, legacyEvent,
++    get ledger() { return ledger; },
++    reopen() { ledger.close(); ledger = new CatalogLedger(dbPath, { ...identity.ledgerOptions, clock }); return ledger; } };
++}
++
++test("normal producer retains authenticated thin failure and immutable origin across reopen", async (t) => {
++  const f = await fixture(t);
++  assert.ifError(f.error);
++  assert.equal(f.calls, 1);
++  assert.equal(f.result.status, "RECIPE_THIN");
++  assert.equal(f.result.observedHash, null);
++  const ledger = f.reopen();
++  const row = ledger.db.prepare("SELECT * FROM observations").get();
++  assert.equal(row.observed_hash, null);
++  assert.equal(JSON.parse(row.evidence_json).passes[0].outcome, "FAILED");
++  const event = ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  const origin = JSON.parse(event.payload_json).nativeThinOrigin;
++  assert.equal(origin.schemaVersion, 1);
++  assert.equal(origin.observationId, row.observation_id);
++  assert.equal(origin.attemptId, f.attempt.attemptId);
++  assert.equal(origin.recipeHash, hashJson(f.registered.sources[0].recipe));
++  assert.equal(origin.receipts.length, 1);
++  assert.equal(ledger.db.prepare("SELECT COUNT(*) AS n FROM observation_transport_provenance").get().n, 1);
++  const pins = ledger.retentionPins();
++  assert.ok(pins.attemptIds.includes(f.attempt.attemptId));
++});
++
++for (const [name, options] of [
++  ["unsigned thin", { signed: false }],
++  ["old generic 503 label", { transform(o) { o.evidence.documents = []; o.evidence.passes[0].failures[0].httpStatus = 503; } }],
++]) test(name + " remains unproven failure debt", async (t) => {
++  const f = await fixture(t, options);
++  assert.ifError(f.error);
++  const row = f.reopen().db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  assert.equal(JSON.parse(row.payload_json).nativeThinOrigin, undefined);
++  assert.equal(f.result.observedHash, null);
++});
++
++for (const [name, transform] of [
++  ["wrong attempt registry", (_o, f) => {
++    f.ledger.db.prepare("UPDATE attempts SET registry_hash=? WHERE attempt_id=?").run("8".repeat(64), f.attempt.attemptId);
++  }],
++  ["wrong attempt identity", (o, f) => {
++    f.ledger.db.prepare("UPDATE attempts SET attempt_id=? WHERE attempt_id=?").run("other-attempt", f.attempt.attemptId);
++    f.attempt.attemptId = "other-attempt";
++  }],
++  ["invalid signature", (o, f) => {
++    const d = o.evidence.documents[0];
++    const receipt = JSON.parse(readVerifiedCaptureObject(f.root, { contentHash: d.receiptContentHash, objectHash: d.receiptObjectHash, byteLength: d.receiptByteLength }).bytes);
++    receipt.signatureBase64 = Buffer.alloc(64).toString("base64");
++    delete receipt.receiptCanonicalHash; receipt.receiptCanonicalHash = hashJson(receipt);
++    const ref = persistCaptureObject(f.root, Buffer.from(JSON.stringify(receipt)));
++    Object.assign(d, { receiptContentHash: ref.contentHash, receiptObjectHash: ref.objectHash, receiptByteLength: ref.byteLength, receiptCanonicalHash: receipt.receiptCanonicalHash });
++  }],
++  ["wrong phase", (o) => { o.evidence.documents[0].phase = "CONFIRMATION_PASS"; }],
++  ["wrong source", (o, f) => {
++    const source = structuredClone(f.registered.sources[0]); source.sourceId = "other-source";
++    f.ledger.syncManifest({ ...f.registered, sources: [...f.registered.sources, source] }); o.sourceId = source.sourceId;
++  }],
++  ["wrong recipe", (o) => { o.evidence.recipeVersion = "replacement"; }],
++  ["false thin predicate", (o, f) => {
++    const source = f.registered.sources[0]; source.recipe.minChars = 1;
++    f.ledger.syncManifest(f.registered);
++  }],
++  ["wrong runtime", (_o, f) => { f.ledger.watcherTransportRuntimePackageRootHash = "9".repeat(64); }],
++  ["tampered raw bytes", (o, f) => {
++    const p = captureObjectPath(f.root, o.evidence.documents[0].rawObjectHash);
++    fs.chmodSync(p, 0o600); fs.writeFileSync(p, "tampered");
++  }],
++]) test(name + " refuses before any observation/event persistence", async (t) => {
++  const f = await fixture(t, { transform });
++  assert.ok(f.error, name);
++  assert.match(f.error.code || f.error.message, /TRANSPORT|THIN|CAPTURE/);
++  assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM observations").get().n, 0);
++  assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM events WHERE category='RECIPE_THIN'").get().n, 0);
++});
++
++test("historical origin survives registered recipe replacement and latest-attempt dedup pointer", async (t) => {
++  const f = await fixture(t);
++  assert.ifError(f.error);
++  let ledger = f.ledger;
++  const event = ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  const original = ledger.verifyNativeThinEvent(event.event_id);
++  ledger.failAttempt(f.attempt.attemptId, "TEST_FINISH");
++  const replacement = structuredClone(f.registered);
++  replacement.sources[0].recipe = { ...replacement.sources[0].recipe, version: "replacement", minChars: 1 };
++  ledger.syncManifest(replacement);
++  const later = ledger.beginAttempt({ runKind: "FULL", epoch: ledger.clock().toISOString().slice(0, 10), sourceIds: ["issuer-thin"] });
++  // Reproduce the existing event dedup latest-occurrence pointer without changing origin payload.
++  ledger.db.prepare("UPDATE events SET attempt_id=?, occurrences=occurrences+1 WHERE event_id=?").run(later.attemptId, event.event_id);
++  ledger = f.reopen();
++  assert.deepEqual(ledger.verifyNativeThinEvent(event.event_id), original);
++  const pins = ledger.retentionPins();
++  assert.ok(pins.attemptIds.includes(f.attempt.attemptId));
++  assert.ok(pins.captureObjectHashes.includes(original.origin.receipts[0].rawObjectHash));
++  assert.equal(ledger.sourceSnapshot("issuer-thin").acceptedHash, null);
++  const object = captureObjectPath(f.root, original.origin.receipts[0].rawObjectHash);
++  fs.chmodSync(object, 0o600); fs.writeFileSync(object, "tampered after reopen");
++  assert.throws(() => ledger.verifyNativeThinEvent(event.event_id), /capture|gzip|compressed/i);
++});
++
++test("authenticated nonthin extraction cannot acquire a thin origin by relabeling", async (t) => {
++  const f = await fixture(t, { body: JSON.stringify({ value: "a".repeat(200) }), transform(o) {
++    o.status = "RECIPE_THIN"; o.observedHash = null; o.evidence.extractHash = null;
++    Object.assign(o.evidence.passes[0], { observedHash: null, outcome: "FAILED", failures: [
++      { role: "PRIMARY", code: "RECIPE_THIN", httpStatus: 200, finalHost: "issuer.example" }] });
++  } });
++  assert.equal(f.error?.code, "NATIVE_THIN_PROOF_INVALID");
++  assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM observations").get().n, 0);
++});
++
++test("normal HTML renderer fallback retains actual thin DOM as failure proof", async (t) => {
++  const f = await fixture(t, { html: true, body: "<html><body>thin</body></html>" });
++  assert.ifError(f.error);
++  assert.equal(f.result.status, "RECIPE_THIN");
++  const event = f.ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  assert.ok(f.ledger.verifyNativeThinEvent(event.event_id));
++  assert.ok(f.calls >= 2);
++});
++
++test("empty rendered extraction stays unproven failure debt, not a handler exception", async (t) => {
++  const f = await fixture(t, { html: true, empty: true, body: "<html><body>thin</body></html>" });
++  assert.ifError(f.error);
++  assert.equal(f.result.status, "RECIPE_THIN");
++  const event = f.ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  assert.equal(JSON.parse(event.payload_json).nativeThinOrigin, undefined);
++});
++
++test("unsupported signed JSON derivation stays unproven debt", async (t) => {
++  const f = await fixture(t, { body: "not-json-".repeat(40), transform(o) {
++    o.status = "RECIPE_THIN"; o.observedHash = null; o.evidence.extractHash = null;
++    Object.assign(o.evidence.passes[0], { observedHash: null, outcome: "FAILED", failures: [
++      { role: "PRIMARY", code: "RECIPE_THIN", httpStatus: 200, finalHost: "issuer.example" }] });
++  } });
++  assert.ifError(f.error);
++  const event = f.ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++  assert.equal(JSON.parse(event.payload_json).nativeThinOrigin, undefined);
++  assert.throws(() => f.ledger.verifyNativeThinEvent(event.event_id), error => error.code === "NATIVE_THIN_PROOF_UNAVAILABLE");
++});
++
++for (const now of ["2026-09-19T23:59:59.000Z", "2026-09-20T00:00:01.000Z"]) {
++  test(`UTC ${now}: positive reaches historical proof and wrong epoch still refuses`, async (t) => {
++    const f = await fixture(t, { now });
++    assert.ifError(f.error);
++    assert.equal(f.candidate.observedAt, now);
++    const event = f.ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").get();
++    assert.ok(f.reopen().verifyNativeThinEvent(event.event_id));
++    const attempt = f.ledger.db.prepare("SELECT * FROM attempts WHERE attempt_id=?").get(f.attempt.attemptId);
++    assert.equal(attempt.started_at, now);
++    assert.equal(attempt.epoch, now.slice(0, 10));
++    f.ledger.failAttempt(f.attempt.attemptId, "TEST_FINISH");
++    assert.throws(() => f.ledger.beginAttempt({ runKind: "FULL", epoch: "2026-09-18", sourceIds: ["issuer-thin"] }),
++      error => error.code === "EPOCH_MISMATCH");
++  });
++  test(`UTC ${now}: nonthin relabel reaches proof rejection`, async (t) => {
++    const f = await fixture(t, { now, body: JSON.stringify({ value: "a".repeat(200) }), transform(o) {
++      o.status = "RECIPE_THIN"; o.observedHash = null; o.evidence.extractHash = null;
++      Object.assign(o.evidence.passes[0], { observedHash: null, outcome: "FAILED", failures: [
++        { role: "PRIMARY", code: "RECIPE_THIN", httpStatus: 200, finalHost: "issuer.example" }] });
++    } });
++    assert.equal(f.candidate.observedAt, now);
++    assert.equal(f.error?.code, "NATIVE_THIN_PROOF_INVALID");
++    assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM observations").get().n, 0);
++  });
++}
++
++test("real enqueue dedup of old generic HTTP503 never backfills authenticated thin origin", async (t) => {
++  const payload = { reasonCode: "RECIPE_THIN", httpStatus: 503, failureCode: "HTTP_503" };
++  const legacyQueueItem = { category: "RECIPE_THIN", severity: "MEDIUM", sourceId: "issuer-thin",
++    factId: null, surfaceId: null, payload };
++  const f = await fixture(t, { legacyQueueItem });
++  assert.ifError(f.error);
++  assert.equal(f.result.status, "RECIPE_THIN");
++  const ledger = f.reopen();
++  const events = ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").all();
++  assert.equal(events.length, 2);
++  const old = events.find(row => row.event_id === f.legacyEvent.eventId);
++  assert.equal(old.occurrences, 2);
++  assert.equal(old.attempt_id, f.attempt.attemptId);
++  assert.equal(old.status, "PENDING");
++  assert.deepEqual(JSON.parse(old.payload_json), payload);
++  assert.equal(JSON.parse(old.payload_json).nativeThinOrigin, undefined);
++  assert.throws(() => ledger.verifyNativeThinEvent(old.event_id), error => error.code === "NATIVE_THIN_PROOF_UNAVAILABLE");
++  const proven = events.find(row => row.event_id !== old.event_id);
++  assert.equal(proven.source_id, old.source_id);
++  assert.equal(proven.attempt_id, old.attempt_id);
++  assert.equal(proven.observation_hash, old.observation_hash);
++  assert.equal(proven.occurrences, 1);
++  assert.ok(ledger.verifyNativeThinEvent(proven.event_id));
++});
++
++for (const legacy of [false, true]) test(`${legacy ? "legacy503" : "native"} thin retains pending hashless binding companion without recovery`, async (t) => {
++  const f = await fixture(t, legacy ? { transform(o) {
++    o.evidence.documents = [];
++    o.evidence.passes[0].failures[0].httpStatus = 503;
++  } } : {});
++  assert.ifError(f.error);
++  const ledger = f.reopen();
++  const events = ledger.db.prepare("SELECT * FROM events WHERE source_id=? ORDER BY category").all("issuer-thin");
++  assert.deepEqual(events.map(row => row.category), ["BINDING_MISS", "RECIPE_THIN"]);
++  assert.ok(events.every(row => row.status === "PENDING" && row.observation_hash === null));
++  const target = events.find(row => row.category === "RECIPE_THIN");
++  if (legacy) assert.throws(() => ledger.verifyNativeThinEvent(target.event_id), error => error.code === "NATIVE_THIN_PROOF_UNAVAILABLE");
++  else assert.ok(ledger.verifyNativeThinEvent(target.event_id));
++  assert.equal(ledger.sourceSnapshot("issuer-thin").acceptedHash, null);
++  assert.equal(ledger.sourceSnapshot("issuer-thin").probationSuccesses, 0);
++  assert.equal(ledger.evaluateSourceEligibility("issuer-thin").eligible, false);
++});
+diff -ruN a/test/native-thin-entry.test.mjs b/test/native-thin-entry.test.mjs
+--- a/test/native-thin-entry.test.mjs
++++ b/test/native-thin-entry.test.mjs
+@@ -0,0 +1,82 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { spawnSync } from "node:child_process";
++import { fileURLToPath } from "node:url";
++import test from "node:test";
++import { CatalogLedger } from "../lib/control-plane.mjs";
++import { verifyRuntimePackageIntegrity } from "../lib/runtime-package-integrity.mjs";
++import { createWatcherTransportFixture } from "./helpers/watcher-transport-fixture.mjs";
++import { loadReleaseModules, fixtureDocuments, migrationRecord, MIGRATION_SOURCE_URL } from "./helpers/governed-release-fixture.mjs";
++import { writeGovernedRecordRelease } from "./helpers/governed-record-fixture.mjs";
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++function remove(root) {
++  const stat = fs.lstatSync(root);
++  if (stat.isDirectory()) { fs.chmodSync(root, 0o700); for (const n of fs.readdirSync(root)) remove(path.join(root, n)); fs.rmdirSync(root); }
++  else { if (!stat.isSymbolicLink()) fs.chmodSync(root, 0o600); fs.unlinkSync(root); }
++}
++for (const tamper of [false, true]) test("generated governed FULL CLI native thin " + (tamper ? "tamper refusal" : "positive"), async (t) => {
++  const runtime = verifyRuntimePackageIntegrity({ root: ROOT });
++  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "native-thin-cli-")));
++  t.after(() => remove(root));
++  const state = path.join(root, "state"); fs.mkdirSync(state, { mode: 0o700 });
++  const identity = createWatcherTransportFixture(t, state, { runtimePackageRootHash: runtime.rootHash });
++  const policy = identity.ledgerOptions.watcherTransportTrustPolicy;
++  const env = { ...process.env, WATCHER_STATE_DIR: state,
++    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: policy.trustStorePath,
++    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: policy.expectedTrustStoreHash,
++    CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: path.join(path.dirname(policy.trustStorePath), "watcher-transport-key.json"),
++    NATIVE_THIN_TEST_TAMPER: tamper ? "1" : "0" };
++  // Explicitly no notification/heartbeat delivery in this controlled local CLI fixture.
++  delete env.CATALOG_CONTROL_HEARTBEAT_URL;
++  delete env.CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE;
++  const commit = "a".repeat(40), generatedAt = new Date(Date.now() - 30000).toISOString();
++  const { releaseApi, helpers, coverageApi } = await loadReleaseModules();
++  const fixture = fixtureDocuments(helpers.sha256Canonical);
++  const { surfaceId, record } = migrationRecord({ fixture,
++    roleAwareCoverage: coverageApi.CATALOG_COVERAGE_EXPORT_SCHEMA_VERSION >= 5, now: generatedAt });
++  record.sources[0].watcher.recipe.minChars = 4096;
++  const built = await releaseApi.buildCatalogControlReleaseArtifacts({ ...fixture,
++    recordsBySurface: { [surfaceId]: [record] }, migrationDescriptorCounts: { candidate: 1, mapped: 1, coverageUnits: 1 },
++    releaseId: "native-thin-entry", appSnapshotCommit: commit, generatedAt });
++  const release = { bundleRoot: path.join(root, "bundle"), bindingPath: path.join(root, "binding.json") };
++  releaseApi.writeCatalogControlReleaseAtomically(release.bundleRoot, built.files);
++  const binding = await releaseApi.buildCatalogControlReleaseBindingReceipt(built.files,
++    { verifiedAt: new Date(Date.now() - 15000).toISOString() });
++  releaseApi.writeCatalogControlReleaseBindingAtomically(release.bindingPath, binding.receipt);
++  const trust = ["--release-bundle", release.bundleRoot, "--release-binding", release.bindingPath,
++    "--expected-app-commit", commit, "--max-bundle-age-seconds", "600"];
++  const invoke = (args) => spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: "utf8", timeout: 20000 });
++  const sync = invoke(["run.mjs", "--coverage-sync", ...trust]);
++  assert.equal(sync.status, 0, sync.stderr);
++  let ledger = new CatalogLedger(path.join(state, "catalog-control.sqlite"), identity.ledgerOptions);
++  const surfaces = ledger.db.prepare("SELECT surface_id FROM surfaces WHERE active=1 ORDER BY surface_id").all().map(r => r.surface_id);
++  ledger.close();
++  const recordDirectory = path.join(root, "records");
++  writeGovernedRecordRelease({ directory: recordDirectory, externalSurfaceId: surfaces[0], nonExternalSurfaceIds: surfaces.slice(1),
++    sourceUrl: MIGRATION_SOURCE_URL, appSnapshotCommit: commit, releaseId: "native-thin-records", generatedAt });
++  const registered = invoke(["tools/sync-record-release.mjs", "--release", recordDirectory, "--expected-app-commit", commit, "--max-age-seconds", "600"]);
++  assert.equal(registered.status, 0, registered.stderr);
++  const run = invoke(["--import", "./test/fixtures/native-thin-network.mjs", "run.mjs", ...trust]);
++  assert.equal(run.status, 4, run.stderr + run.stdout);
++  ledger = new CatalogLedger(path.join(state, "catalog-control.sqlite"), identity.ledgerOptions);
++  try {
++    const observations = ledger.db.prepare("SELECT * FROM observations").all();
++    assert.ok(observations.length > 0);
++    const events = ledger.db.prepare("SELECT * FROM events WHERE category='RECIPE_THIN'").all();
++    if (tamper) {
++      assert.equal(events.length, 0);
++      assert.ok(observations.every(row => row.status === "FETCH_ERROR" && row.observed_hash === null));
++    } else {
++      assert.ok(events.length > 0);
++      for (const event of events) {
++        const proof = ledger.verifyNativeThinEvent(event.event_id);
++        assert.equal(proof.origin.sourceRegistryEntryHash, ledger.db.prepare("SELECT registry_hash FROM sources WHERE source_id=?").get(event.source_id).registry_hash);
++        const row = observations.find(o => o.observation_id === proof.observationId);
++        assert.equal(row.observed_hash, null);
++        assert.equal(JSON.parse(row.evidence_json).passes[0].outcome, "FAILED");
++      }
++    }
++  } finally { ledger.close(); }
++});
+diff -ruN a/test/fixtures/native-thin-network.mjs b/test/fixtures/native-thin-network.mjs
+--- a/test/fixtures/native-thin-network.mjs
++++ b/test/fixtures/native-thin-network.mjs
+@@ -0,0 +1,31 @@
++// Synthetic transport only. No DNS requests, sockets, email or model calls.
++import https from "node:https";
++import dns from "node:dns/promises";
++import fs from "node:fs";
++import { EventEmitter } from "node:events";
++import { PassThrough } from "node:stream";
++import { CatalogLedger } from "../../lib/control-plane.mjs";
++import { captureObjectPath } from "../../lib/capture-integrity.mjs";
++dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
++https.request = (_options, callback) => {
++  const request = new EventEmitter();
++  request.destroy = (error) => request.emit("error", error);
++  request.end = () => {
++    const response = new PassThrough();
++    response.setTimeout = () => response;
++    response.statusCode = 200;
++    response.headers = { "content-type": "text/html" };
++    queueMicrotask(() => { callback(response); response.end("<html><body>thin</body></html>"); });
++  };
++  return request;
++};
++if (process.env.NATIVE_THIN_TEST_TAMPER === "1") {
++  const record = CatalogLedger.prototype.recordObservation;
++  CatalogLedger.prototype.recordObservation = function (id, observation) {
++    if (observation.status === "RECIPE_THIN" && observation.evidence.documents.length) {
++      const object = captureObjectPath(this.stateRoot, observation.evidence.documents[0].rawObjectHash);
++      fs.chmodSync(object, 0o600); fs.writeFileSync(object, "fixture-tamper");
++    }
++    return record.call(this, id, observation);
++  };
 +}

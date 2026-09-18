@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildIncidentCompletionReport } from "./freshness-incident-completion.mjs";
 import { copyTask, digest, initializeOutbox, instant, manualResend, outboxStatus, prepareNotificationGroup, publishTask, requireValue, wakeOutbox } from "./freshness-notification-outbox.mjs";
+import { createSyntheticEmailTransport } from "./freshness-notification-transport.mjs";
 
 import { calendarStatus, claimCalendar, completeCalendar, initializeCalendar, missedRunSimulation, quiesceCalendar, recordProjectionSelection, requireCompletedOccurrence } from "./freshness-calendar-owner.mjs";
 import { migrateMaintenance } from "./freshness-maintenance-transfer.mjs";
@@ -134,8 +135,12 @@ export async function maintenanceCLI(args) {
   if (command === "resend") return manualResend(root, options);
   if (command === "enqueue") return enqueueRepairReport(root, { ...options, repairStateRoot: v["repair-state-root"], repairCheckoutRoot: v["repair-checkout-root"] ?? ROOT, repairAssignmentPath: v["repair-assignment"] ?? null, occurrence: v.occurrence, urgent: v.urgent === "true" });
   if (command === "wake") {
-    const result = { kind: v["fake-result"], providerId: v["fake-provider-id"], ...(v["fake-retry-after-ms"] === undefined ? {} : { retryAfterMs: Number(v["fake-retry-after-ms"]) }) };
-    const transport = v["fake-result"] === undefined ? null : { mode: "SYNTHETIC", send: async () => result, reconcile: async () => result };
+    const result = {
+      kind: v["fake-result"],
+      ...(v["fake-provider-id"] === undefined ? {} : { providerId: v["fake-provider-id"] }),
+      ...(v["fake-retry-after-ms"] === undefined ? {} : { retryAfterMs: Number(v["fake-retry-after-ms"]) }),
+    };
+    const transport = v["fake-result"] === undefined ? null : createSyntheticEmailTransport({ sendResult: async () => result });
     return wakeOutbox(root, { ...options, transport, reconcileId: v["reconcile-id"] ?? null });
   }
   throw new Error("UNKNOWN_LOCAL_COMMAND");

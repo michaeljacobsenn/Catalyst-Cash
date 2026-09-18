@@ -78,6 +78,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     '<p>' + [...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0]].join(' ') + '</p>').join('')]));
   const f = await createDisposableNativeRewards({ now, selected: c.pilot.selectedRecords.map(r => r.recordId), texts,
     watcherRuntimePackageRootHash: c.runtimeRootHash }); t.after(() => f.cleanup());
+  let genericDebt, debtBefore;
   const bodies = Object.fromEntries(f.sources.map(source => [source.urls[0].url,
     f.recordsBySource.get(source.sourceId).map(r => `<catalog-scope data-catalog-scope="${r.recordIdentity.canonicalEntityId}">${f.rawById.get(r.recordId)}</catalog-scope>`).join('\n')]));
   const conditional304 = { etag: '"bounded-conditional-v1"', lastModified: 'Wed, 17 Sep 2026 11:00:00 GMT' };
@@ -109,6 +110,16 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   let gate;
   const complete = await completeDisposableNativeRelease(f, { now, snapshot: c.pilot.applicationSnapshotCommit,
     executeCapture: async ({ source, sourceRegistryHash, attemptId, phase, retrievedAt }) => {
+      if (!genericDebt) {
+        // Synthetic pre-existing generic debt is deliberately outside typed-record authority.
+        genericDebt = [
+          ["RECIPE_THIN", { reasonCode: "RECIPE_THIN", httpStatus: 503 }],
+          ["RECIPE_THIN", { reasonCode: "RECIPE_THIN", retainedNativeFailure: "UNPROVEN_LABEL_ONLY" }],
+          ["BINDING_MISS", { reasonCode: "ASSERTIONS_MISSING", missingAssertions: ["sourceUnavailable"] }],
+        ].map(([category, payload]) => f.ledger.enqueueControlEvent({ category, severity: "MEDIUM",
+          sourceId: f.sources[0].sourceId, factId: null, surfaceId: null, payload }).eventId);
+        debtBefore = genericDebt.map(id => f.ledger.getEvent(id));
+      }
       gate ??= createRequestAdmissionControl(path.join(f.stateRoot, 'artifacts/inflight', attemptId), { kind: 'SCOPED', campaign, attemptId });
       return gate.source(source.sourceId, async () => {
         const raw = await watcher.collectDocuments(source, null, initialCache);
@@ -253,6 +264,9 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const resolvedJoined = resolveAuthenticatedRewardsConsumerEvidence(joined, now);
   assert.equal(resolvedJoined.nativeBridgeHash, compiled.nativeBridgeHash);
+  assert.equal(resolvedJoined.compilerOutcomes.length, 10);
+  assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
+  assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
   assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, 8);
   const joinedOutcome = structuredClone(resolvedJoined.compilerOutcomes[0]);
   const joinedBridgeHash = resolvedJoined.receipt.nativeRecordProofBridge.bundleCanonicalHash;

@@ -94,6 +94,14 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
   fs.writeFileSync(c.file, JSON.stringify(config));
   fs.rmSync(path.join(f.stateRoot, 'a6-authority-revocations'), { recursive: true, force: true });
   await initializeA6AuthorityRevocationFloor({ root: path.join(f.stateRoot, 'a6-authority-revocations'), authority: config });
+  // Synthetic pre-existing generic debt is deliberately outside typed-record authority.
+  const genericDebt = [
+    ["RECIPE_THIN", { reasonCode: "RECIPE_THIN", httpStatus: 503 }],
+    ["RECIPE_THIN", { reasonCode: "RECIPE_THIN", retainedNativeFailure: "UNPROVEN_LABEL_ONLY" }],
+    ["BINDING_MISS", { reasonCode: "ASSERTIONS_MISSING", missingAssertions: ["sourceUnavailable"] }],
+  ].map(([category, payload]) => f.ledger.enqueueControlEvent({ category, severity: "MEDIUM",
+    sourceId: f.sources[0].sourceId, factId: null, surfaceId: null, payload }).eventId);
+  const debtBefore = genericDebt.map(id => f.ledger.getEvent(id));
   const result = invoke([path.join(runtime, 'tools/run-bounded-pilot.mjs'), '--pilot-manifest', process.env.OPTION_B_MANIFEST || path.resolve(process.cwd(), 'catalog/option-b-pilot-manifest.json'),
     '--pilot-manifest-digest', c.pilot.manifestDigest, ...trust]);
   assert.ok([0, 4].includes(result.status), result.stderr + result.stdout);
@@ -119,6 +127,8 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       receiptCanonicalHashes: receiptRows.map(r => r.receipt_canonical_hash),
       boundedAttemptId: receiptRows[0].attempt_id });
     const receipts = JSON.parse(exported.artifacts.find(a => a.name === 'transport-provenance-receipts.json').bytes);
+    assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
+    assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
     assert.equal(receipts.length, 10); assert.equal(new Set(receipts.map(r => r.requestedUrl)).size, 10);
   } finally { /* fixture cleanup closes the same governed ledger */ }
 });
