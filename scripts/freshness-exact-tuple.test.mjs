@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
-import { captureExactInputs, createExactTuple, verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
@@ -26,6 +26,7 @@ function fixture({ launcher = false, omitted = null } = {}) {
     fs.mkdirSync(path.join(root, "catalog"));
     fs.copyFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url), path.join(root, "catalog/option-b-pilot-manifest.json"));
   }
+  fs.writeFileSync(path.join(root, ".gitignore"), "node_modules/\n");
   git(["add", "."]);
   if (omitted) git(["rm", "--cached", omitted]);
   git(["-c", "user.name=Synthetic fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "synthetic exact snapshot"]);
@@ -111,4 +112,20 @@ it("real maintenance CLI accepts workspace-contained ignored state and refuses t
   expect(refused.status).toBe(1);
   expect(refused.stderr).toContain("DURABLE_WORKSPACE_ROOT_REQUIRED");
   expect(fs.readdirSync(external)).toEqual([]);
+});
+
+it("existing dependency directory links preserve exact inputs; a root symlink remains refused", () => {
+  const f = fixture();
+  const source = path.join(f.root, ".git/dependency-source");
+  fs.mkdirSync(path.join(source, "node_modules/example"), { recursive: true });
+  fs.writeFileSync(path.join(source, "node_modules/example/index.js"), "synthetic dependency bytes");
+  const destination = path.join(f.root, "node_modules");
+  fs.symlinkSync(path.join(source, "node_modules"), destination, "dir");
+  expect(f.verify).toThrow("UNTRACKED_INPUT");
+  fs.unlinkSync(destination);
+  linkExistingTestDependencies(source, f.root);
+  expect(fs.lstatSync(destination).isDirectory()).toBe(true);
+  expect(fs.readFileSync(path.join(destination, "example/index.js"), "utf8")).toBe("synthetic dependency bytes");
+  expect(f.verify()).toMatchObject({ authority: "NONE", enabled: false });
+  expect(captureExactInputs(f.root, f.commit)).toEqual(f.tuple.implementation);
 });

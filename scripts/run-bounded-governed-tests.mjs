@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createExactTuple, verifyExactLauncher } from "./freshness-exact-tuple.mjs";
+import { createExactTuple, verifyExactLauncher, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,7 +116,7 @@ try {
     verifyExactLauncher(ROOT, sourceCommit);
     const prepared = await builder.prepareFreshnessRuntime({ source: priorRuntime, output: path.join(temporary, "candidate"), exactTuple, applicationRoot: frozenApp });
     candidateRoot = prepared.candidateRoot;
-    fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(implementation, "node_modules"), "dir");
+    linkExistingTestDependencies(ROOT, implementation);
     run("candidate post-write scan", "trestle", ["scan", path.dirname(candidateRoot)], process.env);
   }
 

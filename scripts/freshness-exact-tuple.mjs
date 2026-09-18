@@ -78,3 +78,12 @@ export function verifyExactTuple({ tuple, applicationRoot, implementationRoot, r
   }
   return { digest, applicationCommit: body.application.commit, implementationCommit: body.implementation.commit, enabled: false, authority: "NONE" };
 }
+
+// Reuse installed test dependencies without installation or an untracked root symlink.
+export function linkExistingTestDependencies(sourceRoot, implementationRoot) {
+  const source = path.join(sourceRoot, "node_modules");
+  const destination = path.join(implementationRoot, "node_modules");
+  if (!fs.statSync(source).isDirectory() || fs.existsSync(destination)) fail("TEST_DEPENDENCY_DIRECTORY_REQUIRED");
+  fs.mkdirSync(destination, { mode: 0o700 });
+  for (const name of fs.readdirSync(source)) fs.symlinkSync(path.join(source, name), path.join(destination, name));
+}
