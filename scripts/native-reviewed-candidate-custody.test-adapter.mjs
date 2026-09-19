@@ -36,7 +36,8 @@ function sourceHash() {
   });
 }
 function currentBinding() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest.json"), "utf8"));
+  const manifestPath = process.env.OPTION_B_MANIFEST || path.join(ROOT, "catalog/option-b-pilot-manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   return { manifestDigest: manifest.manifestDigest, appSnapshotCommit: manifest.applicationSnapshotCommit,
     implementationCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim(), compilerSourceHash: sourceHash() };
 }
