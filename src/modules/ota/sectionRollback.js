@@ -200,7 +200,7 @@ export async function recoverUnresolvedSections({ actions } = {}) {
  * writes the durable candidate; `rollback` puts back everything this attempt
  * touched, including that write; `commit` promotes the staged payloads.
  */
-export function beginSectionAttempt({ actions } = {}) {
+export function beginSectionAttempt({ actions, storage = globalThis.localStorage } = {}) {
   actions = { ...sectionActions(), ...(actions || {}) };
   // Attempt-local. Nothing here reaches the committed ledger until commit().
   const staged = new Map();
@@ -214,8 +214,8 @@ export function beginSectionAttempt({ actions } = {}) {
     const { key, previous } = cacheSnapshot;
     cacheSnapshot = null;
     try {
-      if (previous == null) localStorage.removeItem(key);
-      else localStorage.setItem(key, previous);
+      if (previous == null) storage.removeItem(key);
+      else storage.setItem(key, previous);
       return null;
     } catch (error) {
       return { payloadKey: "CANDIDATE_CACHE", reason: error?.message || String(error) };
@@ -247,8 +247,9 @@ export function beginSectionAttempt({ actions } = {}) {
 
     /** Write the candidate to the durable cache, remembering what it replaced. */
     cacheCandidate(key, value) {
-      if (!cacheSnapshot) cacheSnapshot = { key, previous: localStorage.getItem(key) };
-      localStorage.setItem(key, value);
+      if (!cacheSnapshot) cacheSnapshot = { key, previous: storage.getItem(key) };
+      storage.setItem(key, value);
+      if (storage.getItem(key) !== value) throw new Error("candidate cache write was not observed");
     },
 
     async rollback() {

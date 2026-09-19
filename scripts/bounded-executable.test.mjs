@@ -44,6 +44,60 @@ test('a different manifest and attempt cannot reset cumulative consumption', t =
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'replacement-attempt' }) });
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 433);
 });
+test("legacy allocation-free authority cannot reach supervised admission", t => {
+  const f = offlineRoot(t);
+  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, request: request() }), /signed allocation is required/);
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
+});
+test("signed physical-prefix checkpoint tolerates valid BROWSER rows without rebasing START consumption", t => {
+  const f = offlineRoot(t);
+  fs.appendFileSync(f.ledgerPath, JSON.stringify({ type: "BROWSER", at: new Date().toISOString(), campaign: "offline-browser", seconds: 1, surface: "test" }) + "\n");
+  const mixedPrefix = fs.readFileSync(f.ledgerPath);
+  const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "mixed-prefix-allocation",
+    appSnapshotCommit: "b".repeat(40), manifestDigest: "a".repeat(64), runtimeRootHash: "c".repeat(64),
+    selectionHash: "d".repeat(64), sourceGroupsHash: "e".repeat(64), releaseBindingHash: "f".repeat(64),
+    ledgerPath: f.ledgerPath, ledgerPrefixSha256: crypto.createHash("sha256").update(mixedPrefix).digest("hex"),
+    ledgerPrefixRecords: 432, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0,
+    groupConsumedStarts: Array(10).fill(0), futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5),
+    choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+  ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() });
+  assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 432);
+  fs.truncateSync(f.ledgerPath, mixedPrefix.length - 1);
+  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() }), /continuity|unreadable|prefix|malformed/);
+});
+test('generated runtime requires a signed standing policy and allocation for schema-3 authority', async t => {
+  const f = await campaignFixture(t);
+  const standing = await native('lib/a6-capture-standing-policy.mjs');
+  const now = new Date();
+  const core = {
+    schemaVersion: 1, type: 'a6-capture-standing-policy', policyId: 'offline-standing-policy',
+    ownerPrincipalId: 'offline-controller', ownerEpoch: 1,
+    windowStart: f.config.validFrom, windowEnd: f.config.validUntil,
+    timezone: 'America/New_York', localOccurrence: '09:00', maxCatchupsPerOccurrence: 1, maxRenewals: 1,
+    capabilities: ['CAPTURE_EXACT_COHORT', 'REPORT_SCOPED_OUTCOME'], reviewerAuthorization: null, judgeAuthorization: null,
+  };
+  const standingHash = await standing.standingCoreHash(core);
+  for (const role of ['reviewer', 'judge']) {
+    const key = f.roleAuthority.standingRoleKeys[role];
+    const authorization = { schemaVersion: 1, type: 'a6-capture-standing-role-authorization',
+      role: role.toUpperCase(), capability: 'AUTHORIZE_CAPTURE_STANDING_POLICY', policyId: core.policyId,
+      standingCoreHash: standingHash, credentialId: key.credentialId, principalId: key.principalId,
+      signatureAlgorithm: 'Ed25519', nonce: role + '-standing-nonce-0001', issuedAt: f.config.validFrom, expiresAt: f.config.validUntil };
+    core[role + 'Authorization'] = { ...authorization,
+      signatureBase64: crypto.sign(null, await standing.standingSigningBytes(authorization), f.roleAuthority.standingSigners[role]).toString('base64') };
+  }
+  const allocation = { schemaVersion: 2, type: 'a6-pilot-start-allocation', allocationId: 'offline-schema3-allocation',
+    appSnapshotCommit: f.config.appSnapshotCommit, manifestDigest: f.config.manifestDigest, runtimeRootHash: f.config.runtimeRootHash,
+    selectionHash: f.config.selectionHash, sourceGroupsHash: f.config.sourceGroupsHash, releaseBindingHash: f.config.releaseBindingHash,
+    ledgerPath: f.ledgerPath, ledgerPrefixSha256: crypto.createHash('sha256').update(fs.readFileSync(f.ledgerPath)).digest('hex'),
+    ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0, groupConsumedStarts: Array(10).fill(0),
+    futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+  const schema3 = await f.sign({ ...f.config, schemaVersion: 3, standingPolicy: core, allocation });
+  const authorization = await native('lib/bounded-pilot-authorization.mjs');
+  await authorization.verifyBoundedPilotAuthorization(schema3, { offline: true, now });
+  const { allocation: _allocation, ...withoutAllocation } = schema3;
+  await assert.rejects(authorization.verifyBoundedPilotAuthorization(withoutAllocation, { offline: true, now }), /schema or role binding invalid/);
+});
 test('duplicate authority reissuance across repeated reloads cannot reset durable starts', async t => {
   const f = await campaignFixture(t);
   const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');

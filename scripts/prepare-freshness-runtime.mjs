@@ -58,9 +58,16 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
     'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
+    'lib/a6-pilot-allocation.mjs': 'shared/a6PilotAllocation.js',
+    'lib/a6-bounded-watcher-admission.mjs': 'scripts/a6-bounded-watcher-admission.mjs',
+    'lib/a6-capture-standing-policy.mjs': 'shared/a6CaptureStandingPolicy.js',
     'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs',
   };
-  const executableBytes = Object.fromEntries(Object.entries(executableInputs).map(([name, source]) => [name, fs.readFileSync(path.join(ROOT, source))]));
+  const executableBytes = Object.fromEntries(Object.entries(executableInputs).map(([name, source]) => {
+    const bytes = fs.readFileSync(path.join(ROOT, source));
+    return [name, ['lib/acquisition-grant-ledger.mjs', 'lib/a6-bounded-watcher-admission.mjs'].includes(name)
+      ? Buffer.from(bytes.toString('utf8').replace('../shared/a6PilotAllocation.js', './a6-pilot-allocation.mjs')) : bytes];
+  }));
   const pinBytes = fs.readFileSync(pinPath);
   const pins = JSON.parse(pinBytes);
   requirePins(sourceRoot, pins, "before");

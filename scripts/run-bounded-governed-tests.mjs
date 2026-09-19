@@ -63,14 +63,57 @@ async function expectRefusal(action, pattern, label) {
   throw new Error(`disposable governed tuple: ${label} unexpectedly succeeded`);
 }
 
+async function proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot, applicationRoot, exactTuple, runtimeFile, temporary }) {
+  const directory = path.join(temporary, `self-integritied-${path.basename(runtimeFile, ".mjs")}`);
+  fs.cpSync(path.dirname(candidateRoot), directory, { recursive: true });
+  const root = path.join(directory, "runtime");
+  const target = path.join(root, runtimeFile);
+  fs.chmodSync(target, 0o600);
+  fs.appendFileSync(target, "\n// disposable governed provenance tamper\n");
+  const verifierBytes = fs.readFileSync(path.join(root, "lib/runtime-package-integrity.mjs"));
+  const verifier = await import(`data:text/javascript;base64,${verifierBytes.toString("base64")}`);
+  const manifest = verifier.buildRuntimePackageManifest(root);
+  const manifestPath = path.join(root, "runtime-package-manifest-v19.1.json");
+  fs.chmodSync(manifestPath, 0o600);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  for (const entry of manifest.files) fs.chmodSync(path.join(root, entry.path), 0o400);
+  fs.chmodSync(manifestPath, 0o400);
+  const metadataPath = path.join(directory, "candidate.json");
+  const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
+  metadata.candidateRoot = root;
+  metadata.outputRootHash = verifier.verifyRuntimePackageIntegrity({ root }).rootHash;
+  fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2) + "\n");
+  await expectRefusal(
+    () => verifyReviewedCandidate({ candidateRoot: root, implementationRoot, applicationRoot, exactTuple }),
+    new RegExp(`reviewed executable runtime input mismatch: ${runtimeFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+    `${runtimeFile} must not be self-integritied independently of reviewed source`,
+  );
+}
+
 const exactSnapshot = process.env.OPTION_B_EXACT_APPLICATION_COMMIT || null;
 const sourceCommit = process.env.OPTION_B_EXACT_SOURCE_COMMIT || null;
+const provenanceOnly = process.argv.includes("--provenance-only");
 if (Boolean(exactSnapshot) !== Boolean(sourceCommit)) throw new Error("both exact commit inputs are required");
+if (provenanceOnly && exactSnapshot) throw new Error("provenance-only mode accepts a current inactive candidate only");
 // Bind the actual executing checkout, including the canonical selector closure,
 // before importing generators or creating worktrees/candidates/output directories.
 const launcherBinding = sourceCommit ? verifyExactLauncher(ROOT, sourceCommit) : null;
 const { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest, sha256, verifyReviewedCandidate, writeDisposableSelector } = await import("./disposable-governed-tuple.mjs");
 let candidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_B_CANDIDATE_ROOT");
+if (provenanceOnly) {
+  const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-governed-provenance-")));
+  try {
+    const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: ROOT });
+    for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
+      await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: ROOT, runtimeFile, temporary });
+    }
+    console.log(JSON.stringify({ status: "REVIEWED_RUNTIME_PROVENANCE_REFUSALS_VERIFIED", rootHash: tuple.rootHash,
+      refusedRuntimeInputs: ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"] }));
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+  process.exit(0);
+}
 const priorRuntime = requiredDirectory("OPTION_B_PRIOR_RUNTIME");
 const canonicalCandidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_B_CANONICAL_CANDIDATE_ROOT", CANONICAL_CANDIDATE_ROOT);
 const canonicalPriorRuntime = exactSnapshot ? priorRuntime : requiredDirectory("OPTION_B_CANONICAL_PRIOR_RUNTIME", CANONICAL_PRIOR_RUNTIME);
@@ -129,7 +172,11 @@ try {
     frozenApp, priorRuntime, fullPlist,
   }), /UNQUALIFIED_CANDIDATE_ROOT/, "canonical selector must reject the new tuple");
 
-  const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: exactSnapshot ? implementation : ROOT, applicationRoot: frozenApp, exactTuple });
+  const reviewedImplementation = exactSnapshot ? implementation : ROOT;
+  const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple });
+  for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
+    await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary });
+  }
   const disposableManifest = deriveDisposableManifest(manifest, tuple);
   const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");
   const manifestBytes = JSON.stringify(disposableManifest, null, 2) + "\n";

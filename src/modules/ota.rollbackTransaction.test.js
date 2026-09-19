@@ -32,6 +32,7 @@ vi.mock("./ota/decisionStateRevocation.js", async (importOriginal) => {
 });
 
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
+import { compilerAttestationHash, signCompilerAttestation } from "../../shared/a6CompilerAttestation.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
 import { DECISION_SECTION_SURFACES, hashCatalogValue } from "../../shared/recordCurrentness.js";
 import {
@@ -48,6 +49,7 @@ import {
   ACCEPTED_RELEASE_FLOOR_KEY,
   __resetSessionFloorForTests,
 } from "./ota/acceptedReleaseFloor.js";
+import { A6_ISOLATED_PILOT_CACHE_KEY, applyIsolatedPilotDelivery, rollbackIsolatedPilotDelivery } from "./ota/a6IsolatedPilotDelivery.js";
 import { clearScheduledDecisionStateRevocationForTests } from "./ota/decisionStateRevocation.js";
 import {
   __resetSectionLedgerForTests,
@@ -89,6 +91,8 @@ globalThis.localStorage = {
 
 let privateKeyPkcs8;
 let pinnedKeys;
+let compilerPrivateKeyPkcs8;
+let compilerPublicKeySpki;
 
 beforeAll(async () => {
   const pair = await TEST_SUBTLE.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
@@ -96,6 +100,9 @@ beforeAll(async () => {
   pinnedKeys = {
     [ACTIVE_CATALOG_SIGNING_KEY_ID]: Buffer.from(await TEST_SUBTLE.exportKey("spki", pair.publicKey)).toString("base64url"),
   };
+  const compilerPair = await TEST_SUBTLE.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  compilerPrivateKeyPkcs8 = Buffer.from(await TEST_SUBTLE.exportKey("pkcs8", compilerPair.privateKey)).toString("base64url");
+  compilerPublicKeySpki = Buffer.from(await TEST_SUBTLE.exportKey("spki", compilerPair.publicKey)).toString("base64url");
 });
 
 function daysAgo(days) {
@@ -214,6 +221,27 @@ async function accept(envelope, overrides = {}) {
   return applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: TEST_SUBTLE, ...overrides });
 }
 
+async function isolatedDelivery(envelope) {
+  const { signature: _signature, ...unsigned } = envelope;
+  const compiledAt = new Date().toISOString();
+  const attestation = await signCompilerAttestation({
+    type: "a6-compiler-delivery-attestation-v1", compilerKeyId: "test-key", authorityId: "test-authority", authorityEpoch: 1,
+    appSnapshotCommit: "d".repeat(40), nativeReleaseId: "test-release", runtimeRootHash: "1".repeat(64), baselineHash: "2".repeat(64),
+    evidenceHash: await compilerAttestationHash(envelope.REWARDS_EVIDENCE, { subtle: TEST_SUBTLE }), envelopeHash: await compilerAttestationHash(unsigned, { subtle: TEST_SUBTLE }), outcomesHash: "3".repeat(64),
+    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 8, selectedDebtRecordCount: 2, unavailableRecordCount: 331,
+    occurrence: "daily:2026-09-18", destination: "pilot", sequence: 1, predecessorHash: null, compiledAt,
+    expiresAt: new Date(Date.parse(compiledAt) + 300_000).toISOString(),
+  }, { privateKeyPkcs8Base64Url: compilerPrivateKeyPkcs8, subtle: TEST_SUBTLE });
+  return { attestation, envelope };
+}
+
+function isolatedOptions(storage) {
+  return { storage, pinnedKeys, subtle: TEST_SUBTLE, now: new Date(), compilerAttestation: {
+    publicKeySpkiBase64Url: compilerPublicKeySpki,
+    binding: { compilerKeyId: "test-key", authorityId: "test-authority", authorityEpoch: 1, appSnapshotCommit: "d".repeat(40), runtimeRootHash: "1".repeat(64), baselineHash: "2".repeat(64), nativeReleaseId: "test-release", destination: "pilot" },
+  } };
+}
+
 /**
  * An injector that performs the real mutation and only then fails, once.
  *
@@ -265,6 +293,50 @@ beforeEach(() => {
 afterEach(() => {
   reset();
   storage.clear();
+});
+
+describe("the real application transaction keeps isolated cache and floor coherent", () => {
+  it("reapplies an approved cached target and refuses it after a newer floor without fallback", async () => {
+    const isolatedStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key) };
+    const target = await isolatedDelivery(await release({
+      day: 20,
+      sections: { REWARDS_CATALOG: publishedCatalog.REWARDS_CATALOG, REWARDS_EVIDENCE: REWARDS_EVIDENCE_RECEIPT, VALUATIONS: publishedCatalog.VALUATIONS, VALUATIONS_METADATA: publishedCatalog.VALUATIONS_METADATA, CARD_ART: cardArt("#123456", "123456789abc") },
+      decisionSections: { REWARDS_CATALOG: publishedCatalog.REWARDS_CATALOG, VALUATIONS: publishedCatalog.VALUATIONS },
+    }));
+    const options = isolatedOptions(isolatedStorage);
+    await expect(applyIsolatedPilotDelivery(target, options)).resolves.toMatchObject({ accepted: true });
+    __resetAppliedReleaseDigestForTests();
+    expect(await rollbackIsolatedPilotDelivery(target, options)).toMatchObject({ accepted: true });
+    const newer = await release({ day: 10, sections: { CARD_ART: cardArt("#ffffff", "abcdef012345") } });
+    expect((await accept(newer, { storage: isolatedStorage })).accepted).toBe(true);
+    __resetAppliedReleaseDigestForTests();
+    const refused = await rollbackIsolatedPilotDelivery(target, options);
+    expect(refused).toMatchObject({ accepted: false, admission: "REFUSED_BY_FLOOR" });
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#ffffff");
+  });
+
+  it("rolls runtime and isolated cache back when storage silently drops the pre-floor cache write", async () => {
+    const values = new Map([[A6_ISOLATED_PILOT_CACHE_KEY, "prior-cache"]]);
+    const isolatedStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { if (key !== A6_ISOLATED_PILOT_CACHE_KEY) values.set(key, String(value)); },
+      removeItem: (key) => values.delete(key),
+    };
+    const accepted = await release({ day: 20, sections: { CARD_ART: cardArt("#123456", "123456789abc") } });
+    expect((await accept(accepted, { storage: isolatedStorage })).accepted).toBe(true);
+    const floorBefore = isolatedStorage.getItem(ACCEPTED_RELEASE_FLOOR_KEY);
+    const candidate = await release({ day: 10, sections: { CARD_ART: cardArt("#ffffff", "abcdef012345") } });
+    const result = await accept(candidate, {
+      storage: isolatedStorage,
+      cache: true,
+      cacheKey: A6_ISOLATED_PILOT_CACHE_KEY,
+      cacheValue: "candidate-cache",
+    });
+    expect(result).toMatchObject({ accepted: false, failedStage: "CANDIDATE_CACHE" });
+    expect(getActiveCardArtManifest()["Test Card"].accent).toBe("#123456");
+    expect(isolatedStorage.getItem(A6_ISOLATED_PILOT_CACHE_KEY)).toBe("prior-cache");
+    expect(isolatedStorage.getItem(ACCEPTED_RELEASE_FLOOR_KEY)).toBe(floorBefore);
+  });
 });
 
 describe("a section that mutates and then fails is still rolled back", () => {
@@ -366,9 +438,9 @@ describe("every failure after application begins takes the same path", () => {
       .toBe(new Date(`${daysAgo(20)}T00:00:00.000Z`).getTime());
   });
 
-  it("removes the cached candidate when the accepted-release floor will not commit", async () => {
-    // A storage object that accepts writes and keeps none: the failure the
-    // read-back check exists to catch.
+  it("refuses before the floor when durable candidate cache readback fails", async () => {
+    // A storage object that accepts writes and keeps none must fail at the
+    // reversible candidate cache stage, before the accepted-release floor.
     const dropping = {
       getItem: (key) => globalThis.localStorage.getItem(key),
       setItem: () => {},
@@ -382,8 +454,7 @@ describe("every failure after application begins takes the same path", () => {
     const result = await accept(candidate, { cache: true, storage: dropping });
 
     expect(result.accepted).toBe(false);
-    expect(result.floorCommit).toBe("WRITE_NOT_OBSERVED");
-    expect(result.failedStage).toBe("FLOOR_COMMIT");
+    expect(result.failedStage).toBe("CANDIDATE_CACHE");
     // A rejected candidate left in the durable cache is re-injected on the next
     // boot, which is how a refused release becomes an applied one.
     expect(storage.get(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeUndefined();

@@ -1,4 +1,6 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "./catalogSigningKeys.js";
+import { validateA6PilotAllocation } from "./a6PilotAllocation.js";
+import { validateA6CaptureStandingPolicy } from "./a6CaptureStandingPolicy.js";
 
 export const A6_AUTHORITY_PATH = "/api/admin/catalog-control/a6-authority";
 export const A6_ROLE_SIGNATURE_DOMAIN = "CATALYST_BOUNDED_PILOT_ROLE_AUTHORIZATION_V1";
@@ -8,13 +10,14 @@ const COMMIT = /^[a-f0-9]{40}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const AUTHORITY_KEYS = [
-  "appSnapshotCommit", "authorityEpoch", "authorityId", "closedAggregates", "ledgerPath", "lifecycleId", "manifestDigest", "mode",
+  "allocation", "appSnapshotCommit", "authorityEpoch", "authorityId", "closedAggregates", "ledgerPath", "lifecycleId", "manifestDigest", "mode",
   "offlineTransport", "qualificationPublicKey", "releaseBinding", "releaseBindingHash",
   "releaseBundle", "revocationAuthorization", "revoked", "roleAuthorizations", "roles", "policyHash",
   "runtimeRootHash", "schemaVersion", "scope", "selectionAllowed", "selectionHash", "sourceGroupsHash", "supersedes",
-  "stateRoot", "type", "validFrom", "validUntil", "watcherEnvironment", "watcherPrincipalId",
+  "standingPolicy", "stateRoot", "type", "validFrom", "validUntil", "watcherEnvironment", "watcherPrincipalId",
   "watcherTrustHash",
 ];
+const LEGACY_AUTHORITY_KEYS = AUTHORITY_KEYS.filter((key) => key !== "allocation" && key !== "standingPolicy");
 const ROLE_KEYS = [
   "actor", "appSnapshotCommit", "authorityEpoch", "authorityId", "capability", "closedAggregates", "credentialId", "decision",
   "expiresAt", "issuedAt", "manifestDigest", "nonce", "principalId", "releaseBindingHash", "role",
@@ -22,11 +25,12 @@ const ROLE_KEYS = [
   "signatureBase64", "sourceGroupsHash", "type",
 ];
 const POLICY_KEYS = [
-  "appSnapshotCommit", "budget", "ledgerPath", "manifestDigest", "releaseBinding",
+  "allocation", "appSnapshotCommit", "budget", "ledgerPath", "manifestDigest", "releaseBinding",
   "releaseBindingHash", "releaseBindingReceiptCanonicalHash", "releaseBundle", "roleKeys", "roles",
-  "runtimeRootHash", "schemaVersion", "scope", "selectionHash", "sourceGroupsHash", "stateRoot", "type",
+  "runtimeRootHash", "schemaVersion", "scope", "selectionHash", "sourceGroupsHash", "standingPolicy", "stateRoot", "type",
   "validity", "watcherEnvironment", "watcherPrincipalId", "watcherTrustHash",
 ];
+const LEGACY_POLICY_KEYS = POLICY_KEYS.filter((key) => key !== "allocation" && key !== "standingPolicy");
 const POLICY_ROLE_KEYS = [
   "credentialId", "principalId", "publicKeySpkiBase64", "trustStoreSha256", "validFrom", "validUntil",
 ];
@@ -139,7 +143,8 @@ export function a6AuthorityId(lifecycleId, authorityEpoch) {
 }
 
 export function validateA6IssuancePolicy(policy) {
-  if (!exact(policy, POLICY_KEYS) || policy.schemaVersion !== 1
+  const policyKeys = policy?.schemaVersion === 2 ? POLICY_KEYS : LEGACY_POLICY_KEYS;
+  if (!exact(policy, policyKeys) || (policy.schemaVersion !== 1 && policy.schemaVersion !== 2)
     || policy.type !== "a6-bounded-pilot-issuance-policy" || policy.scope !== "EXACT_TEN_RECORD_CAPTURE"
     || !COMMIT.test(policy.appSnapshotCommit || "") || !HASH.test(policy.manifestDigest || "")
     || !HASH.test(policy.runtimeRootHash || "") || !HASH.test(policy.selectionHash || "")
@@ -177,11 +182,18 @@ export function validateA6IssuancePolicy(policy) {
     fail("policy_role_key_invalid");
   }
   const budget = policy.budget;
-  if (budget.globalCeiling !== 600 || budget.baselineStarts !== 431 || budget.pilotMaxStarts !== 50
-    || budget.sourceGroupMaxStarts !== 5 || budget.choiceARemainingStarts !== 88 || budget.reserveStarts !== 31
-    || budget.baselineStarts + budget.pilotMaxStarts + budget.choiceARemainingStarts + budget.reserveStarts !== budget.globalCeiling) {
-    fail("policy_budget_invalid");
-  }
+  if (policy.schemaVersion === 1) {
+    if (budget.globalCeiling !== 600 || budget.baselineStarts !== 431 || budget.pilotMaxStarts !== 50
+      || budget.sourceGroupMaxStarts !== 5 || budget.choiceARemainingStarts !== 88
+      || budget.reserveStarts !== 31 || budget.baselineStarts + budget.pilotMaxStarts
+        + budget.choiceARemainingStarts + budget.reserveStarts !== budget.globalCeiling) fail("policy_budget_invalid");
+  } else if (budget.globalCeiling !== 600 || budget.baselineStarts !== policy.allocation.globalConsumedStarts
+    || budget.pilotMaxStarts !== policy.allocation.futurePilotStarts
+    || budget.sourceGroupMaxStarts !== Math.max(...policy.allocation.futureGroupStarts)
+    || budget.choiceARemainingStarts !== policy.allocation.choiceARemainingStarts
+    || budget.reserveStarts !== policy.allocation.reserveStarts) fail("policy_budget_invalid");
+  if (policy.schemaVersion === 2) try { validateA6PilotAllocation(policy.allocation, policy); } catch { fail("policy_allocation_invalid"); }
+  if (policy.schemaVersion === 2 && !plain(policy.standingPolicy)) fail("policy_standing_invalid");
   const validity = policy.validity;
   if (validity.authorityMaxSeconds !== 3600 || validity.reviewerMaxSeconds !== 3600
     || validity.judgeMaxSeconds !== 1800 || validity.clockSkewSeconds !== 300) fail("policy_validity_invalid");
@@ -251,11 +263,13 @@ export async function validateA6RoleAuthorization(
 export async function validateUnsignedA6Authority(authority, policyInput, { now = new Date() } = {}) {
   const policy = validateA6IssuancePolicy(policyInput);
   const nowMs = now.getTime();
-  if (!Number.isFinite(nowMs) || !exact(authority, AUTHORITY_KEYS)
-    || authority.schemaVersion !== 2 || authority.type !== "governed-bounded-pilot-authorization"
+  const authorityKeys = authority?.schemaVersion === 3 ? AUTHORITY_KEYS : LEGACY_AUTHORITY_KEYS;
+  if (!Number.isFinite(nowMs) || !exact(authority, authorityKeys)
+    || (authority.schemaVersion !== 2 && authority.schemaVersion !== 3) || authority.type !== "governed-bounded-pilot-authorization"
     || authority.mode !== "SUPERVISED" || authority.offlineTransport !== null
     || authority.qualificationPublicKey !== null || authority.scope !== policy.scope
     || authority.closedAggregates !== true || authority.revoked !== false || authority.selectionAllowed !== true
+     || (policy.schemaVersion === 2 && canonical(authority.allocation) !== canonical(policy.allocation))
     || authority.manifestDigest !== policy.manifestDigest || authority.appSnapshotCommit !== policy.appSnapshotCommit
     || authority.runtimeRootHash !== policy.runtimeRootHash || authority.selectionHash !== policy.selectionHash
     || authority.sourceGroupsHash !== policy.sourceGroupsHash || authority.releaseBindingHash !== policy.releaseBindingHash
@@ -269,6 +283,10 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
     || canonical(authority.roles) !== canonical(policy.roles)
     || canonical(authority.watcherEnvironment) !== canonical(policy.watcherEnvironment)
     || !exact(authority.roleAuthorizations, ["judge", "reviewer"])) fail("request_invalid");
+  if (policy.schemaVersion === 2) {
+    if (authority.schemaVersion !== 3 || canonical(authority.standingPolicy) !== canonical(policy.standingPolicy)) fail("standing_policy_invalid");
+    await validateA6CaptureStandingPolicy(policy.standingPolicy, { roleKeys: policy.roleKeys, now });
+  } else if (authority.schemaVersion !== 2) fail("request_invalid");
   if (authority.authorityEpoch === 1) {
     if (authority.supersedes !== null) fail("supersession_invalid");
   } else if (!exact(authority.supersedes, ["authorityEpoch", "authorityId", "unsignedAuthorityHash"])
@@ -282,6 +300,8 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
   if (validFrom === null || validUntil === null || validUntil <= validFrom
     || validUntil - validFrom > policy.validity.authorityMaxSeconds * 1000
     || validFrom > nowMs || nowMs >= validUntil) fail("authority_time_invalid");
+  if (policy.schemaVersion === 2 && (validFrom < Date.parse(policy.standingPolicy.windowStart)
+    || validUntil > Date.parse(policy.standingPolicy.windowEnd))) fail("standing_policy_window_invalid");
   const revocation = authority.revocationAuthorization;
   const revocationKeys = [
     "appSnapshotCommit", "authorityId", "contract", "manifestDigest", "releaseBinding",

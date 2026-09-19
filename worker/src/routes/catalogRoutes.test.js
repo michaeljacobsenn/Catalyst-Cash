@@ -537,6 +537,31 @@ describe("Worker public catalog route", () => {
     expect(db.snapshot.signature.algorithm).toBe("ECDSA-P256-SHA256");
   });
 
+  it("serves a fresh signed stored snapshot directly without source fallback", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const now = new Date("2026-06-07T12:00:00.000Z");
+      const db = new CatalogFakeD1();
+      const sourceCatalog = await withRecordCurrentness(prunePublicCatalog(SOURCE_CATALOG, { now }).envelope, now);
+      await publishLatestPublicCatalog(await governedCatalogEnv({ DB: db, PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog) }, sourceCatalog), { now });
+      const fetcher = vi.fn(async () => { throw new Error("stored catalog must not fetch source"); });
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: await governedCatalogEnv({ DB: db }, sourceCatalog),
+        ctx: { waitUntil: vi.fn() }, cors: { "Access-Control-Allow-Origin": "*" }, buildHeaders,
+        fetchWithTimeout: fetcher, workerLog: vi.fn(), pinnedKeys: TEST_PINNED_KEYS,
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-Catalog-Source")).toBe("d1");
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(await response.json()).toEqual(db.snapshot);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses a canonical-hash-pinned source when a decision child changed after currentness approval", async () => {
     const now = new Date("2026-06-07T12:00:00.000Z");
     const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;

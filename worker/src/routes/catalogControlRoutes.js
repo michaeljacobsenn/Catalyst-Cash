@@ -34,6 +34,7 @@ import {
 } from "./catalogControlSchema.js";
 import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
 import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
+import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { getA6AuthorityReadiness } from "./catalogControlA6AuthorityReadiness.js";
 
 export {
@@ -251,6 +252,10 @@ function statusResponsePayload(readiness, a6AuthorityReadiness, evaluation, stal
 }
 
 export async function handleCatalogControlRoute({ request, url, env, workerLog }) {
+  const compilerDeliveryResponse = await handleCatalogControlCompilerDeliveryRoute({
+    request, url, env, workerLog,
+  });
+  if (compilerDeliveryResponse) return compilerDeliveryResponse;
   const a6AuthorityControlResponse = await handleCatalogControlA6AuthorityControlRoute({
     request,
     url,

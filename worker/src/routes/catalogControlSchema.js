@@ -350,12 +350,13 @@ export function normalizeHeartbeat(payload, now = new Date(), expectedBinding = 
 export async function readRequestPayload(request, options = {}) {
   const tooLargeError = options.tooLargeError || "heartbeat_too_large";
   const invalidJsonError = options.invalidJsonError || "invalid_json";
+  const maxBytes = Number.isSafeInteger(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : MAX_BODY_BYTES;
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     return { ok: false, status: 413, error: tooLargeError };
   }
   const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(text).length > maxBytes) {
     return { ok: false, status: 413, error: tooLargeError };
   }
   try {

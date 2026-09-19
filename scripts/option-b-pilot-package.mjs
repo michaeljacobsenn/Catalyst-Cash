@@ -15,6 +15,7 @@ import { buildTypedRecordAdapterAudit, buildTypedRecordProofPolicy } from "./cat
 import { loadAcceptedNativeRewardsExtractor } from "./rewards-native-extract-preparation.mjs";
 import { decodeEvidenceBody } from "./catalog-rewards-evidence-security.mjs";
 import { canonicalRewardsRecordParts } from "../shared/rewardsRecordIdentity.js";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_MANIFEST = path.join(ROOT, "catalog/option-b-pilot-manifest.json");
@@ -367,11 +368,8 @@ export async function buildPilotManifestBody({ applicationSnapshotCommit, prepar
       boundedWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/bounded-pilot.patch"))),
       boundedWatcherBuilderSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, "scripts/prepare-freshness-runtime.mjs"))),
       executableWatcherPatchSha256: sha256Bytes(fs.readFileSync(path.join(ROOT, 'scripts/runtime-patches/bounded-executable.patch'))),
-      executableWatcherInputs: Object.fromEntries(['scripts/acquisition-grant-ledger.mjs', 'scripts/acquisition-approved-extension.mjs',
-        'scripts/runtime-patches/bounded-executable/campaign.mjs', 'scripts/runtime-patches/bounded-executable/authorization.mjs',
-        'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
-        'scripts/runtime-patches/bounded-executable/offline-network.mjs', 'shared/catalogEnvelopeSignature.js', 'shared/catalogSigningKeys.js']
-        .map(name => [name, sha256Bytes(fs.readFileSync(path.join(ROOT, name)))])),
+      executableWatcherInputs: Object.fromEntries(Object.entries(EXECUTABLE_INPUTS)
+        .map(([runtimeFile, sourceFile]) => [sourceFile, sha256Bytes(executableInputSourceBytes(runtimeFile, fs.readFileSync(path.join(ROOT, sourceFile))))])),
       watchPlanRecordContractHash: census.summary.recordContractHash,
       watchPlanTypedAdapterContractHash: currentAdapterContractHash,
     },
@@ -427,6 +425,7 @@ function verifySnapshotBoundary(manifest) {
     "scripts/frozen-pilot-application.mjs",
     "scripts/option-b-protected-selection.mjs",
     "scripts/rewards-native-record-consumer-compiler.mjs",
+    "scripts/native-reviewed-candidate-custody.mjs",
     "scripts/test-helpers/disposable-native-rewards.mjs",
     "scripts/test-helpers/bounded-offline.mjs",
     "scripts/runtime-patches/bounded-pilot.patch",

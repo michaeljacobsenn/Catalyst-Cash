@@ -21,7 +21,7 @@ import {
 
 const CONTROL_MAX_AGE_MS = 5 * 60_000;
 
-function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = null) {
+function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = null, maxRenewals = null) {
   return db.prepare(
     "INSERT OR IGNORE INTO a6_authority_controls (" +
       "lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, " +
@@ -33,7 +33,9 @@ function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = n
         "AND NOT EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ?)) OR " +
       "(? > 1 AND EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ? AND sequence = ? " +
         "AND unsigned_control_hash = ? AND action = 'SUPERSEDE' AND successor_authority_id = ? " +
-        "AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?)))"
+         "AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?))) " +
+       "AND (? IS NULL OR ? = 1 OR EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ? AND sequence = ? AND json_extract(signed_control_json, '$.policyHash') = ?)) " +
+       "AND (? IS NULL OR (SELECT COUNT(*) FROM a6_authority_controls WHERE lifecycle_id = ? AND action = 'SUPERSEDE') < ?)"
   ).bind(
     control.lifecycleId,
     control.sequence,
@@ -62,6 +64,14 @@ function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = n
     control.authorityId,
     control.authorityEpoch,
     control.unsignedAuthorityHash,
+    maxRenewals,
+    control.sequence,
+    control.lifecycleId,
+    control.sequence - 1,
+    control.policyHash,
+    maxRenewals,
+    control.lifecycleId,
+    maxRenewals,
   );
 }
 
@@ -98,14 +108,17 @@ async function findStoredControl(db, control, unsignedHash) {
       : null };
 }
 
-async function persistControl(db, control, unsignedHash, successor = null, successorHash = null) {
+async function persistControl(db, control, unsignedHash, successor = null, successorHash = null, maxRenewals = null) {
   if (successor && await a6UnsignedAuthorityHash(successor) !== successorHash) {
     throw new Error("a6_authority_control_successor_hash_mismatch");
   }
   const result = await prepareControlInsert(db, control, unsignedHash,
-    successor ? JSON.stringify(successor) : null).run();
+    successor ? JSON.stringify(successor) : null, maxRenewals).run();
   if (Number(result?.meta?.changes || 0) === 1) return { control, successorAuthority: successor };
-  return loadStoredControl(db, control, unsignedHash);
+  if (maxRenewals === null) return loadStoredControl(db, control, unsignedHash);
+  const stored = await findStoredControl(db, control, unsignedHash);
+  if (stored) return stored;
+  throw new Error("a6_authority_control_renewal_exhausted");
 }
 
 export async function handleCatalogControlA6AuthorityControlRoute({ request, url, env, workerLog }) {
@@ -196,17 +209,17 @@ export async function handleCatalogControlA6AuthorityControlRoute({ request, url
   } catch {
     return jsonResponse({ error: "a6_authority_control_request_invalid" }, 400);
   }
-  if (control.action === "SUPERSEDE" && !catalogControlA6AuthorityInternals.hasCurrentReleaseBinding(env, policy)) {
+  if (control.action === "SUPERSEDE" && !catalogControlA6AuthorityInternals.hasCaptureReleaseBinding(env, policy)) {
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
   if (control.action === "SUPERSEDE") try {
     const [status, readiness] = await Promise.all([
       loadMonitorStatus(env.DB),
-      getCatalogControlReadiness(env, { bypassCache: true }),
+      getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
     ]);
     const evaluation = evaluateControlStatus(status, new Date(),
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27), expectedCatalogControlBindingFromEnv(env));
-    if (!readiness.ready || !evaluation.catalogReady || !evaluation.releaseBindingCurrent) {
+    if (!readiness.ready || !evaluation.captureReady || !evaluation.releaseBindingCurrent) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
@@ -233,6 +246,7 @@ export async function handleCatalogControlA6AuthorityControlRoute({ request, url
       unsignedHash,
       signedSuccessor,
       signedSuccessor ? await a6UnsignedAuthorityHash(signedSuccessor) : null,
+      control.action === "SUPERSEDE" && policy.schemaVersion === 2 ? policy.standingPolicy.maxRenewals : null,
     );
     return jsonResponse({ control: persisted.control,
       ...(persisted.successorAuthority ? { successorAuthority: persisted.successorAuthority } : {}) }, 201);

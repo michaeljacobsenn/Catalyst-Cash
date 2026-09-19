@@ -1,0 +1,80 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const RECORD_NAME = "native-reviewed-candidate.json";
+const TEST_DIRECTORY = path.join(fs.realpathSync(os.tmpdir()), `catalystcash-native-reviewed-candidate-test-${process.getuid()}`);
+
+function fail(code) { throw new TypeError("native reviewed candidate custody: " + code); }
+function hash(bytes) { return crypto.createHash("sha256").update(bytes).digest("hex"); }
+function protectedDirectory(directory) {
+  const absolute = path.resolve(directory);
+  if (fs.realpathSync(absolute) !== absolute || !fs.lstatSync(absolute).isDirectory()) fail("unsafe custody directory");
+  const stat = fs.statSync(absolute);
+  if (stat.uid !== process.getuid() || (stat.mode & 0o077)) fail("protected custody directory required");
+  return absolute;
+}
+function readProtectedRecord(file) {
+  const absolute = path.resolve(file);
+  if (fs.realpathSync(absolute) !== absolute) fail("review record symlink");
+  const fd = fs.openSync(absolute, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) || stat.size > 16 * 1024) fail("protected review record required");
+    return fs.readFileSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+function sourceHash() {
+  return sha256Canonical({
+    "scripts/rewards-native-record-consumer-compiler.mjs": hash(fs.readFileSync(path.join(ROOT, "scripts/rewards-native-record-consumer-compiler.mjs"))),
+    "scripts/native-reviewed-candidate-custody.mjs": hash(fs.readFileSync(path.join(ROOT, "scripts/native-reviewed-candidate-custody.mjs"))),
+  });
+}
+function currentBinding() {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest.json"), "utf8"));
+  return { manifestDigest: manifest.manifestDigest, appSnapshotCommit: manifest.applicationSnapshotCommit,
+    implementationCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim(), compilerSourceHash: sourceHash() };
+}
+function tuple(record) {
+  const { candidateRootHash, manifestDigest, appSnapshotCommit, implementationCommit, compilerSourceHash } = record;
+  return sha256Canonical({ candidateRootHash, manifestDigest, appSnapshotCommit, implementationCommit, compilerSourceHash });
+}
+function validRecord(record) {
+  const fields = ["appSnapshotCommit", "candidateRoot", "candidateRootHash", "compilerSourceHash", "implementationCommit", "manifestDigest", "status", "tupleDigest", "type"];
+  if (!record || typeof record !== "object" || Array.isArray(record) || Object.keys(record).sort().join("|") !== fields.join("|")
+    || record.type !== "native-reviewed-candidate-custody-v1" || record.status !== "INACTIVE"
+    || !/^[a-f0-9]{64}$/.test(record.candidateRootHash) || !/^[a-f0-9]{64}$/.test(record.compilerSourceHash)
+    || !/^[a-f0-9]{64}$/.test(record.manifestDigest) || !/^[a-f0-9]{64}$/.test(record.tupleDigest)
+    || !/^[a-f0-9]{40}$/.test(record.appSnapshotCommit) || !/^[a-f0-9]{40}$/.test(record.implementationCommit)) fail("review record invalid");
+  const root = path.resolve(record.candidateRoot);
+  if (root !== record.candidateRoot || !fs.existsSync(root) || fs.realpathSync(root) !== root || !fs.lstatSync(root).isDirectory()) fail("review candidate root invalid");
+  const binding = currentBinding();
+  if (record.implementationCommit !== binding.implementationCommit || record.compilerSourceHash !== binding.compilerSourceHash
+    || record.tupleDigest !== tuple(record)) fail("review record binding mismatch");
+  return Object.freeze({ ...record, candidateRoot: root });
+}
+export function resolveReviewedCandidateCustody() {
+  return validRecord(JSON.parse(readProtectedRecord(path.join(protectedDirectory(TEST_DIRECTORY), RECORD_NAME))));
+}
+export async function provisionTestReviewedCandidateCustody(candidateRoot, recordPatch = {}) {
+  if (!recordPatch || typeof recordPatch !== "object" || Array.isArray(recordPatch)) fail("test custody record invalid");
+  fs.mkdirSync(TEST_DIRECTORY, { recursive: true, mode: 0o700 });
+  fs.chmodSync(TEST_DIRECTORY, 0o700);
+  const root = path.resolve(candidateRoot);
+  if (fs.realpathSync(root) !== root || !fs.lstatSync(root).isDirectory()) fail("test candidate root invalid");
+  const verifier = fs.readFileSync(path.join(root, "lib/runtime-package-integrity.mjs"));
+  const api = await import(`data:text/javascript;base64,${verifier.toString("base64")}`);
+  const record = { type: "native-reviewed-candidate-custody-v1", status: "INACTIVE", candidateRoot: root,
+    candidateRootHash: api.verifyRuntimePackageIntegrity({ root }).rootHash, ...currentBinding(), ...recordPatch };
+  record.tupleDigest = recordPatch.tupleDigest ?? tuple(record);
+  const file = path.join(TEST_DIRECTORY, RECORD_NAME);
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, JSON.stringify(record) + "\n", { mode: 0o600 });
+  return Object.freeze({ ...record });
+}
+export function removeTestReviewedCandidateCustody() { fs.rmSync(TEST_DIRECTORY, { recursive: true, force: true }); }

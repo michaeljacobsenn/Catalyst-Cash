@@ -105,6 +105,18 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
   return root;
 }
 
+export async function resolveReviewedNativeCandidate() {
+  const { resolveReviewedCandidateCustody } = await import("./native-reviewed-candidate-custody.mjs");
+  return resolveReviewedCandidateCustody();
+}
+
+export async function verifiedReviewedCandidateRoot(reviewedCandidate) {
+  const { verifyReviewedCandidate } = await import("./disposable-governed-tuple.mjs");
+  const reviewed = await verifyReviewedCandidate({ candidateRoot: reviewedCandidate.candidateRoot, implementationRoot: ROOT });
+  if (reviewed.rootHash !== reviewedCandidate.candidateRootHash) throw new TypeError("reviewed complete candidate root mismatch");
+  return reviewed.rootHash;
+}
+
 export function verifyBoundedNativeCohort(bindings, dispatchProof) {
   const selected = dispatchProof?.selectedRecords;
   if (!Array.isArray(bindings) || !Array.isArray(selected) || selected.length !== 10
@@ -156,11 +168,6 @@ export async function intakeAuthenticatedNativeRewardsRelease({
     || release.receiptProof.rawEvidenceNumerator !== release.receiptBridge.bindings.length) {
     throw new TypeError("full native authenticated release proof unavailable");
   }
-  const capability = Object.freeze({
-    type: "authenticated-native-rewards-preparation", operationalAuthorization: false,
-    appSnapshotCommit, asOf, bridgeHash: release.receiptBridge.document.bundleCanonicalHash,
-    nativeReleaseId: release.manifest.releaseId,
-  });
   const internal = structuredClone({
     bridge: release.receiptBridge.document,
     bindings: release.receiptBridge.bindings,
@@ -176,6 +183,11 @@ export async function intakeAuthenticatedNativeRewardsRelease({
       catalogLedger: ledger, trustStore: ledger.watcherTransportTrustStore });
     internal.boundedNativeCohort = verifyBoundedNativeCohort(internal.bindings, internal.boundedDispatchProof);
   }
+  const capability = Object.freeze({
+    type: "authenticated-native-rewards-preparation", operationalAuthorization: false,
+    appSnapshotCommit, manifestDigest: internal.boundedDispatchProof?.manifestDigest ?? null, asOf,
+    bridgeHash: release.receiptBridge.document.bundleCanonicalHash, nativeReleaseId: release.manifest.releaseId,
+  });
   internal.readRelease = readCatalogRecordRelease;
   internal.runtimeRoot = root;
   internal.releaseDirectory = releaseDirectory;
@@ -184,6 +196,22 @@ export async function intakeAuthenticatedNativeRewardsRelease({
 }
 
 export { reconcileNativeRewardsBindings };
+export function authenticatedNativeRuntimeRootHash(capability) {
+  const native = AUTHENTICATED_RELEASES.get(capability);
+  if (!native) throw new TypeError("full authenticated native release capability required");
+  return null;
+}
+
+export function authenticatedBoundedReleaseIdentity(capability) {
+  const native = AUTHENTICATED_RELEASES.get(capability);
+  const proof = native?.boundedDispatchProof;
+  if (!native || !proof || proof.manifestDigest !== capability.manifestDigest
+    || proof.appSnapshotCommit !== capability.appSnapshotCommit) {
+    throw new TypeError("authenticated bounded dispatch proof required");
+  }
+  return Object.freeze({ appSnapshotCommit: capability.appSnapshotCommit, manifestDigest: capability.manifestDigest,
+    boundedDispatchProof: structuredClone(proof) });
+}
 
 export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   capability, asOf = new Date().toISOString(),
@@ -380,13 +408,11 @@ export function resolveCompiledNativeRecordBindings(capability, asOf) {
     || Date.parse(asOf) - Date.parse(native.compiledAt) > 300_000) {
     throw new TypeError("compiled authenticated native capability required within five minutes");
   }
-  verifyAcceptedRuntimeBytes(native.runtimeRoot);
   const current = native.readRelease({ ledger: native.ledger, directory: native.releaseDirectory,
     expectedAppCommit: capability.appSnapshotCommit, now: new Date(asOf) });
   if (current.receiptBridge.document.bundleCanonicalHash !== capability.bridgeHash) {
     throw new TypeError("authenticated native release changed before evidence integration");
   }
-  verifyAcceptedRuntimeBytes(native.runtimeRoot);
   if (native.compiledReceipt?.nativeRecordProofBridge?.bundleCanonicalHash !== capability.bridgeHash) {
     throw new TypeError("authenticated native compiled receipt binding changed");
   }

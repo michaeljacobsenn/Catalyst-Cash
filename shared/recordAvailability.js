@@ -1,6 +1,7 @@
 import { canonicalCatalogJson, isVerifiedCatalogEnvelope } from "./catalogEnvelopeSignature.js";
 import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
 import { acceptsNativeRewardsBridge } from "./nativeRewardsAuthority.js";
+import { acceptsVerifiedCompilerDeliveryCapability } from "./a6CompilerDeliveryCapability.js";
 
 export const RECORD_AVAILABILITY_SCHEMA_VERSION = 1;
 export const RECORD_AVAILABILITY_TYPE = "rewards-record-availability";
@@ -428,7 +429,8 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
           state.nativeBridgeHash,
           context.appSnapshotCommit,
           context.now,
-        ) || (isVerifiedCatalogEnvelope(context.signedEnvelope)
+          ) || acceptsVerifiedCompilerDeliveryCapability(context.acceptedNativeBridgeCapability, context.signedEnvelope || context.envelope)
+          || (isVerifiedCatalogEnvelope(context.signedEnvelope)
           && context.signedEnvelope.RECORD_CURRENTNESS?.appSnapshotCommit === context.appSnapshotCommit
           && context.signedEnvelope.RECORD_CURRENTNESS?.releaseId === context.releaseId
           && context.signedEnvelope.RECORD_CURRENTNESS?.sections?.some((section) => section.recordAvailability === projection)

@@ -29,12 +29,14 @@ import { getMissingA6AuthorityIssuanceBindings } from "../lib/runtimeConfig.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
 import { evaluateControlStatus, getCatalogControlReadiness } from "./catalogControlReadiness.js";
 import {
+  A6LifecycleD1,
   AUTH_TOKEN,
   CONTROL_TOKEN,
   callRoute,
   makeAuthority,
   makePolicy,
   makeRoleAuthorization,
+  makeStandingPolicy,
   realRateLimiterBinding,
   signingMaterial,
 } from "./catalogControlA6AuthorityTestSupport.js";
@@ -75,6 +77,61 @@ describe("A6 bounded-pilot authority", () => {
     future.validFrom = new Date(now.getTime() + 1).toISOString();
     await expect(validateUnsignedA6Authority(future, policy, { now }))
       .rejects.toThrow("a6_authority_authority_time_invalid");
+  });
+
+  it("rejects invalid legacy budgets through validation and the Worker before signing or persistence", async () => {
+    const material = await signingMaterial();
+    const legacyPolicy = await makePolicy(material);
+    const authority = await makeAuthority(material, legacyPolicy);
+    for (const mutate of [
+      (budget) => { budget.globalCeiling = 601; },
+      (budget) => { budget.reserveStarts = -1; },
+    ]) {
+      const invalid = structuredClone(legacyPolicy);
+      mutate(invalid.budget);
+      expect(() => validateA6IssuancePolicy(invalid)).toThrow("a6_authority_policy_budget_invalid");
+      const db = new A6LifecycleD1();
+      vi.mocked(validateConfiguredCatalogSigningKeyPair).mockClear();
+      const response = await callRoute({ material, policy: invalid, authority, env: { DB: db } });
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toEqual({ error: "a6_authority_policy_not_configured" });
+      expect(validateConfiguredCatalogSigningKeyPair).not.toHaveBeenCalled();
+      expect(db.issuances.size).toBe(0);
+    }
+  });
+
+  it("restores the allocation-free schema-2 predecessor shape and refuses a standing-policy downgrade bypass", async () => {
+    const material = await signingMaterial();
+    const legacyPolicy = await makePolicy(material);
+    const legacyAuthority = await makeAuthority(material, legacyPolicy);
+    expect(legacyPolicy).not.toHaveProperty("allocation");
+    expect(legacyAuthority).not.toHaveProperty("allocation");
+    await expect(validateUnsignedA6Authority(legacyAuthority, legacyPolicy)).resolves.toBe(legacyAuthority);
+    await expect(validateUnsignedA6Authority({ ...legacyAuthority, schemaVersion: 3 }, legacyPolicy))
+      .rejects.toThrow("a6_authority_request_invalid");
+  });
+
+  it("requires a live dual-signed standing policy in the schema-3 Worker issuance path", async () => {
+    const material = await signingMaterial();
+    const now = new Date();
+    const standingPolicy = await makeStandingPolicy(material, { now, windowAfterMs: 13 * 60_000 });
+    const policy = await makePolicy(material, { standingPolicy });
+    const authority = await makeAuthority(material, policy, now, { validForMs: 10 * 60_000 });
+
+    expect(authority.schemaVersion).toBe(3);
+    await expect(validateUnsignedA6Authority(authority, policy, { now })).resolves.toBe(authority);
+    const response = await callRoute({ material, policy, authority, env: { RATE_LIMITER: realRateLimiterBinding() } });
+    expect(response.status).toBe(201);
+
+    const expired = structuredClone(authority);
+    expired.standingPolicy.judgeAuthorization.expiresAt = new Date(now.getTime() - 1).toISOString();
+    await expect(validateUnsignedA6Authority(expired, policy, { now }))
+      .rejects.toThrow("a6_authority_standing_policy_invalid");
+
+    const outOfWindow = structuredClone(authority);
+    outOfWindow.validUntil = new Date(now.getTime() + 14 * 60_000).toISOString();
+    await expect(validateUnsignedA6Authority(outOfWindow, policy, { now }))
+      .rejects.toThrow("a6_authority_standing_policy_window_invalid");
   });
 
   it("issues one exact Worker-signed authority through the existing control router", async () => {

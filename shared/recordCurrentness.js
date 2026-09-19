@@ -317,7 +317,7 @@ export async function validateRecordCurrentnessEnvelopeBinding(
     envelope?.RECORD_CURRENTNESS,
     {
       ...options,
-      signedEnvelope: options.compilerOnly ? null : envelope,
+      signedEnvelope: options.compilerOnly && !options.acceptedNativeBridgeCapability ? null : envelope,
       evidenceRows: options.evidenceRows || envelope?.REWARDS_EVIDENCE?.recordEvidenceState?.rows,
       expectedRewardsRecords: options.expectedRewardsRecords
         || deriveExpectedRewardsRecords(envelope?.REWARDS_CATALOG),

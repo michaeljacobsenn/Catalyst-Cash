@@ -81,7 +81,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
   const previousGrants = context.decisionGrants();
   suspendDecisionStateAuthorization();
 
-  const attempt = beginSectionAttempt({ actions: options.sectionActions });
+  const attempt = beginSectionAttempt({ actions: options.sectionActions, storage: options.storage ?? globalThis.localStorage });
   attempts.set(attempt, { restore() {
     if (!previousEnvelope || !isVerifiedCatalogEnvelope(previousEnvelope)
       || Date.parse(previousEnvelope.RECORD_CURRENTNESS?.expiresAt) <= Date.now()) return false;
@@ -196,7 +196,8 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
       // not. Caching after the commit point would leave a failure with nothing
       // to roll back to.
       try {
-        attempt.cacheCandidate(OTA_VERIFIED_CATALOG_ENVELOPE_KEY, JSON.stringify(envelope));
+        attempt.cacheCandidate(options.cacheKey || OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+          options.cacheValue || JSON.stringify(envelope));
       } catch (error) {
         return abandonApplication(attempt, null, error, "CANDIDATE_CACHE");
       }

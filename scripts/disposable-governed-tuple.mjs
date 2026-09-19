@@ -5,7 +5,7 @@ import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.m
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
-const EXECUTABLE_INPUTS = Object.freeze({
+export const EXECUTABLE_INPUTS = Object.freeze({
   "lib/bounded-campaign.mjs": "scripts/runtime-patches/bounded-executable/campaign.mjs",
   "lib/bounded-pilot-authorization.mjs": "scripts/runtime-patches/bounded-executable/authorization.mjs",
   "lib/a6-authority-revocation-floor.mjs": "scripts/runtime-patches/bounded-executable/revocation-floor.mjs",
@@ -13,11 +13,22 @@ const EXECUTABLE_INPUTS = Object.freeze({
   "lib/catalog-signing-keys.mjs": "shared/catalogSigningKeys.js",
   "lib/acquisition-grant-ledger.mjs": "scripts/acquisition-grant-ledger.mjs",
   "lib/acquisition-approved-extension.mjs": "scripts/acquisition-approved-extension.mjs",
+  "lib/a6-pilot-allocation.mjs": "shared/a6PilotAllocation.js",
+  "lib/a6-bounded-watcher-admission.mjs": "scripts/a6-bounded-watcher-admission.mjs",
+  "lib/a6-capture-standing-policy.mjs": "shared/a6CaptureStandingPolicy.js",
   "test/fixtures/bounded-offline-network.mjs": "scripts/runtime-patches/bounded-executable/offline-network.mjs",
 });
 
 export function sha256(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+export function executableInputSourceBytes(runtimeFile, sourceBytes) {
+  if (!Object.hasOwn(EXECUTABLE_INPUTS, runtimeFile)) fail(`unknown executable runtime input: ${runtimeFile}`);
+  if (["lib/acquisition-grant-ledger.mjs", "lib/a6-bounded-watcher-admission.mjs"].includes(runtimeFile)) {
+    return Buffer.from(sourceBytes.toString("utf8").replace("../shared/a6PilotAllocation.js", "./a6-pilot-allocation.mjs"));
+  }
+  return sourceBytes;
 }
 
 export function canonicalJson(value) {
@@ -67,9 +78,13 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
   if (executablePatchHash !== metadata.executablePatchHash) fail("reviewed executable patch mismatch");
   const executableWatcherInputs = {};
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
-    const sourceHash = sha256(fs.readFileSync(path.join(implementationRoot, sourceFile)));
+    const sourceBytes = executableInputSourceBytes(runtimeFile, fs.readFileSync(path.join(implementationRoot, sourceFile)));
+    const sourceHash = sha256(sourceBytes);
     if (executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== sourceHash) {
       fail(`reviewed executable input mismatch: ${runtimeFile}`);
+    }
+    if (sha256(fs.readFileSync(path.join(candidateRoot, runtimeFile))) !== sourceHash) {
+      fail(`reviewed executable runtime input mismatch: ${runtimeFile}`);
     }
     executableWatcherInputs[sourceFile] = sourceHash;
   }

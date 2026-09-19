@@ -3,6 +3,7 @@ import path from 'node:path';
 import { verifyCatalogEnvelopeSignature } from './catalog-envelope-signature.mjs';
 import { ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS } from './catalog-signing-keys.mjs';
 import { loadOfficialHostTrustStore, officialHostHashJson } from './official-host-role-auth.mjs';
+import { validateA6CaptureStandingPolicy } from './a6-capture-standing-policy.mjs';
 
 const HASH = /^[a-f0-9]{64}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
@@ -15,12 +16,14 @@ const ALLOWED_WATCHER_ENVIRONMENT = Object.freeze([
   'CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256',
 ]);
 const AUTHORITY_KEYS = Object.freeze([
-  'appSnapshotCommit', 'authorityEpoch', 'authorityId', 'closedAggregates', 'ledgerPath', 'lifecycleId', 'manifestDigest', 'mode', 'offlineTransport',
+  'allocation', 'appSnapshotCommit', 'authorityEpoch', 'authorityId', 'closedAggregates', 'ledgerPath', 'lifecycleId', 'manifestDigest', 'mode', 'offlineTransport',
   'qualificationPublicKey', 'releaseBinding', 'releaseBindingHash', 'releaseBundle',
   'revocationAuthorization', 'revoked', 'roleAuthorizations', 'roles', 'policyHash', 'runtimeRootHash', 'schemaVersion', 'scope', 'selectionAllowed',
-  'selectionHash', 'signature', 'sourceGroupsHash', 'stateRoot', 'supersedes', 'type', 'validFrom',
+  'selectionHash', 'signature', 'sourceGroupsHash', 'standingPolicy', 'stateRoot', 'supersedes', 'type', 'validFrom',
   'validUntil', 'watcherEnvironment', 'watcherPrincipalId', 'watcherTrustHash',
 ]);
+const LEGACY_AUTHORITY_KEYS = Object.freeze(AUTHORITY_KEYS.filter(key => key !== 'allocation' && key !== 'standingPolicy'));
+const ALLOCATION_AUTHORITY_KEYS = Object.freeze(AUTHORITY_KEYS.filter(key => key !== 'standingPolicy'));
 const ROLE_KEYS = Object.freeze([
   'appSignerKeyId', 'judgePrincipalId', 'reviewerPrincipalId',
   'revocationAuthorityId', 'watcherPrincipalId',
@@ -89,8 +92,10 @@ function verifyRoleAuthorization(authorization, { authority, trustedKey, role, a
 }
 
 export async function verifyBoundedPilotAuthorization(authority, { offline = false, restoreOnly = false, now = new Date() } = {}) {
-  if (!exact(authority, AUTHORITY_KEYS) || !exact(authority.roles, ROLE_KEYS)
-    || authority.schemaVersion !== 2 || authority.type !== 'governed-bounded-pilot-authorization'
+  const authorityKeys = authority?.schemaVersion === 3 ? AUTHORITY_KEYS
+    : authority?.allocation ? ALLOCATION_AUTHORITY_KEYS : LEGACY_AUTHORITY_KEYS;
+  if (!exact(authority, authorityKeys) || !exact(authority.roles, ROLE_KEYS)
+    || (authority.schemaVersion !== 2 && authority.schemaVersion !== 3) || authority.type !== 'governed-bounded-pilot-authorization'
     || authority.mode !== (offline ? 'OFFLINE_QUALIFICATION' : 'SUPERVISED')
     || (offline ? !authority.offlineTransport || typeof authority.offlineTransport !== 'object' : authority.offlineTransport !== null)
     || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE' || authority.closedAggregates !== true
@@ -123,6 +128,8 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
     || new Date(validFrom).toISOString() !== authority.validFrom
     || new Date(validUntil).toISOString() !== authority.validUntil
     || validFrom > current || (!restoreOnly && current >= validUntil)) fail('authority time invalid');
+  if (authority.schemaVersion === 3 && (validFrom < Date.parse(authority.standingPolicy?.windowStart)
+    || validUntil > Date.parse(authority.standingPolicy?.windowEnd))) fail('standing policy does not contain authority window');
   if (restoreOnly ? authority.revoked !== true && authority.revoked !== false
     : authority.revoked !== false || authority.selectionAllowed !== true) fail('authority revoked or selection unavailable');
   let pinnedKeys;
@@ -144,6 +151,9 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
   if (authority.roles.reviewerPrincipalId !== trustStore.reviewer.principalId
     || authority.roles.judgePrincipalId !== trustStore.approver.principalId
     || !exact(authority.roleAuthorizations, ['judge', 'reviewer'])) fail('role trust principals invalid');
+  if (authority.schemaVersion === 3) await validateA6CaptureStandingPolicy(authority.standingPolicy, {
+    roleKeys: { reviewer: trustStore.reviewer, judge: trustStore.approver }, now,
+  });
   verifyRoleAuthorization(authority.roleAuthorizations.reviewer, { authority, trustedKey: trustStore.reviewer,
     role: 'REVIEWER', actor: 'catalog-independent-safety-net', capability: 'REVIEW_OFFICIAL_HOST', now, restoreOnly });
   verifyRoleAuthorization(authority.roleAuthorizations.judge, { authority, trustedKey: trustStore.approver,

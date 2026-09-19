@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { register } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import { campaignFixture, native, runtime } from './test-helpers/bounded-offline.mjs';
 import { createDisposableNativeRewards, completeDisposableNativeRelease } from './test-helpers/disposable-native-rewards.mjs';
 import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
@@ -17,7 +19,9 @@ import { buildRecordCurrentnessPayload } from './catalog-record-currentness-payl
 import { validateRecordCurrentnessPayload } from '../shared/recordCurrentness.js';
 import { signCatalogEnvelope } from '../shared/catalogEnvelopeSignature.js';
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from '../shared/catalogSigningKeys.js';
-import { authenticateNativeRewardsAuthority, acceptsNativeRewardsBridge } from '../shared/nativeRewardsAuthority.js';
+import { compilerAttestationHash } from '../shared/a6CompilerAttestation.js';
+import { handleCatalogControlCompilerDeliveryRoute } from '../worker/src/routes/catalogControlCompilerDelivery.js';
+import { authenticateNativeRewardsAuthority, acceptsNativeRewardsBridge, createNativeCompilerDelivery } from '../shared/nativeRewardsAuthority.js';
 import { RECORD_AUTHORIZATION_MODES, resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from '../shared/recordAvailability.js';
 import { deriveRewardsAvailabilityRecords } from '../shared/rewardsRecordIdentity.js';
 import { hashCatalogBytesSync, hashCatalogValueSync, validateNativeRewardsProofAssociation } from '../shared/catalogValueHash.js';
@@ -25,7 +29,23 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewardsConsumerReceipt,
   verifyBoundedNativeCohort, resolveCompiledNativeRecordBindings } from './rewards-native-record-consumer-compiler.mjs';
 import { verifyBoundedDispatchIntake } from './bounded-dispatch-proof.mjs';
+import { provisionTestReviewedCandidateCustody, removeTestReviewedCandidateCustody, resolveReviewedCandidateCustody } from './native-reviewed-candidate-custody.test-adapter.mjs';
+const NATIVE_TEST_ENTRYPOINT = fs.realpathSync(process.argv[1]);
+if (NATIVE_TEST_ENTRYPOINT !== fs.realpathSync(fileURLToPath(import.meta.url))) throw new TypeError('native custody test entrypoint refused');
 register('./bounded-native-loader.mjs', import.meta.url);
+register('./native-reviewed-candidate-custody.test-loader.mjs', import.meta.url, { data: { entrypoint: NATIVE_TEST_ENTRYPOINT } });
+
+async function provisionReviewedCandidateForTest(t, recordPatch = {}) {
+  const sourceRoot = process.env.OPTION_B_CANDIDATE_ROOT;
+  assert.ok(sourceRoot, "a reviewed inactive candidate fixture is required");
+  const fixture = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "reviewed-candidate-custody-"));
+  const candidateRoot = path.join(fixture, "runtime");
+  fs.cpSync(sourceRoot, candidateRoot, { recursive: true });
+  fs.copyFileSync(path.join(path.dirname(sourceRoot), "candidate.json"), path.join(fixture, "candidate.json"));
+  const custody = await provisionTestReviewedCandidateCustody(candidateRoot, recordPatch);
+  t.after(() => { removeTestReviewedCandidateCustody(); fs.rmSync(fixture, { recursive: true, force: true }); });
+  return custody;
+}
 
 function catalogDebtForObservations(catalog, observations) {
   const observedByName = new Map(observations.map((observation) => [observation.cardName, observation]));
@@ -69,6 +89,39 @@ function canonicalHistoricalProjection(catalog, asOf) {
   };
   return validateHistoricalRewardsProjection({ artifact, parentArtifact, parentArtifactHash, catalog, asOf });
 }
+
+test("ordinary processes use the OS-account custody path and reject test-loader substitution", () => {
+  const expected = path.join(os.userInfo().homedir, ".config", "catalystcash", "catalog-control-v19-identities", "native-reviewed-candidate.json");
+  const custodyUrl = new URL("./native-reviewed-candidate-custody.mjs", import.meta.url).href;
+  const compilerUrl = new URL("./rewards-native-record-consumer-compiler.mjs", import.meta.url).href;
+  const loaderUrl = new URL("./native-reviewed-candidate-custody.test-loader.mjs", import.meta.url).href;
+  const source = `import { reviewedCandidateCustodyRecordPath } from ${JSON.stringify(custodyUrl)}; console.log(reviewedCandidateCustodyRecordPath());`;
+  const ordinary = spawnSync(process.execPath, ["--input-type=module", "--eval", source], { encoding: "utf8", env: { ...process.env, HOME: "/tmp/alternate-home", XDG_CONFIG_HOME: "/tmp/alternate-config" } });
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  assert.equal(ordinary.stdout.trim(), expected);
+  const normalCompiler = spawnSync(process.execPath, ["--input-type=module", "--eval", `import * as compiler from ${JSON.stringify(compilerUrl)}; await compiler.resolveReviewedNativeCandidate();`], { encoding: "utf8" });
+  assert.notEqual(normalCompiler.status, 0);
+  assert.match(normalCompiler.stderr, /custody|ENOENT/);
+  const attemptedLoader = spawnSync(process.execPath, ["--input-type=module", "--eval", `import { register } from "node:module"; register(${JSON.stringify(loaderUrl)}, import.meta.url, { data: { entrypoint: "/tmp/not-an-allowlisted-test.mjs" } }); await import(${JSON.stringify(compilerUrl)}); await import(${JSON.stringify(custodyUrl)});`], { encoding: "utf8" });
+  assert.notEqual(attemptedLoader.status, 0);
+  assert.match(attemptedLoader.stderr, /native custody test loader entrypoint refused/);
+});
+
+test("reviewed candidate custody refuses missing and tuple-substituted records", async t => {
+  removeTestReviewedCandidateCustody();
+  assert.throws(resolveReviewedCandidateCustody, /ENOENT|unsafe custody directory/);
+  const sourceRoot = process.env.OPTION_B_CANDIDATE_ROOT;
+  assert.ok(sourceRoot, "a reviewed inactive candidate fixture is required");
+  const fixture = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "reviewed-candidate-custody-invalid-"));
+  const candidateRoot = path.join(fixture, "runtime");
+  fs.cpSync(sourceRoot, candidateRoot, { recursive: true });
+  fs.copyFileSync(path.join(path.dirname(sourceRoot), "candidate.json"), path.join(fixture, "candidate.json"));
+  t.after(() => { removeTestReviewedCandidateCustody(); fs.rmSync(fixture, { recursive: true, force: true }); });
+  await provisionTestReviewedCandidateCustody(candidateRoot, { tupleDigest: "0".repeat(64) });
+  assert.throws(resolveReviewedCandidateCustody, /review record binding mismatch/);
+  const custody = await provisionTestReviewedCandidateCustody(candidateRoot);
+  assert.equal(resolveReviewedCandidateCustody().candidateRootHash, custody.candidateRootHash);
+});
 
 test('actual admitted bytes and original watcher receipts reach full native verification/compiler; substitution refuses', async t => {
   const c = await campaignFixture(t), now = new Date().toISOString();
@@ -243,6 +296,8 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     ifModifiedSince: conditional304.lastModified });
   const attemptId = campaign.bindings[0].binding.attemptId;
   const intake = { bindings: campaign.bindings, pilot: c.pilot, ledgerPath: c.ledgerPath };
+  const reviewedCandidate = await provisionReviewedCandidateForTest(t);
+  const reviewedCandidateRoot = reviewedCandidate.candidateRoot;
   const nativeAuthority = await authenticateNativeRewardsAuthority({
     nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: complete.directory, ledger: f.ledger,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, asOf: now, boundedDispatchIntake: intake,
@@ -577,11 +632,18 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
       });
     },
   });
-  const nativeAuthority = await authenticateNativeRewardsAuthority({
+  const authorityInput = {
     nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: complete.directory, ledger: f.ledger,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, asOf: now,
     boundedDispatchIntake: { bindings: campaign.bindings, pilot: c.pilot, ledgerPath: c.ledgerPath },
-  });
+  };
+  await provisionReviewedCandidateForTest(t, { manifestDigest: "0".repeat(64) });
+  await assert.rejects(authenticateNativeRewardsAuthority(authorityInput), /reviewed custody authenticated release binding mismatch/);
+  await provisionReviewedCandidateForTest(t, { appSnapshotCommit: "f".repeat(40) });
+  await assert.rejects(authenticateNativeRewardsAuthority(authorityInput), /reviewed custody authenticated release binding mismatch/);
+  const reviewedCandidate = await provisionReviewedCandidateForTest(t);
+  const reviewedCandidateRoot = reviewedCandidate.candidateRoot;
+  const nativeAuthority = await authenticateNativeRewardsAuthority(authorityInput);
   const mismatchOutcome = nativeAuthority.outcomes.find(outcome => outcome.recordId === mismatched.recordId);
   assert.deepEqual(mismatchOutcome, {
     cardName: mismatched.cardName, recordId: mismatched.recordId, runtimeBindingPrepared: false,
@@ -617,10 +679,100 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const privateKeyPkcs8 = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   const pinnedKeys = { [ACTIVE_CATALOG_SIGNING_KEY_ID]: Buffer.from(await webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
-  const envelope = await signCatalogEnvelope({
+  const unsignedEnvelope = {
     schemaVersion: 2, version: "native-app-contract-debt.1", generatedAt: now, reviewedAt: now,
     REWARDS_CATALOG: structuredClone(catalog.REWARDS_CATALOG), REWARDS_EVIDENCE: receipt, RECORD_CURRENTNESS: currentness,
-  }, { privateKeyPkcs8, keyId: ACTIVE_CATALOG_SIGNING_KEY_ID, subtle: webcrypto.subtle });
+  };
+  const compilerPair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const compilerDeliveryInput = {
+    authority: nativeAuthority.authority, envelope: unsignedEnvelope, authorityId: "test-compiler-authority", authorityEpoch: 1,
+    compilerKeyId: "test-compiler-key", destination: "isolated-pilot", occurrence: "daily:2026-09-18", sequence: 1,
+    baseline: trustedBaseline, asOf: now, expiresAt: new Date(Date.parse(now) + 300_000).toISOString(),
+    privateKeyPkcs8Base64Url: Buffer.from(await webcrypto.subtle.exportKey("pkcs8", compilerPair.privateKey)).toString("base64url"), subtle: webcrypto.subtle,
+  };
+  assert.ok(reviewedCandidateRoot, "an internally selected reviewed candidate is required for compiler delivery");
+  const callerCandidateFixture = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "caller-selected-candidate-"));
+  const callerCandidateRoot = path.join(callerCandidateFixture, "runtime");
+  fs.cpSync(reviewedCandidateRoot, callerCandidateRoot, { recursive: true });
+  fs.copyFileSync(path.join(path.dirname(reviewedCandidateRoot), "candidate.json"), path.join(callerCandidateFixture, "candidate.json"));
+  fs.chmodSync(path.join(callerCandidateRoot, "lib/a6-pilot-allocation.mjs"), 0o644);
+  fs.appendFileSync(path.join(callerCandidateRoot, "lib/a6-pilot-allocation.mjs"), "\n// caller-selected candidate mutation\n");
+  t.after(() => fs.rmSync(callerCandidateFixture, { recursive: true, force: true }));
+  const callerOverride = await createNativeCompilerDelivery({ ...compilerDeliveryInput, reviewedCandidateRoot: callerCandidateRoot });
+  assert.equal(callerOverride.attestation.runtimeRootHash, reviewedCandidate.candidateRootHash);
+  const forgedCurrentnessEnvelope = structuredClone(unsignedEnvelope);
+  const forgedAvailability = forgedCurrentnessEnvelope.RECORD_CURRENTNESS.sections.find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+  const forgedState = forgedAvailability.recordStates.find((state) => state.status === "ELIGIBLE");
+  forgedState.status = "UNAVAILABLE";
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, envelope: forgedCurrentnessEnvelope }), /a6_compiler_delivery_outcome_projection_mismatch/);
+  const delivery = await createNativeCompilerDelivery({ ...compilerDeliveryInput });
+  assert.equal(delivery.attestation.recordDenominator, 339);
+  assert.equal(delivery.attestation.selectedRecordCount, 10);
+  assert.equal(delivery.attestation.eligibleRecordCount, 7);
+  assert.equal(delivery.attestation.selectedDebtRecordCount, 3);
+  assert.equal(delivery.outcomes.length, 10);
+  assert.equal(await compilerAttestationHash(delivery.outcomes, { subtle: webcrypto.subtle }), delivery.attestation.outcomesHash);
+  fs.chmodSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), 0o644);
+  fs.appendFileSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), "\n// post-review custody drift\n");
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput }), /runtime package file differs from its immutable manifest|candidate integrity or inactive metadata mismatch|reviewed executable runtime input mismatch/);
+  const compilerPublicKeySpkiBase64Url = Buffer.from(await webcrypto.subtle.exportKey("spki", compilerPair.publicKey)).toString("base64url");
+  class DeliveryD1 {
+    constructor() { this.rows = new Map(); }
+    prepare(sql) {
+      const db = this;
+      return { bind(...params) { return {
+        async first() {
+          if (sql.includes("a6_authority_controls")) return null;
+          const row = db.rows.get(params[0]);
+          return row ? { attestation_json: row.attestationJson, result_json: row.resultJson, result_status: row.resultStatus, status: row.status } : null;
+        },
+        async run() {
+          if (sql.includes("INSERT OR IGNORE")) {
+            if (db.rows.has(params[0])) return { meta: { changes: 0 } };
+            db.rows.set(params[0], { attestationJson: params[5], status: "CLAIMED" });
+            return { meta: { changes: 1 } };
+          }
+          const row = db.rows.get(params[3]);
+          row.resultJson = params[0]; row.resultStatus = params[1]; row.status = params[2];
+          return { meta: { changes: 1 } };
+        },
+      }; } };
+    }
+  }
+  const compilerDeliveryToken = "d".repeat(48);
+  const compilerEnv = {
+    DB: new DeliveryD1(), CATALOG_A6_COMPILER_DELIVERY_TOKEN: compilerDeliveryToken,
+    CATALOG_A6_COMPILER_ATTESTATION_PUBLIC_KEY_SPKI_B64URL: compilerPublicKeySpkiBase64Url,
+    CATALOG_A6_COMPILER_KEY_ID: "test-compiler-key", CATALOG_A6_COMPILER_DESTINATION: "isolated-pilot",
+    CATALOG_A6_COMPILER_AUTHORITY_ID: "test-compiler-authority", CATALOG_A6_COMPILER_AUTHORITY_EPOCH: "1",
+    CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: c.pilot.applicationSnapshotCommit,
+    CATALOG_A6_COMPILER_RUNTIME_ROOT_HASH: delivery.attestation.runtimeRootHash,
+    CATALOG_A6_COMPILER_BASELINE_HASH: delivery.attestation.baselineHash,
+    CATALOG_A6_COMPILER_TRUSTED_BASELINE_JSON: JSON.stringify(trustedBaseline),
+    CATALOG_A6_COMPILER_NATIVE_RELEASE_ID: delivery.attestation.nativeReleaseId,
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: privateKeyPkcs8, CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+    RATE_LIMITER: { idFromName: () => "compiler-delivery", get: () => ({ fetch: async () => new Response(JSON.stringify({ allowed: true })) }) },
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(delivery)) <= 8 * 1024 * 1024);
+  const workerFailures = [];
+  const protectedResponse = await handleCatalogControlCompilerDeliveryRoute({
+    request: new Request("https://test/api/admin/catalog-control/a6-compiler-delivery", { method: "POST", headers: { Authorization: "Bearer " + compilerDeliveryToken, "Content-Type": "application/json" }, body: JSON.stringify(delivery) }),
+    url: new URL("https://test/api/admin/catalog-control/a6-compiler-delivery"), env: compilerEnv, dependencies: { now: new Date(now) },
+    workerLog: (_env, _level, _scope, _message, details) => workerFailures.push(String(details?.error?.message || "unknown")),
+  });
+  const { applyCachedIsolatedPilotDelivery, applyIsolatedPilotDelivery, validateIsolatedPilotDelivery } = await import("../src/modules/ota/a6IsolatedPilotDelivery.js");
+  assert.equal(protectedResponse.status, 201, workerFailures.join(","));
+  const protectedDelivery = await protectedResponse.json();
+  assert.equal(protectedDelivery.attestation.outcomesHash, delivery.attestation.outcomesHash);
+  const compilerAttestation = { publicKeySpkiBase64Url: compilerPublicKeySpkiBase64Url, binding: {
+    compilerKeyId: delivery.attestation.compilerKeyId, authorityId: delivery.attestation.authorityId, authorityEpoch: delivery.attestation.authorityEpoch,
+    appSnapshotCommit: delivery.attestation.appSnapshotCommit, runtimeRootHash: delivery.attestation.runtimeRootHash, baselineHash: delivery.attestation.baselineHash,
+    nativeReleaseId: delivery.attestation.nativeReleaseId, destination: delivery.attestation.destination,
+  } };
+  assert.equal((await validateIsolatedPilotDelivery(protectedDelivery, { compilerAttestation, pinnedKeys, subtle: webcrypto.subtle, now: new Date(now) })).valid, true);
+  assert.equal((await validateIsolatedPilotDelivery({ ...protectedDelivery, envelope: { ...protectedDelivery.envelope, version: "tampered" } }, { compilerAttestation, pinnedKeys, subtle: webcrypto.subtle, now: new Date(now) })).valid, false);
+  assert.equal((await validateIsolatedPilotDelivery(protectedDelivery, { compilerAttestation, pinnedKeys, subtle: webcrypto.subtle, now: new Date(delivery.attestation.expiresAt) })).valid, false);
+  const envelope = protectedDelivery.envelope;
   const priorStorage = globalThis.localStorage, storage = new Map();
   globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: key => storage.delete(key), clear: () => storage.clear() };
   t.after(() => { globalThis.localStorage = priorStorage; });
@@ -629,14 +781,14 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   const admission = await import("../src/modules/ota/rewardsRecordAdmission.js");
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal((await ota.validateSignedOtaCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle })).valid, true);
-  const applied = await ota.applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle, cache: true });
+  const applied = await applyIsolatedPilotDelivery(protectedDelivery, { compilerAttestation, pinnedKeys, subtle: webcrypto.subtle, storage: globalThis.localStorage, now: new Date(now) });
   assert.equal(applied.accepted, true, JSON.stringify(applied));
   assert.equal(rewards.getHomeRewardRuleEvidence(mismatched.cardName).eligible, false);
   assert.ok(availability.recordStates.some(state => state.status === "ELIGIBLE"
     && state.cardName !== mismatched.cardName));
   assert.ok(rewards.getRewardsCatalogMetadata().coverage.eligible > 0);
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
-  assert.equal(await ota.injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle }), true);
+  assert.equal((await applyCachedIsolatedPilotDelivery({ compilerAttestation, pinnedKeys, subtle: webcrypto.subtle, storage: globalThis.localStorage, now: new Date(now) })).accepted, true);
   assert.equal(rewards.getHomeRewardRuleEvidence(mismatched.cardName).eligible, false);
 });
 

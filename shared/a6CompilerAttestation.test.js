@@ -1,0 +1,33 @@
+import { webcrypto } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { compilerAttestationHash, signCompilerAttestation, verifyCompilerAttestation } from "./a6CompilerAttestation.js";
+
+const H = (digit) => digit.repeat(64);
+const at = "2026-09-18T21:00:00.000Z";
+const base = () => ({
+  type: "a6-compiler-delivery-attestation-v1", compilerKeyId: "test-compiler-p256", authorityId: "authority-test-1", authorityEpoch: 1,
+  appSnapshotCommit: "a".repeat(40), nativeReleaseId: "release-test-1", runtimeRootHash: H("1"), baselineHash: H("4"), evidenceHash: H("5"), envelopeHash: H("2"), outcomesHash: H("3"),
+  recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 8, selectedDebtRecordCount: 2, unavailableRecordCount: 331,
+  occurrence: "daily:2026-09-18", destination: "isolated-pilot", sequence: 1, predecessorHash: null, compiledAt: at, expiresAt: "2026-09-18T21:05:00.000Z",
+});
+
+describe("a6 compiler delivery attestation", () => {
+  it("binds the complete 339/ten/mixed compiler result and detects alteration", async () => {
+    const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const privateKeyPkcs8Base64Url = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+    const publicKeySpkiBase64Url = Buffer.from(await webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+    const signed = await signCompilerAttestation(base(), { privateKeyPkcs8Base64Url, subtle: webcrypto.subtle });
+    await expect(verifyCompilerAttestation(signed, { publicKeySpkiBase64Url, subtle: webcrypto.subtle, now: new Date(at), binding: { destination: "isolated-pilot", occurrence: "daily:2026-09-18" } })).resolves.toMatchObject({ eligibleRecordCount: 8, selectedDebtRecordCount: 2 });
+    await expect(verifyCompilerAttestation({ ...signed, eligibleRecordCount: 7 }, { publicKeySpkiBase64Url, subtle: webcrypto.subtle, now: new Date(at) })).rejects.toThrow("a6_compiler_attestation_invalid");
+    await expect(verifyCompilerAttestation(signed, { publicKeySpkiBase64Url, subtle: webcrypto.subtle, now: new Date("2026-09-18T21:05:00.000Z") })).rejects.toThrow("a6_compiler_attestation_expired");
+  });
+  it("makes predecessor and sequence part of the signed replay chain", async () => {
+    const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const privateKeyPkcs8Base64Url = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+    const publicKeySpkiBase64Url = Buffer.from(await webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+    const signed = await signCompilerAttestation({ ...base(), sequence: 2, predecessorHash: H("9") }, { privateKeyPkcs8Base64Url, subtle: webcrypto.subtle });
+    const digest = await compilerAttestationHash(signed, { subtle: webcrypto.subtle });
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    await expect(verifyCompilerAttestation({ ...signed, predecessorHash: H("8") }, { publicKeySpkiBase64Url, subtle: webcrypto.subtle, now: new Date(at) })).rejects.toThrow("a6_compiler_attestation_signature_invalid");
+  });
+});

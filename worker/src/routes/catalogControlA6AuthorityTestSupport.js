@@ -8,6 +8,7 @@ import {
   a6IssuancePolicyHash,
 } from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { standingCoreHash, standingSigningBytes } from "../../../shared/a6CaptureStandingPolicy.js";
 import { RateLimiter } from "../lib/aiQuota.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 
@@ -82,11 +83,35 @@ export async function signingMaterial() {
   };
 }
 
-export async function makePolicy(material) {
+export async function makeStandingPolicy(material, { now = new Date(), windowBeforeMs = 60 * 60_000, windowAfterMs = 60 * 60_000, maxRenewals = 8 } = {}) {
+  const windowStart = new Date(now.getTime() - windowBeforeMs).toISOString();
+  const windowEnd = new Date(now.getTime() + windowAfterMs).toISOString();
+  const standing = {
+    schemaVersion: 1, type: "a6-capture-standing-policy", policyId: "test-standing-policy",
+    ownerPrincipalId: "controller-owner", ownerEpoch: 1, windowStart, windowEnd,
+    timezone: "America/New_York", localOccurrence: "09:00", maxCatchupsPerOccurrence: 1, maxRenewals,
+    capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"], reviewerAuthorization: null, judgeAuthorization: null,
+  };
+  const hash = await standingCoreHash(standing);
+  for (const [role, principalId, credentialId, key] of [
+    ["reviewer", "reviewer-principal", "reviewer-credential", material.reviewer.privateKey],
+    ["judge", "judge-principal", "judge-credential", material.judge.privateKey],
+  ]) {
+    const core = { schemaVersion: 1, type: "a6-capture-standing-role-authorization",
+      role: role.toUpperCase(), capability: "AUTHORIZE_CAPTURE_STANDING_POLICY", policyId: standing.policyId,
+      standingCoreHash: hash, credentialId, principalId, signatureAlgorithm: "Ed25519",
+      nonce: role + "-standing-nonce-0001", issuedAt: windowStart, expiresAt: windowEnd };
+    standing[role + "Authorization"] = { ...core,
+      signatureBase64: toBase64(await webcrypto.subtle.sign("Ed25519", key, await standingSigningBytes(core))) };
+  }
+  return standing;
+}
+
+export async function makePolicy(material, { standingPolicy = null } = {}) {
   const keyValidFrom = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
   const keyValidUntil = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: standingPolicy ? 2 : 1,
     type: "a6-bounded-pilot-issuance-policy",
     scope: "EXACT_TEN_RECORD_CAPTURE",
     appSnapshotCommit: "a".repeat(40),
@@ -134,6 +159,14 @@ export async function makePolicy(material) {
       CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: "/var/lib/catalyst/catalog/watcher-trust.json",
       CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: HASHES.transportTrust,
     },
+    ...(standingPolicy ? { standingPolicy, allocation: {
+      schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "test-pilot-allocation",
+      appSnapshotCommit: "a".repeat(40), manifestDigest: HASHES.manifest, runtimeRootHash: HASHES.runtime,
+      selectionHash: HASHES.selection, sourceGroupsHash: HASHES.sourceGroups, releaseBindingHash: HASHES.releaseBinding,
+      ledgerPath: "/var/lib/catalyst/catalog/ledger.json", ledgerPrefixSha256: HASHES.officialTrust,
+      ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0, groupConsumedStarts: Array(10).fill(0),
+      futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600,
+    } } : {}),
     budget: {
       baselineStarts: 431,
       choiceARemainingStarts: 88,
@@ -188,9 +221,9 @@ export async function makeRoleAuthorization({ authority, policy, material, role,
 
 export async function makeAuthority(material, policy, now = new Date(), options = {}) {
   const validFrom = new Date(now.getTime() - 30_000).toISOString();
-  const validUntil = new Date(now.getTime() + 25 * 60_000).toISOString();
+  const validUntil = new Date(now.getTime() + (options.validForMs || 25 * 60_000)).toISOString();
   const authority = {
-    schemaVersion: 2,
+    schemaVersion: policy.schemaVersion === 2 ? 3 : 2,
     type: "governed-bounded-pilot-authorization",
     lifecycleId: a6AuthorityLifecycleId(policy),
     authorityId: a6AuthorityId(a6AuthorityLifecycleId(policy), options.authorityEpoch || 1),
@@ -198,6 +231,7 @@ export async function makeAuthority(material, policy, now = new Date(), options 
     supersedes: options.supersedes || null,
     mode: "SUPERVISED",
     scope: policy.scope,
+    ...(policy.schemaVersion === 2 ? { allocation: policy.allocation, standingPolicy: policy.standingPolicy } : {}),
     closedAggregates: true,
     selectionAllowed: true,
     revoked: false,
@@ -300,11 +334,12 @@ export class A6LifecycleD1 {
           const [lifecycle, sequence, controlId, action, authorityId, authorityEpoch, authorityHash,
             successorId, successorEpoch, successorHash, previousHash, unsignedHash, signedJson,
             signedSuccessorJson] = params;
+          const maxRenewals = params[32];
           const key = lifecycle + ":" + sequence;
           if (this.controls.has(key)) return { meta: { changes: 0 } };
           const target = this.issuances.get(lifecycle + ":" + authorityEpoch);
           const prior = this.controls.get(lifecycle + ":" + (sequence - 1));
-          const allowed = sequence === 1
+          let allowed = sequence === 1
             ? authorityEpoch === 1 && target?.authority_id === authorityId
               && target?.unsigned_authority_hash === authorityHash
               && ![...this.controls.keys()].some((value) => value.startsWith(lifecycle + ":"))
@@ -312,6 +347,13 @@ export class A6LifecycleD1 {
               && prior?.successor_authority_id === authorityId
               && prior?.successor_authority_epoch === authorityEpoch
               && prior?.successor_unsigned_authority_hash === authorityHash;
+          if (allowed && maxRenewals !== null && sequence > 1) {
+            allowed = JSON.parse(prior.signed_control_json).policyHash === params[31];
+          }
+          if (allowed && maxRenewals !== null) {
+            allowed = [...this.controls.values()].filter((entry) => entry.lifecycle_id === lifecycle
+              && entry.action === "SUPERSEDE").length < maxRenewals;
+          }
           if (!allowed) return { meta: { changes: 0 } };
           this.controls.set(key, { lifecycle_id: lifecycle, sequence, control_id: controlId, action,
             authority_id: authorityId, authority_epoch: authorityEpoch, unsigned_authority_hash: authorityHash,

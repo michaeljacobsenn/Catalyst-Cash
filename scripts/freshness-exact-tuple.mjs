@@ -18,7 +18,7 @@ const REQUIRED = [
   "scripts/freshness-exact-tuple.mjs", "scripts/freshness-maintenance-bridge.mjs",
   "scripts/run-bounded-governed-tests.mjs", "scripts/disposable-governed-tuple.mjs",
   "scripts/option-b-protected-selection.mjs", "scripts/option-b-installation-contract.mjs",
-  "scripts/catalog-maintenance-adapter-contracts.mjs",
+  "scripts/native-reviewed-candidate-custody.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs",
   "scripts/prepare-freshness-runtime.mjs", "scripts/runtime-patches/diagnostic-bounds.patch",
   "scripts/runtime-patches/diagnostic-bounds.pins.json", "scripts/runtime-patches/bounded-pilot.patch",
   "scripts/runtime-patches/bounded-executable.patch", "package.json", "package-lock.json",

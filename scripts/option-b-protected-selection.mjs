@@ -11,6 +11,9 @@ import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullC
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-governed-tuple.mjs';
+
+export { EXECUTABLE_INPUTS };
 
 function fail(code) { throw new Error('selection: ' + code); }
 export const QUALIFIED_CANDIDATE_ROOT = '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35';
@@ -90,16 +93,11 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
   if (manifest.sourceGroups.length !== 10 || manifest.accounting.maximumPilotStarts !== 50
     || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
-  for (const [runtimeFile, sourceFile] of Object.entries({
-    'lib/bounded-campaign.mjs': 'scripts/runtime-patches/bounded-executable/campaign.mjs',
-    'lib/bounded-pilot-authorization.mjs': 'scripts/runtime-patches/bounded-executable/authorization.mjs',
-    'lib/a6-authority-revocation-floor.mjs': 'scripts/runtime-patches/bounded-executable/revocation-floor.mjs',
-    'lib/catalog-envelope-signature.mjs': 'shared/catalogEnvelopeSignature.js',
-    'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
-    'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
-    'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
-    'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs' })) {
-    if (executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== manifest.inputs.executableWatcherInputs[sourceFile]) fail('EXECUTABLE_INPUT_MISMATCH');
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+    if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
+      || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
+      || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
   }
   const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
@@ -107,9 +105,11 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
   const dependencies = Object.fromEntries(['scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+    'scripts/disposable-governed-tuple.mjs',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
-    'scripts/rewards-native-record-consumer-compiler.mjs', 'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
+     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
+     'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
     'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
   const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
     path.join(REPOSITORY, 'scripts/option-b-protected-selection.mjs'), '--supervised', '<protected-selection-root>'],

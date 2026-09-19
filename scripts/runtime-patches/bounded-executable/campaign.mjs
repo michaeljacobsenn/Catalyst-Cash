@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';
+import { validateA6PilotAllocation } from './a6-pilot-allocation.mjs';
 import { canonicalWatcherTransportJson, watcherTransportHashJson } from './watcher-transport-provenance.mjs';
 import { persistCaptureObject } from './capture-integrity.mjs';
 import { verifyBoundedPilotAuthorization } from './bounded-pilot-authorization.mjs';
@@ -52,14 +53,19 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
     const { installOfflineTransport } = await import('../test/fixtures/bounded-offline-network.mjs');
     installOfflineTransport(authority.offlineTransport);
   }
-  if (authority.type !== 'governed-bounded-pilot-authorization' || authority.schemaVersion !== 2
+  if (authority.type !== 'governed-bounded-pilot-authorization' || (authority.schemaVersion !== 2 && authority.schemaVersion !== 3)
     || authority.manifestDigest !== pilot.manifestDigest || authority.appSnapshotCommit !== pilot.applicationSnapshotCommit
     || authority.runtimeRootHash !== runtimeRootHash || authority.releaseBindingHash !== releaseBindingHash
     || authority.sourceGroupsHash !== watcherTransportHashJson(pilot.sourceGroups)
     || authority.watcherTrustHash !== context.trustStore?.canonicalHash
-    || authority.watcherPrincipalId !== context.signingCredential?.principalId
-    || authority.closedAggregates !== true || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE'
-    || authority.revoked !== false) fail('AUTHORITY_BINDING_INVALID');
+     || authority.watcherPrincipalId !== context.signingCredential?.principalId
+     || authority.closedAggregates !== true || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE'
+     || authority.revoked !== false) fail('AUTHORITY_BINDING_INVALID');
+  if (authority.schemaVersion === 3) {
+    try {
+      validateA6PilotAllocation(authority.allocation, authority);
+    } catch { fail('AUTHORITY_ALLOCATION_INVALID'); }
+  }
   const ledger = fs.realpathSync(authority.ledgerPath), stat = fs.statSync(ledger);
   if (!stat.isFile() || stat.nlink !== 1) fail('LEDGER_IDENTITY_INVALID');
   if (offline && !ledger.startsWith(path.dirname(file) + path.sep)) fail('QUALIFICATION_LEDGER_ISOLATION_REQUIRED');
@@ -98,7 +104,7 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       const admitted = withA6ActiveAuthority({ root: floorRoot, authority }, () =>
         admitBoundedWatcherStart({ ledgerPath: ledger, groupIndex: group.index, qualification: offline,
           identity: { dev: stat.dev, ino: stat.ino }, request: { requestId: crypto.randomUUID(), sourceId, url, attemptId,
-            manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit } }));
+            manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit }, allocation: authority.allocation }));
       startedSourceAttempts.add(sourceAttempt);
       return admitted;
     },

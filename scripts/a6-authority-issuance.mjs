@@ -100,7 +100,7 @@ export function buildA6AuthorityCore(policyInput, {
   const validFrom = new Date(nowMs - 30_000).toISOString();
   const validUntil = new Date(nowMs + 25 * 60_000).toISOString();
   return {
-    schemaVersion: 2,
+    schemaVersion: policy.schemaVersion === 2 ? 3 : 2,
     type: "governed-bounded-pilot-authorization",
     lifecycleId,
     authorityId: a6AuthorityId(lifecycleId, authorityEpoch),
@@ -112,6 +112,7 @@ export function buildA6AuthorityCore(policyInput, {
     },
     mode: "SUPERVISED",
     scope: policy.scope,
+    ...(policy.schemaVersion === 2 ? { allocation: policy.allocation, standingPolicy: policy.standingPolicy } : {}),
     closedAggregates: true,
     selectionAllowed: true,
     revoked: false,

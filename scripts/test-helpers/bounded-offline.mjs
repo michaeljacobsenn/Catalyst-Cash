@@ -76,6 +76,8 @@ export async function createOfflineRoleAuthority(root, binding) {
       reviewer: signRole('REVIEWER', keys[0].actor, 'REVIEW_OFFICIAL_HOST', keys[0].credentialId, keys[0].principalId, reviewer.privateKey),
       judge: signRole('JUDGE', keys[1].actor, 'APPROVE_CATALOG_RECORD', keys[1].credentialId, keys[1].principalId, judge.privateKey),
     },
+    standingSigners: { reviewer: reviewer.privateKey, judge: judge.privateKey },
+    standingRoleKeys: { reviewer: keys[0], judge: keys[1] },
     revocationAuthorization: { schemaVersion: 1, type: 'bounded-pilot-revocation-authorization',
       authorityId: 'test-revocation-authority', contract: 'EXISTING_GOVERNED_RELEASE_VERIFICATION',
       status: 'REQUIRE_CURRENT_AT_CHILD_START', manifestDigest: binding.manifestDigest,
@@ -140,5 +142,5 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
   });
   const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
   const campaign = await loadCampaignAuthority({ file, pilot, runtimeRootHash, context: transport.context, releaseBindingHash: config.releaseBindingHash, sources });
-  return { ...f, file, config, sign, pilot, sources, transport, stateRoot, campaign, runtimeRootHash };
+  return { ...f, file, config, sign, pilot, sources, transport, stateRoot, campaign, runtimeRootHash, roleAuthority };
 }

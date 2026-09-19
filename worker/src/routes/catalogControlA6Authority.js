@@ -44,7 +44,7 @@ function hasCurrentReleaseBinding(env, policy) {
     && String(env?.CATALOG_CONTROL_ADAPTER_STATUS || "").trim() === "FULL_PASS";
 }
 
-function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "CATALOG_A6_AUTHORITY_TOKEN") {
+export function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "CATALOG_A6_AUTHORITY_TOKEN") {
   return Object.entries({
     ADMIN_TOKEN: env?.ADMIN_TOKEN,
     CATALYST_TESTING_BYPASS_SECRET: env?.CATALYST_TESTING_BYPASS_SECRET,
@@ -137,7 +137,7 @@ async function findStoredAuthority(db, authority, unsignedHash) {
   return JSON.parse(existing.signed_authority_json);
 }
 
-async function enforceAuthorityRateLimit(env, nowMs = Date.now(), bucket = "catalog-a6-authority") {
+export async function enforceAuthorityRateLimit(env, nowMs = Date.now(), bucket = "catalog-a6-authority") {
   if (!env?.RATE_LIMITER) return { allowed: false, unavailable: true };
   const windowMs = 5 * 60_000;
   const window = Math.floor(nowMs / windowMs);
