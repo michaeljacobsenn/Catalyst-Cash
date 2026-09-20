@@ -2,12 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildInactiveStandingCandidate, buildWorkerDeploymentInputs, buildClientDeviceInputs,
+const testFixture = process.env.OPTION_B_RUN_R4_TEST_FIXTURE === '1';
+const a6Module = testFixture ? './disposable-a6-offline-readiness-package.mjs' : './a6-offline-readiness-package.mjs';
+const extensionModule = testFixture ? './disposable-acquisition-approved-extension.mjs' : './acquisition-approved-extension.mjs';
+const { buildInactiveStandingCandidate, buildWorkerDeploymentInputs, buildClientDeviceInputs,
   buildA6OfflineDocuments, validateA6AuthorityStorageMigration,
-  writeA6OfflinePackage } from './a6-offline-readiness-package.mjs';
+  writeA6OfflinePackage } = await import(a6Module);
 import { validateStandingMandate } from './catalog-standing-policy.mjs';
 import { sha256Canonical, sha256Bytes } from './catalog-maintenance-adapter-contracts.mjs';
-import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
+const { APPROVED_ACQUISITION_LEDGER } = await import(extensionModule);
 
 const hash = 'a'.repeat(64);
 const requirement = { authorityMode: 'STANDING_MANDATE', surfaceId: 'SYNTHETIC_BASELINE',

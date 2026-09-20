@@ -4,7 +4,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { BINDING, PRIOR_ROOT, parsePlist, verifyCumulativeAccountingCapability, verifyRuntime } from './option-b-installation-contract.mjs';
+const testFixture = process.env.OPTION_B_RUN_R4_TEST_FIXTURE === '1';
+const contractModule = testFixture ? './disposable-option-b-installation-contract.mjs' : './option-b-installation-contract.mjs';
+const packageModule = testFixture ? './disposable-option-b-installation-package.mjs' : './option-b-installation-package.mjs';
+const extensionModule = testFixture ? './disposable-acquisition-approved-extension.mjs' : './acquisition-approved-extension.mjs';
+const packageScript = testFixture ? 'scripts/disposable-option-b-installation-package.mjs' : 'scripts/option-b-installation-package.mjs';
+const { BINDING, PRIOR_ROOT, parsePlist, verifyCumulativeAccountingCapability, verifyRuntime } = await import(contractModule);
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./acquisition-approved-extension.mjs', async importOriginal => {
@@ -15,10 +20,10 @@ vi.mock('./acquisition-approved-extension.mjs', async importOriginal => {
     acquisitionCeilingsForLedger: ledgerPath => ledgerPath === fixture
       ? { requestStarts: 600, browserSeconds: 1800 } : actual.acquisitionCeilingsForLedger(ledgerPath) };
 });
-import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
+const { APPROVED_ACQUISITION_LEDGER } = await import(extensionModule);
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
-import { acquireInstallationLock, prepareBoundedInstallation, verifyInstallationPackage,
-  verifyInstallationInputs, assessInstallationReadiness } from './option-b-installation-package.mjs';
+const { acquireInstallationLock, prepareBoundedInstallation, verifyInstallationPackage,
+  verifyInstallationInputs, assessInstallationReadiness } = await import(packageModule);
 
 const candidateRoot = process.env.OPTION_B_CANDIDATE_ROOT;
 const priorRuntime = process.env.OPTION_B_PRIOR_RUNTIME;
@@ -33,7 +38,8 @@ function inputs(overrides = {}) {
   const dir = temp();
   // Relocate only the exact verified FULL executable to the disposable prior
   // runtime. Protected configuration references retain their template values.
-  const full = parsePlist(fs.readFileSync(path.join(priorRuntime, 'deploy/com.catalystcash.catalog-control.plist')));
+  const full = parsePlist(fs.readFileSync(testFixture ? process.env.OPTION_B_FULL_PLIST
+    : path.join(priorRuntime, 'deploy/com.catalystcash.catalog-control.plist')));
   full.ProgramArguments[1] = path.join(priorRuntime, 'tools/run-control-cycle.mjs');
   full.ProgramArguments[7] = 'c959c2ab9b29199f9a0847285bcd1c30d7d9e013';
   full.WorkingDirectory = priorRuntime;
@@ -65,7 +71,7 @@ portableSuite('portable inactive candidate bounds', () => {
   });
 
   it('keeps installation and activation unavailable', () => {
-    const child = spawnSync(process.execPath, ['scripts/option-b-installation-package.mjs', '--install', '--activate'], { encoding: 'utf8' });
+    const child = spawnSync(process.execPath, [packageScript, '--install', '--activate'], { encoding: 'utf8' });
     expect(child.status).not.toBe(0);
     expect(child.stderr).toMatch(/inactive|Usage/);
   });
@@ -74,8 +80,8 @@ portableSuite('portable inactive candidate bounds', () => {
 installationSuite('inactive installation/configuration package', () => {
   it('selects and verifies the exact accepted root, patch, manifest, snapshot and dependency bytes', async () => {
     const result = await verifyInstallationInputs(inputs());
-    expect(result.candidate.rootHash).toBe('87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35');
-    expect(result.binding.pilotSnapshot).toBe('546d6b009ebd066a9d4088788aa89e9f43c6a9d7');
+    expect(result.candidate.rootHash).toBe(BINDING.candidateRootHash);
+    expect(result.binding.pilotSnapshot).toBe(BINDING.pilotSnapshot);
     expect(result.manifest.selectedRecords).toHaveLength(10);
     expect(result.dependencies['shared/catalogSigningKeys.js']).toMatch(/^[a-f0-9]{64}$/);
     expect(result.capabilities.cumulativeAccounting).toMatchObject({
@@ -162,7 +168,7 @@ installationSuite('inactive installation/configuration package', () => {
     const config = JSON.parse(fs.readFileSync(path.join(opts.output, 'bounded-launchd.json')));
     expect(config.Disabled).toBe(true);
     expect(config.ProgramArguments[0]).toBe(parsePlist(fs.readFileSync(opts.fullPlist)).ProgramArguments[0]);
-    expect(config.ProgramArguments[1]).toBe(path.join(repository, 'scripts/option-b-installation-package.mjs'));
+    expect(config.ProgramArguments[1]).toBe(path.join(repository, packageScript));
     expect(config.ProgramArguments[2]).toBe('--launch-preflight');
     expect(result.boundedBlueprint.arguments[1]).toBe(path.join(candidateRoot, 'tools/run-bounded-pilot.mjs'));
     expect(result.boundedBlueprint.executable).toBe(false);
@@ -204,7 +210,7 @@ installationSuite('inactive installation/configuration package', () => {
   });
   it('serializes cross-process configuration selection by output parent, across different package names', async () => {
     const opts = inputs(); const held = acquireInstallationLock(path.dirname(opts.output));
-    const child = spawnSync(process.execPath, ['scripts/option-b-installation-package.mjs', '--stage',
+    const child = spawnSync(process.execPath, [packageScript, '--stage',
       '--candidate', candidateRoot, '--prior-runtime', priorRuntime, '--full-plist', opts.fullPlist,
       '--output', path.join(path.dirname(opts.output), 'another-package')], { cwd: repository, encoding: 'utf8' });
     expect(child.status).not.toBe(0); expect(child.stderr).toMatch(/locked/); held.release();
@@ -234,7 +240,7 @@ installationSuite('inactive installation/configuration package', () => {
   });
   it('retains a crashed owner lock and refuses restart until explicit recovery', () => {
     const dir = temp();
-    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import { acquireInstallationLock } from './scripts/option-b-installation-package.mjs'; acquireInstallationLock(${JSON.stringify(dir)});`], { cwd: repository, encoding: 'utf8' });
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import { acquireInstallationLock } from ${JSON.stringify('./' + packageScript)}; acquireInstallationLock(${JSON.stringify(dir)});`], { cwd: repository, encoding: 'utf8' });
     expect(child.status).toBe(0);
     expect(() => acquireInstallationLock(dir)).toThrow(/locked/);
   });
@@ -263,7 +269,7 @@ installationSuite('inactive installation/configuration package', () => {
       }
       return bytes;
     });
-    try { await expect(verifyRuntime(root, '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35')).rejects.toThrow(/root|changed|hash|manifest/i); }
+    try { await expect(verifyRuntime(root, BINDING.candidateRootHash)).rejects.toThrow(/root|changed|hash|manifest/i); }
     finally { race.mockRestore(); }
     expect(swapped).toBe(true);
   });
@@ -285,7 +291,7 @@ installationSuite('inactive installation/configuration package', () => {
   });
   it('has no activation or installation command and preserves FULL runtime/config', async () => {
     const opts = inputs(); const before = fs.readFileSync(opts.fullPlist);
-    const child = spawnSync(process.execPath, ['scripts/option-b-installation-package.mjs', '--install', '--activate'], { encoding: 'utf8' });
+    const child = spawnSync(process.execPath, [packageScript, '--install', '--activate'], { encoding: 'utf8' });
     expect(child.status).not.toBe(0); expect(child.stderr).toMatch(/inactive|Usage/);
     await prepareBoundedInstallation(opts);
     expect(fs.readFileSync(opts.fullPlist)).toEqual(before);
