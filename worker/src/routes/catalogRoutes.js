@@ -3,6 +3,7 @@ import {
   CATALOG_SIGNATURE_ALGORITHM,
   verifyCatalogEnvelopeSignature,
 } from "../../../shared/catalogEnvelopeSignature.js";
+import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import {
   assertGovernedCatalogSource,
   catalogSourceCanonicalHash,
@@ -425,9 +426,18 @@ export async function handleCatalogRoute({
           pinnedKeys,
         })
       : { valid: false, reason: "catalog_snapshot_missing" };
+    // The signature proves who produced the snapshot, not that its record
+    // currentness binding is still live: the binding expires at the earliest
+    // evidence expiry, which can be earlier than the snapshot refresh window.
+    // Re-validate it at serve time in the same mode signing used, so an expired
+    // binding is never served as current on the strength of a valid signature.
+    const storedBindingErrors = stored && storedSignature.valid
+      ? await validateRecordCurrentnessEnvelopeBinding(stored, { now, compilerOnly: true })
+      : ["catalog_snapshot_missing"];
     if (
       stored &&
       storedSignature.valid &&
+      storedBindingErrors.length === 0 &&
       !shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
     ) {
       return jsonResponse(stored, 200, cors, buildHeaders, { "X-Catalog-Source": "d1" });
@@ -448,8 +458,19 @@ export async function handleCatalogRoute({
         })
       : { valid: false, reason: "catalog_snapshot_missing" };
     if (stored && storedSignature.valid) {
-      const { envelope } = prunePublicCatalog(stored, { now });
-      const signed = await signPublicCatalogEnvelope(envelope, env, { now });
+      // Re-signing re-validates the currentness binding; a snapshot whose
+      // binding has expired fails closed here rather than escaping as a
+      // thrown error, so the fallback can never serve it.
+      let signed;
+      try {
+        const { envelope } = prunePublicCatalog(stored, { now });
+        signed = await signPublicCatalogEnvelope(envelope, env, { now });
+      } catch (fallbackError) {
+        if (typeof workerLog === "function") {
+          workerLog(env, "warn", "catalog", "Stored public catalog fallback refused", { error: fallbackError });
+        }
+        return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders);
+      }
       if (ctx?.waitUntil) {
         ctx.waitUntil(storePublicCatalogSnapshot(env?.DB, signed, signed.serverCatalog, "stored-fallback"));
       }

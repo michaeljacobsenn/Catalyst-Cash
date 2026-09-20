@@ -562,6 +562,51 @@ describe("Worker public catalog route", () => {
     }
   });
 
+  it("never serves a signed stored snapshot whose currentness binding has expired, even inside the refresh window", async () => {
+    const publishedAt = new Date("2026-06-07T00:30:00.000Z");
+    // The binding expires at the earliest evidence expiry, which can be far
+    // sooner than the 25h snapshot refresh window. Bind for 6h and serve 8h30m
+    // later: every row is still inside its own window and the snapshot is
+    // young enough that signature + age alone would serve it.
+    const later = new Date(publishedAt.getTime() + (8 * 60 + 30) * 60 * 1000);
+    vi.useFakeTimers();
+    vi.setSystemTime(publishedAt);
+    try {
+      const db = new CatalogFakeD1();
+      const bound = await withRecordCurrentness(prunePublicCatalog(SOURCE_CATALOG, { now: publishedAt }).envelope, publishedAt);
+      const sourceCatalog = {
+        ...bound,
+        RECORD_CURRENTNESS: {
+          ...bound.RECORD_CURRENTNESS,
+          expiresAt: new Date(publishedAt.getTime() + 6 * 60 * 60 * 1000).toISOString(),
+        },
+      };
+      await publishLatestPublicCatalog(await governedCatalogEnv({ DB: db, PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog) }, sourceCatalog), { now: publishedAt });
+      expect(shouldRefreshStoredPublicCatalog(db.snapshot, later, { requiresSignature: true })).toBe(false);
+
+      vi.setSystemTime(later);
+      const fetcher = vi.fn(async () => { throw new Error("source unavailable"); });
+      const workerLog = vi.fn();
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: await governedCatalogEnv({ DB: db }, sourceCatalog),
+        ctx: { waitUntil: vi.fn() }, cors: { "Access-Control-Allow-Origin": "*" }, buildHeaders,
+        fetchWithTimeout: fetcher, workerLog, pinnedKeys: TEST_PINNED_KEYS,
+      });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "catalog_unavailable" });
+      expect(response.headers.get("X-Catalog-Source")).toBeNull();
+      // The stale snapshot was not served from the fast path, and the fallback
+      // refusal surfaced as a warning instead of an unhandled throw.
+      expect(workerLog).toHaveBeenCalledWith(
+        expect.anything(), "warn", "catalog", "Stored public catalog fallback refused", expect.anything(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses a canonical-hash-pinned source when a decision child changed after currentness approval", async () => {
     const now = new Date("2026-06-07T12:00:00.000Z");
     const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
