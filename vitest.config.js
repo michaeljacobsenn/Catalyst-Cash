@@ -10,7 +10,7 @@ export default mergeConfig(viteConfig, defineConfig({ test: {
   // as empty suites in the general application lane.
   exclude: [...configDefaults.exclude,
     "scripts/bounded-entry.test.mjs", "scripts/bounded-executable.test.mjs",
-    "scripts/bounded-native-intake.test.mjs", "scripts/bounded-selection.test.mjs",
+    "scripts/bounded-native-intake.test.mjs", "scripts/bounded-offline-role.test.mjs", "scripts/bounded-selection.test.mjs",
     "scripts/bounded-scoped-compiler.test.mjs", "scripts/bounded-scoped-provenance.test.mjs"],
   // Hosted Linux exceeded five seconds in two process-heavy release checks.
   // Keep a finite ceiling; explicit per-test limits and assertions are unchanged.

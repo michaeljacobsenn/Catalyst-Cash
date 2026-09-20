@@ -21,6 +21,7 @@ const NODE_TESTS = [
   "scripts/bounded-entry.test.mjs",
   "scripts/bounded-executable.test.mjs",
   "scripts/bounded-native-intake.test.mjs",
+  "scripts/bounded-offline-role.test.mjs",
   "scripts/bounded-selection.test.mjs",
 ];
 
