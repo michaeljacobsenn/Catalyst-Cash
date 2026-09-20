@@ -32,7 +32,7 @@ const budgets = {
   rewardsEvidenceRuntime: 7000, // fail-closed receipt and annual-fee runtime, independently capped (2026-07-28)
   rewardsEvidenceReceipt: 17725, // v19.1 extraction preserves the prior 2232 B headroom (2026-07-28)
   rewardsCatalogWithEvidence: 148673, // v19.1 aggregate shrank 12727 B; preserves prior headroom (2026-07-28)
-  rewardsRecordContract: 19937, // isolated per-record projection and exact-identity contract, measured at 19873 B (2026-09-13)
+  rewardsRecordContract: 20157, // M2 compiler-attested intake binding (cfb788af, e5c700bc, 1e6f8d40) measured at 20093 B (2026-09-20)
   rewardsRecordRuntime: 8865, // isolated admission, capability and module-owned baseline loader, measured at 8801 B (2026-09-13)
   rewardOffers: 18000,
   merchantDatabase: 41812, // v19.1 output shrank 188 B versus origin/main; preserve the prior headroom (2026-07-28)
