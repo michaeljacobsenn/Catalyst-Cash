@@ -8,19 +8,9 @@ export async function authenticateNativeRewardsAuthority(options = {}) {
   const compiler = await import(/* @vite-ignore */ compilerUrl.href);
   const capability = await compiler.intakeAuthenticatedNativeRewardsRelease(options);
   if (options.ledger.getMeta("governed_release_id") !== capability.nativeReleaseId) throw new TypeError("exact governed native release required");
-  const [compiled, reviewedCandidate] = await Promise.all([
-    compiler.compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: options.asOf }),
-    compiler.resolveReviewedNativeCandidate(),
-  ]);
-  const authenticatedIdentity = compiler.authenticatedBoundedReleaseIdentity(capability);
-  if (reviewedCandidate.appSnapshotCommit !== authenticatedIdentity.appSnapshotCommit
-    || reviewedCandidate.manifestDigest !== authenticatedIdentity.manifestDigest
-    || authenticatedIdentity.boundedDispatchProof.appSnapshotCommit !== authenticatedIdentity.appSnapshotCommit
-    || authenticatedIdentity.boundedDispatchProof.manifestDigest !== authenticatedIdentity.manifestDigest) {
-    throw new TypeError("reviewed custody authenticated release binding mismatch");
-  }
+  const compiled = await compiler.compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: options.asOf });
   const authority = Object.freeze({ type: "compiled-native-rewards-authority" });
-  authorities.set(authority, { capability, compiler, ledger: options.ledger, releaseId: capability.nativeReleaseId, snapshot: options.appSnapshotCommit, bridgeHash: compiled.nativeBridgeHash, reviewedCandidate, authenticatedIdentity });
+  authorities.set(authority, { capability, compiler, ledger: options.ledger, releaseId: capability.nativeReleaseId, snapshot: options.appSnapshotCommit, bridgeHash: compiled.nativeBridgeHash });
   return { authority, capability, ...compiled };
 }
 
@@ -41,10 +31,16 @@ export async function createNativeCompilerDelivery({ authority, envelope, author
   if (!internal || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(authorityId || "") || !Number.isSafeInteger(authorityEpoch) || authorityEpoch < 1
     || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(compilerKeyId || "") || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(destination || "")
     || !/^daily:\d{4}-\d\d-\d\d$/.test(occurrence || "") || !Number.isSafeInteger(sequence) || sequence < 1) throw new TypeError("a6_compiler_delivery_inputs_invalid");
+  const authenticatedIdentity = internal.compiler.authenticatedBoundedReleaseIdentity(internal.capability);
+  const reviewedCandidate = await internal.compiler.resolveReviewedNativeCandidate();
+  if (reviewedCandidate.appSnapshotCommit !== authenticatedIdentity.appSnapshotCommit
+    || reviewedCandidate.manifestDigest !== authenticatedIdentity.manifestDigest
+    || authenticatedIdentity.boundedDispatchProof.appSnapshotCommit !== authenticatedIdentity.appSnapshotCommit
+    || authenticatedIdentity.boundedDispatchProof.manifestDigest !== authenticatedIdentity.manifestDigest) {
+    throw new TypeError("reviewed custody authenticated release binding mismatch");
+  }
   if (internal.ledger.getMeta("governed_release_id") !== internal.releaseId) throw new TypeError("a6_compiler_delivery_authority_revoked");
-  if (!internal.authenticatedIdentity?.boundedDispatchProof
-    || internal.authenticatedIdentity.appSnapshotCommit !== internal.snapshot) throw new TypeError("a6_compiler_delivery_bounded_dispatch_required");
-  const reviewedRuntimeRootHash = await internal.compiler.verifiedReviewedCandidateRoot(internal.reviewedCandidate);
+  const reviewedRuntimeRootHash = await internal.compiler.verifiedReviewedCandidateRoot(reviewedCandidate);
   const compiled = await internal.compiler.compileAuthenticatedNativeRewardsConsumerReceipt({ capability: internal.capability, asOf });
   const accounting = compiled.accounting;
   if (envelope?.RECORD_CURRENTNESS?.appSnapshotCommit !== internal.snapshot) throw new TypeError("a6_compiler_delivery_currentness_snapshot_mismatch");

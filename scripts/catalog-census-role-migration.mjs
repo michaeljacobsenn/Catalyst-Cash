@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,9 +15,10 @@ import {
 import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v32.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v33.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -171,14 +174,26 @@ const PREDECESSOR_ATTESTATION_KEYS = [
   "reproducedAtCommit",
   "reproducedTargetSnapshotHash",
 ];
+const RETAINED_PREDECESSOR_ATTESTATION_KEYS = [
+  "artifactPath",
+  "rawSha256",
+  "artifactCanonicalHash",
+  "retainedAtCommit",
+  "reproducedTargetSnapshotHash",
+];
 const V4_TOP_KEYS = [...V3_TOP_KEYS, "predecessorAttestation"];
 // Schema 5 is schema 4 plus `delistedEntities`: index and mirror entities (a
 // baseline rowIds value, a module declaration entry) that name a record id
 // retired by this same migration and therefore leave every listing except the
 // tombstone. They are not coverage units, so no unit mapping can cite them.
 const V5_TOP_KEYS = [...V4_TOP_KEYS, "delistedEntities"];
+// Schema 6 records a reproducible exact-commit source independently from the
+// byte-pinned predecessor. This is required when the predecessor artifact is
+// retained but its target summary was synthesized rather than re-run at commit.
+const SOURCE_ATTESTATION_KEYS = ["sourceCommit", "sourceSummarySha256", "sourceSummaryCanonicalHash", "surfaceCensusScriptSha256", "surfaceContractSha256"];
+const V6_TOP_KEYS = [...V4_TOP_KEYS, "sourceAttestation"];
 const DELISTED_ENTITY_KEYS = ["surfaceId", "signal", "origin", "entityPath", "retiredRecordId"];
-const CHAINED_SCHEMA_VERSIONS = new Set([4, 5]);
+const CHAINED_SCHEMA_VERSIONS = new Set([4, 5, 6]);
 export function isChainedMigrationSchema(schemaVersion) {
   return CHAINED_SCHEMA_VERSIONS.has(schemaVersion);
 }
@@ -186,6 +201,17 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v33.1 (A6 authority and standing-policy keys; deterministic units only)
+  // chains to the immutable v32.1 head reproduced from the M2 base.
+  "catalog-census-role-migration-v33.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v32.1.json",
+    rawSha256: "d7e29fe7e9eab3524d100d92b7dbad16c9fab2c7a8ca74c1dac7929d5396e7a3",
+    artifactCanonicalHash: "835daef399a47367ac58c0ef02a16ded8c12524f10011999e9d015d71ce638e5",
+    retainedAtCommit: "742bf2a00aac47b1f137835f8673ae155dc4294a",
+    sourceCommit: "0ab74cc64b9ea2498c64d9b4bff2b1cdcd61cdb7",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+  }),
   // v32.1 (A6 revocation/supersession protocol keys; deterministic units only)
   // chains to v31.1, reproduced at its accepted census commit b118b0ed.
   "catalog-census-role-migration-v32.1": Object.freeze({
@@ -278,6 +304,8 @@ const MIGRATION_CHAIN_POLICIES = Object.freeze({
 const RUNTIME_BINDING_TRANSITION_MIGRATION_ID = "catalog-census-role-migration-v20.1";
 
 const CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "reproducedAtCommit"];
+const RETAINED_CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "retainedAtCommit"];
+const EXACT_SOURCE_CHAIN_POLICY_FIELDS = [...RETAINED_CHAIN_POLICY_FIELDS, "sourceCommit", "surfaceCensusScriptSha256", "surfaceContractSha256"];
 
 export function chainPolicyFor(migrationId) {
   return typeof migrationId === "string" && Object.hasOwn(MIGRATION_CHAIN_POLICIES, migrationId)
@@ -291,8 +319,9 @@ export function chainPolicyFor(migrationId) {
 // the resolved one, and any other value fails closed.
 function chainPolicyAssertionMatches(asserted, resolved) {
   if (!asserted || typeof asserted !== "object" || Array.isArray(asserted)) return false;
-  if (!exactKeys(asserted, CHAIN_POLICY_FIELDS)) return false;
-  return CHAIN_POLICY_FIELDS.every((field) => asserted[field] === resolved[field]);
+  const fields = Object.hasOwn(resolved, "sourceCommit") ? EXACT_SOURCE_CHAIN_POLICY_FIELDS : Object.hasOwn(resolved, "retainedAtCommit") ? RETAINED_CHAIN_POLICY_FIELDS : CHAIN_POLICY_FIELDS;
+  if (!exactKeys(asserted, fields)) return false;
+  return fields.every((field) => asserted[field] === resolved[field]);
 }
 
 const TARGET_SNAPSHOT_KEYS = [
@@ -667,6 +696,7 @@ export function buildCatalogCensusRoleMigrationArtifact({
   baselineCanonicalHash,
   migrationId,
   predecessorAttestation = null,
+  sourceAttestation = null,
   identityRemaps = [],
   collapseRemaps = [],
   supersedingRecords = [],
@@ -778,15 +808,18 @@ export function buildCatalogCensusRoleMigrationArtifact({
   unchanged.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
 
   const chained = predecessorAttestation !== null;
+  const sourceAttested = sourceAttestation !== null;
   const delisted = [...delistedEntities]
     .map((entry) => ({ ...entry }))
     .sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
   if (delisted.length > 0 && !chained) throw new TypeError("delistedEntities require a chained migration");
+  if (sourceAttested && !chained) throw new TypeError("sourceAttestation requires a chained migration");
   const artifact = {
-    schemaVersion: delisted.length > 0 ? 5 : chained ? 4 : 3,
+    schemaVersion: sourceAttested ? 6 : delisted.length > 0 ? 5 : chained ? 4 : 3,
     type: "catalog-census-role-migration",
     migrationId,
     ...(chained ? { predecessorAttestation: { ...predecessorAttestation } } : {}),
+    ...(sourceAttested ? { sourceAttestation: { ...sourceAttestation } } : {}),
     sourceSnapshot: chained
       ? chainedSourceSnapshot(sourceSummary, { sourceCommit, baselineCanonicalHash })
       : sourceSnapshot(sourceSummary, { sourceCommit, baselineCanonicalHash }),
@@ -1007,7 +1040,10 @@ function validatePredecessorAttestation(
   resolveChainedArtifact = null,
 ) {
   const attestation = artifact.predecessorAttestation;
-  if (!exactKeys(attestation, PREDECESSOR_ATTESTATION_KEYS)) {
+  const attestationKeys = artifact.schemaVersion === 6
+    ? RETAINED_PREDECESSOR_ATTESTATION_KEYS : PREDECESSOR_ATTESTATION_KEYS;
+  const commitField = artifact.schemaVersion === 6 ? "retainedAtCommit" : "reproducedAtCommit";
+  if (!exactKeys(attestation, attestationKeys)) {
     errors.push("predecessorAttestation:EXACT_KEYS_REQUIRED");
     return;
   }
@@ -1020,8 +1056,8 @@ function validatePredecessorAttestation(
   if (attestation.artifactCanonicalHash !== chainPolicy.artifactCanonicalHash) {
     errors.push("predecessorAttestation.artifactCanonicalHash:UNPINNED");
   }
-  if (attestation.reproducedAtCommit !== chainPolicy.reproducedAtCommit) {
-    errors.push("predecessorAttestation.reproducedAtCommit:UNPINNED");
+  if (attestation[commitField] !== chainPolicy[commitField]) {
+    errors.push(`predecessorAttestation.${commitField}:UNPINNED`);
   }
   if (!HASH_PATTERN.test(attestation.reproducedTargetSnapshotHash || "")) {
     errors.push("predecessorAttestation.reproducedTargetSnapshotHash:INVALID");
@@ -1073,7 +1109,7 @@ function validatePredecessorAttestation(
   ) {
     errors.push("predecessorAttestation:TARGET_SNAPSHOT_HASH_MISMATCH");
   }
-  if (artifact.sourceSnapshot.sourceCommit !== attestation.reproducedAtCommit) {
+  if (artifact.schemaVersion !== 6 && artifact.sourceSnapshot.sourceCommit !== attestation.reproducedAtCommit) {
     errors.push("sourceSnapshot.sourceCommit:REPRODUCTION_COMMIT_MISMATCH");
   }
   if (
@@ -1082,12 +1118,52 @@ function validatePredecessorAttestation(
   ) {
     errors.push("sourceSnapshot.baselineCanonicalHash:PREDECESSOR_MISMATCH");
   }
-  for (const key of TARGET_SNAPSHOT_KEYS.filter((key) => key !== "targetBaseCommit")) {
+  if (artifact.schemaVersion !== 6) for (const key of TARGET_SNAPSHOT_KEYS.filter((key) => key !== "targetBaseCommit")) {
     if (
       stableJson(artifact.sourceSnapshot[key]) !==
       stableJson(predecessorArtifact.targetSnapshot[key])
     ) {
       errors.push(`sourceSnapshot:${key}:PREDECESSOR_TARGET_MISMATCH`);
+    }
+  }
+}
+
+function validateExactSourceAttestation(artifact, sourceSummary, sourceSummaryRawBytes, sourceInputs, errors) {
+  const attestation = artifact.sourceAttestation;
+  if (!exactKeys(attestation, SOURCE_ATTESTATION_KEYS)) {
+    errors.push("sourceAttestation:EXACT_KEYS_REQUIRED");
+    return;
+  }
+  if (attestation.sourceCommit !== artifact.sourceSnapshot.sourceCommit) {
+    errors.push("sourceAttestation.sourceCommit:SOURCE_COMMIT_MISMATCH");
+  }
+  for (const key of SOURCE_ATTESTATION_KEYS.filter((key) => key !== "sourceCommit")) {
+    if (!HASH_PATTERN.test(attestation[key] || "")) errors.push(`sourceAttestation.${key}:INVALID_HASH`);
+  }
+  if (sourceSummary != null) {
+    const expectedSnapshot = chainedSourceSnapshot(sourceSummary, {
+      sourceCommit: attestation.sourceCommit, baselineCanonicalHash: artifact.sourceSnapshot.baselineCanonicalHash,
+    });
+    if (stableJson(expectedSnapshot) !== stableJson(artifact.sourceSnapshot)) {
+      errors.push("sourceSnapshot:EXACT_SOURCE_SUMMARY_MISMATCH");
+    }
+    if (sha256(sourceSummary) !== attestation.sourceSummaryCanonicalHash) {
+      errors.push("sourceAttestation.sourceSummaryCanonicalHash:MISMATCH");
+    }
+    const raw = sourceSummaryRawBytes ?? Buffer.from(JSON.stringify(sourceSummary, null, 2) + "\n");
+    if (crypto.createHash("sha256").update(raw).digest("hex") !== attestation.sourceSummarySha256) {
+      errors.push("sourceAttestation.sourceSummarySha256:MISMATCH");
+    }
+  }
+  if (sourceInputs != null) {
+    if (!exactKeys(sourceInputs, ["surfaceCensusScriptRawBytes", "surfaceContractRawBytes"])) {
+      errors.push("sourceAttestation:SOURCE_INPUTS_EXACT_KEYS_REQUIRED");
+    } else {
+      for (const [field, hashField] of [["surfaceCensusScriptRawBytes", "surfaceCensusScriptSha256"], ["surfaceContractRawBytes", "surfaceContractSha256"]]) {
+        if (crypto.createHash("sha256").update(sourceInputs[field]).digest("hex") !== attestation[hashField]) {
+          errors.push(`sourceAttestation.${hashField}:MISMATCH`);
+        }
+      }
     }
   }
 }
@@ -1433,6 +1509,9 @@ export function validateCatalogCensusRoleMigration({
   summary = null,
   predecessorArtifact = null,
   predecessorRawBytes = null,
+  sourceSummary = null,
+  sourceSummaryRawBytes = null,
+  sourceInputs = null,
   // Assertion only. The authoritative policy always comes from artifact.migrationId;
   // a non-identical value is rejected rather than honoured.
   chainPolicy = null,
@@ -1440,10 +1519,10 @@ export function validateCatalogCensusRoleMigration({
 } = {}) {
   const errors = [];
   const schemaVersion = artifact?.schemaVersion;
-  const topKeys = schemaVersion === 5 ? V5_TOP_KEYS : schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
+  const topKeys = schemaVersion === 6 ? V6_TOP_KEYS : schemaVersion === 5 ? V5_TOP_KEYS : schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
   if (!exactKeys(artifact, topKeys)) return ["artifact:EXACT_KEYS_REQUIRED"];
   errors.push(...validateCensusSupersessionAuthorization(artifact));
-  if (![3, 4, 5].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_4_OR_5");
+  if (![3, 4, 5, 6].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_4_5_OR_6");
   if (artifact.type !== "catalog-census-role-migration") errors.push("artifact.type:INVALID");
   if (typeof artifact.migrationId !== "string" || artifact.migrationId.length === 0) errors.push("artifact.migrationId:INVALID");
   validateSnapshot(
@@ -1468,6 +1547,9 @@ export function validateCatalogCensusRoleMigration({
         resolvedChainPolicy,
         resolveChainedArtifact,
       );
+    }
+    if (schemaVersion === 6) {
+      validateExactSourceAttestation(artifact, sourceSummary, sourceSummaryRawBytes, sourceInputs, errors);
     }
   }
   if (!exactKeys(artifact.reconciliation, RECONCILIATION_KEYS)) errors.push("reconciliation:EXACT_KEYS_REQUIRED");
@@ -1628,9 +1710,91 @@ export function validateCatalogCensusRoleMigration({
   return [...new Set(errors)].sort();
 }
 
+export function preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy = null } = {}) {
+  if (artifact?.schemaVersion !== 6) return { ok: true };
+  const policy = chainPolicyFor(artifact.migrationId);
+  if (!policy || !exactKeys(policy, EXACT_SOURCE_CHAIN_POLICY_FIELDS)) {
+    return { ok: false, error: "sourceAttestation:TRUSTED_POLICY_REQUIRED" };
+  }
+  if (chainPolicy != null && !chainPolicyAssertionMatches(chainPolicy, policy)) {
+    return { ok: false, error: "chainPolicy:OVERRIDE_FORBIDDEN" };
+  }
+  if (!exactKeys(artifact.sourceAttestation, SOURCE_ATTESTATION_KEYS)
+    || !exactKeys(artifact.sourceSnapshot, V4_SOURCE_SNAPSHOT_KEYS)) {
+    return { ok: false, error: "sourceAttestation:EXACT_SHAPE_REQUIRED" };
+  }
+  if (artifact.sourceAttestation.sourceCommit !== policy.sourceCommit
+    || artifact.sourceSnapshot.sourceCommit !== policy.sourceCommit) {
+    return { ok: false, error: "sourceAttestation:SOURCE_COMMIT_POLICY_MISMATCH" };
+  }
+  for (const field of ["surfaceCensusScriptSha256", "surfaceContractSha256"]) {
+    if (artifact.sourceAttestation[field] !== policy[field]) {
+      return { ok: false, error: `sourceAttestation.${field}:POLICY_MISMATCH` };
+    }
+  }
+  return { ok: true, policy };
+}
+
+export function reproduceExactCatalogCensusSource({ artifact, root = DEFAULT_ROOT, chainPolicy = null, onSubprocess = null } = {}) {
+  if (artifact?.schemaVersion !== 6) return { sourceSummary: null, sourceSummaryRawBytes: null, sourceInputs: null };
+  const preflight = preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy });
+  if (!preflight.ok) return preflight;
+  const policy = preflight.policy;
+  const cacheKey = `${path.resolve(root)}:${policy.sourceCommit}:${policy.surfaceCensusScriptSha256}:${policy.surfaceContractSha256}`;
+  const cached = EXACT_SOURCE_CACHE.get(cacheKey);
+  if (cached) return {
+    sourceSummary: structuredClone(cached.sourceSummary),
+    sourceSummaryRawBytes: Buffer.from(cached.sourceSummaryRawBytes),
+    sourceInputs: {
+      surfaceCensusScriptRawBytes: Buffer.from(cached.sourceInputs.surfaceCensusScriptRawBytes),
+      surfaceContractRawBytes: Buffer.from(cached.sourceInputs.surfaceContractRawBytes),
+    },
+  };
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-census-exact-source-"));
+  const checkout = path.join(directory, "source");
+  try {
+    onSubprocess?.("git worktree add");
+    execFileSync("git", ["worktree", "add", "--detach", checkout, policy.sourceCommit], { cwd: root, stdio: "pipe" });
+    const nodeModules = path.join(root, "node_modules");
+    if (!fs.existsSync(nodeModules)) return { error: "sourceAttestation:NODE_MODULES_UNAVAILABLE" };
+    const sourceInputs = {
+      surfaceCensusScriptRawBytes: fs.readFileSync(path.join(checkout, "scripts/catalog-surface-census.mjs")),
+      surfaceContractRawBytes: fs.readFileSync(path.join(checkout, "catalog/surface-contract.json")),
+    };
+    for (const [field, hashField] of [["surfaceCensusScriptRawBytes", "surfaceCensusScriptSha256"], ["surfaceContractRawBytes", "surfaceContractSha256"]]) {
+      if (crypto.createHash("sha256").update(sourceInputs[field]).digest("hex") !== policy[hashField]) {
+        return { error: `sourceAttestation.${hashField}:CHECKOUT_PIN_MISMATCH` };
+      }
+    }
+    fs.symlinkSync(nodeModules, path.join(checkout, "node_modules"), "dir");
+    onSubprocess?.("source census");
+    const sourceSummaryRawBytes = execFileSync(process.execPath, ["scripts/catalog-surface-census.mjs", "--json"], {
+      cwd: checkout,
+      maxBuffer: 128 * 1024 * 1024,
+    });
+    const exactSource = { sourceSummary: JSON.parse(sourceSummaryRawBytes.toString("utf8")), sourceSummaryRawBytes, sourceInputs };
+    EXACT_SOURCE_CACHE.set(cacheKey, exactSource);
+    return {
+      sourceSummary: structuredClone(exactSource.sourceSummary),
+      sourceSummaryRawBytes: Buffer.from(exactSource.sourceSummaryRawBytes),
+      sourceInputs: {
+        surfaceCensusScriptRawBytes: Buffer.from(exactSource.sourceInputs.surfaceCensusScriptRawBytes),
+        surfaceContractRawBytes: Buffer.from(exactSource.sourceInputs.surfaceContractRawBytes),
+      },
+    };
+  } catch (error) {
+    return { error: `sourceAttestation:EXACT_SOURCE_REPRODUCTION_FAILED ${error.message}` };
+  } finally {
+    try { onSubprocess?.("git worktree remove"); execFileSync("git", ["worktree", "remove", "--force", checkout], { cwd: root, stdio: "pipe" }); } catch { fs.rmSync(checkout, { recursive: true, force: true }); }
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 export function runCatalogCensusRoleMigrationCheck({
   root = DEFAULT_ROOT,
   artifactPath = DEFAULT_ARTIFACT_PATH,
+  chainPolicy = null,
+  onSubprocess = null,
 } = {}) {
   const absoluteArtifactPath = path.isAbsolute(artifactPath) ? artifactPath : path.join(root, artifactPath);
   let artifact;
@@ -1641,6 +1805,8 @@ export function runCatalogCensusRoleMigrationCheck({
   } catch (error) {
     return { ok: false, errors: [`ARTIFACT_READ_ERROR ${error.message}`], absoluteArtifactPath };
   }
+  const sourcePreflight = preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy });
+  if (!sourcePreflight.ok) return { ok: false, errors: [sourcePreflight.error], artifact, absoluteArtifactPath };
   const census = buildCatalogSurfaceCensus({ root });
   if (census.errors.length > 0) {
     return {
@@ -1700,11 +1866,16 @@ export function runCatalogCensusRoleMigrationCheck({
       };
     }
   }
+  const exactSource = reproduceExactCatalogCensusSource({ artifact, root, chainPolicy, onSubprocess });
+  if (exactSource.error) {
+    return { ok: false, errors: [exactSource.error], artifact, summary, absoluteArtifactPath };
+  }
   const errors = validateCatalogCensusRoleMigration({
     artifact,
     summary,
     predecessorArtifact,
     predecessorRawBytes,
+    ...(artifact.schemaVersion === 6 ? exactSource : {}),
     resolveChainedArtifact: (relative) => {
       try {
         const rawBytes = fs.readFileSync(path.join(root, relative));

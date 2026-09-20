@@ -13,7 +13,7 @@ function accountHome() {
     const home = os.userInfo().homedir;
     if (typeof home !== "string" || !path.isAbsolute(home)) fail("account home lookup required");
     return home;
-  } catch (error) { fail("account home lookup required"); }
+  } catch { fail("account home lookup required"); }
 }
 const PRODUCTION_DIRECTORY = path.join(accountHome(), ".config", "catalystcash", "catalog-control-v19-identities");
 
@@ -68,6 +68,6 @@ function validRecord(record) {
 }
 export function reviewedCandidateCustodyRecordPath() { return path.join(PRODUCTION_DIRECTORY, RECORD_NAME); }
 export function resolveReviewedCandidateCustody() {
-  const directory = protectedDirectory(PRODUCTION_DIRECTORY);
+  protectedDirectory(PRODUCTION_DIRECTORY);
   return validRecord(JSON.parse(readProtectedRecord(reviewedCandidateCustodyRecordPath())));
 }

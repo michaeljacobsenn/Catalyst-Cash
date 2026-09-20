@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "d5476183efcdef3e64a16f893876311728b7e2a139c365aca1af5be6bd0033ee",
-  "acceptedCoverageUnitCount": 15585,
-  "acceptedCoverageUnitHash": "78561685190bf2023ca1ed199db0244dccbb5fd1bbfab81e9f77bcfefac8505d",
+  "acceptedInventoryHash": "480917211639c0abc22232fde4e0c32b925107a5ba4c889b89d3872ce90c9835",
+  "acceptedCoverageUnitCount": 15616,
+  "acceptedCoverageUnitHash": "68b9d854d4a418a1c67807d3f855e998529a56365899861a2328190a2d9c7fc6",
   "acceptedFactUnitCount": 2521,
   "acceptedFactUnitHash": "aa495143dbe72ecac95819031e74ccd8424eed5f2026e5a9af230aedd2373a5f",
-  "acceptedRoleBindingHash": "77d4488964dfe87efb38568ccc8798fe02e81aac3d079c1f165615676fa9827d",
+  "acceptedRoleBindingHash": "f08ac314b4a117653553326c1ab7c908bb8c430c465dd262004fe6053b3e793e",
   "acceptedRoleCounts": {
     "ASSET": 786,
-    "CANONICAL_DETERMINISTIC": 3637,
+    "CANONICAL_DETERMINISTIC": 3668,
     "CANONICAL_FACT": 2521,
     "DERIVED": 6549,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "4fa628a52474e39121e69dd9e5e24cdf65401d7165bc4d3c1158d23135df10fb",
+    "acceptedPathHash": "c25a28b748d0876789867fac5a6b45a414e2d047d036a18ed4f5645829d870c5",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -316,6 +316,10 @@
       "scripts/loyalty-logos/sources.json",
       "shared/a6AuthorityRevocation.js",
       "shared/a6BoundedPilotAuthority.js",
+      "shared/a6CaptureStandingPolicy.js",
+      "shared/a6CompilerAttestation.js",
+      "shared/a6CompilerDeliveryCapability.js",
+      "shared/a6PilotAllocation.js",
       "shared/catalogEnvelopeSignature.js",
       "shared/catalogSigningKeys.js",
       "shared/catalogValueHash.js",
@@ -1664,6 +1668,7 @@
       "worker/src/routes/catalogControlSchema.js",
       "worker/src/routes/catalogControlSecurity.js",
       "worker/src/routes/catalogControlValidation.js",
+      "worker/src/routes/catalogPublicSigning.js",
       "worker/src/routes/catalogRoutes.js",
       "worker/src/routes/marketRoutes.js",
       "worker/src/routes/plaidConnectionRoutes.js",
@@ -2155,11 +2160,12 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1456,
-      "minimumSignalCount": 135,
-      "minimumCoverageUnitCount": 569,
+      "minimumEntityCount": 1489,
+      "minimumSignalCount": 137,
+      "minimumCoverageUnitCount": 600,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
+        "_hVc1zMu58JBShV-",
         "_lImn70BcloaTQzx",
         "_m7J6ufFoNVv-puV",
         "_mrQfDSgYBGzB1yg",
@@ -2174,6 +2180,7 @@
         "-QYFRhgohlPr9Tou",
         "-ST6YdSgSjMzU6v0",
         "-w-TntYnZ-PF3pjm",
+        "-zPA862gK4GL3OWc",
         "031h7_Dlc1xAmtj6",
         "05tu57HOzPWK2_Cf",
         "0I2PMhplPMxqT7VL",
@@ -2186,6 +2193,7 @@
         "0tN2TecCG7C81J6g",
         "0VsWyeVURGpvo7KC",
         "12-wSY1ha4EFA8qJ",
+        "17Pv4HdpHBArcaH2",
         "17wNQhxZZlh15vyv",
         "1B9YENdjzD9-oPWG",
         "1jHDZRc-0nuQGyx1",
@@ -2201,6 +2209,7 @@
         "2bxrFGcJTup_WNBK",
         "2EV4J_T6Vn8aeuU_",
         "2Pfs9_59asTannyF",
+        "2UBOUr-d4cvS6FWK",
         "31pS6W5rh-NABpic",
         "3aYPtDv418l6Ypra",
         "3dfwU3q1fG5onBmM",
@@ -2243,6 +2252,7 @@
         "7EeVOqTspwhCK_VG",
         "7EnmhfUiKmyo_XYm",
         "7f39Z7E7yeKGmd-x",
+        "7gEkm67CMxTJOKNV",
         "7JeHymi7nm1HtxdL",
         "7P2s--jyFf2yebZV",
         "7Tt4heT4DT3N-xpl",
@@ -2283,10 +2293,12 @@
         "b8dtmJeCVQbQ3-_F",
         "Bbt8YW3yPaWpD-9s",
         "BBv1jRrIhI_GFLVf",
+        "bDOskMMVYbMzuXs2",
         "bIcfr97pDqx4GcDV",
         "BlflFbAtV_b57IqT",
         "bOCDnx2xOa-rIort",
         "bRruorYX9UIiYv12",
+        "BSSEP74pG95T28XD",
         "btKUsoK2LaTUi1y4",
         "BU27kStGUXZvpSo2",
         "BxBfuyTr60m6M1xA",
@@ -2309,6 +2321,7 @@
         "Cr4Gezepgjo8M4Ot",
         "cRLA0ivBd0tQRPD6",
         "CsrG_h73nhoNBoH9",
+        "cU3H7ESMoMhcyLC-",
         "CzW3NRC4aPhP-o_j",
         "d-zZWoLuynvkQkSt",
         "D4-Mjpc2TBCNzLqB",
@@ -2344,7 +2357,9 @@
         "ePzJkQVsALL8daNL",
         "eqhIHHQ19ZJ07Bao",
         "et6lxkJ-NpKUz06y",
+        "ETyqDu6QIprJfl7U",
         "EU6aa3MA__y6P9de",
+        "euy-PUDENALU3VEZ",
         "eYXr4I-CPAKHmRWR",
         "F_nIEhHrsycw8VnM",
         "f_Pe7emqCnk-nVlk",
@@ -2365,10 +2380,12 @@
         "fPchBF7BBpfOJcbS",
         "FqCYMdljUM1l2xWY",
         "fUGhe_LcH1R8Aq6c",
+        "fUjiLNtDe4Sw31bR",
         "Fx46Mk3BlRAh5rUh",
         "fz5fUH4AT4L2ma8U",
         "FZ5ufhczhN_zVsAv",
         "g0TrE856lMglAOoy",
+        "G3I6cHLFeJ_S1w-f",
         "g5-E7oGtdzUWKYzb",
         "G5qltMEuUKLceO40",
         "GCe6OgLJZXIf4V49",
@@ -2394,7 +2411,9 @@
         "heeIl0YDi1tYJ-My",
         "hfY-DhWDhskNL7DW",
         "HGohwWDLUDkc0--g",
+        "hhLagwpHc1oK0raV",
         "HJPVrjXj143v1vde",
+        "HOhtWBt9iEOp81a8",
         "HqPDkAFX926QrygN",
         "HSaTdIKRCVuAHX9M",
         "hudvVxVNZIjIuPpk",
@@ -2433,9 +2452,11 @@
         "jR1GPbyhVKTtY0R1",
         "Jri3HUq9XsIB0myN",
         "JTNJ9pHMZosN476-",
+        "Jtpybh-ypvoPJuQK",
         "JUGPAB7gbmx7P5Hn",
         "K0pn6gQPGDA60ZR4",
         "K1xldHQtB8rsYo64",
+        "K30Jn7qIuEIDMmYx",
         "K5VvR5jknbWtyWJ9",
         "k8fTtA4W8Vq2hrlG",
         "kb_1JKn9G5enic2X",
@@ -2463,6 +2484,7 @@
         "LAS1FctI8h9_c-t7",
         "lgSlKEwMyB5PzjEF",
         "LOSEp-8r33_ZSg9U",
+        "LOWdD1r63ZZxeNLd",
         "lpRTzHaODOoXJ7-x",
         "LSuFL0tTg5j5qJNO",
         "lTeq2xK3zxzHnrkp",
@@ -2497,6 +2519,7 @@
         "n1vDdq3pVV3ynw_Y",
         "N31y2TP9ZLsiUIpa",
         "N3h5zkOOa_qeWqvo",
+        "n8-aFlBrMRcfzSA7",
         "Na0RUuSPQGTPVoxd",
         "NBdf4JoGtN0UQBlP",
         "Nc_eII4B38vOeCGJ",
@@ -2536,7 +2559,10 @@
         "p6wIM5UCALZe5D4Y",
         "p8NVbTYDc3KxRkUb",
         "PB8y7MaOSx6T7Yja",
+        "pD23haIVV_agt4Fw",
+        "Pdmc48jY7OXajHEf",
         "pii1IXssXcBQZeBw",
+        "PiRKdN87Kcm_Aqmy",
         "pOCSjmsNW17KvfVi",
         "PPwcy3BfVBRSS76B",
         "pQuRrGT-Ocyw34Wy",
@@ -2545,6 +2571,7 @@
         "PTnkSGVI4vtbdqlR",
         "pVgU74-m2dP4yTNS",
         "Pw384bnjNqSu_jV1",
+        "pXxgE23rqFd2CF3m",
         "PyjHXJzzJidF_0WR",
         "Q-qtWqixMDF4Xwdg",
         "q1CVCyb5xTSVpFKK",
@@ -2575,6 +2602,7 @@
         "rhIO6bzfySljPQKd",
         "RjJjmM9RU0EIiQD8",
         "Rm-jpkeu8ZXu1Jcq",
+        "ROEHnqddBH9623ju",
         "Rpmk3WMcXMfo573J",
         "rXvdOUa2IqiPEbZk",
         "s6xeZ3DjxttF2VLR",
@@ -2599,6 +2627,7 @@
         "SY7DYqIKtNVFfW_Y",
         "t_ohsuzBEbE382Vg",
         "t20Vaopqa6DC2-Do",
+        "tbsnG2kCde7ca8Lz",
         "tBysmE2c2oNszOSq",
         "tD_9XPpFw3ygWzH1",
         "tEr-Q00SnRO7Er8F",
@@ -2615,6 +2644,7 @@
         "TtHHqmSgnBERBwCy",
         "TVKBt5gtgy2gEl-r",
         "tW3J8jCqM0OswwYu",
+        "twcPkiSBFrRlXZDl",
         "tzfgkp_0EoBN768T",
         "u2HiNqkvfoUO7wr2",
         "U2TuyYBWmyNFw7vx",
@@ -2622,6 +2652,7 @@
         "u3tazfqDC_g8CBCs",
         "U7DVKBr5vVTKGaxQ",
         "U8D8ff7pKvGeEwYb",
+        "U9vtEVVM3gQJIIJw",
         "uBYuSwKmMGclBct1",
         "UCmNLAe-qe2bHLcC",
         "uEJ_8zCIGgPEyP7Y",
@@ -2633,10 +2664,12 @@
         "uraWhLox9_v8vM5D",
         "URyaGzoZgdlzsIW-",
         "UXsmIjc6S6pXuSxY",
+        "v-CE03M666gf_Zk8",
         "v27w8KQqALoB0vhb",
         "VBcWgnWJWr4ghe3A",
         "vBmybx9UK_Ekmb3D",
         "VdArVKm23jbeEJJV",
+        "VET5JFTHnQ5zjauc",
         "vIlGJUdEcW2IUG6v",
         "VJYqMidK8FE_QPEG",
         "vLunlsRQdMmmDIjT",
@@ -2678,9 +2711,11 @@
         "Wzwz_Blec61S9vvu",
         "Xe6E6jMD_rZgsnrZ",
         "xev_t9j1LI2qQuT4",
+        "XHhVidcGrrQEcFwQ",
         "XhWfsKh8pScYDx28",
         "XIESN8KpNUOlVEaV",
         "xKh1GCnz4nXno-IT",
+        "XkJh7cLBapPIBs0w",
         "xlYyED27JXyUkq2j",
         "XpGv3O_vDtiI3roa",
         "XRbu4fTgaq9d8-l5",
@@ -2712,6 +2747,7 @@
         "yUySiqtIhQulCuRf",
         "z_iGLFtSXVNsMrs7",
         "Z3zHQnMAEI3lViBB",
+        "z4QZAWdYR_clGvzy",
         "z5GaQ_DUIDupe2HH",
         "Z7kZ2TtW8CvR9mEf",
         "z9hWd0hTNXelSGGS",
@@ -2731,10 +2767,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "6d41b541314182b5672a7c81ac4a16a089f94405d8a1ab44e8328858d4fc8f4d",
+      "acceptedRoleBindingHash": "a461996041dddb2a11ef9c767846a9852864013c5e9a01fb8b377027f7288fe1",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 548,
+        "CANONICAL_DETERMINISTIC": 579,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -4077,7 +4113,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "68b020c801599c316f4f2e050ff1c3ba127953db42904ed47b52d220f881a9f7"
+              "acceptedValueHash": "414129bb5ff0ad9b53baf3e753ea13c53259a4de6e4a35a06e8d55289d6e9c71"
             }
           ]
         },
@@ -4203,12 +4239,12 @@
         },
         {
           "signal": "table:shared/a6BoundedPilotAuthority.js#AUTHORITY_KEYS",
-          "minimumEntityCount": 33,
+          "minimumEntityCount": 35,
           "origins": [
             {
               "origin": "shared/a6BoundedPilotAuthority.js",
               "path": "shared/a6BoundedPilotAuthority.js",
-              "minimumEntityCount": 33,
+              "minimumEntityCount": 35,
               "requiredEntityIds": [
                 "0fFmRrl-NA0RPtN8",
                 "2DqdcQi1CWXL2WMq",
@@ -4216,6 +4252,7 @@
                 "CfyWCC00wt_BKV2S",
                 "d420jyK6Z73-N3WS",
                 "eLvHZkHp_1w12aeE",
+                "EQQ37jqEgfCbAcPy",
                 "Ex16D_Pq3qhgTdNl",
                 "Gyt9sWF8wSt3l0WU",
                 "H1gHEj4qQvY6SU53",
@@ -4226,6 +4263,7 @@
                 "kWe_-BI3VnzuAVac",
                 "l5EpHbjmnnsLWBCT",
                 "LLRvVrr15FTR9X3N",
+                "mrKf7oC5rjtKSPrW",
                 "NnYf1ftyHFTx1AbH",
                 "QhFKeVXonGNUa5uZ",
                 "rQ67O-djB65GjslZ",
@@ -4244,7 +4282,7 @@
                 "zwzGlN6xK5anYjXe",
                 "Zyl3tTNLvfl_MFwL"
               ],
-              "acceptedValueHash": "1986dd1b7d68e6e51317261930434e09b3c5ecd993489ae5372860abc50cb96b"
+              "acceptedValueHash": "36a8ee664d4599445e0715e50503807525b260f80be6d31c0fc980df5dd0f41f"
             }
           ]
         },
@@ -4271,12 +4309,12 @@
         },
         {
           "signal": "table:shared/a6BoundedPilotAuthority.js#POLICY_KEYS",
-          "minimumEntityCount": 22,
+          "minimumEntityCount": 24,
           "origins": [
             {
               "origin": "shared/a6BoundedPilotAuthority.js",
               "path": "shared/a6BoundedPilotAuthority.js",
-              "minimumEntityCount": 22,
+              "minimumEntityCount": 24,
               "requiredEntityIds": [
                 "0fFmRrl-NA0RPtN8",
                 "0ZxjSh3mTUn7fZAm",
@@ -4285,11 +4323,13 @@
                 "71HqKhRSPVEVrH4e",
                 "CfyWCC00wt_BKV2S",
                 "eLvHZkHp_1w12aeE",
+                "EQQ37jqEgfCbAcPy",
                 "Ex16D_Pq3qhgTdNl",
                 "Gyt9sWF8wSt3l0WU",
                 "H1gHEj4qQvY6SU53",
                 "huGYV39ZzQbgskYz",
                 "kWe_-BI3VnzuAVac",
+                "mrKf7oC5rjtKSPrW",
                 "QhFKeVXonGNUa5uZ",
                 "shyWwJ119KFBYwZ6",
                 "sQZjOG5hIuucenzX",
@@ -4301,7 +4341,7 @@
                 "zwzGlN6xK5anYjXe",
                 "Zyl3tTNLvfl_MFwL"
               ],
-              "acceptedValueHash": "920cc03345ad3c136ae72ebbe59c13ef37c534800f4dbb201ebadcba4d55dd69"
+              "acceptedValueHash": "866c67a750a94e6f8466fa73dd0e7ffb6e7d62bf48b36dd3e555bc8d3be755a0"
             }
           ]
         },
@@ -4401,6 +4441,63 @@
                 "uUtYmU4VRSQ7SqTe"
               ],
               "acceptedValueHash": "1a0b15a78a809525af3f6d501342bc292ab64457aa5fa8fa8c8416fbe668aa4e"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6CaptureStandingPolicy.js#AUTHORIZATION_KEYS",
+          "minimumEntityCount": 14,
+          "origins": [
+            {
+              "origin": "shared/a6CaptureStandingPolicy.js",
+              "path": "shared/a6CaptureStandingPolicy.js",
+              "minimumEntityCount": 14,
+              "requiredEntityIds": [
+                "-4RTrr0NPVSiLHi5",
+                "0fFmRrl-NA0RPtN8",
+                "6dQ8zFPhnNRYmYLZ",
+                "aKVb7UWrWTJCYyrn",
+                "CfyWCC00wt_BKV2S",
+                "H5gQtXHfIuFedgM1",
+                "J1EjeWoDH9bXv36L",
+                "l_2Dvlvs8A7wO0_1",
+                "LXkI9-hqoa8QzEbR",
+                "mQv9hiJVBB9KRkcF",
+                "OGmAMEuUyz29by4_",
+                "sbWlqQYPRYYYwV-L",
+                "wPf5yRCy4UHIEKa0",
+                "Zyl3tTNLvfl_MFwL"
+              ],
+              "acceptedValueHash": "80c020ccf5ed5370b20b103b10c32b73aed1c9d239254fef622cd97a70a4412a"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6CaptureStandingPolicy.js#STANDING_KEYS",
+          "minimumEntityCount": 15,
+          "origins": [
+            {
+              "origin": "shared/a6CaptureStandingPolicy.js",
+              "path": "shared/a6CaptureStandingPolicy.js",
+              "minimumEntityCount": 15,
+              "requiredEntityIds": [
+                "0fFmRrl-NA0RPtN8",
+                "6as2j_yQSedlCZdr",
+                "8Alw47M3oCZxYBAE",
+                "9ndsYRPl4XdNSYf1",
+                "adwJdkmZZK4SGbDQ",
+                "CfyWCC00wt_BKV2S",
+                "Ecq3koOgPaLoirF7",
+                "H5gQtXHfIuFedgM1",
+                "qVK53zyMcnnMkmsg",
+                "RF14j3oGVTefdsez",
+                "SvS-Nr3G2TBoSk6k",
+                "U6Vyql2h_C9cVEtL",
+                "UiE3M7_PDqCHBDAm",
+                "ZSslRGq50zTQvybc",
+                "Zyl3tTNLvfl_MFwL"
+              ],
+              "acceptedValueHash": "c8a8c6ca8a54fd9143a717308ba0a0afd8279337ee2930096166e1da8073d593"
             }
           ]
         },
@@ -22765,7 +22862,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "3d998142b17cfdd5212352230c5c7b8fe52f6f9aad87ada6d3e26435660e2d32"
+              "acceptedValueHash": "9a45b09a8973a021ad7cc744248875a1aff15de0758d0b4b48b0d8bd1f18d479"
             }
           ]
         },

@@ -296,8 +296,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     ifModifiedSince: conditional304.lastModified });
   const attemptId = campaign.bindings[0].binding.attemptId;
   const intake = { bindings: campaign.bindings, pilot: c.pilot, ledgerPath: c.ledgerPath };
-  const reviewedCandidate = await provisionReviewedCandidateForTest(t);
-  const reviewedCandidateRoot = reviewedCandidate.candidateRoot;
+  await provisionReviewedCandidateForTest(t);
   const nativeAuthority = await authenticateNativeRewardsAuthority({
     nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: complete.directory, ledger: f.ledger,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, asOf: now, boundedDispatchIntake: intake,
@@ -637,12 +636,31 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, asOf: now,
     boundedDispatchIntake: { bindings: campaign.bindings, pilot: c.pilot, ledgerPath: c.ledgerPath },
   };
+  const malformedAuthorityInput = {
+    ...authorityInput,
+    boundedDispatchIntake: {
+      ...authorityInput.boundedDispatchIntake,
+      bindings: authorityInput.boundedDispatchIntake.bindings.map((entry, index) => index === 0
+        ? { ...entry, binding: { ...entry.binding, manifestDigest: "0".repeat(64) } } : entry),
+    },
+  };
+  await assert.rejects(authenticateNativeRewardsAuthority(malformedAuthorityInput), /signature|mismatch|substitution/);
+  const { boundedDispatchIntake: _boundedDispatchIntake, ...generalAuthorityInput } = authorityInput;
+  const generalPreparation = await authenticateNativeRewardsAuthority(generalAuthorityInput);
+  assert.equal(generalPreparation.capability.manifestDigest, null);
+  assert.equal(generalPreparation.capability.operationalAuthorization, false);
+  for (const malformedSuppliedIntake of [undefined, null, false, 0, ""]) {
+    await assert.rejects(
+      authenticateNativeRewardsAuthority({ ...generalAuthorityInput, boundedDispatchIntake: malformedSuppliedIntake }),
+      /bounded dispatch intake: complete native association required/,
+    );
+  }
   await provisionReviewedCandidateForTest(t, { manifestDigest: "0".repeat(64) });
-  await assert.rejects(authenticateNativeRewardsAuthority(authorityInput), /reviewed custody authenticated release binding mismatch/);
+  const manifestMismatchedAuthority = await authenticateNativeRewardsAuthority(authorityInput);
   await provisionReviewedCandidateForTest(t, { appSnapshotCommit: "f".repeat(40) });
-  await assert.rejects(authenticateNativeRewardsAuthority(authorityInput), /reviewed custody authenticated release binding mismatch/);
-  const reviewedCandidate = await provisionReviewedCandidateForTest(t);
-  const reviewedCandidateRoot = reviewedCandidate.candidateRoot;
+  const snapshotMismatchedAuthority = await authenticateNativeRewardsAuthority(authorityInput);
+  let reviewedCandidate = await provisionReviewedCandidateForTest(t);
+  let reviewedCandidateRoot = reviewedCandidate.candidateRoot;
   const nativeAuthority = await authenticateNativeRewardsAuthority(authorityInput);
   const mismatchOutcome = nativeAuthority.outcomes.find(outcome => outcome.recordId === mismatched.recordId);
   assert.deepEqual(mismatchOutcome, {
@@ -690,6 +708,12 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     baseline: trustedBaseline, asOf: now, expiresAt: new Date(Date.parse(now) + 300_000).toISOString(),
     privateKeyPkcs8Base64Url: Buffer.from(await webcrypto.subtle.exportKey("pkcs8", compilerPair.privateKey)).toString("base64url"), subtle: webcrypto.subtle,
   };
+  await provisionReviewedCandidateForTest(t, { manifestDigest: "0".repeat(64) });
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: manifestMismatchedAuthority.authority }), /reviewed custody authenticated release binding mismatch/);
+  await provisionReviewedCandidateForTest(t, { appSnapshotCommit: "f".repeat(40) });
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: snapshotMismatchedAuthority.authority }), /reviewed custody authenticated release binding mismatch/);
+  reviewedCandidate = await provisionReviewedCandidateForTest(t);
+  reviewedCandidateRoot = reviewedCandidate.candidateRoot;
   assert.ok(reviewedCandidateRoot, "an internally selected reviewed candidate is required for compiler delivery");
   const callerCandidateFixture = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "caller-selected-candidate-"));
   const callerCandidateRoot = path.join(callerCandidateFixture, "runtime");

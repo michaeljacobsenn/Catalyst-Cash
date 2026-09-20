@@ -85,6 +85,28 @@
       "coverageRole": "DERIVED"
     },
     {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "AUTHORIZATION_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing authorization key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "STANDING_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing policy key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/a6AuthorityRevocation.js",
       "binding": "CONTROL_KEYS",
       "kind": "table",

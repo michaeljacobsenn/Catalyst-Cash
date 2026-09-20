@@ -17,6 +17,8 @@ import {
   DEFAULT_ARTIFACT_PATH as CHAINED_MIGRATION_ARTIFACT_PATH,
   chainPolicyFor,
   isChainedMigrationSchema,
+  preflightExactCatalogCensusSourcePolicy,
+  reproduceExactCatalogCensusSource,
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 
@@ -355,6 +357,8 @@ export function buildCatalogFloorMigrationAuthorization({
   summary = null,
   chainPolicy,
   resolveChainedArtifact = null,
+  root = DEFAULT_ROOT,
+  onSubprocess = null,
 } = {}) {
   if (!isChainedMigrationSchema(artifact?.schemaVersion)) {
     return {
@@ -365,11 +369,35 @@ export function buildCatalogFloorMigrationAuthorization({
       approvedFactRemovalCount: 0,
     };
   }
+  const sourcePreflight = preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy });
+  if (!sourcePreflight.ok) {
+    return {
+      ok: false,
+      errors: ["MIGRATION_ARTIFACT_INVALID " + sourcePreflight.error],
+      approvedCoverageRemovalCount: 0,
+      approvedEntityRemovalCount: 0,
+      approvedFactRemovalCount: 0,
+    };
+  }
+  const sourceEvidence = artifact?.schemaVersion === 6
+    ? reproduceExactCatalogCensusSource({ artifact, root, chainPolicy, onSubprocess })
+    : { sourceSummary: null, sourceSummaryRawBytes: null, sourceInputs: null };
+  if (artifact?.schemaVersion === 6 && (sourceEvidence.error
+    || sourceEvidence.sourceSummary == null || sourceEvidence.sourceSummaryRawBytes == null || sourceEvidence.sourceInputs == null)) {
+    return {
+      ok: false,
+      errors: ["MIGRATION_ARTIFACT_INVALID sourceAttestation:EXACT_SOURCE_EVIDENCE_REQUIRED"],
+      approvedCoverageRemovalCount: 0,
+      approvedEntityRemovalCount: 0,
+      approvedFactRemovalCount: 0,
+    };
+  }
   const errors = validateCatalogCensusRoleMigration({
     artifact,
     summary,
     predecessorArtifact,
     predecessorRawBytes,
+    ...sourceEvidence,
     ...(chainPolicy ? { chainPolicy } : {}),
     ...(resolveChainedArtifact ? { resolveChainedArtifact } : {}),
   });
@@ -888,6 +916,7 @@ export function runSurfaceInventoryFloorCheck({
         predecessorArtifact,
         predecessorRawBytes,
         summary,
+        root,
         ...(chainPolicy ? { chainPolicy } : {}),
         resolveChainedArtifact: (relative) => {
           try {

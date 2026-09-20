@@ -15,7 +15,7 @@ import {
 import { validateNativeRewardsProofAssociation } from "../../../shared/catalogValueHash.js";
 import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
-import { authenticateNativeRewardsAuthority } from "../../../shared/nativeRewardsAuthority.js";
+import { authenticateNativeRewardsAuthority, createNativeCompilerDelivery } from "../../../shared/nativeRewardsAuthority.js";
 import {
   RECORD_AUTHORIZATION_MODES,
   hashRecordAvailabilityStates,
@@ -289,6 +289,20 @@ describe("Option B native record consumer path", () => {
     commitRewardsRecords(prepared);
     expect(getRewardsRecordAccess("Quicksilver Cash Rewards", envelope.REWARDS_CATALOG,
       envelope.REWARDS_EVIDENCE)).not.toBeNull();
+  });
+
+  it("refuses M2 delivery from a general authority before signing", async () => {
+    const pair = await webcrypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+    );
+    await expect(createNativeCompilerDelivery({
+      authority: authenticatedAuthority, envelope: signedEnvelope, authorityId: "general-authority",
+      authorityEpoch: 1, compilerKeyId: "general-compiler", destination: "isolated-pilot",
+      occurrence: "daily:2026-09-12", sequence: 1, baseline: trustedBaseline, asOf: NOW,
+      expiresAt: "2026-09-12T16:05:00.000Z",
+      privateKeyPkcs8Base64Url: Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url"),
+      subtle: webcrypto.subtle,
+    })).rejects.toThrow("authenticated bounded dispatch proof required");
   });
 
   it("admits a real disposable native cohort into exact consumers while aggregates stay closed", async () => {

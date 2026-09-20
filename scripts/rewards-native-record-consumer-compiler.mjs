@@ -150,9 +150,9 @@ export function verifyBoundedNativeCohort(bindings, dispatchProof) {
 // Caller supplies the EXISTING read-only governed ledger handle with protected
 // pins. The fixed full verifier must authenticate the entire release; an agent
 // verdict, hash-only bridge or selected signing-stage proof cannot substitute.
-export async function intakeAuthenticatedNativeRewardsRelease({
-  nativeRuntimeRoot, releaseDirectory, ledger, appSnapshotCommit, asOf, boundedDispatchIntake,
-}) {
+export async function intakeAuthenticatedNativeRewardsRelease(options = {}) {
+  const { nativeRuntimeRoot, releaseDirectory, ledger, appSnapshotCommit, asOf, boundedDispatchIntake } = options;
+  const boundedDispatchIntakeSupplied = Object.hasOwn(options, "boundedDispatchIntake");
   if (!ledger?.db || !isCanonicalIso(asOf) || !/^[a-f0-9]{40}$/.test(appSnapshotCommit || "")) {
     throw new TypeError("real governed ledger, snapshot and current clock required");
   }
@@ -174,7 +174,7 @@ export async function intakeAuthenticatedNativeRewardsRelease({
     embedded: [...release.receiptBridge.embedded].map(([name, entry]) => [name, Buffer.from(entry.bytes)]),
   });
   internal.ledger = ledger;
-  if (boundedDispatchIntake) {
+  if (boundedDispatchIntakeSupplied) {
     const { verifyBoundedDispatchIntake } = await import('./bounded-dispatch-proof.mjs');
     const receipts = JSON.parse(Buffer.from(
       internal.embedded.find(([name]) => name === 'transport-provenance-receipts.json')[1],
@@ -395,8 +395,8 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   const eligibleRecordCount = eligibleRecordIds.size;
   return { operationalAuthorization: false, receipt: structuredClone(receipt), outcomes: structuredClone(outcomes),
     nativeReconciliation: structuredClone(reconciliation.outcomes),
-    accounting: Object.freeze({ recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount,
-      selectedDebtRecordCount: 10 - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount }),
+    accounting: Object.freeze({ recordDenominator: 339, selectedRecordCount: selectedByKey.size, eligibleRecordCount,
+      selectedDebtRecordCount: selectedByKey.size - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount }),
     nativeBridgeHash: capability.bridgeHash };
 }
 

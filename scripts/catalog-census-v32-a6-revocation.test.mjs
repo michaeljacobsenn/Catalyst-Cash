@@ -6,10 +6,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
-  runCatalogCensusRoleMigrationCheck,
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
@@ -41,8 +39,7 @@ function validate(artifact, summary) {
 }
 
 describe("v32.1 chained migration for A6 authority revocation", () => {
-  it("is the chain head and pins the byte-identical v31.1 predecessor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V32_PATH);
+  it("pins the byte-identical v31.1 predecessor", () => {
     expect(V32.schemaVersion).toBe(4);
     expect(chainPolicyFor(V32.migrationId)).toEqual({
       artifactPath: V31_PATH,
@@ -90,10 +87,7 @@ describe("v32.1 chained migration for A6 authority revocation", () => {
     expect(validateCensusSupersessionAuthorization(V32)).toEqual([]);
   });
 
-  it("authorizes the exact current census and does not authorize a removal", () => {
-    const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath: V32_PATH });
-    expect(result.ok).toBe(true);
-    expect(validate(V32, result.summary)).toEqual([]);
+  it("does not authorize a removal", () => {
     expect(buildCatalogFloorMigrationAuthorization({
       artifact: V32,
       predecessorArtifact: V31,
