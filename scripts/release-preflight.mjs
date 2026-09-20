@@ -58,9 +58,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // The exact lane set and lane definitions an attestation must claim. Both are
 // recomputed, so an attestation naming a lane that does not exist, or omitting
-// one that does, is rejected rather than believed.
+// one that does, is rejected rather than believed. The lane set is the
+// destination's `requiredLanes`; the definition hash covers every lane, so a
+// change to any lane's steps invalidates every outstanding attestation.
 export function laneDefinitionHash() {
   return sha256Canonical(VERIFY_LANES);
+}
+
+export function requiredLaneIds(destination) {
+  const lanes = RELEASE_DESTINATIONS[destination]?.requiredLanes;
+  if (!Array.isArray(lanes) || lanes.length === 0) throw new Error(`destination ${destination} declares no required lanes`);
+  for (const lane of lanes) {
+    if (!VERIFY_LANE_IDS.includes(lane)) throw new Error(`destination ${destination} requires unknown lane ${lane}`);
+  }
+  return [...lanes];
 }
 export const PREFLIGHT_CHECKS = Object.freeze([
   "DEPLOYABLE_CONTENT_BOUND",
@@ -174,7 +185,7 @@ export function evaluateReleasePreflight({
   now = new Date().toISOString(),
   maxAttestationAgeMs = 24 * 60 * 60 * 1000,
   expectedLaneDefinitionHash = laneDefinitionHash(),
-  expectedLaneIds = VERIFY_LANE_IDS,
+  expectedLaneIds = null,
   transcriptResolver = null,
 } = {}) {
   const checks = [];
@@ -266,15 +277,15 @@ export function evaluateReleasePreflight({
   // claiming lanes that do not exist, omitting one that does, or verified against
   // a different lane definition, is rejected.
   const attestedLaneIds = [...attestation.laneResults.map((entry) => entry.lane)].sort();
-  const requiredLaneIds = [...expectedLaneIds].sort();
-  const laneSetMatches = JSON.stringify(attestedLaneIds) === JSON.stringify(requiredLaneIds);
+  const requiredLanes = [...(expectedLaneIds ?? requiredLaneIds(destination))].sort();
+  const laneSetMatches = JSON.stringify(attestedLaneIds) === JSON.stringify(requiredLanes);
   const laneDefinitionMatches = attestation.laneDefinitionHash === expectedLaneDefinitionHash;
   checks.push(laneSetMatches && laneDefinitionMatches
-    ? pass("ATTESTED_LANES_ARE_THE_REAL_LANES", requiredLaneIds.join(", "))
+    ? pass("ATTESTED_LANES_ARE_THE_REAL_LANES", requiredLanes.join(", "))
     : fail("ATTESTED_LANES_ARE_THE_REAL_LANES",
       !laneSetMatches
         ? `attestation claims lanes [${attestedLaneIds.join(", ")}] but the required lanes are`
-          + ` [${requiredLaneIds.join(", ")}]`
+          + ` [${requiredLanes.join(", ")}]`
         : "attestation was produced against a different lane definition than the current one"));
 
   // Each recorded lane must resolve a transcript whose bytes still hash to the

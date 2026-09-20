@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Produces the attestation the release preflight consumes.
 //
-// It runs the real lanes — the same `verify:code` and `verify:catalog-release`
-// definitions CI runs — captures each lane's full transcript to disk, and writes
-// nothing unless every lane exits zero. The attestation records each lane's
+// It runs the real lanes the destination requires — the same lane definitions
+// CI runs (`verify:code` plus `verify:catalog-release` for the site, or the
+// structural `verify:worker-release` for the Worker) — captures each lane's
+// full transcript to disk, and writes nothing unless every lane exits zero. The attestation records each lane's
 // command, exit code and a hash of its transcript, so the preflight can check
 // that the transcripts still exist and still hash to what was recorded.
 //
@@ -35,7 +36,7 @@ import {
   validateAttestationShape,
 } from "./release-preflight.mjs";
 import { resolveDeployableContent } from "./release-bundle.mjs";
-import { VERIFY_LANE_IDS } from "./verify-lanes.mjs";
+import { verifyLane } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -158,7 +159,8 @@ function main() {
   const directory = attestationDirectory(ROOT);
   fs.mkdirSync(directory, { recursive: true });
   const laneResults = [];
-  for (const lane of VERIFY_LANE_IDS) {
+  // The destination names its lanes; each must be a real lane definition.
+  for (const lane of RELEASE_DESTINATIONS[destination].requiredLanes.map((id) => verifyLane(id).id)) {
     console.log(`\n=== ${lane} ===`);
     const outcome = runLane(lane, directory);
     if (outcome.exitCode !== 0) {

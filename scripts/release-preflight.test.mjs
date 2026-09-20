@@ -30,6 +30,7 @@ import {
   evaluateReleasePreflight,
   laneDefinitionHash,
   parsePorcelainZ,
+  requiredLaneIds,
   validateAttestationShape,
 } from "./release-preflight.mjs";
 import { VERIFY_LANE_IDS } from "./verify-lanes.mjs";
@@ -57,8 +58,8 @@ function deployableWorkerContent(overrides = {}) {
   };
 }
 
-function laneResults(overrides = {}) {
-  return VERIFY_LANE_IDS.map((lane, index) => ({
+function laneResults(overrides = {}, lanes = requiredLaneIds("worker")) {
+  return lanes.map((lane, index) => ({
     lane,
     command: `node scripts/run-verify-lane.mjs ${lane}`,
     exitCode: 0,
@@ -173,6 +174,39 @@ describe("the forged attestation that previously passed", () => {
 });
 
 describe("lane and transcript binding", () => {
+  it("requires exactly the destination's lanes: structural guardrails for the Worker, every catalog gate for the site", () => {
+    expect(requiredLaneIds("worker")).toEqual(["code", "worker-release"]);
+    expect(requiredLaneIds("site")).toEqual(["code", "catalog-release"]);
+    expect(() => requiredLaneIds("nowhere")).toThrow(/declares no required lanes/);
+  });
+
+  it("rejects a Worker attestation that ran the full lane set instead of the required one", () => {
+    // More lanes is not more proof: the set must be exactly what the destination
+    // declares, or a differently-scoped attestation could be presented as this one.
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ laneResults: laneResults({}, VERIFY_LANE_IDS) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("rejects a Worker attestation that substitutes the catalog-truth lane for the structural one", () => {
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ laneResults: laneResults({}, ["code", "catalog-release"]) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("rejects a site attestation that carries only the Worker's structural lane", () => {
+    const result = evaluateReleasePreflight(facts({
+      destination: "site",
+      attestation: attestation({ destination: "site", laneResults: laneResults({}, ["code", "worker-release"]) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
   it("rejects an attestation missing a required lane", () => {
     const result = evaluateReleasePreflight(facts({
       attestation: attestation({ laneResults: laneResults().slice(0, 1) }),

@@ -49,18 +49,42 @@ function allLaneSteps() {
 }
 
 describe("verification lanes", () => {
-  it("defines exactly the code and catalog-release lanes", () => {
-    expect(VERIFY_LANE_IDS).toEqual(["code", "catalog-release"]);
+  it("defines exactly the code, catalog-release and worker-release lanes", () => {
+    expect(VERIFY_LANE_IDS).toEqual(["code", "catalog-release", "worker-release"]);
   });
 
   it("resolves every lane step to a real npm script", () => {
     for (const step of allLaneSteps()) expect(PACKAGE.scripts).toHaveProperty(step);
   });
 
-  it("keeps the lanes disjoint", () => {
+  it("keeps the code lane disjoint from both release lanes", () => {
     const code = new Set(VERIFY_LANES.code.steps);
-    const overlap = VERIFY_LANES["catalog-release"].steps.filter((step) => code.has(step));
-    expect(overlap).toEqual([]);
+    for (const lane of ["catalog-release", "worker-release"]) {
+      expect(VERIFY_LANES[lane].steps.filter((step) => code.has(step))).toEqual([]);
+    }
+  });
+
+  // The Worker ships no catalog data. Its release lane is the structural subset
+  // of catalog-release: every step is also in catalog-release (so the site loses
+  // nothing), and no step asserts catalog-record currentness, because only a
+  // cycle through the deployed Worker can restore that currentness.
+  it("scopes worker-release to the structural subset of catalog-release", () => {
+    expect(VERIFY_LANES["worker-release"].steps).toEqual([
+      "catalog:surfaces:check",
+      "catalog:census:migration:check",
+      "catalog:surfaces:floors:check",
+      "catalog:control:bindings:check",
+      "catalog:published-receipts:intake:check",
+    ]);
+    const release = new Set(VERIFY_LANES["catalog-release"].steps);
+    for (const step of VERIFY_LANES["worker-release"].steps) expect(release.has(step)).toBe(true);
+    for (const truthGate of [
+      "rewards:catalog:coverage", "catalog:rewards-evidence:check", "catalog:rewards-evidence:receipt:check",
+      "catalog:cancellation-links:check", "catalog:semantic-registry:check", "catalog:published-claims:check",
+      "catalog:records:check", "catalog:record-evidence:check", "catalog:sources:check",
+    ]) {
+      expect(VERIFY_LANES["worker-release"].steps).not.toContain(truthGate);
+    }
   });
 
   it("lists no step twice within a lane", () => {
@@ -86,8 +110,12 @@ describe("verification lanes", () => {
     expect(() => verifyLane("release")).toThrow(/Unknown verification lane/);
   });
 
-  it("runs both lanes from the top-level verify script", () => {
+  it("runs both CI lanes from the top-level verify script", () => {
     expect(PACKAGE.scripts.verify).toBe("npm run verify:code && npm run verify:catalog-release");
+  });
+
+  it("exposes the worker-release lane through npm for the Worker attestation", () => {
+    expect(PACKAGE.scripts["verify:worker-release"]).toBe("node scripts/run-verify-lane.mjs worker-release");
   });
 });
 

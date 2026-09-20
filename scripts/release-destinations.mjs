@@ -31,6 +31,13 @@ export const RELEASE_DESTINATIONS = Object.freeze({
     // a second time and pinning whatever the second read happened to find.
     configPath: "worker/wrangler.release.toml",
     authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
+    // The verification lanes an attestation for this destination must have run.
+    // The preflight recomputes this set, so an attestation claiming any other
+    // set is rejected. The Worker does not publish catalog data, so it attests
+    // the code lane plus the structural worker-release guardrails rather than
+    // the catalog-truth lane that only a fresh cycle through this very Worker
+    // can satisfy.
+    requiredLanes: Object.freeze(["code", "worker-release"]),
     // Hashing these paths describes the declared inputs, not the bytes Wrangler
     // uploads. What is attested is the bundle those inputs produce: `bundle`
     // below names the reproducible dry-run build that stands in for it.
@@ -58,6 +65,8 @@ export const RELEASE_DESTINATIONS = Object.freeze({
     // file for a reservation to pin.
     configPath: null,
     authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
+    // The site publishes catalog data, so every catalog-truth gate stays.
+    requiredLanes: Object.freeze(["code", "catalog-release"]),
     bundle: null,
     buildInputsNote: "Pages publishes the site directory as-is, so the hashed paths are the"
       + " published bytes.",
