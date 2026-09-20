@@ -88,10 +88,12 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
-  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {} }) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "option-b-native-proof-")));
+  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir() }) {
+  // A caller-owned parent keeps the state root inside a harness root that pins it; the
+  // owner-only mode is what the paired TEST authority helper requires of an execution floor.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
   const runtimeRoot = path.join(root, "accepted-runtime"), stateRoot = path.join(root, "state");
-  fs.mkdirSync(stateRoot);
+  fs.mkdirSync(stateRoot, { mode: 0o700 });
   const archive = JSON.parse(zlib.gunzipSync(fs.readFileSync("scripts/runtime-patches/base-runtime.json.gz")));
   for (const [name, encoded] of archive) {
     const target = path.join(runtimeRoot, name);
@@ -167,6 +169,8 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     native, control, html, captures, hostHelper, host, approvals, exporter, releaseHelper, manifest,
     cleanup() {
       ledger.close(); for (const f of cleanupTasks) f();
+      // A harness root that owns this fixture may already have removed it.
+      if (!fs.existsSync(root)) return;
       const writable = (target) => {
         fs.chmodSync(target, fs.statSync(target).isDirectory() ? 0o700 : 0o600);
         if (fs.statSync(target).isDirectory()) for (const child of fs.readdirSync(target)) writable(path.join(target, child));
