@@ -260,16 +260,26 @@ export async function prepareDisposableNativeRegistry(f, now) {
   return { attestations, hostApprovals, sets };
 }
 
-export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture }) {
-  const authority = await prepareDisposableNativeRegistry(f, now);
+export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture, authority = null, activeSources = null }) {
+  authority ??= await prepareDisposableNativeRegistry(f, now);
   const { ledger, control: { hashJson: hash, AttemptPublisher, sha256Hex }, stateRoot, plan } = f;
-  const attempt = ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: f.sources.map((s) => s.sourceId) });
+  const fullSources = activeSources ?? f.sources;
+  const registeredActiveSourceIds = ledger.db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all()
+    .map((row) => row.source_id);
+  const fullSourceIds = fullSources.map((source) => source.sourceId).sort();
+  if (fullSourceIds.length !== registeredActiveSourceIds.length || new Set(fullSourceIds).size !== fullSourceIds.length
+    || fullSourceIds.some((sourceId, index) => sourceId !== registeredActiveSourceIds[index])) {
+    throw new TypeError("FULL native fixture requires every active registered source exactly once");
+  }
+  const attempt = ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: fullSources.map((source) => source.sourceId) });
   const publisher = new AttemptPublisher(path.join(stateRoot, "artifacts"), ledger, { clock: () => new Date(now) });
   publisher.begin(attempt.attemptId);
-  const documents = [];
-  for (const source of f.sources) {
-    const records = f.recordsBySource.get(source.sourceId);
-    const sourceText = sourceBody(records, f.rawById);
+  const documents = [], selectedDocuments = [];
+  const selectedSourceIds = new Set(f.sources.map((source) => source.sourceId));
+  for (const source of fullSources) {
+    const records = f.recordsBySource.get(source.sourceId) ?? [];
+    const sourceText = records.length ? sourceBody(records, f.rawById)
+      : `<main>discovery-only observation ${source.urls[0].url}</main>`;
     const docs = executeCapture ? await executeCapture({ source, sourceRegistryHash: attempt.registryHash,
       attemptId: attempt.attemptId, phase: 'FIRST_PASS', retrievedAt: now, sourceText }) : f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
       attemptId: attempt.attemptId, phase: "FIRST_PASS", retrievedAt: now,
@@ -283,6 +293,7 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
     ledger.db.prepare("UPDATE sources SET accepted_hash=?,accepted_at=?,accepted_observation_id=?,updated_at=? WHERE source_id=?")
       .run(observedHash, now, recorded.observationId, now, source.sourceId);
     documents.push(...docs);
+    if (selectedSourceIds.has(source.sourceId)) selectedDocuments.push(...docs);
   }
   for (const s of f.manifest.surfaces) ledger.recordSurfaceCheckpoint(attempt.attemptId, { surfaceId: s.surfaceId,
     inventoryHash: s.inventoryHash, adapterVersion: s.maintenanceAdapter, status: "PASS", completedAt: now,
@@ -290,7 +301,7 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
   ledger.recordCensus(attempt.attemptId, { surfaceContractHash: f.manifest.surfaceContractHash, componentCensusHash: f.manifest.componentCensusHash,
     surfacesDiscovered: 2, componentsDiscovered: 2, unownedSurfaces: 0, unownedComponents: 0, evidenceHash: hash("disposable-census"), completedAt: now });
   const workPlan = ledger.buildWorkPlan({ discoveredSurfaceIds: f.manifest.surfaces.map((s) => s.surfaceId) });
-  const summary = { durationMs: 0, totals: { NEW_BASELINE: f.sources.length }, fullCurrent: workPlan.currentness.fullyCurrent, backlogCount: workPlan.events.length };
+  const summary = { durationMs: 0, totals: { NEW_BASELINE: fullSources.length }, fullCurrent: workPlan.currentness.fullyCurrent, backlogCount: workPlan.events.length };
   publisher.writeArtifact(attempt.attemptId, "work-plan.json", workPlan);
   publisher.writeArtifact(attempt.attemptId, "run-summary.json", summary);
   if (executeCapture) {
@@ -298,7 +309,8 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
     publisher.writeArtifact(attempt.attemptId, "request-admission.txt", fs.readFileSync(journalPath, "utf8"), "text/plain");
   }
   ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
-  const exported = f.exporter.buildCandidateWatcherTransportBridgeArtifactSet({ ledger, receiptCanonicalHashes: documents.map((d) => d.receiptCanonicalHash) });
+  const selectedReceiptHashes = selectedDocuments.map((document) => document.receiptCanonicalHash);
+  const exported = f.exporter.buildCandidateWatcherTransportBridgeArtifactSet({ ledger, receiptCanonicalHashes: selectedReceiptHashes });
   const receipts = JSON.parse(exported.artifacts.find((a) => a.name === "transport-provenance-receipts.json").bytes);
   const contentArtifacts = exported.artifacts.filter((a) => a.name !== "transport-provenance-receipts.json");
   const bindings = [];
@@ -370,7 +382,8 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
     surfaceSummaries: plan.surfaceSummaries.map((s) => ({ surfaceId: s.surfaceId, controlMode: "USER_CONFIRMATION_BOUNDARY", active: true,
       denominator: s.recordDenominator, receiptBacked: bindings.filter((b) => b.surfaceId === s.surfaceId).length,
       controlledUnverified: s.recordDenominator - bindings.filter((b) => b.surfaceId === s.surfaceId).length, uncontrolled: 0 })) };
-  const release = f.releaseHelper.buildRecordReleaseFixture({ plan, candidateSafeServing, appSnapshotCommit: snapshot, releaseId: "disposable-native-release", generatedAt: now });
+  const governedReleaseId = ledger.getMeta("governed_release_id") || "disposable-native-release";
+  const release = f.releaseHelper.buildRecordReleaseFixture({ plan, candidateSafeServing, appSnapshotCommit: snapshot, releaseId: governedReleaseId, generatedAt: now });
   const evidence = release.documents["record-evidence.json"];
   for (const row of evidence.rows) {
     const binding = bindings.find((b) => key(b) === key(row));
@@ -396,7 +409,7 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
   const { bundleCanonicalHash: _oldHash, ...base } = release.manifest;
   release.manifest.bundleCanonicalHash = hash(base);
   const directory = path.join(f.root, "release"); f.releaseHelper.writeRecordReleaseFixture(directory, release);
-  ledger.setMeta("governed_release_id", release.manifest.releaseId);
+  if (!ledger.getMeta("governed_release_id")) ledger.setMeta("governed_release_id", governedReleaseId);
   const recordControl = await f.native("lib/record-control.mjs");
   const verified = recordControl.readCatalogRecordRelease({ ledger, directory, expectedAppCommit: snapshot, now: new Date(now) });
   return { directory, release, verified, bindings };

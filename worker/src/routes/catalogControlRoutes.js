@@ -36,6 +36,7 @@ import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authorit
 import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { getA6AuthorityReadiness } from "./catalogControlA6AuthorityReadiness.js";
+import { handleCatalogControlScopedOccurrenceRoute } from "./catalogControlScopedOccurrence.js";
 
 export {
   flushCatalogControlAlerts,
@@ -252,6 +253,8 @@ function statusResponsePayload(readiness, a6AuthorityReadiness, evaluation, stal
 }
 
 export async function handleCatalogControlRoute({ request, url, env, workerLog }) {
+  const scopedOccurrenceResponse = await handleCatalogControlScopedOccurrenceRoute({ request, url, env });
+  if (scopedOccurrenceResponse) return scopedOccurrenceResponse;
   const compilerDeliveryResponse = await handleCatalogControlCompilerDeliveryRoute({
     request, url, env, workerLog,
   });

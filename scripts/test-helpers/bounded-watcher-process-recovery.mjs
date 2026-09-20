@@ -73,7 +73,9 @@ const campaign = await loadCampaignAuthority({
   context: campaignContext,
   releaseBindingHash: expected.campaign.releaseBindingHash,
   sources: [input.source],
+  scopedContext: expected.campaign.scopedContext,
 });
+campaign.bindAttempt(expected.expectedReceipt.attemptId);
 installOfflineTransport(input.offlineTransport);
 const cache = createPersistentConditionalRequestCache({ stateRoot: input.stateRoot });
 const gate = createRequestAdmissionControl(expected.campaign.admissionNamespace, {

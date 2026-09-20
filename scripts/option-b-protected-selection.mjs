@@ -13,6 +13,8 @@ import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-governed-tuple.mjs';
 
+import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
+
 export { EXECUTABLE_INPUTS };
 
 function fail(code) { throw new Error('selection: ' + code); }
@@ -109,6 +111,8 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
      'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
+     'scripts/bounded-scoped-selector-execution.mjs', 'scripts/bounded-scoped-selector-result.mjs',
+     'scripts/bounded-scoped-provenance.mjs', 'shared/a6AuthorityRevocation.js',
      'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
     'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
   const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
@@ -271,7 +275,7 @@ export async function recoverExecutableSelection({ root, authorityFile, ownerTok
   if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== ownerToken) fail('RECOVERY_OWNER_CHANGED');
   fs.rmSync(directory, { recursive: true }); sync(root); return { state: 'RECOVERED_TO_PRIOR', ledgerRestored: false };
 }
-export async function supervisedExecutableSelection(root) {
+export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
   const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
@@ -287,6 +291,7 @@ export async function supervisedExecutableSelection(root) {
     '--pilot-manifest-digest', stage.manifestDigest, '--release-bundle', a.releaseBundle,
     '--release-binding', a.releaseBinding, '--expected-app-commit', stage.app.applicationSnapshotCommit,
     '--max-bundle-age-seconds', '604800'];
+  if (claim !== null || authorityHash !== null) return executeVerifiedScopedSelection({ stage, authority: a, authorityBytes: bytes, args, environment, claim, authorityHash });
   const child = spawn(process.execPath, args, { cwd: path.join(stage.directory, 'runtime'), env: environment, stdio: 'inherit' });
   return new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', (code, signal) => resolve({ code: code ?? 78, signal, scheduled: false })); });
 }

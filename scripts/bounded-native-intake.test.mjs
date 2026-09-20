@@ -150,7 +150,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
   const campaign = await loadCampaignAuthority({ file: c.file, pilot: c.pilot, context: f.transport.context,
-    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources });
+    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources, scopedContext: c.scopedContextFor(config) });
   const { createRequestAdmissionControl } = await native('lib/request-admission.mjs');
   const watcher = await native('run.mjs');
   const { createPersistentConditionalRequestCache } = await native('lib/transport-cache.mjs');
@@ -173,7 +173,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
           sourceId: f.sources[0].sourceId, factId: null, surfaceId: null, payload }).eventId);
         debtBefore = genericDebt.map(id => f.ledger.getEvent(id));
       }
-      gate ??= createRequestAdmissionControl(path.join(f.stateRoot, 'artifacts/inflight', attemptId), { kind: 'SCOPED', campaign, attemptId });
+      if (!gate) { campaign.bindAttempt(attemptId); gate = createRequestAdmissionControl(path.join(f.stateRoot, 'artifacts/inflight', attemptId), { kind: 'SCOPED', campaign, attemptId }); }
       return gate.source(source.sourceId, async () => {
         const raw = await watcher.collectDocuments(source, null, initialCache);
         const initialDocuments = raw.map(document => ({ ...document, phase, retrievedAt }));
@@ -205,6 +205,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
             authorityPath: c.file,
             pilot: c.pilot,
             releaseBindingHash: config.releaseBindingHash,
+            scopedContext: c.scopedContextFor(config),
             maximumStarts: c.pilot.sourceGroups.find(group => group.sourceUrl === source.urls[0].url).maximumStarts,
             admissionNamespace: path.join(f.stateRoot, "revalidation-admission"),
           },
@@ -545,14 +546,14 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
   await initializeA6AuthorityRevocationFloor({ root: path.join(c.stateRoot, "a6-authority-revocations"), authority: config });
   const { loadCampaignAuthority } = await native("lib/bounded-campaign.mjs");
   const campaign = await loadCampaignAuthority({ file: c.file, pilot, context: f.transport.context,
-    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources });
+    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources, scopedContext: c.scopedContextFor(config) });
   const { createRequestAdmissionControl } = await native("lib/request-admission.mjs");
   const watcher = await native("run.mjs");
   let gate;
   const complete = await completeDisposableNativeRelease(f, {
     now, snapshot: pilot.applicationSnapshotCommit,
     executeCapture: async ({ source, sourceRegistryHash, attemptId, phase, retrievedAt }) => {
-      gate ??= createRequestAdmissionControl(path.join(f.stateRoot, "artifacts/inflight", attemptId), { kind: "SCOPED", campaign, attemptId });
+      if (!gate) { campaign.bindAttempt(attemptId); gate = createRequestAdmissionControl(path.join(f.stateRoot, "artifacts/inflight", attemptId), { kind: "SCOPED", campaign, attemptId }); }
       return gate.source(source.sourceId, async () => {
         const raw = await watcher.collectDocuments(source, null, null);
         const documents = watcher.bindTransportProvenance({ documents: raw.map(document => ({ ...document, phase, retrievedAt })), source,
@@ -614,14 +615,14 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   await initializeA6AuthorityRevocationFloor({ root: path.join(c.stateRoot, "a6-authority-revocations"), authority: config });
   const { loadCampaignAuthority } = await native("lib/bounded-campaign.mjs");
   const campaign = await loadCampaignAuthority({ file: c.file, pilot: c.pilot, context: f.transport.context,
-    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources });
+    runtimeRootHash: c.runtimeRootHash, releaseBindingHash: config.releaseBindingHash, sources: f.sources, scopedContext: c.scopedContextFor(config) });
   const { createRequestAdmissionControl } = await native("lib/request-admission.mjs");
   const watcher = await native("run.mjs");
   let gate;
   const complete = await completeDisposableNativeRelease(f, {
     now, snapshot: c.pilot.applicationSnapshotCommit,
     executeCapture: async ({ source, sourceRegistryHash, attemptId, phase, retrievedAt }) => {
-      gate ??= createRequestAdmissionControl(path.join(f.stateRoot, "artifacts/inflight", attemptId), { kind: "SCOPED", campaign, attemptId });
+      if (!gate) { campaign.bindAttempt(attemptId); gate = createRequestAdmissionControl(path.join(f.stateRoot, "artifacts/inflight", attemptId), { kind: "SCOPED", campaign, attemptId }); }
       return gate.source(source.sourceId, async () => {
         const raw = await watcher.collectDocuments(source, null, null);
         const documents = watcher.bindTransportProvenance({ documents: raw.map(document => ({ ...document, phase, retrievedAt })), source,

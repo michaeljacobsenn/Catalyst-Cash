@@ -9,6 +9,7 @@ import {
   monitorCatalogControl,
   purgeCatalogControlHistory,
 } from "./catalogControlRoutes.js";
+import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 
 const FULL_MAINTENANCE_CRON = "0 4 * * *";
 
@@ -29,6 +30,8 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const publishCatalog = dependencies.publishLatestPublicCatalog || publishLatestPublicCatalog;
   const fetchWithDeadline = dependencies.fetchWithTimeout || fetchWithTimeout;
   const log = dependencies.workerLog || workerLog;
+  const scopedBinding = String(env?.CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING || "").trim();
+  const monitorScoped = dependencies.monitorScopedOccurrences || monitorScopedOccurrences;
 
   const monitorJob = Promise.resolve()
     .then(() => monitor(env))
@@ -73,19 +76,34 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
       });
   }
 
-  const [monitorResult, publicationResult, maintenanceResult] = await Promise.allSettled([
+  const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();
+  const scopedOccurrenceJob = scopedBinding && controller?.cron === scopedBinding
+    ? Promise.resolve().then(() => monitorScoped(env, { now: scheduledAt }))
+    : Promise.resolve(null);
+  const [monitorResult, publicationResult, maintenanceResult, scopedOccurrenceResult] = await Promise.allSettled([
     monitorJob,
     catalogPublicationJob,
     Promise.all(maintenanceJobs),
+    scopedOccurrenceJob,
   ]);
   if (monitorResult.status === "rejected") throw monitorResult.reason;
   if (publicationResult.status === "rejected") throw publicationResult.reason;
+  if (scopedOccurrenceResult.status === "rejected" || scopedOccurrenceResult.value?.ok === false) throw scopedOccurrenceResult.reason || new Error("scoped_occurrence_monitor_failed:" + scopedOccurrenceResult.value?.error);
 
   return {
     monitor: monitorResult.value,
     publication: publicationResult.value,
     maintenance: maintenanceResult.status === "fulfilled" ? maintenanceResult.value : [],
+    scopedOccurrence: scopedOccurrenceResult.status === "fulfilled" ? scopedOccurrenceResult.value : null,
   };
+}
+
+export async function runCatalogControlScopedOccurrenceScheduled(controller, env, dependencies = {}) {
+  const requiredBinding = String(env?.CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING || "").trim();
+  if (!requiredBinding || controller?.cron !== requiredBinding) return { ok: false, error: "scoped_occurrence_tick_binding_not_configured" };
+  const monitor = dependencies.monitorScopedOccurrences || monitorScopedOccurrences;
+  const now = dependencies.now || (Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date());
+  return monitor(env, { now });
 }
 
 export const catalogControlScheduledInternals = Object.freeze({

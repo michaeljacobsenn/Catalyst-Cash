@@ -58,7 +58,7 @@
    const transportProvenanceContext = options.mode === "DIAGNOSTIC"
      ? { available: false, reasonCode: "DIAGNOSTIC_UNSIGNED", runtimePackageRootHash: runtimePackageIntegrity.rootHash }
      : loadWatcherTransportProvenanceContext({
-@@ -1166,10 +1178,12 @@
+@@ -1166,10 +1178,14 @@
      if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
      let sources = manifest.sources.filter((source) => source.active);
      let boundedSourceLimits = null;
@@ -67,13 +67,16 @@
        const boundedPilot = readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit);
        requireAuthenticatedPilotAuthority(transportProvenanceContext);
        sources = selectBoundedSources(manifest, boundedPilot, options.mode);
-+      campaign = await loadCampaignAuthority({ file: process.env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH, pilot: boundedPilot, runtimeRootHash: runtimePackageIntegrity.rootHash, context: transportProvenanceContext, releaseBindingHash: sha256Hex(fs.readFileSync(options.releaseBindingPath)), sources });
++      const scopedContextPath = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
++      if (!scopedContextPath || !fs.lstatSync(scopedContextPath).isFile() || fs.realpathSync(scopedContextPath) !== path.resolve(scopedContextPath)) throw new Error("BOUNDED_SCOPED_OCCURRENCE_CONTEXT_REQUIRED");
++      campaign = await loadCampaignAuthority({ file: process.env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH, pilot: boundedPilot, runtimeRootHash: runtimePackageIntegrity.rootHash, context: transportProvenanceContext, releaseBindingHash: sha256Hex(fs.readFileSync(options.releaseBindingPath)), sources, scopedContext: JSON.parse(fs.readFileSync(scopedContextPath, "utf8")) });
        boundedSourceLimits = new Map(boundedPilot.sourceGroups.map((group) => [manifest.sources.find((source) => source.urls.some((url) => url.url === group.sourceUrl))?.sourceId, group.maximumStarts]));
      }
      if (options.only) {
-@@ -1189,7 +1203,7 @@
+@@ -1189,7 +1203,8 @@
        sourceIds: sources.map((source) => source.sourceId),
      });
++    if (runKind === "SCOPED") campaign.bindAttempt(attempt.attemptId);
      const { publisher, attemptNamespace, results, transport } =
 -      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits });
 +      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits, campaign });
@@ -98,7 +101,7 @@
      // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
      // capture path and adds no unregistered bytes to its namespace.
      captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,
-@@ -1397,6 +1411,14 @@
+@@ -1397,6 +1411,16 @@
      { minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },
    );
 
@@ -108,7 +111,9 @@
 +      || sources.some((source) => !bindingSourceIds.has(source.sourceId))) {
 +      throw new Error("BOUNDED_DISPATCH_BINDING_CLOSURE_INCOMPLETE");
 +    }
-+    publisher.writeArtifact(attempt.attemptId, "bounded-dispatch-bindings.json", campaign.bindings);
++    const attemptBinding = publisher.writeArtifact(attempt.attemptId, "bounded-scoped-attempt-binding.json", campaign.attemptBinding);
++    const dispatchBindings = publisher.writeArtifact(attempt.attemptId, "bounded-dispatch-bindings.json", campaign.bindings);
++    publisher.writeArtifact(attempt.attemptId, "bounded-scoped-provenance-references.json", { schemaVersion: 1, type: "bounded-scoped-provenance-references", attemptId: attempt.attemptId, manifestDigest: campaign.manifestDigest, appSnapshotCommit: campaign.appSnapshotCommit, scopedOccurrence: campaign.scopedOccurrence, artifacts: [{ name: "bounded-scoped-attempt-binding.json", sha256: attemptBinding.sha256 }, { name: "bounded-dispatch-bindings.json", sha256: dispatchBindings.sha256 }] });
 +  }
    conditionalCache.persist();
    const transport = buildRunTransportMetadata(conditionalCache, requestScheduler);

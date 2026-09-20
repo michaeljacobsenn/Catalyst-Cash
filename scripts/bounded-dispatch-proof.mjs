@@ -12,6 +12,11 @@ const canonical = value => JSON.stringify(sort(value));
 function sort(value) { return Array.isArray(value) ? value.map(sort) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sort(value[k])])) : value; }
 function fail(reason) { throw new TypeError('bounded dispatch intake: ' + reason); }
+function admissionRequestBytes(request) {
+  return Buffer.from(JSON.stringify({ requestId: request.requestId, sourceId: request.sourceId,
+    url: request.url, attemptId: request.attemptId, manifestDigest: request.manifestDigest,
+    appSnapshotCommit: request.appSnapshotCommit }));
+}
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 function exactLedger(ledgerPath, pilot, trustStore) {
   const resolved = fs.realpathSync(ledgerPath), stat = fs.lstatSync(resolved);
@@ -74,7 +79,7 @@ export function verifyBoundedDispatchIntake({ bindings, receipts, pilot, ledgerP
       const rowBytes = bytes.subarray(d.offset, end + 1), row = JSON.parse(rowBytes);
       if (d.ledgerPath !== resolvedLedger || new URL(r.url).hostname !== group.sourceHost
         || hash(rowBytes) !== d.recordHash || row.type !== 'START'
-        || row.host !== new URL(r.url).hostname || row.transport !== 'watcher-pinned-https:' + hash(Buffer.from(JSON.stringify(r)))
+        || row.host !== new URL(r.url).hostname || row.transport !== 'watcher-pinned-https:' + hash(admissionRequestBytes(r))
         || row.campaign !== 'approved-option-b-supervised-pilot-20260912-group-' + group.index) fail('ledger/request association mismatch');
       const rows = journalRows.filter(j => j.attemptId === core.attemptId && j.id === d.id);
       const start = rows.find(j => j.type === 'STARTED'), settled = rows.find(j => j.type === 'SETTLED');

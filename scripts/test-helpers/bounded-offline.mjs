@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { APPROVED_ACQUISITION_LEDGER } from '../acquisition-approved-extension.mjs';
 import { sha256Canonical } from '../catalog-maintenance-adapter-contracts.mjs';
 import { signCatalogEnvelope } from '../../shared/catalogEnvelopeSignature.js';
+import { a6AuthorityInternals } from '../../shared/a6BoundedPilotAuthority.js';
 import { initializeA6AuthorityRevocationFloor } from '../a6-authority-revocation-floor.mjs';
 
 export const runtime = path.resolve(process.env.OPTION_B_CANDIDATE_ROOT || process.env.CC_WATCHER_RUNTIME || '');
@@ -59,7 +60,7 @@ export async function createOfflineRoleAuthority(root, binding) {
   const trustStoreCanonicalHash = official.officialHostTrustStoreCanonicalHash(trustCore);
   const trustStorePath = path.join(root, 'official-role-trust.json');
   fs.writeFileSync(trustStorePath, official.canonicalOfficialHostJson({ ...trustCore, trustStoreCanonicalHash }) + '\n', { mode: 0o600 });
-  const signRole = (role, actor, capability, credentialId, principalId, privateKey) => {
+  const signRole = (role, actor, capability, credentialId, principalId, privateKey, nonce) => {
     const core = { schemaVersion: 1, type: 'bounded-pilot-role-authorization', role, actor, capability,
       credentialId, principalId, manifestDigest: binding.manifestDigest,
       lifecycleId: binding.lifecycleId, authorityId: binding.authorityId, authorityEpoch: binding.authorityEpoch,
@@ -67,15 +68,17 @@ export async function createOfflineRoleAuthority(root, binding) {
       selectionHash: binding.selectionHash, sourceGroupsHash: binding.sourceGroupsHash,
       releaseBindingHash: binding.releaseBindingHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true,
       decision: 'AUTHORIZE_EXACT_TEN_RECORD_CAPTURE', issuedAt: binding.validFrom,
-      expiresAt: binding.validUntil, nonce: 'bounded-pilot-' + role.toLowerCase() + '-nonce', signatureAlgorithm: 'Ed25519' };
+      expiresAt: new Date(Math.min(Date.parse(binding.validUntil), Date.parse(binding.validFrom) + (role === 'JUDGE' ? 1800 : 3600) * 1000)).toISOString(),
+      nonce, signatureAlgorithm: 'Ed25519' };
     return { ...core, signatureBase64: crypto.sign(null, bounded.roleSigningBytes(core), privateKey).toString('base64') };
   };
+  const reviewerAuthorization = signRole('REVIEWER', keys[0].actor, 'REVIEW_OFFICIAL_HOST', keys[0].credentialId,
+    keys[0].principalId, reviewer.privateKey, 'bounded-pilot-reviewer-nonce');
+  const judgeAuthorization = signRole('JUDGE', keys[1].actor, 'APPROVE_CATALOG_RECORD', keys[1].credentialId,
+    keys[1].principalId, judge.privateKey, await a6AuthorityInternals.reviewerBindingNonce(reviewerAuthorization));
   return { trustStorePath, trustStoreCanonicalHash,
     roles: { reviewerPrincipalId: keys[0].principalId, judgePrincipalId: keys[1].principalId },
-    roleAuthorizations: {
-      reviewer: signRole('REVIEWER', keys[0].actor, 'REVIEW_OFFICIAL_HOST', keys[0].credentialId, keys[0].principalId, reviewer.privateKey),
-      judge: signRole('JUDGE', keys[1].actor, 'APPROVE_CATALOG_RECORD', keys[1].credentialId, keys[1].principalId, judge.privateKey),
-    },
+    roleAuthorizations: { reviewer: reviewerAuthorization, judge: judgeAuthorization },
     standingSigners: { reviewer: reviewer.privateKey, judge: judge.privateKey },
     standingRoleKeys: { reviewer: keys[0], judge: keys[1] },
     revocationAuthorization: { schemaVersion: 1, type: 'bounded-pilot-revocation-authorization',
@@ -140,7 +143,9 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
     root: path.join(stateRoot, 'a6-authority-revocations'),
     authority: config,
   });
+  const scopedContextFor = authority => ({ occurrence: 'daily:2026-03-08', claimToken: 'test-scoped-claim-token', owner: 'test-scoped-owner', ownerEpoch: 1, authorityHash: crypto.createHash('sha256').update(JSON.stringify(authority)).digest('hex'), authorityEpoch: authority.authorityEpoch, cohortHash: crypto.createHash('sha256').update(JSON.stringify(pilot.selectedRecords.map(record => record.recordId).sort())).digest('hex'), selectionHash: authority.selectionHash });
+  const scopedContext = scopedContextFor(config);
   const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
-  const campaign = await loadCampaignAuthority({ file, pilot, runtimeRootHash, context: transport.context, releaseBindingHash: config.releaseBindingHash, sources });
-  return { ...f, file, config, sign, pilot, sources, transport, stateRoot, campaign, runtimeRootHash, roleAuthority };
+  const campaign = await loadCampaignAuthority({ file, pilot, runtimeRootHash, context: transport.context, releaseBindingHash: config.releaseBindingHash, sources, scopedContext });
+  return { ...f, file, config, sign, pilot, sources, transport, stateRoot, campaign, runtimeRootHash, roleAuthority, scopedContext, scopedContextFor };
 }

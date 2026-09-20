@@ -11,8 +11,23 @@ import { verifyBoundedPilotAuthorization } from './bounded-pilot-authorization.m
 import { verifyA6RuntimeRevocationFloor, withA6ActiveAuthority } from './a6-authority-revocation-floor.mjs';
 
 const trustedPath = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-pilot-authorization.json');
+const HASH = /^[a-f0-9]{64}$/;
+const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
+const OCCURRENCE = /^daily:\d{4}-\d\d-\d\d$/;
+const ATTEMPT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const campaigns = new WeakSet();
 export const isCampaignAuthority = value => campaigns.has(value);
+function exact(value, keys) { return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join('|') === [...keys].sort().join('|'); }
+function scopedOccurrence(value, authority, authorityBytes, pilot) {
+  if (!exact(value, ['authorityEpoch', 'authorityHash', 'claimToken', 'cohortHash', 'occurrence', 'owner', 'ownerEpoch', 'selectionHash'])
+    || !OCCURRENCE.test(value.occurrence || '') || !TOKEN.test(value.claimToken || '') || !TOKEN.test(value.owner || '')
+    || !Number.isSafeInteger(value.ownerEpoch) || value.ownerEpoch < 1 || !Number.isSafeInteger(value.authorityEpoch) || value.authorityEpoch < 1
+    || !HASH.test(value.authorityHash || '') || !HASH.test(value.cohortHash || '') || !HASH.test(value.selectionHash || '')
+    || value.authorityHash !== crypto.createHash('sha256').update(authorityBytes).digest('hex')
+    || value.cohortHash !== crypto.createHash('sha256').update(JSON.stringify(pilot.selectedRecords.map(record => record.recordId).sort())).digest('hex')
+    || value.authorityEpoch !== authority.authorityEpoch || value.selectionHash !== authority.selectionHash) fail('SCOPED_OCCURRENCE_CONTEXT_INVALID');
+  return Object.freeze(structuredClone(value));
+}
 // Existing governed source mutations are durable registry entries. SCOPED
 // preserves their complete registered source objects rather than replacing them
 // with discovery-only placeholders (which deliberately contain no facts).
@@ -35,7 +50,7 @@ function protectedBytes(file) {
     return fs.readFileSync(fd);
   } finally { fs.closeSync(fd); }
 }
-export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, context, releaseBindingHash, sources }) {
+export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, context, releaseBindingHash, sources, scopedContext = null }) {
   if (!file) fail('CUMULATIVE_AUTHORITY_REQUIRED');
   const bytes = protectedBytes(file), authority = JSON.parse(bytes);
   const offline = authority.mode === 'OFFLINE_QUALIFICATION';
@@ -66,6 +81,7 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       validateA6PilotAllocation(authority.allocation, authority);
     } catch { fail('AUTHORITY_ALLOCATION_INVALID'); }
   }
+  const scoped = scopedOccurrence(scopedContext, authority, bytes, pilot);
   const ledger = fs.realpathSync(authority.ledgerPath), stat = fs.statSync(ledger);
   if (!stat.isFile() || stat.nlink !== 1) fail('LEDGER_IDENTITY_INVALID');
   if (offline && !ledger.startsWith(path.dirname(file) + path.sep)) fail('QUALIFICATION_LEDGER_ISOLATION_REQUIRED');
@@ -91,11 +107,23 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       || current.size !== credentialStat.size || current.mode !== credentialStat.mode) fail('WATCHER_CREDENTIAL_CHANGED');
   };
   verify();
+  let attemptBinding = null;
   const campaign = Object.freeze({
     bindings: [],
-    manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
+    get attemptBinding() { return attemptBinding; },
+    manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit, scopedOccurrence: scoped,
+    bindAttempt(attemptId) {
+      verify();
+      if (!ATTEMPT.test(attemptId) || attemptBinding !== null) fail('SCOPED_ATTEMPT_BINDING_INVALID');
+      const core = { schemaVersion: 1, type: 'bounded-scoped-attempt-binding', attemptId, manifestDigest: this.manifestDigest,
+        appSnapshotCommit: this.appSnapshotCommit, scopedOccurrence: this.scopedOccurrence };
+      const signatureBase64 = crypto.sign(null, Buffer.from('bounded-scoped-attempt-binding-v1\n' + canonicalWatcherTransportJson(core)), context.signingCredential.privateKey).toString('base64');
+      attemptBinding = Object.freeze({ ...core, signatureBase64, bindingCanonicalHash: watcherTransportHashJson({ ...core, signatureBase64 }) });
+      return attemptBinding;
+    },
     admit({ sourceId, url, attemptId }) {
       verify();
+      if (attemptBinding?.attemptId !== attemptId) fail('SCOPED_ATTEMPT_BINDING_INVALID');
       if (!groupBySource.has(sourceId)) fail('SOURCE_OUTSIDE_COHORT');
       const group = pilot.sourceGroups[groupBySource.get(sourceId)];
       const sourceAttempt = attemptId + '\u0000' + sourceId;
@@ -124,7 +152,8 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
 export function persistDispatchBinding({ stateRoot, context, receipt, dispatches, campaign }) {
   campaign.verify();
   const group = campaign.groupForSource(receipt.sourceId);
-  if (!dispatches?.length || dispatches.some(d => d.request.attemptId !== receipt.attemptId
+  if (!campaign.attemptBinding || campaign.attemptBinding.attemptId !== receipt.attemptId
+    || !dispatches?.length || dispatches.some(d => d.request.attemptId !== receipt.attemptId
     || d.request.sourceId !== receipt.sourceId || d.request.manifestDigest !== campaign.manifestDigest
     || d.request.appSnapshotCommit !== campaign.appSnapshotCommit)
     || dispatches[0].url !== group.sourceUrl || receipt.requestedUrl !== group.sourceUrl) fail('DISPATCH_ASSOCIATION_INVALID');
@@ -137,7 +166,7 @@ export function persistDispatchBinding({ stateRoot, context, receipt, dispatches
   const core = { schemaVersion: 1, type: 'bounded-watcher-dispatch-binding', manifestDigest: campaign.manifestDigest,
     appSnapshotCommit: campaign.appSnapshotCommit, receiptCanonicalHash: receipt.receiptCanonicalHash,
     capture: receipt.capture, sourceId: receipt.sourceId, attemptId: receipt.attemptId,
-    signer: receipt.signer, dispatches };
+    signer: receipt.signer, scopedOccurrence: campaign.scopedOccurrence, dispatches };
   const signed = { ...core, signatureBase64: crypto.sign(null,
     Buffer.from('bounded-watcher-dispatch-binding-v1\n' + canonicalWatcherTransportJson(core)), context.signingCredential.privateKey).toString('base64') };
   const binding = { ...signed, bindingCanonicalHash: watcherTransportHashJson(signed) };

@@ -1,19 +1,46 @@
-// Synthetic local bridge: selection verification precedes every maintenance command.
+// Local bridge: regular maintenance verifies selection first; scoped runs claim before selector/spawn. It never installs a timer.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
 import { maintenanceCLI } from "./freshness-local-maintenance.mjs";
+import { runScopedOccurrence } from "./freshness-scoped-occurrence.mjs";
+import { supervisedExecutableSelection, verifyExecutableSelection } from "./option-b-protected-selection.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export async function simulatedMaintenanceBridge({ stage, args }) {
-  // Only the generated selector beside this committed bridge is eligible.
-  const selector = await import(pathToFileURL(path.join(ROOT, "scripts/disposable-option-b-protected-selection.mjs")).href);
-  const selection = await selector.verifyExecutableSelection(stage);
+function scopedInput(args) {
+  if (!Array.isArray(args) || args.length !== 3 || args[0] !== "scoped-run" || args[1] !== "--scoped-input") throw new Error("SCOPED_INPUT_REQUIRED");
+  const file = path.resolve(args[2]);
+  if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) throw new Error("UNSAFE_SCOPED_INPUT");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+async function verifySelectionBinding(stageDirectory, input, { verifySelection = verifyExecutableSelection, verifyTuple = verifyExactTuple } = {}) {
+  const selection = await verifySelection(stageDirectory);
+  if (input?.assignment?.selectionHash !== selection.selectionHash || input.assignment.stageDirectory !== selection.directory || typeof input.assignment.protectedRoot !== "string" || !path.isAbsolute(input.assignment.protectedRoot)) throw new Error("SCOPED_SELECTION_BINDING_REQUIRED");
   const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
-  const binding = verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(stage, "runtime") });
-  if (!Array.isArray(args) || !["status", "copy", "enqueue", "wake", "calendar-status", "calendar-missed-tick"].includes(args[0])) throw new Error("SIMULATED_MAINTENANCE_COMMAND_REQUIRED");
+  return verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
+}
+export async function simulatedMaintenanceBridge({ stage, args, reportScoped = null, admitScoped = null, executeSelection = supervisedExecutableSelection, compileScoped = null, verifySelection = verifyExecutableSelection, verifyTuple = verifyExactTuple }) {
+  if (!Array.isArray(args) || !["status", "copy", "enqueue", "wake", "calendar-status", "calendar-missed-tick", "scoped-run"].includes(args[0])) throw new Error("SIMULATED_MAINTENANCE_COMMAND_REQUIRED");
   if (args[0] === "wake" && !args.includes("--fake-result")) throw new Error("SYNTHETIC_TRANSPORT_REQUIRED");
+  if (args[0] === "scoped-run") {
+    if (typeof reportScoped !== "function" || typeof admitScoped !== "function" || typeof executeSelection !== "function" || (compileScoped !== null && typeof compileScoped !== "function")) throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+    const input = scopedInput(args); let binding = null;
+    const admitted = await admitScoped({ assignment: input.assignment, owner: input.owner, ownerEpoch: input.epoch, now: input.now });
+    if (!admitted?.authority || typeof admitted.authority !== "object") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+    const outcome = await runScopedOccurrence({ root: input.root, owner: input.owner, epoch: input.epoch, now: input.now,
+      completedAt: input.completedAt ?? input.now, assignment: { ...input.assignment, stageRoot: input.assignment.protectedRoot }, authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence: admitted.authorityEvidence,
+       report: reportScoped, execute: async (protectedRoot, claim, retainExecution) => {
+      binding = await verifySelectionBinding(stage, input, { verifySelection, verifyTuple });
+       const execution = await executeSelection(protectedRoot, { claim, authorityHash: admitted.authorityHash });
+       retainExecution(execution);
+       return compileScoped ? compileScoped({ execution, binding, claim, authorityHash: admitted.authorityHash, input: structuredClone(input), authority: structuredClone(admitted.authority) }) : execution;
+    } });
+    return { binding, outcome, authority: "NONE", enabled: false, operationalCredit: "NONE" };
+  }
+  const selection = await verifySelection(stage);
+  const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
+  const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
   const outcome = await maintenanceCLI(args);
   return { binding, outcome, authority: "NONE", enabled: false, operationalCredit: "NONE" };
 }

@@ -103,9 +103,10 @@ test('duplicate authority reissuance across repeated reloads cannot reset durabl
   const { loadCampaignAuthority } = await native('lib/bounded-campaign.mjs');
   const group = f.pilot.sourceGroups[0];
   const before = ledger.readAcquisitionLedger(f.ledgerPath).starts;
-  const admit = (campaign, attemptId) => campaign.admit({
-    sourceId: 'source-0', url: group.sourceUrl, attemptId,
-  });
+  const admit = (campaign, attemptId) => {
+    campaign.bindAttempt(attemptId);
+    return campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId });
+  };
 
   admit(f.campaign, 'first-authority-use');
   const { signature: _firstSignature, ...firstUnsigned } = f.config;
@@ -121,6 +122,7 @@ test('duplicate authority reissuance across repeated reloads cannot reset durabl
       context: f.transport.context,
       releaseBindingHash: reissued.releaseBindingHash,
       sources: f.sources,
+      scopedContext: f.scopedContextFor(reissued),
     });
     admit(reloaded, attemptId);
   }
@@ -184,6 +186,7 @@ for (const behavior of ['redirect', 'retry', 'normal']) test('real request gate 
   const { fetchPinnedHttps, createHostRequestScheduler } = await native('lib/secure-transport.mjs');
   const { createPersistentConditionalRequestCache } = await native('lib/transport-cache.mjs');
   const namespace = path.join(f.root, 'attempt'); fs.mkdirSync(namespace);
+  f.campaign.bindAttempt('disposable-attempt');
   const gate = createRequestAdmissionControl(namespace, { kind: 'SCOPED', campaign: f.campaign, attemptId: 'disposable-attempt' });
   const g = f.pilot.sourceGroups[0];
   const response = await gate.source('source-0', () => fetchPinnedHttps(g.sourceUrl, { url: g.sourceUrl, allowedHosts: [g.sourceHost], contentType: 'HTML' },
@@ -204,6 +207,7 @@ test('SCOPED cannot reach transport without cumulative authority', async t => {
 test('crash after durable admission leaves an open request and restart consumes a new start', async t => {
   const f = await campaignFixture(t), { createRequestAdmissionControl, validateAdmissionJournalText } = await native('lib/request-admission.mjs');
   const first = path.join(f.root, 'first-attempt'); fs.mkdirSync(first);
+  f.campaign.bindAttempt('crashed-attempt');
   const gate = createRequestAdmissionControl(first, { kind: 'SCOPED', campaign: f.campaign, attemptId: 'crashed-attempt' });
   await assert.rejects(gate.source('source-0', async () => {
     await gate.enter(f.pilot.sourceGroups[0].sourceUrl, 'source-0', Date.now() + 5000);
@@ -211,7 +215,7 @@ test('crash after durable admission leaves an open request and restart consumes 
   }), /simulated process death/);
   assert.equal(validateAdmissionJournalText(fs.readFileSync(gate.journalPath, 'utf8')), 'openRequests');
   const second = path.join(f.root, 'second-attempt'); fs.mkdirSync(second);
-  const restarted = createRequestAdmissionControl(second, { kind: 'SCOPED', campaign: f.campaign, attemptId: 'restarted-attempt' });
+  const restarted = createRequestAdmissionControl(second, { kind: 'SCOPED', campaign: f.campaign, attemptId: 'crashed-attempt' });
   await restarted.source('source-0', async () => {
     const slot = await restarted.enter(f.pilot.sourceGroups[0].sourceUrl, 'source-0', Date.now() + 5000);
     slot.finish(null, new Error('deliberate refusal before transport'));
@@ -223,6 +227,7 @@ test('transport completion alone cannot manufacture an authenticated receipt', a
   const f = await campaignFixture(t), { createRequestAdmissionControl, validateAdmissionJournalText } = await native('lib/request-admission.mjs');
   const { fetchPinnedHttps, createHostRequestScheduler } = await native('lib/secure-transport.mjs');
   const namespace = path.join(f.root, 'transport-only'); fs.mkdirSync(namespace);
+  f.campaign.bindAttempt('transport-only-attempt');
   const gate = createRequestAdmissionControl(namespace, { kind: 'SCOPED', campaign: f.campaign, attemptId: 'transport-only-attempt' });
   const group = f.pilot.sourceGroups[0];
   const response = await gate.source('source-0', () => fetchPinnedHttps(group.sourceUrl,
@@ -236,6 +241,7 @@ test('transport completion alone cannot manufacture an authenticated receipt', a
 test('authority revocation between dispatches refuses before another cumulative start', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
   const before = ledger.readAcquisitionLedger(f.ledgerPath).starts;
+  f.campaign.bindAttempt('before-revocation');
   f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'before-revocation' });
   fs.writeFileSync(f.file, JSON.stringify(await f.sign({ ...f.config, revoked: true })));
   assert.throws(() => f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'after-revocation' }),
@@ -244,6 +250,7 @@ test('authority revocation between dispatches refuses before another cumulative 
 });
 test('campaign rereads the protected revocation floor between dispatches before ledger admission', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
+  f.campaign.bindAttempt('before-floor-change');
   f.campaign.admit({ sourceId: 'source-0', url: group.sourceUrl, attemptId: 'before-floor-change' });
   const afterFirst = ledger.readAcquisitionLedger(f.ledgerPath).starts;
   const genesis = path.join(f.stateRoot, 'a6-authority-revocations/genesis.json');
@@ -258,6 +265,7 @@ test('campaign rereads the protected revocation floor between dispatches before 
 test('same-host path substitution refuses before its first dispatch is admitted', async t => {
   const f = await campaignFixture(t), group = f.pilot.sourceGroups[0];
   const wrong = new URL(group.sourceUrl); wrong.pathname += '/different-product';
+  f.campaign.bindAttempt('wrong-initial-url');
   assert.throws(() => f.campaign.admit({ sourceId: 'source-0', url: wrong.href, attemptId: 'wrong-initial-url' }),
     /INITIAL_URL_OUTSIDE_COHORT/);
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
