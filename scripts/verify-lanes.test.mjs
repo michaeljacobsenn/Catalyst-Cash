@@ -78,12 +78,16 @@ describe("verification lanes", () => {
     ]);
     const release = new Set(VERIFY_LANES["catalog-release"].steps);
     for (const step of VERIFY_LANES["worker-release"].steps) expect(release.has(step)).toBe(true);
-    for (const truthGate of [
+    // Excluded on purpose: the currentness gates (coverage, evidence SLA, receipt,
+    // cancellation-link freshness, semantic-registry currentness, published-claim
+    // expiry) and the catalog-data gates over records, record evidence and
+    // sources, which verify data the Worker deployable does not ship.
+    for (const catalogDataGate of [
       "rewards:catalog:coverage", "catalog:rewards-evidence:check", "catalog:rewards-evidence:receipt:check",
       "catalog:cancellation-links:check", "catalog:semantic-registry:check", "catalog:published-claims:check",
       "catalog:records:check", "catalog:record-evidence:check", "catalog:sources:check",
     ]) {
-      expect(VERIFY_LANES["worker-release"].steps).not.toContain(truthGate);
+      expect(VERIFY_LANES["worker-release"].steps).not.toContain(catalogDataGate);
     }
   });
 
