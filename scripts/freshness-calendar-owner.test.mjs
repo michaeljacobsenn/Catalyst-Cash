@@ -6,6 +6,10 @@ import { DatabaseSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
 import { ROOT } from "./freshness-incident-completion.test-fixture.mjs";
+
+// The in-workspace fixture roots live under .local-test-logs, which is untracked and
+// absent in a clean worktree; create it so these tests do not depend on prior local runs.
+fs.mkdirSync(path.join(ROOT, ".local-test-logs"), { recursive: true });
 import { reserveBudget, settleReservation } from "./freshness-budget-ledger.mjs";
 import { calendarStatus, claimCalendar, completeCalendar, initializeCalendar, latestCalendarOccurrence, missedRunSimulation, quiesceCalendar, requireCompletedOccurrence } from "./freshness-calendar-owner.mjs";
 import { digest, initializeOutbox, publishTask } from "./freshness-notification-outbox.mjs";

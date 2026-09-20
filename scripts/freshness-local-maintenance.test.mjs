@@ -6,6 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSyntheticFixtureBody } from "./apple-card-connected-capture.mjs";
 import { loadDurableRuntime, openDurableState, syncSyntheticDurableManifest } from "./apple-card-durable-lifecycle.mjs";
 import { ROOT, cleanupWorkspaces, stateWithUpkeepIncident, workspace } from "./freshness-incident-completion.test-fixture.mjs";
+
+// The in-workspace fixture roots live under .local-test-logs, which is untracked and
+// absent in a clean worktree; create it so these tests do not depend on prior local runs.
+fs.mkdirSync(path.join(ROOT, ".local-test-logs"), { recursive: true });
 import { reserveBudget, settleReservation } from "./freshness-budget-ledger.mjs";
 import { digest } from "./freshness-notification-outbox.mjs";
 import { completeIncident, loadIncidentGateways, openIncidents } from "./freshness-incident-completion.mjs";
