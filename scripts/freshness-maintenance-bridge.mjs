@@ -165,9 +165,43 @@ function ledgerObservation(file) {
   return { path: file, lines: bytes.toString("utf8").split("\n").filter(Boolean).length, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 function reasonOf(error) {
+  // The accepted runtime raises ControlPlaneError(code, prose): its code is the reason, its
+  // message is not ("record release is outside the allowed age" is not the code "record").
+  if (typeof error?.code === "string" && TOKEN.test(error.code)) return error.code;
   const message = String(error?.message || "");
   const trimmed = message.replace(/^(selection|scoped compiler|exact tuple): /, "").split(/\s/)[0];
   return TOKEN.test(trimmed) ? trimmed : "SCOPED_EXECUTOR_ERROR";
+}
+const canonicalEnvironment = (value) => JSON.stringify(Object.entries(value && typeof value === "object" ? value : {}).sort(([a], [b]) => a < b ? -1 : 1));
+// The production compile step, named so the exact lane can drive it over a real child's
+// attempt with the real compiler and real artifact formats. The child reports where and under
+// what it ran; all of it must agree with the admitted authority and the verified selection
+// before the attempt is read: the state root that holds the attempt, the sealed runtime it
+// ran from and that runtime's hash, and the trust environment. The FULL anchor is the record
+// release at the configured native release directory, read by the prior (accepted) runtime
+// against the verified selection's application snapshot; the bridge passes the admitted
+// authority, which in production is the very document the selector handed the child.
+export async function compileProductionScopedOccurrence({ selection, authority, config, execution, manifest, now, ledgerPath }) {
+  const runtimeRoot = path.join(selection.directory, "runtime");
+  const nativeRoot = selection.prior?.root;
+  if (typeof nativeRoot !== "string" || !path.isAbsolute(nativeRoot) || typeof config?.nativeReleaseDirectory !== "string" || !path.isAbsolute(config.nativeReleaseDirectory)) throw new Error("SCOPED_COMPILE_INPUTS_REQUIRED");
+  if (!execution || typeof execution !== "object" || execution.code !== 0 || typeof execution.attemptId !== "string" || !TOKEN.test(execution.attemptId)
+    || !execution.expected || typeof execution.expected !== "object") throw new Error("SCOPED_EXECUTION_RESULT_REQUIRED");
+  if (execution.stateRoot !== authority.stateRoot || execution.runtimeRoot !== runtimeRoot || execution.runtimeRootHash !== selection.candidate?.rootHash
+    || canonicalEnvironment(execution.watcherEnvironment) !== canonicalEnvironment(authority.watcherEnvironment)) throw new Error("SCOPED_EXECUTION_BINDING_MISMATCH");
+  const { CatalogLedger } = await import(pathToFileURL(path.join(nativeRoot, "lib/control-plane.mjs")).href);
+  const { watcherTransportPublicTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/watcher-transport-provenance.mjs")).href);
+  const { officialHostTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/official-host-role-auth.mjs")).href);
+  const ledger = new CatalogLedger(path.join(execution.stateRoot, "catalog-control.sqlite"), { clock: () => new Date(now),
+    watcherTransportRuntimePackageRootHash: selection.candidate.rootHash,
+    watcherTransportTrustPolicy: watcherTransportPublicTrustPolicyFromEnvironment(authority.watcherEnvironment),
+    officialHostTrustPolicy: officialHostTrustPolicyFromEnvironment(authority.watcherEnvironment) });
+  try {
+    return await compileVerifiedScopedOccurrence({ catalogLedger: ledger, attemptId: execution.attemptId, expected: execution.expected,
+      authorityEvidence: execution.authorityEvidence ?? null, nativeRuntimeRoot: nativeRoot, scopedRuntimeRoot: runtimeRoot,
+      releaseDirectory: config.nativeReleaseDirectory, appSnapshotCommit: selection.app.applicationSnapshotCommit, asOf: now,
+      pilot: manifest, ledgerPath });
+  } finally { ledger.close(); }
 }
 function noticeText(occurrence, outcome, transportTrace) {
   const lastReport = [...transportTrace].reverse().find((entry) => entry.operation === "report");
@@ -230,23 +264,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   }
   let occurrence = null, execution = null, compilation = null;
   if (claimNew) {
-    const runtimeRoot = path.join(selection.directory, "runtime");
-    const compile = async (selected) => {
-      const nativeRoot = selection.prior.root;
-      const { CatalogLedger } = await import(pathToFileURL(path.join(nativeRoot, "lib/control-plane.mjs")).href);
-      const { watcherTransportPublicTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/watcher-transport-provenance.mjs")).href);
-      const { officialHostTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/official-host-role-auth.mjs")).href);
-      const ledger = new CatalogLedger(path.join(authority.stateRoot, "catalog-control.sqlite"), { clock: () => new Date(now),
-        watcherTransportRuntimePackageRootHash: selection.candidate.rootHash,
-        watcherTransportTrustPolicy: watcherTransportPublicTrustPolicyFromEnvironment(authority.watcherEnvironment),
-        officialHostTrustPolicy: officialHostTrustPolicyFromEnvironment(authority.watcherEnvironment) });
-      try {
-        return await compileVerifiedScopedOccurrence({ catalogLedger: ledger, attemptId: selected.attemptId, expected: selected.expected,
-          authorityEvidence: selected.authorityEvidence ?? null, nativeRuntimeRoot: nativeRoot, scopedRuntimeRoot: runtimeRoot,
-          releaseDirectory: config.nativeReleaseDirectory, appSnapshotCommit: selection.app.applicationSnapshotCommit, asOf: now,
-          pilot: manifest, ledgerPath });
-      } finally { ledger.close(); }
-    };
+    const compile = (selected) => compileProductionScopedOccurrence({ selection, authority, config, execution: selected, manifest, now, ledgerPath });
     occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort },
       authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence, report: transport.report,
       execute: async (protectedRoot, claim, retainExecution) => {
@@ -257,7 +275,10 @@ export async function productionScopedRunBridge({ root, stage, authority, author
         retainExecution(selected);
         try {
           const compiled = compileScoped ? await compileScoped({ execution: selected, selection, manifest, authority: admitted.authority, now }) : await compile(selected);
-          compilation = { ok: true, eligibleRecordCount: compiled.accounting.eligibleRecordCount }; return compiled;
+          // The receipt names the FULL anchor the day was compiled against: a stale or
+          // wrong-snapshot release is refused above, and a fresh one is identified here.
+          compilation = { ok: true, eligibleRecordCount: compiled.accounting.eligibleRecordCount, nativeReleaseDirectory: config.nativeReleaseDirectory,
+            nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null }; return compiled;
         }
         catch (error) {
           compilation = { ok: false, code: reasonOf(error) };

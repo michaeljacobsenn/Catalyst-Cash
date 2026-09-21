@@ -113,7 +113,9 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const cleanupTasks = [];
   const transport = transportHelper.createWatcherTransportFixture({ after: (f) => cleanupTasks.push(f) }, stateRoot,
     watcherRuntimePackageRootHash ? { runtimePackageRootHash: watcherRuntimePackageRootHash } : {});
-  const trust = hostHelper.createOfficialHostTestTrust();
+  // The host trust lives inside this fixture's own root, so a harness that pins its roots
+  // can name it and so its cleanup is the fixture's cleanup.
+  const trust = hostHelper.createOfficialHostTestTrust({ root: path.join(root, "host-trust") });
   cleanupTasks.push(trust.cleanup);
   const ledger = new control.CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"), {
     clock: () => new Date(now), officialHostTrustPolicy: trust.trustPolicy, ...transport.ledgerOptions });

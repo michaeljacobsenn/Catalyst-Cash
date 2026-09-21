@@ -20,6 +20,10 @@ import { createScopedWorkerPipeline } from "./test-helpers/scoped-worker-pipelin
 import { resolveExactTuple } from "./freshness-exact-tuple.mjs";
 import { initializeCalendar, latestCalendarOccurrence } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { initializeOutbox, outboxStatus } from "./freshness-notification-outbox.mjs";
+import { compileProductionScopedOccurrence, productionScopedRunBridge } from "./freshness-maintenance-bridge.mjs";
+import { spawnSync } from "node:child_process";
+import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
@@ -99,9 +103,12 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   for (let group = 0; group < 10; group += 1) seed(h.ledgerPath, 1, group);
   const ledgerPrefix = fs.readFileSync(h.ledgerPath);
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
+  // One official-host trust store, as in production: the keys that signed the FULL anchor's
+  // evidence are the A6 reviewer/judge keys the policy names and the child's environment reads.
   const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, lifecycleId, authorityId: lifecycleId + "-e1",
     authorityEpoch: 1, appSnapshotCommit: pilot.applicationSnapshotCommit, runtimeRootHash, selectionHash: stage.selectionHash,
-    sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash, releaseBundle: bundle, releaseBinding: binding, validFrom, validUntil });
+    sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash, releaseBundle: bundle, releaseBinding: binding, validFrom, validUntil }, { hostTrust: f.trust });
+  assert.equal(roleAuthority.trustStoreCanonicalHash, f.trust.trustStoreCanonicalHash, "A6 role trust is the FULL anchor's host trust");
   const admissionRoot = path.join(h.root, "admission"); fs.mkdirSync(admissionRoot, { mode: 0o700 });
   const watcherEnvironment = {
     CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: roleAuthority.trustStorePath,
@@ -250,6 +257,131 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   assert.equal(worker.submissions.length, 1);
   assert.equal(worker.requests.length, 1);
   assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM attempts WHERE run_kind='SCOPED'").get().n, 1);
+
+  // The production bridge's own compile step — the function `--supervised` calls after the
+  // child returns — over this real attempt, with the real compiler, the accepted prior
+  // runtime and the real FULL record release. The harness wrapper above proved the compiler;
+  // this proves the bridge's assembly of its inputs and its refusals. B is passed as the
+  // authority because B is the document the child executed under; in production the bridge
+  // passes the admitted authority, which is that same document.
+  const sealedVariant = (mutate) => {
+    const directory = fs.mkdtempSync(path.join(h.root, "release-variant-"));
+    for (const name of fs.readdirSync(fullAnchor.directory)) fs.copyFileSync(path.join(fullAnchor.directory, name), path.join(directory, name));
+    const { bundleCanonicalHash: _sealed, ...base } = JSON.parse(fs.readFileSync(path.join(directory, "manifest.json"), "utf8"));
+    mutate(base);
+    fs.writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ ...base, bundleCanonicalHash: f.control.hashJson(base) }, null, 2) + "\n");
+    return directory;
+  };
+  const compileArgs = { selection: stage, authority: execution, config: { nativeReleaseDirectory: fullAnchor.directory }, execution: selected, manifest: pilot, now, ledgerPath: h.ledgerPath };
+  await t.test("the production compile step reproduces the harness compilation over the same attempt", async () => {
+    const produced = await compileProductionScopedOccurrence(compileArgs);
+    assert.deepEqual(produced.accounting, compiled.accounting);
+    assert.deepEqual(produced.nativeOutcomes, compiled.nativeOutcomes);
+    assert.deepEqual(produced.reportCapability, compiled.reportCapability);
+    assert.equal(produced.reportCapability.fullAnchor.nativeReleaseId, fullAnchor.verified.manifest.releaseId);
+    assert.equal(produced.reportCapability.fullAnchor.appSnapshotCommit, stage.app.applicationSnapshotCommit);
+    assert.match(produced.reportCapability.fullAnchor.nativeBridgeHash, /^[a-f0-9]{64}$/);
+    assert.equal(produced.reportCapability.fullAnchor.nativeBridgeHash, fullAnchor.verified.receiptBridge.document.bundleCanonicalHash, "the anchor named is the bridge the reader authenticated");
+    assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM attempts WHERE run_kind='SCOPED'").get().n, 1, "compilation reads; it never writes an attempt");
+    assert.deepEqual(fs.readFileSync(h.ledgerPath), ledgerAfter, "compilation spends nothing");
+  });
+  await t.test("a stale FULL record release is refused by age, with the runtime's code, before any outcome exists", async () => {
+    const stale = sealedVariant((base) => { base.generatedAt = new Date(Date.parse(now) - 8 * 86_400_000).toISOString(); });
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, config: { nativeReleaseDirectory: stale } }), (error) => error.code === "RECORD_RELEASE_STALE");
+  });
+  await t.test("a FULL record release for another application snapshot is refused as invalid, not consumed", async () => {
+    const other = sealedVariant((base) => { base.appSnapshotCommit = "0".repeat(39) + "1"; });
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, config: { nativeReleaseDirectory: other } }),
+      (error) => error.code === "RECORD_RELEASE_INVALID" && /app commit differs/.test(error.message));
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, config: { nativeReleaseDirectory: path.join(h.root, "absent-release") } }), (error) => error.code === "RECORD_RELEASE_PATH_UNSAFE");
+  });
+  await t.test("an execution that does not agree with the admitted authority and verified selection is refused before the attempt is read", async () => {
+    // The A/B boundary itself: A admitted, B executed. The compile step refuses A's view of a B execution.
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, authority: admission }), /SCOPED_EXECUTION_BINDING_MISMATCH/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, execution: { ...selected, runtimeRootHash: "9".repeat(64) } }), /SCOPED_EXECUTION_BINDING_MISMATCH/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, execution: { ...selected, watcherEnvironment: { ...selected.watcherEnvironment, CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: "9".repeat(64) } } }), /SCOPED_EXECUTION_BINDING_MISMATCH/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, execution: { ...selected, code: 78 } }), /SCOPED_EXECUTION_RESULT_REQUIRED/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, execution: { ...selected, runtimeRoot: path.join(h.root, "elsewhere") } }), /SCOPED_EXECUTION_BINDING_MISMATCH/);
+    // Disagreement is refused before the anchor is even opened: a stale release behind a mismatch never reports as stale.
+    const staleBehindMismatch = sealedVariant((base) => { base.generatedAt = new Date(Date.parse(now) - 8 * 86_400_000).toISOString(); });
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, authority: admission, config: { nativeReleaseDirectory: staleBehindMismatch } }), /SCOPED_EXECUTION_BINDING_MISMATCH/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, config: {} }), /SCOPED_COMPILE_INPUTS_REQUIRED/);
+    await assert.rejects(compileProductionScopedOccurrence({ ...compileArgs, execution: { ...selected, attemptId: "attempt-substituted" } }), /attempt is not an immutable published commit/);
+  });
+  // The production bridge itself, in its settle-only composition (`--reconcile`): real TEST-pinned
+  // admission of A, the real selector verification, the real HTTPS transport over an injected
+  // fetch into the real Worker route and SQL, and a claim a dead process left behind.
+  await t.test("the production bridge settles an interrupted claim: closed as interrupted, reported INCOMPLETE, notified, nothing executed or spent", async () => {
+    const previousHome = process.env.HOME;
+    const home = fs.mkdtempSync(path.join(h.root, "home-"));
+    process.env.HOME = home;
+    try {
+      const referenceDirectory = path.join(home, ".config", "catalystcash", "freshness");
+      fs.mkdirSync(referenceDirectory, { recursive: true, mode: 0o700 });
+      const referenceFile = path.join(referenceDirectory, "scoped-report-token");
+      const bridgeWorker = createScopedWorkerPipeline({ context, authority: { authorityId: shared.authorityId, authorityEpoch: 1 }, pilot });
+      t.after(() => bridgeWorker.close());
+      fs.writeFileSync(referenceFile, `${bridgeWorker.env.CATALOG_CONTROL_SCOPED_REPORT_TOKEN}\n`, { mode: 0o400 });
+      const bridgeRoot = path.join(h.root, "bridge-protected"); fs.mkdirSync(bridgeRoot, { mode: 0o700 });
+      const maintenance = fs.realpathSync(fs.mkdtempSync(path.join(ROOT, ".tmp-paired-production-")));
+      t.after(() => fs.rmSync(maintenance, { recursive: true, force: true }));
+      initializeCalendar(maintenance, { owner, now }); initializeScopedOccurrenceState(maintenance, { owner, now }); initializeOutbox(maintenance, owner);
+      const policyFile = path.join(h.root, "issuance-policy.json");
+      fs.writeFileSync(policyFile, JSON.stringify(policy), { mode: 0o600 });
+      fs.writeFileSync(path.join(bridgeRoot, "scoped-run.json"), JSON.stringify({ schemaVersion: 1, type: "production-scoped-run", maintenanceRoot: maintenance, owner, epoch: 1,
+        policyFile, nativeReleaseDirectory: fullAnchor.directory, endpoint: "https://api.catalystcash.test", reportCredentialRef: `file:${referenceFile}`, timeoutMs: 5000 }), { mode: 0o600 });
+      const fetch = async (url, init) => {
+        const request = new Request(url, { method: init.method, headers: init.headers, body: init.body });
+        return handleCatalogControlRoute({ request, url: new URL(request.url), env: bridgeWorker.env, workerLog() {} });
+      };
+      // A previous process claimed today's occurrence under this authority — in the production
+      // bridge's own claim shape, admission and execution being one document (A/A evidence) —
+      // and died before a report existed.
+      const dead = { root: maintenance, owner, epoch: 1, now, assignment: { selectionHash: stage.selectionHash, stageRoot: bridgeRoot, cohort },
+        authority: { id: shared.authorityId, epoch: 1, validFrom, validUntil, selectionHash: stage.selectionHash, cohortHash: context.cohortHash, allocation, manifestDigest: pilot.manifestDigest,
+          appSnapshotCommit: pilot.applicationSnapshotCommit, runtimeRootHash, releaseBindingHash, sourceGroupsHash: allocation.sourceGroupsHash },
+        admissionAuthorityHash: authenticated.admissionHash,
+        authorityEvidence: { admissionCanonicalHash: authenticated.admissionHash, executionCanonicalHash: authenticated.admissionHash, executionBytesHash: sha256(JSON.stringify(admission)) } };
+      const module = new URL("./freshness-scoped-occurrence.mjs", import.meta.url).href;
+      const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(dead)}, execute: async () => process.exit(74), report: async () => {} });`], { encoding: "utf8" });
+      assert.equal(child.status, 74, child.stderr);
+      assert.equal(scopedOccurrenceStatus(maintenance).rows[0].status, "CLAIMED");
+      const ledgerBeforeSettle = fs.readFileSync(h.ledgerPath);
+      const settled = await productionScopedRunBridge({ root: bridgeRoot, stage: stage.directory, authority: admission, authorityBytes: Buffer.from(JSON.stringify(admission)),
+        executeSelection: async () => { throw new Error("SCOPED_EXECUTION_MUST_NOT_RUN"); }, verifySelection: selector.verifyExecutableSelection,
+        fetch, now, pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: a.publicKey }, claimNew: false });
+      assert.equal(settled.mode, "PRODUCTION_SCOPED_RUN");
+      assert.equal(settled.binding.digest, exactTuple.digest);
+      assert.deepEqual({ authorityId: settled.admission.authorityId, authorityHash: settled.admission.authorityHash }, { authorityId: shared.authorityId, authorityHash: authenticated.admissionHash });
+      assert.equal(settled.reconciliation.length, 1);
+      assert.deepEqual({ before: settled.reconciliation[0].before, status: settled.reconciliation[0].status, interrupted: settled.reconciliation[0].interrupted, live: settled.reconciliation[0].live }, { before: "CLAIMED", status: "FAILED", interrupted: true, live: false });
+      assert.equal(settled.occurrence, null, "settle-only: nothing claimed");
+      assert.equal(settled.code, 78);
+      assert.equal(settled.credential, "file:.config/catalystcash/freshness/scoped-report-token");
+      assert.ok(!JSON.stringify(settled).includes(bridgeWorker.env.CATALOG_CONTROL_SCOPED_REPORT_TOKEN), "the receipt never carries the token");
+      const stored = await bridgeWorker.status();
+      assert.equal(stored.report.status, "INCOMPLETE");
+      const interruptedPayload = JSON.parse(stored.report.payload_json);
+      assert.deepEqual(interruptedPayload.outcomes.map(row => row.reasons), Array(10).fill(["SCOPED_EXECUTION_INTERRUPTED"]));
+      // The Worker accepted the evidence-bearing shape: a null attempt with capture and compilation unavailable.
+      assert.equal(interruptedPayload.authorityEvidence.attemptId, null);
+      assert.equal(interruptedPayload.authorityEvidence.admissionCanonicalHash, authenticated.admissionHash);
+      assert.deepEqual([interruptedPayload.capture.status, interruptedPayload.compilation.status], ["unavailable", "unavailable"]);
+      assert.equal(settled.notification.status, "PUBLISHED");
+      assert.equal(settled.notification.messages[0].occurrence, occurrence);
+      assert.match(fs.readFileSync(path.join(maintenance, "tasks", `${outboxStatus(maintenance).messages[0].revision}.txt`), "utf8"), /interrupted before a report was persisted/);
+      assert.deepEqual(fs.readFileSync(h.ledgerPath), ledgerBeforeSettle, "settlement spends nothing");
+      assert.equal(f.ledger.db.prepare("SELECT COUNT(*) AS n FROM attempts WHERE run_kind='SCOPED'").get().n, 1, "settlement never re-executes");
+      // Settled is settled: the same invocation again reconciles nothing new and republishes nothing.
+      const again = await productionScopedRunBridge({ root: bridgeRoot, stage: stage.directory, authority: admission, authorityBytes: Buffer.from(JSON.stringify(admission)),
+        executeSelection: async () => { throw new Error("SCOPED_EXECUTION_MUST_NOT_RUN"); }, verifySelection: selector.verifyExecutableSelection,
+        fetch, now, pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: a.publicKey }, claimNew: false });
+      assert.deepEqual(again.reconciliation, []);
+      assert.equal(again.notification.status, "QUIET");
+      assert.equal(outboxStatus(maintenance).messages.length, 1);
+      assert.equal(again.code, 0);
+    } finally { process.env.HOME = previousHome; }
+  });
   console.log(JSON.stringify({ exactTuple: exactTuple.digest, stageHash: stage.selectionHash, runtimeRootHash, occurrence,
     admissionCanonicalHash: authenticated.admissionHash, executionCanonicalHash: authenticated.executionHash,
     executionBytesHash: sha256(JSON.stringify(execution)), attemptId: selected.attemptId, claimToken: claim.claimToken,

@@ -93,7 +93,8 @@ async function fixture({ now = NOW, validForMs, mode = null } = {}) {
   });
   const compileScoped = vi.fn(async ({ execution }) => ({ code: 0, accounting: { eligibleRecordCount: 8 },
     nativeOutcomes: cohort.map((recordId, n) => ({ recordId, runtimeBindingPrepared: n < 8, reasonCodes: n < 8 ? [] : ["FULL_NATIVE_SEMANTIC_DEBT"] })),
-    reportCapability: { authorityEvidence: execution.authorityEvidence, type: "private-scoped-report-projection", publicationAuthorization: false, occurrence: { ...execution.expected }, scopedObservation: { attemptId: execution.attemptId } },
+    reportCapability: { authorityEvidence: execution.authorityEvidence, type: "private-scoped-report-projection", publicationAuthorization: false, occurrence: { ...execution.expected }, scopedObservation: { attemptId: execution.attemptId },
+      fullAnchor: { nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64), appSnapshotCommit: "0".repeat(40) } },
     provenance: { attemptId: execution.attemptId } }));
   const run = (overrides = {}) => productionScopedRunBridge({ root, stage, authority, authorityBytes, executeSelection, verifySelection, verifyTuple: () => ({ authority: "NONE" }), fetch, now, pinnedKeys: { [KEY_ID]: material.appPublicKeySpki }, compileScoped, ...overrides });
   return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, verifySelection, executeSelection, compileScoped, run };
@@ -117,6 +118,8 @@ describe("one scheduled occurrence, end to end through the production compositio
     expect(result).toMatchObject({ mode: "PRODUCTION_SCOPED_RUN", code: 0, selectionHash: f.policy.selectionHash, admission: { authorityId: f.authority.authorityId, authorityEpoch: 1 }, credential: expect.stringMatching(/^file:\.config\/catalystcash\/freshness\/scoped-report-token-/), reconciliation: [], execution: { ok: true, code: 0 }, compilation: { ok: true, eligibleRecordCount: 8 }, ledger: { appended: 0 }, notification: { status: "QUIET" }, operationalCredit: "NONE" });
     expect(result.occurrence).toMatchObject({ status: "COMPLETED", occurrence: "daily:2026-09-20", dispatched: 1, result: { code: 0, reported: true } });
     expect(f.executeSelection).toHaveBeenCalledOnce();
+    // The receipt names the FULL anchor the day was compiled against, and only that.
+    expect(result.compilation).toEqual({ ok: true, eligibleRecordCount: 8, nativeReleaseDirectory: f.config.nativeReleaseDirectory, nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64) });
     const [protectedRoot, { claim, authorityHash }] = f.executeSelection.mock.calls[0];
     expect(protectedRoot).toBe(f.root);
     expect(authorityHash).toBe(result.admission.authorityHash);

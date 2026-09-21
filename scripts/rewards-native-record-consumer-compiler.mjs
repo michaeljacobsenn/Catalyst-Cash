@@ -419,3 +419,6 @@ export function resolveCompiledNativeRecordBindings(capability, asOf) {
   return { bindings: structuredClone(native.compiledBindings), bridgeHash: capability.bridgeHash,
     receipt: structuredClone(native.compiledReceipt) };
 }
+// Read-only: the accepted-runtime byte check alone, for tooling that must read a candidate
+// FULL record release with the same fixed verifier and nothing else from this module.
+export const verifyAcceptedNativeRuntimeRoot = verifyAcceptedRuntimeBytes;

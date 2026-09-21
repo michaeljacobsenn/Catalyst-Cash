@@ -42,24 +42,33 @@ export function seed(ledgerPath, count, groupIndex = null) {
     host: 'www.citi.com', transport: 'offline-test-consumption' }));
   fs.appendFileSync(ledgerPath, rows.map(r => JSON.stringify(r) + '\n').join(''));
 }
-export async function createOfflineRoleAuthority(root, binding) {
+// `hostTrust` (a native fixture's official-host trust, e.g. `f.trust`) makes the A6 role
+// keys the same reviewer/judge keys that signed the fixture's FULL evidence, in one store —
+// the production topology, where one provisioned store serves the FULL anchor's provenance
+// pins, the child's environment and the issuance policy's role keys. Without it the helper
+// generates its own store, as the other offline fixtures expect.
+export async function createOfflineRoleAuthority(root, binding, { hostTrust = null } = {}) {
   const official = await native('lib/official-host-role-auth.mjs');
   const bounded = await native('lib/bounded-pilot-authorization.mjs');
   const keyStart = new Date(Date.parse(binding.validFrom) - 60_000).toISOString();
   const keyEnd = new Date(Date.parse(binding.validUntil) + 60_000).toISOString();
-  const reviewer = crypto.generateKeyPairSync('ed25519'), judge = crypto.generateKeyPairSync('ed25519');
-  const keys = [{ credentialId: 'test-bounded-reviewer-credential', principalId: 'test-independent-reviewer',
+  const generated = hostTrust ? null : { reviewer: crypto.generateKeyPairSync('ed25519'), judge: crypto.generateKeyPairSync('ed25519') };
+  const reviewer = hostTrust ? { privateKey: hostTrust.reviewerPrivateKey } : generated.reviewer;
+  const judge = hostTrust ? { privateKey: hostTrust.judgePrivateKey } : generated.judge;
+  const keys = hostTrust ? [hostTrust.keys[0], hostTrust.keys[1]] : [{ credentialId: 'test-bounded-reviewer-credential', principalId: 'test-independent-reviewer',
     actor: 'catalog-independent-safety-net', capabilities: ['REVIEW_OFFICIAL_HOST'], algorithm: 'Ed25519',
-    publicKeySpkiBase64: reviewer.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    publicKeySpkiBase64: generated.reviewer.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     validFrom: keyStart, validUntil: keyEnd },
   { credentialId: 'test-bounded-judge-credential', principalId: 'test-maintenance-judge',
     actor: 'catalog-maintenance-judge', capabilities: ['APPROVE_CATALOG_RECORD', 'APPROVE_OFFICIAL_HOST'], algorithm: 'Ed25519',
-    publicKeySpkiBase64: judge.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    publicKeySpkiBase64: generated.judge.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     validFrom: keyStart, validUntil: keyEnd }];
+  if (hostTrust && (keys[0].actor !== 'catalog-independent-safety-net' || keys[1].actor !== 'catalog-maintenance-judge')) throw new Error('host trust roles are not the reviewer/judge pair');
   const trustCore = { schemaVersion: 1, type: 'catalog-official-host-role-trust-store', keys };
   const trustStoreCanonicalHash = official.officialHostTrustStoreCanonicalHash(trustCore);
-  const trustStorePath = path.join(root, 'official-role-trust.json');
-  fs.writeFileSync(trustStorePath, official.canonicalOfficialHostJson({ ...trustCore, trustStoreCanonicalHash }) + '\n', { mode: 0o600 });
+  if (hostTrust && trustStoreCanonicalHash !== hostTrust.trustStoreCanonicalHash) throw new Error('host trust store hash differs from its keys');
+  const trustStorePath = hostTrust ? hostTrust.trustPolicy.trustStorePath : path.join(root, 'official-role-trust.json');
+  if (!hostTrust) fs.writeFileSync(trustStorePath, official.canonicalOfficialHostJson({ ...trustCore, trustStoreCanonicalHash }) + '\n', { mode: 0o600 });
   const signRole = (role, actor, capability, credentialId, principalId, privateKey, nonce) => {
     const core = { schemaVersion: 1, type: 'bounded-pilot-role-authorization', role, actor, capability,
       credentialId, principalId, manifestDigest: binding.manifestDigest,
