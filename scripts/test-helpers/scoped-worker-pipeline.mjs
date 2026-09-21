@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { handleCatalogControlRoute } from "../../worker/src/routes/catalogControlRoutes.js";
 import { monitorScopedOccurrences } from "../../worker/src/routes/catalogControlScopedOccurrence.js";
 import { consumeScopedOccurrenceOutbox } from "../../worker/src/routes/catalogControlScopedOutbox.js";
+import { dispatchScopedOccurrenceNotices } from "../../worker/src/routes/catalogControlScopedNotice.js";
 import { createResendEmailTransport } from "../freshness-notification-transport.mjs";
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 
@@ -19,12 +20,14 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
     cohort, cohortHash: context.cohortHash, denominator: 339, owner: context.owner, selectionHash: context.selectionHash,
     timeZone: "America/New_York", windowStart: date, windowEnd: date };
   const database = new DatabaseSync(":memory:");
-  for (const name of ["0035_catalog_control_scoped_occurrences.sql", "0036_catalog_control_scoped_outbox_delivery.sql"]) {
+  for (const name of ["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
+    "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql"]) {
     database.exec(fs.readFileSync(new URL(`../../worker/migrations/${name}`, import.meta.url), "utf8"));
   }
   const db = { prepare(sql) { let values = []; const statement = {
     bind(...next) { values = next; return statement; },
     async first() { return database.prepare(sql).get(...values) ?? null; },
+    async all() { return { results: database.prepare(sql).all(...values) }; },
     async run() { return { meta: { changes: Number(database.prepare(sql).run(...values).changes) } }; },
   }; return statement; }, async batch(statements) {
     database.exec("BEGIN IMMEDIATE");
@@ -32,7 +35,12 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
     catch (error) { database.exec("ROLLBACK"); throw error; }
   } };
   const token = "fixture-".repeat(8), requests = [], submissions = [];
-  const env = { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: token, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing) };
+  // The webhook the alert lane already uses in production. Every call is captured; nothing
+  // leaves the process, and the URL is never dialled because the fetch is injected.
+  const webhookPosts = [];
+  const env = { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: token, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing),
+    DISCORD_CATALOG_CONTROL_WEBHOOK_URL: "https://discord.com/api/webhooks/1/fixture-token" };
+  const webhookFetch = async (_url, init) => { webhookPosts.push(JSON.parse(init.body).content); return new Response("", { status: 200 }); };
   const dispatch = async (body, credential = token) => {
     const request = new Request("https://fixture.invalid/api/admin/catalog-control/scoped-occurrence-report", {
       method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -57,7 +65,12 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
     assert.equal((await dispatch(payload)).status, 201);
     submissions.push(structuredClone(payload));
   };
-  return { reportScoped, status, dispatch, snapshot, submissions, requests,
+  return { reportScoped, status, dispatch, snapshot, submissions, requests, webhookPosts, standing, env,
+    // The real production dispatcher, over the real alert lane, with only the webhook injected.
+    dispatchNotices: (at) => dispatchScopedOccurrenceNotices(env, { now: new Date(at || `${date}T14:31:00.000Z`), fetchImpl: webhookFetch, standing }),
+    alertRows: () => database.prepare("SELECT fingerprint, status FROM catalog_control_alert_outbox ORDER BY fingerprint").all(),
+    resolutions: () => database.prepare("SELECT * FROM catalog_control_scoped_occurrence_resolutions").all(),
+    outboxRows: () => database.prepare("SELECT occurrence, status, provider_id FROM catalog_control_scoped_occurrence_outbox ORDER BY occurrence").all(),
     monitor: () => monitorScopedOccurrences(env, { now: new Date(`${date}T14:30:00.000Z`) }),
     deliver: () => consumeScopedOccurrenceOutbox({ db, assignmentIdentity: identity, occurrence: context.occurrence,
       now: `${date}T14:31:00.000Z`, transport }),
