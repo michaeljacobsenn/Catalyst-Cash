@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,17 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
   assert.equal(stage.app.applicationSnapshotCommit, manifest.localMaintenanceTuple.application.commit);
   assert.equal(stage.config.Disabled, true);
   assert.equal(stage.scheduled, false);
+  // The scheduled entrypoint names this generated selector, not the canonical one,
+  // and its bytes are pinned by the same stage that named it.
+  const selectorPath = fileURLToPath(process.env.OPTION_B_SELECTION_MODULE);
+  assert.deepEqual(stage.config.ProgramArguments,
+    [process.execPath, selectorPath, "--supervised", "<protected-selection-root>"]);
+  assert.notEqual(selectorPath, path.join(root, "scripts/option-b-protected-selection.mjs"));
+  assert.equal(stage.dependencies[path.relative(root, selectorPath)],
+    createHash("sha256").update(fs.readFileSync(selectorPath)).digest("hex"));
+  const relaunched = spawnSync(process.execPath, [selectorPath, "--verify", stage.directory], { encoding: "utf8", timeout: 120_000 });
+  assert.equal(relaunched.status, 0, relaunched.stderr);
+  assert.equal(JSON.parse(relaunched.stdout).selectionHash, stage.selectionHash);
   assert.equal((await selector.verifyExecutableSelection(stage.directory)).selectionHash, stage.selectionHash);
   const args = ["status", "--root", maintenanceRoot];
   const positive = cli(stage.directory, args);
@@ -54,5 +66,5 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
   assert.deepEqual(fs.readFileSync(path.join(maintenanceRoot, "outbox.json")), outbox);
   assert.deepEqual(fs.readFileSync(f.ledgerPath), ledger);
   assert.equal((await selector.verifyExecutableSelection(stage.directory)).selectionHash, stage.selectionHash);
-  console.log(JSON.stringify({ exactTuple: manifest.localMaintenanceTuple.digest, stageHash: stage.selectionHash, applicationCommit: stage.app.applicationSnapshotCommit, implementationCommit: manifest.localMaintenanceTuple.implementation.commit, candidateRootHash: stage.candidate.rootHash, runtimeLoaded: path.join(stage.directory, "runtime"), enabled: false, transport: "SYNTHETIC_ONLY" }));
+  console.log(JSON.stringify({ exactTuple: manifest.localMaintenanceTuple.digest, stageHash: stage.selectionHash, applicationCommit: stage.app.applicationSnapshotCommit, implementationCommit: manifest.localMaintenanceTuple.implementation.commit, candidateRootHash: stage.candidate.rootHash, runtimeLoaded: path.join(stage.directory, "runtime"), enabled: false, scheduledProgram: selectorPath, transport: "SYNTHETIC_ONLY" }));
 });

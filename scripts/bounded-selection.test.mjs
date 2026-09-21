@@ -14,6 +14,11 @@ const selectionModule = process.env.OPTION_B_SELECTION_MODULE || './option-b-pro
 const selectionCli = process.env.OPTION_B_SELECTION_MODULE
   ? fileURLToPath(selectionModule) : 'scripts/option-b-protected-selection.mjs';
 const api = await import(selectionModule);
+// The executable the staged plist should name: this run's selector, resolved the
+// same way the module resolves its own URL.
+const selectorProgramPath = fileURLToPath(new URL(selectionModule, import.meta.url));
+const repository = path.resolve(path.dirname(selectorProgramPath), '..');
+const canonicalSelectorPath = path.join(repository, 'scripts/option-b-protected-selection.mjs');
 const frozenApp = process.env.OPTION_B_FROZEN_APP || '/private/tmp/bounded-frozen-app-61efa670';
 const fullPlist = process.env.OPTION_B_FULL_PLIST || '/Users/michaeljacobsen/Library/LaunchAgents/com.catalystcash.catalog-control.plist';
 const hasSelectionFixtures = Boolean(process.env.OPTION_B_CANDIDATE_ROOT
@@ -230,6 +235,48 @@ test('signed revocation cannot prevent rollback to the prior runtime', async t =
   assert.equal((await api.rollbackExecutableSelection({ root: f.root, authorityFile: f.authorityFile })).state, 'ROLLED_BACK');
   assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
   assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
+});
+test('the staged plist names the selector that staged it, pinned and able to verify the stage', async t => {
+  // F2. The plist's program used to be a literal canonical path, so a generated
+  // exact selector staged a plist that could only ever launch a selector pinning
+  // a different candidate root. The program is the staging selector, it is one of
+  // the hash-pinned dependencies, and it can actually verify what it staged.
+  const f = await fixture(t);
+  assert.deepEqual(f.stage.config.ProgramArguments,
+    [process.execPath, selectorProgramPath, '--supervised', '<protected-selection-root>']);
+  assert.equal(f.stage.config.Disabled, true);
+  assert.equal(f.stage.scheduled, false);
+  assert.equal(f.stage.config.WorkingDirectory, repository);
+
+  const name = path.relative(repository, selectorProgramPath);
+  assert.equal(f.stage.dependencies[name],
+    crypto.createHash('sha256').update(fs.readFileSync(selectorProgramPath)).digest('hex'));
+
+  // The launchd plist bytes carry the same program, not just the recorded config.
+  const plist = fs.readFileSync(path.join(f.stage.directory, 'bounded-disabled.plist'), 'utf8');
+  assert.ok(plist.includes(`<string>${selectorProgramPath}</string>`), plist);
+  assert.ok(!/RunAtLoad|StartCalendarInterval|StartInterval|KeepAlive/.test(plist), plist);
+
+  const verified = spawnSync(process.execPath, [f.stage.config.ProgramArguments[1], '--verify', f.stage.directory], { encoding: 'utf8' });
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.equal(JSON.parse(verified.stdout).selectionHash, f.stage.selectionHash);
+
+  if (selectorProgramPath !== canonicalSelectorPath) {
+    // And the canonical selector, which pins a different root, cannot take it over.
+    const foreign = spawnSync(process.execPath, [canonicalSelectorPath, '--verify', f.stage.directory], { encoding: 'utf8' });
+    assert.notEqual(foreign.status, 0);
+    assert.match(foreign.stderr, /CONFIG_CHANGED|UNQUALIFIED_SELECTION|SELECTOR_PROGRAM_NOT_PINNED/);
+  }
+});
+test('a stage whose recorded dependencies do not pin its program is refused', async t => {
+  const f = await fixture(t), file = path.join(f.stage.directory, 'selection.json');
+  const doc = JSON.parse(fs.readFileSync(file));
+  const { [path.relative(repository, selectorProgramPath)]: _dropped, ...dependencies } = doc.dependencies;
+  const { selectionHash: _hash, ...body } = { ...doc, dependencies };
+  fs.chmodSync(file, 0o600);
+  fs.writeFileSync(file, JSON.stringify({ ...body, selectionHash: crypto.createHash('sha256')
+    .update(Buffer.from(JSON.stringify(body, null, 2) + '\n')).digest('hex') }, null, 2) + '\n');
+  await assert.rejects(api.verifyExecutableSelection(f.stage.directory), /SELECTOR_PROGRAM_NOT_PINNED/);
 });
 test('signed revocation cannot prevent interrupted-cutover recovery', async t => {
   const f = await fixture(t), before = fs.readFileSync(f.ledgerPath), input = path.join(f.root, 'revoked-crash.json');

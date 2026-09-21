@@ -22,6 +22,20 @@ export const QUALIFIED_CANDIDATE_ROOT = '87da665dec699110a3f417ff30f8aa65f5dc623
 export const QUALIFIED_MANIFEST_DIGEST = '3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7';
 export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
 const json = value => JSON.stringify(value, null, 2) + '\n';
+// The plist's program is this module, resolved from its own URL rather than
+// named as a literal. A generated exact selector is a copy of this file under a
+// different name, so a literal made every generated stage write a plist naming
+// the canonical selector — which pins a different candidate root and could
+// never launch the candidate that stage qualified. The program must also be one
+// of the hash-pinned dependencies below, so the only executable a plist can
+// name is one whose bytes this stage already covers and reverifies.
+const SELECTOR_MODULE = fileURLToPath(import.meta.url);
+const SELECTOR_NAME = path.relative(REPOSITORY, SELECTOR_MODULE);
+function selectorProgram(dependencies) {
+  if (!SELECTOR_NAME || SELECTOR_NAME.split(path.sep).includes('..') || path.isAbsolute(SELECTOR_NAME)) fail('SELECTOR_OUTSIDE_REPOSITORY');
+  if (!Object.hasOwn(dependencies ?? {}, SELECTOR_NAME)) fail('SELECTOR_PROGRAM_NOT_PINNED');
+  return SELECTOR_MODULE;
+}
 export function requireReconciledOperationalPreparation(manifest) {
   const preparation = manifest?.preparationQualification;
   if (!preparation || preparation.currentSemanticEvidence !== 'EVIDENCE_DEBT'
@@ -116,7 +130,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
      'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
     'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
   const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
-    path.join(REPOSITORY, 'scripts/option-b-protected-selection.mjs'), '--supervised', '<protected-selection-root>'],
+    selectorProgram(dependencies), '--supervised', '<protected-selection-root>'],
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   const body = { schemaVersion: 1, type: 'inactive-executable-bounded-selection', mode: 'SCOPED',
     candidate: { rootHash: verifiedCandidate.rootHash, fileCount: verifiedCandidate.fileCount },
@@ -142,7 +156,7 @@ export async function verifyExecutableSelection(directory) {
     || body.mode !== 'SCOPED' || body.scheduled !== false || body.config.Disabled !== true
     || Object.keys(body.config).some(k => ['RunAtLoad', 'KeepAlive', 'StartCalendarInterval', 'StartInterval', 'WatchPaths'].includes(k))) fail('STAGE_TAMPERED_OR_FULL_EXPANSION');
   const expectedConfig = { Label: body.config.Label, Disabled: true, ProgramArguments: [process.execPath,
-    path.join(REPOSITORY, 'scripts/option-b-protected-selection.mjs'), '--supervised', '<protected-selection-root>'],
+    selectorProgram(body.dependencies), '--supervised', '<protected-selection-root>'],
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
   for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
