@@ -100,6 +100,39 @@ async function fixture(t) {
     cutover: { root, stageDirectory: stage.directory, authorityFile, expectedCurrentHash: null } };
 }
 if (hasSelectionFixtures) {
+// O1: the staged selection sits AT the protected selection root, which is also the directory
+// `authorization()` pins as the SUPERVISED cutover root. Every existing case above stages into
+// one directory and points from another, so the co-located shape had never been exercised at
+// all — the "decision" was really an unknown. These two run the real cutover and the real
+// rollback with root === stageDirectory and establish what actually happens.
+test('co-located pointer and stage: cutover and rollback complete without disturbing the stage', async t => {
+  const f = await fixture(t);
+  const stageDirectory = f.stage.directory;
+  // The pointer root IS the stage directory.
+  const cutover = { root: stageDirectory, stageDirectory, authorityFile: f.authorityFile, expectedCurrentHash: null };
+  assert.equal((await api.cutoverExecutableSelection(cutover)).state, 'COMMITTED');
+  assert.ok(fs.existsSync(path.join(stageDirectory, 'current.json')));
+  // The stage still verifies to the same identity: selection.json's body is what is hashed,
+  // so the pointer, the lock and the history files landing beside it change nothing.
+  assert.equal((await api.verifyExecutableSelection(stageDirectory)).selectionHash, f.stage.selectionHash);
+  await api.rollbackExecutableSelection({ root: stageDirectory, authorityFile: f.authorityFile });
+  assert.ok(!fs.existsSync(path.join(stageDirectory, 'current.json')));
+  assert.equal((await api.verifyExecutableSelection(stageDirectory)).selectionHash, f.stage.selectionHash);
+  // Two history files remain, exactly as in the separate-directory case.
+  assert.equal(fs.readdirSync(stageDirectory).filter(n => n.startsWith('history-')).length, 2);
+});
+test('co-located pointer and stage: a partial cutover still refuses and recovers', async t => {
+  const f = await fixture(t);
+  const stageDirectory = f.stage.directory;
+  const cutover = { root: stageDirectory, stageDirectory, authorityFile: f.authorityFile, expectedCurrentHash: null };
+  await assert.rejects(api.cutoverExecutableSelection({ ...cutover, fault: 'after-switch' }), /injected/);
+  // The pointer was rolled back by the cutover's own catch, and the stage is untouched.
+  assert.ok(!fs.existsSync(path.join(stageDirectory, 'current.json')));
+  assert.equal((await api.verifyExecutableSelection(stageDirectory)).selectionHash, f.stage.selectionHash);
+  // And the lock does not leak, so a later supervised run is not blocked by PARTIAL_CUTOVER.
+  assert.ok(!fs.existsSync(path.join(stageDirectory, '.selection.lock')));
+  assert.equal((await api.cutoverExecutableSelection(cutover)).state, 'COMMITTED');
+});
 test('exact-root selection switches one complete pointer and rollback preserves consumption/history', async t => {
   const f = await fixture(t), ledgerBefore = fs.readFileSync(f.ledgerPath);
   assert.equal((await api.cutoverExecutableSelection(f.cutover)).state, 'COMMITTED');
