@@ -1,4 +1,7 @@
-// Explicit injected consumer only. No cron binding, ambient fetch, or credential lookup.
+// Transport is always injected: this module never looks up a credential or reaches for an
+// ambient fetch. The cron binding lives one layer out, in catalogControlScopedNotice.js,
+// which chooses the transport and hands it in; that keeps the lifecycle here testable
+// against a synthetic transport and keeps channel choice out of the state machine.
 const TABLE = "catalog_control_scoped_occurrence_outbox";
 const ACCEPTED = new Set(["ACCEPTED", "DELIVERED", "BOUNCED"]);
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
@@ -8,7 +11,7 @@ async function identity(row) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 export async function consumeScopedOccurrenceOutbox({ db, assignmentIdentity, occurrence, transport, now, reconcile = false }) {
-  if (!db || !["SYNTHETIC", "RESEND_INJECTED"].includes(transport?.mode) || typeof transport.send !== "function" || typeof transport.reconcile !== "function" || !Number.isFinite(Date.parse(now))) throw new Error("SCOPED_OUTBOX_INJECTED_CONFIGURATION_REQUIRED");
+  if (!db || !["SYNTHETIC", "RESEND_INJECTED", "ALERT_OUTBOX"].includes(transport?.mode) || typeof transport.send !== "function" || typeof transport.reconcile !== "function" || !Number.isFinite(Date.parse(now))) throw new Error("SCOPED_OUTBOX_INJECTED_CONFIGURATION_REQUIRED");
   const row = await db.prepare(`SELECT * FROM ${TABLE} WHERE assignment_identity = ? AND occurrence = ?`).bind(assignmentIdentity, occurrence).first();
   if (!row) return { status: "ABSENT", attempted: 0 };
   if (row.status === "sent") return { status: "sent", attempted: 0 };

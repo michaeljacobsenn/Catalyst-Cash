@@ -98,14 +98,14 @@ async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEF
   }
 }
 
-async function loadAlertOutboxRow(db, fingerprint) {
+export async function loadAlertOutboxRow(db, fingerprint) {
   return db.prepare(
     "SELECT fingerprint, status, attempt_count, next_attempt_at, sent_at " +
     "FROM catalog_control_alert_outbox WHERE fingerprint = ?"
   ).bind(fingerprint).first();
 }
 
-async function enqueueAlert(db, fingerprint, alertKind, message, now) {
+export async function enqueueAlert(db, fingerprint, alertKind, message, now) {
   await db.prepare(
     "INSERT INTO catalog_control_alert_outbox (" +
       "fingerprint, alert_kind, message, status, attempt_count, next_attempt_at" +

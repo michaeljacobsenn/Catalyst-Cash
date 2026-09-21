@@ -10,6 +10,7 @@ import {
   purgeCatalogControlHistory,
 } from "./catalogControlRoutes.js";
 import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
+import { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";
 
 const FULL_MAINTENANCE_CRON = "0 4 * * *";
 
@@ -32,6 +33,7 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const log = dependencies.workerLog || workerLog;
   const scopedBinding = String(env?.CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING || "").trim();
   const monitorScoped = dependencies.monitorScopedOccurrences || monitorScopedOccurrences;
+  const dispatchScopedNotices = dependencies.dispatchScopedOccurrenceNotices || dispatchScopedOccurrenceNotices;
 
   const monitorJob = Promise.resolve()
     .then(() => monitor(env))
@@ -77,8 +79,25 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   }
 
   const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();
+  // Observe, then notify, in that order and on the same tick: a MISSING row written by the
+  // monitor is dispatched in the same run that wrote it, so an unattended missed occurrence
+  // reaches its channel at the 09:30 deadline rather than waiting on the 27 h liveness clock.
+  // Notification failure does not fail the tick the observation succeeded in — the row is
+  // durable and the next tick retries it — but it is reported, so it cannot pass unnoticed.
   const scopedOccurrenceJob = scopedBinding && controller?.cron === scopedBinding
-    ? Promise.resolve().then(() => monitorScoped(env, { now: scheduledAt }))
+    ? Promise.resolve()
+      .then(() => monitorScoped(env, { now: scheduledAt }))
+      .then(async (observation) => {
+        if (!observation?.ok) return observation;
+        const notices = await Promise.resolve()
+          .then(() => dispatchScopedNotices(env, { now: scheduledAt }))
+          .catch((error) => {
+            log(env, "error", "catalog-control", "Scoped occurrence notice dispatch failed.", { error });
+            return { ok: false, error: "scoped_notice_dispatch_threw" };
+          });
+        if (!notices?.ok) log(env, "warn", "catalog-control", "Scoped occurrence notices were not dispatched.", { error: notices?.error });
+        return { ...observation, notices };
+      })
     : Promise.resolve(null);
   const [monitorResult, publicationResult, maintenanceResult, scopedOccurrenceResult] = await Promise.allSettled([
     monitorJob,
