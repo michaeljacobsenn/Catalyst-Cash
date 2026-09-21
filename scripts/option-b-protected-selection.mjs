@@ -289,6 +289,28 @@ export async function recoverExecutableSelection({ root, authorityFile, ownerTok
   if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== ownerToken) fail('RECOVERY_OWNER_CHANGED');
   fs.rmSync(directory, { recursive: true }); sync(root); return { state: 'RECOVERED_TO_PRIOR', ledgerRestored: false };
 }
+// The scheduler's target is `--supervised <root>` with no claim. Under a SCOPED authority the
+// runtime refuses to start without a claim-bound occurrence context, so that path cannot be
+// a bare spawn: when the protected root carries `scoped-run.json` it becomes the production
+// occurrence — composed in the pinned bridge, which calls back into THIS module with the
+// claim — and `--reconcile <root>` settles what an earlier process left behind without
+// claiming or executing anything. Without the configuration the bare spawn is kept for the
+// offline harness, where the child's own refusal is part of the evidence.
+async function productionScopedRun(root, stage, a, bytes, { claimNew }) {
+  const bridge = await import(pathToFileURL(path.join(REPOSITORY, 'scripts/freshness-maintenance-bridge.mjs')).href);
+  return bridge.productionScopedRunBridge({ root, stage: stage.directory, authority: a, authorityBytes: bytes, claimNew,
+    executeSelection: supervisedExecutableSelection, verifySelection: verifyExecutableSelection });
+}
+export async function reconcileExecutableSelection(root) {
+  root = rootPath(root);
+  if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
+  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
+  const { bytes, a } = await authorization(root, stage, current.authorityFile, { restoreOnly: true });
+  if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
+  if (!fs.existsSync(path.join(root, 'scoped-run.json'))) fail('SCOPED_RUN_CONFIGURATION_REQUIRED');
+  return productionScopedRun(root, stage, a, bytes, { claimNew: false });
+}
 export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
@@ -296,6 +318,7 @@ export async function supervisedExecutableSelection(root, { claim = null, author
   requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
   const { bytes, a } = await authorization(root, stage, current.authorityFile);
   if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
+  if (claim === null && authorityHash === null && fs.existsSync(path.join(root, 'scoped-run.json'))) return productionScopedRun(root, stage, a, bytes, { claimNew: true });
   const environment = { PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME: os.homedir(),
     ...a.watcherEnvironment, CC_REPO: stage.app.checkout, WATCHER_STATE_DIR: a.stateRoot,
     CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: current.authorityFile };
@@ -316,7 +339,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       : mode === '--stage' ? await stageExecutableSelection(JSON.parse(readRegular(input)))
       : mode === '--cutover' ? await cutoverExecutableSelection(JSON.parse(readRegular(input)))
       : mode === '--rollback' ? await rollbackExecutableSelection(JSON.parse(readRegular(input)))
-      : mode === '--recover' ? await recoverExecutableSelection(JSON.parse(readRegular(input))) : fail('EXACT_MODE_REQUIRED');
+      : mode === '--recover' ? await recoverExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--reconcile' ? await reconcileExecutableSelection(input) : fail('EXACT_MODE_REQUIRED');
     console.log(json(result)); if (result.code) process.exitCode = result.code;
   } catch (e) { console.error(e.message); process.exitCode = 78; }
 }

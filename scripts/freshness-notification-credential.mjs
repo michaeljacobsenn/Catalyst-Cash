@@ -51,10 +51,16 @@ function readKeychainItem(service, execFileImpl) {
   }
 }
 
-export function resolveResendAuthorization(reference, { execFile = execFileSync, fs: fsImpl = fs } = {}) {
+// The raw secret, trimmed, for a caller that applies its own shape check. It is
+// returned, never logged; callers keep it inside a closure.
+export function readCredentialReference(reference, { execFile = execFileSync, fs: fsImpl = fs } = {}) {
   const parsed = parseCredentialReference(reference);
   const raw = parsed.scheme === "keychain" ? readKeychainItem(parsed.service, execFile) : readProtectedFile(parsed.file, fsImpl);
-  const key = String(raw).trim();
+  return String(raw).trim();
+}
+
+export function resolveResendAuthorization(reference, options = {}) {
+  const key = readCredentialReference(reference, options);
   requireValue(RESEND_KEY.test(key), "INVALID_RESEND_API_KEY_FORMAT");
   return `Bearer ${key}`;
 }

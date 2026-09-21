@@ -35,11 +35,28 @@ function verifyBinding(root, owner, epoch, now, assignment, authority) {
   requireValue(assignment && HASH.test(assignment.selectionHash) && typeof assignment.stageRoot === "string" && path.isAbsolute(assignment.stageRoot) && Array.isArray(assignment.cohort) && assignment.cohort.length === 10 && assignment.cohort.every(token) && new Set(assignment.cohort).size === 10, "SCOPED_ASSIGNMENT_REQUIRED");
   requireValue(authority && token(authority.id) && Number.isSafeInteger(authority.epoch) && authority.epoch > 0 && authority.selectionHash === assignment.selectionHash && authority.cohortHash === hashMembers(assignment.cohort) && instant(authority.validFrom) <= instant(now) && instant(now) < instant(authority.validUntil), "SCOPED_AUTHORITY_REQUIRED");
   const allocation = validateA6PilotAllocation(authority.allocation, { selectionHash: assignment.selectionHash, manifestDigest: authority.manifestDigest, runtimeRootHash: authority.runtimeRootHash, appSnapshotCommit: authority.appSnapshotCommit, sourceGroupsHash: authority.sourceGroupsHash, releaseBindingHash: authority.releaseBindingHash, ledgerPath: authority.allocation?.ledgerPath });
-  requireValue(allocation.globalConsumedStarts + allocation.futurePilotStarts <= allocation.globalCeiling && allocation.pilotConsumedStarts > 0 && allocation.futurePilotStarts > 0, "SCOPED_BUDGET_ADMISSION_REQUIRED");
+  // The accounting that binds this run is `validateA6PilotAllocation` above (group sums,
+  // ceiling, ledger-prefix binding). A genesis allocation legitimately records zero pilot
+  // starts consumed — the retained ledger has none — so consumption is not required here;
+  // what is required is that there is something left to grant.
+  requireValue(allocation.globalConsumedStarts + allocation.futurePilotStarts <= allocation.globalCeiling && allocation.futurePilotStarts > 0, "SCOPED_BUDGET_ADMISSION_REQUIRED");
 }
-function reportPayload(claim, assignment, authority, outcomes, code) {
+const LANES = ["liveness", "capture", "compilation", "delivery"], LANE_STATUS = ["completed", "failed", "unavailable"];
+// A refusal thrown by the executor may say which lanes actually completed (an executor
+// that ran the child and lost only the compile step is not "liveness failed"); anything
+// else is the whole-run refusal shape.
+function laneStatuses(code, lanes) {
+  // A refusal may narrow which lane failed; it can never present a run that threw as one
+  // whose every lane completed — that would let the Worker mark COMPLETED a day the row
+  // holds as FAILED.
+  if (lanes && typeof lanes === "object" && LANES.every((lane) => LANE_STATUS.includes(lanes[lane])) && Object.keys(lanes).length === 4
+    && !(code !== 0 && LANES.every((lane) => lanes[lane] === "completed"))) return lanes;
   const refused = code !== 0;
-  return { occurrence: claim.occurrence, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, owner: claim.owner, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), denominator: 339, outcomes, status: "SCOPED", liveness: { status: refused ? "failed" : "completed" }, capture: { status: refused ? "unavailable" : "completed" }, compilation: { status: refused ? "unavailable" : "completed" }, delivery: { status: "completed" } };
+  return { liveness: refused ? "failed" : "completed", capture: refused ? "unavailable" : "completed", compilation: refused ? "unavailable" : "completed", delivery: "completed" };
+}
+function reportPayload(claim, assignment, authority, outcomes, code, lanes = null) {
+  const status = laneStatuses(code, lanes);
+  return { occurrence: claim.occurrence, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, owner: claim.owner, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), denominator: 339, outcomes, status: "SCOPED", liveness: { status: status.liveness }, capture: { status: status.capture }, compilation: { status: status.compilation }, delivery: { status: status.delivery } };
 }
 function refusalOutcomes(assignment, reason) {
   return assignment.cohort.map((recordId) => ({ recordId, status: "debt", reasons: [reason], evidenceHash: digest(JSON.stringify({ recordId, reason })) }));
@@ -163,7 +180,9 @@ export async function runScopedOccurrence({ root, owner, epoch, now, assignment,
     const selected = occurrence(now);
     const existing = state.rows.find((row) => row.id === selected.id);
     if (existing) return { status: existing.status, occurrence: existing.id, dispatched: 0 };
-    const row = { ...selected, status: "CLAIMED", owner, epoch, attempt: 1, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), claimToken: crypto.randomUUID(), claimedAt: now };
+    // `claimPid` is what interrupted-claim recovery checks: a claim whose process is gone
+    // can never finish, and is the one CLAIMED row that reconciliation cannot resolve.
+    const row = { ...selected, status: "CLAIMED", owner, epoch, attempt: 1, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), claimToken: crypto.randomUUID(), claimedAt: now, claimPid: process.pid };
     if (admissionAuthorityHash !== null) row.admissionAuthorityHash = admissionAuthorityHash;
     if (pair) {
       row.claimEvidence = scopedClaimAuthorityEvidence({ occurrence: row.id, claimToken: row.claimToken, owner,
@@ -190,8 +209,8 @@ export async function runScopedOccurrence({ root, owner, epoch, now, assignment,
     executionEvidence = evidence;
   };
   let result;
-  try { result = normalizeExecution(await execute(assignment.stageRoot, executionClaim, retainExecution), assignment, executionClaim, executionEvidence); } catch (error) { const reason = token(error?.message) ? error.message : "SCOPED_EXECUTOR_ERROR"; result = { code: 78, signal: reason, outcomes: refusalOutcomes(assignment, reason) }; }
-  const payload = reportPayload(claim, assignment, authority, result.outcomes, result.code);
+  try { result = normalizeExecution(await execute(assignment.stageRoot, executionClaim, retainExecution), assignment, executionClaim, executionEvidence); } catch (error) { const reason = token(error?.message) ? error.message : "SCOPED_EXECUTOR_ERROR"; result = { code: 78, signal: reason, outcomes: refusalOutcomes(assignment, reason), lanes: laneStatuses(78, error?.lanes) }; }
+  const payload = reportPayload(claim, assignment, authority, result.outcomes, result.code, result.lanes ?? null);
   if (payload) transact(root, (state) => {
     requireValue(state.owner === owner && state.epoch === epoch, "STALE_SCOPED_OWNER");
     const row = state.rows.find((item) => item.id === claim.occurrence);
@@ -213,5 +232,49 @@ export async function runScopedOccurrence({ root, owner, epoch, now, assignment,
     row.result = { code: Number.isSafeInteger(result?.code) ? result.code : 78, signal: result?.signal ?? null, reported, resultHash: digest(JSON.stringify(result ?? null)) };
     delete row.claimToken;
     return { status: row.status, occurrence: row.id, dispatched: 1, result: structuredClone(row.result) };
+  });
+}
+
+function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+}
+// A claim whose process died before it persisted a report is the one row neither the
+// run (RECONCILIATION_REQUIRED) nor reconciliation (no report digest) can move. It is
+// closed here as an interrupted attempt — never re-executed, because the child may
+// already have spent starts the ledger keeps — and reported to the Worker as a refusal
+// so the day is INCOMPLETE rather than silently MISSING. Refused while the claiming
+// process is still alive: a live claim is a running occurrence, not an interrupted one.
+export async function recoverInterruptedScopedOccurrence({ root, owner, epoch, now, occurrence, report, isAlive = processAlive }) {
+  instant(now);
+  requireValue(/^daily:\d{4}-\d\d-\d\d$/.test(occurrence) && typeof report === "function" && typeof isAlive === "function", "SCOPED_INTERRUPTED_RECOVERY_REQUIRED");
+  const pending = transact(root, (state) => {
+    requireValue(state.owner === owner && state.epoch === epoch, "STALE_SCOPED_OWNER");
+    const row = state.rows.find((item) => item.id === occurrence);
+    requireValue(row?.status === "CLAIMED" && !row.report && token(row.claimToken), "SCOPED_INTERRUPTED_RECOVERY_REQUIRED");
+    if (isAlive(row.claimPid)) return { status: "CLAIMED", occurrence, live: true, dispatched: 0 };
+    const claim = { occurrence: row.id, claimToken: row.claimToken, owner: row.owner, ownerEpoch: row.epoch };
+    const assignment = { selectionHash: row.selectionHash, cohort: row.cohort };
+    const reason = "SCOPED_EXECUTION_INTERRUPTED";
+    const result = { code: 78, signal: reason, outcomes: refusalOutcomes(assignment, reason) };
+    const payload = reportPayload(claim, assignment, row.authority, result.outcomes, result.code);
+    if (row.claimEvidence) payload.authorityEvidence = structuredClone(row.executionEvidence ?? { ...row.claimEvidence, attemptId: null });
+    row.report = { payload, digest: digest(JSON.stringify(payload)), accepted: false };
+    row.result = { code: 78, signal: reason, reported: false, interrupted: true, resultHash: digest(JSON.stringify(result)) };
+    row.completedAt = now;
+    return { status: "INTERRUPTED", occurrence, live: false, payload: structuredClone(payload), digest: row.report.digest };
+  });
+  if (pending.live) return pending;
+  let reported = false;
+  try { await report(pending.payload); reported = true; } catch { reported = false; }
+  return transact(root, (state) => {
+    requireValue(state.owner === owner && state.epoch === epoch, "STALE_SCOPED_OWNER");
+    const row = state.rows.find((item) => item.id === occurrence);
+    requireValue(row?.status === "CLAIMED" && row.report?.digest === pending.digest, "STALE_SCOPED_CLAIM");
+    row.status = reported ? "FAILED" : "REPORT_PENDING";
+    row.report.accepted = reported;
+    row.result.reported = reported;
+    delete row.claimToken;
+    return { status: row.status, occurrence, live: false, interrupted: true, dispatched: 0, result: structuredClone(row.result) };
   });
 }

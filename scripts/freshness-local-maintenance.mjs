@@ -10,6 +10,7 @@ import { describeCredentialReference, resolveResendAuthorization } from "./fresh
 
 import { calendarStatus, claimCalendar, completeCalendar, initializeCalendar, missedRunSimulation, quiesceCalendar, recordProjectionSelection, requireCompletedOccurrence } from "./freshness-calendar-owner.mjs";
 import { migrateMaintenance } from "./freshness-maintenance-transfer.mjs";
+import { initializeScopedOccurrenceState, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INCIDENT = /^evt-[A-Za-z0-9-]{8,160}$/;
@@ -145,6 +146,10 @@ export async function maintenanceCLI(args, { fetch: fetchImpl = globalThis.fetch
   requireValue(relative && !relative.startsWith("..") && !path.isAbsolute(relative) && root === path.resolve(v.root), "DURABLE_WORKSPACE_ROOT_REQUIRED");
   const options = { owner: v.owner, epoch: Number(v.epoch), now: v.now, id: v.id, actionKey: v["action-key"], online: v.online === "true", extraCopy: v["extra-copy"] === "true", confirmed: v.confirmed === "true" };
   if (command === "calendar-init") return initializeCalendar(root, options);
+  // The scoped occurrence ledger lives beside the calendar and the outbox; initialising it
+  // is preparation, like `init` and `calendar-init`, and status is a read.
+  if (command === "scoped-init") return initializeScopedOccurrenceState(root, options);
+  if (command === "scoped-status") return scopedOccurrenceStatus(root);
   if (command === "calendar-status") return calendarStatus(root);
   if (command === "calendar-claim") return claimCalendar(root, { ...options, awake: v.awake === "true", authority: { mode: "SIMULATED", id: v["authority-id"], issuedAt: v["issued-at"], expiresAt: v["expires-at"] }, budgetPath: v["budget-path"], estimate: Number(v.estimate ?? 1) });
   if (command === "calendar-complete") return completeCalendar(root, { ...options, occurrence: v.occurrence, claimToken: v["claim-token"], outcome: v.outcome, repairStateRoot: v["repair-state-root"] });

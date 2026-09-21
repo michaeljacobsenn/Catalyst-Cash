@@ -121,6 +121,43 @@ test('co-located pointer and stage: cutover and rollback complete without distur
   // Two history files remain, exactly as in the separate-directory case.
   assert.equal(fs.readdirSync(stageDirectory).filter(n => n.startsWith('history-')).length, 2);
 });
+// The scheduler's target is exactly the ProgramArguments above: this selector, `--supervised`,
+// the protected root, no claim. Under a SCOPED authority the runtime refuses a claimless spawn,
+// so that target must become the production occurrence. This proves the routing at the pinned
+// program: a root carrying `scoped-run.json` is handed to the production composition, which
+// admits the SAME authority the selector verified — and refuses this OFFLINE one at admission,
+// before anything is claimed, spawned or reported — while a root without it keeps the bare
+// spawn the offline harness relies on (the child's own refusal, resolved, not thrown).
+test('co-located pointer and stage: the scheduler target routes a configured root into the production scoped run', async t => {
+  const f = await fixture(t);
+  const stageDirectory = f.stage.directory;
+  assert.equal((await api.cutoverExecutableSelection({ root: stageDirectory, stageDirectory, authorityFile: f.authorityFile, expectedCurrentHash: null })).state, 'COMMITTED');
+  const bare = await api.supervisedExecutableSelection(stageDirectory);
+  assert.notEqual(bare.code, 0); assert.equal(bare.scheduled, false);
+  const maintenanceRoot = fs.realpathSync(fs.mkdtempSync(path.join(repository, '.tmp-scoped-run-')));
+  t.after(() => fs.rmSync(maintenanceRoot, { recursive: true, force: true }));
+  const policyFile = path.join(f.root, 'issuance-policy.json');
+  fs.writeFileSync(policyFile, JSON.stringify({ type: 'not-an-issuance-policy' }), { mode: 0o600 });
+  const config = { schemaVersion: 1, type: 'production-scoped-run', maintenanceRoot, owner: 'harness-owner', epoch: 1, policyFile,
+    nativeReleaseDirectory: path.join(f.root, 'record-release'), endpoint: 'https://api.catalystcash.test',
+    reportCredentialRef: 'keychain:catalystcash-harness-absent-credential', timeoutMs: 5000 };
+  fs.writeFileSync(path.join(stageDirectory, 'scoped-run.json'), JSON.stringify(config), { mode: 0o600 });
+  // Refused by MODE (this authority is OFFLINE_QUALIFICATION), before the policy, credential or
+  // floor is read — not merely because its TEST signer is unpinned.
+  await assert.rejects(api.supervisedExecutableSelection(stageDirectory), /SCOPED_AUTHENTICATED_ADMISSION_REQUIRED/);
+  await assert.rejects(api.reconcileExecutableSelection(stageDirectory), /SCOPED_AUTHENTICATED_ADMISSION_REQUIRED/);
+  assert.ok(!fs.existsSync(path.join(maintenanceRoot, 'scoped-occurrences.json')));
+  assert.ok(!fs.existsSync(path.join(maintenanceRoot, 'outbox.json')));
+  const cli = spawnSync(process.execPath, [selectionCli, '--reconcile', stageDirectory], { encoding: 'utf8' });
+  assert.equal(cli.status, 78, cli.stdout);
+  assert.match(cli.stderr, /SCOPED_AUTHENTICATED_ADMISSION_REQUIRED/);
+  // The configuration file is read only under the same protection the authority gets.
+  fs.chmodSync(path.join(stageDirectory, 'scoped-run.json'), 0o644);
+  await assert.rejects(api.supervisedExecutableSelection(stageDirectory), /SCOPED_RUN_FILE_PROTECTION_INVALID/);
+  fs.unlinkSync(path.join(stageDirectory, 'scoped-run.json'));
+  await assert.rejects(api.reconcileExecutableSelection(stageDirectory), /SCOPED_RUN_CONFIGURATION_REQUIRED/);
+  await api.rollbackExecutableSelection({ root: stageDirectory, authorityFile: f.authorityFile });
+});
 test('co-located pointer and stage: a partial cutover still refuses and recovers', async t => {
   const f = await fixture(t);
   const stageDirectory = f.stage.directory;
