@@ -35,6 +35,8 @@ afterEach(() => workspaces.splice(0).forEach((directory) => fs.rmSync(directory,
 describe("the 0032-0037 rehearsal", () => {
   it("preserves every pre-consumer outbox row through 0036's rename/copy/drop", () => {
     const result = rehearse({ directory: workspace() });
+    // Pin the count: "preserved" and "same number of rows" are both vacuously true of zero.
+    expect(result.rowsBefore).toBe(2);
     expect(result.preserved).toBe(true);
     expect(result.rowsAfter).toBe(result.rowsBefore);
     expect(result.legacyTableDropped).toBe(true);

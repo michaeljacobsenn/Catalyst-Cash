@@ -13,7 +13,12 @@ import { describe, expect, it } from "vitest";
 const workerSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const repoRoot = path.resolve(workerSrc, "..", "..");
 const ENTRY = path.join(workerSrc, "index.js");
-const IMPORT = /(?:^|[\s;}])(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
+const IMPORT = /(?:^|[\s;}])(?:import|export)\s+(?:[^'"]*?\bfrom\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+// A specifier the walk cannot resolve statically is not "no import" — it is an import this
+// test cannot follow, and treating it as absent would make the whole guard quietly optional.
+const OPAQUE = /\bimport\s*\(\s*(?!["'])/g;
+const REQUIRE = /\b(?:require|createRequire)\s*\(/g;
+const COMPUTED_IMPORT_EXEMPTION = "shared/nativeRewardsAuthority.js";
 
 function resolveSpecifier(specifier, fromFile) {
   if (!specifier.startsWith(".")) return { bare: specifier };
@@ -37,6 +42,16 @@ function reachableGraph() {
     if (seen.has(file)) continue;
     seen.add(file);
     const source = fs.readFileSync(file, "utf8");
+    for (const _opaque of source.matchAll(OPAQUE)) {
+      // One computed import is allowed, and only this one. It is marked @vite-ignore so the
+      // bundler never follows it, and it is guarded by a Node-host check that cannot be true
+      // on workerd — so it is unreachable from the Worker in both senses. A NEW computed
+      // import anywhere in the graph still fails here, because it would have neither property.
+      const relative = path.relative(repoRoot, file);
+      if (relative === COMPUTED_IMPORT_EXEMPTION && source.includes("@vite-ignore") && source.includes("globalThis.process?.versions?.node")) continue;
+      unresolved.push({ file: relative, specifier: "<computed dynamic import>" });
+    }
+    for (const _required of source.matchAll(REQUIRE)) unresolved.push({ file: path.relative(repoRoot, file), specifier: "<require()>" });
     for (const match of source.matchAll(IMPORT)) {
       const specifier = match[1] || match[2];
       if (!specifier) continue;
@@ -80,10 +95,22 @@ describe("the Worker's runtime boundary", () => {
     expect(graph.outsideImports).toEqual([]);
   });
 
-  it("resolves every relative import it walks, so the walk is not silently short", () => {
+  it("resolves every import it walks, and refuses any it cannot follow statically", () => {
+    // A computed specifier or a require() would let a node: dependency in behind the guard's
+    // back, so they are failures here rather than blind spots.
     expect(graph.unresolved).toEqual([]);
     expect(graph.files.length).toBeGreaterThan(50);
     expect(graph.files).toContain("worker/src/routes/catalogControlScopedNotice.js");
     expect(graph.files).toContain("shared/catalogEmailNotice.js");
+  });
+
+  it("keeps the one exempted computed import out of the shipped bundle", () => {
+    // The exemption above rests on the bundler not following it. That is a property of the
+    // built artifact, so it is checked against the built artifact, not asserted from the source.
+    const map = path.join(repoRoot, ".release-bundle", "worker", "index.js.map");
+    if (!fs.existsSync(map)) return;
+    const sources = JSON.parse(fs.readFileSync(map, "utf8")).sources;
+    expect(sources.filter((source) => source.includes("/scripts/"))).toEqual([]);
+    expect(sources.filter((source) => source.includes("rewards-native-record-consumer-compiler"))).toEqual([]);
   });
 });

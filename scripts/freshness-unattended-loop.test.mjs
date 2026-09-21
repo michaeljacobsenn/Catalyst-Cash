@@ -298,7 +298,7 @@ describe("7. an ambiguous notification never becomes a second one", () => {
     const send = vi.fn(async () => ({ kind: "UNKNOWN" }));
     let answer = { kind: "UNKNOWN" };
     const lane = { mode: "ALERT_OUTBOX", send, reconcile: vi.fn(async () => answer) };
-    const transports = { channel: "alert", missing: lane, incomplete: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
     const dispatch = async (at) => (await import("../worker/src/routes/catalogControlScopedNotice.js"))
       .dispatchScopedOccurrenceNotices(f.worker.env, { now: new Date(at), transports, standing: f.worker.standing });
     expect((await dispatch("2026-03-08T14:31:00.000Z")).dispatched[0].status).toBe("unknown");
@@ -324,25 +324,39 @@ describe("8. an exhausted allocation or an expired authority refuses safely", ()
     expect(f.worker.submissions).toHaveLength(0);
   });
 
-  it("leaves the ledger untouched on every refusal", async () => {
+  it("leaves the accounting untouched on every refusal", async () => {
     const f = fixture({ futurePilotStarts: 0 });
-    const ledger = path.join(f.root, "allocation-ledger.jsonl");
-    const before = fs.existsSync(ledger) ? fs.readFileSync(ledger) : null;
+    // The budget ledger is the file that actually exists and actually records consumption;
+    // comparing a path nothing ever creates would have passed against any implementation.
+    const before = fs.readFileSync(f.budgetPath);
+    expect(JSON.parse(before).spent).toBe(431);
     await expect(runOccurrence(f)).rejects.toThrow();
-    expect(fs.existsSync(ledger) ? fs.readFileSync(ledger) : null).toEqual(before);
+    expect(fs.readFileSync(f.budgetPath)).toEqual(before);
+    expect(JSON.parse(fs.readFileSync(f.budgetPath, "utf8")).spent).toBe(431);
   });
 });
 
 describe("9. nothing here is operational", () => {
   it("installs no timer, activates nothing and reaches no network", async () => {
     const f = fixture();
-    await runOccurrence(f);
-    await f.worker.monitor();
-    await f.worker.dispatchNotices();
+    // The real proof that nothing dials out: replace the ambient fetch with one that throws,
+    // and run the whole loop against it. `worker.requests` alone would have held even if the
+    // dispatcher had reached globalThis.fetch, because only the Resend fixture populates it.
+    const ambient = globalThis.fetch;
+    const reached = [];
+    globalThis.fetch = (...args) => { reached.push(args[0]); throw new Error("NETWORK_REACHED"); };
+    try {
+      await runOccurrence(f);
+      await f.worker.monitor();
+      const notices = await f.worker.dispatchNotices();
+      expect(notices.ok).toBe(true);
+    } finally {
+      globalThis.fetch = ambient;
+    }
+    expect(reached).toEqual([]);
+    expect(f.worker.requests).toHaveLength(0);
     // Every entry in the root is durable local state; none of it is a loaded agent.
     expect(fs.readdirSync(f.root).some((name) => name.endsWith(".plist"))).toBe(false);
-    expect(f.worker.requests).toHaveLength(0);
-    const status = await f.worker.status();
-    expect(status.report.status).toBe("COMPLETED");
+    expect((await f.worker.status()).report.status).toBe("COMPLETED");
   });
 });
