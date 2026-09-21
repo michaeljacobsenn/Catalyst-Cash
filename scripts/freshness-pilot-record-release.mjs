@@ -245,6 +245,10 @@ function pilotRecordEvidence(plan, generatedAt, bindingsByKey, hashJson) {
     numerator: verified,
     denominator,
     percent: percent(verified, denominator),
+    // Deliberately WITHOUT the `errors.length === 0` term that `evidenceCurrentness.fullCurrent`
+    // carries. The two authorities disagree here — the reader omits it (`record-control.mjs`
+    // raw-evidence snapshot) while the FULL producer includes it
+    // (`catalog-record-evidence.mjs:743`) — and the reader is the one that decides acceptance.
     fullCurrent: verified === denominator,
   };
   const errors = [];
@@ -330,7 +334,10 @@ function pilotRecordEvidence(plan, generatedAt, bindingsByKey, hashJson) {
     },
     surfaceSummaries,
     rows,
-    errors,
+    // A copy: the document must not share the array `fullCurrent` was computed from, or a later
+    // push would leave the two disagreeing and produce exactly the wrong-cause refusal the rest
+    // of this module exists to avoid.
+    errors: [...errors],
   };
 }
 
