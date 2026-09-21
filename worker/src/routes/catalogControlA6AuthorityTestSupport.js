@@ -107,9 +107,13 @@ export async function makeStandingPolicy(material, { now = new Date(), windowBef
   return standing;
 }
 
-export async function makePolicy(material, { standingPolicy = null } = {}) {
-  const keyValidFrom = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
-  const keyValidUntil = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+// `now` must be the same clock the caller gives makeStandingPolicy/makeAuthority: the role
+// keys are valid for ±24 h around it, and a standing authorization issued at a fixed test
+// instant stops satisfying `issued >= key.validFrom` one day later if the keys float on
+// the real clock instead.
+export async function makePolicy(material, { standingPolicy = null, now = new Date() } = {}) {
+  const keyValidFrom = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+  const keyValidUntil = new Date(now.getTime() + 24 * 60 * 60_000).toISOString();
   return {
     schemaVersion: standingPolicy ? 2 : 1,
     type: "a6-bounded-pilot-issuance-policy",
