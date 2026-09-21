@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildIncidentCompletionReport } from "./freshness-incident-completion.mjs";
 import { copyTask, digest, initializeOutbox, instant, manualResend, outboxStatus, prepareNotificationGroup, publishTask, requireValue, wakeOutbox } from "./freshness-notification-outbox.mjs";
-import { createSyntheticEmailTransport } from "./freshness-notification-transport.mjs";
+import { createResendEmailTransport, createSyntheticEmailTransport } from "./freshness-notification-transport.mjs";
+import { describeCredentialReference, resolveResendAuthorization } from "./freshness-notification-credential.mjs";
 
 import { calendarStatus, claimCalendar, completeCalendar, initializeCalendar, missedRunSimulation, quiesceCalendar, recordProjectionSelection, requireCompletedOccurrence } from "./freshness-calendar-owner.mjs";
 import { migrateMaintenance } from "./freshness-maintenance-transfer.mjs";
@@ -103,8 +104,26 @@ export function enqueueRepairReport(root, { owner, epoch, now, repairStateRoot, 
   }));
   return { status: "PUBLISHED", messages, coverage, transport: "UNVERIFIED", requests: 0 };
 }
+// The only production transport. The credential is a reference resolved at call time; the
+// secret never enters arguments, state or output. `--fake-result` and `--transport` exclude
+// each other so a fixture can never be mistaken for a provider response.
+function productionTransport(root, v, synthetic) {
+  requireValue(v.transport === "resend" && synthetic === null && v["fake-provider-id"] === undefined && v["fake-retry-after-ms"] === undefined && typeof v["credential-ref"] === "string", "PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+  const timeoutMs = v["timeout-ms"] === undefined ? undefined : Number(v["timeout-ms"]);
+  requireValue(timeoutMs === undefined || Number.isSafeInteger(timeoutMs) && timeoutMs >= 1000 && timeoutMs <= 120_000, "PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+  if (v["reconcile-id"] !== undefined) {
+    // A reconcile without a provider id re-posts under the original Idempotency-Key, which
+    // Resend deduplicates for 24 h only; outside that window it could send a second copy.
+    const row = outboxStatus(root).messages.find((item) => item.id === v["reconcile-id"]);
+    requireValue(row, "MESSAGE_NOT_FOUND");
+    const since = row.unknownSince ?? row.claim?.at;
+    requireValue(row.provider?.id || since && instant(v.now) - instant(since) < 23 * 3_600_000, "RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
+  }
+  const authorization = resolveResendAuthorization(v["credential-ref"]);
+  return createResendEmailTransport({ fetch: globalThis.fetch, authorization, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+}
 function parse(args) {
-  const allowed = new Set(["root", "owner", "epoch", "now", "id", "action-key", "repair-state-root", "repair-checkout-root", "repair-assignment", "occurrence", "urgent", "online", "extra-copy", "confirmed", "fake-result", "fake-provider-id", "fake-retry-after-ms", "reconcile-id", "awake", "authority-id", "issued-at", "expires-at", "budget-path", "estimate", "claim-token", "outcome", "independent-tick", "destination", "new-owner", "verified-local-quiescence"]);
+  const allowed = new Set(["root", "owner", "epoch", "now", "id", "action-key", "repair-state-root", "repair-checkout-root", "repair-assignment", "occurrence", "urgent", "online", "extra-copy", "confirmed", "fake-result", "fake-provider-id", "fake-retry-after-ms", "reconcile-id", "transport", "credential-ref", "timeout-ms", "awake", "authority-id", "issued-at", "expires-at", "budget-path", "estimate", "claim-token", "outcome", "independent-tick", "destination", "new-owner", "verified-local-quiescence"]);
   const values = {};
   const command = args.shift();
   for (let index = 0; index < args.length; index += 2) {
@@ -140,8 +159,10 @@ export async function maintenanceCLI(args) {
       ...(v["fake-provider-id"] === undefined ? {} : { providerId: v["fake-provider-id"] }),
       ...(v["fake-retry-after-ms"] === undefined ? {} : { retryAfterMs: Number(v["fake-retry-after-ms"]) }),
     };
-    const transport = v["fake-result"] === undefined ? null : createSyntheticEmailTransport({ sendResult: async () => result });
-    return wakeOutbox(root, { ...options, transport, reconcileId: v["reconcile-id"] ?? null });
+    let transport = v["fake-result"] === undefined ? null : createSyntheticEmailTransport({ sendResult: async () => result });
+    if (v.transport !== undefined) transport = productionTransport(root, v, transport);
+    const outcome = await wakeOutbox(root, { ...options, transport, reconcileId: v["reconcile-id"] ?? null });
+    return transport?.mode === "RESEND_INJECTED" ? { ...outcome, transport: "RESEND", credential: describeCredentialReference(v["credential-ref"]) } : outcome;
   }
   throw new Error("UNKNOWN_LOCAL_COMMAND");
 }

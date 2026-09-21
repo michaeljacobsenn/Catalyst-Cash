@@ -11,7 +11,9 @@ import { ROOT, cleanupWorkspaces, stateWithUpkeepIncident, workspace } from "./f
 // absent in a clean worktree; create it so these tests do not depend on prior local runs.
 fs.mkdirSync(path.join(ROOT, ".local-test-logs"), { recursive: true });
 import { reserveBudget, settleReservation } from "./freshness-budget-ledger.mjs";
-import { digest } from "./freshness-notification-outbox.mjs";
+import { digest, publishTask } from "./freshness-notification-outbox.mjs";
+import { maintenanceCLI } from "./freshness-local-maintenance.mjs";
+import { CREDENTIAL_DIRECTORY } from "./freshness-notification-credential.mjs";
 import { completeIncident, loadIncidentGateways, openIncidents } from "./freshness-incident-completion.mjs";
 import { JUDGE_REQUEST } from "./freshness-incident-completion.test-fixture.mjs";
 
@@ -289,3 +291,86 @@ it.each(["global", "overflow"])("complete observation survives intervening %s pu
   expect(copy).toContain("not an executed snapshot");
   expect(cli(root, "calendar-status").value.occurrences.find((row) => row.id === "daily:2026-09-18").result.snapshot.databaseHash).toBe(h1);
 }, 120_000);
+
+// Production transport wiring: the only non-synthetic path. Fetch is stubbed in-process, the
+// credential is a mode-0400 file reference under a temporary HOME; nothing leaves the process.
+describe("wake --transport resend", () => {
+  const KEY = "re_TestOnlyFixtureKey_0123456789";
+  const PROVIDER_ID = "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794";
+  const originalHome = process.env.HOME;
+  const originalFetch = globalThis.fetch;
+  let credential;
+  let responses;
+  let calls;
+  const response = (status, body, headers = {}) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(headers), json: async () => body });
+  const flags = (root, extra) => ["wake", "--root", root, "--owner", "synthetic-cli-owner", "--epoch", "1", "--now", NOW, "--online", "true", ...Object.entries(extra).flatMap(([key, value]) => [`--${key}`, String(value)])];
+  beforeAll(() => {
+    const home = fs.mkdtempSync(path.join(base, "home-"));
+    process.env.HOME = home;
+    const directory = path.join(home, CREDENTIAL_DIRECTORY);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    credential = `file:${path.join(directory, "resend.key")}`;
+    fs.writeFileSync(credential.slice(5), `${KEY}\n`, { mode: 0o600 });
+    fs.chmodSync(credential.slice(5), 0o400);
+    globalThis.fetch = async (url, init) => { calls.push({ url, init }); return responses.shift(); };
+  });
+  afterAll(() => { process.env.HOME = originalHome; globalThis.fetch = originalFetch; });
+  function queued(name) {
+    const root = outbox(name);
+    calls = []; responses = [];
+    return { root, row: publishTask(root, { owner: "synthetic-cli-owner", epoch: 1, now: NOW, group: "urgent-fixture", members: ["evt-fixture-00000001"], text: "Fixture urgent notification.", urgent: true }) };
+  }
+
+  it("sends through Resend with the referenced credential and reconciles acceptance to delivery, never exposing the key", async () => {
+    const { root, row } = queued("resend-live-shape");
+    responses.push(response(200, { id: PROVIDER_ID }));
+    const sent = await maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential }));
+    expect(sent).toMatchObject({ status: "ACCEPTED", id: row.id, attempted: 1, synthetic: false, transport: "RESEND", credential: `file:${path.join(CREDENTIAL_DIRECTORY, "resend.key")}` });
+    expect(JSON.stringify(sent)).not.toContain(KEY);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].init.headers).toMatchObject({ Authorization: `Bearer ${KEY}`, "Idempotency-Key": row.id });
+    expect(JSON.parse(calls[0].init.body)).toMatchObject({ from: "catalog@catalystcash.app", to: ["michaeljacobsenn@gmail.com"] });
+    const status = cli(root, "status").value;
+    expect(status.messages[0]).toMatchObject({ status: "ACCEPTED", provider: { id: PROVIDER_ID, accepted: true, delivered: false, bounced: false, synthetic: false } });
+    expect(status.messages[0].history.map((item) => item.event)).toEqual(["PUBLISHED", "SEND_CLAIMED", "INJECTED_ACCEPTED"]);
+    expect(JSON.stringify(status)).not.toContain(KEY);
+    responses.push(response(200, { object: "email", id: PROVIDER_ID, last_event: "delivered" }));
+    const later = new Date(Date.parse(NOW) + 600_000).toISOString();
+    const reconciled = await maintenanceCLI([...flags(root, { transport: "resend", "credential-ref": credential, "reconcile-id": row.id }).map((item) => item === NOW ? later : item)]);
+    expect(reconciled).toMatchObject({ status: "DELIVERED", id: row.id, attempted: 0 });
+    expect(calls[1].url).toBe(`https://api.resend.com/emails/${PROVIDER_ID}`);
+    expect(cli(root, "status").value.messages[0].provider).toMatchObject({ id: PROVIDER_ID, delivered: true, bounced: false });
+  });
+
+  it("records a bounce and a timeout distinctly from acceptance", async () => {
+    const { root, row } = queued("resend-bounce");
+    responses.push(response(200, { id: PROVIDER_ID }));
+    expect((await maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential }))).status).toBe("ACCEPTED");
+    responses.push(response(200, { id: PROVIDER_ID, last_event: "bounced" }));
+    expect((await maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential, "reconcile-id": row.id }))).status).toBe("BOUNCED");
+    const timeout = queued("resend-timeout");
+    responses.push(Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })));
+    const unknown = await maintenanceCLI(flags(timeout.root, { transport: "resend", "credential-ref": credential, "timeout-ms": 1000 }));
+    expect(unknown).toMatchObject({ status: "UNKNOWN", id: timeout.row.id, attempted: 1 });
+    expect(cli(timeout.root, "status").value.messages[0]).toMatchObject({ status: "UNKNOWN", ambiguity: true, unknownSince: NOW, provider: null });
+  });
+
+  it("refuses fixture/production mixing, unknown providers, missing credentials and out-of-window re-posts", async () => {
+    const { root, row } = queued("resend-refusals");
+    await expect(maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential, "fake-result": "ACCEPTED" }))).rejects.toThrow("PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+    await expect(maintenanceCLI(flags(root, { transport: "smtp", "credential-ref": credential }))).rejects.toThrow("PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+    await expect(maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential, "fake-provider-id": "fixture" }))).rejects.toThrow("PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+    await expect(maintenanceCLI(flags(root, { transport: "resend", "credential-ref": "keychain:catalystcash-freshness-resend-absent-fixture", "timeout-ms": 5 }))).rejects.toThrow("PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+    await expect(maintenanceCLI(flags(root, { transport: "resend" }))).rejects.toThrow("PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
+    await expect(maintenanceCLI(flags(root, { transport: "resend", "credential-ref": "keychain:catalystcash-freshness-resend-absent-fixture" }))).rejects.toThrow("KEYCHAIN_ITEM_UNAVAILABLE");
+    expect(calls).toHaveLength(0);
+    expect(cli(root, "status").value.messages[0].status).toBe("QUEUED");
+    responses.push(response(500, { name: "application_error" }));
+    expect((await maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential }))).status).toBe("UNKNOWN");
+    const dayLater = new Date(Date.parse(NOW) + 24 * 3_600_000).toISOString();
+    await expect(maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential, "reconcile-id": row.id }).map((item) => item === NOW ? dayLater : item))).rejects.toThrow("RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
+    responses.push(response(200, { id: PROVIDER_ID }));
+    expect((await maintenanceCLI(flags(root, { transport: "resend", "credential-ref": credential, "reconcile-id": row.id }))).status).toBe("ACCEPTED");
+    expect(calls[1].init.headers["Idempotency-Key"]).toBe(row.id);
+  });
+});

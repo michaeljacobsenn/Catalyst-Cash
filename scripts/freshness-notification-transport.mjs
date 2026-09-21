@@ -57,25 +57,58 @@ function resendResult(response, body) {
   if (response.status === 429) { const retry = Number.parseInt(response.headers.get("Retry-After") || "", 10); return Number.isSafeInteger(retry) && retry >= 0 && retry <= 86_400 ? { kind: "TRANSIENT", retryAfterMs: retry * 1000 } : { kind: "TRANSIENT" }; }
   if (response.status === 401 || response.status === 403) return { kind: "PERMANENT_AUTH" };
   if (response.status >= 400 && response.status < 500) return { kind: "PERMANENT_RECIPIENT" };
-  if (!response.ok || !TOKEN.test(body?.id)) return { kind: "UNKNOWN" };
+  if (!response.ok || typeof body?.id !== "string" || !TOKEN.test(body.id)) return { kind: "UNKNOWN" };
   return { kind: "ACCEPTED", providerId: body.id };
 }
 
-export function createResendEmailTransport({ fetch: fetchImpl, authorization }) {
+// Resend `last_event` (GET /emails/{id}) → outbox result. Provider acceptance, delivery and
+// bounce stay distinct; a complaint proves delivery; failed/suppressed/canceled and any
+// unlisted event stay UNKNOWN so the outbox keeps its 24 h ambiguity clock and escalates.
+const RESEND_LAST_EVENT = Object.freeze({
+  queued: "ACCEPTED", scheduled: "ACCEPTED", sent: "ACCEPTED", delivery_delayed: "ACCEPTED",
+  delivered: "DELIVERED", complained: "DELIVERED",
+  bounced: "BOUNCED",
+});
+
+function resendRetrieveResult(response, body, providerId) {
+  if (response.status === 401 || response.status === 403) return { kind: "PERMANENT_AUTH" };
+  if (response.status === 404) return { kind: "NOT_ACCEPTED" };
+  if (response.status === 429) return resendResult(response, body);
+  if (!response.ok || body?.id !== providerId) return { kind: "UNKNOWN" };
+  const kind = RESEND_LAST_EVENT[body.last_event];
+  return kind ? { kind, providerId } : { kind: "UNKNOWN" };
+}
+
+export function createResendEmailTransport({ fetch: fetchImpl, authorization, timeoutMs = 15_000 }) {
   requireValue(typeof fetchImpl === "function" && typeof authorization === "string" && authorization.length > 0, "INJECTED_RESEND_CONFIGURATION_REQUIRED");
+  requireValue(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1000 && timeoutMs <= 120_000, "INJECTED_RESEND_CONFIGURATION_REQUIRED");
+  const call = async (url, init, interpret) => {
+    try {
+      const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined;
+      const response = await fetchImpl(url, { ...init, redirect: "error", signal, headers: { ...init.headers, Authorization: authorization } });
+      let body = null;
+      try { body = await response.json(); } catch { return { kind: "UNKNOWN" }; }
+      return interpret(response, body);
+    } catch { return { kind: "UNKNOWN" }; }
+  };
+  const post = (normalized) => call(RESEND_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": normalized.idempotencyKey },
+    body: JSON.stringify({ from: normalized.sender, to: [normalized.recipient], subject: "CatalystCash catalog-control notification", text: normalized.text }),
+  }, resendResult);
   const send = async (request) => {
     const normalized = normalizeSyntheticEmailRequest(request);
     requireValue(normalized.sender === SENDER, "INVALID_SYNTHETIC_EMAIL_REQUEST");
-    try {
-      const response = await fetchImpl(RESEND_ENDPOINT, {
-        method: "POST", redirect: "error",
-        headers: { Authorization: authorization, "Content-Type": "application/json", "Idempotency-Key": normalized.idempotencyKey },
-        body: JSON.stringify({ from: normalized.sender, to: [normalized.recipient], subject: "CatalystCash catalog-control notification", text: normalized.text }),
-      });
-      let body = null;
-      try { body = await response.json(); } catch { return { kind: "UNKNOWN" }; }
-      return resendResult(response, body);
-    } catch { return { kind: "UNKNOWN" }; }
+    return post(normalized);
   };
-  return Object.freeze({ mode: "RESEND_INJECTED", send, reconcile: async () => ({ kind: "UNKNOWN" }) });
+  // Reconcile: a known provider id is looked up; an unknown send is re-posted under the same
+  // Idempotency-Key, which Resend deduplicates for 24 h, so no second copy can be created.
+  const reconcile = async (request) => {
+    const normalized = normalizeSyntheticEmailRequest(request);
+    requireValue(normalized.sender === SENDER, "INVALID_SYNTHETIC_EMAIL_REQUEST");
+    const providerId = normalized.provider?.id;
+    if (typeof providerId !== "string" || !TOKEN.test(providerId)) return post(normalized);
+    return call(`${RESEND_ENDPOINT}/${encodeURIComponent(providerId)}`, { method: "GET", headers: {} }, (response, body) => resendRetrieveResult(response, body, providerId));
+  };
+  return Object.freeze({ mode: "RESEND_INJECTED", send, reconcile });
 }
