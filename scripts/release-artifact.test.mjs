@@ -26,7 +26,7 @@ vi.mock("./worker-release-binding.mjs", async (importOriginal) => {
 
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";
-import { computeDestinationContentHash } from "./release-destinations.mjs";
+import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
 import {
   activeReleaseAttempt,
   reserveAttestation,
@@ -34,6 +34,7 @@ import {
 } from "./release-preflight.mjs";
 import {
   ARTIFACT_TRANSPORT_LIMITATION,
+  classifyBuildOutput,
   consumeStagedArtifact,
   describeConfig,
   stageWorkerArtifact,
@@ -955,5 +956,67 @@ describe("a reservation written by the release path itself", () => {
 
     expect(() => stageWorkerArtifact({ root, attemptId: reservation.attemptId }))
       .toThrow(/NO_ATTESTED_BUNDLE|RESERVED_SOURCE_MISMATCH/);
+  });
+});
+
+// R1. Two modules decide which build outputs are left out of the content hash:
+// the destination's bundle rule, which the attestation hashes with, and the
+// artifact contract, which the staged copy is rehashed with. They are separate
+// on purpose — the verifier must not read its policy out of a manifest — but a
+// change to one and not the other means the attested hash and the staged hash
+// stop describing the same bytes, and the first thing that notices is a deploy
+// refusing itself at INCOMPLETE_COPY. So the agreement is pinned here, and a
+// README-bearing bundle is staged end to end rather than reasoned about.
+describe("the two build-only exclusion rules agree", () => {
+  it("excludes exactly the same suffixes in the bundle rule and the artifact contract", () => {
+    const contract = workerArtifactContract();
+    expect([...RELEASE_DESTINATIONS.worker.bundle.excludeSuffixes]).toEqual([...contract.excludeSuffixes]);
+  });
+
+  it("excludes every build-only output, in both rules", () => {
+    const contract = workerArtifactContract();
+    const excluded = (list, name) => list.some((suffix) => name.endsWith(suffix));
+    for (const name of ["index.js.map", "README.md"]) {
+      expect(classifyBuildOutput(name, contract)).toBe("BUILD_ONLY");
+      expect(excluded(contract.excludeSuffixes, name)).toBe(true);
+      expect(excluded([...RELEASE_DESTINATIONS.worker.bundle.excludeSuffixes], name)).toBe(true);
+    }
+  });
+
+  it("excludes nothing that is uploaded or that the deployment is configured by", () => {
+    // The exclusion list shrinks what integrity covers. Deployable code and the
+    // configuration the tool actually reads must never fall inside it, whatever
+    // else is added later.
+    const contract = workerArtifactContract();
+    const excluded = (list, name) => list.some((suffix) => name.endsWith(suffix));
+    for (const name of [...contract.requiredModules, contract.configName]) {
+      expect(classifyBuildOutput(name, contract)).not.toBe("BUILD_ONLY");
+      expect(excluded(contract.excludeSuffixes, name)).toBe(false);
+      expect(excluded([...RELEASE_DESTINATIONS.worker.bundle.excludeSuffixes], name)).toBe(false);
+    }
+  });
+
+  it("stages a build that carries Wrangler's timestamped README and still matches the attested hash", () => {
+    // The real defect: Wrangler writes this file beside the module with the
+    // build time in it, so the deploy-time rebuild hashed differently from the
+    // attestation. Staging it here is the case no unit test covered.
+    const bundleHash = seedRoot({
+      extras: { "index.js.map": "{}", "README.md": "Built 2026-09-21T02:00:00.000Z\n" },
+    });
+    const staged = stage();
+
+    expect(staged.copyHash).toBe(bundleHash);
+    expect(staged.files.map(([name]) => name).sort()).toEqual(["index.js", "wrangler.toml"]);
+    expect(staged.moduleContract.buildOnly.sort()).toEqual(["README.md", "index.js.map"]);
+    expect(fs.existsSync(artifactPath("README.md"))).toBe(false);
+    expect(verify().ok).toBe(true);
+  });
+
+  it("still notices a build output that is neither uploaded nor build-only", () => {
+    // The exclusion is narrow: an unrecognised file is a refusal, not a shrug,
+    // so widening the build-only set by accident cannot pass quietly.
+    expect(classifyBuildOutput("extra.txt", workerArtifactContract())).toBe("UNSUPPORTED");
+    seedRoot({ extras: { "index.js.map": "{}", "extra.txt": "unexpected\n" } });
+    expect(() => stage()).toThrow(/UNSUPPORTED|extra\.txt/);
   });
 });
