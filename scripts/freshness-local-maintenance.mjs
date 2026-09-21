@@ -107,7 +107,7 @@ export function enqueueRepairReport(root, { owner, epoch, now, repairStateRoot, 
 // The only production transport. The credential is a reference resolved at call time; the
 // secret never enters arguments, state or output. `--fake-result` and `--transport` exclude
 // each other so a fixture can never be mistaken for a provider response.
-function productionTransport(root, v, synthetic) {
+function productionTransport(root, v, synthetic, fetchImpl) {
   requireValue(v.transport === "resend" && synthetic === null && v["fake-provider-id"] === undefined && v["fake-retry-after-ms"] === undefined && typeof v["credential-ref"] === "string", "PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
   const timeoutMs = v["timeout-ms"] === undefined ? undefined : Number(v["timeout-ms"]);
   requireValue(timeoutMs === undefined || Number.isSafeInteger(timeoutMs) && timeoutMs >= 1000 && timeoutMs <= 120_000, "PRODUCTION_TRANSPORT_CONFIGURATION_INVALID");
@@ -120,7 +120,7 @@ function productionTransport(root, v, synthetic) {
     requireValue(row.provider?.id || since && instant(v.now) - instant(since) < 23 * 3_600_000, "RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
   }
   const authorization = resolveResendAuthorization(v["credential-ref"]);
-  return createResendEmailTransport({ fetch: globalThis.fetch, authorization, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+  return createResendEmailTransport({ fetch: fetchImpl, authorization, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 }
 function parse(args) {
   const allowed = new Set(["root", "owner", "epoch", "now", "id", "action-key", "repair-state-root", "repair-checkout-root", "repair-assignment", "occurrence", "urgent", "online", "extra-copy", "confirmed", "fake-result", "fake-provider-id", "fake-retry-after-ms", "reconcile-id", "transport", "credential-ref", "timeout-ms", "awake", "authority-id", "issued-at", "expires-at", "budget-path", "estimate", "claim-token", "outcome", "independent-tick", "destination", "new-owner", "verified-local-quiescence"]);
@@ -134,7 +134,10 @@ function parse(args) {
   }
   return { command, values };
 }
-export async function maintenanceCLI(args) {
+// `fetch` is a seam, not a mode: the default is the real one, and qualification
+// passes a stub so the exact scheduled path can be exercised end to end without
+// a provider. Nothing about the credential, the outbox or the refusals changes.
+export async function maintenanceCLI(args, { fetch: fetchImpl = globalThis.fetch } = {}) {
   const { command, values: v } = parse([...args]);
   requireValue(typeof v.root === "string", "ROOT_REQUIRED");
   const root = fs.realpathSync(v.root);
@@ -160,7 +163,7 @@ export async function maintenanceCLI(args) {
       ...(v["fake-retry-after-ms"] === undefined ? {} : { retryAfterMs: Number(v["fake-retry-after-ms"]) }),
     };
     let transport = v["fake-result"] === undefined ? null : createSyntheticEmailTransport({ sendResult: async () => result });
-    if (v.transport !== undefined) transport = productionTransport(root, v, transport);
+    if (v.transport !== undefined) transport = productionTransport(root, v, transport, fetchImpl);
     const outcome = await wakeOutbox(root, { ...options, transport, reconcileId: v["reconcile-id"] ?? null });
     return transport?.mode === "RESEND_INJECTED" ? { ...outcome, transport: "RESEND", credential: describeCredentialReference(v["credential-ref"]) } : outcome;
   }

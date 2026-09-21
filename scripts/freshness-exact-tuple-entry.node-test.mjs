@@ -14,7 +14,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const frozenApp = process.env.OPTION_B_FROZEN_APP;
 const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
 const fullTuple = resolveExactTuple(manifest.localMaintenanceTuple, process.env.OPTION_B_CANDIDATE_ROOT);
-const cli = (stage, args) => spawnSync(process.execPath, [path.join(root, "scripts/freshness-maintenance-bridge.mjs"), "--stage", stage, ...args], { encoding: "utf8", timeout: 120_000 });
+const bridge = (flag, stage, args) => spawnSync(process.execPath, [path.join(root, "scripts/freshness-maintenance-bridge.mjs"), flag, stage, ...args], { encoding: "utf8", timeout: 120_000 });
+const cli = (stage, args) => bridge("--stage", stage, args);
+const notify = (stage, args) => bridge("--notification-stage", stage, args);
 test("exact stage and simulated maintenance bridge bind wrappers and reject dependency/product drift", async t => {
   // Admission precedes test state creation; .tmp-* is the committed ignored test area.
   verifyExactInputs(root, fullTuple.implementation, { generated: true });
@@ -50,8 +52,26 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
   assert.equal(JSON.parse(positive.stdout).authority, "NONE");
   const outbox = fs.readFileSync(path.join(maintenanceRoot, "outbox.json"));
   const ledger = fs.readFileSync(f.ledgerPath);
-  const awake = cli(stage.directory, ["wake", "--root", maintenanceRoot, "--owner", "synthetic-tuple-owner", "--epoch", "1", "--now", new Date().toISOString(), "--online", "true"]);
+  const wakeArgs = ["wake", "--root", maintenanceRoot, "--owner", "synthetic-tuple-owner", "--epoch", "1", "--now", new Date().toISOString(), "--online", "true"];
+  const awake = cli(stage.directory, wakeArgs);
   assert.equal(awake.status, 1); assert.match(awake.stderr, /SYNTHETIC_TRANSPORT_REQUIRED/);
+  // The production notification entrypoint binds the same tuple and mirrors the
+  // refusal: no fixture result here, no wake without a transport, and no network
+  // reachable from a credential reference the resolver will not accept.
+  const bound = notify(stage.directory, args);
+  assert.equal(bound.status, 0, bound.stderr);
+  assert.equal(JSON.parse(bound.stdout).binding.digest, manifest.localMaintenanceTuple.digest);
+  assert.equal(JSON.parse(bound.stdout).mode, "PRODUCTION_NOTIFICATION");
+  assert.equal(JSON.parse(bound.stdout).operationalCredit, "NONE");
+  for (const [extra, pattern] of [
+    [["--fake-result", "ACCEPTED"], /PRODUCTION_TRANSPORT_REQUIRED/],
+    [[], /PRODUCTION_TRANSPORT_REQUIRED/],
+    [["--transport", "resend", "--credential-ref", "file:/nonexistent/key"], /CREDENTIAL_FILE_OUTSIDE_ALLOWED_DIRECTORY/],
+  ]) {
+    const refused = notify(stage.directory, [...wakeArgs, ...extra]);
+    assert.equal(refused.status, 1); assert.match(refused.stderr, pattern);
+  }
+  assert.equal(notify(stage.directory, ["enqueue", "--root", maintenanceRoot]).status, 1);
   for (const [file, pattern] of [
     [path.join(root, "scripts/freshness-notification-outbox.mjs"), /TRACKED_INPUT_DRIFT/],
     [path.join(frozenApp, "src/modules/ota/releaseAdmission.js"), /frozen application|frozen checkout|TRACKED_INPUT_DRIFT/],
@@ -61,10 +81,12 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
       fs.appendFileSync(file, "\n// synthetic dependency drift\n");
       const refused = cli(stage.directory, args);
       assert.equal(refused.status, 1); assert.match(refused.stderr, pattern);
+      const refusedProduction = notify(stage.directory, args);
+      assert.equal(refusedProduction.status, 1); assert.match(refusedProduction.stderr, pattern);
     } finally { fs.writeFileSync(file, before); }
   }
   assert.deepEqual(fs.readFileSync(path.join(maintenanceRoot, "outbox.json")), outbox);
   assert.deepEqual(fs.readFileSync(f.ledgerPath), ledger);
   assert.equal((await selector.verifyExecutableSelection(stage.directory)).selectionHash, stage.selectionHash);
-  console.log(JSON.stringify({ exactTuple: manifest.localMaintenanceTuple.digest, stageHash: stage.selectionHash, applicationCommit: stage.app.applicationSnapshotCommit, implementationCommit: manifest.localMaintenanceTuple.implementation.commit, candidateRootHash: stage.candidate.rootHash, runtimeLoaded: path.join(stage.directory, "runtime"), enabled: false, scheduledProgram: selectorPath, transport: "SYNTHETIC_ONLY" }));
+  console.log(JSON.stringify({ exactTuple: manifest.localMaintenanceTuple.digest, stageHash: stage.selectionHash, applicationCommit: stage.app.applicationSnapshotCommit, implementationCommit: manifest.localMaintenanceTuple.implementation.commit, candidateRootHash: stage.candidate.rootHash, runtimeLoaded: path.join(stage.directory, "runtime"), enabled: false, scheduledProgram: selectorPath, transport: "SYNTHETIC_ONLY via --stage; PRODUCTION_NOTIFICATION via --notification-stage, no send exercised here" }));
 });

@@ -13,6 +13,12 @@ const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const token = (value) => typeof value === "string" && TOKEN.test(value);
 const STATES = new Set(["QUEUED", "CLAIMED", "UNKNOWN", "RETRY", "ACCEPTED", "DELIVERED", "BOUNCED", "NEEDS_ATTENTION", "SUPERSEDED"]);
+// Which kind of transport has ever driven this outbox. Sealed on the first wake
+// and never changed: a row carries `provider.synthetic`, but only if it reached
+// a provider at all, so a fixture run that produced nothing but UNKNOWN left no
+// trace and the same durable state could later be woken for real. One outbox is
+// a fixture outbox or a production outbox, decided once, by what actually ran.
+const TRANSPORT_MODES = ["SYNTHETIC", "INJECTED"];
 export const digest = (value) => crypto.createHash("sha256").update(value).digest("hex");
 export function requireValue(condition, code) { if (!condition) throw new Error(code); }
 export function instant(value) {
@@ -38,7 +44,7 @@ function validRecipient(value) { return value === LEGACY_RECIPIENT || value === 
 function readState(root) {
   const file = path.join(root, "outbox.json"); regular(file);
   const state = JSON.parse(fs.readFileSync(file, "utf8"));
-  requireValue([1, 2].includes(state.schemaVersion) && state.mode === "LOCAL_ONLY" && token(state.owner) && Number.isSafeInteger(state.epoch) && state.epoch > 0 && Array.isArray(state.messages) && Array.isArray(state.actions), "INVALID_OUTBOX");
+  requireValue([1, 2].includes(state.schemaVersion) && state.mode === "LOCAL_ONLY" && token(state.owner) && Number.isSafeInteger(state.epoch) && state.epoch > 0 && Array.isArray(state.messages) && Array.isArray(state.actions) && (state.transportMode === undefined || TRANSPORT_MODES.includes(state.transportMode)), "INVALID_OUTBOX");
   const ids = new Set();
   for (const row of state.messages) {
     requireValue(HASH.test(row.id) && HASH.test(row.revision) && validRecipient(row.recipient) && STATES.has(row.status) && Array.isArray(row.history) && Number.isSafeInteger(row.attempts) && row.attempts >= 0 && !ids.has(row.id), "INVALID_OUTBOX_ROW");
@@ -121,8 +127,11 @@ function applyResult(row, result, now, reconcile, synthetic) {
 export async function wakeOutbox(root, { owner, epoch, now, online, transport = null, reconcileId = null }) {
   instant(now); if (online !== true) return { status: "OFFLINE", attempted: 0 }; if (!transport) return { status: "TRANSPORT_UNCONFIGURED", attempted: 0 };
   requireValue(["SYNTHETIC", "RESEND_INJECTED"].includes(transport.mode) && typeof transport.send === "function" && typeof transport.reconcile === "function", "LIVE_TRANSPORT_PROHIBITED");
+  const mode = transport.mode === "SYNTHETIC" ? "SYNTHETIC" : "INJECTED";
   const claimed = transaction(root, (state) => {
-    own(state, owner, epoch); const row = reconcileId ? state.messages.find((item) => item.id === reconcileId) : state.messages.filter((item) => ["QUEUED", "RETRY"].includes(item.status) && instant(item.nextAt) <= instant(now)).sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.nextAt.localeCompare(b.nextAt) || a.id.localeCompare(b.id))[0]; if (!row) return null;
+    own(state, owner, epoch);
+    requireValue(state.transportMode === undefined || state.transportMode === mode, "OUTBOX_TRANSPORT_MODE_CONFLICT");
+    state.transportMode = mode; const row = reconcileId ? state.messages.find((item) => item.id === reconcileId) : state.messages.filter((item) => ["QUEUED", "RETRY"].includes(item.status) && instant(item.nextAt) <= instant(now)).sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.nextAt.localeCompare(b.nextAt) || a.id.localeCompare(b.id))[0]; if (!row) return null;
     if (reconcileId) { requireValue(["UNKNOWN", "CLAIMED", "ACCEPTED", "DELIVERED", "BOUNCED"].includes(row.status) || row.status === "NEEDS_ATTENTION" && row.ambiguity === true, "RECONCILIATION_NOT_ALLOWED"); if (row.status === "CLAIMED") { requireValue(Number.isSafeInteger(row.claim?.pid) && row.claim.pid > 0, "CLAIM_OWNER_RECONCILIATION_REQUIRED"); let stopped = false; try { process.kill(row.claim.pid, 0); } catch (error) { stopped = error.code === "ESRCH"; } requireValue(stopped, "CLAIM_OWNER_STILL_ACTIVE"); } }
     const text = artifact(root, row.revision), claim = { token: crypto.randomUUID(), epoch, owner, pid: process.pid, at: now, reconcile: Boolean(reconcileId) }; row.claim = claim; row.requestIdentity = row.id; row.status = "CLAIMED"; if (!reconcileId) row.attempts += 1; history(row, now, reconcileId ? "RECONCILE_CLAIMED" : "SEND_CLAIMED"); return { row: structuredClone(row), text };
   });

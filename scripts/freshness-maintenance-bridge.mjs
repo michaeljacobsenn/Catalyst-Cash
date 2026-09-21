@@ -58,10 +58,45 @@ export async function simulatedMaintenanceBridge({ stage, args, reportScoped = n
   const outcome = await maintenanceCLI(args);
   return { binding, outcome, authority: "NONE", enabled: false, operationalCredit: "NONE" };
 }
+// Scheduled delivery is a second, narrower entrypoint rather than a relaxation
+// of the first. The simulated bridge above can only ever drive a fixture
+// transport, and that refusal is exactly what makes its evidence safe to produce
+// without authority; removing it would turn every qualification run into a
+// potential send. So the production notification path repeats the binding the
+// simulated bridge does — verified selection, then the exact tuple over the same
+// application/implementation/runtime triple — and mirrors the refusal in the
+// other direction: a fixture result is no more acceptable here than a provider
+// was acceptable there. It carries no authority and earns no operational credit;
+// it delivers what the outbox already holds, and nothing else.
+//
+// Ownership, stated once. This entrypoint is the production dispatcher for the
+// Mac's durable outbox (`<maintenance-root>/outbox.json` -> Resend). The
+// Worker's alert outbox is dispatched by its own cron, over Discord. Neither
+// sends the other's notifications.
+const NOTIFICATION_COMMANDS = ["status", "copy", "resend", "wake"];
+const FIXTURE_FLAGS = ["--fake-result", "--fake-provider-id", "--fake-retry-after-ms"];
+export async function productionNotificationBridge({ stage, args, verifySelection = null, verifyTuple = verifyExactTuple, fetch = globalThis.fetch }) {
+  if (!Array.isArray(args) || !NOTIFICATION_COMMANDS.includes(args[0])) throw new Error("PRODUCTION_NOTIFICATION_COMMAND_REQUIRED");
+  if (args.some((value) => FIXTURE_FLAGS.includes(value))) throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
+  if (args[0] === "wake" && !args.includes("--transport")) throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
+  for (const callback of [verifySelection, verifyTuple]) {
+    if (callback !== null && typeof callback !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+  }
+  if (typeof fetch !== "function") throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
+  // An ordinary checkout has no generated selector, so it refuses here, before
+  // any credential is read: only a qualified implementation can deliver.
+  if (verifySelection === null) ({ verifySelection } = await defaultSelection({ executeSelection: null, verifySelection: null }));
+  const selection = await verifySelection(stage);
+  const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
+  const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
+  const outcome = await maintenanceCLI(args, { fetch });
+  return { binding, outcome, mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" };
+}
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [flag, stage, ...args] = process.argv.slice(2);
-    if (flag !== "--stage" || !stage) throw new Error("EXACT_STAGE_REQUIRED");
-    console.log(JSON.stringify(await simulatedMaintenanceBridge({ stage, args })));
+    if (!stage || !["--stage", "--notification-stage"].includes(flag)) throw new Error("EXACT_STAGE_REQUIRED");
+    const bridge = flag === "--stage" ? simulatedMaintenanceBridge : productionNotificationBridge;
+    console.log(JSON.stringify(await bridge({ stage, args })));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
