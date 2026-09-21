@@ -8,6 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { native, runtime } from './bounded-offline.mjs';
 import { buildRewardsEvidenceTargets } from '../catalog-rewards-evidence-audit.mjs';
 import { completeDisposableNativeRelease, createDisposableNativeRewards, prepareDisposableNativeRegistry } from './disposable-native-rewards.mjs';
+import { buildNativeRewardsBridgeCandidate } from '../rewards-native-record-consumer-compiler.mjs';
+import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from '../freshness-pilot-record-release.mjs';
 
 export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRootHash, root, now, parent, environment = {} }) {
   const ids = pilot.selectedRecords.map(r => r.recordId);
@@ -59,14 +61,22 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
   f.manifest = governance.buildGovernedWatcherManifest(release).manifest;
   f.ledger.syncManifest({ ...f.manifest, sources: f.sources });
   governance.registerGovernedRelease(f.ledger, release);
-  const safe = { scope: 'AUTOMATIC_MONETARY_GUIDANCE', candidateEnforced: true, numerator: 339, denominator: 339, percent: 100,
-    receiptBacked: 0, controlledUnverified: 339, uncontrolled: 0, controlSurfaceCount: 2, controlSurfaceDenominator: 2,
-    controlContractHash: f.control.hashJson('offline-control'), enforcementBundleHash: f.control.hashJson('offline-enforcement'), bindingErrors: [],
-    surfaceSummaries: f.plan.surfaceSummaries.map(s => ({ surfaceId: s.surfaceId, controlMode: 'USER_CONFIRMATION_BOUNDARY', active: true,
-      denominator: s.recordDenominator, receiptBacked: 0, controlledUnverified: s.recordDenominator, uncontrolled: 0 })) };
-  const records = f.releaseHelper.buildRecordReleaseFixture({ plan: f.plan, candidateSafeServing: safe,
-    appSnapshotCommit: snapshot, releaseId: 'offline-pilot-records', generatedAt: now });
-  const recordDir = path.join(root, 'records'); f.releaseHelper.writeRecordReleaseFixture(recordDir, records);
+  // Bootstrap anchor: the empty-closure release the pilot state root must hold before any
+  // FULL attempt can be published into it. Same production assembler as the evidence-bearing
+  // anchor, with no bindings and the bridge's null provenance pins.
+  const emptyBridge = buildNativeRewardsBridgeCandidate({ generatedAt: now, recordContractHash: f.plan.recordContractHash,
+    manifestId: 'catalog-record-pilot-empty-bridge',
+    provenance: { sourceRegistryCanonicalHash: null, watcherRuntimePackageRootHash: null,
+      officialHostRoleTrustStoreCanonicalHash: null, watcherTransportTrustStoreCanonicalHash: null },
+    collections: { 'host-approvals.json': [], 'host-attestations.json': [], 'judge-acknowledgements.json': [],
+      'official-host-approval-sets.json': [], 'receipt-bindings.json': [], 'transport-provenance-receipts.json': [] } });
+  const records = assemblePilotScopedRecordRelease({ plan: f.plan, appSnapshotCommit: snapshot,
+    releaseId: 'offline-pilot-records', generatedAt: now, receiptBridge: emptyBridge, bindings: [],
+    guidance: { contractVersion: 'catalog-record-pilot-guidance-v1',
+      controlContractHash: f.control.hashJson('offline-control'), enforcementBundleHash: f.control.hashJson('offline-enforcement') },
+    reconciliationVersion: (await native('lib/record-denominator-reconciliation.mjs')).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
+    hashJson: f.control.hashJson, approvalRoles: [] });
+  const recordDir = writePilotScopedRecordRelease(path.join(root, 'records'), records);
   const recordSyncArgs = [path.join(runtime, 'tools/sync-record-release.mjs'), '--release', recordDir,
     '--expected-app-commit', snapshot, '--max-age-seconds', '600'];
   const recordSync = invoke(recordSyncArgs);

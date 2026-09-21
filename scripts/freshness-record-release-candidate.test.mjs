@@ -9,27 +9,37 @@ import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { completeDisposableNativeRelease, createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
 import { adoptRecordReleaseCandidate, releaseRenewalHorizon, verifyRecordReleaseCandidate, RELEASE_MAX_AGE_MS } from "./freshness-record-release-candidate.mjs";
+import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
+import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 
 const NOW = "2026-09-22T12:00:00.000Z";
 const SNAPSHOT = "f7b9d1a8b811c75264465e4ec6274c64455f8fc6";
 const OTHER = "0".repeat(39) + "1";
-let f, tmp, releaseIndex = 0;
+let f, tmp, reconciliationVersion, releaseIndex = 0;
 
-function writeRelease({ generatedAt = NOW, appSnapshotCommit = SNAPSHOT, releaseId = `fixture-record-release-${releaseIndex += 1}` } = {}) {
-  const safe = { scope: "AUTOMATIC_MONETARY_GUIDANCE", candidateEnforced: true, numerator: 339, denominator: 339, percent: 100,
-    receiptBacked: 0, controlledUnverified: 339, uncontrolled: 0, controlSurfaceCount: 2, controlSurfaceDenominator: 2,
-    controlContractHash: f.control.hashJson("fixture-control"), enforcementBundleHash: f.control.hashJson("fixture-enforcement"), bindingErrors: [],
-    surfaceSummaries: f.plan.surfaceSummaries.map((s) => ({ surfaceId: s.surfaceId, controlMode: "USER_CONFIRMATION_BOUNDARY", active: true,
-      denominator: s.recordDenominator, receiptBacked: 0, controlledUnverified: s.recordDenominator, uncontrolled: 0 })) };
-  const release = f.releaseHelper.buildRecordReleaseFixture({ plan: f.plan, candidateSafeServing: safe, appSnapshotCommit, releaseId, generatedAt });
-  const directory = fs.mkdtempSync(path.join(tmp, "candidate-"));
-  f.releaseHelper.writeRecordReleaseFixture(directory, release);
+function emptyBridge(generatedAt) {
+  return buildNativeRewardsBridgeCandidate({ generatedAt, recordContractHash: f.plan.recordContractHash,
+    manifestId: "catalog-record-pilot-empty-bridge",
+    provenance: { sourceRegistryCanonicalHash: null, watcherRuntimePackageRootHash: null,
+      officialHostRoleTrustStoreCanonicalHash: null, watcherTransportTrustStoreCanonicalHash: null },
+    collections: { "host-approvals.json": [], "host-attestations.json": [], "judge-acknowledgements.json": [],
+      "official-host-approval-sets.json": [], "receipt-bindings.json": [], "transport-provenance-receipts.json": [] } });
+}
+
+function writeRelease({ generatedAt = NOW, appSnapshotCommit = SNAPSHOT, releaseId = `pilot-record-release-${releaseIndex += 1}` } = {}) {
+  const release = assemblePilotScopedRecordRelease({ plan: f.plan, appSnapshotCommit, releaseId, generatedAt,
+    receiptBridge: emptyBridge(generatedAt), bindings: [],
+    guidance: { contractVersion: "catalog-record-pilot-guidance-v1",
+      controlContractHash: f.control.hashJson("fixture-control"), enforcementBundleHash: f.control.hashJson("fixture-enforcement") },
+    reconciliationVersion, hashJson: f.control.hashJson, approvalRoles: [] });
+  const directory = writePilotScopedRecordRelease(fs.mkdtempSync(path.join(tmp, "candidate-")) + "/release", release);
   return { directory, release };
 }
 
 beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "record-release-candidate-")));
   f = await createDisposableNativeRewards({ now: NOW, snapshot: SNAPSHOT, parent: tmp });
+  ({ RECORD_DENOMINATOR_RECONCILIATION_VERSION: reconciliationVersion } = await f.native("lib/record-denominator-reconciliation.mjs"));
 });
 afterAll(() => { f?.cleanup(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
