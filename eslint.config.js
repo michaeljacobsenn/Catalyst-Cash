@@ -109,6 +109,19 @@ export default [
     },
   },
   {
+    // shared/ is imported by the app, the Worker and the scripts lane, so it is held to the
+    // union of those globals. Without a block here it resolves none of them and every
+    // platform builtin reads as undefined.
+    files: ["shared/**/*.js"],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+        ...globals.serviceworker,
+      },
+    },
+  },
+  {
     files: [
       "src/**/*.test.{js,ts,tsx}",
       "worker/src/**/*.test.js",

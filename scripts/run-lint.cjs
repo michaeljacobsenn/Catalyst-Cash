@@ -6,6 +6,10 @@ const targets = [
   "src",
   "worker/src",
   "scripts",
+  // shared/ as a whole is not linted yet (it carries pre-existing violations that are not this
+  // package's to fix), but a shared module the Worker imports at runtime must not claim coverage
+  // from a gate that never looked at it. Files are listed individually as they are brought in.
+  "shared/catalogEmailNotice.js",
   "playwright.config.ts",
   "playwright.config.js",
   "eslint.config.js",
