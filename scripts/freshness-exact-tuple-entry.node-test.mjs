@@ -63,6 +63,13 @@ test("exact stage and simulated maintenance bridge bind wrappers and reject depe
   assert.equal(JSON.parse(bound.stdout).binding.digest, manifest.localMaintenanceTuple.digest);
   assert.equal(JSON.parse(bound.stdout).mode, "PRODUCTION_NOTIFICATION");
   assert.equal(JSON.parse(bound.stdout).operationalCredit, "NONE");
+  // The run names the outbox it dispatched, and the scheduled wrapper can pin it.
+  assert.equal(JSON.parse(bound.stdout).outbox.root, fs.realpathSync(maintenanceRoot));
+  const pinned = notify(stage.directory, ["--expect-root", maintenanceRoot, ...args]);
+  assert.equal(pinned.status, 0, pinned.stderr);
+  assert.equal(JSON.parse(pinned.stdout).outbox.root, fs.realpathSync(maintenanceRoot));
+  const mispinned = notify(stage.directory, ["--expect-root", root, ...args]);
+  assert.equal(mispinned.status, 1); assert.match(mispinned.stderr, /PRODUCTION_OUTBOX_ROOT_MISMATCH/);
   for (const [extra, pattern] of [
     [["--fake-result", "ACCEPTED"], /PRODUCTION_TRANSPORT_REQUIRED/],
     [[], /PRODUCTION_TRANSPORT_REQUIRED/],

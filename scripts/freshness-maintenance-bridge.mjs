@@ -1,6 +1,7 @@
 // Local bridge: regular maintenance verifies selection first; scoped runs claim before selector/spawn. It never installs a timer.
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
 import { maintenanceCLI } from "./freshness-local-maintenance.mjs";
@@ -83,7 +84,18 @@ const FIXTURE_FLAGS = ["--fake-result", "--fake-provider-id", "--fake-retry-afte
 function notificationOutboxRoot(args) {
   const index = args.indexOf("--root");
   if (index < 0 || typeof args[index + 1] !== "string" || args.indexOf("--root", index + 1) >= 0) throw new Error("PRODUCTION_OUTBOX_ROOT_REQUIRED");
-  return fs.realpathSync(args[index + 1]);
+  try { return fs.realpathSync(args[index + 1]); } catch { throw new Error("PRODUCTION_OUTBOX_ROOT_UNRESOLVED"); }
+}
+// The durable state the run touched, by its bytes. Owner and epoch come from the
+// state as it stood before the command, so the receipt names what was dispatched
+// rather than whatever a concurrent owner change left behind; the seal is read
+// after, because sealing is what the run may have done.
+function outboxState(root) {
+  try { return JSON.parse(fs.readFileSync(path.join(root, "outbox.json"), "utf8")); }
+  catch { throw new Error("PRODUCTION_OUTBOX_NOT_INITIALIZED"); }
+}
+function outboxStateHash(root) {
+  return createHash("sha256").update(fs.readFileSync(path.join(root, "outbox.json"))).digest("hex");
 }
 export async function productionNotificationBridge({ stage, args, expectedRoot = null, verifySelection = null, verifyTuple = verifyExactTuple, fetch = globalThis.fetch }) {
   if (!Array.isArray(args) || !NOTIFICATION_COMMANDS.includes(args[0])) throw new Error("PRODUCTION_NOTIFICATION_COMMAND_REQUIRED");
@@ -93,7 +105,9 @@ export async function productionNotificationBridge({ stage, args, expectedRoot =
   if (typeof verifyTuple !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   if (typeof fetch !== "function") throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
   const outboxRoot = notificationOutboxRoot(args);
-  if (expectedRoot !== null && fs.realpathSync(expectedRoot) !== outboxRoot) throw new Error("PRODUCTION_OUTBOX_ROOT_MISMATCH");
+  if (expectedRoot !== null && path.resolve(expectedRoot) !== outboxRoot && fs.realpathSync(expectedRoot) !== outboxRoot) throw new Error("PRODUCTION_OUTBOX_ROOT_MISMATCH");
+  const before = outboxState(outboxRoot);
+  const stateBefore = outboxStateHash(outboxRoot);
   // An ordinary checkout has no generated selector, so it refuses here, before
   // any credential is read: only a qualified implementation can deliver.
   if (verifySelection === null) ({ verifySelection } = await defaultSelection({ executeSelection: null, verifySelection: null }));
@@ -101,15 +115,23 @@ export async function productionNotificationBridge({ stage, args, expectedRoot =
   const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
   const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
   const outcome = await maintenanceCLI(args, { fetch });
-  const state = JSON.parse(fs.readFileSync(path.join(outboxRoot, "outbox.json"), "utf8"));
-  const outbox = { root: outboxRoot, owner: state.owner, epoch: state.epoch, transportMode: state.transportMode ?? null };
+  const outbox = { root: outboxRoot, owner: before.owner, epoch: before.epoch,
+    transportMode: outboxState(outboxRoot).transportMode ?? null, stateBefore, stateAfter: outboxStateHash(outboxRoot) };
   return { binding, outbox, outcome, mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [flag, stage, ...args] = process.argv.slice(2);
+    const [flag, stage, ...rest] = process.argv.slice(2);
     if (!stage || !["--stage", "--notification-stage"].includes(flag)) throw new Error("EXACT_STAGE_REQUIRED");
-    const bridge = flag === "--stage" ? simulatedMaintenanceBridge : productionNotificationBridge;
-    console.log(JSON.stringify(await bridge({ stage, args })));
+    if (flag === "--stage") console.log(JSON.stringify(await simulatedMaintenanceBridge({ stage, args: rest })));
+    else {
+      // `--expect-root` is how the scheduled wrapper states which outbox it means;
+      // without it the run still names the one it dispatched, but only afterwards.
+      const pinned = rest[0] === "--expect-root";
+      if (pinned && typeof rest[1] !== "string") throw new Error("PRODUCTION_OUTBOX_ROOT_REQUIRED");
+      console.log(JSON.stringify(await productionNotificationBridge({
+        stage, args: pinned ? rest.slice(2) : rest, expectedRoot: pinned ? rest[1] : null,
+      })));
+    }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

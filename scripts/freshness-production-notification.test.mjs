@@ -14,7 +14,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { productionNotificationBridge } from "./freshness-maintenance-bridge.mjs";
-import { initializeOutbox, outboxStatus, publishTask } from "./freshness-notification-outbox.mjs";
+import { digest, initializeOutbox, outboxStatus, publishTask } from "./freshness-notification-outbox.mjs";
+
+const sha256File = (file) => digest(fs.readFileSync(file));
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NOW = "2026-09-21T13:00:00.000Z";
@@ -101,7 +103,12 @@ describe("the scheduled notification path binds before it delivers", () => {
     expect(result.outcome).toMatchObject({ status: "ACCEPTED", attempted: 1, synthetic: false, transport: "RESEND" });
     // The tuple binds the code, not the durable state, so the run names the
     // outbox it dispatched: a receipt that does not is evidence about nothing.
-    expect(result.outbox).toEqual({ root, owner: OWNER, epoch: 1, transportMode: "INJECTED" });
+    expect(result.outbox).toMatchObject({ root, owner: OWNER, epoch: 1, transportMode: "INJECTED" });
+    // The durable state is named by its bytes, before and after, so the receipt
+    // does not depend on re-reading a file a concurrent owner may have moved.
+    expect(result.outbox.stateBefore).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.outbox.stateAfter).toBe(sha256File(path.join(root, "outbox.json")));
+    expect(result.outbox.stateAfter).not.toBe(result.outbox.stateBefore);
   });
 
   it("refuses to dispatch an outbox it cannot name, and one it was not told to dispatch", async () => {
@@ -111,7 +118,18 @@ describe("the scheduled notification path binds before it delivers", () => {
     await expect(run(rootless, fetch)).rejects.toThrow("PRODUCTION_OUTBOX_ROOT_REQUIRED");
 
     const doubled = [...wake(), "--root", root];
-    await expect(run(doubled, fetch)).rejects.toThrow(/PRODUCTION_OUTBOX_ROOT_REQUIRED|INVALID_ARGUMENT/);
+    await expect(run(doubled, fetch)).rejects.toThrow("PRODUCTION_OUTBOX_ROOT_REQUIRED");
+
+    const missing = wake();
+    missing[missing.indexOf(root)] = path.join(root, "absent");
+    await expect(run(missing, fetch)).rejects.toThrow("PRODUCTION_OUTBOX_ROOT_UNRESOLVED");
+
+    const empty = fs.realpathSync(fs.mkdtempSync(path.join(REPO, ".tmp-production-notification-")));
+    try {
+      const uninitialized = wake();
+      uninitialized[uninitialized.indexOf(root)] = empty;
+      await expect(run(uninitialized, fetch)).rejects.toThrow("PRODUCTION_OUTBOX_NOT_INITIALIZED");
+    } finally { fs.rmSync(empty, { recursive: true, force: true }); }
 
     const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(REPO, ".tmp-production-notification-")));
     try {
@@ -207,7 +225,10 @@ describe("the credential is a reference, and stays one", () => {
     walk(root);
     expect(written).not.toHaveLength(0);
     for (const contents of written) expect(contents).not.toContain(KEY);
-    expect(args).toContain(`file:${path.join(home, ".config/catalystcash/freshness/catalystcash-freshness-resend")}`);
+    // What travelled is the header the resolver built from the reference; the
+    // reference itself is a path, and the description derived from it is not the key.
+    expect(fetch.calls[0].init.headers.Authorization).not.toBe(result.outcome.credential);
+    expect(result.outcome.credential).not.toContain(KEY.slice(3));
   });
 
   it("refuses a credential file anything else can read, without naming its contents", async () => {
