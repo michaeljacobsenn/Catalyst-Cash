@@ -1,0 +1,129 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  PENDING,
+  TRANSFORMING,
+  applyPending,
+  openRehearsalDatabase,
+  recoverFrom0036,
+  recoverFrom0037,
+  rehearse,
+  repairInterrupted0036,
+  seedRepresentative,
+  simulateInterrupted0036,
+  snapshot,
+  tableNames,
+} from "./catalog-control-migration-rehearsal.mjs";
+
+const workspaces = [];
+function workspace() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "rehearsal-test-"));
+  workspaces.push(directory);
+  return directory;
+}
+function through0035() {
+  const { db } = openRehearsalDatabase(workspace());
+  applyPending(db, PENDING.slice(0, 4));
+  const seeded = seedRepresentative(db);
+  return { db, seeded };
+}
+
+afterEach(() => workspaces.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true })));
+
+describe("the 0032-0037 rehearsal", () => {
+  it("preserves every pre-consumer outbox row through 0036's rename/copy/drop", () => {
+    const result = rehearse({ directory: workspace() });
+    expect(result.preserved).toBe(true);
+    expect(result.rowsAfter).toBe(result.rowsBefore);
+    expect(result.legacyTableDropped).toBe(true);
+    expect(result.resolutionsTablePresent).toBe(true);
+  });
+
+  it("gives pre-consumer rows the legacy recipient so none can be mailed to the operator as new", () => {
+    const result = rehearse({ directory: workspace() });
+    expect(result.legacyRecipients).toEqual(["catalog@catalystcash.app"]);
+    expect(result.legacyRecipients).not.toContain("michaeljacobsenn@gmail.com");
+  });
+
+  it("applies the whole pending set on a fresh database and keeps foreign keys enforced", () => {
+    const { db } = openRehearsalDatabase(workspace());
+    expect(() => applyPending(db)).not.toThrow();
+    expect(db.prepare("PRAGMA foreign_keys").get().foreign_keys).toBe(1);
+    for (const table of ["a6_active_authorities", "a6_authority_controls", "a6_authority_issuances", "a6_compiler_deliveries",
+      "catalog_control_scoped_occurrence_reports", "catalog_control_scoped_occurrence_incidents",
+      "catalog_control_scoped_occurrence_outbox", "catalog_control_scoped_occurrence_resolutions"]) {
+      expect(tableNames(db)).toContain(table);
+    }
+  });
+
+  it("refuses an outbox row with no incident behind it, before and after 0036", () => {
+    const { db } = through0035();
+    const orphan = () => db.prepare(`INSERT INTO ${TRANSFORMING.table} (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)`)
+      .run("z".repeat(64), "daily:2026-09-30", "orphan", "2026-09-30T13:30:00.000Z");
+    expect(orphan).toThrow();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql"]);
+    expect(orphan).toThrow();
+  });
+});
+
+describe("0036 interrupted part-way", () => {
+  it("leaves the live table gone and a _legacy table present, which is what to look for", () => {
+    const { db } = through0035();
+    const state = simulateInterrupted0036(db);
+    expect(state).toMatchObject({ state: "INTERRUPTED_AFTER_RENAME", liveTablePresent: false, legacyTablePresent: true });
+  });
+
+  it("is repaired by renaming the legacy table back, losing nothing", () => {
+    const { db } = through0035();
+    const before = snapshot(db, [TRANSFORMING.table]);
+    simulateInterrupted0036(db);
+    repairInterrupted0036(db);
+    expect(tableNames(db)).toContain(TRANSFORMING.table);
+    expect(tableNames(db)).not.toContain(TRANSFORMING.legacyTable);
+    expect(snapshot(db, [TRANSFORMING.table])).toEqual(before);
+  });
+
+  it("re-applies cleanly once repaired", () => {
+    const { db } = through0035();
+    simulateInterrupted0036(db);
+    repairInterrupted0036(db);
+    expect(() => applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql"])).not.toThrow();
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM ${TRANSFORMING.table}`).get().n).toBe(2);
+  });
+});
+
+describe("recovery once the migrations are applied", () => {
+  it("recovers 0036 by exporting first, because a bare DROP would destroy the copied rows", () => {
+    const { db } = through0035();
+    const before = db.prepare(`SELECT assignment_identity, occurrence, message, status, created_at FROM ${TRANSFORMING.table} ORDER BY occurrence`).all();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql"]);
+    // The pre-0036 rows exist nowhere else by now: the original table was dropped.
+    expect(tableNames(db)).not.toContain(TRANSFORMING.legacyTable);
+    const recovery = recoverFrom0036(db);
+    expect(recovery).toMatchObject({ state: "RECOVERED_TO_0035", exported: 2 });
+    const after = db.prepare(`SELECT assignment_identity, occurrence, message, status, created_at FROM ${TRANSFORMING.table} ORDER BY occurrence`).all();
+    expect(after).toEqual(before);
+  });
+
+  it("coerces a status the 0035 shape cannot hold rather than dropping the row", () => {
+    const { db } = through0035();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql"]);
+    db.exec("DROP TRIGGER IF EXISTS catalog_control_scoped_outbox_immutable;");
+    db.prepare(`UPDATE ${TRANSFORMING.table} SET status = 'needs_attention' WHERE occurrence = 'daily:2026-09-14'`).run();
+    const recovery = recoverFrom0036(db);
+    expect(recovery.coerced).toBe(1);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM ${TRANSFORMING.table}`).get().n).toBe(2);
+    expect(db.prepare(`SELECT status FROM ${TRANSFORMING.table} WHERE occurrence = 'daily:2026-09-14'`).get().status).toBe("pending");
+  });
+
+  it("recovers 0037 by dropping it, because it moves nothing", () => {
+    const { db } = through0035();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql"]);
+    const before = snapshot(db, [TRANSFORMING.table, "catalog_control_scoped_occurrence_incidents"]);
+    expect(recoverFrom0037(db)).toEqual({ state: "RECOVERED_TO_0036", lossless: true });
+    expect(tableNames(db)).not.toContain("catalog_control_scoped_occurrence_resolutions");
+    expect(snapshot(db, [TRANSFORMING.table, "catalog_control_scoped_occurrence_incidents"])).toEqual(before);
+  });
+});
