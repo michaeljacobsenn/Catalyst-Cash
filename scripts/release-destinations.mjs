@@ -46,8 +46,11 @@ export const RELEASE_DESTINATIONS = Object.freeze({
       manifest: ".release-bundle/worker.json",
       // Wrangler's bundler is deterministic for the module itself. The
       // sourcemap embeds the output directory, so it is not, and `wrangler.toml`
-      // does not set `upload_source_maps`, so it is not deployed either.
-      excludeSuffixes: Object.freeze([".map"]),
+      // does not set `upload_source_maps`, so it is not deployed either. The
+      // README Wrangler writes beside the module carries the build time, so two
+      // builds of one commit hashed differently and the deploy-time rebuild
+      // could never reproduce the attested hash; it is build-only, never uploaded.
+      excludeSuffixes: Object.freeze([".map", ".md"]),
       command: Object.freeze([
         "wrangler", "deploy", "--keep-vars", "--config", "worker/wrangler.release.toml", "--dry-run", "--outdir",
       ]),

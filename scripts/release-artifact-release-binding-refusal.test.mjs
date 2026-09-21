@@ -112,7 +112,9 @@ function seedCompleteStagedFixture(fingerprint) {
     },
     attested: { contentHash: bundleHash, sourceHash, commit: "a".repeat(40) },
     copyHash: bundleHash,
-    moduleContract: { required: ["index.js"], buildOnly: [], excludeSuffixes: [".map"] },
+    // The exclusion list must be the contract's own, or consumption reports that
+    // drift as a second problem and this test stops isolating the binding refusal.
+    moduleContract: { required: ["index.js"], buildOnly: [], excludeSuffixes: [...workerArtifactContract().excludeSuffixes] },
     config: {
       name: "wrangler.toml",
       sourcePath: "worker/wrangler.release.toml",

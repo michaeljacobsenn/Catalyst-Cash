@@ -1053,6 +1053,21 @@ describe("the worker attestation binds the bundle, not the declared inputs", () 
     }
   });
 
+  it("ignores Wrangler's README, which carries the build time and is not deployed", async () => {
+    const root = await scratch();
+    try {
+      const planted = plantBundle(root);
+      const readme = path.join(planted.outDir, "README.md");
+      fs.writeFileSync(readme, "This folder contains the built output assets generated at 2026-09-20T23:41:47.681Z.");
+      const first = computeBundleHash(root, "worker");
+      fs.writeFileSync(readme, "This folder contains the built output assets generated at 2026-09-21T01:09:06.773Z.");
+      expect(computeBundleHash(root, "worker")).toBe(first);
+      expect(first).toBe(planted.bundleHash);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("blocks the publish when the bundle cannot be resolved", () => {
     const result = evaluateReleasePreflight(facts({
       deployableContent: { hash: null, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: "no bundle manifest at .release-bundle/worker.json" },

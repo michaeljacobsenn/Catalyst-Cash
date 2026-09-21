@@ -38,8 +38,10 @@ export function workerArtifactContract() {
     // Emitted by the build and deliberately not uploaded.
     buildOnly: [/^index\.js\.map$/, /^README\.md$/],
     // Applied when hashing build output, so the comparison matches the way the
-    // attestation hashed it. Not caller-configurable.
-    excludeSuffixes: [".map"],
+    // attestation hashed it. Not caller-configurable. Both build-only outputs
+    // are excluded: the sourcemap embeds the output directory and the README
+    // embeds the build time.
+    excludeSuffixes: [".map", ".md"],
   };
 }
 
