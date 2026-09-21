@@ -5,9 +5,9 @@ import path from "node:path";
 import os from "node:os";
 import { EXECUTION_LOCK, withLock } from "./freshness-state-locks.mjs";
 
-export const LEGACY_RECIPIENT = "catalog@catalystcash.app";
-export const RECIPIENT = "michaeljacobsenn@gmail.com";
-export const SENDER = "catalog@catalystcash.app";
+// Defined once, in shared/, because the Worker validates against the same three values.
+import { LEGACY_RECIPIENT, RECIPIENT, SENDER } from "../shared/catalogEmailNotice.js";
+export { LEGACY_RECIPIENT, RECIPIENT, SENDER };
 export const RETRY_MS = Object.freeze([60_000, 300_000, 900_000, 3_600_000, 14_400_000]);
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
