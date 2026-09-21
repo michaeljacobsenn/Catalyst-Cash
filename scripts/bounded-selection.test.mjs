@@ -265,7 +265,7 @@ test('the staged plist names the selector that staged it, pinned and able to ver
     // And the canonical selector, which pins a different root, cannot take it over.
     const foreign = spawnSync(process.execPath, [canonicalSelectorPath, '--verify', f.stage.directory], { encoding: 'utf8' });
     assert.notEqual(foreign.status, 0);
-    assert.match(foreign.stderr, /CONFIG_CHANGED|UNQUALIFIED_SELECTION|SELECTOR_PROGRAM_NOT_PINNED/);
+    assert.match(foreign.stderr, /CONFIG_CHANGED/);
   }
 });
 test('a stage whose recorded dependencies do not pin its program is refused', async t => {

@@ -18,6 +18,10 @@ const STATES = new Set(["QUEUED", "CLAIMED", "UNKNOWN", "RETRY", "ACCEPTED", "DE
 // a provider at all, so a fixture run that produced nothing but UNKNOWN left no
 // trace and the same durable state could later be woken for real. One outbox is
 // a fixture outbox or a production outbox, decided once, by what actually ran.
+// There is deliberately no reset: a seal that can be cleared proves nothing about
+// what drove the rows underneath it. An outbox sealed by mistake is abandoned and
+// a new maintenance root is initialized; `status` reports the seal so the mistake
+// is visible rather than inferred.
 const TRANSPORT_MODES = ["SYNTHETIC", "INJECTED"];
 export const digest = (value) => crypto.createHash("sha256").update(value).digest("hex");
 export function requireValue(condition, code) { if (!condition) throw new Error(code); }

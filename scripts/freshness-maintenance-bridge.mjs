@@ -75,14 +75,25 @@ export async function simulatedMaintenanceBridge({ stage, args, reportScoped = n
 // sends the other's notifications.
 const NOTIFICATION_COMMANDS = ["status", "copy", "resend", "wake"];
 const FIXTURE_FLAGS = ["--fake-result", "--fake-provider-id", "--fake-retry-after-ms"];
-export async function productionNotificationBridge({ stage, args, verifySelection = null, verifyTuple = verifyExactTuple, fetch = globalThis.fetch }) {
+// The tuple binds the code. It cannot bind the durable state, because neither the
+// manifest nor the selection names a maintenance root — so the outbox this run
+// dispatched is resolved here, exactly once, and reported. A caller that already
+// knows which outbox it means pins it with `expectedRoot`; a cycle receipt that
+// does not name an outbox is not evidence about any particular one.
+function notificationOutboxRoot(args) {
+  const index = args.indexOf("--root");
+  if (index < 0 || typeof args[index + 1] !== "string" || args.indexOf("--root", index + 1) >= 0) throw new Error("PRODUCTION_OUTBOX_ROOT_REQUIRED");
+  return fs.realpathSync(args[index + 1]);
+}
+export async function productionNotificationBridge({ stage, args, expectedRoot = null, verifySelection = null, verifyTuple = verifyExactTuple, fetch = globalThis.fetch }) {
   if (!Array.isArray(args) || !NOTIFICATION_COMMANDS.includes(args[0])) throw new Error("PRODUCTION_NOTIFICATION_COMMAND_REQUIRED");
   if (args.some((value) => FIXTURE_FLAGS.includes(value))) throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
   if (args[0] === "wake" && !args.includes("--transport")) throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
-  for (const callback of [verifySelection, verifyTuple]) {
-    if (callback !== null && typeof callback !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
-  }
+  if (verifySelection !== null && typeof verifySelection !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+  if (typeof verifyTuple !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   if (typeof fetch !== "function") throw new Error("PRODUCTION_TRANSPORT_REQUIRED");
+  const outboxRoot = notificationOutboxRoot(args);
+  if (expectedRoot !== null && fs.realpathSync(expectedRoot) !== outboxRoot) throw new Error("PRODUCTION_OUTBOX_ROOT_MISMATCH");
   // An ordinary checkout has no generated selector, so it refuses here, before
   // any credential is read: only a qualified implementation can deliver.
   if (verifySelection === null) ({ verifySelection } = await defaultSelection({ executeSelection: null, verifySelection: null }));
@@ -90,7 +101,9 @@ export async function productionNotificationBridge({ stage, args, verifySelectio
   const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
   const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
   const outcome = await maintenanceCLI(args, { fetch });
-  return { binding, outcome, mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" };
+  const state = JSON.parse(fs.readFileSync(path.join(outboxRoot, "outbox.json"), "utf8"));
+  const outbox = { root: outboxRoot, owner: state.owner, epoch: state.epoch, transportMode: state.transportMode ?? null };
+  return { binding, outbox, outcome, mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

@@ -99,6 +99,27 @@ describe("the scheduled notification path binds before it delivers", () => {
     expect(result.binding).toEqual({ digest: TUPLE.digest });
     expect(result).toMatchObject({ mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" });
     expect(result.outcome).toMatchObject({ status: "ACCEPTED", attempted: 1, synthetic: false, transport: "RESEND" });
+    // The tuple binds the code, not the durable state, so the run names the
+    // outbox it dispatched: a receipt that does not is evidence about nothing.
+    expect(result.outbox).toEqual({ root, owner: OWNER, epoch: 1, transportMode: "INJECTED" });
+  });
+
+  it("refuses to dispatch an outbox it cannot name, and one it was not told to dispatch", async () => {
+    publish("daily:2026-09-21", ["evt-routine"], "routine digest");
+    const fetch = stubFetch([{ body: { id: "provider-1" } }]);
+    const rootless = wake().filter((value, index, all) => value !== "--root" && all[index - 1] !== "--root");
+    await expect(run(rootless, fetch)).rejects.toThrow("PRODUCTION_OUTBOX_ROOT_REQUIRED");
+
+    const doubled = [...wake(), "--root", root];
+    await expect(run(doubled, fetch)).rejects.toThrow(/PRODUCTION_OUTBOX_ROOT_REQUIRED|INVALID_ARGUMENT/);
+
+    const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(REPO, ".tmp-production-notification-")));
+    try {
+      await expect(productionNotificationBridge({ stage: root, args: wake(), expectedRoot: elsewhere, fetch, ...stageBinding() }))
+        .rejects.toThrow("PRODUCTION_OUTBOX_ROOT_MISMATCH");
+    } finally { fs.rmSync(elsewhere, { recursive: true, force: true }); }
+    expect(fetch.calls).toHaveLength(0);
+    expect(outboxStatus(root).messages[0].status).toBe("QUEUED");
   });
 
   it("delivers nothing when the tuple does not verify", async () => {
@@ -155,7 +176,8 @@ describe("fixture and production modes cannot be confused", () => {
       const sent = stubFetch([{ body: { id: "provider-2" } }]);
       const production = wake();
       production[production.indexOf(root)] = other;
-      await productionNotificationBridge({ stage: root, args: production, fetch: sent, ...stageBinding() });
+      const dispatched = await productionNotificationBridge({ stage: root, args: production, expectedRoot: other, fetch: sent, ...stageBinding() });
+      expect(dispatched.outbox.root).toBe(other);
       expect(outboxStatus(other).transportMode).toBe("INJECTED");
       await expect(wakeOutbox(other, { owner: OWNER, epoch: 1, now: NOW, online: true,
         transport: { mode: "SYNTHETIC", send: async () => ({ kind: "ACCEPTED", providerId: "fixture" }), reconcile: async () => ({ kind: "UNKNOWN" }) } }))
@@ -172,10 +194,20 @@ describe("the credential is a reference, and stays one", () => {
     const result = await run(args, fetch);
 
     expect(fetch.calls[0].init.headers.Authorization).toBe(`Bearer ${KEY}`);
-    expect(args.join(" ")).not.toContain(KEY);
     expect(JSON.stringify(result)).not.toContain(KEY);
     expect(result.outcome.credential).toBe("file:.config/catalystcash/freshness/catalystcash-freshness-resend");
-    expect(fs.readFileSync(path.join(root, "outbox.json"), "utf8")).not.toContain(KEY);
+    // Nothing the run wrote anywhere under the maintenance root carries the key.
+    const written = [];
+    const walk = (directory) => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const child = path.join(directory, entry.name);
+        if (entry.isDirectory()) walk(child); else written.push(fs.readFileSync(child, "utf8"));
+      }
+    };
+    walk(root);
+    expect(written).not.toHaveLength(0);
+    for (const contents of written) expect(contents).not.toContain(KEY);
+    expect(args).toContain(`file:${path.join(home, ".config/catalystcash/freshness/catalystcash-freshness-resend")}`);
   });
 
   it("refuses a credential file anything else can read, without naming its contents", async () => {
