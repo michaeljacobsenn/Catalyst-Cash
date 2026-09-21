@@ -14,14 +14,14 @@ CREATE TABLE IF NOT EXISTS catalog_control_scoped_occurrence_resolutions (
   PRIMARY KEY (assignment_identity, occurrence),
   FOREIGN KEY (assignment_identity, occurrence) REFERENCES catalog_control_scoped_occurrence_incidents(assignment_identity, occurrence)
 );
-CREATE TRIGGER catalog_control_scoped_resolution_immutable
+CREATE TRIGGER IF NOT EXISTS catalog_control_scoped_resolution_immutable
 BEFORE UPDATE OF assignment_identity, occurrence, incident_status, notice_state, resolved_at, fingerprint
 ON catalog_control_scoped_occurrence_resolutions
 WHEN NEW.assignment_identity IS NOT OLD.assignment_identity OR NEW.occurrence IS NOT OLD.occurrence
   OR NEW.incident_status IS NOT OLD.incident_status OR NEW.notice_state IS NOT OLD.notice_state
   OR NEW.resolved_at IS NOT OLD.resolved_at OR NEW.fingerprint IS NOT OLD.fingerprint
 BEGIN SELECT RAISE(ABORT, 'scoped_resolution_identity_immutable'); END;
-CREATE TRIGGER catalog_control_scoped_resolution_notified_once
+CREATE TRIGGER IF NOT EXISTS catalog_control_scoped_resolution_notified_once
 BEFORE UPDATE OF notified_at ON catalog_control_scoped_occurrence_resolutions
 WHEN OLD.notified_at IS NOT NULL AND NEW.notified_at IS NOT OLD.notified_at
 BEGIN SELECT RAISE(ABORT, 'scoped_resolution_notified_immutable'); END;

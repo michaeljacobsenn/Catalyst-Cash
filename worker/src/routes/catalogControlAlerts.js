@@ -99,8 +99,11 @@ async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEF
 }
 
 export async function loadAlertOutboxRow(db, fingerprint) {
+  // last_error is selected because a caller needs to tell a webhook that is merely down from
+  // one that is misconfigured: the retry ladder treats both as retryable, and only the error
+  // code distinguishes "try again" from "this will never succeed".
   return db.prepare(
-    "SELECT fingerprint, status, attempt_count, next_attempt_at, sent_at " +
+    "SELECT fingerprint, status, attempt_count, next_attempt_at, sent_at, last_error " +
     "FROM catalog_control_alert_outbox WHERE fingerprint = ?"
   ).bind(fingerprint).first();
 }

@@ -81,7 +81,12 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();
   // Observe, then notify, in that order and on the same tick: a MISSING row written by the
   // monitor is dispatched in the same run that wrote it, so an unattended missed occurrence
-  // reaches its channel at the 09:30 deadline rather than waiting on the 27 h liveness clock.
+  // reaches its channel on the first tick at or after the 09:30 America/New_York deadline
+  // rather than waiting on the 27 h liveness clock. How soon that is depends entirely on which
+  // cron CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING names: with the hourly trigger the worst
+  // case is under an hour late, and with no binding set at all this job does not run and
+  // nothing here happens. No single UTC cron can be 09:30 local year-round, which is why the
+  // deadline is enforced by the monitor's civil-time check and not by the schedule.
   // Notification failure does not fail the tick the observation succeeded in — the row is
   // durable and the next tick retries it — but it is reported, so it cannot pass unnoticed.
   const scopedOccurrenceJob = scopedBinding && controller?.cron === scopedBinding
@@ -96,6 +101,21 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
             return { ok: false, error: "scoped_notice_dispatch_threw" };
           });
         if (!notices?.ok) log(env, "warn", "catalog-control", "Scoped occurrence notices were not dispatched.", { error: notices?.error });
+        else {
+          // `ok` only means the sweep ran. The rows carry whether anyone was actually told,
+          // and an owed notice that never escalates is the failure this whole path exists to
+          // prevent, so the per-row outcomes are surfaced rather than summarised away.
+          const stalled = [...(notices.dispatched || []), ...(notices.reconciled || [])]
+            .filter((row) => !["sent", "ABSENT"].includes(row.status));
+          const unresolved = (notices.resolutions || []).filter((row) => row.notified === false || row.closed === false);
+          if (stalled.length || unresolved.length) {
+            log(env, "warn", "catalog-control", "Scoped occurrence notices are still owed.", {
+              stalled: stalled.map((row) => `${row.occurrence}:${row.status}`),
+              unresolved: unresolved.map((row) => `${row.occurrence}:${row.state}`),
+              preferenceSatisfied: notices.preference?.satisfied === true,
+            });
+          }
+        }
         return { ...observation, notices };
       })
     : Promise.resolve(null);

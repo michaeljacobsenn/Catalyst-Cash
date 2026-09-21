@@ -9,6 +9,7 @@ import {
   selectScopedNoticeTransport,
 } from "./catalogControlScopedNotice.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+import { flushCatalogControlAlerts } from "./catalogControlAlerts.js";
 
 const ASSIGNMENT = "a".repeat(64);
 const OCCURRENCE = "daily:2026-09-20";
@@ -52,6 +53,9 @@ function outboxRow(sql, occurrence = OCCURRENCE) {
 }
 function resolutionRow(sql, occurrence = OCCURRENCE) {
   return sql.prepare("SELECT * FROM catalog_control_scoped_occurrence_resolutions WHERE occurrence = ?").get(occurrence);
+}
+function alertRow(sql) {
+  return sql.prepare("SELECT fingerprint, status, sent_at FROM catalog_control_alert_outbox").get();
 }
 function alertRows(sql) {
   return sql.prepare("SELECT fingerprint, status, message FROM catalog_control_alert_outbox ORDER BY fingerprint").all();
@@ -205,7 +209,7 @@ describe("notification failure", () => {
     const send = vi.fn(async () => ({ kind: "UNKNOWN" }));
     let answer = { kind: "UNKNOWN" };
     const lane = { mode: "ALERT_OUTBOX", channel: "alert", send, reconcile: vi.fn(async () => answer) };
-    const transports = { channel: "alert", missing: lane, incomplete: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
     expect((await dispatchScopedOccurrenceNotices(env, { now: NOW, transports, standing })).dispatched[0].status).toBe("unknown");
     const late = new Date(NOW.getTime() + 86_400_000 + 60_000);
     // Past the 24 h ambiguity clock it escalates instead of looping, and still does not resend.
@@ -223,7 +227,7 @@ describe("notification failure", () => {
     const env = environment(sql, db);
     const send = vi.fn(async () => ({ kind: "UNKNOWN" }));
     const lane = { mode: "ALERT_OUTBOX", channel: "alert", send, reconcile: vi.fn(async () => ({ kind: "NOT_ACCEPTED" })) };
-    const transports = { channel: "alert", missing: lane, incomplete: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
     await dispatchScopedOccurrenceNotices(env, { now: NOW, transports, standing });
     const late = new Date(NOW.getTime() + 86_400_000 + 60_000);
     expect((await dispatchScopedOccurrenceNotices(env, { now: late, transports, standing })).reconciled[0].status).toBe("retry");
@@ -238,7 +242,7 @@ describe("notification failure", () => {
     const env = environment(sql, db);
     const send = vi.fn(async () => ({ kind: "ACCEPTED", providerId: "unused" }));
     const lane = { mode: "ALERT_OUTBOX", channel: "alert", send, reconcile: vi.fn(async () => ({ kind: "ACCEPTED", providerId: `scoped-occurrence:${OCCURRENCE}` })) };
-    const transports = { channel: "alert", missing: lane, incomplete: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
     const fresh = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 60_000), transports, standing });
     expect(fresh.dispatched).toHaveLength(0);
     expect(fresh.reconciled).toHaveLength(0);
@@ -370,5 +374,121 @@ describe("the live cron binding", () => {
       workerLog: () => {},
     });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// Every case below reproduces a defect an independent reviewer proved against the first
+// version of this dispatcher. Each one failed before the fix it names.
+describe("defects found in review", () => {
+  it("actually sends on the email channel, instead of failing every send as UNKNOWN", async () => {
+    // The alert lane is addressed by fingerprint; the Resend adapter validates its request with
+    // an EXACT key set. Passing the fingerprint to both made every email throw and be swallowed
+    // as UNKNOWN, so a configured email channel delivered nothing while reporting satisfied.
+    const { sql, db } = database();
+    seedMissing(sql);
+    const calls = [];
+    const fetchImpl = vi.fn(async (url, init) => {
+      calls.push({ url: String(url), to: JSON.parse(init.body).to });
+      return new Response(JSON.stringify({ id: "provider-1" }), { headers: { "content-type": "application/json" } });
+    });
+    const env = environment(sql, db, { CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL: "email", CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+    const result = await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl, standing });
+    expect(result.channel).toBe("email");
+    expect(result.dispatched).toMatchObject([{ channel: "email", status: "sent" }]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://api.resend.com/emails");
+    expect(calls[0].to).toEqual(["michaeljacobsenn@gmail.com"]);
+    expect(outboxRow(sql).provider_id).toBe("provider-1");
+  });
+
+  it("does not send a second copy after a transient failure the monitor's own flush recovers", async () => {
+    // enqueueAlert's ON CONFLICT resets a `sent` row to `pending`, and monitorCatalogControl
+    // flushes the whole queue unfiltered on every tick, so re-enqueuing a delivered fingerprint
+    // sent the operator a duplicate and destroyed the sent_at evidence of the first.
+    const { sql, db } = database();
+    seedMissing(sql);
+    const delivered = [];
+    let failOnce = true;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (failOnce) { failOnce = false; return new Response("", { status: 500 }); }
+      delivered.push(JSON.parse(init.body).content);
+      return new Response("", { status: 200 });
+    });
+    const env = environment(sql, db);
+    await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl, standing });
+    expect(outboxRow(sql).status).toBe("retry");
+    // The dead-man monitor drains the queue with no fingerprint filter; this is what delivers
+    // it, once the alert lane's own backoff (10 min after one failure) has elapsed.
+    await flushCatalogControlAlerts(env, { now: new Date(NOW.getTime() + 1_200_000), fetchImpl });
+    expect(delivered).toHaveLength(1);
+    const sentAt = alertRow(sql).sent_at;
+    await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 3_600_000), fetchImpl, standing });
+    await flushCatalogControlAlerts(env, { now: new Date(NOW.getTime() + 3_700_000), fetchImpl });
+    expect(delivered).toHaveLength(1);
+    expect(outboxRow(sql).status).toBe("sent");
+    expect(alertRow(sql).sent_at).toBe(sentAt);
+  });
+
+  it("finishes an occurrence whose dispatcher died mid-send and then recovered", async () => {
+    // Deferring to ANY claim, with no expiry, deadlocked this row: both dispatch selects skip
+    // LATE_COMPLETED occurrences, so resolveRecoveries is the only code that can finish it.
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'claimed', claim_token = 'dead', claimed_at = ?").run(NOW.toISOString());
+    const { impl, calls } = webhook();
+    const env = environment(sql, db);
+    // While the claim is fresh it is still deferred to.
+    const fresh = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 60_000), fetchImpl: impl, standing });
+    expect(fresh.resolutions).toMatchObject([{ state: "DISPATCH_IN_FLIGHT" }]);
+    expect(calls).toHaveLength(0);
+    const expired = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 600_000), fetchImpl: impl, standing });
+    expect(expired.resolutions).toMatchObject([{ state: "SUPERSEDED", notified: true, closed: true }]);
+    expect(calls).toHaveLength(1);
+    expect(outboxRow(sql).status).toBe("sent");
+  });
+
+  it("retries a close it lost, instead of leaving the row owed forever", async () => {
+    // notified_at is written before the close. Selecting only on `notified_at IS NULL` made a
+    // lost close permanent: notice delivered, row never terminal, nothing ever looked again.
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    const { impl, calls } = webhook();
+    const env = environment(sql, db);
+    // Simulate the interleaving: the resolution is recorded as notified, the close never landed.
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_resolutions (assignment_identity, occurrence, incident_status, notice_state, resolved_at, fingerprint, notified_at) VALUES (?, ?, 'LATE_COMPLETED', 'SUPERSEDED', ?, ?, ?)")
+      .run(ASSIGNMENT, OCCURRENCE, NOW.toISOString(), `scoped-occurrence-recovered:${OCCURRENCE}`, NOW.toISOString());
+    expect(outboxRow(sql).status).toBe("pending");
+    const retried = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 3_600_000), fetchImpl: impl, standing });
+    expect(retried.resolutions).toMatchObject([{ state: "SUPERSEDED", notified: true, closed: true }]);
+    expect(outboxRow(sql).status).toBe("sent");
+    // The notice was already delivered, so no second one is sent to close the books.
+    expect(calls).toHaveLength(0);
+  });
+
+  it("escalates a webhook that can never work, instead of retrying it forever in silence", async () => {
+    // The alert ladder treats "no webhook configured" as retryable and reports ok the whole way.
+    const { sql, db } = database();
+    seedMissing(sql);
+    const env = { DB: db };
+    const fetchImpl = vi.fn();
+    for (let day = 0; day < 40; day += 1) {
+      await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + day * 86_400_000), fetchImpl, standing });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(outboxRow(sql).status).toBe("needs_attention");
+    // And reconciling must not demote it back to retry, or it loops between the two forever.
+    await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 41 * 86_400_000), fetchImpl, standing });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+  });
+
+  it("does not claim the missed-run notice was undelivered when that is unknown", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'unknown', first_attempt_at = ?").run(NOW.toISOString());
+    const { impl, calls } = webhook();
+    await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toContain("had not been delivered");
+    expect(calls[0]).toContain("whose delivery state was unknown");
   });
 });

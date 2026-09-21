@@ -33,6 +33,15 @@ const DEFAULT_CHANNEL = "alert";
 const DISPATCH_BATCH_SIZE = 3;
 const DEADLINE_MINUTE = 30;
 const DEADLINE_HOUR = 9;
+// A claim older than this belongs to a dispatcher that died; the scoped outbox consumer uses
+// the same five minutes to decide an abandoned claim may be reconciled.
+const CLAIM_EXPIRY_MS = 300_000;
+// Not "the webhook did not answer" but "there is no usable webhook". Retrying cannot fix either
+// of these, so they must escalate rather than loop. A predicate rather than a table: these are
+// this codebase's own error codes, not data about the world that could go stale.
+function permanentAlertError(code) {
+  return code === "catalog_control_webhook_not_configured" || code === "catalog_control_webhook_invalid";
+}
 
 function noticeFingerprint(occurrence) { return `scoped-occurrence:${occurrence}`; }
 function recoveryFingerprint(occurrence) { return `scoped-occurrence-recovered:${occurrence}`; }
@@ -74,9 +83,12 @@ export function scopedMonitoringContract(env) {
   });
 }
 
-function recoveryMessage(occurrence, noticeState, resolvedAt) {
+// The wording has to survive the ambiguous case. A row in `unknown` may or may not have
+// reached the operator, so a SUPERSEDED notice states the prior delivery state rather than
+// claiming the missed-run notice was never delivered — a claim the system cannot make.
+function recoveryMessage(occurrence, noticeState, resolvedAt, priorStatus) {
   return noticeState === "SUPERSEDED"
-    ? `SCOPED OCCURRENCE MISSED THEN RECOVERED: ${occurrence}. No local capture existed at ${String(DEADLINE_HOUR).padStart(2, "0")}:${DEADLINE_MINUTE} America/New_York; a catch-up run completed it at ${resolvedAt}. This notice replaces the missed-run notice, which had not been delivered.`
+    ? `SCOPED OCCURRENCE MISSED THEN RECOVERED: ${occurrence}. No local capture existed at ${String(DEADLINE_HOUR).padStart(2, "0")}:${DEADLINE_MINUTE} America/New_York; a catch-up run completed it at ${resolvedAt}. This notice supersedes the missed-run notice for the same occurrence, whose delivery state was ${priorStatus}.`
     : `SCOPED OCCURRENCE RECOVERED: ${occurrence}. The missed-run notice already sent for this occurrence is now closed; a catch-up run completed it at ${resolvedAt}.`;
 }
 
@@ -91,11 +103,22 @@ export function createAlertLaneTransport({ env, now, fetchImpl, flush = flushCat
     const fingerprint = request?.fingerprint;
     if (typeof fingerprint !== "string" || !fingerprint) return { kind: "UNKNOWN" };
     try {
+      // Look before enqueuing. `enqueueAlert`'s ON CONFLICT resets a row that already reached
+      // `sent` back to `pending` and clears its sent_at, and the dead-man monitor flushes the
+      // whole queue unfiltered on every tick — so re-enqueuing a delivered fingerprint sends
+      // the operator a second copy of a notice they already have and destroys the evidence
+      // that the first one went out.
+      const delivered = await loadAlertOutboxRow(db, fingerprint);
+      if (delivered?.status === "sent") return { kind: "ACCEPTED", providerId: fingerprint };
       await enqueueAlert(db, fingerprint, ALERT_KIND, request.text, now);
       await flush(env, { now, fingerprint, fetchImpl });
       const row = await loadAlertOutboxRow(db, fingerprint);
       if (row?.status === "sent") return { kind: "ACCEPTED", providerId: fingerprint };
       if (!row) return { kind: "UNKNOWN" };
+      // A webhook that is absent or malformed will never succeed. The alert lane's own ladder
+      // cannot tell the difference and would retry it every tick until the heat death of the
+      // schedule, reporting ok the whole way; escalating turns that silence into an incident.
+      if (permanentAlertError(row.last_error)) return { kind: "PERMANENT_AUTH" };
       const nextAt = Date.parse(row.next_attempt_at || "");
       return { kind: "TRANSIENT", retryAfterMs: Number.isFinite(nextAt) ? Math.min(86_400_000, Math.max(0, nextAt - now.getTime())) : 60_000 };
     } catch { return { kind: "UNKNOWN" }; }
@@ -106,6 +129,10 @@ export function createAlertLaneTransport({ env, now, fetchImpl, flush = flushCat
     try {
       const row = await loadAlertOutboxRow(db, request?.fingerprint);
       if (row?.status === "sent") return { kind: "ACCEPTED", providerId: request.fingerprint };
+      // Reconciling must not undo an escalation. NOT_ACCEPTED re-queues the row, so answering
+      // that way for a webhook that can never work demotes `needs_attention` straight back to
+      // `retry` on the next tick and the row loops between the two forever, silently.
+      if (permanentAlertError(row?.last_error)) return { kind: "PERMANENT_AUTH" };
       return { kind: "NOT_ACCEPTED" };
     } catch { return { kind: "UNKNOWN" }; }
   };
@@ -117,19 +144,22 @@ export function createAlertLaneTransport({ env, now, fetchImpl, flush = flushCat
 // preference and becomes available by adding one Worker secret — no code change — and it
 // carries only the MISSING class, because the Mac already emails everything it can see.
 export function selectScopedNoticeTransport(env, { now, fetchImpl = globalThis.fetch, flush } = {}) {
+  // `alert` is the lane recovery notices always take. It needs no recipient address and its
+  // dispatcher is already live, so closing an incident never depends on the channel the
+  // operator chose for MISSING.
   const alertLane = createAlertLaneTransport({ env, now, fetchImpl, ...(flush ? { flush } : {}) });
   const requested = String(env?.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL || DEFAULT_CHANNEL).trim().toLowerCase();
   const apiKey = String(env?.CATALOG_CONTROL_SCOPED_RESEND_API_KEY || "").trim();
   if (requested !== "email") {
-    return { channel: "alert", missing: alertLane, incomplete: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: requested === DEFAULT_CHANNEL ? "channel_alert_selected" : "channel_not_recognized" } };
+    return { channel: "alert", missing: alertLane, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: requested === DEFAULT_CHANNEL ? "channel_alert_selected" : "channel_not_recognized" } };
   }
   if (!apiKey || typeof fetchImpl !== "function") {
-    return { channel: "alert", missing: alertLane, incomplete: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: apiKey ? "email_transport_unavailable" : "email_credential_absent" } };
+    return { channel: "alert", missing: alertLane, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: apiKey ? "email_transport_unavailable" : "email_credential_absent" } };
   }
   const email = createResendEmailTransport({ fetch: fetchImpl, authorization: `Bearer ${apiKey}` });
   // INCOMPLETE stays on the alert lane even here: the Mac owns the email for an occurrence
   // it actually ran, so one occurrence can never produce two emails.
-  return { channel: "email", missing: email, incomplete: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: true, reason: "email_transport_configured" } };
+  return { channel: "email", missing: email, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: true, reason: "email_transport_configured" } };
 }
 
 async function rows(db, query, ...bind) {
@@ -143,18 +173,28 @@ async function rows(db, query, ...bind) {
 // missed-run notice had not gone out, ONE combined notice goes out instead of two, and the
 // scoped row is only marked terminal once that combined notice is actually accepted.
 async function resolveRecoveries(db, transports, assignmentIdentity, now, limit) {
+  // Selected while the row is not yet FINISHED, where finished means the recovery notice went
+  // out AND the scoped row reached a terminal state. Requiring only `notified_at IS NULL` made
+  // a lost close permanent: the notice was recorded as sent, the row stayed owed, and nothing
+  // ever looked at it again.
   const pending = await rows(db,
-    `SELECT incidents.occurrence AS occurrence, outbox.status AS outbox_status FROM ${INCIDENTS} AS incidents ` +
+    `SELECT incidents.occurrence AS occurrence, outbox.status AS outbox_status, outbox.claimed_at AS claimed_at FROM ${INCIDENTS} AS incidents ` +
     `JOIN ${OUTBOX} AS outbox ON outbox.assignment_identity = incidents.assignment_identity AND outbox.occurrence = incidents.occurrence ` +
     `LEFT JOIN ${RESOLUTIONS} AS resolutions ON resolutions.assignment_identity = incidents.assignment_identity AND resolutions.occurrence = incidents.occurrence ` +
     `WHERE incidents.assignment_identity = ? AND incidents.status = 'LATE_COMPLETED' ` +
-    `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL) ORDER BY incidents.occurrence ASC LIMIT ?`,
+    `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL OR outbox.status != 'sent') ORDER BY incidents.occurrence ASC LIMIT ?`,
     assignmentIdentity, limit);
   const resolved = [];
+  const stale = Date.parse(now.toISOString()) - CLAIM_EXPIRY_MS;
   for (const row of pending) {
-    // A dispatch is in flight for this row; let it finish and resolve on the next tick
-    // rather than racing its claim.
-    if (row.outbox_status === "claimed") { resolved.push({ occurrence: row.occurrence, state: "DISPATCH_IN_FLIGHT" }); continue; }
+    // Defer to a LIVE dispatch only. A claim left behind by a dispatcher that died is not a
+    // dispatch in flight, and treating it as one deadlocked the row forever: the ordinary
+    // dispatch and reconcile paths both skip LATE_COMPLETED occurrences, so this is the only
+    // code that can ever finish it.
+    if (row.outbox_status === "claimed" && Date.parse(row.claimed_at || "") > stale) {
+      resolved.push({ occurrence: row.occurrence, state: "DISPATCH_IN_FLIGHT" });
+      continue;
+    }
     const noticeState = row.outbox_status === "sent" ? "FOLLOW_UP" : "SUPERSEDED";
     const fingerprint = recoveryFingerprint(row.occurrence);
     await db.prepare(
@@ -165,19 +205,26 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit)
     // that counts. The row is immutable once written, so this is the single decision.
     const resolution = await db.prepare(`SELECT notice_state, resolved_at, fingerprint, notified_at FROM ${RESOLUTIONS} WHERE assignment_identity = ? AND occurrence = ?`).bind(assignmentIdentity, row.occurrence).first();
     if (!resolution) { resolved.push({ occurrence: row.occurrence, state: "RESOLUTION_LOST" }); continue; }
-    if (resolution.notified_at) { resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: true }); continue; }
-    const result = await transports.incomplete.send({ fingerprint: resolution.fingerprint, text: recoveryMessage(row.occurrence, resolution.notice_state, resolution.resolved_at), recipient: null, sender: null, provider: null });
-    if (result?.kind !== "ACCEPTED") { resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: false }); continue; }
-    await db.prepare(`UPDATE ${RESOLUTIONS} SET notified_at = ? WHERE assignment_identity = ? AND occurrence = ? AND notified_at IS NULL`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
-    // Only a SUPERSEDED resolution closes the scoped row, and only from a state that is not
-    // mid-claim: a FOLLOW_UP row is already `sent` and needs nothing. The compare-and-swap is
-    // what keeps this safe against a dispatcher running at the same instant.
-    let closed = false;
+    let notified = Boolean(resolution.notified_at);
+    if (!notified) {
+      const result = await transports.alert.send({ fingerprint: resolution.fingerprint, text: recoveryMessage(row.occurrence, resolution.notice_state, resolution.resolved_at, row.outbox_status), recipient: null, sender: null, provider: null });
+      if (result?.kind !== "ACCEPTED") { resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: false }); continue; }
+      await db.prepare(`UPDATE ${RESOLUTIONS} SET notified_at = ? WHERE assignment_identity = ? AND occurrence = ? AND notified_at IS NULL`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
+      notified = true;
+    }
+    // Only a SUPERSEDED resolution closes the scoped row; a FOLLOW_UP row is already `sent`.
+    // Losing the compare-and-swap is a DEFERRAL, not an outcome: the row stays selectable and
+    // the close is retried on the next tick, because the notice has been delivered and the
+    // only thing outstanding is the bookkeeping.
+    let closed = row.outbox_status === "sent";
     if (resolution.notice_state === "SUPERSEDED") {
-      const saved = await db.prepare(`UPDATE ${OUTBOX} SET status = 'sent', provider_id = ?, next_at = NULL WHERE assignment_identity = ? AND occurrence = ? AND status IN ('pending', 'retry', 'unknown', 'needs_attention')`).bind(resolution.fingerprint, assignmentIdentity, row.occurrence).run();
+      // An EXPIRED claim is closable too. Excluding it left the one case this function exists
+      // for — a dispatcher that died mid-send on an occurrence that later recovered — with its
+      // notice delivered but its row owed forever, which is the original defect wearing a hat.
+      const saved = await db.prepare(`UPDATE ${OUTBOX} SET status = 'sent', provider_id = ?, next_at = NULL, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND (status IN ('pending', 'retry', 'unknown', 'needs_attention') OR (status = 'claimed' AND claimed_at <= ?))`).bind(resolution.fingerprint, assignmentIdentity, row.occurrence, new Date(stale).toISOString()).run();
       closed = Number(saved?.meta?.changes || 0) === 1;
     }
-    resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: true, closed });
+    resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified, closed });
   }
   return resolved;
 }
@@ -188,7 +235,11 @@ async function dispatchRow(db, transports, assignmentIdentity, row, now, reconci
   // The alert lane addresses a row by fingerprint; the email lane addresses it by the
   // recipient the row already carries. Passing both keeps one call shape for two transports
   // without either one inventing an address.
-  const bound = Object.freeze({
+  // Only the alert lane is addressed by fingerprint. The Resend adapter validates its request
+  // shape with an EXACT key set and throws on anything extra, so spreading a fingerprint into
+  // an email send makes every email silently fail as UNKNOWN — a configured email channel that
+  // delivers nothing while reporting the preference as satisfied.
+  const bound = transport.mode !== "ALERT_OUTBOX" ? transport : Object.freeze({
     mode: transport.mode,
     send: (request) => transport.send({ ...request, fingerprint }),
     reconcile: (request) => transport.reconcile({ ...request, fingerprint }),
