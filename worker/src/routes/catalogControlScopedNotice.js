@@ -182,7 +182,10 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit)
     `JOIN ${OUTBOX} AS outbox ON outbox.assignment_identity = incidents.assignment_identity AND outbox.occurrence = incidents.occurrence ` +
     `LEFT JOIN ${RESOLUTIONS} AS resolutions ON resolutions.assignment_identity = incidents.assignment_identity AND resolutions.occurrence = incidents.occurrence ` +
     `WHERE incidents.assignment_identity = ? AND incidents.status = 'LATE_COMPLETED' ` +
-    `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL OR outbox.status != 'sent') ORDER BY incidents.occurrence ASC LIMIT ?`,
+    // Undelivered recoveries sort last. Three permanently stuck days would otherwise occupy
+    // the whole batch under ORDER BY occurrence and starve every recovery behind them.
+    `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL OR outbox.status != 'sent') ` +
+    "ORDER BY CASE WHEN resolutions.occurrence IS NOT NULL AND resolutions.notified_at IS NULL THEN 1 ELSE 0 END ASC, incidents.occurrence ASC LIMIT ?",
     assignmentIdentity, limit);
   const resolved = [];
   const stale = Date.parse(now.toISOString()) - CLAIM_EXPIRY_MS;
@@ -208,7 +211,15 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit)
     let notified = Boolean(resolution.notified_at);
     if (!notified) {
       const result = await transports.alert.send({ fingerprint: resolution.fingerprint, text: recoveryMessage(row.occurrence, resolution.notice_state, resolution.resolved_at, row.outbox_status), recipient: null, sender: null, provider: null });
-      if (result?.kind !== "ACCEPTED") { resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: false }); continue; }
+      if (result?.kind !== "ACCEPTED") {
+        // Parity with the outbox path's ambiguity clock: an undelivered recovery notice is
+        // retried every tick, and without a ceiling it would retry silently forever. After a
+        // day it is named as needing attention so the scheduled log treats it as an incident
+        // rather than as ordinary backlog.
+        const owedMs = Date.parse(now.toISOString()) - Date.parse(resolution.resolved_at || now.toISOString());
+        resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: false, needsAttention: owedMs >= 86_400_000 });
+        continue;
+      }
       await db.prepare(`UPDATE ${RESOLUTIONS} SET notified_at = ? WHERE assignment_identity = ? AND occurrence = ? AND notified_at IS NULL`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
       notified = true;
     }
@@ -259,11 +270,22 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
   if (!Number.isFinite(now.getTime())) return { ok: false, error: "scoped_notice_clock_unavailable" };
   const bounded = Number.isSafeInteger(limit) && limit > 0 && limit <= 50 ? limit : DISPATCH_BATCH_SIZE;
   const selected = transports || selectScopedNoticeTransport(env, { now, fetchImpl, flush });
+  for (const lane of ["missing", "incomplete", "alert"]) {
+    if (typeof selected?.[lane]?.send !== "function" || typeof selected[lane].reconcile !== "function") {
+      return { ok: false, error: `scoped_notice_transport_incomplete:${lane}` };
+    }
+  }
   try {
     // Recoveries first, and deliberately so: an occurrence that recovered before its notice
     // went out should produce one combined notice, not a missed-run alert followed moments
     // later by a recovery alert for the same day.
-    const resolutions = await resolveRecoveries(db, selected, assignmentIdentity, now, bounded);
+    //
+    // Its failure is contained, though. Recoveries and dispatch are independent obligations,
+    // and letting a throw in the first abandon the second would mean one stuck recovered day
+    // silently suppressing every missed-run notice after it.
+    let resolutions;
+    try { resolutions = await resolveRecoveries(db, selected, assignmentIdentity, now, bounded); }
+    catch { resolutions = [{ occurrence: null, state: "RESOLUTION_FAILED" }]; }
     // A row the resolution path owns is never dispatched here as well: once an occurrence has
     // recovered, the notice that goes out is the recovery one, not the stale missed-run text.
     const select = (predicate, ...extra) => rows(db,
@@ -280,7 +302,7 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // Ambiguity is resolved by asking the transport, never by sending again. An expired
     // claim belongs here too: it means a dispatcher died mid-send, so whether the message
     // went out is a question, not a retry.
-    const ambiguous = await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))", new Date(now.getTime() - 300_000).toISOString());
+    const ambiguous = await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))", new Date(now.getTime() - CLAIM_EXPIRY_MS).toISOString());
     const dispatched = [];
     for (const row of due) dispatched.push(await dispatchRow(db, selected, assignmentIdentity, row, now, false));
     const reconciled = [];

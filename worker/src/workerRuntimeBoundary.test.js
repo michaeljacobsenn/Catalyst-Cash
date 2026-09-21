@@ -36,6 +36,7 @@ function reachableGraph() {
   const nodeImports = [];
   const outsideImports = [];
   const unresolved = [];
+  let exempted = 0;
   const queue = [ENTRY];
   while (queue.length) {
     const file = queue.shift();
@@ -48,7 +49,13 @@ function reachableGraph() {
       // on workerd — so it is unreachable from the Worker in both senses. A NEW computed
       // import anywhere in the graph still fails here, because it would have neither property.
       const relative = path.relative(repoRoot, file);
-      if (relative === COMPUTED_IMPORT_EXEMPTION && source.includes("@vite-ignore") && source.includes("globalThis.process?.versions?.node")) continue;
+      // Exempt by SITE, not by file: the allowed occurrence is the one whose specifier is
+      // built from import.meta.url and carries the @vite-ignore marker inline. A second
+      // computed import added to the same file would not match and would still fail.
+      if (relative === COMPUTED_IMPORT_EXEMPTION
+        && exempted < 1
+        && /await import\(\s*\/\* @vite-ignore \*\/\s*compilerUrl\.href\s*\)/.test(source)
+        && source.includes("globalThis.process?.versions?.node")) { exempted += 1; continue; }
       unresolved.push({ file: relative, specifier: "<computed dynamic import>" });
     }
     for (const _required of source.matchAll(REQUIRE)) unresolved.push({ file: path.relative(repoRoot, file), specifier: "<require()>" });
@@ -104,12 +111,15 @@ describe("the Worker's runtime boundary", () => {
     expect(graph.files).toContain("shared/catalogEmailNotice.js");
   });
 
-  it("keeps the one exempted computed import out of the shipped bundle", () => {
-    // The exemption above rests on the bundler not following it. That is a property of the
-    // built artifact, so it is checked against the built artifact, not asserted from the source.
-    const map = path.join(repoRoot, ".release-bundle", "worker", "index.js.map");
-    if (!fs.existsSync(map)) return;
-    const sources = JSON.parse(fs.readFileSync(map, "utf8")).sources;
+  // The exemption above rests on the bundler not following that import, which is a property of
+  // the built artifact. `.release-bundle/` only exists after a bundle build, and an `if
+  // (!exists) return` would make this silently pass everywhere else — the exact shape of
+  // assertion this file exists to eliminate. So it is explicitly skipped instead, which shows
+  // up in the run as a skip rather than as a pass that proved nothing.
+  const bundleMap = path.join(repoRoot, ".release-bundle", "worker", "index.js.map");
+  const bundled = fs.existsSync(bundleMap);
+  it.skipIf(!bundled)("keeps the one exempted computed import out of the shipped bundle", () => {
+    const sources = JSON.parse(fs.readFileSync(bundleMap, "utf8")).sources;
     expect(sources.filter((source) => source.includes("/scripts/"))).toEqual([]);
     expect(sources.filter((source) => source.includes("rewards-native-record-consumer-compiler"))).toEqual([]);
   });

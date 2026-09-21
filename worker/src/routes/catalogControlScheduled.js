@@ -107,11 +107,15 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
           // prevent, so the per-row outcomes are surfaced rather than summarised away.
           const stalled = [...(notices.dispatched || []), ...(notices.reconciled || [])]
             .filter((row) => !["sent", "ABSENT"].includes(row.status));
-          const unresolved = (notices.resolutions || []).filter((row) => row.notified === false || row.closed === false);
+          // `notified === false` alone missed the anomaly states, which carry neither key:
+          // undefined === false is false, so RESOLUTION_LOST and RESOLUTION_FAILED were dropped
+          // silently — and those are the two that mean something went wrong rather than slow.
+          const unresolved = (notices.resolutions || []).filter((row) =>
+            row.notified === false || row.closed === false || ["RESOLUTION_LOST", "RESOLUTION_FAILED"].includes(row.state));
           if (stalled.length || unresolved.length) {
             log(env, "warn", "catalog-control", "Scoped occurrence notices are still owed.", {
               stalled: stalled.map((row) => `${row.occurrence}:${row.status}`),
-              unresolved: unresolved.map((row) => `${row.occurrence}:${row.state}`),
+              unresolved: unresolved.map((row) => `${row.occurrence}:${row.state}${row.needsAttention ? ":needs_attention" : ""}`),
               preferenceSatisfied: notices.preference?.satisfied === true,
             });
           }

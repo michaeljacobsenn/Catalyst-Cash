@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   catalogControlScopedNoticeInternals,
+  createAlertLaneTransport,
   dispatchScopedOccurrenceNotices,
   scopedMonitoringContract,
   scopedOccurrenceDeadline,
@@ -490,5 +491,82 @@ describe("defects found in review", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).not.toContain("had not been delivered");
     expect(calls[0]).toContain("whose delivery state was unknown");
+  });
+});
+
+// A second review round of the fixes above found these. Each failed before its fix.
+describe("defects found re-reviewing the fixes", () => {
+  it("does not lower an escalation when a reconcile learns nothing", async () => {
+    // PERMANENT_AUTH matches no reconcile branch in the outbox state machine, so it fell
+    // through to the `unknown` default and wrote that back over `needs_attention`. The row
+    // then looked merely ambiguous for a day — precisely the window an operator would act in.
+    const { sql, db } = database();
+    seedMissing(sql);
+    const env = { DB: db };
+    const fetchImpl = vi.fn();
+    expect((await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl, standing })).dispatched[0].status).toBe("needs_attention");
+    for (const hours of [1, 6, 23]) {
+      await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + hours * 3_600_000), fetchImpl, standing });
+      expect(outboxRow(sql).status).toBe("needs_attention");
+    }
+  });
+
+  it("recovers and delivers once the webhook is repaired", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const broken = { DB: db };
+    await dispatchScopedOccurrenceNotices(broken, { now: NOW, fetchImpl: vi.fn(), standing });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+    // The dead-man monitor's own unfiltered flush is what drains the queued alert.
+    const { impl, calls } = webhook();
+    const fixed = environment(sql, db);
+    const later = new Date(NOW.getTime() + 2 * 86_400_000);
+    await flushCatalogControlAlerts(fixed, { now: later, fetchImpl: impl });
+    expect(calls).toHaveLength(1);
+    await dispatchScopedOccurrenceNotices(fixed, { now: later, fetchImpl: impl, standing });
+    expect(outboxRow(sql).status).toBe("sent");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("refuses a transports bundle missing a lane instead of half-running the sweep", async () => {
+    // resolveRecoveries runs first inside the same try, so a throw there used to abandon the
+    // MISSING dispatch behind it and report only a generic failure.
+    const { sql, db } = database();
+    seedMissing(sql, "daily:2026-09-19", "LATE_COMPLETED");
+    seedMissing(sql, OCCURRENCE, "MISSING");
+    const lane = { mode: "ALERT_OUTBOX", send: vi.fn(), reconcile: vi.fn() };
+    const legacy = { channel: "alert", missing: lane, incomplete: lane, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, transports: legacy, standing });
+    expect(result).toEqual({ ok: false, error: "scoped_notice_transport_incomplete:alert" });
+    expect(lane.send).not.toHaveBeenCalled();
+    // And nothing was half-done.
+    expect(outboxRow(sql, OCCURRENCE).status).toBe("pending");
+  });
+
+  it("still dispatches a missed run when a recovery cannot be resolved", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, "daily:2026-09-19", "LATE_COMPLETED");
+    seedMissing(sql, OCCURRENCE, "MISSING");
+    const { impl, calls } = webhook();
+    const exploding = { mode: "ALERT_OUTBOX", send: vi.fn(async () => { throw new Error("recovery lane down"); }), reconcile: vi.fn() };
+    const alertLane = createAlertLaneTransport({ env: environment(sql, db), now: NOW, fetchImpl: impl });
+    const transports = { channel: "alert", missing: alertLane, incomplete: alertLane, alert: exploding, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, transports, standing });
+    expect(result.ok).toBe(true);
+    expect(result.resolutions).toMatchObject([{ state: "RESOLUTION_FAILED" }]);
+    // The missed run is still notified: the two obligations are independent.
+    expect(result.dispatched).toMatchObject([{ occurrence: OCCURRENCE, status: "sent" }]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("names a recovery notice that has been owed for a day as needing attention", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    const env = { DB: db };
+    const fetchImpl = vi.fn();
+    const first = await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl, standing });
+    expect(first.resolutions).toMatchObject([{ notified: false, needsAttention: false }]);
+    const late = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 86_400_000 + 1000), fetchImpl, standing });
+    expect(late.resolutions).toMatchObject([{ notified: false, needsAttention: true }]);
   });
 });

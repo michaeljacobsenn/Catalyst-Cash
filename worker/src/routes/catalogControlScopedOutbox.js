@@ -30,8 +30,13 @@ export async function consumeScopedOccurrenceOutbox({ db, assignmentIdentity, oc
   else if (reconcile && result?.kind === "NOT_ACCEPTED" || !reconcile && result?.kind === "TRANSIENT") {
     const delay = result.retryAfterMs ?? 60_000;
     if (Number.isSafeInteger(delay) && delay >= 0 && delay <= DAY) { status = "retry"; nextAt = new Date(Date.parse(now) + Math.max(60_000, delay)).toISOString(); }
-  } else if (!reconcile && ["PERMANENT_AUTH", "PERMANENT_RECIPIENT"].includes(result?.kind)) status = "needs_attention";
+  } else if (["PERMANENT_AUTH", "PERMANENT_RECIPIENT"].includes(result?.kind)) status = "needs_attention";
   if (status === "unknown" && Date.parse(now) - Date.parse(row.first_attempt_at || now) >= DAY) status = "needs_attention";
+  // An escalation already raised is not lowered by an inconclusive answer. Without this a
+  // reconcile that learns nothing writes `unknown` back over `needs_attention`, and the row
+  // only re-escalates when the 24 h ambiguity clock catches up — so a permanent failure looks
+  // merely ambiguous for a day, which is exactly the window an operator would act in.
+  if (status === "unknown" && row.status === "needs_attention") status = "needs_attention";
   const saved = await db.prepare(`UPDATE ${TABLE} SET status = ?, provider_id = ?, next_at = ?, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND status = 'claimed' AND claim_token = ? AND idempotency_key = ?`).bind(status, providerId, nextAt, assignmentIdentity, occurrence, claim, key).run();
   if (Number(saved?.meta?.changes) !== 1) return { status: "STALE_CLAIM", attempted: reconcile ? 0 : 1 };
   return { status, attempted: reconcile ? 0 : 1, idempotencyKey: key, evidence: "INJECTED_NOT_LIVE" };
