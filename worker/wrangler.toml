@@ -84,4 +84,10 @@ tag = "v1"
 new_sqlite_classes = ["RateLimiter"]
 
 [triggers]
-crons = ["0 4 * * *", "17 * * * *"]
+# 13:30Z and 14:30Z are 09:30 America/New_York in EDT and EST respectively. Declaring both is
+# what lets a missed daily run be detected AT its 09:30 deadline in either season without a
+# twice-yearly edit: each day one of them is 09:30 local and detects, and the other is an hour
+# off, where the monitor's civil-time guard either defers it or finds the work already done.
+# They only drive scoped-occurrence monitoring when CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING
+# names them; otherwise they are two extra dead-man monitor passes and nothing more.
+crons = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"]

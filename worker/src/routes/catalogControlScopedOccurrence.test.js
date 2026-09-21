@@ -81,3 +81,68 @@ describe("scoped occurrence Worker/D1 boundary", () => {
     await expect(runCatalogControlScheduled({ cron: "30 13 * * *" }, env(d1(), { CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "" }), dependencies)).resolves.toMatchObject({ scopedOccurrence: null });
   });
 });
+
+// Both deadline crons fire every day of the year, so in each season exactly one of them is
+// 09:30 America/New_York and the other is an hour off. These run the REAL monitor through the
+// REAL scheduled handler at all four instants and pin what the off-season tick does: before
+// the deadline it must not call the day missed, and after it it must not raise a second row.
+describe("the two deadline ticks across both daylight-saving seasons", () => {
+  const BOTH = "30 13 * * *,30 14 * * *";
+  const tick = async (db, config, cron, at, dispatched) => runCatalogControlScheduled(
+    { cron, scheduledTime: Date.parse(at) },
+    env(db, { CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(config), CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: BOTH }),
+    { monitorCatalogControl: vi.fn(async () => ({ ok: true, pendingAlertCount: 0 })), purgeCatalogControlHistory: vi.fn(), purgeExpiredAuditLogs: vi.fn(),
+      resolveAuditLogRetentionDays: vi.fn(), publishLatestPublicCatalog: vi.fn(), fetchWithTimeout: vi.fn(), workerLog: vi.fn(),
+      dispatchScopedOccurrenceNotices: vi.fn(async () => { dispatched.push(cron); return { ok: true, dispatched: [], reconciled: [], resolutions: [], owed: 0 }; }) });
+  const incidents = (db) => db.database.prepare("SELECT occurrence, status FROM catalog_control_scoped_occurrence_incidents ORDER BY occurrence").all();
+  const outboxRows = (db) => db.database.prepare("SELECT COUNT(*) AS n FROM catalog_control_scoped_occurrence_outbox").get().n;
+
+  it("EST: 13:30Z is 08:30 local and defers; 14:30Z is 09:30 local and detects", async () => {
+    const db = d1(), config = { ...standing, windowStart: "2026-01-15", windowEnd: "2026-01-16" }, dispatched = [];
+    const early = await tick(db, config, "30 13 * * *", "2026-01-15T13:30:00.000Z", dispatched);
+    // The scoped job ran (it is a bound tick) but the day is not yet due, so nothing was written.
+    expect(early.scopedOccurrence).toMatchObject({ ok: true, checked: false, reason: "not_due" });
+    expect(incidents(db)).toEqual([]);
+    const deadline = await tick(db, config, "30 14 * * *", "2026-01-15T14:30:00.000Z", dispatched);
+    expect(deadline.scopedOccurrence.observations).toEqual([{ occurrence: "daily:2026-01-15", missing: true, inserted: true }]);
+    expect(incidents(db)).toEqual([{ occurrence: "daily:2026-01-15", status: "MISSING" }]);
+    expect(outboxRows(db)).toBe(1);
+    // Both ticks handed off to the dispatcher; the dispatcher, not the schedule, decides what is owed.
+    expect(dispatched).toEqual(["30 13 * * *", "30 14 * * *"]);
+  });
+
+  it("EDT: 13:30Z is 09:30 local and detects; 14:30Z is 10:30 local and finds the work already done", async () => {
+    const db = d1(), config = { ...standing, windowStart: "2026-07-15", windowEnd: "2026-07-16" }, dispatched = [];
+    const deadline = await tick(db, config, "30 13 * * *", "2026-07-15T13:30:00.000Z", dispatched);
+    expect(deadline.scopedOccurrence.observations).toEqual([{ occurrence: "daily:2026-07-15", missing: true, inserted: true }]);
+    const late = await tick(db, config, "30 14 * * *", "2026-07-15T14:30:00.000Z", dispatched);
+    // Same day, already observed: the row is idempotent and no second notice is owed.
+    expect(late.scopedOccurrence.observations).toEqual([{ occurrence: "daily:2026-07-15", missing: true, inserted: false }]);
+    expect(incidents(db)).toEqual([{ occurrence: "daily:2026-07-15", status: "MISSING" }]);
+    expect(outboxRows(db)).toBe(1);
+  });
+
+  it("a catch-up that lands between the two ticks is not re-flagged by the later one", async () => {
+    const db = d1(), config = { ...standing, windowStart: "2026-07-15", windowEnd: "2026-07-16" }, dispatched = [];
+    await tick(db, config, "30 13 * * *", "2026-07-15T13:30:00.000Z", dispatched);
+    expect(incidents(db)).toEqual([{ occurrence: "daily:2026-07-15", status: "MISSING" }]);
+    // The Mac comes back at 10:00 local and reports the day complete.
+    const body = report({ occurrence: "daily:2026-07-15" });
+    expect((await dispatch(db, body, { env: { CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(config) } })).status).toBe(201);
+    expect(incidents(db)).toEqual([{ occurrence: "daily:2026-07-15", status: "LATE_COMPLETED" }]);
+    const late = await tick(db, config, "30 14 * * *", "2026-07-15T14:30:00.000Z", dispatched);
+    expect(late.scopedOccurrence.observations).toEqual([{ occurrence: "daily:2026-07-15", missing: false, inserted: false }]);
+    expect(incidents(db)).toEqual([{ occurrence: "daily:2026-07-15", status: "LATE_COMPLETED" }]);
+    expect(outboxRows(db)).toBe(1);
+  });
+
+  it("a day that completed on time is never touched by either tick", async () => {
+    const db = d1(), config = { ...standing, windowStart: "2026-01-15", windowEnd: "2026-01-16" }, dispatched = [];
+    expect((await dispatch(db, report({ occurrence: "daily:2026-01-15" }), { env: { CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(config) } })).status).toBe(201);
+    for (const [cron, at] of [["30 13 * * *", "2026-01-15T13:30:00.000Z"], ["30 14 * * *", "2026-01-15T14:30:00.000Z"]]) {
+      await tick(db, config, cron, at, dispatched);
+    }
+    expect(incidents(db)).toEqual([]);
+    expect(outboxRows(db)).toBe(0);
+  });
+});

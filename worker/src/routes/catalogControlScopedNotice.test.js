@@ -25,6 +25,7 @@ function database() {
     "0035_catalog_control_scoped_occurrences.sql",
     "0036_catalog_control_scoped_outbox_delivery.sql",
     "0037_catalog_control_scoped_occurrence_resolutions.sql",
+    "0038_catalog_control_scoped_outbox_escalation.sql",
   ]) sql.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), "utf8"));
   const db = {
     prepare(query) {
@@ -41,12 +42,15 @@ function database() {
   return { sql, db };
 }
 
-// A MISSING incident exactly as `observeMissing` writes it, plus its owed notice.
+// An incident exactly as its writer leaves it, plus its owed notice: `observeMissing` writes
+// the MISSING text, `persistReport` the INCOMPLETE text. The text decides the lane, so a
+// fixture that wrote the wrong one would be testing a row no writer produces.
 function seedMissing(sql, occurrence = OCCURRENCE, status = "MISSING") {
   sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, ?, ?, ?)")
     .run(ASSIGNMENT, occurrence, status, NOW.toISOString(), NOW.toISOString());
+  const text = status === "MISSING" ? `SCOPED OCCURRENCE MISSING: ${occurrence}.` : `SCOPED OCCURRENCE INCOMPLETE: ${occurrence}.`;
   sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
-    .run(ASSIGNMENT, occurrence, `SCOPED OCCURRENCE INCOMPLETE: ${occurrence}.`, NOW.toISOString());
+    .run(ASSIGNMENT, occurrence, text, NOW.toISOString());
 }
 
 function outboxRow(sql, occurrence = OCCURRENCE) {
@@ -108,12 +112,40 @@ describe("scoped-occurrence deadline", () => {
 });
 
 describe("channel selection", () => {
-  it("defaults to the alert lane and says the email preference is not met", () => {
+  it("uses email as soon as a credential exists, without a channel variable", () => {
+    // Email is the channel of record. Configuring the credential is the whole opt-in.
+    const { sql, db } = database();
+    const selected = selectScopedNoticeTransport(
+      environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" }),
+      { now: NOW, fetchImpl: vi.fn() }
+    );
+    expect(selected.channel).toBe("email");
+    expect(selected.preference).toEqual({ requested: "email", satisfied: true, reason: "email_transport_configured" });
+    expect(selected.missing.mode).toBe("RESEND_INJECTED");
+  });
+
+  it("falls back to the alert lane when no credential exists, and says so", () => {
     const { sql, db } = database();
     const selected = selectScopedNoticeTransport(environment(sql, db), { now: NOW });
     expect(selected.channel).toBe("alert");
-    expect(selected.preference).toEqual({ requested: "email", satisfied: false, reason: "channel_alert_selected" });
+    expect(selected.preference).toEqual({ requested: "email", satisfied: false, reason: "email_credential_absent" });
     expect(selected.missing.mode).toBe("ALERT_OUTBOX");
+  });
+
+  it("lets the operator force Discord deliberately, and distinguishes that from a typo", () => {
+    const { sql, db } = database();
+    const forced = selectScopedNoticeTransport(
+      environment(sql, db, { CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL: "alert", CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" }),
+      { now: NOW, fetchImpl: vi.fn() }
+    );
+    expect(forced.channel).toBe("alert");
+    expect(forced.preference.reason).toBe("channel_alert_forced");
+    const typo = selectScopedNoticeTransport(
+      environment(sql, db, { CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL: "e-mail", CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" }),
+      { now: NOW, fetchImpl: vi.fn() }
+    );
+    expect(typo.channel).toBe("alert");
+    expect(typo.preference.reason).toBe("channel_not_recognized");
   });
 
   it("fails closed to the alert lane when email is chosen without a credential", () => {
@@ -550,10 +582,12 @@ describe("defects found re-reviewing the fixes", () => {
     const { impl, calls } = webhook();
     const exploding = { mode: "ALERT_OUTBOX", send: vi.fn(async () => { throw new Error("recovery lane down"); }), reconcile: vi.fn() };
     const alertLane = createAlertLaneTransport({ env: environment(sql, db), now: NOW, fetchImpl: impl });
-    const transports = { channel: "alert", missing: alertLane, incomplete: alertLane, alert: exploding, preference: { requested: "email", satisfied: false, reason: "fixture" } };
+    // The recovery routes by origin, so the lane that must explode is the one carrying the
+    // recovered occurrence; the missed run behind it rides its own lane and must still go out.
+    const transports = { channel: "alert", missing: alertLane, incomplete: exploding, alert: alertLane, email: null, preference: { requested: "email", satisfied: false, reason: "fixture" } };
     const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, transports, standing });
     expect(result.ok).toBe(true);
-    expect(result.resolutions).toMatchObject([{ state: "RESOLUTION_FAILED" }]);
+    expect(result.resolutions).toMatchObject([{ occurrence: "daily:2026-09-19", state: "RESOLUTION_FAILED", error: "recovery lane down" }]);
     // The missed run is still notified: the two obligations are independent.
     expect(result.dispatched).toMatchObject([{ occurrence: OCCURRENCE, status: "sent" }]);
     expect(calls).toHaveLength(1);
@@ -568,5 +602,365 @@ describe("defects found re-reviewing the fixes", () => {
     expect(first.resolutions).toMatchObject([{ notified: false, needsAttention: false }]);
     const late = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 86_400_000 + 1000), fetchImpl, standing });
     expect(late.resolutions).toMatchObject([{ notified: false, needsAttention: true }]);
+  });
+});
+
+// The ownership contract, proven rather than asserted in prose. Email is the channel of
+// record; the question each case answers is WHICH component puts the actionable email in
+// Michael's inbox, and whether any occurrence can produce two of them or none.
+describe("notification ownership", () => {
+  const emailEnv = (sql, db) => environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+  function resend() {
+    const posts = [];
+    const impl = vi.fn(async (url, init) => {
+      if (String(url).includes("discord")) { posts.push({ lane: "discord", text: JSON.parse(init.body).content }); return new Response("", { status: 200 }); }
+      posts.push({ lane: "email", to: JSON.parse(init.body).to, text: JSON.parse(init.body).text });
+      return new Response(JSON.stringify({ id: `prov-${posts.length}` }), { headers: { "content-type": "application/json" } });
+    });
+    return { impl, posts };
+  }
+
+  it("the Worker emails MISSING, because the Mac produced nothing and cannot", async () => {
+    const { sql, db } = database();
+    // Written the way observeMissing writes it: the Mac never ran.
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, 'MISSING', ?, ?)").run(ASSIGNMENT, OCCURRENCE, NOW.toISOString(), NOW.toISOString());
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
+      .run(ASSIGNMENT, OCCURRENCE, `SCOPED OCCURRENCE MISSING: ${OCCURRENCE}. No local capture was reported at all by 09:30 America/New_York.`, NOW.toISOString());
+    const { impl, posts } = resend();
+    const result = await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(result.channel).toBe("email");
+    expect(result.preference.satisfied).toBe(true);
+    expect(posts).toMatchObject([{ lane: "email", to: ["michaeljacobsenn@gmail.com"] }]);
+    expect(posts[0].text).toContain("MISSING");
+    expect(outboxRow(sql).status).toBe("sent");
+  });
+
+  it("the Mac owns the INCOMPLETE email, so the Worker's copy rides Discord and never doubles it", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "INCOMPLETE");
+    const { impl, posts } = resend();
+    const result = await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(result.dispatched).toMatchObject([{ incident: "INCOMPLETE", channel: "alert", status: "sent" }]);
+    expect(posts.filter((post) => post.lane === "email")).toHaveLength(0);
+    expect(posts.filter((post) => post.lane === "discord")).toHaveLength(1);
+  });
+
+  it("a recovered MISSING is closed by email, on the same lane that raised it", async () => {
+    const { sql, db } = database();
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, 'LATE_COMPLETED', ?, ?)").run(ASSIGNMENT, OCCURRENCE, NOW.toISOString(), NOW.toISOString());
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
+      .run(ASSIGNMENT, OCCURRENCE, `SCOPED OCCURRENCE MISSING: ${OCCURRENCE}. No local capture was reported at all by 09:30 America/New_York.`, NOW.toISOString());
+    const { impl, posts } = resend();
+    const result = await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(result.resolutions).toMatchObject([{ state: "SUPERSEDED", notified: true, closed: true }]);
+    expect(posts).toMatchObject([{ lane: "email", to: ["michaeljacobsenn@gmail.com"] }]);
+    expect(posts[0].text).toContain("RECOVERED");
+    expect(outboxRow(sql).status).toBe("sent");
+  });
+
+  it("a recovered INCOMPLETE is closed on Discord, leaving the Mac's email lane alone", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    const { impl, posts } = resend();
+    await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(posts.filter((post) => post.lane === "email")).toHaveLength(0);
+    expect(posts.filter((post) => post.lane === "discord")).toHaveLength(1);
+  });
+
+  it("never sends both an email and a Discord copy of the same notice", async () => {
+    const { sql, db } = database();
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, 'MISSING', ?, ?)").run(ASSIGNMENT, OCCURRENCE, NOW.toISOString(), NOW.toISOString());
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
+      .run(ASSIGNMENT, OCCURRENCE, `SCOPED OCCURRENCE MISSING: ${OCCURRENCE}. x`, NOW.toISOString());
+    const { impl, posts } = resend();
+    const env = emailEnv(sql, db);
+    for (const day of [0, 1, 2]) await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + day * 86_400_000), fetchImpl: impl, standing });
+    expect(posts).toHaveLength(1);
+    expect(posts[0].lane).toBe("email");
+  });
+
+  it("falls back to Discord rather than omitting the notice when the credential is absent", async () => {
+    // The preferred channel is not silently dropped: the notice still goes out, and the run
+    // states that the preference was not met.
+    const { sql, db } = database();
+    seedMissing(sql);
+    const { impl, calls } = webhook();
+    const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(result.channel).toBe("alert");
+    expect(result.preference).toMatchObject({ requested: "email", satisfied: false, reason: "email_credential_absent" });
+    expect(calls).toHaveLength(1);
+    expect(outboxRow(sql).status).toBe("sent");
+  });
+});
+
+describe("the 09:30 deadline schedule", () => {
+  // One UTC cron cannot be 09:30 America/New_York all year, so two are declared and the
+  // monitor's civil-time guard decides which one counts. These pin the pairing, because a
+  // wrong pairing means either a missed-run alert an hour late or a false one an hour early.
+  it("declares both deadline crons in the dev and release configs and binds the scoped job to each", async () => {
+    // deploy:worker publishes wrangler.release.toml, not wrangler.toml, so a cron declared in
+    // only one of them is either untested locally or never reaches the live Worker.
+    for (const config of ["../../wrangler.toml", "../../wrangler.release.toml"]) {
+      const wrangler = readFileSync(new URL(config, import.meta.url), "utf8");
+      expect(wrangler, config).toContain('"30 13 * * *"');
+      expect(wrangler, config).toContain('"30 14 * * *"');
+    }
+    const { sql, db } = database();
+    seedMissing(sql);
+    const env = environment(sql, db, { CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *,30 14 * * *" });
+    const seen = [];
+    for (const cron of ["30 13 * * *", "30 14 * * *", "17 * * * *", "0 4 * * *"]) {
+      await runCatalogControlScheduled({ cron, scheduledTime: NOW.getTime() }, env, {
+        monitorCatalogControl: async () => ({ ok: true, pendingAlertCount: 0 }),
+        monitorScopedOccurrences: async () => { seen.push(cron); return { ok: true, checked: true, observations: [] }; },
+        dispatchScopedOccurrenceNotices: async () => ({ ok: true, dispatched: [], reconciled: [], resolutions: [] }),
+        publishLatestPublicCatalog: async () => null,
+        workerLog: () => {},
+      });
+    }
+    // Exactly the two deadline ticks run the scoped job; the others do not.
+    expect(seen).toEqual(["30 13 * * *", "30 14 * * *"]);
+  });
+
+  it("still accepts a single binding, so the old configuration is not silently ignored", async () => {
+    const { sql, db } = database();
+    const env = environment(sql, db, { CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 14 * * *" });
+    let ran = 0;
+    await runCatalogControlScheduled({ cron: "30 14 * * *", scheduledTime: NOW.getTime() }, env, {
+      monitorCatalogControl: async () => ({ ok: true, pendingAlertCount: 0 }),
+      monitorScopedOccurrences: async () => { ran += 1; return { ok: true, checked: true, observations: [] }; },
+      dispatchScopedOccurrenceNotices: async () => ({ ok: true, dispatched: [], reconciled: [], resolutions: [] }),
+      workerLog: () => {},
+    });
+    expect(ran).toBe(1);
+  });
+});
+
+describe("duplicate prevention on the email lane", () => {
+  it("reuses one idempotency key across retries, so a resend cannot become a second email", async () => {
+    const { sql, db } = database();
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, 'LATE_COMPLETED', ?, ?)").run(ASSIGNMENT, OCCURRENCE, NOW.toISOString(), NOW.toISOString());
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
+      .run(ASSIGNMENT, OCCURRENCE, `SCOPED OCCURRENCE MISSING: ${OCCURRENCE}. x`, NOW.toISOString());
+    const keys = [];
+    let failFirst = true;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      keys.push(init.headers["Idempotency-Key"]);
+      if (failFirst) { failFirst = false; return new Response("{}", { status: 500, headers: { "content-type": "application/json" } }); }
+      return new Response(JSON.stringify({ id: "prov-1" }), { headers: { "content-type": "application/json" } });
+    });
+    const env = environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+    await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl, standing });
+    await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 3_600_000), fetchImpl, standing });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[a-f0-9]{64}$/);
+    // Same key both times: Resend deduplicates for 24 h, so the retry cannot deliver twice.
+    expect(keys[1]).toBe(keys[0]);
+  });
+});
+
+// A third review round, on corrections that had never themselves been reviewed. Each of these
+// reproduces a defect that survived the fix which claimed to close it.
+describe("defects found reviewing the corrections", () => {
+  it("rotates through stuck recoveries instead of servicing the same three forever", async () => {
+    // Sorting undelivered recoveries last relieved starvation for exactly one tick: a fresh row
+    // sorts first only until its resolution row exists, then joins the stuck group behind the
+    // same lowest-numbered days, which take the whole batch on every tick thereafter.
+    const { sql, db } = database();
+    const days = ["2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14", "2026-09-20"];
+    for (const day of days) seedMissing(sql, `daily:${day}`, "LATE_COMPLETED");
+    const env = { DB: db };
+    const fetchImpl = vi.fn();
+    const seen = new Map();
+    for (let tick = 0; tick < 21; tick += 1) {
+      const result = await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + tick * 86_400_000), fetchImpl, standing });
+      for (const row of result.resolutions) if (row.occurrence) seen.set(row.occurrence, (seen.get(row.occurrence) || 0) + 1);
+    }
+    // Every owed recovery is tried repeatedly; none is abandoned.
+    for (const day of days) expect(seen.get(`daily:${day}`) ?? 0).toBeGreaterThan(1);
+    const counts = days.map((day) => seen.get(`daily:${day}`));
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2);
+  });
+
+  it("reports the whole owed backlog, not just the rows that fit in this batch", async () => {
+    const { sql, db } = database();
+    for (const day of ["2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14"]) seedMissing(sql, `daily:${day}`);
+    const result = await dispatchScopedOccurrenceNotices({ DB: db }, { now: NOW, fetchImpl: vi.fn(), standing });
+    expect(result.dispatched.length).toBe(3);
+    // A starved row is precisely the one that never appears in a batch, so the count must not
+    // come from the batch.
+    expect(result.owed).toBe(5);
+  });
+
+  it("contains a poisoned row instead of abandoning every healthy row behind it", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, "daily:2026-09-18");
+    seedMissing(sql, "daily:2026-09-19");
+    // An identity that no longer matches makes consumeScopedOccurrenceOutbox throw, and rows
+    // are taken in occurrence order, so the bad one is reached first.
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET idempotency_key = 'deadbeef' WHERE occurrence = 'daily:2026-09-18'").run();
+    const { impl, calls } = webhook();
+    const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(result.ok).toBe(true);
+    expect(result.dispatched).toMatchObject([
+      { occurrence: "daily:2026-09-18", status: "DISPATCH_FAILED" },
+      { occurrence: "daily:2026-09-19", status: "sent" },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(outboxRow(sql, "daily:2026-09-19").status).toBe("sent");
+  });
+
+  it("names a lane whose transport mode is not recognised", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const lane = { mode: "ALERT_OUTBOX", send: vi.fn(), reconcile: vi.fn() };
+    const bad = { channel: "alert", missing: lane, incomplete: lane, alert: { mode: "TELEPATHY", send: vi.fn(), reconcile: vi.fn() }, preference: {} };
+    expect(await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, transports: bad, standing }))
+      .toEqual({ ok: false, error: "scoped_notice_transport_incomplete:alert" });
+  });
+
+  // The two escalation guards are NOT interchangeable, and each needs a case only it covers,
+  // or a refactor can delete either one and keep the suite green.
+  it("guard one: a permanent reconcile escalates a row that was merely unknown", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const env = { DB: db };
+    const fetchImpl = vi.fn();
+    // Reach `unknown` without ever being escalated: the webhook exists but the send is ambiguous.
+    const lane = { mode: "ALERT_OUTBOX", send: vi.fn(async () => ({ kind: "UNKNOWN" })), reconcile: vi.fn(async () => ({ kind: "PERMANENT_AUTH" })) };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: {} };
+    await dispatchScopedOccurrenceNotices(env, { now: NOW, transports, standing, fetchImpl });
+    expect(outboxRow(sql).status).toBe("unknown");
+    expect(outboxRow(sql).escalated_at).toBeNull();
+    await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 3_600_000), transports, standing, fetchImpl });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+  });
+
+  it("guard two: an escalation survives a dispatcher that died mid-reconcile", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const env = { DB: db };
+    const lane = { mode: "ALERT_OUTBOX", send: vi.fn(async () => ({ kind: "PERMANENT_AUTH" })), reconcile: vi.fn(async () => ({ kind: "UNKNOWN" })) };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, preference: {} };
+    await dispatchScopedOccurrenceNotices(env, { now: NOW, transports, standing });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+    expect(outboxRow(sql).escalated_at).not.toBeNull();
+    // A reconciler claims the escalated row and dies: `status` is now 'claimed', so the prior
+    // status is gone and only escalated_at still records that it had been escalated.
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'claimed', claim_token = 'dead', claimed_at = ?").run(NOW.toISOString());
+    await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + 600_000), transports, standing });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+  });
+});
+
+// Findings from the independent review of the corrections above. Each failed before its fix.
+describe("defects found reviewing the second round", () => {
+  const MISSING_TEXT = (occurrence) => `SCOPED OCCURRENCE MISSING: ${occurrence}. No local capture was reported at all by 09:30 America/New_York.`;
+  function seedRow(sql, occurrence, incident, text = MISSING_TEXT(occurrence)) {
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, ?, ?, ?)").run(ASSIGNMENT, occurrence, incident, NOW.toISOString(), NOW.toISOString());
+    sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)").run(ASSIGNMENT, occurrence, text, NOW.toISOString());
+  }
+  function resend() {
+    const posts = [];
+    const impl = vi.fn(async (url, init) => {
+      if (String(url).includes("discord")) { posts.push({ lane: "discord", text: JSON.parse(init.body).content }); return new Response("", { status: 200 }); }
+      posts.push({ lane: "email", text: JSON.parse(init.body).text });
+      return new Response(JSON.stringify({ id: `prov-${posts.length}` }), { headers: { "content-type": "application/json" } });
+    });
+    return { impl, posts };
+  }
+
+  it("contains a recovery whose lane throws, names it, and still notifies the recoveries behind it", async () => {
+    const { sql, db } = database();
+    // Two recovered MISSING days. The first one's send throws — a lane adapter refusing the row.
+    seedRow(sql, "daily:2026-09-18", "LATE_COMPLETED");
+    seedRow(sql, "daily:2026-09-19", "LATE_COMPLETED");
+    const sent = [];
+    let throwFor = "daily:2026-09-18";
+    const lane = { mode: "ALERT_OUTBOX",
+      send: vi.fn(async (request) => { if (request.text.includes(throwFor)) throw new Error("adapter refused row"); sent.push(request.text); return { kind: "ACCEPTED", providerId: request.fingerprint }; }),
+      reconcile: vi.fn(async () => ({ kind: "NOT_ACCEPTED" })) };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, email: null, preference: {} };
+    const first = await dispatchScopedOccurrenceNotices({ DB: db }, { now: NOW, transports, standing });
+    expect(first.resolutions).toMatchObject([
+      { occurrence: "daily:2026-09-18", state: "RESOLUTION_FAILED", error: "adapter refused row" },
+      { occurrence: "daily:2026-09-19", state: "SUPERSEDED", notified: true, closed: true },
+    ]);
+    expect(sent).toHaveLength(1);
+    // The failed row was stamped, so it no longer sorts first: the healthy row is not starved
+    // of its bookkeeping and the culprit is retried, not re-thrown at the head of every tick.
+    expect(resolutionRow(sql, "daily:2026-09-18").last_attempt_at).toBe(NOW.toISOString());
+    throwFor = "never";
+    const second = await dispatchScopedOccurrenceNotices({ DB: db }, { now: new Date(NOW.getTime() + 3_600_000), transports, standing });
+    expect(second.resolutions).toMatchObject([{ occurrence: "daily:2026-09-18", state: "SUPERSEDED", notified: true, closed: true }]);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("keeps one occurrence on one lane when its incident flips MISSING -> INCOMPLETE after an ambiguous email send", async () => {
+    const { sql, db } = database();
+    seedRow(sql, OCCURRENCE, "MISSING");
+    let ambiguous = true;
+    const posts = [];
+    const impl = vi.fn(async (url) => {
+      if (String(url).includes("discord")) { posts.push("discord"); return new Response("", { status: 200 }); }
+      posts.push("email");
+      if (ambiguous) return new Response("", { status: 500 });
+      // A retrieve by provider id, or a fresh send, both answer accepted.
+      return new Response(JSON.stringify({ id: "prov-1" }), { headers: { "content-type": "application/json" } });
+    });
+    const env = environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+    await dispatchScopedOccurrenceNotices(env, { now: NOW, fetchImpl: impl, standing });
+    expect(["unknown", "retry"]).toContain(outboxRow(sql).status);
+    // The Mac reports at 09:50 with a failed lane: the incident is now INCOMPLETE, but the
+    // notice text, and therefore its lane, is the one the MISSING writer left.
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'INCOMPLETE' WHERE occurrence = ?").run(OCCURRENCE);
+    ambiguous = false;
+    for (const hours of [1, 2, 25, 26]) {
+      await dispatchScopedOccurrenceNotices(env, { now: new Date(NOW.getTime() + hours * 3_600_000), fetchImpl: impl, standing });
+    }
+    expect(outboxRow(sql).status).toBe("sent");
+    expect(posts).not.toContain("discord");
+  });
+
+  it("follows a notice on the lane that actually delivered it, not the lane its class takes today", async () => {
+    // Delivered on Discord while no credential existed; the credential appears before the
+    // catch-up. The follow-up closes it on Discord, where the operator saw the notice.
+    const { sql, db } = database();
+    seedRow(sql, OCCURRENCE, "MISSING");
+    const { impl, posts } = resend();
+    await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, fetchImpl: impl, standing });
+    expect(outboxRow(sql)).toMatchObject({ status: "sent", provider_id: `scoped-occurrence:${OCCURRENCE}` });
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'LATE_COMPLETED' WHERE occurrence = ?").run(OCCURRENCE);
+    const withCredential = environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+    const result = await dispatchScopedOccurrenceNotices(withCredential, { now: new Date(NOW.getTime() + 3_600_000), fetchImpl: impl, standing });
+    expect(result.resolutions).toMatchObject([{ state: "FOLLOW_UP", notified: true }]);
+    expect(posts.map((post) => post.lane)).toEqual(["discord", "discord"]);
+  });
+
+  it("falls back to the alert lane for a follow-up when the email lane that delivered the notice has lost its credential", async () => {
+    const { sql, db } = database();
+    seedRow(sql, OCCURRENCE, "MISSING");
+    const { impl, posts } = resend();
+    await dispatchScopedOccurrenceNotices(environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" }), { now: NOW, fetchImpl: impl, standing });
+    expect(outboxRow(sql)).toMatchObject({ status: "sent", provider_id: "prov-1" });
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'LATE_COMPLETED' WHERE occurrence = ?").run(OCCURRENCE);
+    const result = await dispatchScopedOccurrenceNotices(environment(sql, db), { now: new Date(NOW.getTime() + 3_600_000), fetchImpl: impl, standing });
+    expect(result.resolutions).toMatchObject([{ state: "FOLLOW_UP", notified: true }]);
+    // Not silently dropped: the close still reaches the operator, on the lane that still works.
+    expect(posts.map((post) => post.lane)).toEqual(["email", "discord"]);
+  });
+
+  it("keeps a row escalated before 0038 escalated when a reconcile learns nothing", async () => {
+    // A row escalated by the previous Worker carries needs_attention in `status` and no
+    // `escalated_at`. The status term of the guard is what protects it; escalated_at alone
+    // would not, because nothing had stamped it yet.
+    const { sql, db } = database();
+    seedMissing(sql);
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'needs_attention', first_attempt_at = ?, escalated_at = NULL").run(NOW.toISOString());
+    const lane = { mode: "ALERT_OUTBOX", send: vi.fn(async () => ({ kind: "UNKNOWN" })), reconcile: vi.fn(async () => ({ kind: "UNKNOWN" })) };
+    const transports = { channel: "alert", missing: lane, incomplete: lane, alert: lane, email: null, preference: {} };
+    await dispatchScopedOccurrenceNotices({ DB: db }, { now: new Date(NOW.getTime() + 600_000), transports, standing });
+    expect(outboxRow(sql).status).toBe("needs_attention");
+    expect(outboxRow(sql).escalated_at).not.toBeNull();
   });
 });

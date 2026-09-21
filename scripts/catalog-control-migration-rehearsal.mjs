@@ -1,4 +1,4 @@
-// Rehearses the 0032-0037 cutover against an isolated local SQLite database, seeded to look
+// Rehearses the 0032-0038 cutover against an isolated local SQLite database, seeded to look
 // like the live one. It never touches D1, Wrangler, the network or any credential: it builds
 // a throwaway file database, applies the real migration files in order, and reports whether
 // the data that existed before survived.
@@ -24,6 +24,7 @@ export const PENDING = Object.freeze([
   "0035_catalog_control_scoped_occurrences.sql",
   "0036_catalog_control_scoped_outbox_delivery.sql",
   "0037_catalog_control_scoped_occurrence_resolutions.sql",
+  "0038_catalog_control_scoped_outbox_escalation.sql",
 ]);
 export const APPLIED = Object.freeze([
   "0029_catalog_control_heartbeats.sql",
@@ -123,7 +124,16 @@ export function recoverFrom0036(db) {
   return { state: "RECOVERED_TO_0035", exported: exported.length, coerced: exported.filter((row, index) => row.status !== rows[index].status).length };
 }
 
+// 0038 adds two nullable columns that no trigger, index or key references, so its recovery is
+// two DROP COLUMNs. Every other column keeps its bytes, which the caller can check by snapshot.
+export function recoverFrom0038(db) {
+  db.exec("ALTER TABLE catalog_control_scoped_occurrence_outbox DROP COLUMN escalated_at;");
+  db.exec("ALTER TABLE catalog_control_scoped_occurrence_resolutions DROP COLUMN last_attempt_at;");
+  return { state: "RECOVERED_TO_0037", lossless: true };
+}
+
 // 0037 adds a table and two triggers and moves nothing, so its recovery really is a drop.
+// Run after recoverFrom0038 on a database that has 0038, or the outbox keeps `escalated_at`.
 export function recoverFrom0037(db) {
   db.exec("DROP TRIGGER IF EXISTS catalog_control_scoped_resolution_notified_once;");
   db.exec("DROP TRIGGER IF EXISTS catalog_control_scoped_resolution_immutable;");
@@ -141,7 +151,7 @@ export function rehearse({ directory } = {}) {
   const scopedTables = ["catalog_control_scoped_occurrence_incidents", "catalog_control_scoped_occurrence_outbox"];
   const before = snapshot(db, scopedTables);
   const legacyRows = db.prepare(`SELECT assignment_identity, occurrence, message, status, created_at FROM ${TRANSFORMING.table} ORDER BY occurrence`).all();
-  applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql"]);
+  applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]);
   const afterRows = db.prepare(`SELECT assignment_identity, occurrence, message, status, created_at, recipient, sender, idempotency_key, provider_id FROM ${TRANSFORMING.table} ORDER BY occurrence`).all();
   const preserved = legacyRows.length === afterRows.length && legacyRows.every((row, index) =>
     row.assignment_identity === afterRows[index].assignment_identity && row.occurrence === afterRows[index].occurrence
@@ -159,6 +169,9 @@ export function rehearse({ directory } = {}) {
     senders: [...new Set(afterRows.map((row) => row.sender))],
     legacyTableDropped: !tableNames(db).includes(TRANSFORMING.legacyTable),
     resolutionsTablePresent: tableNames(db).includes("catalog_control_scoped_occurrence_resolutions"),
+    // 0038's two columns, by name, so a sequence that skipped it cannot report success.
+    escalationColumnsPresent: db.prepare(`PRAGMA table_info(${TRANSFORMING.table})`).all().some((row) => row.name === "escalated_at")
+      && db.prepare("PRAGMA table_info(catalog_control_scoped_occurrence_resolutions)").all().some((row) => row.name === "last_attempt_at"),
   };
   db.close();
   return result;

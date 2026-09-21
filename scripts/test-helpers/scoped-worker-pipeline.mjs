@@ -21,7 +21,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
     timeZone: "America/New_York", windowStart: date, windowEnd: date };
   const database = new DatabaseSync(":memory:");
   for (const name of ["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
-    "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql"]) {
+    "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
     database.exec(fs.readFileSync(new URL(`../../worker/migrations/${name}`, import.meta.url), "utf8"));
   }
   const db = { prepare(sql) { let values = []; const statement = {

@@ -36,8 +36,13 @@ export async function consumeScopedOccurrenceOutbox({ db, assignmentIdentity, oc
   // reconcile that learns nothing writes `unknown` back over `needs_attention`, and the row
   // only re-escalates when the 24 h ambiguity clock catches up — so a permanent failure looks
   // merely ambiguous for a day, which is exactly the window an operator would act in.
-  if (status === "unknown" && row.status === "needs_attention") status = "needs_attention";
-  const saved = await db.prepare(`UPDATE ${TABLE} SET status = ?, provider_id = ?, next_at = ?, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND status = 'claimed' AND claim_token = ? AND idempotency_key = ?`).bind(status, providerId, nextAt, assignmentIdentity, occurrence, claim, key).run();
+  //
+  // `escalated_at` rather than `status`, because a claim overwrites status with 'claimed': a
+  // dispatcher that died mid-reconcile of an escalated row would otherwise leave nothing behind
+  // to say it had ever been escalated, and the escalation would be lost through that door.
+  if (status === "unknown" && (row.status === "needs_attention" || row.escalated_at)) status = "needs_attention";
+  const escalatedAt = status === "needs_attention" ? (row.escalated_at || now) : null;
+  const saved = await db.prepare(`UPDATE ${TABLE} SET status = ?, provider_id = ?, next_at = ?, escalated_at = ?, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND status = 'claimed' AND claim_token = ? AND idempotency_key = ?`).bind(status, providerId, nextAt, escalatedAt, assignmentIdentity, occurrence, claim, key).run();
   if (Number(saved?.meta?.changes) !== 1) return { status: "STALE_CLAIM", attempted: reconcile ? 0 : 1 };
   return { status, attempted: reconcile ? 0 : 1, idempotencyKey: key, evidence: "INJECTED_NOT_LIVE" };
 }

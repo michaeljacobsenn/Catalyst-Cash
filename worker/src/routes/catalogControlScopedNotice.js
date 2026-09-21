@@ -13,7 +13,7 @@
 // that the live cron already flushes, so nothing new has to be deployed to run it.
 import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
 import { enqueueAlert, flushCatalogControlAlerts, loadAlertOutboxRow } from "./catalogControlAlerts.js";
-import { catalogControlScopedOccurrenceInternals } from "./catalogControlScopedOccurrence.js";
+import { catalogControlScopedOccurrenceInternals, scopedOccurrenceOriginOfMessage } from "./catalogControlScopedOccurrence.js";
 import { createResendEmailTransport } from "../../../shared/catalogEmailNotice.js";
 
 const OUTBOX = "catalog_control_scoped_occurrence_outbox";
@@ -44,6 +44,14 @@ function permanentAlertError(code) {
 }
 
 function noticeFingerprint(occurrence) { return `scoped-occurrence:${occurrence}`; }
+// The alert lane is addressed by a readable fingerprint; the email lane needs a 64-hex
+// idempotency key, and it must be STABLE across retries so the provider deduplicates a resend
+// rather than delivering a second copy. Derived from values that are immutable once written:
+// the resolution row cannot be rewritten, and the outbox identity columns are trigger-locked.
+async function recoveryIdempotencyKey(assignmentIdentity, occurrence, resolvedAt) {
+  const bytes = new TextEncoder().encode(JSON.stringify(["scoped-occurrence-recovered", assignmentIdentity, occurrence, resolvedAt]));
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 function recoveryFingerprint(occurrence) { return `scoped-occurrence-recovered:${occurrence}`; }
 
 // 09:00 America/New_York is when the occurrence is due; 09:30 is when its absence becomes
@@ -139,27 +147,58 @@ export function createAlertLaneTransport({ env, now, fetchImpl, flush = flushCat
   return Object.freeze({ mode: "ALERT_OUTBOX", channel: "alert", send: deliver, reconcile });
 }
 
-// The operator's choice, made explicit rather than assumed. `alert` is the default because
-// its dispatcher is already live and it needs no new secret. `email` is the stated
-// preference and becomes available by adding one Worker secret — no code change — and it
-// carries only the MISSING class, because the Mac already emails everything it can see.
+// Email is the notification channel of record, so configuring the credential is all it takes:
+// the channel variable exists to force the Discord lane, not to opt in to the preferred one.
+// Discord remains for two documented purposes — it carries INCOMPLETE, whose email the Mac
+// already owns, and it is the fail-closed fallback when no credential is present. It is never
+// a second copy of a notice that also went by email.
+//
+// Ownership, stated once, because it is the whole design:
+//   MISSING      the Mac produced nothing and cannot report it -> the WORKER emails it.
+//   INCOMPLETE   the Mac ran, holds the report and the repair projection -> the MAC emails it;
+//                the Worker's row is supplementary and rides Discord.
+//   recovery     closes whichever notice was sent, on the lane that delivered it, exactly once.
+// The class is fixed by the writer at the moment it is observed, and the notice text carries
+// it: a day that was MISSING at the 09:30 deadline and reported INCOMPLETE at 09:50 is still
+// a MISSING notice from the Worker — what was true at the deadline — and the Mac's own
+// INCOMPLETE email is a different, later fact about the same day, not a duplicate.
 export function selectScopedNoticeTransport(env, { now, fetchImpl = globalThis.fetch, flush } = {}) {
-  // `alert` is the lane recovery notices always take. It needs no recipient address and its
-  // dispatcher is already live, so closing an incident never depends on the channel the
-  // operator chose for MISSING.
   const alertLane = createAlertLaneTransport({ env, now, fetchImpl, ...(flush ? { flush } : {}) });
-  const requested = String(env?.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL || DEFAULT_CHANNEL).trim().toLowerCase();
+  const requested = String(env?.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL || "").trim().toLowerCase();
   const apiKey = String(env?.CATALOG_CONTROL_SCOPED_RESEND_API_KEY || "").trim();
-  if (requested !== "email") {
-    return { channel: "alert", missing: alertLane, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: requested === DEFAULT_CHANNEL ? "channel_alert_selected" : "channel_not_recognized" } };
-  }
-  if (!apiKey || typeof fetchImpl !== "function") {
-    return { channel: "alert", missing: alertLane, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason: apiKey ? "email_transport_unavailable" : "email_credential_absent" } };
-  }
+  const onAlert = (reason) => ({
+    channel: DEFAULT_CHANNEL, missing: alertLane, incomplete: alertLane, alert: alertLane, email: null,
+    preference: { requested: PREFERRED_CHANNEL, satisfied: false, reason },
+  });
+  if (requested === DEFAULT_CHANNEL) return onAlert("channel_alert_forced");
+  if (requested && requested !== PREFERRED_CHANNEL) return onAlert("channel_not_recognized");
+  if (!apiKey) return onAlert("email_credential_absent");
+  if (typeof fetchImpl !== "function") return onAlert("email_transport_unavailable");
   const email = createResendEmailTransport({ fetch: fetchImpl, authorization: `Bearer ${apiKey}` });
-  // INCOMPLETE stays on the alert lane even here: the Mac owns the email for an occurrence
-  // it actually ran, so one occurrence can never produce two emails.
-  return { channel: "email", missing: email, incomplete: alertLane, alert: alertLane, preference: { requested: PREFERRED_CHANNEL, satisfied: true, reason: "email_transport_configured" } };
+  return {
+    channel: PREFERRED_CHANNEL, missing: email, incomplete: alertLane, alert: alertLane, email,
+    preference: { requested: PREFERRED_CHANNEL, satisfied: true, reason: "email_transport_configured" },
+  };
+}
+
+// Which lane a row belongs to, decided from facts that cannot change under it. The incident
+// status is mutable — a MISSING row flips to INCOMPLETE the moment the Mac reports a failed
+// lane, and to LATE_COMPLETED when it catches up — so choosing by it let one occurrence be
+// sent on one lane and reconciled on another. The message is trigger-immutable and names the
+// class that wrote it; `provider_id`, once set, names the lane that actually delivered it: the
+// alert lane records the notice fingerprint, the email lane a provider id. A delivered notice
+// is followed on the lane that delivered it, or the alert lane when that lane has since lost
+// its credential; an undelivered one takes the lane its class takes under the current config.
+function laneFor(transports, row) {
+  const delivered = row.status === "sent" ? row.provider_id : null;
+  if (delivered) {
+    // The alert lane's provider ids are this module's own fingerprints; a Resend id never
+    // starts this way. Prefix rather than equality, so the recovery fingerprint a SUPERSEDED
+    // close writes could never read as an email delivery even if it were ever consulted.
+    if (String(delivered).startsWith("scoped-occurrence")) return transports.alert;
+    return transports.email || transports.alert;
+  }
+  return scopedOccurrenceOriginOfMessage(row.message) === "MISSING" ? transports.missing : transports.incomplete;
 }
 
 async function rows(db, query, ...bind) {
@@ -178,70 +217,102 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit)
   // a lost close permanent: the notice was recorded as sent, the row stayed owed, and nothing
   // ever looked at it again.
   const pending = await rows(db,
-    `SELECT incidents.occurrence AS occurrence, outbox.status AS outbox_status, outbox.claimed_at AS claimed_at FROM ${INCIDENTS} AS incidents ` +
+    `SELECT incidents.occurrence AS occurrence, outbox.status AS outbox_status, outbox.status AS status, outbox.claimed_at AS claimed_at, ` +
+    `outbox.message AS message, outbox.provider_id AS provider_id, outbox.recipient AS recipient, outbox.sender AS sender FROM ${INCIDENTS} AS incidents ` +
     `JOIN ${OUTBOX} AS outbox ON outbox.assignment_identity = incidents.assignment_identity AND outbox.occurrence = incidents.occurrence ` +
     `LEFT JOIN ${RESOLUTIONS} AS resolutions ON resolutions.assignment_identity = incidents.assignment_identity AND resolutions.occurrence = incidents.occurrence ` +
     `WHERE incidents.assignment_identity = ? AND incidents.status = 'LATE_COMPLETED' ` +
-    // Undelivered recoveries sort last. Three permanently stuck days would otherwise occupy
-    // the whole batch under ORDER BY occurrence and starve every recovery behind them.
+    // Ordering has to be FAIR, not just prioritised. Sorting undelivered recoveries last fixes
+    // nothing on its own: a fresh one sorts first only until its resolution row exists, after
+    // which it joins the stuck group and sits permanently behind the same lowest-numbered days,
+    // which then take the whole batch on every tick forever. Least-recently-attempted first
+    // rotates through them instead, so every owed recovery is retried and every one of them
+    // eventually reaches the log.
     `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL OR outbox.status != 'sent') ` +
-    "ORDER BY CASE WHEN resolutions.occurrence IS NOT NULL AND resolutions.notified_at IS NULL THEN 1 ELSE 0 END ASC, incidents.occurrence ASC LIMIT ?",
+    "ORDER BY CASE WHEN resolutions.occurrence IS NOT NULL AND resolutions.notified_at IS NULL THEN 1 ELSE 0 END ASC, " +
+    "resolutions.last_attempt_at ASC, incidents.occurrence ASC LIMIT ?",
     assignmentIdentity, limit);
   const resolved = [];
   const stale = Date.parse(now.toISOString()) - CLAIM_EXPIRY_MS;
+  // Per row, as in the dispatch sweep. A throw here — a lane adapter refusing a malformed row,
+  // a D1 error on one statement — used to abandon every recovery behind it AND leave the
+  // culprit un-stamped, so it sorted first again next tick and threw again: one bad row was a
+  // permanent head-of-line block that the log could not even name. Now it is contained, named,
+  // and stamped, so it rotates behind the rows it was starving.
   for (const row of pending) {
-    // Defer to a LIVE dispatch only. A claim left behind by a dispatcher that died is not a
-    // dispatch in flight, and treating it as one deadlocked the row forever: the ordinary
-    // dispatch and reconcile paths both skip LATE_COMPLETED occurrences, so this is the only
-    // code that can ever finish it.
-    if (row.outbox_status === "claimed" && Date.parse(row.claimed_at || "") > stale) {
-      resolved.push({ occurrence: row.occurrence, state: "DISPATCH_IN_FLIGHT" });
-      continue;
+    try { resolved.push(await resolveOne(db, transports, assignmentIdentity, row, now, stale)); }
+    catch (error) {
+      await db.prepare(`UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run().catch(() => null);
+      resolved.push({ occurrence: row.occurrence, state: "RESOLUTION_FAILED", error: String(error?.message || error) });
     }
-    const noticeState = row.outbox_status === "sent" ? "FOLLOW_UP" : "SUPERSEDED";
-    const fingerprint = recoveryFingerprint(row.occurrence);
-    await db.prepare(
-      `INSERT OR IGNORE INTO ${RESOLUTIONS} (assignment_identity, occurrence, incident_status, notice_state, resolved_at, fingerprint, notified_at) ` +
-      "VALUES (?, ?, 'LATE_COMPLETED', ?, ?, ?, NULL)"
-    ).bind(assignmentIdentity, row.occurrence, noticeState, now.toISOString(), fingerprint).run();
-    // Re-read: a concurrent tick may have inserted first, and its notice_state is the one
-    // that counts. The row is immutable once written, so this is the single decision.
-    const resolution = await db.prepare(`SELECT notice_state, resolved_at, fingerprint, notified_at FROM ${RESOLUTIONS} WHERE assignment_identity = ? AND occurrence = ?`).bind(assignmentIdentity, row.occurrence).first();
-    if (!resolution) { resolved.push({ occurrence: row.occurrence, state: "RESOLUTION_LOST" }); continue; }
-    let notified = Boolean(resolution.notified_at);
-    if (!notified) {
-      const result = await transports.alert.send({ fingerprint: resolution.fingerprint, text: recoveryMessage(row.occurrence, resolution.notice_state, resolution.resolved_at, row.outbox_status), recipient: null, sender: null, provider: null });
-      if (result?.kind !== "ACCEPTED") {
-        // Parity with the outbox path's ambiguity clock: an undelivered recovery notice is
-        // retried every tick, and without a ceiling it would retry silently forever. After a
-        // day it is named as needing attention so the scheduled log treats it as an incident
-        // rather than as ordinary backlog.
-        const owedMs = Date.parse(now.toISOString()) - Date.parse(resolution.resolved_at || now.toISOString());
-        resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified: false, needsAttention: owedMs >= 86_400_000 });
-        continue;
-      }
-      await db.prepare(`UPDATE ${RESOLUTIONS} SET notified_at = ? WHERE assignment_identity = ? AND occurrence = ? AND notified_at IS NULL`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
-      notified = true;
-    }
-    // Only a SUPERSEDED resolution closes the scoped row; a FOLLOW_UP row is already `sent`.
-    // Losing the compare-and-swap is a DEFERRAL, not an outcome: the row stays selectable and
-    // the close is retried on the next tick, because the notice has been delivered and the
-    // only thing outstanding is the bookkeeping.
-    let closed = row.outbox_status === "sent";
-    if (resolution.notice_state === "SUPERSEDED") {
-      // An EXPIRED claim is closable too. Excluding it left the one case this function exists
-      // for — a dispatcher that died mid-send on an occurrence that later recovered — with its
-      // notice delivered but its row owed forever, which is the original defect wearing a hat.
-      const saved = await db.prepare(`UPDATE ${OUTBOX} SET status = 'sent', provider_id = ?, next_at = NULL, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND (status IN ('pending', 'retry', 'unknown', 'needs_attention') OR (status = 'claimed' AND claimed_at <= ?))`).bind(resolution.fingerprint, assignmentIdentity, row.occurrence, new Date(stale).toISOString()).run();
-      closed = Number(saved?.meta?.changes || 0) === 1;
-    }
-    resolved.push({ occurrence: row.occurrence, state: resolution.notice_state, notified, closed });
   }
   return resolved;
 }
 
+async function resolveOne(db, transports, assignmentIdentity, row, now, stale) {
+  // Defer to a LIVE dispatch only. A claim left behind by a dispatcher that died is not a
+  // dispatch in flight, and treating it as one deadlocked the row forever: the ordinary
+  // dispatch and reconcile paths both skip LATE_COMPLETED occurrences, so this is the only
+  // code that can ever finish it.
+  if (row.outbox_status === "claimed" && Date.parse(row.claimed_at || "") > stale) {
+    return { occurrence: row.occurrence, state: "DISPATCH_IN_FLIGHT" };
+  }
+  const noticeState = row.outbox_status === "sent" ? "FOLLOW_UP" : "SUPERSEDED";
+  const fingerprint = recoveryFingerprint(row.occurrence);
+  await db.prepare(
+    `INSERT OR IGNORE INTO ${RESOLUTIONS} (assignment_identity, occurrence, incident_status, notice_state, resolved_at, fingerprint, notified_at) ` +
+    "VALUES (?, ?, 'LATE_COMPLETED', ?, ?, ?, NULL)"
+  ).bind(assignmentIdentity, row.occurrence, noticeState, now.toISOString(), fingerprint).run();
+  // Re-read: a concurrent tick may have inserted first, and its notice_state is the one
+  // that counts. The row is immutable once written, so this is the single decision.
+  const resolution = await db.prepare(`SELECT notice_state, resolved_at, fingerprint, notified_at FROM ${RESOLUTIONS} WHERE assignment_identity = ? AND occurrence = ?`).bind(assignmentIdentity, row.occurrence).first();
+  if (!resolution) return { occurrence: row.occurrence, state: "RESOLUTION_LOST" };
+  let notified = Boolean(resolution.notified_at);
+  if (!notified) {
+    // The recovery goes out on the lane that delivered the notice it closes (see laneFor),
+    // so a missed run reported by email is closed by email. Once an incident reads
+    // LATE_COMPLETED its original class is gone from the incidents table, which is why the
+    // two writers leave distinguishable messages: that text is immutable by trigger and is
+    // the only durable record of which owner an undelivered notice belonged to.
+    const lane = laneFor(transports, row);
+    const text = recoveryMessage(row.occurrence, resolution.notice_state, resolution.resolved_at, row.outbox_status);
+    // Each lane is addressed the only way it accepts. The alert lane keys on a fingerprint
+    // and ignores the rest; the Resend adapter validates an EXACT key set and throws on an
+    // extra one, so a fingerprint must never reach it — that is what made the email channel
+    // silently undeliverable the first time, and the recovery path can make the same mistake.
+    const request = lane.mode === "ALERT_OUTBOX"
+      ? { fingerprint: resolution.fingerprint, text, recipient: null, sender: null, provider: null }
+      : { idempotencyKey: await recoveryIdempotencyKey(assignmentIdentity, row.occurrence, resolution.resolved_at), text, recipient: row.recipient, sender: row.sender, provider: null };
+    const result = await lane.send(request);
+    await db.prepare(`UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
+    if (result?.kind !== "ACCEPTED") {
+      // Parity with the outbox path's ambiguity clock: an undelivered recovery notice is
+      // retried every tick, and without a ceiling it would retry silently forever. After a
+      // day it is named as needing attention so the scheduled log treats it as an incident
+      // rather than as ordinary backlog.
+      const owedMs = Date.parse(now.toISOString()) - Date.parse(resolution.resolved_at || now.toISOString());
+      return { occurrence: row.occurrence, state: resolution.notice_state, notified: false, needsAttention: owedMs >= 86_400_000 };
+    }
+    await db.prepare(`UPDATE ${RESOLUTIONS} SET notified_at = ? WHERE assignment_identity = ? AND occurrence = ? AND notified_at IS NULL`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
+    notified = true;
+  }
+  // Only a SUPERSEDED resolution closes the scoped row; a FOLLOW_UP row is already `sent`.
+  // Losing the compare-and-swap is a DEFERRAL, not an outcome: the row stays selectable and
+  // the close is retried on the next tick, because the notice has been delivered and the
+  // only thing outstanding is the bookkeeping.
+  let closed = row.outbox_status === "sent";
+  if (resolution.notice_state === "SUPERSEDED") {
+    // An EXPIRED claim is closable too. Excluding it left the one case this function exists
+    // for — a dispatcher that died mid-send on an occurrence that later recovered — with its
+    // notice delivered but its row owed forever, which is the original defect wearing a hat.
+    const saved = await db.prepare(`UPDATE ${OUTBOX} SET status = 'sent', provider_id = ?, next_at = NULL, claim_token = NULL WHERE assignment_identity = ? AND occurrence = ? AND (status IN ('pending', 'retry', 'unknown', 'needs_attention') OR (status = 'claimed' AND claimed_at <= ?))`).bind(resolution.fingerprint, assignmentIdentity, row.occurrence, new Date(stale).toISOString()).run();
+    closed = Number(saved?.meta?.changes || 0) === 1;
+  }
+  return { occurrence: row.occurrence, state: resolution.notice_state, notified, closed };
+}
+
 async function dispatchRow(db, transports, assignmentIdentity, row, now, reconcile) {
-  const transport = row.incident_status === "MISSING" ? transports.missing : transports.incomplete;
+  const transport = laneFor(transports, row);
   const fingerprint = noticeFingerprint(row.occurrence);
   // The alert lane addresses a row by fingerprint; the email lane addresses it by the
   // recipient the row already carries. Passing both keeps one call shape for two transports
@@ -271,7 +342,8 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
   const bounded = Number.isSafeInteger(limit) && limit > 0 && limit <= 50 ? limit : DISPATCH_BATCH_SIZE;
   const selected = transports || selectScopedNoticeTransport(env, { now, fetchImpl, flush });
   for (const lane of ["missing", "incomplete", "alert"]) {
-    if (typeof selected?.[lane]?.send !== "function" || typeof selected[lane].reconcile !== "function") {
+    if (typeof selected?.[lane]?.send !== "function" || typeof selected[lane].reconcile !== "function"
+      || !["SYNTHETIC", "RESEND_INJECTED", "ALERT_OUTBOX"].includes(selected[lane].mode)) {
       return { ok: false, error: `scoped_notice_transport_incomplete:${lane}` };
     }
   }
@@ -289,7 +361,7 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // A row the resolution path owns is never dispatched here as well: once an occurrence has
     // recovered, the notice that goes out is the recovery one, not the stale missed-run text.
     const select = (predicate, ...extra) => rows(db,
-      `SELECT outbox.occurrence AS occurrence, outbox.status AS status, outbox.claimed_at AS claimed_at, incidents.status AS incident_status ` +
+      `SELECT outbox.occurrence AS occurrence, outbox.status AS status, outbox.claimed_at AS claimed_at, outbox.message AS message, outbox.provider_id AS provider_id, incidents.status AS incident_status ` +
       `FROM ${OUTBOX} AS outbox JOIN ${INCIDENTS} AS incidents ON incidents.assignment_identity = outbox.assignment_identity AND incidents.occurrence = outbox.occurrence ` +
       `WHERE outbox.assignment_identity = ? AND incidents.status != 'LATE_COMPLETED' AND ${predicate} ORDER BY outbox.occurrence ASC LIMIT ?`,
       assignmentIdentity, ...extra, bounded);
@@ -303,11 +375,26 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // claim belongs here too: it means a dispatcher died mid-send, so whether the message
     // went out is a question, not a retry.
     const ambiguous = await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))", new Date(now.getTime() - CLAIM_EXPIRY_MS).toISOString());
+    // Per row, not per sweep. `consumeScopedOccurrenceOutbox` throws on a row whose identity no
+    // longer matches its stored idempotency key, and rows are taken in occurrence order — so one
+    // poisoned early row used to abandon every healthy row behind it, on every tick, forever.
+    // That is the same hazard the recovery loop was contained for; it lives here too.
+    const attempt = async (row, reconcile) => {
+      try { return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile); }
+      catch (error) { return { occurrence: row.occurrence, incident: row.incident_status, status: "DISPATCH_FAILED", error: String(error?.message || error) }; }
+    };
     const dispatched = [];
-    for (const row of due) dispatched.push(await dispatchRow(db, selected, assignmentIdentity, row, now, false));
+    for (const row of due) dispatched.push(await attempt(row, false));
     const reconciled = [];
-    for (const row of ambiguous) reconciled.push(await dispatchRow(db, selected, assignmentIdentity, row, now, true));
-    return { ok: true, channel: selected.channel, preference: selected.preference, resolutions, dispatched, reconciled, contract: scopedMonitoringContract(env) };
+    for (const row of ambiguous) reconciled.push(await attempt(row, true));
+    // Owed work is counted across the whole backlog, not just this batch, because a starved row
+    // is exactly the one that never appears in a batch and so would never be reported.
+    const owed = await db.prepare(
+      `SELECT COUNT(*) AS n FROM ${OUTBOX} AS outbox JOIN ${INCIDENTS} AS incidents ` +
+      "ON incidents.assignment_identity = outbox.assignment_identity AND incidents.occurrence = outbox.occurrence " +
+      "WHERE outbox.assignment_identity = ? AND outbox.status != 'sent'"
+    ).bind(assignmentIdentity).first();
+    return { ok: true, channel: selected.channel, preference: selected.preference, resolutions, dispatched, reconciled, owed: Number(owed?.n || 0), contract: scopedMonitoringContract(env) };
   } catch { return { ok: false, error: "scoped_notice_dispatch_failed" }; }
 }
 

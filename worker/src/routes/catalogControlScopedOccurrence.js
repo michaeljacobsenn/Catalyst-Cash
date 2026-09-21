@@ -43,7 +43,15 @@ export function normalizeScopedOccurrenceReport(input, standing) {
   if (!Array.isArray(input.outcomes) || input.outcomes.length !== 10 || input.outcomes.some((item) => !exact(item, ["evidenceHash", "reasons", "recordId", "status"]) || !TOKEN.test(item.recordId) || !["eligible", "debt"].includes(item.status) || !HASH.test(item.evidenceHash) || !Array.isArray(item.reasons) || item.reasons.some((reason) => !TOKEN.test(reason))) || new Set(input.outcomes.map((item) => item.recordId)).size !== 10 || [...input.outcomes.map((item) => item.recordId)].sort().join("|") !== [...standing.cohort].sort().join("|")) return { ok: false, error: "invalid_scoped_occurrence_outcomes" };
   return { ok: true, value: structuredClone(input) };
 }
-function message(occurrence) { return `SCOPED OCCURRENCE INCOMPLETE: ${occurrence}. Local capture status is absent or incomplete at 09:30 America/New_York.`; }
+// Two different events, and now two different messages. They used to share one text that said
+// INCOMPLETE for both, which was wrong for a MISSING occurrence — nothing was incomplete, the
+// run never happened — and it also left the notice dispatcher unable to tell, once an incident
+// had flipped to LATE_COMPLETED, which class it had originally been. That matters because the
+// two classes are delivered by different owners: the Mac emails an INCOMPLETE it can see, and
+// only the Worker can report a MISSING the Mac was not present for.
+function message(occurrence) { return `SCOPED OCCURRENCE INCOMPLETE: ${occurrence}. Local capture ran but did not complete every lane, as of 09:30 America/New_York.`; }
+function missingMessage(occurrence) { return `SCOPED OCCURRENCE MISSING: ${occurrence}. No local capture was reported at all by 09:30 America/New_York.`; }
+export function scopedOccurrenceOriginOfMessage(text) { return String(text || "").startsWith("SCOPED OCCURRENCE MISSING:") ? "MISSING" : "INCOMPLETE"; }
 async function batch(db, statements) { if (typeof db?.batch !== "function") throw new Error("scoped_occurrence_atomic_batch_unavailable"); return db.batch(statements); }
 async function observeMissing(db, standing, occurrence, now) {
   const id = standing.assignmentIdentity;
@@ -51,7 +59,7 @@ async function observeMissing(db, standing, occurrence, now) {
   if (report?.status === "COMPLETED") return { occurrence, missing: false, inserted: false };
   const result = await batch(db, [
     db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'MISSING', ?, ? WHERE NOT EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND status = 'COMPLETED')").bind(id, occurrence, now, now, id, occurrence),
-    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?").bind(message(occurrence), now, id, occurrence),
+    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?").bind(missingMessage(occurrence), now, id, occurrence),
   ]);
   return { occurrence, missing: true, inserted: Number(result?.[0]?.meta?.changes || 0) > 0 };
 }

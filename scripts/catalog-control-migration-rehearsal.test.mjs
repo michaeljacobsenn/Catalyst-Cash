@@ -9,6 +9,7 @@ import {
   openRehearsalDatabase,
   recoverFrom0036,
   recoverFrom0037,
+  recoverFrom0038,
   rehearse,
   repairInterrupted0036,
   seedRepresentative,
@@ -32,7 +33,7 @@ function through0035() {
 
 afterEach(() => workspaces.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true })));
 
-describe("the 0032-0037 rehearsal", () => {
+describe("the 0032-0038 rehearsal", () => {
   it("preserves every pre-consumer outbox row through 0036's rename/copy/drop", () => {
     const result = rehearse({ directory: workspace() });
     // Pin the count: "preserved" and "same number of rows" are both vacuously true of zero.
@@ -41,6 +42,7 @@ describe("the 0032-0037 rehearsal", () => {
     expect(result.rowsAfter).toBe(result.rowsBefore);
     expect(result.legacyTableDropped).toBe(true);
     expect(result.resolutionsTablePresent).toBe(true);
+    expect(result.escalationColumnsPresent).toBe(true);
   });
 
   it("gives pre-consumer rows the legacy recipient so none can be mailed to the operator as new", () => {
@@ -127,5 +129,34 @@ describe("recovery once the migrations are applied", () => {
     expect(recoverFrom0037(db)).toEqual({ state: "RECOVERED_TO_0036", lossless: true });
     expect(tableNames(db)).not.toContain("catalog_control_scoped_occurrence_resolutions");
     expect(snapshot(db, [TRANSFORMING.table, "catalog_control_scoped_occurrence_incidents"])).toEqual(before);
+  });
+
+  it("recovers 0038 by dropping its two columns, and every other column keeps its bytes", () => {
+    const { db } = through0035();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql"]);
+    const tables = [TRANSFORMING.table, "catalog_control_scoped_occurrence_resolutions", "catalog_control_scoped_occurrence_incidents"];
+    // A resolution row with a value in the column 0038 will add, so the drop has something to lose.
+    db.prepare("INSERT INTO catalog_control_scoped_occurrence_resolutions (assignment_identity, occurrence, incident_status, notice_state, resolved_at, fingerprint) VALUES (?, 'daily:2026-09-14', 'LATE_COMPLETED', 'FOLLOW_UP', '2026-09-14T14:00:00.000Z', 'f')").run("b".repeat(64));
+    const before = snapshot(db, tables);
+    applyPending(db, ["0038_catalog_control_scoped_outbox_escalation.sql"]);
+    const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name);
+    expect(columns(TRANSFORMING.table)).toContain("escalated_at");
+    expect(columns("catalog_control_scoped_occurrence_resolutions")).toContain("last_attempt_at");
+    db.prepare(`UPDATE ${TRANSFORMING.table} SET escalated_at = '2026-09-15T00:00:00.000Z'`).run();
+    db.prepare("UPDATE catalog_control_scoped_occurrence_resolutions SET last_attempt_at = '2026-09-15T00:00:00.000Z'").run();
+    // The immutability triggers from 0036/0037 do not reference either column, so both updates
+    // above went through and the columns are droppable (SQLite refuses to drop a trigger-bound one).
+    expect(recoverFrom0038(db)).toEqual({ state: "RECOVERED_TO_0037", lossless: true });
+    expect(columns(TRANSFORMING.table)).not.toContain("escalated_at");
+    expect(columns("catalog_control_scoped_occurrence_resolutions")).not.toContain("last_attempt_at");
+    expect(snapshot(db, tables)).toEqual(before);
+    // And the rest of the recovery chain still runs from there.
+    expect(recoverFrom0037(db)).toEqual({ state: "RECOVERED_TO_0036", lossless: true });
+  });
+
+  it("0038 is not re-appliable on its own, which is why it must never be edited after it is applied", () => {
+    const { db } = through0035();
+    applyPending(db, ["0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]);
+    expect(() => applyPending(db, ["0038_catalog_control_scoped_outbox_escalation.sql"])).toThrow(/duplicate column/);
   });
 });

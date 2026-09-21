@@ -30,4 +30,9 @@ tag = "v1"
 new_sqlite_classes = ["RateLimiter"]
 
 [triggers]
-crons = ["0 4 * * *", "17 * * * *"]
+# Must match worker/wrangler.toml. 13:30Z and 14:30Z are 09:30 America/New_York in EDT and
+# EST; declaring both lets a missed daily run be detected at its deadline in either season.
+# They drive scoped-occurrence monitoring only when CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING
+# (a live Controller binding, not set here) names them; otherwise each is one extra
+# fingerprint-deduplicated dead-man pass.
+crons = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"]

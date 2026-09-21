@@ -10,7 +10,7 @@ function fixture(legacy = false) {
   migrate("0035_catalog_control_scoped_occurrences.sql");
   sql.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?, ?, 'MISSING', ?, ?)").run("assignment", "daily:2026-09-20", now, now);
   const insert = () => sql.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)").run("assignment", "daily:2026-09-20", "Fixture incomplete", now);
-  if (legacy) insert(); migrate("0036_catalog_control_scoped_outbox_delivery.sql"); if (!legacy) insert();
+  if (legacy) insert(); migrate("0036_catalog_control_scoped_outbox_delivery.sql"); migrate("0037_catalog_control_scoped_occurrence_resolutions.sql"); migrate("0038_catalog_control_scoped_outbox_escalation.sql"); if (!legacy) insert();
   const db = { prepare(query) { let args = []; const statement = { bind(...values) { args = values; return statement; }, async first() { return sql.prepare(query).get(...args) ?? null; }, async run() { return { meta: { changes: Number(sql.prepare(query).run(...args).changes) } }; } }; return statement; } };
   return { sql, db, assignmentIdentity: "assignment", occurrence: "daily:2026-09-20", now };
 }

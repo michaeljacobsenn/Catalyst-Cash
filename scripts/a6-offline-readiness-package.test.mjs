@@ -40,7 +40,7 @@ describe('A6 offline input producer', () => {
   it('derives exact Worker/D1 inputs while retaining every remote observation as unknown', () => {
     const value = buildWorkerDeploymentInputs();
     expect(value.target).toMatchObject({ worker: 'catalystcash-api', customDomain: 'api.catalystcash.app', workersDev: true,
-      database: { name: 'catalyst-cash-db', id: '624abdaa-25bd-432a-a12b-39e2dbd7530e' }, declaredCrons: ['0 4 * * *', '17 * * * *'] });
+      database: { name: 'catalyst-cash-db', id: '624abdaa-25bd-432a-a12b-39e2dbd7530e' }, declaredCrons: ['0 4 * * *', '17 * * * *', '30 13 * * *', '30 14 * * *'] });
     expect(value).toMatchObject({ authorized: false, deployment: 'NOT_PERFORMED', remoteMigrations: 'NOT_OBSERVED',
       remoteTriggers: 'NOT_OBSERVED', signingReadiness: 'NOT_OBSERVED', alertDelivery: 'NOT_OBSERVED', incidentDestination: null });
     const migrations = fs.readdirSync('worker/migrations').filter(name => /^\d{4}_.+\.sql$/.test(name)).sort()
