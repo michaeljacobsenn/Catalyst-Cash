@@ -273,7 +273,8 @@ export async function prepareDisposableNativeRegistry(f, now) {
 // The FULL attempt and the anchor assembly are separate steps so a production caller can run the
 // first inside its own metered capture and the second through its own signing path. The composed
 // helper below keeps the original one-call shape for every existing fixture.
-export async function publishDisposableFullAttempt(f, { now, executeCapture, authority = null, activeSources = null }) {
+export async function publishDisposableFullAttempt(f, { now, executeCapture, authority = null, activeSources = null,
+  retrievalStaggerMs = 0 }) {
   authority ??= await prepareDisposableNativeRegistry(f, now);
   const { ledger, control: { hashJson: hash, AttemptPublisher }, stateRoot } = f;
   const fullSources = activeSources ?? f.sources;
@@ -289,20 +290,25 @@ export async function publishDisposableFullAttempt(f, { now, executeCapture, aut
   publisher.begin(attempt.attemptId);
   const documents = [], selectedDocuments = [];
   const selectedSourceIds = new Set(f.sources.map((source) => source.sourceId));
-  for (const source of fullSources) {
+  for (const [sourceIndex, source] of fullSources.entries()) {
+    // A real FULL attempt fetches each source at its own instant; a caller may ask for that
+    // shape instead of the single shared instant the fixtures otherwise use.
+    const retrievedAt = retrievalStaggerMs ? new Date(Date.parse(now) + sourceIndex * retrievalStaggerMs).toISOString() : now;
     const records = f.recordsBySource.get(source.sourceId) ?? [];
     const sourceText = records.length ? sourceBody(records, f.rawById)
       : `<main>discovery-only observation ${source.urls[0].url}</main>`;
     const docs = executeCapture ? await executeCapture({ source, sourceRegistryHash: attempt.registryHash,
-      attemptId: attempt.attemptId, phase: 'FIRST_PASS', retrievedAt: now, sourceText }) : f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
-      attemptId: attempt.attemptId, phase: "FIRST_PASS", retrievedAt: now,
+      attemptId: attempt.attemptId, phase: 'FIRST_PASS', retrievedAt, sourceText }) : f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
+      attemptId: attempt.attemptId, phase: "FIRST_PASS", retrievedAt,
       valuesByRole: { PRIMARY: sourceText } });
     const observedHash = hash(docs.map((d) => ({ role: d.role, contentType: "HTML", contentHash: d.contentHash })));
-    const recorded = ledger.recordObservation(attempt.attemptId, { sourceId: source.sourceId, status: "NEW_BASELINE", observedHash, observedAt: now,
+    // A staggered retrieval is observed at its own instant, with the ledger's clock there too.
+    if (retrievalStaggerMs) f.setLedgerNow(retrievedAt);
+    const recorded = ledger.recordObservation(attempt.attemptId, { sourceId: source.sourceId, status: "NEW_BASELINE", observedHash, observedAt: retrievedAt,
       evidence: { extractHash: observedHash, finalHost: source.urls[0].allowedHosts[0], httpStatus: 200, contentType: "HTML", recipeVersion: source.recipe.version,
         redirectHosts: source.urls[0].allowedHosts, documents: docs,
         bindings: source.facts.map((fact) => ({ factId: fact.factId, ok: true, missingAssertions: [] })),
-        passes: [{ phase: "FIRST_PASS", retrievedAt: now, observedHash, outcome: "SUCCESS", failures: [] }] }, queueItems: [] });
+        passes: [{ phase: "FIRST_PASS", retrievedAt, observedHash, outcome: "SUCCESS", failures: [] }] }, queueItems: [] });
     ledger.db.prepare("UPDATE sources SET accepted_hash=?,accepted_at=?,accepted_observation_id=?,updated_at=? WHERE source_id=?")
       .run(observedHash, now, recorded.observationId, now, source.sourceId);
     documents.push(...docs);

@@ -19,8 +19,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import {
-  ANCHOR_RENEWAL_CONFIG, ROLE_KEYS_TYPE, SIGNING_PATH, anchorsSignedOn, civilDateOf, configuredAnchorRenewal,
-  delegationBaselineRecord, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
+  ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, ROLE_KEYS_TYPE, SIGNING_PATH, anchorsSignedOn, civilDateOf, configuredAnchorRenewal,
+  PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
 } from "./freshness-pilot-anchor-renewal.mjs";
 import {
   DELEGATION_AUTHORIZATION_TYPE, DELEGATION_CAPABILITY, DELEGATION_TYPE, delegationCoreHash, delegationSigningBytes,
@@ -50,7 +50,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const iso = (ms) => new Date(ms).toISOString();
 
-let tmp, server, base, f, fullAuthority, accountingRuntime, a6, k1Bindings;
+let tmp, server, base, f, fullAuthority, accountingRuntime, material, k1Bindings;
 
 beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-anchor-renewal-")));
@@ -72,17 +72,7 @@ beforeAll(async () => {
     sourceOverrides: Object.fromEntries(rotating.map((record, index) =>
       [record.recordId, `https://rotating-${index}.example.test/categories`])) });
   fullAuthority = await prepareDisposableNativeRegistry(f, now);
-
-  // A TEST A6 lifecycle over the fixture's own state root, so the revocation floor the K-2
-  // path consults is the real floor module reading a real (TEST-signed) floor.
-  const material = await signingMaterial();
-  const policy = await makePolicy(material);
-  policy.stateRoot = f.stateRoot;
-  const sign = (value) => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07", privateKeyPkcs8: material.appPrivateKeyPkcs8 });
-  const authority = await sign(await makeAuthority(material, policy));
-  const floorRoot = path.join(f.stateRoot, "a6-authority-revocations");
-  await initializeA6AuthorityRevocationFloor({ root: floorRoot, authority });
-  a6 = { policy, authority, floorRoot, sign, pinnedKeys: { "catalog-p256-2026-07": material.appPublicKeySpki } };
+  material = await signingMaterial();
 }, 120_000);
 
 afterAll(() => {
@@ -92,7 +82,9 @@ afterAll(() => {
 });
 
 // ------------------------------------------------------------------------------------------
-// Scenario plumbing: one protected renewal root per scenario, one shared runtime fixture.
+// Scenario plumbing. One runtime fixture is shared (it is the expensive part); every scenario
+// has its OWN pilot state root — its own renewal journal and its own TEST A6 floor — so a
+// revocation or a claim in one scenario cannot leak into another.
 
 function writeProtected(file, value) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
@@ -106,10 +98,10 @@ function testRoleKey(principalId) {
     validFrom: iso(Date.now() - DAY), validUntil: iso(Date.now() + 30 * DAY), privateKey };
 }
 
-function signedDelegation({ roleKeys, baseline, coreOverrides = {}, authorizationOverrides = {} }) {
+function signedDelegation({ roleKeys, baseline, stateRoot, coreOverrides = {}, authorizationOverrides = {} }) {
   const core = { schemaVersion: 1, type: DELEGATION_TYPE, delegationId: "pilot-record-judge-delegation-test",
     ownerPrincipalId: OWNER, ownerEpoch: 1, timezone: "America/New_York", maxAnchorsPerCivilDay: 1,
-    appSnapshotCommit: SNAPSHOT, releaseClass: "SCOPED_PILOT", stateRoot: f.stateRoot,
+    appSnapshotCommit: SNAPSHOT, releaseClass: "SCOPED_PILOT", stateRoot,
     windowStart: iso(Date.now() - HOUR), windowEnd: iso(Date.now() + 7 * DAY), baseline, ...coreOverrides };
   const coreHash = delegationCoreHash(core);
   const authorize = (role, name) => {
@@ -126,24 +118,46 @@ function signedDelegation({ roleKeys, baseline, coreOverrides = {}, authorizatio
 
 const publicRoleKey = ({ privateKey: _privateKey, ...rest }) => rest;
 
-function scenario({ signingPath, delegation = null, roleKeys = null, roleKeysEnvironment = "TEST", configOverrides = {},
-  activation = "INACTIVE", captureRequests = 2, afterCapture = null, signDelayMs = 0 } = {}) {
+/** A pilot state root with its own TEST A6 lifecycle, as the K-2 revocation source reads it. */
+async function pilotStateRoot() {
+  const stateRoot = fs.mkdtempSync(path.join(tmp, "pilot-state-"));
+  fs.chmodSync(stateRoot, 0o700);
+  const policy = await makePolicy(material);
+  policy.stateRoot = stateRoot;
+  const sign = (value) => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07", privateKeyPkcs8: material.appPrivateKeyPkcs8 });
+  const authority = await sign(await makeAuthority(material, policy));
+  const floorRoot = path.join(stateRoot, "a6-authority-revocations");
+  await initializeA6AuthorityRevocationFloor({ root: floorRoot, authority });
+  const pinnedKeys = { "catalog-p256-2026-07": material.appPublicKeySpki };
+  const revoke = async () => {
+    const floor = await loadA6AuthorityRevocationFloor({ root: floorRoot, policy, pinnedKeys });
+    const unsigned = await buildA6AuthorityControlRequest({ policy, authority, floor, action: "REVOKE", pinnedKeys });
+    await applyA6AuthorityControl({ root: floorRoot, policy, control: await sign(unsigned), pinnedKeys });
+  };
+  return { stateRoot, policy, pinnedKeys, revoke };
+}
+
+/**
+ * `delegation` is a document or a function of the scenario's state root. `pilot` shares another
+ * scenario's state root (two configurations over one pilot, the review's M2 shape).
+ */
+async function scenario({ signingPath, delegation = null, roleKeys = null, roleKeysEnvironment = "TEST", configOverrides = {},
+  activation = "INACTIVE", captureRequests = 2, afterCapture = null, signDelayMs = 0, pilot = null, publishes = 1 } = {}) {
+  const state = pilot ?? await pilotStateRoot();
   const root = fs.mkdtempSync(path.join(tmp, "renewal-"));
   fs.chmodSync(root, 0o700);
-  const journalRoot = path.join(root, "journal");
-  fs.mkdirSync(journalRoot, { mode: 0o700 });
   const ledgerPath = path.join(root, "acquisition-ledger.jsonl");
   fs.writeFileSync(ledgerPath, "");
   const delegated = signingPath === SIGNING_PATH.DELEGATED;
   if (delegated) {
-    writeProtected(path.join(root, "delegation.json"), delegation);
+    writeProtected(path.join(root, "delegation.json"), typeof delegation === "function" ? delegation(state.stateRoot) : delegation);
     writeProtected(path.join(root, "role-keys.json"), { schemaVersion: 1, type: ROLE_KEYS_TYPE, environment: roleKeysEnvironment,
       reviewer: publicRoleKey(roleKeys.reviewer), judge: publicRoleKey(roleKeys.judge) });
-    writeProtected(path.join(root, "a6-policy.json"), a6.policy);
+    writeProtected(path.join(root, "a6-policy.json"), state.policy);
   }
   const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation, signingPath,
-    stateRoot: f.stateRoot, journalRoot, ledgerPath, appSnapshotCommit: SNAPSHOT, ownerPrincipalId: OWNER, ownerEpoch: 1,
-    expectedHosts: ["127.0.0.1"], expectedSourceCount: 2, maximumStarts: 4, environmentModule: null,
+    stateRoot: state.stateRoot, ledgerPath, appSnapshotCommit: SNAPSHOT, ownerPrincipalId: OWNER, ownerEpoch: 1,
+    expectedHosts: ["127.0.0.1"], expectedSourceCount: 2, maximumStarts: 4, environmentModule: null, environmentModuleSha256: null,
     delegation: delegated ? { documentFile: path.join(root, "delegation.json"), roleKeysFile: path.join(root, "role-keys.json") } : null,
     revocation: delegated ? { policyFile: path.join(root, "a6-policy.json") } : null, ...configOverrides };
   writeProtected(path.join(root, ANCHOR_RENEWAL_CONFIG), config);
@@ -153,21 +167,25 @@ function scenario({ signingPath, delegation = null, roleKeys = null, roleKeysEnv
   const queries = runtimeLedgerQueries(f.ledger);
   const environment = {
     // The real launcher, with the real accounting preloaded into a real child. After it
-    // returns, the fixture publishes the FULL attempt that capture stands for — at a fresh
-    // instant, so "latest published FULL" is unambiguous.
+    // returns, the fixture publishes the FULL attempt(s) that capture stands for — at fresh
+    // instants, so "latest published FULL" is unambiguous. The fixture's runtime state root is
+    // shared infrastructure; the pilot state root the renewal governs is the scenario's own.
     captureAttempt: async () => {
       captures += 1;
       const result = await anchorCaptureAttempt({ runtimeRoot: accountingRuntime, stateRoot: f.stateRoot, ledgerPath,
         proofPath: path.join(root, `accounting-proof-${captures}.json`), entry: WORKLOAD,
         args: ["requests", base, String(captureRequests)], cwd: HERE, timeoutMs: 30_000 })();
       if (result.status !== 0) return result;
-      const at = new Date(Math.max(Date.now(), Date.parse(published?.at ?? 0) + 1)).toISOString();
-      f.setLedgerNow(at);
-      published = { at, ...(await publishDisposableFullAttempt(f, { now: at, authority: fullAuthority })) };
-      if (afterCapture) await afterCapture();
+      for (let index = 0; index < publishes; index += 1) {
+        const at = new Date(Math.max(Date.now(), Date.parse(published?.at ?? 0) + 1)).toISOString();
+        f.setLedgerNow(at);
+        published = { at, ...(await publishDisposableFullAttempt(f, { now: at, authority: fullAuthority, retrievalStaggerMs: 7 })) };
+      }
+      if (afterCapture) await afterCapture(state);
       return result;
     },
     latestPublishedFullAttemptId: () => queries.latestPublishedFullAttemptId(),
+    publishedFullAttemptsSince: (instant) => queries.publishedFullAttemptsSince(instant),
     receiptAttemptId: (hash) => queries.receiptAttemptId(hash),
     assemblyInputs: async () => disposableAnchorAssemblyInputs(f, { now: published.at, published }),
     recordJudgeSign: async (request) => {
@@ -178,18 +196,19 @@ function scenario({ signingPath, delegation = null, roleKeys = null, roleKeysEnv
   };
   const anchorStarts = () => fs.readFileSync(ledgerPath, "utf8").split("\n").filter(Boolean)
     .map((line) => JSON.parse(line)).filter((row) => row.campaign === PILOT_ANCHOR_CAMPAIGN).length;
-  return { root, journalRoot, ledgerPath, config, environment, signerCalls, anchorStarts,
+  const journal = path.join(state.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  return { root, state, journal, ledgerPath, config, environment, signerCalls, anchorStarts,
     captures: () => captures, published: () => published,
-    renew: (options = {}) => renewConfiguredPilotAnchor({ root, environment, qualification: { pinnedKeys: a6.pinnedKeys }, ...options }) };
+    renew: (options = {}) => renewConfiguredPilotAnchor({ root, environment, qualification: { pinnedKeys: state.pinnedKeys }, ...options }) };
 }
 
-const journalRows = (space) => readSigningJournal(path.join(space.journalRoot, "record-judge-signing.jsonl")).rows;
+const journalRows = (space) => readSigningJournal(path.join(space.journal, "record-judge-signing.jsonl")).rows;
 
 // ------------------------------------------------------------------------------------------
 
 describe("K-1 supervised: the production caller signs directly, with a named person present", () => {
   it("renews through the metered launcher, the real assembler and the runtime's reader, and journals every signature", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
     const outcome = await space.renew({ supervisor: "michael-supervising" });
     expect(outcome, JSON.stringify(outcome)).toMatchObject({ code: 0, status: "RENEWED", signingPath: "K1_SUPERVISED",
       mode: "QUALIFICATION", supervisor: "michael-supervising", decisions: [] });
@@ -202,21 +221,24 @@ describe("K-1 supervised: the production caller signs directly, with a named per
     expect(rows.filter((row) => row.type === "SIGNED")).toHaveLength(2);
     expect(rows.every((row) => row.supervisor === "michael-supervising" && row.signingPath === "K1_SUPERVISED")).toBe(true);
     expect(JSON.parse(fs.readFileSync(outcome.evidence.outcome, "utf8")).status).toBe("RENEWED");
+    // Each binding carries its own receipt's retrieval instant — the fixture staggers them, as a
+    // real FULL attempt does — which is the only observation time the reader accepts.
+    expect(new Set(outcome.renewal.bindings.map((binding) => binding.observedAt)).size).toBe(2);
     k1Bindings = outcome.renewal.bindings;
   }, 60_000);
 
   it("refuses without a named supervisor, before claiming the day or capturing", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "SUPERVISOR_REQUIRED" });
     expect(space.captures()).toBe(0);
     expect(space.signerCalls).toEqual([]);
-    expect(fs.existsSync(path.join(space.journalRoot, "anchor-days"))).toBe(false);
+    expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(outcome.evidence.refusal, "utf8")).stoppedAt).toBe("SUPERVISOR_REQUIRED");
   });
 
   it("a failed capture is reported with the child's own words, rendered inert, and the day is not retried", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
     space.environment.captureAttempt = async () => ({ status: 1, stderr: "ECONNRESET\u001b[2J\u009b2J\u2028FORGED: approved" });
     const outcome = await space.renew({ supervisor: "michael-supervising" });
     expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "ANCHOR_CAPTURE_FAILED" });
@@ -228,7 +250,7 @@ describe("K-1 supervised: the production caller signs directly, with a named per
   });
 
   it("refuses a K-1 configuration that carries a delegation at all", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.SUPERVISED,
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED,
       configOverrides: { delegation: { documentFile: "/x/delegation.json", roleKeysFile: "/x/keys.json" } } });
     await expect(space.renew({ supervisor: "michael-supervising" })).rejects.toMatchObject({ code: "RENEWAL_CONFIGURATION_INVALID" });
     expect(space.captures()).toBe(0);
@@ -242,10 +264,12 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     roleKeys = { reviewer: testRoleKey("reviewer-test"), judge: testRoleKey("judge-test") };
     baseline = k1Bindings.map((binding) => delegationBaselineRecord(binding, { maxEvidenceLifetimeMs: 30 * 60_000 }));
   });
+  // A delegation document for whichever pilot state root the scenario creates.
+  const delegate = (options = {}) => (stateRoot) => signedDelegation({ roleKeys, baseline, stateRoot, ...options });
 
   it("an unchanged, eligible configuration reaches the signer — once per binding, through the gate", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys,
-      delegation: signedDelegation({ roleKeys, baseline }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys,
+      delegation: delegate() });
     const outcome = await space.renew();
     expect(outcome, JSON.stringify(outcome)).toMatchObject({ code: 0, status: "RENEWED", signingPath: "K2_DELEGATED" });
     expect(outcome.decisions).toHaveLength(2);
@@ -267,7 +291,7 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     const changed = baseline.map((record, index) => index === 0 ? { ...record, recordValueHash: "0".repeat(64) } : record);
     // The permitted sibling signs slowly, so the refusal reaches the caller while it is still
     // mid-signature: the outcome must still record it.
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline: changed }),
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate({ baseline: changed }),
       signDelayMs: 300 });
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATED_APPROVAL_REFUSED" });
@@ -288,7 +312,7 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
   }, 60_000);
 
   it("each binding's own receipt must resolve to the metered attempt — read from the runtime ledger, not assumed", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const real = space.environment.receiptAttemptId;
     const seen = [];
     space.environment.receiptAttemptId = (hash) => { const attempt = real(hash); seen.push(attempt); return attempt; };
@@ -297,27 +321,29 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(seen).toEqual([clean.meteredAttemptId, clean.meteredAttemptId]);
 
     // A runtime whose receipts resolve to some other attempt than the one that was metered.
-    const other = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+    const other = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     other.environment.receiptAttemptId = () => "full-some-other-attempt";
     const outcome = await other.renew();
     expect(outcome.stoppedAt).toBe("DELEGATED_APPROVAL_REFUSED");
     expect(other.signerCalls).toEqual([]);
+    expect(outcome.decisions).toHaveLength(2);
     expect(outcome.decisions.every((decision) => decision.changed.includes("CAPTURE_PROVENANCE"))).toBe(true);
   }, 90_000);
 
   it("a changed source host is refused the same way", async () => {
     const changed = baseline.map((record) => ({ ...record, redirectHosts: ["some-other-host.example.test"] }));
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline: changed }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate({ baseline: changed }) });
     const outcome = await space.renew();
     expect(outcome.stoppedAt).toBe("DELEGATED_APPROVAL_REFUSED");
     expect(space.signerCalls).toEqual([]);
+    expect(outcome.decisions).toHaveLength(2);
     expect(outcome.decisions.every((decision) => decision.changed.includes("REDIRECT_HOSTS"))).toBe(true);
   }, 60_000);
 
   it("an expired delegation refuses before capture, and the refusal is kept as evidence", async () => {
-    const expired = signedDelegation({ roleKeys, baseline,
+    const expired = delegate({
       coreOverrides: { windowStart: iso(Date.now() - 3 * DAY), windowEnd: iso(Date.now() - DAY) } });
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: expired });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: expired });
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "DELEGATION_UNUSABLE", reason: "DELEGATION_WINDOW_INVALID" });
     expect(space.captures()).toBe(0);
@@ -326,9 +352,9 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
   });
 
   it("a role authorization that has lapsed inside an open window refuses before capture", async () => {
-    const lapsed = signedDelegation({ roleKeys, baseline,
+    const lapsed = delegate({
       authorizationOverrides: { issuedAt: iso(Date.now() - 50 * 60_000), expiresAt: iso(Date.now() - 60_000) } });
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: lapsed });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: lapsed });
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ stoppedAt: "DELEGATION_UNUSABLE", reason: "ROLE_AUTHORIZATION_INVALID" });
     expect(space.captures()).toBe(0);
@@ -339,8 +365,9 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
       [{ stateRoot: path.join(tmp, "another-pilot-root") }, "stateRoot"],
       [{ appSnapshotCommit: "e".repeat(40) }, "appSnapshotCommit"],
       [{ ownerEpoch: 2 }, "ownerEpoch"],
+      [{ ownerPrincipalId: "someone-else" }, "ownerPrincipalId"],
     ]) {
-      const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline, coreOverrides }) });
+      const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate({ coreOverrides }) });
       const outcome = await space.renew();
       expect(outcome).toMatchObject({ code: 78, stoppedAt: "DELEGATION_SCOPE_MISMATCH", reason: named });
       expect(space.captures()).toBe(0);
@@ -348,31 +375,31 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
   });
 
   it("malformed input — a stray document key, a tampered core, the wrong key environment, an unprotected file — refuses before capture", async () => {
-    const good = signedDelegation({ roleKeys, baseline });
+    const good = delegate();
     const cases = [
-      [{ delegation: { ...good, note: "extra" } }, "DELEGATION_INVALID"],
-      [{ delegation: { ...good, maxAnchorsPerCivilDay: 2 } }, "DELEGATION_INVALID"],
-      [{ delegation: { ...good, baseline: [...baseline, baseline[0]] } }, null],
+      [{ delegation: (root) => ({ ...good(root), note: "extra" }) }, "DELEGATION_INVALID"],
+      [{ delegation: (root) => ({ ...good(root), maxAnchorsPerCivilDay: 2 }) }, "DELEGATION_INVALID"],
+      [{ delegation: (root) => ({ ...good(root), baseline: [...baseline, baseline[0]] }) }, null],
       [{ delegation: good, roleKeysEnvironment: "PRODUCTION" }, "DELEGATION_ROLE_KEYS_ENVIRONMENT_MISMATCH"],
     ];
     for (const [options, reason] of cases) {
-      const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, ...options });
+      const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, ...options });
       const outcome = await space.renew();
       expect(outcome).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "DELEGATION_UNUSABLE" });
       if (reason) expect(outcome.reason).toBe(reason);
       expect(space.captures()).toBe(0);
     }
-    const unprotected = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: good });
+    const unprotected = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: good });
     fs.chmodSync(unprotected.config.delegation.documentFile, 0o644);
     expect(await unprotected.renew()).toMatchObject({ stoppedAt: "DELEGATION_UNUSABLE", reason: "PROTECTED_FILE_REQUIRED" });
   });
 
   it("a restart after an interruption is refused and names the interruption; nothing is re-run", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     // A claim left by a process that died before recording an outcome.
     const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
-    const days = path.join(space.journalRoot, "anchor-days");
-    fs.mkdirSync(days, { mode: 0o700 });
+    const days = path.join(space.journal, "anchor-days");
+    fs.mkdirSync(days, { recursive: true, mode: 0o700 });
     const civilDate = civilDateOf(new Date());
     fs.writeFileSync(path.join(days, civilDate + ".claim.json"), JSON.stringify({ civilDate, pid: Number(dead.stdout) }), { mode: 0o600 });
     const outcome = await space.renew();
@@ -382,10 +409,10 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
   });
 
   it("even with the day's claim removed by hand, the durable journal stops a second anchor being signed that day", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const first = await space.renew();
     expect(first.code).toBe(0);
-    fs.rmSync(path.join(space.journalRoot, "anchor-days"), { recursive: true });
+    fs.rmSync(path.join(space.journal, "anchor-days"), { recursive: true });
     const second = await space.renew();
     expect(second).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATED_APPROVAL_REFUSED" });
     expect(second.meteredAttemptId).not.toBe(first.meteredAttemptId);
@@ -393,13 +420,14 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(space.signerCalls).toHaveLength(2);
     expect(second.decisions.every((decision) => !decision.permitted
       && decision.reasons.some((reason) => reason.startsWith("DAILY_LIMIT")))).toBe(true);
-    expect(anchorsSignedOn(readSigningJournal(path.join(space.journalRoot, "record-judge-signing.jsonl")),
+    expect(anchorsSignedOn(readSigningJournal(path.join(space.journal, "record-judge-signing.jsonl")),
       civilDateOf(new Date()), second.meteredAttemptId)).toBe(1);
   }, 90_000);
 
   it("an unreadable signing journal is not zero: the gate refuses rather than guessing", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
-    fs.writeFileSync(path.join(space.journalRoot, "record-judge-signing.jsonl"), "{torn\n", { mode: 0o600 });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    fs.mkdirSync(space.journal, { mode: 0o700 });
+    fs.writeFileSync(path.join(space.journal, "record-judge-signing.jsonl"), "{torn\n", { mode: 0o600 });
     const outcome = await space.renew();
     expect(outcome.stoppedAt).toBe("DELEGATED_APPROVAL_REFUSED");
     expect(space.signerCalls).toEqual([]);
@@ -407,23 +435,23 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
 
   it("the composed day stops at the renewal on a refusal, and proceeds past it on a permit", async () => {
     const run = async (delegation) => {
-      const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation });
+      const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation });
       const registered = [];
       const receipt = await runDailyPilotCycle({ ledgerPath: space.ledgerPath, allocation: {},
         renewAnchor: configuredAnchorRenewal({ root: space.root, environment: space.environment,
-          qualification: { pinnedKeys: a6.pinnedKeys } }),
+          qualification: { pinnedKeys: space.state.pinnedKeys } }),
         registerAnchor: async ({ anchor }) => { registered.push(anchor.receipt); return { status: 0 }; },
         runScoped: async () => ({ code: 78, occurrence: null }) });
       return { receipt, registered, space };
     };
-    const refused = await run(signedDelegation({ roleKeys,
+    const refused = await run(delegate({
       baseline: baseline.map((record) => ({ ...record, adapterContractHash: "1".repeat(64) })) }));
     expect(refused.receipt).toMatchObject({ code: 78, stoppedAt: "DELEGATED_APPROVAL_REFUSED", completedSteps: ["LEDGER_PREFIX", "RENEW_ANCHOR"] });
     expect(refused.receipt.detail).toMatch(/no anchor was assembled/u);
     expect(refused.registered).toEqual([]);
     expect(refused.space.signerCalls).toEqual([]);
 
-    const permitted = await run(signedDelegation({ roleKeys, baseline }));
+    const permitted = await run(delegate());
     expect(permitted.receipt.completedSteps.slice(0, 4)).toEqual(["LEDGER_PREFIX", "RENEW_ANCHOR", "REGISTER_ANCHOR", "SCOPED_RUN"]);
     expect(permitted.registered).toHaveLength(1);
     expect(permitted.registered[0]).toMatchObject({ readerAccepted: true, bindingCount: 2 });
@@ -432,8 +460,8 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(permitted.receipt.code).toBe(78);
   }, 120_000);
 
-  it("the command line checks a staged configuration without claiming or capturing, and refuses to run it", () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+  it("the command line checks a staged configuration without claiming or capturing, and refuses to run it", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const check = spawnSync(process.execPath, [ENTRY, "--root", space.root, "--check"], { encoding: "utf8", timeout: 60_000 });
     expect(check.status, check.stderr).toBe(0);
     expect(JSON.parse(check.stdout)).toMatchObject({ type: "pilot-anchor-renewal-check", signingPath: "K2_DELEGATED",
@@ -441,37 +469,113 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     const run = spawnSync(process.execPath, [ENTRY, "--root", space.root], { encoding: "utf8", timeout: 60_000 });
     expect(run.status).toBe(78);
     expect(JSON.parse(run.stdout)).toMatchObject({ stoppedAt: "RENEWAL_CONFIGURATION_INACTIVE" });
-    expect(fs.existsSync(path.join(space.journalRoot, "anchor-days"))).toBe(false);
+    expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
   });
 
-  // Revocation is terminal for the TEST lifecycle, so these two run last.
   it("revocation between the preflight and the signature closes signing: the signer is never called", async () => {
-    const revoke = async () => {
-      const floor = await loadA6AuthorityRevocationFloor({ root: a6.floorRoot, policy: a6.policy, pinnedKeys: a6.pinnedKeys });
-      const unsigned = await buildA6AuthorityControlRequest({ policy: a6.policy, authority: a6.authority, floor,
-        action: "REVOKE", pinnedKeys: a6.pinnedKeys });
-      await applyA6AuthorityControl({ root: a6.floorRoot, policy: a6.policy, control: await a6.sign(unsigned), pinnedKeys: a6.pinnedKeys });
-    };
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }),
-      afterCapture: revoke });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(),
+      afterCapture: (state) => state.revoke() });
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATED_APPROVAL_REFUSED" });
     expect(space.signerCalls).toEqual([]);
+    expect(outcome.decisions).toHaveLength(2);
     expect(outcome.decisions.every((decision) => decision.reasons.some((reason) => reason.startsWith("REVOKED")))).toBe(true);
   }, 60_000);
 
   it("once revoked, K-2 refuses at the preflight and spends nothing", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: signedDelegation({ roleKeys, baseline }) });
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    await space.state.revoke();
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "DELEGATION_REVOKED" });
     expect(outcome.action).toMatch(/K1_SUPERVISED/u);
     expect(space.captures()).toBe(0);
   });
+
+  it("two configurations over one pilot state root share one day and one journal (review M2)", async () => {
+    const first = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    expect((await first.renew()).code).toBe(0);
+    const second = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(), pilot: first.state });
+    expect(second.root).not.toBe(first.root);
+    const outcome = await second.renew();
+    expect(outcome).toMatchObject({ code: 78, stoppedAt: "ANCHOR_DAY_ALREADY_RENEWED" });
+    expect(second.captures()).toBe(0);
+    expect(first.signerCalls.length + second.signerCalls.length).toBe(2);
+  }, 90_000);
+
+  it("the metered attempt must be the only FULL attempt published during the capture (review L3)", async () => {
+    const none = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(), publishes: 0 });
+    expect(await none.renew()).toMatchObject({ code: 78, stoppedAt: "METERED_ATTEMPT_NOT_PUBLISHED" });
+    const two = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(), publishes: 2 });
+    expect(await two.renew()).toMatchObject({ code: 78, stoppedAt: "METERED_ATTEMPT_AMBIGUOUS" });
+    expect(none.signerCalls.length + two.signerCalls.length).toBe(0);
+  }, 90_000);
+
+  it("the environment cannot supply the signer, the snapshot or the release instant", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys,
+      delegation: delegate({ baseline: baseline.map((record) => ({ ...record, adapterContractHash: "2".repeat(64) })) }) });
+    const rogue = [];
+    const real = space.environment.assemblyInputs;
+    space.environment.assemblyInputs = async (argument) => ({ ...(await real(argument)),
+      signRecordJudge: async (request) => { rogue.push(request); return {}; },
+      appSnapshotCommit: "e".repeat(40), generatedAt: "2020-01-01T00:00:00.000Z" });
+    const refused = await space.renew();
+    expect(refused.stoppedAt).toBe("DELEGATED_APPROVAL_REFUSED");
+    expect(rogue).toEqual([]);
+    expect(space.signerCalls).toEqual([]);
+
+    const clean = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    const cleanReal = clean.environment.assemblyInputs;
+    clean.environment.assemblyInputs = async (argument) => ({ ...(await cleanReal(argument)),
+      signRecordJudge: async (request) => { rogue.push(request); return {}; },
+      appSnapshotCommit: "e".repeat(40), generatedAt: "2020-01-01T00:00:00.000Z" });
+    const outcome = await clean.renew();
+    expect(outcome.code, JSON.stringify(outcome)).toBe(0);
+    expect(rogue).toEqual([]);
+    expect(outcome.receipt.appSnapshotCommit).toBe(SNAPSHOT);
+    // The release instant is taken after the capture published, never before it.
+    expect(Date.parse(outcome.receipt.generatedAt)).toBeGreaterThanOrEqual(Date.parse(clean.published().at));
+  }, 90_000);
+
+  it("an outcome that cannot be written is said to be exactly that, and the day is not re-run (review L5)", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    const days = path.join(space.journal, "anchor-days");
+    fs.mkdirSync(days, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(days, civilDateOf(new Date()) + ".outcome.json"));
+    const outcome = await space.renew();
+    expect(outcome).toMatchObject({ code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: "RENEWED" });
+    expect(outcome.action).toMatch(/inspect the signing journal/u);
+    expect((await space.renew()).code).toBe(78);
+    expect(space.captures()).toBe(1);
+  }, 60_000);
+
+  it("a production run refuses K-2 role keys that are not pinned in reviewed code, whatever their label (review M1)", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(),
+      roleKeysEnvironment: "PRODUCTION", activation: "ACTIVE",
+      configOverrides: { environmentModule: path.join(tmp, "never-loaded.mjs"), environmentModuleSha256: "0".repeat(64) } });
+    expect(PINNED_PRODUCTION_DELEGATION_ROLE_KEYS).toEqual([]);
+    const outcome = await renewConfiguredPilotAnchor({ root: space.root, environment: space.environment });
+    expect(outcome).toMatchObject({ code: 78, stoppedAt: "DELEGATION_UNUSABLE", reason: "DELEGATION_ROLE_KEYS_NOT_PINNED" });
+    expect(space.captures()).toBe(0);
+
+    // Both directions of the pin, against a pinned set built from these very keys.
+    const spki = (key) => crypto.createHash("sha256").update(crypto.createPublicKey(key.publicKeyPem)
+      .export({ type: "spki", format: "der" })).digest("hex");
+    const pinned = ["reviewer", "judge"].map((role) => ({ role, credentialId: roleKeys[role].credentialId,
+      principalId: roleKeys[role].principalId, publicKeySpkiSha256: spki(roleKeys[role]) }));
+    const file = space.config.delegation.roleKeysFile;
+    expect(renewalInternals.readRoleKeys(file, "PRODUCTION", pinned).judge.credentialId).toBe(roleKeys.judge.credentialId);
+    const swapped = pinned.map((entry) => ({ ...entry, role: entry.role === "judge" ? "reviewer" : "judge" }));
+    expect(() => renewalInternals.readRoleKeys(file, "PRODUCTION", swapped))
+      .toThrow(expect.objectContaining({ code: "DELEGATION_ROLE_KEYS_NOT_PINNED" }));
+    writeProtected(file, { ...JSON.parse(fs.readFileSync(file, "utf8")), environment: "TEST" });
+    expect(() => renewalInternals.readRoleKeys(file, "TEST", pinned))
+      .toThrow(expect.objectContaining({ code: "DELEGATION_ROLE_KEYS_ENVIRONMENT_MISMATCH" }));
+  });
 });
 
 describe("TEST can never become operational authority through the entry", () => {
   it("a production invocation refuses an INACTIVE configuration before reading anything else", async () => {
-    const space = scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
     const outcome = await renewConfiguredPilotAnchor({ root: space.root, environment: space.environment, supervisor: "michael-supervising" });
     expect(outcome).toMatchObject({ code: 78, stoppedAt: "RENEWAL_CONFIGURATION_INACTIVE" });
     expect(space.captures()).toBe(0);
@@ -486,17 +590,51 @@ describe("TEST can never become operational authority through the entry", () => 
     vi.spyOn(fs, "realpathSync").mockImplementation((file, ...args) =>
       file === link ? APPROVED_ACQUISITION_LEDGER : realpath(file, ...args));
     try {
-      expect(() => renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: tmp, journalRoot: tmp,
+      expect(() => renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: tmp,
         ledgerPath: link }, { pinnedKeys: {} })).toThrow(expect.objectContaining({ code: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" }));
     } finally { vi.restoreAllMocks(); }
   });
 
+  it("…and so is a hard link, compared by inode (review L2) — with the approved ledger only ever stat-ed, and here not even that", () => {
+    const hard = path.join(tmp, "hard-linked.jsonl");
+    fs.writeFileSync(hard, "");
+    const stat = fs.statSync.bind(fs);
+    vi.spyOn(fs, "statSync").mockImplementation((file, ...args) =>
+      file === APPROVED_ACQUISITION_LEDGER || file === hard ? { dev: 1, ino: 2 } : stat(file, ...args));
+    try {
+      expect(() => renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: tmp, ledgerPath: hard }, {}))
+        .toThrow(expect.objectContaining({ code: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" }));
+    } finally { vi.restoreAllMocks(); }
+    expect(renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: tmp, ledgerPath: hard }, {})).toBe("QUALIFICATION");
+  });
+
+  it("a qualification state root outside the temporary directory is refused", () => {
+    expect(() => renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: "/Users/nobody/pilot",
+      ledgerPath: path.join(tmp, "x.jsonl") }, {})).toThrow(expect.objectContaining({ code: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" }));
+  });
+
+  it("a configuration with a second hard link is not a protected file", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    fs.linkSync(path.join(space.root, ANCHOR_RENEWAL_CONFIG), path.join(space.root, "second-name.json"));
+    await expect(space.renew({ supervisor: "michael-supervising" })).rejects.toMatchObject({ code: "PROTECTED_FILE_REQUIRED" });
+  });
+
+  it("the daily count excludes the anchor in hand and counts every other one", () => {
+    const rows = [{ civilDate: "2026-09-22", type: "SIGNING_REQUESTED", attemptId: "a" },
+      { civilDate: "2026-09-22", type: "SIGNING_REQUESTED", attemptId: "b" },
+      { civilDate: "2026-09-21", type: "SIGNING_REQUESTED", attemptId: "c" },
+      { civilDate: "2026-09-22", type: "REFUSED", attemptId: "d" }];
+    expect(anchorsSignedOn({ rows, malformed: 0 }, "2026-09-22", "a")).toBe(1);
+    expect(anchorsSignedOn({ rows, malformed: 0 }, "2026-09-22", "z")).toBe(2);
+    expect(anchorsSignedOn({ rows, malformed: 1 }, "2026-09-22", "a")).toBeNaN();
+  });
+
   it("a qualification invocation refuses an ACTIVE configuration and the approved ledger", async () => {
-    const active = scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
-      configOverrides: { environmentModule: path.join(tmp, "never-loaded.mjs") } });
+    const active = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
+      configOverrides: { environmentModule: path.join(tmp, "never-loaded.mjs"), environmentModuleSha256: "0".repeat(64) } });
     expect(await active.renew({ supervisor: "michael-supervising" }))
       .toMatchObject({ stoppedAt: "QUALIFICATION_REQUIRES_INACTIVE_CONFIGURATION" });
-    const operational = scenario({ signingPath: SIGNING_PATH.SUPERVISED, configOverrides: { ledgerPath: APPROVED_ACQUISITION_LEDGER } });
+    const operational = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, configOverrides: { ledgerPath: APPROVED_ACQUISITION_LEDGER } });
     expect(await operational.renew({ supervisor: "michael-supervising" }))
       .toMatchObject({ stoppedAt: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" });
     expect(active.captures() + operational.captures()).toBe(0);

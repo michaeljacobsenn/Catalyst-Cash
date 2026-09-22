@@ -44,10 +44,24 @@ export const ROLE_KEYS_TYPE = "record-judge-delegation-role-keys";
 export const TIME_ZONE = "America/New_York";
 
 const CONFIG_KEYS = [
-  "activation", "appSnapshotCommit", "delegation", "environmentModule", "expectedHosts", "expectedSourceCount",
-  "journalRoot", "ledgerPath", "maximumStarts", "ownerEpoch", "ownerPrincipalId", "revocation", "schemaVersion",
+  "activation", "appSnapshotCommit", "delegation", "environmentModule", "environmentModuleSha256", "expectedHosts",
+  "expectedSourceCount", "ledgerPath", "maximumStarts", "ownerEpoch", "ownerPrincipalId", "revocation", "schemaVersion",
   "signingPath", "stateRoot", "type",
 ];
+/** Where a state root keeps its renewal journal. Derived, never configured: see `journalPaths`. */
+export const RENEWAL_JOURNAL_DIRECTORY = "pilot-anchor-renewal";
+
+/**
+ * The production reviewer and judge keys a K-2 delegation may be signed by, pinned in reviewed
+ * code exactly as the acquisition grants are. **Empty: no production delegation key exists**, so
+ * a production K2_DELEGATED run refuses until a reviewed commit pins Michael's two keys.
+ *
+ * Review round 12 (M1) showed why a label is not enough: the role-keys file said which
+ * environment it served, and TEST keys relabelled PRODUCTION ran a production renewal to the
+ * signer. The label is still checked; it is no longer the control. Each entry is
+ * `{ role: "reviewer" | "judge", credentialId, principalId, publicKeySpkiSha256 }`.
+ */
+export const PINNED_PRODUCTION_DELEGATION_ROLE_KEYS = Object.freeze([]);
 const ROLE_KEY_FIELDS = ["credentialId", "principalId", "publicKeyPem", "validFrom", "validUntil"];
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
@@ -130,8 +144,13 @@ export function readAnchorRenewalConfiguration(root) {
   if (config.schemaVersion !== 1 || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
   if (!["INACTIVE", "ACTIVE"].includes(config.activation)) invalid("activation");
   if (!Object.values(SIGNING_PATH).includes(config.signingPath)) invalid("signingPath");
-  for (const key of ["stateRoot", "journalRoot", "ledgerPath"]) if (!absolute(config[key])) invalid(key);
+  for (const key of ["stateRoot", "ledgerPath"]) if (!absolute(config[key])) invalid(key);
   if (config.environmentModule !== null && !absolute(config.environmentModule)) invalid("environmentModule");
+  // The environment module is code this process will import, so it is pinned by hash, not path.
+  if ((config.environmentModule === null) !== (config.environmentModuleSha256 === null)
+    || (config.environmentModuleSha256 !== null && !/^[a-f0-9]{64}$/u.test(config.environmentModuleSha256))) {
+    invalid("environmentModuleSha256 pins the environment module, and is null only when it is");
+  }
   if (config.activation === "ACTIVE" && config.environmentModule === null) invalid("an ACTIVE renewal names its environment module");
   if (!COMMIT.test(config.appSnapshotCommit || "")) invalid("appSnapshotCommit");
   if (typeof config.ownerPrincipalId !== "string" || !ID.test(config.ownerPrincipalId)) invalid("ownerPrincipalId");
@@ -164,7 +183,7 @@ function assertInvocationMode(config, qualification) {
   }
   if (config.activation !== "INACTIVE") fail("QUALIFICATION_REQUIRES_INACTIVE_CONFIGURATION");
   const temporary = fs.realpathSync(os.tmpdir()) + path.sep;
-  for (const key of ["stateRoot", "journalRoot", "ledgerPath"]) {
+  for (const key of ["stateRoot", "ledgerPath"]) {
     if (!config[key].startsWith(temporary)) fail("QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT", key);
   }
   let ledger = config.ledgerPath;
@@ -172,11 +191,30 @@ function assertInvocationMode(config, qualification) {
   if (ledger === APPROVED_ACQUISITION_LEDGER || config.ledgerPath === APPROVED_ACQUISITION_LEDGER) {
     fail("QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT", "ledgerPath");
   }
+  // A hard link is the same file under another name, and no path comparison sees it (review L2).
+  // Only the two inodes are compared; the approved ledger is stat-ed, never opened.
+  let approved = null, candidate = null;
+  try { approved = fs.statSync(APPROVED_ACQUISITION_LEDGER); } catch { approved = null; }
+  try { candidate = fs.statSync(config.ledgerPath); } catch { candidate = null; }
+  if (approved && candidate && approved.dev === candidate.dev && approved.ino === candidate.ino) {
+    fail("QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT", "ledgerPath is the approved ledger under another name");
+  }
   return "QUALIFICATION";
 }
 
-/** The two delegation role keys, from a protected file that states which environment they serve. */
-function readRoleKeys(file, expectedEnvironment) {
+const spkiSha256 = (pem) => {
+  try { return sha256(crypto.createPublicKey(pem).export({ type: "spki", format: "der" })); }
+  catch { return fail("DELEGATION_ROLE_KEYS_INVALID", "a role key is not a public key"); }
+};
+
+/**
+ * The two delegation role keys, from a protected file that states which environment they serve.
+ *
+ * Production keys must each be one of the pinned production keys, for their own role; TEST keys
+ * must be none of them. `pinned` is the pinned set and exists as a parameter only so both
+ * directions can be qualified; the production caller never passes it.
+ */
+function readRoleKeys(file, expectedEnvironment, pinned = PINNED_PRODUCTION_DELEGATION_ROLE_KEYS) {
   const { value } = readProtectedJson(file, "delegation role keys");
   if (!exactKeys(value, ["environment", "judge", "reviewer", "schemaVersion", "type"])
     || value.schemaVersion !== 1 || value.type !== ROLE_KEYS_TYPE
@@ -185,6 +223,18 @@ function readRoleKeys(file, expectedEnvironment) {
   }
   if (value.environment !== expectedEnvironment) {
     fail("DELEGATION_ROLE_KEYS_ENVIRONMENT_MISMATCH", `${expectedEnvironment} keys are required, the file holds ${String(value.environment)}`);
+  }
+  const pinnedMaterial = new Set(pinned.map((entry) => entry.publicKeySpkiSha256));
+  for (const role of ["reviewer", "judge"]) {
+    const key = value[role];
+    const material = spkiSha256(key.publicKeyPem);
+    if (expectedEnvironment === "PRODUCTION") {
+      const match = pinned.some((entry) => entry.role === role && entry.credentialId === key.credentialId
+        && entry.principalId === key.principalId && entry.publicKeySpkiSha256 === material);
+      if (!match) fail("DELEGATION_ROLE_KEYS_NOT_PINNED", `the ${role} key is not a pinned production key`);
+    } else if (pinnedMaterial.has(material)) {
+      fail("DELEGATION_ROLE_KEYS_ENVIRONMENT_MISMATCH", `the ${role} key is a production key and cannot qualify as TEST`);
+    }
   }
   return Object.freeze({ reviewer: Object.freeze({ ...value.reviewer }), judge: Object.freeze({ ...value.judge }) });
 }
@@ -215,10 +265,18 @@ export async function revocationFloorStatus({ policyFile, stateRoot, pinnedKeys 
 // The durable journal: one claim per civil day, one immutable outcome per claim, and an
 // append-only record of every signing request.
 
+/**
+ * The journal lives inside the state root it governs, and nowhere else.
+ *
+ * It used to be a configured directory, and review round 12 (M2) renewed the same delegation,
+ * state root and civil day twice through two configurations with two journals — four signatures
+ * under a one-anchor-per-day bound. A delegation is scoped to exactly one state root, so a
+ * journal derived from that root is exactly one journal per delegation scope.
+ */
 function journalPaths(config) {
-  return Object.freeze({ root: config.journalRoot, days: path.join(config.journalRoot, "anchor-days"),
-    refusals: path.join(config.journalRoot, "refusals"),
-    signing: path.join(config.journalRoot, "record-judge-signing.jsonl") });
+  const root = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  return Object.freeze({ root, days: path.join(root, "anchor-days"), refusals: path.join(root, "refusals"),
+    signing: path.join(root, "record-judge-signing.jsonl") });
 }
 
 function syncDirectory(directory) {
@@ -307,6 +365,8 @@ const ACTIONS = Object.freeze({
   ANCHOR_DAY_ALREADY_RENEWED: "Today's anchor was already renewed. A second renewal on the same civil day is refused; continue the day with the anchor that exists.",
   ANCHOR_DAY_ALREADY_FAILED: "Today's renewal already ran and failed; its outcome file says why. The day is not retried; the next civil day is unaffected.",
   ANCHOR_DAY_INTERRUPTED: "An earlier renewal claimed today and recorded no outcome. Nothing is re-run: whatever it captured stays on the ledger and anything it signed stays journaled. The next civil day is unaffected.",
+  OUTCOME_WRITE_FAILED: "The renewal ran but its outcome could not be recorded. Today will not run again (the claim stands); inspect the signing journal and the release directory before relying on the anchor.",
+  RENEWAL_CONFIGURATION_CHANGED: "The configuration changed while it was being read; nothing ran.",
   ANCHOR_DAY_IN_PROGRESS: "Another live process holds today's renewal. Nothing was started.",
   DELEGATED_APPROVAL_REFUSED: "The delegation refused at least one binding, so no anchor was assembled and nothing refused was signed. Each line below names what changed.",
 });
@@ -356,16 +416,23 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys }) {
  * `environment` is the runtime binding:
  *   - `captureAttempt()` — the metered capture (production: `anchorCaptureAttempt` over the
  *     candidate runtime's FULL entry);
- *   - `latestPublishedFullAttemptId()` / `receiptAttemptId(hash)` — reads of the runtime ledger
- *     (`runtimeLedgerQueries` below);
+ *   - `latestPublishedFullAttemptId()`, `publishedFullAttemptsSince(iso)` and
+ *     `receiptAttemptId(hash)` — reads of the runtime ledger (`runtimeLedgerQueries` below);
  *   - `assemblyInputs({ meteredAttemptId })` — the assembler's inputs, minus the signer, the
  *     snapshot and the instant, which this function pins;
  *   - `recordJudgeSign(request)` — the signing capability. Production custody is Michael's.
  * `qualification` is `{ pinnedKeys }` for a disposable TEST run and absent in production.
+ * `expectedConfigSha256` lets a caller that already read the configuration (the command line,
+ * which binds the environment from it) insist this read sees the same bytes.
+ * The clock is the real one; the environment cannot supply another.
  */
-export async function renewConfiguredPilotAnchor({ root, environment, supervisor = null, qualification = null }) {
+export async function renewConfiguredPilotAnchor({ root, environment, supervisor = null, qualification = null,
+  expectedConfigSha256 = null }) {
   const config = readAnchorRenewalConfiguration(root);
-  const clock = typeof environment?.clock === "function" ? environment.clock : () => new Date();
+  if (expectedConfigSha256 !== null && config.configSha256 !== expectedConfigSha256) {
+    fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed between two reads of it");
+  }
+  const clock = () => new Date();
   const started = clock();
   const civilDate = civilDateOf(started);
   const base = { civilDate, signingPath: config.signingPath, activation: config.activation,
@@ -376,12 +443,16 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   let mode;
   try { mode = assertInvocationMode(config, qualification); }
   catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
-  for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "receiptAttemptId", "assemblyInputs", "recordJudgeSign"]) {
+  for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "publishedFullAttemptsSince", "receiptAttemptId",
+    "assemblyInputs", "recordJudgeSign"]) {
     if (typeof environment?.[name] !== "function") return refused("RENEWAL_ENVIRONMENT_INCOMPLETE", name);
   }
   const paths = journalPaths(config);
-  try { protectedDirectory(paths.root, "journal root"); }
-  catch (error) { return refused(codeOf(error), "journal root", messageOf(error)); }
+  try {
+    protectedDirectory(config.stateRoot, "state root");
+    if (!fs.existsSync(paths.root)) fs.mkdirSync(paths.root, { mode: 0o700 });
+    protectedDirectory(paths.root, "renewal journal");
+  } catch (error) { return refused(codeOf(error), "journal root", messageOf(error)); }
   // From here every refusal is also kept as evidence, because a refusal that exists only in a
   // process's stdout is gone the moment the scheduler rotates its log.
   const refusedWithEvidence = (...args) => {
@@ -438,14 +509,21 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
 
   const decisions = [];
   const signed = [];
+  const revokedAtSigning = [];
   let meteredAttemptId = null;
+  let captureStartedAt = null;
   const finish = (fields) => {
     const outcome = report({ ...base, mode, meteredAttemptId, ...fields,
       decisions: decisions.map((decision) => ({ permitted: decision.permitted, surfaceId: decision.surfaceId,
         recordId: decision.recordId, changed: [...decision.changed], reasons: [...decision.reasons] })),
-      signed: [...signed], evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
+      signed: [...signed], revokedAtSigning: [...revokedAtSigning], evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
     try { durableCreate(files.outcome, outcome); }
-    catch (error) { return report({ ...outcome, code: 78, outcomeWriteFailed: codeOf(error) }); }
+    catch (error) {
+      // The day's work may be complete while its record is not. Said as exactly that, never as a
+      // success and never with a blank stop reason (review L5).
+      return report({ ...outcome, code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: outcome.status,
+        outcomeWriteFailed: codeOf(error), action: ACTIONS.OUTCOME_WRITE_FAILED });
+    }
     return outcome;
   };
 
@@ -494,6 +572,11 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
         // Revocation closes signing immediately: consulted again at the instant of signing.
         const now = await delegation.revocation();
         if (now.revoked !== false) {
+          // Journaled, so the record does not show a binding the gate permitted as simply unsigned
+          // for no reason (review L6).
+          appendSigningRow(paths.signing, { ...row, type: "REFUSED", at: clock().toISOString(),
+            changed: [], reasons: ["REVOKED_AT_SIGNING: " + now.detail] });
+          revokedAtSigning.push({ surfaceId: row.surfaceId, recordId: row.recordId });
           throw Object.assign(new TypeError("pilot anchor renewal: DELEGATION_REVOKED_AT_SIGNING: " + now.detail),
             { code: "DELEGATION_REVOKED_AT_SIGNING" });
         }
@@ -519,17 +602,24 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     renewal = await renewPilotAnchor({
       ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
       expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
-      captureAttempt: environment.captureAttempt, stateRoot: config.stateRoot,
+      captureAttempt: async () => { captureStartedAt = clock(); return environment.captureAttempt(); },
+      stateRoot: config.stateRoot,
       assemble: async () => {
         // The release instant is taken when assembly starts, after the capture: the reader refuses
         // an observation more than five minutes after its release, and a real capture can take
         // longer than that.
         const generatedAt = clock().toISOString();
-        // The attempt the metered capture published: the newest committed, published FULL, and
-        // not the one that was newest before the capture ran.
+        // The attempt the metered capture published: the newest committed, published FULL, not
+        // the one that was newest before the capture ran, and the ONLY FULL attempt published since
+        // the capture began — so a FULL attempt some other process published meanwhile is refused
+        // rather than adopted as this capture's (review L3).
         meteredAttemptId = environment.latestPublishedFullAttemptId();
         if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
           fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+        }
+        const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
+        if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
+          fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
         }
         const inputs = await environment.assemblyInputs({ meteredAttemptId });
         if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
@@ -574,6 +664,12 @@ export function runtimeLedgerQueries(ledger) {
       const row = ledger.db.prepare("SELECT attempt_id FROM attempts WHERE run_kind='FULL' AND state='COMMITTED' "
         + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL ORDER BY started_at DESC, attempt_id DESC LIMIT 1").get();
       return row?.attempt_id ?? null;
+    },
+    publishedFullAttemptsSince(instant) {
+      if (typeof instant !== "string" || !Number.isFinite(Date.parse(instant))) return null;
+      return ledger.db.prepare("SELECT attempt_id FROM attempts WHERE run_kind='FULL' AND state='COMMITTED' "
+        + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL AND started_at >= ? ORDER BY started_at, attempt_id")
+        .all(instant).map((row) => row.attempt_id);
     },
     receiptAttemptId(receiptCanonicalHash) {
       if (typeof receiptCanonicalHash !== "string" || !/^[a-f0-9]{64}$/u.test(receiptCanonicalHash)) return null;
@@ -639,10 +735,19 @@ async function main(argv) {
     return { code: 78, report: report({ code: 78, status: "REFUSED", stoppedAt: "RENEWAL_CONFIGURATION_INACTIVE",
       action: ACTIONS.RENEWAL_CONFIGURATION_INACTIVE }) };
   }
+  // Code this process is about to run: owned, not writable by anyone else, one link, and exactly
+  // the bytes the configuration pinned (review L4).
+  const moduleFd = fs.openSync(config.environmentModule, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(moduleFd);
+    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o022) !== 0
+      || sha256(fs.readFileSync(moduleFd)) !== config.environmentModuleSha256) fail("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
+  } finally { fs.closeSync(moduleFd); }
   const binding = await import(pathToFileURL(config.environmentModule).href);
   if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
   const environment = await binding.bindAnchorRenewalEnvironment({ config });
-  const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: flags.get("--supervised-by") ?? null });
+  const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: flags.get("--supervised-by") ?? null,
+    expectedConfigSha256: config.configSha256 });
   const { renewal: _renewal, ...printable } = outcome;
   return { code: outcome.code, report: printable };
 }

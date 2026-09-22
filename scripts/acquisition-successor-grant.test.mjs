@@ -142,6 +142,17 @@ describe("the resolver names which grant applies, before, at and after expiry", 
   });
 });
 
+describe("the 45-day bound is exact", () => {
+  it("accepts a window of exactly 45 days and refuses one millisecond more", () => {
+    const bytes = fs.readFileSync(FIXTURE_431);
+    const from = Date.now() - DAY;
+    const exact = successor(bytes, { effectiveFrom: iso(from), expiresAt: iso(from + 45 * DAY) });
+    expect(validateSuccessorGrants([exact])).toHaveLength(1);
+    const over = successor(bytes, { effectiveFrom: iso(from), expiresAt: iso(from + 45 * DAY + 1) });
+    expect(() => validateSuccessorGrants([over])).toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_INVALID" }));
+  });
+});
+
 describe("a malformed grant refuses admission; it is never skipped", () => {
   const bytes = fs.readFileSync(FIXTURE_431);
   const cases = {

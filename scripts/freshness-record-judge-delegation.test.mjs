@@ -1288,6 +1288,14 @@ describe("the gate is what the signer sees", () => {
     expect(hasControlCharacter(fragment)).toBe(false);
   });
 
+  it("never cuts a surrogate pair in half at the truncation point (review D3)", () => {
+    // The rendered fragment opens with a quote, so a pair starting at value index 195 straddles 197.
+    const decision = decide(validated(), bindingFor(0, {}, { finalUrl: "a".repeat(195) + "\u{1F600}" + "b".repeat(20) }));
+    const reason = decision.reasons.find((text) => text.startsWith("REDIRECT_HOSTS: the request landed on "));
+    expect(reason.endsWith("...")).toBe(true);
+    expect(reason.isWellFormed()).toBe(true);
+  });
+
   it("renders a value JSON cannot represent through the fallback, not as an empty fragment (F-12)", () => {
     // An absent owner epoch reaches `printable(undefined)`: JSON.stringify returns no string, so
     // the fallback names the type instead of publishing nothing.

@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  assertAnchorCaptureMetered, surfaceEvidenceLifetimeMs, pilotAnchorReceipt, renewPilotAnchor,
+  assertAnchorCaptureMetered, buildPilotAnchorReceiptBindings, surfaceEvidenceLifetimeMs, pilotAnchorReceipt, renewPilotAnchor,
   retainedPrefixBoundary, installChildAcquisitionAccounting, PILOT_ANCHOR_CAMPAIGN,
 } from "./freshness-pilot-anchor-build.mjs";
 
@@ -270,4 +270,26 @@ describe("the capturing child refuses to run unaccounted", () => {
       CC_ACQUISITION_LEDGER: path.join(dir, "ledger.jsonl"), CATALYST_ANCHOR_ACCOUNTING_MODULE: module,
     })).rejects.toThrow(/ANCHOR_ACCOUNTING_MODULE_INVALID/);
   });
+});
+
+describe("each binding's observation instant is its own receipt's retrieval time", () => {
+  // The accepted reader requires `source.observedAt === receipt.retrievedAt` exactly; the connected
+  // path proves the happy case with staggered retrievals (freshness-pilot-anchor-renewal.test.mjs).
+  // Here: a receipt whose retrieval time is not a canonical instant is refused before any proof is
+  // resolved or anything is signed.
+  const stubs = (retrievedAt) => ({
+    html: { hashCatalogRecordHtmlProofContract: () => "c".repeat(64), deriveCatalogRecordHtmlProofExtract: () => Buffer.from("x") },
+    hashJson: () => "h".repeat(64), plan: { records: [], surfaceSummaries: [] },
+    records: [{ surfaceId: "REWARDS_CATALOG", recordId: "r", requiredAssertions: [] }],
+    exported: { artifacts: [{ name: "captures/" + "a".repeat(64) + ".bin", bytes: Buffer.from("x") }] },
+    receipts: [{ sourceId: "s", capture: { contentHash: "a".repeat(64) }, retrievedAt }],
+    approvalSetBySourceId: new Map([["s", { approvalSetCanonicalHash: "b".repeat(64) }]]),
+    sourceIdForRecord: () => "s", evidenceLifetimeMsFor: () => 60_000,
+  });
+  for (const retrievedAt of [undefined, "2026-09-22T12:00:00Z", "yesterday", 1_758_542_400_000]) {
+    it(`refuses ${JSON.stringify(retrievedAt)}`, () => {
+      expect(() => buildPilotAnchorReceiptBindings(stubs(retrievedAt)))
+        .toThrow(expect.objectContaining({ code: "ANCHOR_RECEIPT_RETRIEVAL_TIME_INVALID" }));
+    });
+  }
 });
