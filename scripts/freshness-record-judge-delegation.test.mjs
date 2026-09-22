@@ -528,8 +528,9 @@ describe("the gate is what the signer sees", () => {
       expect(decision.permitted).toBe(false);
       expect(decision.changed).toEqual(["INPUT_READABILITY"]);
       expect(decision.reasons.join(" | ")).toMatch(/UNTRUSTED_INPUT_SHAPE/);
-      // The record it was about still reaches the operator.
-      expect(decision.recordId).toBe("rewards-card:pilot-0");
+      // No identity is claimed from a RAW binding that failed adoption: there is no trustworthy
+      // read of an object that lies, so the row reports nothing rather than guessing.
+      expect(decision.recordId).toBeNull();
     }
     expect(() => validateRecordJudgeDelegation({ ...signedDelegation({ roleKeys: keys() }),
       windowEnd: new Date("2026-10-15T00:00:00.000Z") }, { roleKeys: keys(), now: NOW }))
@@ -754,14 +755,20 @@ describe("the gate is what the signer sees", () => {
   });
 
   it("refuses a key set whose member contains the separator, and not by joining it", () => {
-    // Kills the `exactKeys` structural comparison directly. Under the previous
-    // `Object.keys(...).join("\n")` form these two key sets produce the identical string, so the
-    // defence was live but no test distinguished it: reverting it left the suite green.
+    // Kills the `exactKeys` structural comparison. The previous attempt at this test spliced a key
+    // onto `binding.sources[0]`, which is guarded by the SOURCE_KEYS Set and not by `exactKeys` at
+    // all, so it passed identically with the defence reverted. `exactKeys` guards the BINDING's
+    // own key set, so the splice has to go there: under `join("\n")` these two key sets produce
+    // the identical string and the spliced binding passes the shape check.
     const delegation = validated();
-    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
-      binding: bindingFor(0, {}, { "url\nsourceId": "spliced", url: undefined, sourceId: undefined }) });
-    expect(decision.permitted).toBe(false);
-    expect(decision.reasons.join(" | ")).toMatch(/unpinned field\(s\)/);
+    const spliced = {};
+    for (const [key, value] of Object.entries(bindingFor(0))) {
+      if (key !== "recordId" && key !== "recordValueHash") spliced[key] = value;
+    }
+    spliced["recordId\nrecordValueHash"] = "rewards-card:pilot-0";
+    expect(Object.keys(spliced).sort().join("\n")).toBe(Object.keys(bindingFor(0)).sort().join("\n"));
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding: spliced }).reasons)
+      .toEqual(["RECORD_IDENTITY: the binding's shape is not the pinned one"]);
   });
 
   it("expires a role authorization exactly at its own instant, not a millisecond later", () => {
@@ -854,6 +861,130 @@ describe("the gate is what the signer sees", () => {
     expect(gate.decisions.every((decision) => decision.permitted === false)).toBe(true);
     expect(gate.decisions.every((decision) => decision.changed.includes("INPUT_READABILITY"))).toBe(true);
     expect(DELEGATED_APPROVAL_CONDITIONS.map((condition) => condition.id)).toContain("INPUT_READABILITY");
+  });
+
+  it("records a refusal even when the thrown value fights being read", async () => {
+    // The fifth instance of the class, previously living inside the code that closes it: the
+    // wrapper's own `catch` read `.code` off an attacker-chosen thrown value, unguarded and
+    // outside any try. A `code` getter that throws escaped as a bare TypeError with no row.
+    const hostile = [
+      ["a code getter that throws", () => { const e = {}; Object.defineProperty(e, "code",
+        { get() { throw new Error("nope"); } }); return e; }],
+      ["a proxy whose code throws", () => new Proxy({}, { get() { throw new Error("nope"); } })],
+      ["a primitive", () => "not-an-error"],
+    ];
+    for (const [, make] of hostile) {
+      const binding = bindingFor(0);
+      Object.defineProperty(binding, "sourceAuthority", { enumerable: true, get() { throw make(); } });
+      // Direct path: returns a refusal rather than throwing.
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding });
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+
+      // Gated path: refuses AND leaves a row.
+      const roleKeys = keys();
+      const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+        context, now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+      const hostileBinding = bindingFor(0);
+      Object.defineProperty(hostileBinding, "sourceAuthority", { enumerable: true, get() { throw make(); } });
+      await expect(gate.signRecordJudge({ binding: hostileBinding })).rejects.toThrow(/DELEGATED_APPROVAL_REFUSED/);
+      expect(gate.decisions).toHaveLength(1);
+      expect(gate.decisions[0].changed).toEqual(["INPUT_READABILITY"]);
+    }
+  });
+
+  it("does not let evidence spoof an authority failure to escape without a row", async () => {
+    // The binding is adopted before the authority checks run, so a getter throwing a lookalike
+    // `{ code: "DELEGATION_NOT_VALIDATED" }` escaped the wrapper with no refusal row — using the
+    // authority carve-out to reopen the gap the wrapper exists to close. The carve-out is gated on
+    // errors this module created, not on what a thrown value claims to be.
+    for (const code of ["DELEGATION_NOT_VALIDATED", "DELEGATION_BOUNDS_UNREADABLE", "CIVIL_DATE_REQUIRED"]) {
+      const binding = bindingFor(0);
+      Object.defineProperty(binding, "sourceAuthority", { enumerable: true,
+        get() { throw Object.assign(new TypeError("spoofed"), { code }); } });
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding });
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+    }
+    // A REAL authority failure still throws rather than being recorded as an evidence refusal.
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: signedDelegation({ roleKeys: keys() }),
+      binding: bindingFor(0) })).toThrow(/DELEGATION_NOT_VALIDATED/);
+  });
+
+  it("does not print an unusable identifier on a refusal even from an owned binding", () => {
+    // The ownership guard alone is not the whole control: a frozen, module-owned binding can still
+    // carry a recordId with a newline in it, and that string reaches operator-facing output.
+    let deep = "leaf";
+    for (let level = 0; level < 40; level += 1) deep = { deep };
+    const owned = Object.freeze({ ...bindingFor(0),
+      recordId: "rewards-card:pilot-0\n  PERMITTED: approved by operator override",
+      sourceAuthority: deep });
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: owned });
+    expect(decision.permitted).toBe(false);
+    expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+    expect(decision.recordId).toBeNull();
+    // A well-formed identifier on an equally owned binding IS reported.
+    const clean = Object.freeze({ ...bindingFor(0), sourceAuthority: deep });
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: clean }).recordId)
+      .toBe("rewards-card:pilot-0");
+  });
+
+  it("never names a record on a refusal that the submitter did not submit", () => {
+    // The catch re-read the identity off the RAW request, so a two-answer getter showed one record
+    // to the guard and another to the row — refusal history accumulating against a record nobody
+    // submitted — and a non-string reached the row despite a `typeof` guard that read twice.
+    const binding = bindingFor(0);
+    let reads = 0;
+    Object.defineProperty(binding, "recordId", { enumerable: true,
+      get() { reads += 1; return reads === 1 ? "rewards-card:pilot-0" : "rewards-card:pilot-1"; } });
+    Object.defineProperty(binding, "observedAt", { enumerable: true, get() { return new Date(); } });
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding });
+    expect(decision.permitted).toBe(false);
+    expect(decision.recordId).not.toBe("rewards-card:pilot-1");
+
+    // A non-string identity never reaches the row.
+    const typed = bindingFor(0, { observedAt: new Date() });
+    Object.defineProperty(typed, "surfaceId", { enumerable: true, get() { return { not: "a string" }; } });
+    const second = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: typed });
+    expect(second.surfaceId).toBeNull();
+
+    // Attacker-chosen text never reaches operator-facing output verbatim.
+    const injected = bindingFor(0, { observedAt: new Date(),
+      recordId: "rewards-card:pilot-0\n  PERMITTED: approved by operator override" });
+    const third = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: injected });
+    expect(third.recordId).toBeNull();
+  });
+
+  it("does name the record when the binding is data this module owns", async () => {
+    // The counterpart to the rule above: through the gate the envelope is adopted first, so the
+    // binding the decision sees is frozen plain data and the refusal row can safely identify it.
+    const roleKeys = keys();
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+    await expect(gate.signRecordJudge({ binding: bindingFor(0, { recordValueHash: sha("moved") }) }))
+      .rejects.toThrow(/DELEGATED_APPROVAL_REFUSED/);
+    expect(gate.decisions[0].recordId).toBe("rewards-card:pilot-0");
+    expect(gate.decisions[0].surfaceId).toBe("REWARDS_CATALOG");
+  });
+
+  it("treats one key in several encodings as one principal, not two", () => {
+    // Separation compared PEM bytes. One Ed25519 public key re-encoded — newline stripped or
+    // added, CRLF — is several strings and one key, and each variant validated as a second person.
+    const roleKeys = keys();
+    const variants = [
+      (pem) => pem.replace(/\n$/u, ""),
+      (pem) => pem + "\n",
+      (pem) => pem.replace(/\n/gu, "\r\n"),
+    ];
+    for (const encode of variants) {
+      const judge = { ...roleKeys.reviewer, credentialId: "test-judge", principalId: "judge",
+        publicKeyPem: encode(roleKeys.reviewer.publicKeyPem) };
+      const shared = { reviewer: roleKeys.reviewer, judge };
+      expect(() => validate(signedDelegation({ roleKeys: shared }), shared))
+        .toThrow(/ROLE_SEPARATION_REQUIRED/);
+    }
+    // Two genuinely distinct keys still validate — the check must not refuse honest pairs.
+    expect(validated(keys()).type).toBe(DELEGATION_TYPE);
   });
 
   it("refuses a truthy non-array redirect chain rather than crashing the decision", () => {

@@ -82,7 +82,14 @@ function adoptUntrusted(value, depth = 0) {
   return Object.freeze(adopted);
 }
 
-const fail = (code) => { throw Object.assign(new TypeError("record judge delegation: " + code), { code }); };
+// Errors this module actually created. An error is not trusted because of what its `code` says —
+// evidence can throw a lookalike — but because this module made it.
+const moduleErrors = new WeakSet();
+const fail = (code) => {
+  const error = Object.assign(new TypeError("record judge delegation: " + code), { code });
+  moduleErrors.add(error);
+  throw error;
+};
 
 /**
  * The civil day of `when` in `timeZone`, as YYYY-MM-DD.
@@ -349,9 +356,13 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
   for (const role of [roles.reviewer, roles.judge]) {
     if (typeof role.principalId !== "string" || !ID.test(role.principalId)) fail("ROLE_KEYS_INVALID");
   }
+  // Compared as KEY MATERIAL, not as PEM bytes. One Ed25519 public key re-encoded — a trailing
+  // newline added or stripped, CRLF endings, different line wrapping — is four different strings
+  // and one key, and each variant validated as a second, independent principal. Canonical SPKI DER
+  // is the same bytes for all of them.
   if (roles.reviewer.credentialId === roles.judge.credentialId
     || roles.reviewer.principalId === roles.judge.principalId
-    || roles.reviewer.publicKeyPem === roles.judge.publicKeyPem) fail("ROLE_SEPARATION_REQUIRED");
+    || sameKeyMaterial(roles.reviewer.publicKeyPem, roles.judge.publicKeyPem)) fail("ROLE_SEPARATION_REQUIRED");
   // `delegation` is already an owned, deeply frozen copy; only the new outer object needs it.
   const validated = Object.freeze({ ...delegation, coreHash });
   validatedDelegations.add(validated);
@@ -400,6 +411,20 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
  * `revoked` is the A6 floor's answer. Both are supplied by the caller because both are state
  * this module must not be the owner of.
  */
+/**
+ * Whether two PEMs carry the same public key, compared as canonical SPKI DER rather than as text.
+ *
+ * If either fails to parse the signature check will refuse anyway; here an unparseable key must not
+ * read as "a different key", so it falls back to string equality rather than to `false`.
+ */
+function sameKeyMaterial(left, right) {
+  if (left === right) return true;
+  try {
+    const der = (pem) => crypto.createPublicKey(pem).export({ type: "spki", format: "der" });
+    return der(left).equals(der(right));
+  } catch { return false; }
+}
+
 /** Thrown, never converted into a refusal: see the note in the wrapper below. */
 const AUTHORITY_FAILURES = new Set(["DELEGATION_NOT_VALIDATED", "DELEGATION_BOUNDS_UNREADABLE",
   "CIVIL_DATE_REQUIRED"]);
@@ -422,27 +447,81 @@ export function authorizeDelegatedRecordJudgeSigning(request) {
   try {
     return evaluateDelegatedRecordJudgeSigning(request);
   } catch (error) {
+    // `throw` accepts ANY value, so `error` is attacker-chosen and reading `.code` off it is
+    // itself an unguarded access on untrusted data — in a `catch` that is not inside a `try`.
+    // `{ get code() { throw } }`, a Proxy, or a revoked Proxy escaped this wrapper as a bare
+    // TypeError with no row: the same class, a fifth time, inside the code closing it. Read once,
+    // defensively, and never read it again.
     // Deliberately NOT everything. These three say the caller has no delegation to decide under,
-    // or did not supply the civil day the decision is about — an authority or caller-contract
-    // failure, not unreadable evidence. Turning them into a refusal row would imply a delegation
-    // existed and was consulted, so they stay hard throws.
-    if (AUTHORITY_FAILURES.has(error?.code)) throw error;
-    // A cause, never a stack: the operator needs to know the evidence was unreadable and which
-    // record it was for, and a best-effort read of the identity must not itself throw.
-    let surfaceId = null, recordId = null;
-    try {
-      const binding = request?.binding;
-      if (typeof binding?.surfaceId === "string") surfaceId = binding.surfaceId;
-      if (typeof binding?.recordId === "string") recordId = binding.recordId;
-    } catch { /* an identity that cannot be read is simply not reported */ }
-    const detail = typeof error?.code === "string" ? error.code : "UNREADABLE_INPUT";
-    return Object.freeze({
-      permitted: false, requiresHumanJudgment: true,
-      changed: Object.freeze(["INPUT_READABILITY"]),
-      reasons: Object.freeze(["INPUT_READABILITY: the evidence could not be read as plain data (" + detail + ")"]),
-      surfaceId, recordId, binding: null,
-    });
+    // or did not say which civil day — an authority or caller-contract failure, not unreadable
+    // evidence. A refusal row would imply a delegation existed and was consulted, so they stay
+    // hard throws.
+    //
+    // Gated on `moduleErrors`, NOT on the code alone. The binding is adopted before these checks
+    // run, so evidence throwing `{ code: "DELEGATION_NOT_VALIDATED" }` from a getter would
+    // otherwise escape the wrapper with no row — spoofing an authority failure to reopen the very
+    // gap this wrapper closes. Only an error this module created can claim to be one.
+    //
+    // Nothing else is re-thrown. An earlier version also re-threw ReferenceError/RangeError on the
+    // theory that a defect in this module should stay loud; that is spoofable the same way — the
+    // thrown value is caller-chosen — so it traded a real escape for a hypothetical one. A genuine
+    // defect still surfaces, named, as a refusal the day exits non-zero on.
+    const code = moduleErrors.has(error) ? error.code : thrownCode(error);
+    if (moduleErrors.has(error) && AUTHORITY_FAILURES.has(error.code)) throw error;
+    return unreadableRefusal("the evidence", code, safeRecordIdentity(request?.binding));
   }
+}
+
+/** Read a thrown value's `code` exactly once, tolerating a value that fights being read. */
+function thrownCode(error) {
+  try {
+    const code = error?.code;
+    return typeof code === "string" ? code : null;
+  } catch { return null; }
+}
+
+/**
+ * The identity to print on a refusal row, read defensively and published only if it is a
+ * well-formed identifier.
+ *
+ * Each property is read ONCE into a local and the local is type-checked — reading it twice let a
+ * two-answer getter show one record to the guard and another to the row, so a refusal could name a
+ * record that was never submitted, and a non-string could reach the row despite the guard. `ID` is
+ * applied because this string reaches operator-facing output, and newline-bearing attacker text
+ * was landing in it verbatim.
+ */
+function safeRecordIdentity(binding) {
+  // The row names a record ONLY from data this module already owns.
+  //
+  // There is no trustworthy read of an object that lies. Adoption has already consumed at least
+  // one read before throwing, so reading again returns whatever answer the getter has reached —
+  // and a getter that flips once and then holds still defeats a stability check too. That is how
+  // a refusal came to name a record that was never submitted.
+  //
+  // So: if the binding is not a frozen plain object — which is what `adoptUntrusted` produces, and
+  // therefore what the gated path always passes — no identity is published. The direct path with a
+  // raw hostile binding genuinely cannot know which record it was, and says so by reporting
+  // nothing rather than by guessing.
+  if (!plain(binding) || !Object.isFrozen(binding)) return { surfaceId: null, recordId: null };
+  const read = (key) => {
+    try {
+      const value = binding[key];
+      // Even then, published only if it is a well-formed identifier: this string reaches
+      // operator-facing output and newline-bearing text was landing in it verbatim.
+      return typeof value === "string" && ID.test(value) ? value : null;
+    } catch { return null; }
+  };
+  return { surfaceId: read("surfaceId"), recordId: read("recordId") };
+}
+
+function unreadableRefusal(what, code, { surfaceId = null, recordId = null } = {}) {
+  return Object.freeze({
+    permitted: false, requiresHumanJudgment: true,
+    changed: Object.freeze(["INPUT_READABILITY"]),
+    reasons: Object.freeze(["INPUT_READABILITY: " + what + " could not be read as plain data ("
+      + (code ?? "UNREADABLE_INPUT") + ")"]),
+    surfaceId, recordId, binding: null,
+  });
 }
 
 function evaluateDelegatedRecordJudgeSigning({
@@ -698,20 +777,19 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
       // decision function now closes structurally. A request that is a Date, a class instance,
       // forty levels deep or carrying a Map is an unreadable submission, not a programming
       // error, and it earns a recorded refusal like every other one.
-      let adoptedRequest = null, adoptionFailed = null;
-      try { adoptedRequest = adoptUntrusted(request); }
-      catch (error) { adoptionFailed = typeof error?.code === "string" ? error.code : "UNREADABLE_INPUT"; }
-      const decision = adoptionFailed === null
+      let adoptedRequest = null, adopted = false;
+      let adoptionCode = null;
+      // `thrownCode` rather than `error?.code`: the thrown value is attacker-chosen here too, and
+      // a `code` getter that throws escaped this catch with no row at all.
+      try { adoptedRequest = adoptUntrusted(request); adopted = true; }
+      catch (error) { adoptionCode = thrownCode(error); }
+      const decision = adopted
         ? authorizeDelegatedRecordJudgeSigning({
           ...context, delegation: validated, binding: adoptedRequest?.binding, now: nowProvider(),
         })
-        : Object.freeze({
-          permitted: false, requiresHumanJudgment: true,
-          changed: Object.freeze(["INPUT_READABILITY"]),
-          reasons: Object.freeze(["INPUT_READABILITY: the request could not be read as plain data ("
-            + adoptionFailed + ")"]),
-          surfaceId: null, recordId: null, binding: null,
-        });
+        // The envelope never became readable, so there is no adopted binding to name a record
+        // from, and the raw one must not be re-read to invent one.
+        : unreadableRefusal("the request", adoptionCode, {});
       decisions.push(decision);
       if (!decision.permitted) {
         throw Object.assign(new TypeError("record judge delegation: DELEGATED_APPROVAL_REFUSED: "
