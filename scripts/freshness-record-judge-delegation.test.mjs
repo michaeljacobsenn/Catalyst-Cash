@@ -99,7 +99,10 @@ function bindingFor(index, overrides = {}, sourceOverrides = {}) {
 // something permissive, so omitting them skipped the check rather than failing it.
 const context = { attemptId: "attempt-anchor-1", meteredAttemptId: "attempt-anchor-1",
   civilDate: "2026-09-22", stateRoot: STATE_ROOT, appSnapshotCommit: SNAPSHOT, now: NOW,
-  revoked: false, ownerEpoch: 1, ownerPrincipalId: "catalystcash-mac-cycle" };
+  revoked: false, ownerEpoch: 1, ownerPrincipalId: "catalystcash-mac-cycle",
+  // No default: a resolution that is absent, null or the wrong shape is no longer read as a
+  // clean proof, so every caller states what the resolver actually returned.
+  resolution: { errors: [], warnings: [] } };
 
 // Decisions run against a *validated* delegation, because an unvalidated one is refused outright.
 const validate = (delegation, roleKeys) => validateRecordJudgeDelegation(delegation, { roleKeys, now: NOW });
@@ -520,6 +523,114 @@ describe("the gate is what the signer sees", () => {
     expect(() => validateRecordJudgeDelegation({ ...signedDelegation({ roleKeys: keys() }),
       windowEnd: new Date("2026-10-15T00:00:00.000Z") }, { roleKeys: keys(), now: NOW }))
       .toThrow(/UNTRUSTED_INPUT_SHAPE|DELEGATION_INVALID/);
+  });
+
+  it("refuses a role key that answers differently on a later read", () => {
+    // The trust anchor was the one input the first adopt pass missed. `credentialId` was read
+    // twice — once for the signature check, once for separation of duties — so ONE credential
+    // could sign both role authorizations and still pass `ROLE_SEPARATION_REQUIRED`.
+    const single = testRoleKey("shared");
+    const roleKeys = { reviewer: single, judge: single };
+    const document = signedDelegation({ roleKeys });
+    // The honest case: one credential in both seats is refused.
+    expect(() => validateRecordJudgeDelegation(document, { roleKeys, now: NOW }))
+      .toThrow(/ROLE_SEPARATION_REQUIRED/);
+    // The attack: the separation check is shown a different credentialId than the signature was.
+    let reads = 0;
+    const twoFaced = { ...single };
+    Object.defineProperty(twoFaced, "credentialId", { enumerable: true, configurable: true,
+      get() { return (reads++ === 0) ? single.credentialId : "test-someone-else"; } });
+    expect(() => validateRecordJudgeDelegation(document, {
+      roleKeys: { reviewer: twoFaced, judge: single }, now: NOW }))
+      .toThrow(/ROLE_SEPARATION_REQUIRED|ROLE_AUTHORIZATION_INVALID|ROLE_SIGNATURE_INVALID/);
+  });
+
+  it("refuses a proof resolution it cannot read, rather than reading it as clean", () => {
+    // `resolution?.errors?.length ?? 0` gave exactly the fail-open shape `revoked` was fixed for:
+    // a resolver that did not run read as a proof that resolved cleanly.
+    const delegation = validated();
+    const decideWith = (resolution) => authorizeDelegatedRecordJudgeSigning({
+      ...context, resolution, delegation, binding: bindingFor(0) });
+    for (const absent of [undefined, null, 0, "", "clean", { errors: [] }, { warnings: [] }]) {
+      expect(decideWith(absent).reasons.join(" | ")).toMatch(/PROOF_RESOLUTION: no readable proof resolution/);
+    }
+    expect(decideWith({ errors: [], warnings: ["slow"] }).reasons.join(" | ")).toMatch(/resolved with warnings/);
+    expect(decideWith({ errors: ["bad"], warnings: [] }).reasons.join(" | ")).toMatch(/resolved with errors/);
+    expect(decideWith({ errors: [], warnings: [] }).permitted).toBe(true);
+  });
+
+  it("refuses a binding or a source carrying a field nobody pinned", () => {
+    // Every meaningful field was pinned, but an unenumerated key still rode through the decision
+    // untouched and into the bytes the signer signs.
+    const delegation = validated();
+    const decide2 = (binding) => authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding });
+    expect(decide2(bindingFor(0, { smuggled: "payload" })).reasons.join(" | "))
+      .toMatch(/RECORD_IDENTITY: the binding's shape is not the pinned one/);
+    const { schemaVersion: _dropped, ...short } = bindingFor(0);
+    expect(decide2(short).reasons.join(" | ")).toMatch(/the binding's shape is not the pinned one/);
+    expect(decide2(bindingFor(0, {}, { smuggled: "payload" })).reasons.join(" | "))
+      .toMatch(/SOURCE_IDENTITY: the source carries unpinned field\(s\): smuggled/);
+    // The control: the production source's capture-derived fields are allowed, not required.
+    expect(decide2(bindingFor(0, {}, { contentHash: sha("c"), captureHash: sha("h"),
+      provenanceReceiptHash: sha("r"), observedAt: "2026-09-22T11:00:00.000Z" })).permitted).toBe(true);
+  });
+
+  it("refuses input nested past the depth cap instead of truncating it", () => {
+    // Truncation would silently drop pinned content and hash as though it had never been there.
+    let deep = "leaf";
+    for (let level = 0; level < 40; level += 1) deep = { deep };
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+      binding: bindingFor(0, { sourceAuthority: deep }) })).toThrow(/UNTRUSTED_INPUT_SHAPE/);
+  });
+
+  it("refuses an own __proto__ key rather than assigning it through the setter", () => {
+    // `JSON.parse` creates a real own `__proto__`, unlike a literal. Assigned through the setter
+    // it would either make the "adopted plain object" non-plain or vanish, leaving a document one
+    // key shorter than it looked.
+    const poisoned = JSON.parse('{"fieldPath":"/cardKey","value":"pilot-card","__proto__":{"injected":true}}');
+    expect(Object.hasOwn(poisoned, "__proto__")).toBe(true);
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+      binding: bindingFor(0, { assertions: [poisoned, ASSERTIONS[1]] }) })).toThrow(/UNTRUSTED_INPUT_SHAPE/);
+  });
+
+  it("adopts the whole request, not only its binding", async () => {
+    // `{ ...request }` copied every other envelope key by REFERENCE, so anything the signer was
+    // handed alongside the binding stayed mutable after the decision was recorded.
+    const roleKeys = keys();
+    const seen = [];
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW,
+      sign: async (request) => { seen.push(request); return { ack: true }; } });
+    const envelope = { note: "clean" };
+    await gate.signRecordJudge({ binding: bindingFor(0), envelope });
+    // Mutating the caller's object after the fact must not reach what the signer was given.
+    envelope.note = "tampered";
+    expect(seen[0].envelope.note).toBe("clean");
+    expect(seen[0].envelope).not.toBe(envelope);
+    expect(Object.isFrozen(seen[0])).toBe(true);
+    expect(Object.isFrozen(seen[0].envelope)).toBe(true);
+  });
+
+  it("takes the clock per call, so a gate does not freeze its own time bounds", async () => {
+    // The gate is constructed once and used for many days. A `context.now` pinned at construction
+    // froze WINDOW and the role-expiry bounds for the life of the gate; `nowProvider` is what
+    // makes them advance, and that only matters if it is actually called each time.
+    const roleKeys = keys();
+    const clocks = [];
+    const times = [NOW, new Date(NOW.getTime() + 86_400_000)];
+    let call = 0;
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      // `context.now` is deliberately a stale, in-window instant: if it still governed, the
+      // second call would be judged at NOW and would not fail on the civil day.
+      context: { ...context, now: NOW }, now: NOW,
+      nowProvider: () => { const when = times[Math.min(call++, times.length - 1)]; clocks.push(when); return when; },
+      sign: async () => ({ ack: true }) });
+    await gate.signRecordJudge({ binding: bindingFor(0) });
+    expect(clocks).toHaveLength(1);
+    // A day later the pinned civilDate is no longer the civil day of the delegation's timezone.
+    await expect(gate.signRecordJudge({ binding: bindingFor(0) })).rejects.toThrow(/DAILY_LIMIT/);
+    expect(clocks).toHaveLength(2);
+    expect(clocks[1]).not.toBe(clocks[0]);
   });
 
   it("brands a validated delegation in a way a caller cannot forge", () => {

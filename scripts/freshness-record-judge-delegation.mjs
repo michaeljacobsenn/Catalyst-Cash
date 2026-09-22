@@ -71,7 +71,14 @@ function adoptUntrusted(value, depth = 0) {
   // `Object.entries` performs one `get` per own enumerable string key. Symbol keys are dropped,
   // which is intended: nothing in this contract is keyed by a symbol, and canonicalisation
   // ignores them, so carrying them would be carrying something no guard can see.
-  for (const [key, entry] of Object.entries(value)) adopted[key] = adoptUntrusted(entry, depth + 1);
+  for (const [key, entry] of Object.entries(value)) {
+    // An own `__proto__` key would have been assigned through the setter rather than stored,
+    // which either mutated the copy's prototype — making an "adopted plain object" non-plain and
+    // inheriting fields — or silently vanished, letting a document with one extra key still pass
+    // an exact key-set check. Nothing in this contract is named `__proto__`.
+    if (key === "__proto__") fail("UNTRUSTED_INPUT_SHAPE");
+    adopted[key] = adoptUntrusted(entry, depth + 1);
+  }
   return Object.freeze(adopted);
 }
 
@@ -161,6 +168,31 @@ export function assertionSetHash(assertions) {
   return sha256(canonical(rows));
 }
 
+/**
+ * The exact top-level key set of a record-judge binding, as `buildPilotAnchorReceiptBindings`
+ * produces it (`freshness-pilot-anchor-build.mjs:211-216`).
+ *
+ * Every *meaningful* field was already pinned, but a key nobody enumerated still rode through the
+ * decision untouched and into the bytes the signer signs. Pinned here so the delegation approves
+ * a shape it recognises rather than a superset of one.
+ */
+const BINDING_KEYS = [
+  "adapterContractHash", "adapterId", "assertions", "expiresAt", "observedAt", "proofTargetHash",
+  "recordId", "recordValueHash", "schemaVersion", "sourceAuthority", "sources", "surfaceId",
+];
+
+/**
+ * Keys a binding's single source may carry. An allowlist rather than an exact set: the production
+ * source carries capture-derived fields (`contentHash`, `captureHash`, `provenanceReceiptHash`,
+ * `observedAt`) that a re-affirmation does not require to be present, so requiring all fifteen
+ * would refuse honest shapes. Anything *outside* the list is smuggling.
+ */
+const SOURCE_KEYS = new Set([
+  "captureHash", "captureKind", "captureMediaType", "contentHash", "extractionAlgorithm",
+  "extractionContractHash", "finalUrl", "observedAt", "officialHostApprovalHash",
+  "provenanceReceiptHash", "redirectHosts", "registryEntryHash", "sourceId", "sourceRole", "url",
+]);
+
 const exactKeys = (value, keys) => plain(value)
   && Object.keys(value).sort().join("\n") === [...keys].sort().join("\n");
 
@@ -240,10 +272,22 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
   if (start === null || end === null || end <= start || end - start > MAX_WINDOW_MS
     || nowMs < start || nowMs >= end) fail("DELEGATION_WINDOW_INVALID");
   if (!plain(roleKeys) || !plain(roleKeys.reviewer) || !plain(roleKeys.judge)) fail("ROLE_KEYS_INVALID");
+  // The trust anchor is adopted too, and this is the input the first pass at "adopt everything"
+  // missed. Each role key was read three times and its `credentialId` twice; a two-answer
+  // accessor on `credentialId` showed one value to the signature check and another to the
+  // separation-of-duties check, so a single credential could sign both role authorizations and
+  // still pass `ROLE_SEPARATION_REQUIRED`. Only the five fields this module reads are copied,
+  // because a caller may legitimately carry a live private-key handle alongside them and that is
+  // not plain data.
+  const roles = adoptUntrusted(Object.fromEntries(["reviewer", "judge"].map((name) => {
+    const key = roleKeys[name];
+    return [name, { credentialId: key.credentialId, principalId: key.principalId,
+      publicKeyPem: key.publicKeyPem, validFrom: key.validFrom, validUntil: key.validUntil }];
+  })));
   const coreHash = delegationCoreHash(delegation);
   for (const [name, role] of [["reviewer", "REVIEWER"], ["judge", "JUDGE"]]) {
     const authorization = delegation[name + "Authorization"];
-    const key = roleKeys[name];
+    const key = roles[name];
     const issued = iso(authorization?.issuedAt);
     const expires = iso(authorization?.expiresAt);
     const keyFrom = iso(key?.validFrom);
@@ -268,7 +312,7 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
     } catch { verified = false; }
     if (!verified) fail("ROLE_SIGNATURE_INVALID");
   }
-  if (roleKeys.reviewer.credentialId === roleKeys.judge.credentialId) fail("ROLE_SEPARATION_REQUIRED");
+  if (roles.reviewer.credentialId === roles.judge.credentialId) fail("ROLE_SEPARATION_REQUIRED");
   // `delegation` is already an owned, deeply frozen copy; only the new outer object needs it.
   const validated = Object.freeze({ ...delegation, coreHash });
   validatedDelegations.add(validated);
@@ -317,7 +361,7 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
  */
 export function authorizeDelegatedRecordJudgeSigning({
   delegation, binding: untrustedBinding, attemptId, meteredAttemptId, civilDate, appSnapshotCommit,
-  resolution = { errors: [], warnings: [] },
+  resolution,
   signedToday = 0, revoked, stateRoot, ownerEpoch, ownerPrincipalId, now = new Date(),
 }) {
   // Adopted once, here. Every comparison below, and the copy the signer is handed, read this one
@@ -349,6 +393,17 @@ export function authorizeDelegatedRecordJudgeSigning({
     // person approved differently, if at all.
     return refusal(["SOURCE_IDENTITY: the binding does not carry exactly one pinned source"], ["SOURCE_IDENTITY"]);
   }
+  if (!exactKeys(binding, BINDING_KEYS)) {
+    return refusal(["RECORD_IDENTITY: the binding's shape is not the pinned one"], ["RECORD_IDENTITY"]);
+  }
+  if (!plain(binding.sources[0])) {
+    return refusal(["SOURCE_IDENTITY: the pinned source is not readable"], ["SOURCE_IDENTITY"]);
+  }
+  const strayKeys = Object.keys(binding.sources[0]).filter((key) => !SOURCE_KEYS.has(key));
+  if (strayKeys.length > 0) {
+    return refusal(["SOURCE_IDENTITY: the source carries unpinned field(s): " + strayKeys.sort().join(", ")],
+      ["SOURCE_IDENTITY"]);
+  }
 
   // Bounds that are not about the evidence at all, checked before it.
   // `revoked` must be an explicit `false`. Read as a plain truthiness test, an absent or
@@ -377,8 +432,10 @@ export function authorizeDelegatedRecordJudgeSigning({
   // Pinned in the document and signed by both roles, but never consulted at decision time, so an
   // owner-epoch rotation did not invalidate a delegation already validated in this process and
   // the civil day the daily limit counts was whatever string the caller passed.
-  if (delegation.releaseClass !== "SCOPED_PILOT") reasons.push("SCOPE: the release class is not the pinned one");
-  if (delegation.timezone !== "America/New_York") reasons.push("SCOPE: the timezone is not the pinned one");
+  // `releaseClass` and `timezone` are NOT re-checked here. Both are enforced in
+  // `validateRecordJudgeDelegation` against a document that is deeply frozen before it is
+  // branded, so a re-check on this path can never fail — and a check that cannot fail, published
+  // as though it could, is the same defect as a condition with no implementation.
   if (ownerEpoch !== delegation.ownerEpoch) {
     reasons.push(`SCOPE: owner epoch ${String(ownerEpoch)} is not the delegated epoch ${delegation.ownerEpoch}`);
   }
@@ -447,8 +504,16 @@ export function authorizeDelegatedRecordJudgeSigning({
     // could be believed for as long as its author liked.
     note("EVIDENCE_LIFETIME", "the observation instant is in the future or already beyond its life");
   }
-  if ((resolution?.errors?.length ?? 0) > 0) note("PROOF_RESOLUTION", "the proof resolved with errors");
-  if ((resolution?.warnings?.length ?? 0) > 0) note("PROOF_RESOLUTION", "the proof resolved with warnings");
+  // `resolution` had exactly the shape `revoked` was just fixed for: `?.length ?? 0` read an
+  // absent, null, numeric or string resolution as a clean proof. A resolver that did not run, or
+  // whose result never arrived, is not evidence that the proof resolved cleanly.
+  const resolved = adoptUntrusted(resolution);
+  if (!plain(resolved) || !Array.isArray(resolved.errors) || !Array.isArray(resolved.warnings)) {
+    note("PROOF_RESOLUTION", "no readable proof resolution was supplied");
+  } else {
+    if (resolved.errors.length > 0) note("PROOF_RESOLUTION", "the proof resolved with errors");
+    if (resolved.warnings.length > 0) note("PROOF_RESOLUTION", "the proof resolved with warnings");
+  }
 
   return reasons.length === 0
     ? Object.freeze({ permitted: true, requiresHumanJudgment: false, changed: Object.freeze([]),
@@ -483,6 +548,9 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
   // both role signatures per binding would be wasteful; verifying them never was the defect.
   const validated = validateRecordJudgeDelegation(delegation, { roleKeys, now });
   const decisions = [];
+  // `context.now`, if a caller supplies one, is overridden per call below. It is still honoured
+  // by `authorizeDelegatedRecordJudgeSigning` when that is called directly, which is the path the
+  // tests use to pin a clock deliberately.
   return {
     decisions,
     async signRecordJudge(request) {
@@ -493,8 +561,11 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
       // `now` is set after the spread as well. A `context.now` pinned once — which both of this
       // module's own tests did, and a production caller copying their shape would inherit —
       // froze the window and expiry bounds at that instant for the life of the gate.
+      // The WHOLE request is adopted, not just its binding. `{ ...request }` passed every other
+      // key of the envelope through by reference, unadopted and still mutable after the decision.
+      const adoptedRequest = adoptUntrusted(request);
       const decision = authorizeDelegatedRecordJudgeSigning({
-        ...context, delegation: validated, binding: request?.binding, now: nowProvider(),
+        ...context, delegation: validated, binding: adoptedRequest?.binding, now: nowProvider(),
       });
       decisions.push(decision);
       if (!decision.permitted) {
@@ -503,7 +574,7 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
       }
       // The signer receives the adopted copy the decision was made about — not the request's
       // object, whose fields can answer differently on a second read.
-      return sign({ ...request, binding: decision.binding });
+      return sign(Object.freeze({ ...adoptedRequest, binding: decision.binding }));
     },
   };
 }
