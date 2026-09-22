@@ -633,6 +633,117 @@ describe("the gate is what the signer sees", () => {
     expect(clocks[1]).not.toBe(clocks[0]);
   });
 
+  it("stops signing once the role authorizations expire, not when the window does", async () => {
+    // The authorizations are verified once, at construction. Only the delegation's OUTER window
+    // was re-read per call, so a gate built while the two role packets were live went on signing
+    // after they expired — inside the window, with nobody's authorization behind it.
+    const roleKeys = keys();
+    const delegation = validated(roleKeys);
+    // Authorizations expire 2026-10-14; the delegation's window runs to 2026-10-15.
+    const afterRoles = new Date("2026-10-14T12:00:00.000Z");
+    const reasons = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0), now: afterRoles,
+      civilDate: "2026-10-14" }).reasons.join(" | ");
+    expect(reasons).toMatch(/ROLE_AUTHORIZATION_EXPIRED: the reviewer's authorization/);
+    expect(reasons).toMatch(/ROLE_AUTHORIZATION_EXPIRED: the judge's authorization/);
+    // Still inside the delegation's own window, which is exactly why the outer check missed it.
+    expect(reasons).not.toMatch(/WINDOW:/);
+
+    // End to end through the gate: built while live, refuses once they lapse.
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context: { ...context, civilDate: "2026-10-14" }, now: NOW, nowProvider: () => afterRoles,
+      sign: async () => ({ ack: true }) });
+    await expect(gate.signRecordJudge({ binding: bindingFor(0) }))
+      .rejects.toThrow(/ROLE_AUTHORIZATION_EXPIRED/);
+  });
+
+  it("refuses a role key that is not a readable object", () => {
+    // Without the guard the five-field read yields undefined for everything and the failure
+    // surfaces three layers down as a signature mismatch, naming the wrong cause.
+    const roleKeys = keys();
+    for (const bad of [null, undefined, "a-key", 7, [roleKeys.reviewer]]) {
+      expect(() => validateRecordJudgeDelegation(signedDelegation({ roleKeys }),
+        { roleKeys: { ...roleKeys, judge: bad }, now: NOW })).toThrow(/ROLE_KEYS_INVALID/);
+    }
+    // A class instance is not plain data either, whatever fields it carries.
+    class Credential { constructor(from) { Object.assign(this, from); } }
+    expect(() => validateRecordJudgeDelegation(signedDelegation({ roleKeys }),
+      { roleKeys: { ...roleKeys, judge: new Credential(roleKeys.judge) }, now: NOW }))
+      .toThrow(/ROLE_KEYS_INVALID/);
+  });
+
+  it("requires two principals, not merely two credentials", () => {
+    // One person holding two credentials is one person signing both halves.
+    const principal = testRoleKey("same-person");
+    // A genuinely different credential — its own Ed25519 key pair and its own credentialId —
+    // held by the same principal.
+    const second = { ...testRoleKey("same-person"), credentialId: "test-same-person-second-card" };
+    const roleKeys = { reviewer: principal, judge: second };
+    expect(principal.credentialId).not.toBe(second.credentialId);
+    expect(principal.principalId).toBe(second.principalId);
+    expect(() => validateRecordJudgeDelegation(signedDelegation({ roleKeys }), { roleKeys, now: NOW }))
+      .toThrow(/ROLE_SEPARATION_REQUIRED/);
+  });
+
+  it("refuses an unreadable resolution rather than throwing past the audit trail", async () => {
+    // Adopting a resolver result that carries a Date or a class instance must REFUSE. A throw
+    // beats the push into `decisions`, leaving a silent gap where a refusal belongs.
+    const delegation = validated();
+    for (const shape of [{ errors: [], warnings: [], at: new Date() }, { errors: new Set(), warnings: [] }]) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, resolution: shape,
+        delegation, binding: bindingFor(0) });
+      expect(decision.permitted).toBe(false);
+      expect(decision.reasons.join(" | ")).toMatch(/PROOF_RESOLUTION: no readable proof resolution/);
+    }
+    // And the refusal reaches the audit trail instead of escaping as an exception.
+    const roleKeys = keys();
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context: { ...context, resolution: { errors: [], warnings: [], at: new Date() } },
+      now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+    await expect(gate.signRecordJudge({ binding: bindingFor(0) })).rejects.toThrow(/DELEGATED_APPROVAL_REFUSED/);
+    expect(gate.decisions).toHaveLength(1);
+    expect(gate.decisions.at(-1).reasons.join(" | ")).toMatch(/PROOF_RESOLUTION/);
+  });
+
+  it("types the source's capture-derived fields as observations", () => {
+    // Allowlisted but checked nowhere and typed as nothing, they accepted arbitrary structure
+    // under a delegated signature — the assertion-side hole, left open on the sibling.
+    const delegation = validated();
+    const decide3 = (sourceOverrides) => authorizeDelegatedRecordJudgeSigning({
+      ...context, delegation, binding: bindingFor(0, {}, sourceOverrides) });
+    expect(decide3({ provenanceReceiptHash: null }).reasons.join(" | "))
+      .toMatch(/capture-derived field\(s\) are not observations: provenanceReceiptHash/);
+    expect(decide3({ contentHash: { smuggled: "payload" } }).reasons.join(" | "))
+      .toMatch(/are not observations: contentHash/);
+    expect(decide3({ captureHash: ["x"], observedAt: 17 }).reasons.join(" | "))
+      .toMatch(/are not observations: captureHash, observedAt/);
+    // Strings, and absence, both still pass.
+    expect(decide3({ contentHash: sha("c"), captureHash: sha("h"),
+      provenanceReceiptHash: sha("r"), observedAt: "2026-09-22T11:00:00.000Z" }).permitted).toBe(true);
+    expect(decide3({}).permitted).toBe(true);
+  });
+
+  it("refuses a source that is not a readable object", () => {
+    const delegation = validated();
+    for (const source of [null, "a-source", 7, ["a-source"]]) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+        binding: bindingFor(0, { sources: [source] }) });
+      expect(decision.permitted).toBe(false);
+      expect(decision.reasons.join(" | ")).toMatch(/SOURCE_IDENTITY/);
+    }
+  });
+
+  it("hands out an audit trail the caller cannot rewrite", async () => {
+    const roleKeys = keys();
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+    await gate.signRecordJudge({ binding: bindingFor(0) });
+    expect(gate.decisions).toHaveLength(1);
+    expect(Object.isFrozen(gate.decisions)).toBe(true);
+    expect(() => { gate.decisions.length = 0; }).toThrow();
+    expect(gate.decisions).toHaveLength(1);
+  });
+
   it("brands a validated delegation in a way a caller cannot forge", () => {
     const roleKeys = keys();
     const delegation = signedDelegation({ roleKeys });

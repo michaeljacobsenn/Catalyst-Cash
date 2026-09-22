@@ -187,14 +187,23 @@ const BINDING_KEYS = [
  * `observedAt`) that a re-affirmation does not require to be present, so requiring all fifteen
  * would refuse honest shapes. Anything *outside* the list is smuggling.
  */
+/**
+ * The source's capture-derived fields: present on a real capture, absent on a re-affirmation that
+ * does not carry one, and never pinned to a baseline value. They are the source-side counterpart
+ * of `CAPTURE_DERIVED_ASSERTION_KEYS` and are typed the same way.
+ */
+const SOURCE_OBSERVATION_KEYS = ["captureHash", "contentHash", "observedAt", "provenanceReceiptHash"];
+
 const SOURCE_KEYS = new Set([
   "captureHash", "captureKind", "captureMediaType", "contentHash", "extractionAlgorithm",
   "extractionContractHash", "finalUrl", "observedAt", "officialHostApprovalHash",
   "provenanceReceiptHash", "redirectHosts", "registryEntryHash", "sourceId", "sourceRole", "url",
 ]);
 
+// Compared as structure, not as a joined string: a key containing the separator could otherwise
+// spell two keys and pass. Latent today, because every pinned key is independently consumed.
 const exactKeys = (value, keys) => plain(value)
-  && Object.keys(value).sort().join("\n") === [...keys].sort().join("\n");
+  && JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
 
 /**
  * The bytes a role signs. The core excludes both authorizations, so each role signs the same
@@ -271,7 +280,7 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
   // standing config carries, so the two expire on comparable horizons.
   if (start === null || end === null || end <= start || end - start > MAX_WINDOW_MS
     || nowMs < start || nowMs >= end) fail("DELEGATION_WINDOW_INVALID");
-  if (!plain(roleKeys) || !plain(roleKeys.reviewer) || !plain(roleKeys.judge)) fail("ROLE_KEYS_INVALID");
+  if (!plain(roleKeys)) fail("ROLE_KEYS_INVALID");
   // The trust anchor is adopted too, and this is the input the first pass at "adopt everything"
   // missed. Each role key was read three times and its `credentialId` twice; a two-answer
   // accessor on `credentialId` showed one value to the signature check and another to the
@@ -280,7 +289,10 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
   // because a caller may legitimately carry a live private-key handle alongside them and that is
   // not plain data.
   const roles = adoptUntrusted(Object.fromEntries(["reviewer", "judge"].map((name) => {
+    // Read once, then guarded — guarding `roleKeys[name]` and reading it again validated an
+    // object that was subsequently discarded.
     const key = roleKeys[name];
+    if (!plain(key)) fail("ROLE_KEYS_INVALID");
     return [name, { credentialId: key.credentialId, principalId: key.principalId,
       publicKeyPem: key.publicKeyPem, validFrom: key.validFrom, validUntil: key.validUntil }];
   })));
@@ -312,7 +324,10 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
     } catch { verified = false; }
     if (!verified) fail("ROLE_SIGNATURE_INVALID");
   }
-  if (roles.reviewer.credentialId === roles.judge.credentialId) fail("ROLE_SEPARATION_REQUIRED");
+  // Two credentials held by one principal is one person signing both halves, which is what the
+  // rule exists to prevent; comparing only the credential let that through.
+  if (roles.reviewer.credentialId === roles.judge.credentialId
+    || roles.reviewer.principalId === roles.judge.principalId) fail("ROLE_SEPARATION_REQUIRED");
   // `delegation` is already an owned, deeply frozen copy; only the new outer object needs it.
   const validated = Object.freeze({ ...delegation, coreHash });
   validatedDelegations.add(validated);
@@ -404,6 +419,17 @@ export function authorizeDelegatedRecordJudgeSigning({
     return refusal(["SOURCE_IDENTITY: the source carries unpinned field(s): " + strayKeys.sort().join(", ")],
       ["SOURCE_IDENTITY"]);
   }
+  // The source's four capture-derived fields float for the same reason the assertions' three do,
+  // and were typed for neither. Allowlisted but unchecked, they accepted arbitrary structure
+  // under a delegated signature. They float as strings, exactly as the assertion keys do.
+  const untypedFloats = SOURCE_OBSERVATION_KEYS.filter((key) => {
+    const value = binding.sources[0][key];
+    return value !== undefined && typeof value !== "string";
+  });
+  if (untypedFloats.length > 0) {
+    return refusal(["SOURCE_IDENTITY: capture-derived field(s) are not observations: " + untypedFloats.join(", ")],
+      ["SOURCE_IDENTITY"]);
+  }
 
   // Bounds that are not about the evidence at all, checked before it.
   // `revoked` must be an explicit `false`. Read as a plain truthiness test, an absent or
@@ -417,6 +443,17 @@ export function authorizeDelegatedRecordJudgeSigning({
   const nowMs = now instanceof Date ? now.getTime() : NaN;
   if (!Number.isFinite(nowMs) || nowMs < windowStart || nowMs >= windowEnd) {
     reasons.push("WINDOW: outside the delegation's civil window");
+  }
+  // The two role authorizations expire on their OWN clocks, inside the delegation's window and
+  // usually well before it. `validateRecordJudgeDelegation` checked them once; a gate built while
+  // they were live then went on signing indefinitely, because only the outer window was re-read
+  // per call. Checked here so it holds for the gated path and the direct one alike, and read off
+  // the validated, frozen document rather than anything a caller supplies.
+  for (const [name, label] of [["reviewerAuthorization", "reviewer"], ["judgeAuthorization", "judge"]]) {
+    const expires = iso(delegation[name]?.expiresAt);
+    if (expires === null || nowMs >= expires) {
+      reasons.push(`ROLE_AUTHORIZATION_EXPIRED: the ${label}'s authorization is no longer in force`);
+    }
   }
   if (!Number.isSafeInteger(signedToday) || signedToday >= delegation.maxAnchorsPerCivilDay) {
     reasons.push(`DAILY_LIMIT: ${signedToday} anchor(s) already signed for ${civilDate}`);
@@ -507,7 +544,11 @@ export function authorizeDelegatedRecordJudgeSigning({
   // `resolution` had exactly the shape `revoked` was just fixed for: `?.length ?? 0` read an
   // absent, null, numeric or string resolution as a clean proof. A resolver that did not run, or
   // whose result never arrived, is not evidence that the proof resolved cleanly.
-  const resolved = adoptUntrusted(resolution);
+  // Adopting it must not THROW: a resolver result carrying a Date or a class instance is a
+  // refusable observation, not a programming error, and a throw here would beat the push into
+  // `decisions` and leave the audit trail with a silent gap where a refusal belongs.
+  let resolved = null;
+  try { resolved = adoptUntrusted(resolution); } catch { resolved = null; }
   if (!plain(resolved) || !Array.isArray(resolved.errors) || !Array.isArray(resolved.warnings)) {
     note("PROOF_RESOLUTION", "no readable proof resolution was supplied");
   } else {
@@ -552,7 +593,9 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
   // by `authorizeDelegatedRecordJudgeSigning` when that is called directly, which is the path the
   // tests use to pin a clock deliberately.
   return {
-    decisions,
+    // A frozen snapshot per read. Handing out the live array let a caller rewrite the audit
+    // trail of what this gate decided.
+    get decisions() { return Object.freeze([...decisions]); },
     async signRecordJudge(request) {
       // The context is spread FIRST. Spread last, a caller-supplied `context.delegation` or
       // `context.binding` replaced the ones the gate had validated — the signer then approved a
