@@ -51,17 +51,32 @@ const identityOrNull = (value) => (typeof value === "string" && ID.test(value) ?
  * These rows ARE the audit for this component, so a submitter must not be able to forge structure
  * in one: newlines that fake a second reason, ANSI escapes that erase the screen, and unbounded
  * length are the payload, not the identifier. A well-formed identifier is published as it is;
- * anything else is JSON-escaped — which renders a control character visibly and inertly rather
- * than executing it — and truncated. `JSON.stringify` is given a throwing getter and a circular
- * object by the same callers, so it is guarded, and `String(value)` is never used on caller data
- * because `Symbol.toPrimitive` is theirs to define.
+ * anything else is rendered with every control and format character escaped as `\uXXXX` — so it
+ * shows, visibly and inertly, rather than acting — and truncated. `JSON.stringify` is guarded
+ * because the same callers hand it a throwing getter and a circular object, and `String(value)` is
+ * never used on caller data because `Symbol.toPrimitive` is theirs to define.
+ *
+ * `JSON.stringify` alone escapes only C0. Round 11 (F-11) found DEL, the C1 block — which holds a
+ * single-byte CSI — and U+2028/U+2029 surviving it raw; bidirectional overrides and zero-width
+ * characters (Unicode `Cf`) can reorder or hide text the same way. They are all escaped now, on
+ * the fallback branch as well, and *before* truncation so an escape is never cut in half.
  */
+const UNSAFE_IN_REASON = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const inert = (text) => text.replace(UNSAFE_IN_REASON,
+  (character) => "\\u" + character.codePointAt(0).toString(16).padStart(4, "0"));
 function printable(value) {
   if (typeof value === "string" && ID.test(value)) return value;
   let rendered = null;
   try { rendered = JSON.stringify(value); } catch { rendered = null; }
   if (typeof rendered !== "string") rendered = Object.prototype.toString.call(value);
-  return rendered.length > 200 ? rendered.slice(0, 197) + "..." : rendered;
+  rendered = inert(rendered);
+  if (rendered.length <= 200) return rendered;
+  // Cut at 197 without splitting an escape or a surrogate pair.
+  let cut = 197;
+  const escape = rendered.lastIndexOf("\\u", cut);
+  if (escape >= 0 && escape + 6 > cut) cut = escape;
+  if (cut > 0 && /[\uD800-\uDBFF]/u.test(rendered[cut - 1])) cut -= 1;
+  return rendered.slice(0, cut) + "...";
 }
 
 // Only `validateRecordJudgeDelegation` puts a document in here, and nothing can forge membership.

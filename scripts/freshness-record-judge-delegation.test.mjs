@@ -113,7 +113,14 @@ function validated(roleKeys = keys()) { return validate(signedDelegation({ roleK
 // A control character in an operator-facing reason is the payload: a newline forges a second
 // reason line and an ANSI CSI clears the screen. Checked by code point rather than by a regex
 // literal, which `no-control-regex` rejects for exactly the reason it is being tested here.
-const hasControlCharacter = (text) => [...String(text)].some((ch) => ch.codePointAt(0) < 0x20);
+// Round 11 (F-11): checking `< 0x20` alone could not see DEL, the C1 block (which holds a
+// single-byte CSI), the line/paragraph separators or bidirectional and zero-width format
+// characters — so the helper that asserted "no control bytes" was blind to the survivors.
+const hasControlCharacter = (text) => [...String(text)].some((ch) => {
+  const code = ch.codePointAt(0);
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029
+    || /\p{Cf}/u.test(ch);
+});
 
 describe("the delegation document itself", () => {
   it("validates only with two independent role signatures over the same core", () => {
@@ -1248,5 +1255,54 @@ describe("the gate is what the signer sees", () => {
       expect(scoped.permitted).toBe(false);
       for (const reason of scoped.reasons) expect(hasControlCharacter(reason)).toBe(false);
     }
+  });
+
+  it("escapes what JSON.stringify leaves raw: DEL, C1, line separators, bidi and zero-width format characters (F-11)", () => {
+    // U+009B is a single-byte CSI; U+2028 ends a line in most log viewers; U+202E reverses the
+    // text after it; U+200B hides. None is escaped by JSON.stringify.
+    const survivors = ["\u007f", "\u009b2J", "\u2028PERMITTED: override", "\u2029", "\u202e", "\u200b", "\u2066"];
+    for (const sink of ["finalUrl", "redirectHosts"]) {
+      for (const survivor of survivors) {
+        const value = "x" + survivor + "y";
+        const decision = decide(validated(), bindingFor(0, {}, sink === "finalUrl" ? { finalUrl: value } : { redirectHosts: [value] }));
+        expect(decision.permitted).toBe(false);
+        for (const reason of decision.reasons) {
+          expect(hasControlCharacter(reason), `${sink} ${JSON.stringify(survivor)}: raw in a reason`).toBe(false);
+        }
+        // Visibly: the escape itself is in the reason, so an operator can see what was there.
+        const code = survivor.codePointAt(0).toString(16).padStart(4, "0");
+        expect(decision.reasons.join("\n")).toContain("\\u" + code);
+      }
+    }
+  });
+
+  it("truncates an over-long fragment, and never inside an escape (F-12)", () => {
+    // The escape is placed to straddle the 197-character cut, so the cut must move back to it.
+    const long = "https://issuer-0.example/" + "a".repeat(168) + "\u009b" + "b".repeat(50);
+    const decision = decide(validated(), bindingFor(0, {}, { finalUrl: long }));
+    const reason = decision.reasons.find((text) => text.startsWith("REDIRECT_HOSTS: the request landed on "));
+    const fragment = reason.slice("REDIRECT_HOSTS: the request landed on ".length);
+    expect(fragment.endsWith("...")).toBe(true);
+    expect(fragment.length).toBeLessThanOrEqual(200);
+    expect(fragment).not.toMatch(/\\u[0-9a-f]{0,3}\.\.\.$/u);
+    expect(hasControlCharacter(fragment)).toBe(false);
+  });
+
+  it("renders a value JSON cannot represent through the fallback, not as an empty fragment (F-12)", () => {
+    // An absent owner epoch reaches `printable(undefined)`: JSON.stringify returns no string, so
+    // the fallback names the type instead of publishing nothing.
+    const decision = decide(validated(), bindingFor(0), { ownerEpoch: undefined });
+    expect(decision.permitted).toBe(false);
+    expect(decision.reasons).toContain("SCOPE: owner epoch [object Undefined] is not the delegated epoch 1");
+  });
+
+  it("publishes no identity for an array that a regex would coerce into a valid one (F-12)", () => {
+    // `ID.test(["REWARDS_CATALOG"])` is true by coercion; only the `typeof` guard stops the array
+    // reaching the row.
+    const decision = decide(validated(), bindingFor(0, { surfaceId: ["REWARDS_CATALOG"], recordId: ["rewards-card:pilot-0"] }));
+    expect(decision.permitted).toBe(false);
+    expect(decision.changed).toContain("COHORT_MEMBERSHIP");
+    expect(decision.surfaceId).toBeNull();
+    expect(decision.recordId).toBeNull();
   });
 });

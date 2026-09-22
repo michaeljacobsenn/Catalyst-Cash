@@ -1,0 +1,660 @@
+#!/usr/bin/env node
+// Production anchor renewal: the caller that puts a record-judge signing path behind
+// `renewPilotAnchor`, chosen by an explicit configuration.
+//
+// Before this file the chain `runDailyPilotCycle -> renewPilotAnchor -> assemble ->
+// signRecordJudge` had no production binding: `assemble` was "pre-bound by the operator" and
+// the K-2 delegation gate was called only from its own tests. This module is that binding.
+// It decides four things and nothing else:
+//
+//   1. **Which signing path runs**, from `<root>/pilot-anchor-renewal.json` (0600, owner, one
+//      link): `K1_SUPERVISED` calls the signer directly with a named person present and never
+//      reads a delegation; `K2_DELEGATED` puts every binding through `delegatedRecordJudgeSigner`
+//      and never calls the signer for a binding the gate refuses.
+//   2. **Whether it may run at all.** A production invocation requires `activation: "ACTIVE"`
+//      and PRODUCTION role keys. A qualification invocation requires `INACTIVE`, TEST role keys
+//      and a disposable root outside the operational ledger — TEST evidence can never become
+//      operational authority through this file.
+//   3. **That a civil day renews at most once.** The day is claimed with an exclusive create
+//      before anything is captured; a restart finds the claim and refuses, whatever state the
+//      earlier process reached. Every delegated signature is journaled before the signer runs,
+//      so the gate's one-anchor-per-day bound is fed from durable state, not from memory.
+//   4. **What a refusal says.** Every stop writes an outcome file and returns a report naming
+//      what moved and what a person would have to re-decide.
+//
+// It performs no acquisition itself (the metered capture is `environment.captureAttempt`),
+// holds no key (the signer is `environment.recordJudgeSign`), and installs, issues or activates
+// nothing.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { assemblePilotAnchorFromPublishedAttempt, renewPilotAnchor } from "./freshness-pilot-anchor-build.mjs";
+import {
+  DELEGATED_APPROVAL_CONDITIONS, assertionSetHash, delegatedRecordJudgeSigner, validateRecordJudgeDelegation,
+} from "./freshness-record-judge-delegation.mjs";
+import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+
+export const ANCHOR_RENEWAL_CONFIG = "pilot-anchor-renewal.json";
+export const ANCHOR_RENEWAL_TYPE = "pilot-anchor-renewal";
+export const SIGNING_PATH = Object.freeze({ SUPERVISED: "K1_SUPERVISED", DELEGATED: "K2_DELEGATED" });
+export const ROLE_KEYS_TYPE = "record-judge-delegation-role-keys";
+export const TIME_ZONE = "America/New_York";
+
+const CONFIG_KEYS = [
+  "activation", "appSnapshotCommit", "delegation", "environmentModule", "expectedHosts", "expectedSourceCount",
+  "journalRoot", "ledgerPath", "maximumStarts", "ownerEpoch", "ownerPrincipalId", "revocation", "schemaVersion",
+  "signingPath", "stateRoot", "type",
+];
+const ROLE_KEY_FIELDS = ["credentialId", "principalId", "publicKeyPem", "validFrom", "validUntil"];
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const COMMIT = /^[a-f0-9]{40}$/u;
+const HOST = /^[a-z0-9.-]{1,253}$/u;
+
+const fail = (code, detail) => {
+  throw Object.assign(new TypeError("pilot anchor renewal: " + code + (detail ? ": " + detail : "")), { code });
+};
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const plain = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value)
+  && Object.getPrototypeOf(value) === Object.prototype;
+const exactKeys = (value, keys) => plain(value)
+  && JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
+const absolute = (value) => typeof value === "string" && path.isAbsolute(value) && path.resolve(value) === value;
+const identityOrNull = (value) => (typeof value === "string" && ID.test(value) ? value : null);
+const codeOf = (error) => {
+  try {
+    const code = error?.code;
+    return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(code) ? code : "UNEXPECTED_FAILURE";
+  } catch { return "UNEXPECTED_FAILURE"; }
+};
+// Reports, outcome files and the daily receipt are operator-facing and may carry runtime error
+// text, so control and format characters are escaped as they are in the gate's own reasons.
+const UNSAFE_IN_REPORT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const messageOf = (error) => {
+  try {
+    return String(error?.message ?? error).slice(0, 600).replace(UNSAFE_IN_REPORT,
+      (character) => "\\u" + character.codePointAt(0).toString(16).padStart(4, "0"));
+  } catch { return "unreadable failure"; }
+};
+
+/** A file only its owner can write, not a link, not shared. Returns the parsed value and its hash. */
+function readProtectedJson(file, label) {
+  if (!absolute(file)) fail("PROTECTED_FILE_PATH_REQUIRED", label);
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+  catch (error) { fail("PROTECTED_FILE_UNREADABLE", `${label} (${codeOf(error)})`); }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0
+      || stat.size < 2 || stat.size > 4 * 1024 * 1024) fail("PROTECTED_FILE_REQUIRED", label);
+    const bytes = fs.readFileSync(fd);
+    let value;
+    try { value = JSON.parse(bytes.toString("utf8")); } catch { fail("PROTECTED_FILE_INVALID_JSON", label); }
+    return { value, sha256: sha256(bytes) };
+  } finally { fs.closeSync(fd); }
+}
+
+function protectedDirectory(directory, label) {
+  if (!absolute(directory)) fail("PROTECTED_DIRECTORY_REQUIRED", label);
+  let stat;
+  try { stat = fs.lstatSync(directory); } catch { fail("PROTECTED_DIRECTORY_REQUIRED", label); }
+  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0
+    || fs.realpathSync(directory) !== directory) fail("PROTECTED_DIRECTORY_REQUIRED", label);
+  return directory;
+}
+
+/** The civil day of `when` in the pilot's zone, as YYYY-MM-DD. */
+export function civilDateOf(when, timeZone = TIME_ZONE) {
+  if (!(when instanceof Date) || !Number.isFinite(when.getTime())) fail("RENEWAL_CLOCK_INVALID");
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+    .formatToParts(when);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/**
+ * The renewal configuration, validated in full before anything else is read.
+ *
+ * K-1 must name no delegation and no revocation source: supervised signing is exactly what it
+ * was, and a K-1 configuration that carried a delegation would be one edit away from K-2 with
+ * no change in what the file says it is. K-2 must name both.
+ */
+export function readAnchorRenewalConfiguration(root) {
+  if (!absolute(root)) fail("RENEWAL_ROOT_REQUIRED");
+  protectedDirectory(root, "renewal root");
+  const { value: config, sha256: configSha256 } = readProtectedJson(path.join(root, ANCHOR_RENEWAL_CONFIG), "renewal configuration");
+  const invalid = (detail) => fail("RENEWAL_CONFIGURATION_INVALID", detail);
+  if (!exactKeys(config, CONFIG_KEYS)) invalid("the key set is not the pinned one");
+  if (config.schemaVersion !== 1 || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
+  if (!["INACTIVE", "ACTIVE"].includes(config.activation)) invalid("activation");
+  if (!Object.values(SIGNING_PATH).includes(config.signingPath)) invalid("signingPath");
+  for (const key of ["stateRoot", "journalRoot", "ledgerPath"]) if (!absolute(config[key])) invalid(key);
+  if (config.environmentModule !== null && !absolute(config.environmentModule)) invalid("environmentModule");
+  if (config.activation === "ACTIVE" && config.environmentModule === null) invalid("an ACTIVE renewal names its environment module");
+  if (!COMMIT.test(config.appSnapshotCommit || "")) invalid("appSnapshotCommit");
+  if (typeof config.ownerPrincipalId !== "string" || !ID.test(config.ownerPrincipalId)) invalid("ownerPrincipalId");
+  if (!Number.isSafeInteger(config.ownerEpoch) || config.ownerEpoch < 1) invalid("ownerEpoch");
+  if (!Array.isArray(config.expectedHosts) || config.expectedHosts.length === 0
+    || config.expectedHosts.some((host) => typeof host !== "string" || !HOST.test(host))) invalid("expectedHosts");
+  if (!Number.isSafeInteger(config.expectedSourceCount) || config.expectedSourceCount < 1) invalid("expectedSourceCount");
+  if (!Number.isSafeInteger(config.maximumStarts) || config.maximumStarts < config.expectedSourceCount) invalid("maximumStarts");
+  if (config.signingPath === SIGNING_PATH.SUPERVISED) {
+    if (config.delegation !== null || config.revocation !== null) invalid("K1_SUPERVISED names no delegation and no revocation source");
+  } else {
+    if (!exactKeys(config.delegation, ["documentFile", "roleKeysFile"])
+      || !absolute(config.delegation.documentFile) || !absolute(config.delegation.roleKeysFile)) invalid("delegation");
+    if (!exactKeys(config.revocation, ["policyFile"]) || !absolute(config.revocation.policyFile)) invalid("revocation");
+  }
+  return Object.freeze({ ...config, expectedHosts: Object.freeze([...config.expectedHosts]), configSha256 });
+}
+
+/**
+ * Production against qualification, decided once and never inferred.
+ *
+ * Qualification is only ever INACTIVE, only ever inside the OS temporary directory and never
+ * against the approved ledger. Production is only ever ACTIVE. There is no third mode.
+ */
+function assertInvocationMode(config, qualification) {
+  if (!qualification) {
+    if (config.activation !== "ACTIVE") fail("RENEWAL_CONFIGURATION_INACTIVE",
+      "this configuration is staged, not activated; a production renewal refuses it");
+    return "PRODUCTION";
+  }
+  if (config.activation !== "INACTIVE") fail("QUALIFICATION_REQUIRES_INACTIVE_CONFIGURATION");
+  const temporary = fs.realpathSync(os.tmpdir()) + path.sep;
+  for (const key of ["stateRoot", "journalRoot", "ledgerPath"]) {
+    if (!config[key].startsWith(temporary)) fail("QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT", key);
+  }
+  let ledger = config.ledgerPath;
+  try { ledger = fs.realpathSync(config.ledgerPath); } catch { /* an absent ledger is not the approved one */ }
+  if (ledger === APPROVED_ACQUISITION_LEDGER || config.ledgerPath === APPROVED_ACQUISITION_LEDGER) {
+    fail("QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT", "ledgerPath");
+  }
+  return "QUALIFICATION";
+}
+
+/** The two delegation role keys, from a protected file that states which environment they serve. */
+function readRoleKeys(file, expectedEnvironment) {
+  const { value } = readProtectedJson(file, "delegation role keys");
+  if (!exactKeys(value, ["environment", "judge", "reviewer", "schemaVersion", "type"])
+    || value.schemaVersion !== 1 || value.type !== ROLE_KEYS_TYPE
+    || !exactKeys(value.reviewer, ROLE_KEY_FIELDS) || !exactKeys(value.judge, ROLE_KEY_FIELDS)) {
+    fail("DELEGATION_ROLE_KEYS_INVALID");
+  }
+  if (value.environment !== expectedEnvironment) {
+    fail("DELEGATION_ROLE_KEYS_ENVIRONMENT_MISMATCH", `${expectedEnvironment} keys are required, the file holds ${String(value.environment)}`);
+  }
+  return Object.freeze({ reviewer: Object.freeze({ ...value.reviewer }), judge: Object.freeze({ ...value.judge }) });
+}
+
+/**
+ * The A6 floor's answer for this lifecycle: `false` when it is open, `true` when it has been
+ * revoked, `null` when it cannot be read. Only an explicit `false` is permission.
+ *
+ * The floor is read directly rather than through a signed A6 authority, because an authority
+ * lives at most an hour and an unattended day would otherwise read "unknown" every morning.
+ */
+export async function revocationFloorStatus({ policyFile, stateRoot, pinnedKeys = undefined, now = new Date() }) {
+  try {
+    const { value: policy } = readProtectedJson(policyFile, "A6 issuance policy");
+    if (policy?.stateRoot !== stateRoot) return Object.freeze({ revoked: null, detail: "the policy's state root is not this renewal's" });
+    const floor = await loadA6AuthorityRevocationFloor({ root: path.join(stateRoot, "a6-authority-revocations"),
+      policy, now, ...(pinnedKeys ? { pinnedKeys } : {}) });
+    if (floor.sequence > 0 && floor.active === null) {
+      return Object.freeze({ revoked: true, detail: `the lifecycle was revoked at floor sequence ${floor.sequence}` });
+    }
+    return Object.freeze({ revoked: false, detail: `floor sequence ${floor.sequence}, active ${floor.active?.authorityId ?? "genesis"}` });
+  } catch (error) {
+    return Object.freeze({ revoked: null, detail: messageOf(error).slice(0, 300) });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The durable journal: one claim per civil day, one immutable outcome per claim, and an
+// append-only record of every signing request.
+
+function journalPaths(config) {
+  return Object.freeze({ root: config.journalRoot, days: path.join(config.journalRoot, "anchor-days"),
+    refusals: path.join(config.journalRoot, "refusals"),
+    signing: path.join(config.journalRoot, "record-judge-signing.jsonl") });
+}
+
+function syncDirectory(directory) {
+  const fd = fs.openSync(directory, fs.constants.O_RDONLY);
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
+/** Exclusive, durable create. Throws EEXIST when the file is already there. */
+function durableCreate(file, value) {
+  const fd = fs.openSync(file, "wx", 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+  syncDirectory(path.dirname(file));
+}
+
+function appendSigningRow(file, row) {
+  const fd = fs.openSync(file, "a", 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(row) + "\n"); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+}
+
+export function readSigningJournal(file) {
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch (error) { if (error?.code !== "ENOENT") throw error; }
+  const rows = [];
+  let malformed = text !== "" && !text.endsWith("\n") ? 1 : 0;
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    try {
+      const row = JSON.parse(line);
+      if (!plain(row) || typeof row.type !== "string" || typeof row.civilDate !== "string") malformed += 1;
+      else rows.push(row);
+    } catch { malformed += 1; }
+  }
+  return { rows, malformed };
+}
+
+/**
+ * How many anchors this civil day has already had signatures requested for, other than the one
+ * in hand. Unreadable accounting is not zero: it is reported as NaN, which the gate refuses.
+ */
+export function anchorsSignedOn(journal, civilDate, currentAttemptId) {
+  if (journal.malformed > 0) return NaN;
+  return new Set(journal.rows.filter((row) => row.civilDate === civilDate && row.type === "SIGNING_REQUESTED"
+    && row.attemptId !== currentAttemptId).map((row) => row.attemptId)).size;
+}
+
+function dayFiles(paths, civilDate) {
+  return { claim: path.join(paths.days, civilDate + ".claim.json"), outcome: path.join(paths.days, civilDate + ".outcome.json") };
+}
+
+function readJsonOrNull(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
+}
+
+function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === "EPERM"; }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reporting.
+
+const CONDITION_BY_ID = new Map(DELEGATED_APPROVAL_CONDITIONS.map((condition) => [condition.id, condition]));
+
+/** One line per refused binding: what moved, and what a person would have to decide again. */
+export function actionableDecisionLines(decisions) {
+  return decisions.filter((decision) => !decision.permitted).map((decision) => {
+    const who = `${decision.surfaceId ?? "<unnamed surface>"}/${decision.recordId ?? "<unnamed record>"}`;
+    if (decision.changed.length > 0) {
+      const decide = decision.changed.map((id) => CONDITION_BY_ID.get(id)?.human ?? id).join("; ");
+      return `${who}: configuration changed (${decision.changed.join(", ")}) — a person must re-decide: ${decide}. `
+        + `Reasons: ${decision.reasons.join(" | ")}`;
+    }
+    return `${who}: a bound of the delegation was not met, which is not a judgement call — ${decision.reasons.join(" | ")}`;
+  });
+}
+
+const ACTIONS = Object.freeze({
+  RENEWAL_CONFIGURATION_INACTIVE: "The configuration is staged INACTIVE. Activation is Michael's decision (packet rows J and K); nothing ran.",
+  DELEGATION_REVOKED: "The A6 floor has revoked this lifecycle, so delegated signing is closed. A new authority lifecycle and a new delegation are required; switching to K1_SUPERVISED is the same-day alternative.",
+  DELEGATION_REVOCATION_UNKNOWN: "The revocation floor could not be read; unknown is not permission. Restore the floor or the policy file, or sign under K1_SUPERVISED today.",
+  DELEGATION_SCOPE_MISMATCH: "The delegation does not cover this configuration. Correct the configuration, or issue a delegation for this scope; nothing was captured.",
+  DELEGATION_UNUSABLE: "The delegation did not validate. Re-issue it with both role signatures inside its window, or sign under K1_SUPERVISED today; nothing was captured.",
+  SUPERVISOR_REQUIRED: "K1_SUPERVISED needs the person supervising today's signing named with --supervised-by; nothing was captured.",
+  ANCHOR_DAY_ALREADY_RENEWED: "Today's anchor was already renewed. A second renewal on the same civil day is refused; continue the day with the anchor that exists.",
+  ANCHOR_DAY_ALREADY_FAILED: "Today's renewal already ran and failed; its outcome file says why. The day is not retried; the next civil day is unaffected.",
+  ANCHOR_DAY_INTERRUPTED: "An earlier renewal claimed today and recorded no outcome. Nothing is re-run: whatever it captured stays on the ledger and anything it signed stays journaled. The next civil day is unaffected.",
+  ANCHOR_DAY_IN_PROGRESS: "Another live process holds today's renewal. Nothing was started.",
+  DELEGATED_APPROVAL_REFUSED: "The delegation refused at least one binding, so no anchor was assembled and nothing refused was signed. Each line below names what changed.",
+});
+
+function report(fields) {
+  return Object.freeze({ schemaVersion: 1, type: "pilot-anchor-renewal-report", ...fields });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The delegation preflight: everything that can refuse K-2 before a single start is spent.
+
+async function delegatedPreflight({ config, mode, clock, pinnedKeys }) {
+  const expectedEnvironment = mode === "PRODUCTION" ? "PRODUCTION" : "TEST";
+  const roleKeys = readRoleKeys(config.delegation.roleKeysFile, expectedEnvironment);
+  const { value: document, sha256: documentSha256 } = readProtectedJson(config.delegation.documentFile, "delegation document");
+  let validated;
+  try {
+    validated = validateRecordJudgeDelegation(document, { roleKeys, now: clock() });
+  } catch (error) {
+    return { refusal: { stoppedAt: "DELEGATION_UNUSABLE", reason: codeOf(error), detail: messageOf(error) } };
+  }
+  const scope = [];
+  if (validated.stateRoot !== config.stateRoot) scope.push("stateRoot");
+  if (validated.appSnapshotCommit !== config.appSnapshotCommit) scope.push("appSnapshotCommit");
+  if (validated.ownerEpoch !== config.ownerEpoch) scope.push("ownerEpoch");
+  if (validated.ownerPrincipalId !== config.ownerPrincipalId) scope.push("ownerPrincipalId");
+  if (scope.length > 0) {
+    return { refusal: { stoppedAt: "DELEGATION_SCOPE_MISMATCH", reason: scope.join(","),
+      detail: `the delegation and the configuration disagree on ${scope.join(", ")}` } };
+  }
+  const revocation = () => revocationFloorStatus({ policyFile: config.revocation.policyFile, stateRoot: config.stateRoot,
+    pinnedKeys, now: clock() });
+  const status = await revocation();
+  if (status.revoked !== false) {
+    return { refusal: { stoppedAt: status.revoked === true ? "DELEGATION_REVOKED" : "DELEGATION_REVOCATION_UNKNOWN",
+      reason: status.revoked === true ? "REVOKED" : "UNKNOWN", detail: status.detail } };
+  }
+  return { document, documentSha256, roleKeys, validated, revocation };
+}
+
+/**
+ * Renew one civil day's anchor under the configured signing path.
+ *
+ * Returns a report and never throws for an operational refusal; a configuration that cannot be
+ * read at all throws, because there is no journal to report into.
+ *
+ * `environment` is the runtime binding:
+ *   - `captureAttempt()` — the metered capture (production: `anchorCaptureAttempt` over the
+ *     candidate runtime's FULL entry);
+ *   - `latestPublishedFullAttemptId()` / `receiptAttemptId(hash)` — reads of the runtime ledger
+ *     (`runtimeLedgerQueries` below);
+ *   - `assemblyInputs({ meteredAttemptId })` — the assembler's inputs, minus the signer, the
+ *     snapshot and the instant, which this function pins;
+ *   - `recordJudgeSign(request)` — the signing capability. Production custody is Michael's.
+ * `qualification` is `{ pinnedKeys }` for a disposable TEST run and absent in production.
+ */
+export async function renewConfiguredPilotAnchor({ root, environment, supervisor = null, qualification = null }) {
+  const config = readAnchorRenewalConfiguration(root);
+  const clock = typeof environment?.clock === "function" ? environment.clock : () => new Date();
+  const started = clock();
+  const civilDate = civilDateOf(started);
+  const base = { civilDate, signingPath: config.signingPath, activation: config.activation,
+    configSha256: config.configSha256, supervisor: identityOrNull(supervisor) };
+  const refused = (stoppedAt, reason, detail, extra = {}) => report({ ...base, code: 78, status: "REFUSED",
+    stoppedAt, reason, detail: detail ?? null, action: ACTIONS[stoppedAt] ?? null, ...extra });
+
+  let mode;
+  try { mode = assertInvocationMode(config, qualification); }
+  catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
+  for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "receiptAttemptId", "assemblyInputs", "recordJudgeSign"]) {
+    if (typeof environment?.[name] !== "function") return refused("RENEWAL_ENVIRONMENT_INCOMPLETE", name);
+  }
+  const paths = journalPaths(config);
+  try { protectedDirectory(paths.root, "journal root"); }
+  catch (error) { return refused(codeOf(error), "journal root", messageOf(error)); }
+  // From here every refusal is also kept as evidence, because a refusal that exists only in a
+  // process's stdout is gone the moment the scheduler rotates its log.
+  const refusedWithEvidence = (...args) => {
+    const outcome = refused(...args);
+    try {
+      fs.mkdirSync(paths.refusals, { recursive: true, mode: 0o700 });
+      const file = path.join(paths.refusals, `${civilDate}T${started.toISOString().slice(11, 23).replace(/[:.]/gu, "")}-`
+        + `${outcome.stoppedAt}-${crypto.randomUUID().slice(0, 8)}.json`);
+      durableCreate(file, outcome);
+      return report({ ...outcome, evidence: { refusal: file } });
+    } catch (error) {
+      return report({ ...outcome, evidenceWriteFailed: codeOf(error) });
+    }
+  };
+
+  // Authority first, before the day is claimed and before any start is spent: a refusal here
+  // costs nothing and can be corrected and retried the same day.
+  let delegation = null;
+  if (config.signingPath === SIGNING_PATH.SUPERVISED) {
+    if (base.supervisor === null) return refusedWithEvidence("SUPERVISOR_REQUIRED", "SUPERVISOR_REQUIRED", null);
+  } else {
+    try {
+      delegation = await delegatedPreflight({ config, mode, clock, pinnedKeys: qualification?.pinnedKeys });
+    } catch (error) {
+      return refusedWithEvidence("DELEGATION_UNUSABLE", codeOf(error), messageOf(error));
+    }
+    if (delegation.refusal) {
+      return refusedWithEvidence(delegation.refusal.stoppedAt, delegation.refusal.reason, delegation.refusal.detail);
+    }
+  }
+
+  // The FULL attempt that was newest before capture, read before the day is claimed so a runtime
+  // that cannot be read refuses without spending the day.
+  let latestBefore;
+  try { latestBefore = environment.latestPublishedFullAttemptId(); }
+  catch (error) { return refusedWithEvidence("RUNTIME_LEDGER_UNREADABLE", codeOf(error), messageOf(error)); }
+
+  // One renewal per civil day, claimed durably before anything is captured.
+  fs.mkdirSync(paths.days, { recursive: true, mode: 0o700 });
+  const files = dayFiles(paths, civilDate);
+  try {
+    durableCreate(files.claim, { schemaVersion: 1, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
+      pid: process.pid, mode, signingPath: config.signingPath, configSha256: config.configSha256,
+      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor });
+  } catch (error) {
+    if (error?.code !== "EEXIST") return refusedWithEvidence("ANCHOR_DAY_CLAIM_FAILED", codeOf(error), messageOf(error));
+    const claim = readJsonOrNull(files.claim);
+    const outcome = readJsonOrNull(files.outcome);
+    const stoppedAt = outcome ? (outcome.status === "RENEWED" ? "ANCHOR_DAY_ALREADY_RENEWED" : "ANCHOR_DAY_ALREADY_FAILED")
+      : processAlive(claim?.pid) && claim?.pid !== process.pid ? "ANCHOR_DAY_IN_PROGRESS" : "ANCHOR_DAY_INTERRUPTED";
+    return refusedWithEvidence(stoppedAt, stoppedAt, `claim ${files.claim}` + (outcome ? `, outcome ${files.outcome}` : ""),
+      { priorClaim: claim, priorOutcome: outcome ? { status: outcome.status, stoppedAt: outcome.stoppedAt ?? null } : null });
+  }
+
+  const decisions = [];
+  const signed = [];
+  let meteredAttemptId = null;
+  const finish = (fields) => {
+    const outcome = report({ ...base, mode, meteredAttemptId, ...fields,
+      decisions: decisions.map((decision) => ({ permitted: decision.permitted, surfaceId: decision.surfaceId,
+        recordId: decision.recordId, changed: [...decision.changed], reasons: [...decision.reasons] })),
+      signed: [...signed], evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
+    try { durableCreate(files.outcome, outcome); }
+    catch (error) { return report({ ...outcome, code: 78, outcomeWriteFailed: codeOf(error) }); }
+    return outcome;
+  };
+
+  // Every signing call still running. The assembler signs bindings concurrently and a refusal
+  // rejects the whole assembly at once, while a sibling the gate permitted may still be mid-way
+  // through signing; the outcome is written only after all of them have settled, so it records
+  // what was actually signed rather than what had been signed by the time the first one failed.
+  const inflight = new Set();
+  const signRecordJudge = (request) => {
+    const running = signOne(request);
+    inflight.add(running);
+    running.then(() => inflight.delete(running), () => inflight.delete(running));
+    return running;
+  };
+  const settleInflight = async () => { while (inflight.size > 0) await Promise.allSettled([...inflight]); };
+  const signOne = async (request) => {
+    const binding = request?.binding;
+    const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
+      recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
+    const signWith = async (approvedBinding) => {
+      appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString() });
+      const acknowledgement = await environment.recordJudgeSign({ binding: approvedBinding, index: request.index,
+        recordContractHash: request.recordContractHash, bridge: request.bridge, approvedAt: request.approvedAt,
+        proofAttemptId: meteredAttemptId });
+      appendSigningRow(paths.signing, { ...row, type: "SIGNED", at: clock().toISOString() });
+      signed.push({ surfaceId: row.surfaceId, recordId: row.recordId });
+      return acknowledgement;
+    };
+    // K-1: the supervised path, unchanged. A named person is present and signs directly.
+    if (config.signingPath === SIGNING_PATH.SUPERVISED) return signWith(binding);
+    // K-2: a gate per binding, so the attempt the binding's own receipt resolves to and the
+    // resolver's answer for THIS binding reach the decision. Only plain evidence crosses into
+    // the gate; the bridge (a Map of Buffers the gate would rightly refuse to adopt) is held
+    // here and handed to the signer alongside the binding the gate approved.
+    const status = await delegation.revocation();
+    const gate = delegatedRecordJudgeSigner({
+      delegation: delegation.document, roleKeys: delegation.roleKeys, now: clock(), nowProvider: clock,
+      context: {
+        attemptId: environment.receiptAttemptId(binding?.sources?.[0]?.provenanceReceiptHash),
+        meteredAttemptId, civilDate, appSnapshotCommit: config.appSnapshotCommit, resolution: request?.resolution,
+        signedToday: anchorsSignedOn(readSigningJournal(paths.signing), civilDate, meteredAttemptId),
+        revoked: status.revoked, stateRoot: config.stateRoot, ownerEpoch: config.ownerEpoch,
+        ownerPrincipalId: config.ownerPrincipalId,
+      },
+      sign: async (approved) => {
+        // Revocation closes signing immediately: consulted again at the instant of signing.
+        const now = await delegation.revocation();
+        if (now.revoked !== false) {
+          throw Object.assign(new TypeError("pilot anchor renewal: DELEGATION_REVOKED_AT_SIGNING: " + now.detail),
+            { code: "DELEGATION_REVOKED_AT_SIGNING" });
+        }
+        return signWith(approved.binding);
+      },
+    });
+    try {
+      return await gate.signRecordJudge({ binding });
+    } catch (error) {
+      const decision = gate.decisions.at(-1);
+      if (decision && !decision.permitted) {
+        appendSigningRow(paths.signing, { ...row, type: "REFUSED", at: clock().toISOString(),
+          changed: [...decision.changed], reasons: [...decision.reasons] });
+      }
+      throw error;
+    } finally {
+      decisions.push(...gate.decisions);
+    }
+  };
+
+  let renewal;
+  try {
+    renewal = await renewPilotAnchor({
+      ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
+      expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
+      captureAttempt: environment.captureAttempt, stateRoot: config.stateRoot,
+      assemble: async () => {
+        // The release instant is taken when assembly starts, after the capture: the reader refuses
+        // an observation more than five minutes after its release, and a real capture can take
+        // longer than that.
+        const generatedAt = clock().toISOString();
+        // The attempt the metered capture published: the newest committed, published FULL, and
+        // not the one that was newest before the capture ran.
+        meteredAttemptId = environment.latestPublishedFullAttemptId();
+        if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
+          fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+        }
+        const inputs = await environment.assemblyInputs({ meteredAttemptId });
+        if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
+        // The snapshot, the instant and the signer are this function's, never the environment's.
+        const { signRecordJudge: _ignored, appSnapshotCommit: _snapshot, generatedAt: _at, ...rest } = inputs;
+        return assemblePilotAnchorFromPublishedAttempt({ ...rest, appSnapshotCommit: config.appSnapshotCommit,
+          generatedAt, signRecordJudge });
+      },
+    });
+  } catch (error) {
+    await settleInflight();
+    const stoppedAt = codeOf(error);
+    return finish({ code: 78, status: "FAILED", stoppedAt, reason: stoppedAt, detail: messageOf(error),
+      action: ACTIONS[stoppedAt] ?? null, refusals: actionableDecisionLines(decisions),
+      note: "any starts the capture spent remain on the ledger; nothing is re-run today" });
+  }
+  return Object.freeze({ ...finish({ code: 0, status: "RENEWED", stoppedAt: null, receipt: renewal.receipt,
+    delegation: delegation ? { delegationId: delegation.validated.delegationId, coreHash: delegation.validated.coreHash,
+      documentSha256: delegation.documentSha256 } : null }), renewal });
+}
+
+/**
+ * The `renewAnchor` step `runDailyPilotCycle` expects: throws on any refusal, with the report
+ * attached and the stop code as the error code, so the day stops at the renewal with a reason.
+ */
+export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null }) {
+  return async () => {
+    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification });
+    if (outcome.code !== 0) {
+      throw Object.assign(new Error(`pilot anchor renewal: ${outcome.stoppedAt}: ${outcome.action ?? outcome.detail ?? ""}`),
+        { code: outcome.stoppedAt, report: outcome });
+    }
+    return outcome.renewal;
+  };
+}
+
+/** Reads of the runtime ledger that the renewal needs, against the runtime's own schema. */
+export function runtimeLedgerQueries(ledger) {
+  if (!ledger?.db?.prepare) fail("RUNTIME_LEDGER_REQUIRED");
+  return Object.freeze({
+    latestPublishedFullAttemptId() {
+      const row = ledger.db.prepare("SELECT attempt_id FROM attempts WHERE run_kind='FULL' AND state='COMMITTED' "
+        + "AND published_at IS NOT NULL AND artifact_path IS NOT NULL ORDER BY started_at DESC, attempt_id DESC LIMIT 1").get();
+      return row?.attempt_id ?? null;
+    },
+    receiptAttemptId(receiptCanonicalHash) {
+      if (typeof receiptCanonicalHash !== "string" || !/^[a-f0-9]{64}$/u.test(receiptCanonicalHash)) return null;
+      const rows = ledger.db.prepare("SELECT observation.attempt_id AS attempt_id FROM observation_transport_provenance provenance "
+        + "JOIN observations observation ON observation.observation_id=provenance.observation_id "
+        + "WHERE provenance.receipt_canonical_hash=?").all(receiptCanonicalHash);
+      return rows.length === 1 ? rows[0].attempt_id : null;
+    },
+  });
+}
+
+/**
+ * One pinned baseline record for a delegation, derived from a binding a person approved under
+ * K-1. Preparation only: a delegation built from these is inert until both roles sign it.
+ */
+export function delegationBaselineRecord(binding, { maxEvidenceLifetimeMs }) {
+  const source = binding?.sources?.[0];
+  if (!plain(binding) || !plain(source) || binding.sources.length !== 1) fail("BASELINE_BINDING_INVALID");
+  if (!Number.isSafeInteger(maxEvidenceLifetimeMs) || maxEvidenceLifetimeMs < 1) fail("BASELINE_LIFETIME_INVALID");
+  return Object.freeze({
+    surfaceId: binding.surfaceId, recordId: binding.recordId, recordValueHash: binding.recordValueHash,
+    proofTargetHash: binding.proofTargetHash, adapterId: binding.adapterId, adapterContractHash: binding.adapterContractHash,
+    sourceId: source.sourceId, sourceUrl: source.url, redirectHosts: [...source.redirectHosts], finalUrl: source.finalUrl,
+    sourceRole: source.sourceRole, registryEntryHash: source.registryEntryHash, captureKind: source.captureKind,
+    captureMediaType: source.captureMediaType, extractionAlgorithm: source.extractionAlgorithm,
+    extractionContractHash: source.extractionContractHash, officialHostApprovalHash: source.officialHostApprovalHash,
+    sourceAuthority: binding.sourceAuthority, bindingSchemaVersion: binding.schemaVersion,
+    assertionSetHash: assertionSetHash(binding.assertions), maxEvidenceLifetimeMs,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Command line. `--check` reads the configuration and runs every refusal that costs nothing —
+// mode, role keys, delegation validity, scope, revocation — without claiming the day or
+// capturing. Without it, the configuration must be ACTIVE and name its environment module.
+
+async function main(argv) {
+  const flags = new Map();
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index];
+    if (flag === "--check") { flags.set("--check", true); continue; }
+    if (!["--root", "--supervised-by"].includes(flag) || flags.has(flag) || argv[index + 1] === undefined) fail("USAGE",
+      "--root <protected root> [--supervised-by <principal>] [--check]");
+    flags.set(flag, argv[index + 1]);
+    index += 1;
+  }
+  const root = flags.get("--root");
+  if (!root) fail("USAGE", "--root is required");
+  const config = readAnchorRenewalConfiguration(root);
+  if (flags.get("--check")) {
+    const checks = { configuration: "valid", signingPath: config.signingPath, activation: config.activation,
+      civilDate: civilDateOf(new Date()) };
+    if (config.signingPath === SIGNING_PATH.DELEGATED) {
+      const expected = config.activation === "ACTIVE" ? "PRODUCTION" : "TEST";
+      const preflight = await delegatedPreflight({ config, mode: expected === "PRODUCTION" ? "PRODUCTION" : "QUALIFICATION",
+        clock: () => new Date() });
+      checks.delegation = preflight.refusal ?? { status: "usable", delegationId: preflight.validated.delegationId,
+        windowEnd: preflight.validated.windowEnd };
+    }
+    return { code: checks.delegation?.stoppedAt ? 78 : 0, report: { type: "pilot-anchor-renewal-check", ...checks } };
+  }
+  if (config.activation !== "ACTIVE" || config.environmentModule === null) {
+    return { code: 78, report: report({ code: 78, status: "REFUSED", stoppedAt: "RENEWAL_CONFIGURATION_INACTIVE",
+      action: ACTIONS.RENEWAL_CONFIGURATION_INACTIVE }) };
+  }
+  const binding = await import(pathToFileURL(config.environmentModule).href);
+  if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
+  const environment = await binding.bindAnchorRenewalEnvironment({ config });
+  const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: flags.get("--supervised-by") ?? null });
+  const { renewal: _renewal, ...printable } = outcome;
+  return { code: outcome.code, report: printable };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(({ code, report: output }) => {
+    process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+    process.exitCode = code;
+  }, (error) => {
+    process.stderr.write(JSON.stringify({ refused: codeOf(error), detail: messageOf(error) }) + "\n");
+    process.exitCode = 78;
+  });
+}
+
+export const renewalInternals = Object.freeze({ assertInvocationMode, readRoleKeys, delegatedPreflight });

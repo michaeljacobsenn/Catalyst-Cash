@@ -137,7 +137,7 @@ export function surfaceEvidenceLifetimeMs(plan, surfaceId) {
  */
 export function buildPilotAnchorReceiptBindings({
   html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
-  observedAt, evidenceLifetimeMsFor = (record) => surfaceEvidenceLifetimeMs(plan, record.surfaceId),
+  evidenceLifetimeMsFor = (record) => surfaceEvidenceLifetimeMs(plan, record.surfaceId),
 }) {
   if (!html || typeof hashJson !== "function" || !plan || !Array.isArray(records) || !records.length) {
     fail("ANCHOR_BINDING_INPUTS_REQUIRED");
@@ -152,6 +152,12 @@ export function buildPilotAnchorReceiptBindings({
   const receiptBySourceId = new Map(receipts.map((receipt) => [receipt.sourceId, receipt]));
   const extractionContractHash = html.hashCatalogRecordHtmlProofContract();
   const bindings = [];
+  // What the resolver actually said, per binding, so a signer that decides on it (the K-2 gate)
+  // reads the resolver's answer rather than an assumed clean one. The accepted resolver returns
+  // `{ errors, value }` and has no warning channel, so `warnings` is always empty — stated here
+  // rather than implied, because a gate that checks warnings is only as strong as the resolver
+  // that could report one. Any resolver error still refuses the whole build before a signer is asked.
+  const resolutions = [];
   for (const record of [...records].sort((left, right) => ordered(recordKey(left), recordKey(right)))) {
     const sourceId = sourceIdForRecord(record);
     const receipt = receiptBySourceId.get(sourceId);
@@ -166,6 +172,13 @@ export function buildPilotAnchorReceiptBindings({
     }
     const approvalSet = approvalSetBySourceId.get(sourceId);
     if (!approvalSet) fail("ANCHOR_OFFICIAL_HOST_APPROVAL_MISSING");
+    // The observation instant is the receipt's own retrieval time, per record. The accepted reader
+    // requires `source.observedAt === receipt.retrievedAt` exactly, so a single instant supplied by
+    // the caller is only right when every source happened to be fetched at that instant — true of
+    // the fixture, false of a real FULL attempt, where each source is fetched at its own moment.
+    const observedAt = receipt.retrievedAt;
+    if (typeof observedAt !== "string" || !Number.isFinite(Date.parse(observedAt))
+      || new Date(Date.parse(observedAt)).toISOString() !== observedAt) fail("ANCHOR_RECEIPT_RETRIEVAL_TIME_INVALID");
     const source = {
       sourceId: receipt.sourceId, sourceRole: receipt.sourceRole,
       registryEntryHash: receipt.sourceRegistryEntryHash, url: receipt.requestedUrl,
@@ -182,6 +195,7 @@ export function buildPilotAnchorReceiptBindings({
       return match.recordIdentity;
     });
     const extractText = extract.toString("utf8");
+    const resolutionErrors = [];
     const assertions = record.requiredAssertions.map((assertion) => {
       const identityValue = assertion.fieldPath === "/cardKey";
       const valueText = identityValue ? assertion.value : JSON.stringify(assertion.value);
@@ -196,6 +210,7 @@ export function buildPilotAnchorReceiptBindings({
         expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
         expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
       });
+      resolutionErrors.push(...resolved.errors);
       if (resolved.errors.length) {
         throw Object.assign(new TypeError("pilot anchor build: ANCHOR_RECORD_PROOF_UNRESOLVED:"
           + `${record.recordId}:${assertion.fieldPath}:${resolved.errors.join(",")}`),
@@ -207,6 +222,8 @@ export function buildPilotAnchorReceiptBindings({
     });
     const lifetimeMs = evidenceLifetimeMsFor(record);
     if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1) fail("ANCHOR_EVIDENCE_LIFETIME_INVALID");
+    resolutions.push(Object.freeze({ errors: Object.freeze([...resolutionErrors]), warnings: Object.freeze([]),
+      resolvedAssertions: assertions.length }));
     bindings.push({
       schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
       surfaceId: record.surfaceId, recordId: record.recordId,
@@ -215,7 +232,7 @@ export function buildPilotAnchorReceiptBindings({
       sourceAuthority: record.sourceAuthority, sources: [source], assertions,
     });
   }
-  return { bindings, contentArtifacts };
+  return { bindings, contentArtifacts, resolutions };
 }
 
 /**
@@ -230,7 +247,7 @@ export async function assemblePilotAnchorFromPublishedAttempt({
   ledger, exporter, html, recordControl, hashJson, plan, records,
   selectedReceiptCanonicalHashes, sourceIdForRecord,
   hostAttestations, hostApprovals, approvalSets, signRecordJudge,
-  appSnapshotCommit, releaseId, generatedAt, observedAt = generatedAt,
+  appSnapshotCommit, releaseId, generatedAt,
   guidance, reconciliationVersion, directory, evidenceLifetimeMsFor,
   approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"],
 }) {
@@ -248,9 +265,9 @@ export async function assemblePilotAnchorFromPublishedAttempt({
   try { receipts = JSON.parse(Buffer.from(receiptArtifact.bytes).toString("utf8")); }
   catch { fail("ANCHOR_RECEIPT_EXPORT_INVALID"); }
   const approvalSetBySourceId = new Map(approvalSets.map((set) => [set.sourceId, set]));
-  const { bindings, contentArtifacts } = buildPilotAnchorReceiptBindings({
+  const { bindings, contentArtifacts, resolutions } = buildPilotAnchorReceiptBindings({
     html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
-    observedAt, ...(evidenceLifetimeMsFor ? { evidenceLifetimeMsFor } : {}),
+    ...(evidenceLifetimeMsFor ? { evidenceLifetimeMsFor } : {}),
   });
   const provenance = {
     sourceRegistryCanonicalHash: ledger.getMeta("registry_hash"),
@@ -272,7 +289,7 @@ export async function assemblePilotAnchorFromPublishedAttempt({
     [artifact.name, { ...artifact, bytes: Buffer.from(artifact.bytesBase64, "base64") }]));
   collections["judge-acknowledgements.json"] = await Promise.all(bindings.map((binding, index) =>
     signRecordJudge({ binding, index, recordContractHash: plan.recordContractHash,
-      bridge: { document: unsigned, embedded }, approvedAt: generatedAt })));
+      bridge: { document: unsigned, embedded }, approvedAt: generatedAt, resolution: resolutions[index] })));
   const receiptBridge = buildNativeRewardsBridgeCandidate(bridgeArgs);
   const release = assemblePilotScopedRecordRelease({
     plan, appSnapshotCommit, releaseId, generatedAt, receiptBridge, bindings,
@@ -336,7 +353,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
  */
 export async function renewPilotAnchor({
   ledgerPath, expectedSourceCount, expectedHosts = [], maximumStarts = null,
-  campaign = PILOT_ANCHOR_CAMPAIGN, captureAttempt, assemble, stateRoot, generatedAt,
+  campaign = PILOT_ANCHOR_CAMPAIGN, captureAttempt, assemble, stateRoot, generatedAt = null,
 }) {
   if (typeof captureAttempt !== "function" || typeof assemble !== "function") fail("ANCHOR_RENEWAL_STEPS_REQUIRED");
   // Coverage is opt-in on the low-level guard so a caller can check a total alone; at the
@@ -356,12 +373,17 @@ export async function renewPilotAnchor({
     ledgerPath: resolved, beforeBytesSha256, expectedSourceCount, expectedHosts, campaign, maximumStarts,
   });
   const anchor = await assemble();
+  // A caller that assembles at the moment the capture has finished (the production renewal does,
+  // so a long capture cannot push its observations past the release instant) leaves `generatedAt`
+  // to the release itself; the receipt then describes the instant the release actually carries.
+  const receiptGeneratedAt = generatedAt ?? anchor?.release?.manifest?.generatedAt;
+  if (typeof receiptGeneratedAt !== "string" || !receiptGeneratedAt) fail("ANCHOR_RECEIPT_GENERATED_AT_REQUIRED");
   return Object.freeze({
     ...anchor,
     metering,
     receipt: pilotAnchorReceipt({
       release: anchor.release, verified: anchor.verified, bindings: anchor.bindings,
-      metering, stateRoot, directory: anchor.directory, generatedAt,
+      metering, stateRoot, directory: anchor.directory, generatedAt: receiptGeneratedAt,
     }),
   });
 }

@@ -116,8 +116,12 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // can name it and so its cleanup is the fixture's cleanup.
   const trust = hostHelper.createOfficialHostTestTrust({ root: path.join(root, "host-trust") });
   cleanupTasks.push(trust.cleanup);
+  // The ledger's clock is fixed at `now` unless a caller advances it: a caller that publishes
+  // several FULL attempts on one fixture must, because attempt ids are random and "latest" is
+  // ordered by start time first.
+  const clockState = { now };
   const ledger = new control.CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"), {
-    clock: () => new Date(now), officialHostTrustPolicy: trust.trustPolicy, ...transport.ledgerOptions });
+    clock: () => new Date(clockState.now), officialHostTrustPolicy: trust.trustPolicy, ...transport.ledgerOptions });
   const hash = control.hashJson;
   const plan = await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides);
   const recordControl = await native("lib/record-control.mjs");
@@ -168,6 +172,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   return { root, runtimeRoot, stateRoot, ledger, plan, selectedRecords, rawById, recordsBySource, sources, transport, trust,
     recordExpiryOffsetsMs,
     native, control, html, captures, hostHelper, host, approvals, exporter, manifest,
+    setLedgerNow(value) { clockState.now = value; },
     cleanup() {
       ledger.close(); for (const f of cleanupTasks) f();
       // A harness root that owns this fixture may already have removed it.
@@ -265,9 +270,12 @@ export async function prepareDisposableNativeRegistry(f, now) {
   return { attestations, hostApprovals, sets };
 }
 
-export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture, authority = null, activeSources = null }) {
+// The FULL attempt and the anchor assembly are separate steps so a production caller can run the
+// first inside its own metered capture and the second through its own signing path. The composed
+// helper below keeps the original one-call shape for every existing fixture.
+export async function publishDisposableFullAttempt(f, { now, executeCapture, authority = null, activeSources = null }) {
   authority ??= await prepareDisposableNativeRegistry(f, now);
-  const { ledger, control: { hashJson: hash, AttemptPublisher }, stateRoot, plan } = f;
+  const { ledger, control: { hashJson: hash, AttemptPublisher }, stateRoot } = f;
   const fullSources = activeSources ?? f.sources;
   const registeredActiveSourceIds = ledger.db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all()
     .map((row) => row.source_id);
@@ -315,35 +323,55 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
   }
   ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
   const selectedReceiptHashes = selectedDocuments.map((document) => document.receiptCanonicalHash);
-  const governedReleaseId = ledger.getMeta("governed_release_id") || "disposable-native-release";
-  const proof = await f.native("lib/record-release-proof-auth.mjs");
+  return { attempt, authority, selectedReceiptHashes };
+}
+
+/**
+ * Everything the production assembler needs except the signer and the snapshot a caller pins.
+ * The fixture supplies only what production cannot: the captured bytes (its own transport) and
+ * the official-host role packets.
+ */
+export async function disposableAnchorAssemblyInputs(f, { now, published }) {
+  const { ledger, control: { hashJson: hash }, plan } = f;
   const recordControl = await f.native("lib/record-control.mjs");
-  // Everything from here is the production anchor build. The fixture supplies only what
-  // production cannot: the captured bytes (its own transport) and the role signatures.
-  const anchor = await assemblePilotAnchorFromPublishedAttempt({
+  return {
     ledger, exporter: f.exporter, html: f.html, recordControl, hashJson: hash, plan,
-    records: f.selectedRecords, selectedReceiptCanonicalHashes: selectedReceiptHashes,
+    records: f.selectedRecords, selectedReceiptCanonicalHashes: published.selectedReceiptHashes,
     sourceIdForRecord: (record) => f.sources.find((source) =>
       f.recordsBySource.get(source.sourceId).some((candidate) => key(candidate) === key(record))).sourceId,
-    hostAttestations: authority.attestations, hostApprovals: authority.hostApprovals, approvalSets: authority.sets,
-    signRecordJudge: ({ binding, index, recordContractHash, bridge, approvedAt }) =>
-      f.hostHelper.signedCatalogRecordJudgeAcknowledgement({
-        binding, recordContractHash, approvedAt, trust: f.trust,
-        eventId: "disposable-record-judge-" + index, nonce: "disposable-record-nonce-" + index,
-        proofAttemptId: attempt.attemptId,
-        judgeProofPackageCanonicalHash: proof.hashCatalogRecordJudgeProofPackage({ binding, recordContractHash, bridge }) }),
-    appSnapshotCommit: snapshot, releaseId: governedReleaseId, generatedAt: now,
+    hostAttestations: published.authority.attestations, hostApprovals: published.authority.hostApprovals,
+    approvalSets: published.authority.sets,
+    releaseId: ledger.getMeta("governed_release_id") || "disposable-native-release", generatedAt: now,
     guidance: { contractVersion: "catalog-record-pilot-guidance-v1",
       controlContractHash: hash("disposable-control"), enforcementBundleHash: hash("disposable-enforcement") },
     reconciliationVersion: (await f.native("lib/record-denominator-reconciliation.mjs")).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
     // Each completed FULL anchor gets its own directory, so a caller that builds more than one
     // never depends on an earlier call having failed before its write.
-    directory: path.join(f.root, "release-" + attempt.attemptId),
+    directory: path.join(f.root, "release-" + published.attempt.attemptId),
     // The fixture's short-lived evidence keeps the disposable clock tight; production derives
     // the lifetime from the surface's own freshness SLA.
     evidenceLifetimeMsFor: (record) => f.recordExpiryOffsetsMs[record.recordId] ?? 30 * 60_000,
-  });
+  };
+}
+
+/** The TEST record-judge signer: the fixture's own judge key, never a production credential. */
+export async function disposableRecordJudgeSigner(f, { attemptId }) {
+  const proof = await f.native("lib/record-release-proof-auth.mjs");
+  return ({ binding, index, recordContractHash, bridge, approvedAt }) =>
+    f.hostHelper.signedCatalogRecordJudgeAcknowledgement({
+      binding, recordContractHash, approvedAt, trust: f.trust,
+      eventId: "disposable-record-judge-" + index, nonce: "disposable-record-nonce-" + index,
+      proofAttemptId: attemptId,
+      judgeProofPackageCanonicalHash: proof.hashCatalogRecordJudgeProofPackage({ binding, recordContractHash, bridge }) });
+}
+
+export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture, authority = null, activeSources = null }) {
+  const published = await publishDisposableFullAttempt(f, { now, executeCapture, authority, activeSources });
+  const inputs = await disposableAnchorAssemblyInputs(f, { now, published });
+  // Everything from here is the production anchor build.
+  const anchor = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: snapshot,
+    signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: published.attempt.attemptId }) });
   const { directory, release, verified, bindings } = anchor;
-  if (!ledger.getMeta("governed_release_id")) ledger.setMeta("governed_release_id", governedReleaseId);
+  if (!f.ledger.getMeta("governed_release_id")) f.ledger.setMeta("governed_release_id", inputs.releaseId);
   return { directory, release, verified, bindings };
 }

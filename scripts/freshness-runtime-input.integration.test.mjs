@@ -26,7 +26,10 @@ it("prepares through the real CLI without personal paths and exports identical i
     status: "INACTIVE", installed: false, scheduled: false, paidExecution: false,
     inputFileCount: 696,
     inputRootHash: "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32",
-    outputRootHash: "fb5d6e6bd4df9f3c2bb653dee5ae4d9fb773d97ec1b167edcbd620ca4da81130",
+    // Re-pinned for the acquisition-grant expiry: the prepared tree differs from the previous pin
+    // (fb5d6e6b…, reproduced exactly from the prior commit) only in lib/acquisition-approved-extension.mjs,
+    // lib/a6-bounded-watcher-admission.mjs and the manifest/candidate records of their hashes.
+    outputRootHash: "79f33ac0447595d84ec60a8404093aa924ef3f09f7b543c4eddc6adfb2625bc9",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
