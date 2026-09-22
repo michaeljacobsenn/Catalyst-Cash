@@ -173,7 +173,7 @@ describe("an unchanged configuration is re-affirmed automatically", () => {
     expect(DELEGATED_APPROVAL_CONDITIONS.map((entry) => entry.id)).toEqual([
       "COHORT_MEMBERSHIP", "RECORD_IDENTITY", "ADAPTER_CONTRACT", "SOURCE_IDENTITY", "REDIRECT_HOSTS",
       "EXTRACTION_CONTRACT", "OFFICIAL_HOST_APPROVAL", "ASSERTION_SET", "EVIDENCE_LIFETIME",
-      "APP_SNAPSHOT", "CAPTURE_PROVENANCE", "PROOF_RESOLUTION",
+      "APP_SNAPSHOT", "CAPTURE_PROVENANCE", "PROOF_RESOLUTION", "INPUT_READABILITY",
     ]);
     // Every published condition must be one the decision function can actually report. A listed
     // condition with no implementation is worse than an absent one: it reads as covered.
@@ -193,6 +193,8 @@ describe("an unchanged configuration is re-affirmed automatically", () => {
     probe(bindingFor(0, { expiresAt: "3000-01-01T00:00:00.000Z" }));
     probe(bindingFor(0), { appSnapshotCommit: "b".repeat(40) });
     probe(bindingFor(0), { attemptId: "other" });
+    // INPUT_READABILITY is published, so it must be reportable too — a Date is the ordinary slip.
+    probe(bindingFor(0, { observedAt: new Date("2026-09-22T11:00:00.000Z") }));
     probe(bindingFor(0), { resolution: { errors: ["X"], warnings: [] } });
     expect([...reportable].sort()).toEqual(DELEGATED_APPROVAL_CONDITIONS.map((entry) => entry.id).sort());
   });
@@ -297,8 +299,12 @@ describe("a change in what is being approved requires a person", () => {
     // object or an array there rides through unpinned. They float, but they float as strings.
     for (const payload of [{ pointer: "/x", smuggled: "anything" }, ["/x"], 7]) {
       const assertions = ASSERTIONS.map((assertion) => ({ ...assertion, locator: payload }));
-      expect(() => decide(validated(), bindingFor(0, { assertions })))
-        .toThrow(/ASSERTION_OBSERVATION_SHAPE/);
+      // Refused and RECORDED, not thrown: an unreadable observation is a refusable submission,
+      // and a throw here left the operator a bare cause with no row and no record identity.
+      const decision = decide(validated(), bindingFor(0, { assertions }));
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+      expect(decision.reasons.join(" | ")).toMatch(/ASSERTION_OBSERVATION_SHAPE/);
     }
     // A string, and an omitted key, both still work.
     expect(decide(validated(), bindingFor(0, {
@@ -514,12 +520,17 @@ describe("the gate is what the signer sees", () => {
     // instance or Date survived a "deep freeze" by reference.
     const delegation = validated();
     const carrier = { toJSON: () => ASSERTIONS[0].value, smuggled: "payload" };
-    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
-      binding: bindingFor(0, { assertions: [{ ...ASSERTIONS[0], value: carrier }, ASSERTIONS[1]] }) }))
-      .toThrow(/UNTRUSTED_INPUT_SHAPE/);
-    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
-      binding: bindingFor(0, { observedAt: new Date("2026-09-22T11:00:00.000Z") }) }))
-      .toThrow(/UNTRUSTED_INPUT_SHAPE/);
+    for (const binding of [
+      bindingFor(0, { assertions: [{ ...ASSERTIONS[0], value: carrier }, ASSERTIONS[1]] }),
+      bindingFor(0, { observedAt: new Date("2026-09-22T11:00:00.000Z") }),
+    ]) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding });
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+      expect(decision.reasons.join(" | ")).toMatch(/UNTRUSTED_INPUT_SHAPE/);
+      // The record it was about still reaches the operator.
+      expect(decision.recordId).toBe("rewards-card:pilot-0");
+    }
     expect(() => validateRecordJudgeDelegation({ ...signedDelegation({ roleKeys: keys() }),
       windowEnd: new Date("2026-10-15T00:00:00.000Z") }, { roleKeys: keys(), now: NOW }))
       .toThrow(/UNTRUSTED_INPUT_SHAPE|DELEGATION_INVALID/);
@@ -579,8 +590,11 @@ describe("the gate is what the signer sees", () => {
     // Truncation would silently drop pinned content and hash as though it had never been there.
     let deep = "leaf";
     for (let level = 0; level < 40; level += 1) deep = { deep };
-    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
-      binding: bindingFor(0, { sourceAuthority: deep }) })).toThrow(/UNTRUSTED_INPUT_SHAPE/);
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+      binding: bindingFor(0, { sourceAuthority: deep }) });
+    expect(decision.permitted).toBe(false);
+    expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+    expect(decision.reasons.join(" | ")).toMatch(/UNTRUSTED_INPUT_SHAPE/);
   });
 
   it("refuses an own __proto__ key rather than assigning it through the setter", () => {
@@ -589,8 +603,11 @@ describe("the gate is what the signer sees", () => {
     // key shorter than it looked.
     const poisoned = JSON.parse('{"fieldPath":"/cardKey","value":"pilot-card","__proto__":{"injected":true}}');
     expect(Object.hasOwn(poisoned, "__proto__")).toBe(true);
-    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
-      binding: bindingFor(0, { assertions: [poisoned, ASSERTIONS[1]] }) })).toThrow(/UNTRUSTED_INPUT_SHAPE/);
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+      binding: bindingFor(0, { assertions: [poisoned, ASSERTIONS[1]] }) });
+    expect(decision.permitted).toBe(false);
+    expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+    expect(decision.reasons.join(" | ")).toMatch(/UNTRUSTED_INPUT_SHAPE/);
   });
 
   it("adopts the whole request, not only its binding", async () => {
@@ -729,8 +746,36 @@ describe("the gate is what the signer sees", () => {
       const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
         binding: bindingFor(0, { sources: [source] }) });
       expect(decision.permitted).toBe(false);
-      expect(decision.reasons.join(" | ")).toMatch(/SOURCE_IDENTITY/);
+      // Pinned to the exact cause. Matching only `/SOURCE_IDENTITY/` passed three of these four
+      // through unrelated refusal paths, so the assertion could not fail for them.
+      expect(decision.reasons).toEqual(["SOURCE_IDENTITY: the pinned source is not readable"]);
+      expect(decision.changed).toEqual(["SOURCE_IDENTITY"]);
     }
+  });
+
+  it("refuses a key set whose member contains the separator, and not by joining it", () => {
+    // Kills the `exactKeys` structural comparison directly. Under the previous
+    // `Object.keys(...).join("\n")` form these two key sets produce the identical string, so the
+    // defence was live but no test distinguished it: reverting it left the suite green.
+    const delegation = validated();
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0, {}, { "url\nsourceId": "spliced", url: undefined, sourceId: undefined }) });
+    expect(decision.permitted).toBe(false);
+    expect(decision.reasons.join(" | ")).toMatch(/unpinned field\(s\)/);
+  });
+
+  it("expires a role authorization exactly at its own instant, not a millisecond later", () => {
+    // Pins the `>=` boundary. With `nowMs > expires` the suite stayed green, so the boundary the
+    // previous commit headlined was never actually held to a millisecond by any test.
+    const roleKeys = keys();
+    const delegation = validated(roleKeys);
+    const expiresAt = Date.parse(delegation.reviewerAuthorization.expiresAt);
+    const at = (ms) => authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0, { observedAt: new Date(ms - 3_600_000).toISOString(),
+        expiresAt: new Date(ms + 3_600_000).toISOString() }),
+      civilDate: new Date(ms).toISOString().slice(0, 10), now: new Date(ms) });
+    expect(at(expiresAt - 1).reasons.join(" | ")).not.toMatch(/ROLE_AUTHORIZATION_EXPIRED/);
+    expect(at(expiresAt).reasons.join(" | ")).toMatch(/ROLE_AUTHORIZATION_EXPIRED/);
   });
 
   it("hands out an audit trail the caller cannot rewrite", async () => {
@@ -784,6 +829,79 @@ describe("the gate is what the signer sees", () => {
     expect(signed).toEqual(["rewards-card:pilot-0"]);
     expect(gate.decisions.map((decision) => decision.permitted)).toEqual([true, false]);
     expect(gate.decisions[1].changed).toEqual(["ADAPTER_CONTRACT"]);
+  });
+
+  it("refuses unreadable evidence instead of throwing, and records every refusal", async () => {
+    // The class, not the instance. Four rounds running, a value crossed the boundary, something
+    // threw, and the throw beat the push into `decisions` — leaving a bare cause with no record
+    // where a refusal belonged. `resolution` was fixed; the binding and the request still did it.
+    const roleKeys = keys();
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+    const deep = (n) => { let value = "leaf"; for (let i = 0; i < n; i += 1) value = { value }; return value; };
+    const unreadable = [
+      ["a Date in the binding", { binding: bindingFor(0, { observedAt: new Date("2026-09-22T11:00:00.000Z") }) }],
+      ["a Buffer in a capture field", { binding: bindingFor(0, {}, { contentHash: Buffer.from("bytes") }) }],
+      ["a Map on the envelope", { binding: bindingFor(0), extra: new Map([["a", 1]]) }],
+      ["an envelope that is a Date", new Date("2026-09-22T11:00:00.000Z")],
+      ["an envelope forty deep", deep(40)],
+    ];
+    for (const [, request] of unreadable) {
+      await expect(gate.signRecordJudge(request)).rejects.toThrow(/DELEGATED_APPROVAL_REFUSED/);
+    }
+    // Every one produced a refusal ROW — the audit trail has no silent gaps.
+    expect(gate.decisions).toHaveLength(unreadable.length);
+    expect(gate.decisions.every((decision) => decision.permitted === false)).toBe(true);
+    expect(gate.decisions.every((decision) => decision.changed.includes("INPUT_READABILITY"))).toBe(true);
+    expect(DELEGATED_APPROVAL_CONDITIONS.map((condition) => condition.id)).toContain("INPUT_READABILITY");
+  });
+
+  it("refuses a truthy non-array redirect chain rather than crashing the decision", () => {
+    // `(source.redirectHosts || []).filter` rescued only the falsy shapes. A bare host string
+    // instead of a one-element array — an ordinary producer slip — threw a bare TypeError with no
+    // code out of a function whose contract is to return a refusal.
+    const delegation = validated();
+    for (const redirectHosts of ["issuer-0.example", {}, 7, true]) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+        binding: bindingFor(0, {}, { redirectHosts }) });
+      expect(decision.permitted).toBe(false);
+      expect(decision.reasons.join(" | ")).toMatch(/REDIRECT_HOSTS: no redirect chain recorded/);
+    }
+  });
+
+  it("requires capture-derived source fields to be shaped like observations, not merely strings", () => {
+    // Type alone let `""` through, which erases the pointer to the accounted fetch receipt just as
+    // completely as the `null` that was already refused, and let structure ride as a JSON string.
+    const delegation = validated();
+    const refused = [
+      { provenanceReceiptHash: "" }, { contentHash: "" }, { captureHash: "" },
+      { contentHash: "not-a-hash" }, { captureHash: JSON.stringify({ smuggled: true }) },
+      { observedAt: "whenever" },
+    ];
+    for (const sourceOverrides of refused) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+        binding: bindingFor(0, {}, sourceOverrides) });
+      expect(decision.permitted).toBe(false);
+      expect(decision.reasons.join(" | ")).toMatch(/capture-derived field\(s\) are not observations/);
+    }
+    // A real capture's shapes still pass, and absence is still permitted.
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0, {}, { contentHash: sha("bytes"), captureHash: sha("capture"),
+        provenanceReceiptHash: sha("receipt"), observedAt: "2026-09-22T11:00:00.000Z" }) }).permitted).toBe(true);
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding: bindingFor(0) }).permitted).toBe(true);
+  });
+
+  it("separates the two roles by key material, not only by their labels", () => {
+    // Two role keys carrying the identical publicKeyPem under two credentialIds and two
+    // principalIds is one key wearing two names — definitionally what the rule exists to stop.
+    const roleKeys = keys();
+    const shared = { ...roleKeys.reviewer, credentialId: "test-judge", principalId: "judge" };
+    expect(() => validate(signedDelegation({ roleKeys: { reviewer: roleKeys.reviewer, judge: shared } }),
+      { reviewer: roleKeys.reviewer, judge: shared })).toThrow(/ROLE_SEPARATION_REQUIRED/);
+    // A non-string principal cannot lean on strict equality to look like a second person.
+    const numeric = { ...roleKeys.judge, principalId: 1 };
+    expect(() => validate(signedDelegation({ roleKeys: { reviewer: roleKeys.reviewer, judge: numeric } }),
+      { reviewer: roleKeys.reviewer, judge: numeric })).toThrow(/ROLE_KEYS_INVALID/);
   });
 
   it("carries the decision on the refusal, so the reason survives to the operator", async () => {

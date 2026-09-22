@@ -189,10 +189,22 @@ const BINDING_KEYS = [
  */
 /**
  * The source's capture-derived fields: present on a real capture, absent on a re-affirmation that
- * does not carry one, and never pinned to a baseline value. They are the source-side counterpart
- * of `CAPTURE_DERIVED_ASSERTION_KEYS` and are typed the same way.
+ * does not carry one, and never pinned to a baseline value.
+ *
+ * They are the source-side counterpart of `CAPTURE_DERIVED_ASSERTION_KEYS`, but they are NOT typed
+ * the same way, and an earlier comment here claiming they were was false. The assertion side
+ * tolerates an explicit `null`; this side does not, and refuses it. The stricter reading is the
+ * right one — a hash that floats is still a hash — so the comment is corrected rather than the
+ * behaviour, because a reader reconciling the two would otherwise loosen this side to match.
+ *
+ * Typed AND formatted. Type alone let `""` through, which erases the pointer to the accounted
+ * fetch receipt just as completely as the `null` that is refused, and let arbitrary structure ride
+ * through as a JSON string. Each field states the shape a real capture produces.
  */
-const SOURCE_OBSERVATION_KEYS = ["captureHash", "contentHash", "observedAt", "provenanceReceiptHash"];
+const SOURCE_OBSERVATION_FORMATS = Object.freeze({
+  captureHash: HASH, contentHash: HASH, provenanceReceiptHash: HASH, observedAt: null,
+});
+const SOURCE_OBSERVATION_KEYS = Object.keys(SOURCE_OBSERVATION_FORMATS);
 
 const SOURCE_KEYS = new Set([
   "captureHash", "captureKind", "captureMediaType", "contentHash", "extractionAlgorithm",
@@ -326,8 +338,20 @@ export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new D
   }
   // Two credentials held by one principal is one person signing both halves, which is what the
   // rule exists to prevent; comparing only the credential let that through.
+  //
+  // Labels are not the control, though: two role keys carrying the IDENTICAL `publicKeyPem` under
+  // two credentialIds and two principalIds is definitionally one key wearing two names, and it
+  // validated while only the names were compared. The key material is compared too. Both
+  // principals must also be well-formed identifiers, so a non-string principal cannot rely on
+  // strict equality alone to tell two people apart.
+  // `typeof` first: `ID.test(1)` coerces to "1" and passes, so the regex alone let a non-string
+  // principal through to be separated by strict equality only.
+  for (const role of [roles.reviewer, roles.judge]) {
+    if (typeof role.principalId !== "string" || !ID.test(role.principalId)) fail("ROLE_KEYS_INVALID");
+  }
   if (roles.reviewer.credentialId === roles.judge.credentialId
-    || roles.reviewer.principalId === roles.judge.principalId) fail("ROLE_SEPARATION_REQUIRED");
+    || roles.reviewer.principalId === roles.judge.principalId
+    || roles.reviewer.publicKeyPem === roles.judge.publicKeyPem) fail("ROLE_SEPARATION_REQUIRED");
   // `delegation` is already an owned, deeply frozen copy; only the new outer object needs it.
   const validated = Object.freeze({ ...delegation, coreHash });
   validatedDelegations.add(validated);
@@ -365,6 +389,8 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
     automatic: "the binding's attempt is the metered anchor attempt for this civil day" }),
   Object.freeze({ id: "PROOF_RESOLUTION", human: "a proof that did not resolve cleanly",
     automatic: "the resolver returned no errors and no warnings" }),
+  Object.freeze({ id: "INPUT_READABILITY", human: "evidence this module can read at all",
+    automatic: "the request, its binding and the resolver's answer are plain, bounded data" }),
 ]);
 
 /**
@@ -374,7 +400,52 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
  * `revoked` is the A6 floor's answer. Both are supplied by the caller because both are state
  * this module must not be the owner of.
  */
-export function authorizeDelegatedRecordJudgeSigning({
+/** Thrown, never converted into a refusal: see the note in the wrapper below. */
+const AUTHORITY_FAILURES = new Set(["DELEGATION_NOT_VALIDATED", "DELEGATION_BOUNDS_UNREADABLE",
+  "CIVIL_DATE_REQUIRED"]);
+
+/**
+ * The boundary, not another instance of it.
+ *
+ * Four review rounds in a row found the same defect one input over: a value crossed in, something
+ * threw, and the throw beat the push into `decisions` — so the operator got a bare cause with no
+ * `surfaceId`, no `recordId`, no named condition and no audit row, exactly where a refusal
+ * belonged. Fixing `resolution` alone left `binding` and the request doing it, and a truthy
+ * non-array `redirectHosts` crashed a function whose whole contract is to RETURN a refusal.
+ *
+ * So the contract is enforced structurally here rather than restated at each input: this function
+ * evaluates inside a `try`, and ANY throw becomes an `INPUT_READABILITY` refusal. A shape nobody
+ * anticipated is refused and recorded rather than thrown, which is what the next input over would
+ * otherwise have cost. The inner guards remain — catching a crash is not a licence to cause one.
+ */
+export function authorizeDelegatedRecordJudgeSigning(request) {
+  try {
+    return evaluateDelegatedRecordJudgeSigning(request);
+  } catch (error) {
+    // Deliberately NOT everything. These three say the caller has no delegation to decide under,
+    // or did not supply the civil day the decision is about — an authority or caller-contract
+    // failure, not unreadable evidence. Turning them into a refusal row would imply a delegation
+    // existed and was consulted, so they stay hard throws.
+    if (AUTHORITY_FAILURES.has(error?.code)) throw error;
+    // A cause, never a stack: the operator needs to know the evidence was unreadable and which
+    // record it was for, and a best-effort read of the identity must not itself throw.
+    let surfaceId = null, recordId = null;
+    try {
+      const binding = request?.binding;
+      if (typeof binding?.surfaceId === "string") surfaceId = binding.surfaceId;
+      if (typeof binding?.recordId === "string") recordId = binding.recordId;
+    } catch { /* an identity that cannot be read is simply not reported */ }
+    const detail = typeof error?.code === "string" ? error.code : "UNREADABLE_INPUT";
+    return Object.freeze({
+      permitted: false, requiresHumanJudgment: true,
+      changed: Object.freeze(["INPUT_READABILITY"]),
+      reasons: Object.freeze(["INPUT_READABILITY: the evidence could not be read as plain data (" + detail + ")"]),
+      surfaceId, recordId, binding: null,
+    });
+  }
+}
+
+function evaluateDelegatedRecordJudgeSigning({
   delegation, binding: untrustedBinding, attemptId, meteredAttemptId, civilDate, appSnapshotCommit,
   resolution,
   signedToday = 0, revoked, stateRoot, ownerEpoch, ownerPrincipalId, now = new Date(),
@@ -424,7 +495,12 @@ export function authorizeDelegatedRecordJudgeSigning({
   // under a delegated signature. They float as strings, exactly as the assertion keys do.
   const untypedFloats = SOURCE_OBSERVATION_KEYS.filter((key) => {
     const value = binding.sources[0][key];
-    return value !== undefined && typeof value !== "string";
+    if (value === undefined) return false;
+    if (typeof value !== "string") return true;
+    // `""` is a string, and it erases the receipt pointer exactly as `null` does. A hash must
+    // look like one; `observedAt` must be an instant this module can actually place in time.
+    const format = SOURCE_OBSERVATION_FORMATS[key];
+    return format === null ? iso(value) === null : !format.test(value);
   });
   if (untypedFloats.length > 0) {
     return refusal(["SOURCE_IDENTITY: capture-derived field(s) are not observations: " + untypedFloats.join(", ")],
@@ -449,6 +525,13 @@ export function authorizeDelegatedRecordJudgeSigning({
   // they were live then went on signing indefinitely, because only the outer window was re-read
   // per call. Checked here so it holds for the gated path and the direct one alike, and read off
   // the validated, frozen document rather than anything a caller supplies.
+  //
+  // `expires === null` is kept deliberately and is NOT dead weight of the kind this module removed
+  // from `releaseClass`/`timezone`: those were unreachable checks on values the caller supplies,
+  // whereas this one reads the validated document and is the fail-closed arm if a future change
+  // ever lets an unparseable `expiresAt` reach here. Today `validateRecordJudgeDelegation` has
+  // already rejected that, so no test can distinguish it — which is why it is named here rather
+  // than presented as a condition that can fire.
   for (const [name, label] of [["reviewerAuthorization", "reviewer"], ["judgeAuthorization", "judge"]]) {
     const expires = iso(delegation[name]?.expiresAt);
     if (expires === null || nowMs >= expires) {
@@ -498,8 +581,13 @@ export function authorizeDelegatedRecordJudgeSigning({
   if (binding.adapterContractHash !== pinned.adapterContractHash) note("ADAPTER_CONTRACT", "adapterContractHash changed");
   if (source.sourceId !== pinned.sourceId) note("SOURCE_IDENTITY", "sourceId changed");
   if (source.url !== pinned.sourceUrl) note("SOURCE_IDENTITY", "the requested URL changed");
-  const unpinnedHosts = (source.redirectHosts || []).filter((host) => !pinned.redirectHosts.includes(host));
-  if (!Array.isArray(source.redirectHosts) || source.redirectHosts.length === 0) {
+  // Guarded BEFORE it is used. `|| []` rescues only the falsy shapes; a truthy non-array — a bare
+  // host string instead of a one-element array is the ordinary producer slip — reached `.filter`
+  // and threw a bare `TypeError` with no code out of a function that is supposed to return a
+  // refusal. `redirectHosts` was the one allowlisted source key neither typed nor safely compared.
+  const redirectHosts = Array.isArray(source.redirectHosts) ? source.redirectHosts : [];
+  const unpinnedHosts = redirectHosts.filter((host) => !pinned.redirectHosts.includes(host));
+  if (redirectHosts.length === 0) {
     note("REDIRECT_HOSTS", "no redirect chain recorded");
   } else if (unpinnedHosts.length > 0) {
     note("REDIRECT_HOSTS", "unpinned host(s): " + unpinnedHosts.join(", "));
@@ -606,10 +694,24 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
       // froze the window and expiry bounds at that instant for the life of the gate.
       // The WHOLE request is adopted, not just its binding. `{ ...request }` passed every other
       // key of the envelope through by reference, unadopted and still mutable after the decision.
-      const adoptedRequest = adoptUntrusted(request);
-      const decision = authorizeDelegatedRecordJudgeSigning({
-        ...context, delegation: validated, binding: adoptedRequest?.binding, now: nowProvider(),
-      });
+      // Adopting the ENVELOPE must not throw past the push either — the same audit gap the
+      // decision function now closes structurally. A request that is a Date, a class instance,
+      // forty levels deep or carrying a Map is an unreadable submission, not a programming
+      // error, and it earns a recorded refusal like every other one.
+      let adoptedRequest = null, adoptionFailed = null;
+      try { adoptedRequest = adoptUntrusted(request); }
+      catch (error) { adoptionFailed = typeof error?.code === "string" ? error.code : "UNREADABLE_INPUT"; }
+      const decision = adoptionFailed === null
+        ? authorizeDelegatedRecordJudgeSigning({
+          ...context, delegation: validated, binding: adoptedRequest?.binding, now: nowProvider(),
+        })
+        : Object.freeze({
+          permitted: false, requiresHumanJudgment: true,
+          changed: Object.freeze(["INPUT_READABILITY"]),
+          reasons: Object.freeze(["INPUT_READABILITY: the request could not be read as plain data ("
+            + adoptionFailed + ")"]),
+          surfaceId: null, recordId: null, binding: null,
+        });
       decisions.push(decision);
       if (!decision.permitted) {
         throw Object.assign(new TypeError("record judge delegation: DELEGATED_APPROVAL_REFUSED: "
