@@ -284,7 +284,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
             nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null,
             accounting: { ...compiled.accounting },
             outcomes: (Array.isArray(compiled.nativeOutcomes) ? compiled.nativeOutcomes : []).map((outcome) => ({
-              recordId: outcome?.recordId ?? null, runtimeBindingPrepared: outcome?.runtimeBindingPrepared === true,
+              recordId: outcome?.recordId ?? null, runtimeBindingPrepared: outcome?.runtimeBindingPrepared,
               reasonCodes: [...(outcome?.reasonCodes || [])] })) }; return compiled;
         }
         catch (error) {

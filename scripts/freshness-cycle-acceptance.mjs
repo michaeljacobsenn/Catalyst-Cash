@@ -78,7 +78,8 @@ function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation }) {
     && row.campaign.startsWith(SCOPED_CAMPAIGN_PREFIX)).length;
   const anchor = starts.filter((row) => row.campaign === PILOT_ANCHOR_CAMPAIGN).length;
   const foreign = appended.length - scoped - anchor;
-  return { prefixRetained: boundary >= 0, appended: appended.length, scoped, anchor, foreign, scopedGrant, anchorGrant };
+  return { prefixRetained: boundary >= 0, appended: starts.length, rows: appended.length,
+    scoped, anchor, foreign, scopedGrant, anchorGrant };
 }
 
 function compilationScope(compilation) {
@@ -126,7 +127,7 @@ function outcomeClosure(compilation) {
  * the anchor's own build receipt, which carries its metering evidence and the instant its
  * evidence stops being usable.
  */
-function anchorAccounted({ growth, anchorReceipt, asOf }) {
+function anchorAccounted({ growth, anchorReceipt, compilation, asOf }) {
   if (growth.anchor >= 1) return { ok: true, observed: `${growth.anchor} anchor start(s) in this window` };
   if (!plain(anchorReceipt)) return { ok: false, observed: "no anchor starts and no anchor build receipt" };
   const metered = plain(anchorReceipt.acquisition)
@@ -135,8 +136,14 @@ function anchorAccounted({ growth, anchorReceipt, asOf }) {
     && anchorReceipt.acquisition.campaign === PILOT_ANCHOR_CAMPAIGN;
   const usableUntil = Date.parse(anchorReceipt.evidenceUsableUntil);
   const live = Number.isFinite(usableUntil) && usableUntil > asOf.getTime();
-  return { ok: metered && live,
-    observed: `receipt ${metered ? "metered" : "unmetered"}, ${live ? "live" : "expired"} at ${asOf.toISOString()}` };
+  // A receipt for *some* anchor proves nothing about the one this day used. It must name the
+  // release and the bridge the compile actually read.
+  const bound = anchorReceipt.releaseId === compilation?.nativeReleaseId
+    && anchorReceipt.receiptBridgeBundleCanonicalHash === compilation?.nativeBridgeHash
+    && HASH.test(compilation?.nativeBridgeHash || "");
+  return { ok: metered && live && bound,
+    observed: `receipt ${metered ? "metered" : "unmetered"}, ${live ? "live" : "expired"} at ${asOf.toISOString()}`
+      + `, ${bound ? "bound to this day's anchor" : "not the anchor this day compiled against"}` };
 }
 
 /**
@@ -154,10 +161,10 @@ export function evaluateCountedCycle({
   const occurrence = receipt.occurrence;
   const compilation = receipt.compilation;
   const growth = ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation });
-  const anchorEvidence = anchorAccounted({ growth, anchorReceipt, asOf });
+  const anchorEvidence = anchorAccounted({ growth, anchorReceipt, compilation, asOf });
   const occurrenceId = plain(occurrence) && typeof occurrence.occurrence === "string" ? occurrence.occurrence : null;
   if (!occurrenceId) fail("OCCURRENCE_IDENTITY_REQUIRED");
-  const civilDate = (/:(\d{4}-\d\d-\d\d)$/u.exec(occurrenceId) || [])[1] || null;
+  const civilDate = civilDateOfOccurrence(occurrenceId);
   if (!civilDate) fail("OCCURRENCE_CIVIL_DATE_REQUIRED");
   // Notices are judged for *this* occurrence only. A clean day that also settled a leftover from
   // an earlier day publishes a notice for that leftover, and previously failed for it.
@@ -253,9 +260,15 @@ export function evaluateCountedCycle({
  */
 export function countedCycleVerdictHash(verdict) {
   const { verdictHash: _carried, ...core } = verdict;
-  return createHash("sha256")
-    .update(JSON.stringify({ ...core, criteria: (core.criteria || []).map((entry) => [entry.id, entry.satisfied]) }))
-    .digest("hex");
+  // The whole criteria rows, not just `[id, satisfied]`: their stated requirement and what was
+  // observed are the verdict's reasoning, and a hash that ignored them let those be rewritten.
+  return createHash("sha256").update(JSON.stringify(core)).digest("hex");
+}
+
+/** The civil day an occurrence is about. `daily:YYYY-MM-DD` is the bridge's own id format. */
+export function civilDateOfOccurrence(occurrence) {
+  const match = /^daily:(\d{4}-\d\d-\d\d)$/u.exec(typeof occurrence === "string" ? occurrence : "");
+  return match ? match[1] : null;
 }
 
 /**
@@ -270,13 +283,16 @@ export function summariseCountedCycles(verdicts, { required = 7 } = {}) {
   for (const entry of verdicts) {
     const verdict = plain(entry) && plain(entry.verdict) ? entry.verdict : null;
     if (!verdict || verdict.type !== "scoped-pilot-counted-cycle-verdict"
-      || !/^\d{4}-\d\d-\d\d$/u.test(verdict.civilDate || "") || typeof verdict.occurrence !== "string"
-      || !HASH.test(verdict.verdictHash || "")) {
+      || typeof verdict.occurrence !== "string" || !HASH.test(verdict.verdictHash || "")) {
       fail("VERDICT_ENTRY_INVALID");
     }
+    // The day is derived from the occurrence, never read from the field beside it. Carrying it
+    // was enough to let one day's verdict be relabelled seven times and pass.
+    const derived = civilDateOfOccurrence(verdict.occurrence);
+    if (!derived || derived !== verdict.civilDate) fail("VERDICT_CIVIL_DATE_MISMATCH");
     // The day is whatever the verdict itself is about. A caller-supplied label, if given, must
     // agree with it rather than replace it.
-    if (typeof entry.civilDate === "string" && entry.civilDate !== verdict.civilDate) fail("VERDICT_CIVIL_DATE_MISMATCH");
+    if (typeof entry.civilDate === "string" && entry.civilDate !== derived) fail("VERDICT_CIVIL_DATE_MISMATCH");
     // A carried hash is not evidence; recompute it. Editing a verdict's fields consistently
     // would otherwise let one good day be presented as seven edited ones.
     if (countedCycleVerdictHash(verdict) !== verdict.verdictHash) fail("VERDICT_HASH_MISMATCH");
@@ -286,11 +302,10 @@ export function summariseCountedCycles(verdicts, { required = 7 } = {}) {
     // answer is to report the conflict and count the day for nobody, not to discard the summary.
     if (seenHashes.has(verdict.verdictHash)) fail("DUPLICATE_VERDICT");
     seenHashes.add(verdict.verdictHash);
-    if (days.has(verdict.civilDate)) {
-      conflicts.set(verdict.civilDate,
-        [...(conflicts.get(verdict.civilDate) || [days.get(verdict.civilDate)]), verdict]);
+    if (days.has(derived)) {
+      conflicts.set(derived, [...(conflicts.get(derived) || [days.get(derived)]), verdict]);
     }
-    days.set(verdict.civilDate, verdict);
+    days.set(derived, verdict);
   }
   for (const date of conflicts.keys()) days.delete(date);
   const counted = [...days.entries()].filter(([, verdict]) => verdict.counted).map(([date]) => date).sort();
@@ -315,8 +330,12 @@ export function summariseCountedCycles(verdicts, { required = 7 } = {}) {
 //
 //   node scripts/freshness-cycle-acceptance.mjs --receipt <run-receipt.json> \
 //     --allocation <allocation.json> --ledger <acquisition-ledger.jsonl> \
-//     --ledger-prefix <sha256 recorded before the day> \
+//     --ledger-prefix <sha256 recorded before the cycle's FIRST acquisition> \
+//     [--anchor-receipt <anchor-build-receipt.json>] [--as-of <iso>] \
 //     [--worker-status <status.json>] [--tick <tick.json>]
+//
+// `--anchor-receipt` is how an anchor renewed before this cycle's ledger window is
+// accounted for; without it such a day fails `e2-anchor` though it is correct.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const argv = process.argv.slice(2);
@@ -330,6 +349,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const verdict = evaluateCountedCycle({
       receipt: read("--receipt"), allocation: read("--allocation"),
       ledgerPath: values["--ledger"], ledgerPrefixSha256: values["--ledger-prefix"],
+      anchorReceipt: read("--anchor-receipt"),
+      ...(values["--as-of"] ? { asOf: new Date(values["--as-of"]) } : {}),
       workerStatus: read("--worker-status"), tick: read("--tick"),
     });
     process.stdout.write(JSON.stringify(verdict, null, 2) + "\n");

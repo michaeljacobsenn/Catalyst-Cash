@@ -282,6 +282,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
   if (!metering || typeof metering.campaign !== "string" || !Number.isSafeInteger(metering.appendedStarts)) {
     fail("ANCHOR_RECEIPT_METERING_EVIDENCE_REQUIRED");
   }
+  if (!release?.manifest?.releaseId || !release.manifest.appSnapshotCommit) fail("ANCHOR_RECEIPT_RELEASE_REQUIRED");
   if (!Array.isArray(bindings) || bindings.length === 0) fail("ANCHOR_RECEIPT_BINDINGS_REQUIRED");
   const expiries = bindings.map((binding) => Date.parse(binding.expiresAt));
   if (expiries.some((value) => !Number.isFinite(value))) fail("ANCHOR_RECEIPT_BINDING_EXPIRY_INVALID");

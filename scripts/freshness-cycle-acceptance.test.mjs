@@ -314,6 +314,8 @@ describe("the verdict is about a specific day and anchor", () => {
 describe("the anchor half is a rolling window, not a civil day", () => {
   const anchorReceipt = (overrides = {}) => ({
     type: "scoped-pilot-anchor-build-receipt",
+    releaseId: "pilot-anchor-1",
+    receiptBridgeBundleCanonicalHash: sha("bridge"),
     acquisition: { campaign: PILOT_ANCHOR_CAMPAIGN, appendedStarts: 10 },
     evidenceUsableUntil: "2026-09-23T06:00:00.000Z",
     ...overrides,
@@ -348,15 +350,45 @@ describe("the anchor half is a rolling window, not a civil day", () => {
       anchorReceipt: anchorReceipt({ evidenceUsableUntil: "2026-09-22T12:00:00.000Z" }) })
       .failures).toContain("e2-anchor");
   });
+
+  it("refuses a receipt for some other anchor than the one the day compiled against", () => {
+    // A metered, live receipt still proves nothing unless it names this day's release and bridge.
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 },
+      anchorReceipt: anchorReceipt({ releaseId: "pilot-anchor-from-another-day" }) })
+      .failures).toContain("e2-anchor");
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 },
+      anchorReceipt: anchorReceipt({ receiptBridgeBundleCanonicalHash: sha("a different bridge") }) })
+      .failures).toContain("e2-anchor");
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 }, anchorReceipt: { evidenceUsableUntil: "2099-01-01T00:00:00.000Z",
+      acquisition: { campaign: PILOT_ANCHOR_CAMPAIGN, appendedStarts: 10 } } }).failures).toContain("e2-anchor");
+  });
 });
 
 describe("a carried verdict hash is not evidence", () => {
-  it("refuses a verdict whose fields were edited after it was produced", () => {
+  it("refuses seven copies of one day relabelled as seven days", () => {
+    // The civil date is derived from the occurrence, so editing the label and recomputing the
+    // hash no longer buys a second day. This exact set passed before the derivation.
+    const base = evaluate();
+    const relabelled = Array.from({ length: 7 }, (_item, index) => {
+      const verdict = { ...base, civilDate: `2026-09-${22 + index}` };
+      delete verdict.verdictHash;
+      return { verdict: { ...verdict, verdictHash: countedCycleVerdictHash(verdict) } };
+    });
+    expect(() => summariseCountedCycles(relabelled)).toThrow(/VERDICT_CIVIL_DATE_MISMATCH/);
+  });
+
+  it("refuses a criteria row whose stated reasoning was rewritten", () => {
     const verdict = { ...evaluate() };
+    verdict.criteria = verdict.criteria.map((entry) => ({ ...entry, observed: "looked fine to me" }));
+    expect(() => summariseCountedCycles([{ verdict }])).toThrow(/VERDICT_HASH_MISMATCH/);
+  });
+
+  it("refuses a verdict whose fields were edited after it was produced", () => {
+    // The day is left alone so this targets the hash check rather than the date derivation.
+    const verdict = { ...evaluate({ receipt: { eligible: 0 } }) };
     verdict.counted = true;
     verdict.failures = [];
     verdict.eligibleRecordCount = 10;
-    verdict.civilDate = "2026-09-30";
     expect(() => summariseCountedCycles([{ verdict }])).toThrow(/VERDICT_HASH_MISMATCH/);
   });
 
