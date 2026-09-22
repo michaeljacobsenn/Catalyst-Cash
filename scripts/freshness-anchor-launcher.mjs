@@ -1,0 +1,146 @@
+// Launcher for the anchor's capturing child.
+//
+// This is the piece that actually starts a process which reaches the network, so it is where
+// "the capture was accounted for" has to be made true rather than assumed. Three things are
+// arranged here and nowhere else:
+//
+//   1. the accounting preload is injected with `--import`, so the transports are wrapped before
+//      the child's entry module is evaluated;
+//   2. the child is required to leave a proof that the install happened, and a capture with no
+//      proof is refused even if it appears to have succeeded;
+//   3. the ledger's own admission does the refusing when the allowance runs out — this file adds
+//      no second ceiling and cannot raise the real one.
+//
+// It performs no acquisition itself and holds no credentials. The entry it launches is the
+// candidate runtime's `run.mjs` in production; qualification launches a workload that makes real
+// loopback requests, which exercises this file's own path rather than a stand-in for it.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const ACCOUNTING_PRELOAD = path.join(HERE, "freshness-anchor-accounting-preload.mjs");
+const fail = (code, detail) => {
+  throw Object.assign(new TypeError("anchor launcher: " + code + (detail ? ": " + detail : "")), { code });
+};
+
+/**
+ * The accounting module the child installs. The runtime bundles its own copy, and using that one
+ * rather than the repo's keeps the child counting with the same bytes it was qualified against.
+ */
+export function resolveChildAccountingModule(runtimeRoot) {
+  const candidate = path.join(path.resolve(runtimeRoot), "lib/acquisition-grant-ledger.mjs");
+  if (!fs.existsSync(candidate) || !fs.lstatSync(candidate).isFile()) {
+    fail("ANCHOR_ACCOUNTING_MODULE_UNRESOLVED", candidate);
+  }
+  return candidate;
+}
+
+/**
+ * Assemble the child's environment. Separated from the spawn so a caller can inspect exactly
+ * what the child will be given — including that the preload is present and that no inherited
+ * `NODE_OPTIONS` can displace it.
+ */
+export function anchorChildEnvironment({
+  runtimeRoot, stateRoot, ledgerPath, proofPath, campaign = PILOT_ANCHOR_CAMPAIGN,
+  watcherEnvironment = {}, inherited = process.env,
+}) {
+  if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
+  if (typeof proofPath !== "string" || !proofPath) fail("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED");
+  if (typeof stateRoot !== "string" || !stateRoot) fail("ANCHOR_STATE_ROOT_REQUIRED");
+  const accountingModule = resolveChildAccountingModule(runtimeRoot);
+  // An inherited NODE_OPTIONS could carry its own `--import`, and ours must still be the one that
+  // runs: appending keeps any operator setting while guaranteeing the preload is applied.
+  const inheritedOptions = typeof inherited.NODE_OPTIONS === "string" ? inherited.NODE_OPTIONS.trim() : "";
+  return {
+    ...inherited,
+    ...watcherEnvironment,
+    WATCHER_STATE_DIR: stateRoot,
+    CC_ACQUISITION_LEDGER: ledgerPath,
+    CATALYST_ANCHOR_ACCOUNTING_MODULE: accountingModule,
+    CATALYST_ANCHOR_CAMPAIGN: campaign,
+    [ACCOUNTING_PROOF_VARIABLE]: proofPath,
+    NODE_OPTIONS: `${inheritedOptions ? inheritedOptions + " " : ""}--import ${JSON.stringify(ACCOUNTING_PRELOAD)}`,
+  };
+}
+
+/**
+ * Read back the proof the preload left. Absence is a refusal, not a warning: a child that ran
+ * without accounting and fetched nothing is indistinguishable, from the ledger alone, from one
+ * that ran without accounting and fetched everything.
+ */
+export function readAccountingProof(proofPath) {
+  if (!fs.existsSync(proofPath)) fail("ANCHOR_ACCOUNTING_PROOF_ABSENT", proofPath);
+  let proof;
+  try { proof = JSON.parse(fs.readFileSync(proofPath, "utf8")); }
+  catch { return fail("ANCHOR_ACCOUNTING_PROOF_INVALID", proofPath); }
+  if (proof?.type !== "anchor-child-accounting-proof" || !Number.isSafeInteger(proof.pid)) {
+    fail("ANCHOR_ACCOUNTING_PROOF_INVALID", proofPath);
+  }
+  return proof;
+}
+
+/**
+ * Launch one capturing child and wait for it.
+ *
+ * The proof is read **after** the child exits and before the result is returned, so every caller
+ * gets a result that already carries evidence the transports were wrapped. `renewPilotAnchor`
+ * then proves the ledger actually grew; the two checks answer different questions and both are
+ * needed — the proof says accounting was installed, the ledger says it counted.
+ */
+export function launchAnchorCapture({
+  runtimeRoot, stateRoot, ledgerPath, proofPath, entry, args = [],
+  campaign = PILOT_ANCHOR_CAMPAIGN, watcherEnvironment = {}, cwd = runtimeRoot,
+  timeoutMs = 600_000, execPath = process.execPath, inherited = process.env,
+}) {
+  if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
+  if (fs.existsSync(proofPath)) fail("ANCHOR_ACCOUNTING_PROOF_EXISTS", proofPath);
+  const env = anchorChildEnvironment({ runtimeRoot, stateRoot, ledgerPath, proofPath, campaign, watcherEnvironment, inherited });
+  return new Promise((resolve) => {
+    const child = spawn(execPath, [entry, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "", timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ status: null, signal: null, stdout, stderr: String(error?.message || error),
+        proof: null, proofError: "ANCHOR_CHILD_SPAWN_FAILED", spawnFailed: true });
+    });
+    child.on("close", (status, signal) => {
+      clearTimeout(timer);
+      // The proof is read even when the child failed: an interrupted capture still consumed
+      // whatever it had already been admitted for, and that has to be visible.
+      let proof = null, proofError = null;
+      try { proof = readAccountingProof(proofPath); }
+      catch (error) { proofError = error?.code || "ANCHOR_ACCOUNTING_PROOF_ABSENT"; }
+      resolve({ status, signal, timedOut, stdout, stderr, proof, proofError, pid: child.pid });
+    });
+  });
+}
+
+/**
+ * The capture step `renewPilotAnchor` expects: launches the child and refuses a run whose
+ * accounting cannot be proven, so an unaccounted capture never reaches the metering check with
+ * an ambiguous zero.
+ */
+export function anchorCaptureAttempt(options) {
+  return async () => {
+    const result = await launchAnchorCapture(options);
+    if (result.proofError) {
+      // Appended, never substituted: the child's own stderr is usually the real explanation, and
+      // overwriting it with "did not install accounting" asserted a cause that may be wrong.
+      const detail = result.proofError === "ANCHOR_CHILD_SPAWN_FAILED"
+        ? "the capturing child could not be started, so nothing was captured or counted"
+        : result.proofError === "ANCHOR_ACCOUNTING_PROOF_ABSENT"
+          ? "the capturing child left no proof that acquisition accounting was installed"
+          : "the capturing child's accounting proof could not be read";
+      return { status: result.status === 0 ? 70 : (result.status ?? 70), signal: result.signal,
+        stdout: result.stdout, proof: null, proofError: result.proofError,
+        stderr: [String(result.stderr || "").trim(), `${result.proofError}: ${detail}`].filter(Boolean).join("\n") };
+    }
+    return result;
+  };
+}

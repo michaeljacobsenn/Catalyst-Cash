@@ -73,7 +73,8 @@ export function retainedPrefixBoundary(bytes, expectedSha256) {
 }
 
 export function assertAnchorCaptureMetered({
-  ledgerPath, beforeBytesSha256, expectedSourceCount, campaign = PILOT_ANCHOR_CAMPAIGN, maximumStarts = null,
+  ledgerPath, beforeBytesSha256, expectedSourceCount, expectedHosts = [],
+  campaign = PILOT_ANCHOR_CAMPAIGN, maximumStarts = null,
 }) {
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
   if (!/^[a-f0-9]{64}$/u.test(beforeBytesSha256 || "")) fail("ANCHOR_LEDGER_PREFIX_REQUIRED");
@@ -89,11 +90,24 @@ export function assertAnchorCaptureMetered({
   });
   const prefixLines = bytes.subarray(0, boundary).toString("utf8").split("\n").filter(Boolean).length;
   if (appended.length < expectedSourceCount) fail("ANCHOR_CAPTURE_NOT_METERED");
+  // A total is not coverage. Redirect or retry inflation on a few sources reaches the total while
+  // others were never fetched through a counted transport at all — which is what an uncounted
+  // browser page load would look like from here. `expectedHosts` is the cohort's own host list,
+  // so every source must be represented. Counting *distinct* hosts instead would be wrong for
+  // this cohort: two of the ten pilot cards are Costco cards served from the same citi.com host.
+  const bareHost = (value) => typeof value === "string" ? value.trim().toLowerCase().replace(/^www\./u, "") : null;
+  const observedHosts = new Set(appended.map((row) => bareHost(row.host)).filter(Boolean));
+  const missingHosts = [...new Set(expectedHosts.map(bareHost).filter(Boolean))]
+    .filter((host) => !observedHosts.has(host));
+  if (missingHosts.length > 0) {
+    fail("ANCHOR_CAPTURE_SOURCE_COVERAGE_INCOMPLETE");
+  }
   if (maximumStarts !== null && appended.length > maximumStarts) fail("ANCHOR_CAPTURE_EXCEEDED_ALLOWANCE");
   if (appended.some((row) => row?.type !== "START" || row?.campaign !== campaign)) {
     fail("ANCHOR_CAPTURE_CAMPAIGN_MISMATCH");
   }
-  return Object.freeze({ campaign, appendedStarts: appended.length, prefixLines, totalStarts: ledger.starts });
+  return Object.freeze({ campaign, appendedStarts: appended.length, prefixLines, totalStarts: ledger.starts,
+    observedHosts: Object.freeze([...observedHosts].sort()) });
 }
 
 /**
@@ -321,10 +335,14 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
  * runtime modules and signing this environment provides.
  */
 export async function renewPilotAnchor({
-  ledgerPath, expectedSourceCount, maximumStarts = null, campaign = PILOT_ANCHOR_CAMPAIGN,
-  captureAttempt, assemble, stateRoot, generatedAt,
+  ledgerPath, expectedSourceCount, expectedHosts = [], maximumStarts = null,
+  campaign = PILOT_ANCHOR_CAMPAIGN, captureAttempt, assemble, stateRoot, generatedAt,
 }) {
   if (typeof captureAttempt !== "function" || typeof assemble !== "function") fail("ANCHOR_RENEWAL_STEPS_REQUIRED");
+  // Coverage is opt-in on the low-level guard so a caller can check a total alone; at the
+  // production entry it is required, because an absent cohort list silently disables the only
+  // check that notices a source nobody fetched.
+  if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) fail("ANCHOR_EXPECTED_HOSTS_REQUIRED");
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
   const resolved = fs.realpathSync(ledgerPath);
   const beforeBytesSha256 = sha256Hex(fs.readFileSync(resolved));
@@ -335,7 +353,7 @@ export async function renewPilotAnchor({
   // Metering first. A release assembled from an unaccounted capture would be indistinguishable
   // from a good one afterwards.
   const metering = assertAnchorCaptureMetered({
-    ledgerPath: resolved, beforeBytesSha256, expectedSourceCount, campaign, maximumStarts,
+    ledgerPath: resolved, beforeBytesSha256, expectedSourceCount, expectedHosts, campaign, maximumStarts,
   });
   const anchor = await assemble();
   return Object.freeze({
@@ -346,6 +364,25 @@ export async function renewPilotAnchor({
       metering, stateRoot, directory: anchor.directory, generatedAt,
     }),
   });
+}
+
+/** Where the capturing child records that it installed accounting. */
+export const ACCOUNTING_PROOF_VARIABLE = "CATALYST_ANCHOR_ACCOUNTING_PROOF";
+
+/**
+ * Write the proof that accounting was installed, at install time.
+ *
+ * `wx`: a proof that already exists means a second install into a namespace that claimed one
+ * exclusively, which the launcher must see rather than overwrite.
+ */
+export function writeAccountingProof(proofPath, detail) {
+  const target = path.resolve(proofPath);
+  fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(target, JSON.stringify({
+    schemaVersion: 1, type: "anchor-child-accounting-proof",
+    installedAt: new Date().toISOString(), pid: process.pid, ...detail,
+  }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  return target;
 }
 
 /**

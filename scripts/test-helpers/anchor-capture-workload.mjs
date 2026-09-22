@@ -1,0 +1,61 @@
+// A capture workload for qualifying the anchor launcher.
+//
+// It is not a stand-in for the launcher or for the accounting — both of those are the real
+// production modules under test. It stands in only for the *thing being captured*: instead of
+// the runtime's watcher reaching ten issuer pages, it reaches a loopback server this process's
+// parent started. Every request goes through `http.request`, which is one of the entry points
+// the accounting wrapper patches, so the counting path is the real one.
+//
+// Redirects are followed manually, one `http.request` per hop, because that is what the grant
+// ledger requires of any caller: a transport that follows redirects internally would report one
+// start for three round trips.
+import http from "node:http";
+
+const mode = process.argv[2] || "requests";
+const base = process.argv[3];
+const count = Number(process.argv[4] || "1");
+
+function once(url) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(url, { method: "GET" }, (response) => {
+      response.resume();
+      response.on("end", () => resolve({ status: response.statusCode, location: response.headers.location }));
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+async function followManually(url, maximumHops = 5) {
+  let current = url;
+  let hops = 0;
+  for (; hops < maximumHops; hops += 1) {
+    const result = await once(current);
+    if (![301, 302, 307, 308].includes(result.status) || !result.location) return hops + 1;
+    current = new URL(result.location, current).href;
+  }
+  return hops;
+}
+
+try {
+  if (mode === "requests") {
+    for (let index = 0; index < count; index += 1) await once(`${base}/page-${index}`);
+  } else if (mode === "redirect") {
+    // One logical fetch, `count` hops: each hop is a fresh call and must be counted.
+    await followManually(`${base}/redirect/${count - 1}`);
+  } else if (mode === "retry") {
+    // The same URL fetched repeatedly. A retry is not cheaper than a first attempt.
+    for (let index = 0; index < count; index += 1) await once(`${base}/page-retried`);
+  } else if (mode === "interrupt") {
+    // Consumption is written before the transport runs, so a process killed mid-request
+    // overcounts rather than undercounts. The parent kills this process during the hang.
+    await once(`${base}/page-before-hang`);
+    await once(`${base}/hang`);
+  } else {
+    throw new Error("unknown workload mode: " + mode);
+  }
+  process.stdout.write(JSON.stringify({ mode, count, ok: true }) + "\n");
+} catch (error) {
+  process.stderr.write(String(error?.code || "") + ": " + String(error?.message || error) + "\n");
+  process.exitCode = 1;
+}

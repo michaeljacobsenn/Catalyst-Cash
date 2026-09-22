@@ -100,6 +100,13 @@ describe("an anchor capture that was not metered is refused", () => {
       expectedSourceCount: 10, maximumStarts: 12 })).toThrow(/ANCHOR_CAPTURE_EXCEEDED_ALLOWANCE/);
   });
 
+  it("matches a cohort host written without the www. the ledger records", () => {
+    const file = ledgerFile([...retained, ...Array.from({ length: 10 }, (_item, index) =>
+      ({ ...anchorStart(index), host: "www.citi.com" }))]);
+    expect(assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: prefixSha,
+      expectedSourceCount: 10, expectedHosts: ["citi.com"] }).observedHosts).toEqual(["citi.com"]);
+  });
+
   it("requires its own inputs rather than defaulting them", () => {
     const file = ledgerFile(retained);
     expect(() => assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: "short", expectedSourceCount: 10 }))
@@ -154,7 +161,8 @@ describe("an anchor renewal cannot skip its own metering", () => {
   it("captures, proves the capture was metered, then assembles and describes", async () => {
     const { file, captureAttempt, assemble } = renewal();
     const result = await renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
-      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" });
+      expectedHosts: ["issuer-0.test"], captureAttempt, assemble, stateRoot: "/pilot",
+      generatedAt: "2026-09-22T12:00:00.000Z" });
     expect(captureAttempt).toHaveBeenCalledOnce();
     expect(assemble).toHaveBeenCalledOnce();
     expect(result.metering).toMatchObject({ campaign: PILOT_ANCHOR_CAMPAIGN, appendedStarts: 10 });
@@ -166,7 +174,8 @@ describe("an anchor renewal cannot skip its own metering", () => {
   it("refuses an unmetered capture BEFORE assembling anything", async () => {
     const { file, captureAttempt, assemble } = renewal({ anchor: 0 });
     await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
-      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" }))
+      expectedHosts: ["issuer-0.test"], captureAttempt, assemble, stateRoot: "/pilot",
+      generatedAt: "2026-09-22T12:00:00.000Z" }))
       .rejects.toThrow(/ANCHOR_CAPTURE_NOT_METERED/);
     expect(captureAttempt).toHaveBeenCalledOnce();
     expect(assemble).not.toHaveBeenCalled();
@@ -175,7 +184,8 @@ describe("an anchor renewal cannot skip its own metering", () => {
   it("refuses a capture whose rows belong to another campaign", async () => {
     const { file, captureAttempt, assemble } = renewal({ anchor: 9, scoped: 1 });
     await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
-      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" }))
+      expectedHosts: ["issuer-0.test"], captureAttempt, assemble, stateRoot: "/pilot",
+      generatedAt: "2026-09-22T12:00:00.000Z" }))
       .rejects.toThrow(/ANCHOR_CAPTURE_CAMPAIGN_MISMATCH/);
     expect(assemble).not.toHaveBeenCalled();
   });
@@ -183,9 +193,21 @@ describe("an anchor renewal cannot skip its own metering", () => {
   it("refuses when the capture itself failed, and never assembles", async () => {
     const { file, captureAttempt, assemble } = renewal({ captureStatus: 1 });
     await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
-      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" }))
+      expectedHosts: ["issuer-0.test"], captureAttempt, assemble, stateRoot: "/pilot",
+      generatedAt: "2026-09-22T12:00:00.000Z" }))
       .rejects.toThrow(/ANCHOR_CAPTURE_FAILED/);
     expect(assemble).not.toHaveBeenCalled();
+  });
+
+  it("requires the cohort's host list, so coverage cannot be silently skipped", async () => {
+    const { file, captureAttempt, assemble } = renewal();
+    await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
+      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" }))
+      .rejects.toThrow(/ANCHOR_EXPECTED_HOSTS_REQUIRED/);
+    await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10, expectedHosts: [],
+      captureAttempt, assemble, stateRoot: "/pilot", generatedAt: "2026-09-22T12:00:00.000Z" }))
+      .rejects.toThrow(/ANCHOR_EXPECTED_HOSTS_REQUIRED/);
+    expect(captureAttempt).not.toHaveBeenCalled();
   });
 
   it("requires both of its steps", async () => {

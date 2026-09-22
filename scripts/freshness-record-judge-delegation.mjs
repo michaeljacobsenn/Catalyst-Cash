@@ -1,0 +1,420 @@
+// Bounded record-judge delegation (packet row K-2).
+//
+// The capture standing policy already removes per-day *capture* signing. What it does not cover
+// is the record-judge acknowledgement: a per-binding approval of evidence, with a 30-minute
+// lifetime, that says "this is what the catalog should believe". Delegating that is a real
+// expansion of authority, so the line it draws has to be stated rather than implied:
+//
+//   **A delegation re-affirms an unchanged configuration. It never approves a change.**
+//
+// Everything a delegated signature covers must already have been approved by a person in a
+// pinned baseline — the same cohort, the same record identities, the same sources and hosts, the
+// same adapter and extraction contracts, the same official-host approvals, the same snapshot.
+// The only thing that is allowed to differ between one day and the next is the *observation*:
+// fresh bytes from a pinned source, captured by a metered attempt. That is a judgement a machine
+// can make, because it is a comparison, not an opinion.
+//
+// Anything that differs in kind — a source that moved, a host that appeared in a redirect chain,
+// an adapter whose contract hash changed, an official-host approval that was re-issued, a record
+// whose identity hash moved, a different snapshot, or a proof that resolved with warnings — is
+// exactly where a person's judgement was doing work, and it is refused with a reason naming what
+// changed. `requiresHumanJudgment` is not a warning; the signature does not happen.
+//
+// This module decides. It does not sign, install, activate or issue anything, and the delegation
+// documents it validates are inert until someone installs one.
+import crypto from "node:crypto";
+
+export const DELEGATION_TYPE = "a6-record-judge-standing-delegation";
+export const DELEGATION_DOMAIN = "CATALYST_A6_RECORD_JUDGE_DELEGATION_V1";
+export const DELEGATION_AUTHORIZATION_TYPE = "a6-record-judge-delegation-role-authorization";
+export const DELEGATION_CAPABILITY = "APPROVE_UNCHANGED_PILOT_RECORD_EVIDENCE";
+const MAX_WINDOW_MS = 31 * 86_400_000;
+const HASH = /^[a-f0-9]{64}$/u;
+const COMMIT = /^[a-f0-9]{40}$/u;
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
+const CIVIL = /^\d{4}-\d\d-\d\d$/u;
+
+// Only `validateRecordJudgeDelegation` puts a document in here, and nothing can forge membership.
+// An earlier version branded validated delegations with a plain SHA-256 of their own fields,
+// which a forger recomputes trivially — a shape check wearing a validation name.
+const validatedDelegations = new WeakSet();
+export const isValidatedDelegation = (value) => validatedDelegations.has(value);
+
+/**
+ * Freeze a whole structure, not just its surface.
+ *
+ * `Object.freeze` is shallow: a validated delegation that shared its `baseline` array with the
+ * caller's document could have a record pushed into it, or a pinned record loosened in place,
+ * *after* both role signatures were checked — and the gate then permitted and signed it. The
+ * validated document is a deep copy that shares nothing with its input, deeply frozen.
+ */
+function deepFreezeClone(value) {
+  if (Array.isArray(value)) return Object.freeze(value.map(deepFreezeClone));
+  if (plain(value)) {
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, deepFreezeClone(entry)])));
+  }
+  return value;
+}
+
+const fail = (code) => { throw Object.assign(new TypeError("record judge delegation: " + code), { code }); };
+const plain = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value)
+  && Object.getPrototypeOf(value) === Object.prototype;
+const canonical = (value) => Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+  : plain(value) ? "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}"
+    : JSON.stringify(value);
+const sha256 = (value) => crypto.createHash("sha256").update(value).digest("hex");
+const iso = (value) => {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
+};
+
+const DELEGATION_KEYS = [
+  "appSnapshotCommit", "baseline", "delegationId", "judgeAuthorization", "maxAnchorsPerCivilDay",
+  "ownerEpoch", "ownerPrincipalId", "releaseClass", "reviewerAuthorization", "schemaVersion",
+  "stateRoot", "timezone", "type", "windowEnd", "windowStart",
+];
+const AUTHORIZATION_KEYS = [
+  "capability", "credentialId", "delegationCoreHash", "delegationId", "expiresAt", "issuedAt",
+  "nonce", "principalId", "role", "schemaVersion", "signatureAlgorithm", "signatureBase64", "type",
+];
+// Everything here is configuration a person approved once. What is deliberately absent is the
+// observation itself — `captureHash`, `contentHash`, `provenanceReceiptHash` and `observedAt`
+// are what a fresh capture is *for*, and pinning them would make the delegation unusable rather
+// than safe. Everything else about a binding is pinned, because a binding carries more than its
+// bytes: an assertion set that could be emptied, an expiry that could be pushed years out, a
+// final URL that could land somewhere else, a capture kind that could become a browser page.
+const BASELINE_RECORD_KEYS = [
+  "adapterContractHash", "adapterId", "assertionSetHash", "bindingSchemaVersion", "captureKind",
+  "captureMediaType", "extractionAlgorithm", "extractionContractHash", "finalUrl",
+  "maxEvidenceLifetimeMs", "officialHostApprovalHash", "proofTargetHash", "recordId",
+  "recordValueHash", "redirectHosts", "registryEntryHash", "sourceAuthority", "sourceId",
+  "sourceRole", "sourceUrl", "surfaceId",
+];
+
+/**
+ * The pinned identity of a binding's assertions.
+ *
+ * Field paths alone left every value free; paths and values left the role, the proof unit and the
+ * source index free. What is deliberately excluded is `locator`, `locatorHash` and
+ * `sourceContentHash`: those are derived from the capture and change with every honest
+ * observation, which is the one thing a delegation is for. Presence is encoded so that an absent
+ * value and an explicit `null` do not collide.
+ */
+export const CAPTURE_DERIVED_ASSERTION_KEYS = Object.freeze(["locator", "locatorHash", "sourceContentHash"]);
+
+export function assertionSetHash(assertions) {
+  const rows = (Array.isArray(assertions) ? assertions : []).map((assertion) => {
+    // Everything except the three capture-derived keys, so a field nobody thought to enumerate
+    // is pinned by default rather than free by default. Enumerating what was pinned is how
+    // `role`, `proofUnit` and `sourceIndex` stayed changeable after values were covered.
+    const pinned = plain(assertion)
+      ? Object.fromEntries(Object.entries(assertion).filter(([key]) => !CAPTURE_DERIVED_ASSERTION_KEYS.includes(key)))
+      : assertion ?? null;
+    // Presence is encoded so an absent value and an explicit `null` cannot collide.
+    return [plain(assertion) ? Object.keys(pinned).sort() : null, pinned];
+  });
+  return sha256(canonical(rows));
+}
+
+const exactKeys = (value, keys) => plain(value)
+  && Object.keys(value).sort().join("\n") === [...keys].sort().join("\n");
+
+/**
+ * The bytes a role signs. The core excludes both authorizations, so each role signs the same
+ * thing — and excludes `coreHash`, which the validator adds to its own return value: leaving it
+ * in made a validated delegation fail to re-verify against itself.
+ */
+export function delegationCore(delegation) {
+  const { reviewerAuthorization: _reviewer, judgeAuthorization: _judge, coreHash: _hash, ...core } = delegation || {};
+  return core;
+}
+export function delegationCoreHash(delegation) { return sha256(canonical(delegationCore(delegation))); }
+export function delegationSigningBytes(authorization) {
+  const { signatureBase64: _signature, ...core } = authorization || {};
+  return Buffer.from(DELEGATION_DOMAIN + "\n" + canonical(core));
+}
+
+function validateBaseline(baseline) {
+  if (!Array.isArray(baseline) || baseline.length === 0) fail("BASELINE_REQUIRED");
+  const keys = new Set();
+  for (const record of baseline) {
+    if (!exactKeys(record, BASELINE_RECORD_KEYS)
+      || !ID.test(record.surfaceId || "") || !ID.test(record.recordId || "") || !ID.test(record.sourceId || "")
+      || !HASH.test(record.recordValueHash || "") || !HASH.test(record.proofTargetHash || "")
+      || !HASH.test(record.adapterContractHash || "") || !HASH.test(record.extractionContractHash || "")
+      || !HASH.test(record.officialHostApprovalHash || "")
+      || typeof record.adapterId !== "string" || !record.adapterId
+      || typeof record.extractionAlgorithm !== "string" || !record.extractionAlgorithm
+      || typeof record.sourceUrl !== "string" || !record.sourceUrl
+      || !Array.isArray(record.redirectHosts) || record.redirectHosts.length === 0
+      || record.redirectHosts.some((host) => typeof host !== "string" || !host)
+      || !HASH.test(record.registryEntryHash || "") || !HASH.test(record.assertionSetHash || "")
+      || typeof record.sourceRole !== "string" || !record.sourceRole
+      || typeof record.captureKind !== "string" || !record.captureKind
+      || typeof record.captureMediaType !== "string" || !record.captureMediaType
+      || typeof record.finalUrl !== "string" || !record.finalUrl
+      || typeof record.sourceAuthority !== "string" || !record.sourceAuthority
+      || !Number.isSafeInteger(record.bindingSchemaVersion) || record.bindingSchemaVersion < 1
+      || !Number.isSafeInteger(record.maxEvidenceLifetimeMs) || record.maxEvidenceLifetimeMs < 1) {
+      fail("BASELINE_RECORD_INVALID");
+    }
+    const key = record.surfaceId + "\u0000" + record.recordId;
+    if (keys.has(key)) fail("BASELINE_RECORD_DUPLICATED");
+    keys.add(key);
+  }
+  return keys;
+}
+
+/**
+ * Validate a delegation document and its two role authorizations.
+ *
+ * Both roles sign the same core hash with their own credential, nonce and validity, exactly as
+ * the capture standing policy requires — a delegation signed by one role is not a delegation.
+ */
+export function validateRecordJudgeDelegation(delegation, { roleKeys, now = new Date() } = {}) {
+  const nowMs = now instanceof Date ? now.getTime() : NaN;
+  if (!Number.isFinite(nowMs) || !exactKeys(delegation, DELEGATION_KEYS)
+    || delegation.schemaVersion !== 1 || delegation.type !== DELEGATION_TYPE
+    || !ID.test(delegation.delegationId || "") || !ID.test(delegation.ownerPrincipalId || "")
+    || !Number.isSafeInteger(delegation.ownerEpoch) || delegation.ownerEpoch < 1
+    || delegation.timezone !== "America/New_York"
+    || delegation.maxAnchorsPerCivilDay !== 1
+    || !COMMIT.test(delegation.appSnapshotCommit || "")
+    || delegation.releaseClass !== "SCOPED_PILOT"
+    || typeof delegation.stateRoot !== "string" || !delegation.stateRoot) {
+    fail("DELEGATION_INVALID");
+  }
+  validateBaseline(delegation.baseline);
+  const start = iso(delegation.windowStart);
+  const end = iso(delegation.windowEnd);
+  // A delegation without an end is not a bounded grant. Thirty-one days is the same bound the
+  // standing config carries, so the two expire on comparable horizons.
+  if (start === null || end === null || end <= start || end - start > MAX_WINDOW_MS
+    || nowMs < start || nowMs >= end) fail("DELEGATION_WINDOW_INVALID");
+  if (!plain(roleKeys) || !plain(roleKeys.reviewer) || !plain(roleKeys.judge)) fail("ROLE_KEYS_INVALID");
+  const coreHash = delegationCoreHash(delegation);
+  for (const [name, role] of [["reviewer", "REVIEWER"], ["judge", "JUDGE"]]) {
+    const authorization = delegation[name + "Authorization"];
+    const key = roleKeys[name];
+    const issued = iso(authorization?.issuedAt);
+    const expires = iso(authorization?.expiresAt);
+    const keyFrom = iso(key?.validFrom);
+    const keyUntil = iso(key?.validUntil);
+    if (!exactKeys(authorization, AUTHORIZATION_KEYS) || authorization.schemaVersion !== 1
+      || authorization.type !== DELEGATION_AUTHORIZATION_TYPE || authorization.role !== role
+      || authorization.capability !== DELEGATION_CAPABILITY
+      || authorization.delegationId !== delegation.delegationId
+      || authorization.delegationCoreHash !== coreHash
+      || authorization.credentialId !== key.credentialId || authorization.principalId !== key.principalId
+      || authorization.signatureAlgorithm !== "Ed25519"
+      || !/^[A-Za-z0-9_-]{16,128}$/u.test(authorization.nonce || "")
+      || issued === null || expires === null || keyFrom === null || keyUntil === null
+      || issued < keyFrom || expires > keyUntil || expires <= issued
+      || issued < start || expires > end || nowMs >= expires) {
+      fail("ROLE_AUTHORIZATION_INVALID");
+    }
+    let verified = false;
+    try {
+      verified = crypto.verify(null, delegationSigningBytes(authorization),
+        crypto.createPublicKey(key.publicKeyPem), Buffer.from(authorization.signatureBase64, "base64"));
+    } catch { verified = false; }
+    if (!verified) fail("ROLE_SIGNATURE_INVALID");
+  }
+  if (roleKeys.reviewer.credentialId === roleKeys.judge.credentialId) fail("ROLE_SEPARATION_REQUIRED");
+  const validated = deepFreezeClone({ ...delegation, coreHash });
+  validatedDelegations.add(validated);
+  return validated;
+}
+
+/**
+ * The conditions under which a delegated signature is permitted, evaluated one binding at a time.
+ *
+ * Each entry names what a person originally decided and what would have to be re-decided if it
+ * changed. The list is the contract; `requiresHumanJudgment` is what it produces.
+ */
+export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
+  Object.freeze({ id: "COHORT_MEMBERSHIP", human: "which records the pilot approves at all",
+    automatic: "the record is one of the pinned cohort" }),
+  Object.freeze({ id: "RECORD_IDENTITY", human: "what this record is",
+    automatic: "recordValueHash and proofTargetHash equal the pinned baseline" }),
+  Object.freeze({ id: "ADAPTER_CONTRACT", human: "how this record's fields are interpreted",
+    automatic: "adapterId and adapterContractHash equal the pinned baseline" }),
+  Object.freeze({ id: "SOURCE_IDENTITY", human: "which page is authoritative for this record",
+    automatic: "sourceId and the requested URL equal the pinned baseline" }),
+  Object.freeze({ id: "REDIRECT_HOSTS", human: "which hosts may answer for that page",
+    automatic: "every host in the chain is already pinned" }),
+  Object.freeze({ id: "EXTRACTION_CONTRACT", human: "how the proof is read out of the bytes",
+    automatic: "extractionAlgorithm and extractionContractHash equal the pinned baseline" }),
+  Object.freeze({ id: "OFFICIAL_HOST_APPROVAL", human: "that the host is officially the issuer's",
+    automatic: "the approval hash is the one already pinned; a re-issued approval is not" }),
+  Object.freeze({ id: "ASSERTION_SET", human: "which fields of this record are being asserted at all",
+    automatic: "the binding asserts exactly the pinned field paths, no more and no fewer" }),
+  Object.freeze({ id: "EVIDENCE_LIFETIME", human: "how long this observation may be believed",
+    automatic: "expiresAt is after observedAt and no further out than the pinned maximum" }),
+  Object.freeze({ id: "APP_SNAPSHOT", human: "which application snapshot the catalog serves",
+    automatic: "the anchor's appSnapshotCommit equals the delegation's" }),
+  Object.freeze({ id: "CAPTURE_PROVENANCE", human: "that the bytes came from a real, accounted fetch",
+    automatic: "the binding's attempt is the metered anchor attempt for this civil day" }),
+  Object.freeze({ id: "PROOF_RESOLUTION", human: "a proof that did not resolve cleanly",
+    automatic: "the resolver returned no errors and no warnings" }),
+]);
+
+/**
+ * Decide whether one binding may be signed under the delegation.
+ *
+ * `signedToday` is how many anchors this delegation has already signed for `civilDate`;
+ * `revoked` is the A6 floor's answer. Both are supplied by the caller because both are state
+ * this module must not be the owner of.
+ */
+export function authorizeDelegatedRecordJudgeSigning({
+  delegation, binding, attemptId, meteredAttemptId, civilDate, appSnapshotCommit,
+  resolution = { errors: [], warnings: [] },
+  signedToday = 0, revoked = false, stateRoot, now = new Date(),
+}) {
+  const reasons = [];
+  const changed = [];
+  const note = (id, detail) => { changed.push(id); reasons.push(id + ": " + detail); };
+
+  // A delegation that was never validated is not a delegation. Without this, a forged object with
+  // no window and no authorizations disabled every bound below by arithmetic alone: `Date.parse`
+  // of `undefined` is NaN, and every NaN comparison is false, so "outside the window" was never
+  // true. The validator's own core hash is the marker, and it is recomputed rather than trusted.
+  // Membership in the module-private set is the only accepted evidence that both role signatures
+  // were verified. A hash the caller could compute proves nothing about who authorised it.
+  if (!isValidatedDelegation(delegation) || !Array.isArray(delegation.baseline)) {
+    fail("DELEGATION_NOT_VALIDATED");
+  }
+  const windowStart = iso(delegation.windowStart);
+  const windowEnd = iso(delegation.windowEnd);
+  if (windowStart === null || windowEnd === null
+    || !Number.isSafeInteger(delegation.maxAnchorsPerCivilDay) || delegation.maxAnchorsPerCivilDay < 1) {
+    fail("DELEGATION_BOUNDS_UNREADABLE");
+  }
+  if (!CIVIL.test(civilDate || "")) fail("CIVIL_DATE_REQUIRED");
+  if (!plain(binding) || !Array.isArray(binding.sources) || binding.sources.length !== 1) {
+    // A delegated approval covers one pinned source per record. More than one is a shape a
+    // person approved differently, if at all.
+    return refusal(["SOURCE_IDENTITY: the binding does not carry exactly one pinned source"], ["SOURCE_IDENTITY"]);
+  }
+
+  // Bounds that are not about the evidence at all, checked before it.
+  if (revoked) reasons.push("REVOKED: the A6 revocation floor has closed this delegation");
+  const nowMs = now instanceof Date ? now.getTime() : NaN;
+  if (!Number.isFinite(nowMs) || nowMs < windowStart || nowMs >= windowEnd) {
+    reasons.push("WINDOW: outside the delegation's civil window");
+  }
+  if (!Number.isSafeInteger(signedToday) || signedToday >= delegation.maxAnchorsPerCivilDay) {
+    reasons.push(`DAILY_LIMIT: ${signedToday} anchor(s) already signed for ${civilDate}`);
+  }
+  if (typeof stateRoot === "string" && stateRoot !== delegation.stateRoot) {
+    reasons.push("SCOPE: a state root outside the delegation");
+  }
+
+  const pinned = delegation.baseline.find((record) =>
+    record.surfaceId === binding.surfaceId && record.recordId === binding.recordId);
+  if (!pinned) {
+    note("COHORT_MEMBERSHIP", `${binding.surfaceId}/${binding.recordId} is not in the pinned cohort`);
+    return refusal(reasons, changed);
+  }
+  const source = binding.sources[0];
+  if (binding.recordValueHash !== pinned.recordValueHash) note("RECORD_IDENTITY", "recordValueHash moved");
+  if (binding.proofTargetHash !== pinned.proofTargetHash) note("RECORD_IDENTITY", "proofTargetHash moved");
+  if (binding.adapterId !== pinned.adapterId) note("ADAPTER_CONTRACT", "adapterId changed");
+  if (binding.adapterContractHash !== pinned.adapterContractHash) note("ADAPTER_CONTRACT", "adapterContractHash changed");
+  if (source.sourceId !== pinned.sourceId) note("SOURCE_IDENTITY", "sourceId changed");
+  if (source.url !== pinned.sourceUrl) note("SOURCE_IDENTITY", "the requested URL changed");
+  const unpinnedHosts = (source.redirectHosts || []).filter((host) => !pinned.redirectHosts.includes(host));
+  if (!Array.isArray(source.redirectHosts) || source.redirectHosts.length === 0) {
+    note("REDIRECT_HOSTS", "no redirect chain recorded");
+  } else if (unpinnedHosts.length > 0) {
+    note("REDIRECT_HOSTS", "unpinned host(s): " + unpinnedHosts.join(", "));
+  }
+  if (source.sourceRole !== pinned.sourceRole) note("SOURCE_IDENTITY", "sourceRole changed");
+  if (source.registryEntryHash !== pinned.registryEntryHash) note("SOURCE_IDENTITY", "the registry entry changed");
+  // The whole final URL, not just its host: a scheme downgrade or a different path on the same
+  // host is a different page, and was permitted while only the hostname was compared.
+  if (source.finalUrl !== pinned.finalUrl) note("REDIRECT_HOSTS", "the request landed on " + String(source.finalUrl));
+  if (binding.sourceAuthority !== pinned.sourceAuthority) note("RECORD_IDENTITY", "the source authority changed");
+  if (binding.schemaVersion !== pinned.bindingSchemaVersion) note("RECORD_IDENTITY", "the binding schema changed");
+  if (source.captureKind !== pinned.captureKind) note("EXTRACTION_CONTRACT", "the capture kind changed");
+  if (source.captureMediaType !== pinned.captureMediaType) note("EXTRACTION_CONTRACT", "the capture media type changed");
+  if (source.extractionAlgorithm !== pinned.extractionAlgorithm) note("EXTRACTION_CONTRACT", "extraction algorithm changed");
+  if (source.extractionContractHash !== pinned.extractionContractHash) note("EXTRACTION_CONTRACT", "extraction contract changed");
+  if (source.officialHostApprovalHash !== pinned.officialHostApprovalHash) {
+    note("OFFICIAL_HOST_APPROVAL", "the official-host approval is new or re-issued");
+  }
+  if (typeof appSnapshotCommit !== "string" || appSnapshotCommit !== delegation.appSnapshotCommit) {
+    note("APP_SNAPSHOT", "the anchor's snapshot is not the one this delegation covers");
+  }
+  if (typeof attemptId !== "string" || !attemptId || attemptId !== meteredAttemptId) {
+    note("CAPTURE_PROVENANCE", "the binding's attempt is not this day's metered anchor attempt");
+  }
+  if (!Array.isArray(binding.assertions) || assertionSetHash(binding.assertions) !== pinned.assertionSetHash) {
+    // Values, not just field paths. Comparing paths alone left every asserted *value* free to
+    // change under a delegated signature, which is the catalog's whole content.
+    note("ASSERTION_SET", "the asserted fields or their values are not the pinned ones");
+  }
+  const observedAt = iso(binding.observedAt);
+  const expiresAt = iso(binding.expiresAt);
+  if (observedAt === null || expiresAt === null || expiresAt <= observedAt) {
+    note("EVIDENCE_LIFETIME", "the evidence window is missing or inverted");
+  } else if (expiresAt - observedAt > pinned.maxEvidenceLifetimeMs) {
+    note("EVIDENCE_LIFETIME", "the evidence claims a longer life than the pinned maximum");
+  } else if (!Number.isFinite(nowMs) || observedAt > nowMs
+    || nowMs - observedAt > pinned.maxEvidenceLifetimeMs) {
+    // An unanchored `observedAt` slides the whole lifetime bound: dated in the future, evidence
+    // could be believed for as long as its author liked.
+    note("EVIDENCE_LIFETIME", "the observation instant is in the future or already beyond its life");
+  }
+  if ((resolution?.errors?.length ?? 0) > 0) note("PROOF_RESOLUTION", "the proof resolved with errors");
+  if ((resolution?.warnings?.length ?? 0) > 0) note("PROOF_RESOLUTION", "the proof resolved with warnings");
+
+  return reasons.length === 0
+    ? Object.freeze({ permitted: true, requiresHumanJudgment: false, changed: Object.freeze([]),
+      reasons: Object.freeze([]), surfaceId: binding.surfaceId, recordId: binding.recordId })
+    : refusal(reasons, changed);
+
+  function refusal(why, what) {
+    return Object.freeze({
+      permitted: false,
+      // A configuration change is a decision someone made once and must make again; a bound
+      // breach is not a judgement call at all.
+      requiresHumanJudgment: what.length > 0,
+      changed: Object.freeze([...new Set(what)].sort()),
+      reasons: Object.freeze([...why]),
+      surfaceId: binding?.surfaceId ?? null, recordId: binding?.recordId ?? null,
+    });
+  }
+}
+
+/**
+ * Gate a real signer with the delegation. The signer is never called for a binding the
+ * delegation does not permit, so an unpermitted approval cannot exist as a signature.
+ */
+export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context, now = new Date() }) {
+  if (typeof sign !== "function") fail("SIGNER_REQUIRED");
+  // The gate validates once, here, rather than trusting whatever object it was handed. Verifying
+  // both role signatures per binding would be wasteful; verifying them never was the defect.
+  const validated = validateRecordJudgeDelegation(delegation, { roleKeys, now });
+  const decisions = [];
+  return {
+    decisions,
+    async signRecordJudge(request) {
+      // The binding is read **once**. Read twice — once to decide, once to hand to the signer —
+      // a getter could return a clean binding to the gate and a tampered one to the signature.
+      const binding = request?.binding;
+      // The context is spread FIRST. Spread last, a caller-supplied `context.delegation` or
+      // `context.binding` replaced the ones the gate had validated — the signer then approved a
+      // record outside the cohort with a clean audit trail.
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated, binding });
+      decisions.push(decision);
+      if (!decision.permitted) {
+        throw Object.assign(new TypeError("record judge delegation: DELEGATED_APPROVAL_REFUSED: "
+          + decision.reasons.join("; ")), { code: "DELEGATED_APPROVAL_REFUSED", decision });
+      }
+      // The signer receives exactly the binding that was decided about, never the request object
+      // it came from.
+      return sign({ ...request, binding });
+    },
+  };
+}
