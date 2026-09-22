@@ -366,7 +366,6 @@ const ACTIONS = Object.freeze({
   ANCHOR_DAY_ALREADY_FAILED: "Today's renewal already ran and failed; its outcome file says why. The day is not retried; the next civil day is unaffected.",
   ANCHOR_DAY_INTERRUPTED: "An earlier renewal claimed today and recorded no outcome. Nothing is re-run: whatever it captured stays on the ledger and anything it signed stays journaled. The next civil day is unaffected.",
   OUTCOME_WRITE_FAILED: "The renewal ran but its outcome could not be recorded. Today will not run again (the claim stands); inspect the signing journal and the release directory before relying on the anchor.",
-  RENEWAL_CONFIGURATION_CHANGED: "The configuration changed while it was being read; nothing ran.",
   ANCHOR_DAY_IN_PROGRESS: "Another live process holds today's renewal. Nothing was started.",
   DELEGATED_APPROVAL_REFUSED: "The delegation refused at least one binding, so no anchor was assembled and nothing refused was signed. Each line below names what changed.",
 });
@@ -378,7 +377,7 @@ function report(fields) {
 // ---------------------------------------------------------------------------------------------
 // The delegation preflight: everything that can refuse K-2 before a single start is spent.
 
-async function delegatedPreflight({ config, mode, clock, pinnedKeys }) {
+async function delegatedPreflight({ config, mode, clock, pinnedKeys, revocationSource = null }) {
   const expectedEnvironment = mode === "PRODUCTION" ? "PRODUCTION" : "TEST";
   const roleKeys = readRoleKeys(config.delegation.roleKeysFile, expectedEnvironment);
   const { value: document, sha256: documentSha256 } = readProtectedJson(config.delegation.documentFile, "delegation document");
@@ -397,8 +396,12 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys }) {
     return { refusal: { stoppedAt: "DELEGATION_SCOPE_MISMATCH", reason: scope.join(","),
       detail: `the delegation and the configuration disagree on ${scope.join(", ")}` } };
   }
-  const revocation = () => revocationFloorStatus({ policyFile: config.revocation.policyFile, stateRoot: config.stateRoot,
-    pinnedKeys, now: clock() });
+  // `revocationSource` is a qualification seam only: the production caller passes no
+  // `qualification`, so production always reads the floor. It exists because a revocation that
+  // lands between a binding's decision and its signature is otherwise impossible to place in a
+  // test, and the code that handles it deserves a test that fails when it is removed.
+  const revocation = revocationSource ?? (() => revocationFloorStatus({ policyFile: config.revocation.policyFile,
+    stateRoot: config.stateRoot, pinnedKeys, now: clock() }));
   const status = await revocation();
   if (status.revoked !== false) {
     return { refusal: { stoppedAt: status.revoked === true ? "DELEGATION_REVOKED" : "DELEGATION_REVOCATION_UNKNOWN",
@@ -475,7 +478,8 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     if (base.supervisor === null) return refusedWithEvidence("SUPERVISOR_REQUIRED", "SUPERVISOR_REQUIRED", null);
   } else {
     try {
-      delegation = await delegatedPreflight({ config, mode, clock, pinnedKeys: qualification?.pinnedKeys });
+      delegation = await delegatedPreflight({ config, mode, clock, pinnedKeys: qualification?.pinnedKeys,
+        revocationSource: qualification?.revocationSource ?? null });
     } catch (error) {
       return refusedWithEvidence("DELEGATION_UNUSABLE", codeOf(error), messageOf(error));
     }

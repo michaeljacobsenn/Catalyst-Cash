@@ -482,6 +482,25 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(outcome.decisions.every((decision) => decision.reasons.some((reason) => reason.startsWith("REVOKED")))).toBe(true);
   }, 60_000);
 
+  it("a revocation landing between a binding's decision and its signature is caught at the signing instant and journaled", async () => {
+    // Open for the preflight and both per-binding decisions; closed from the first signing-instant
+    // read on. The floor itself is not revoked, so only the signing-instant check can refuse.
+    const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
+    let reads = 0;
+    const revocationSource = async () => {
+      reads += 1;
+      return reads <= 3 ? { revoked: false, detail: "open" } : { revoked: true, detail: "revoked mid-anchor" };
+    };
+    const outcome = await space.renew({ qualification: { pinnedKeys: space.state.pinnedKeys, revocationSource } });
+    expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATION_REVOKED_AT_SIGNING" });
+    expect(space.signerCalls).toEqual([]);
+    expect(outcome.decisions.filter((decision) => decision.permitted)).toHaveLength(2);
+    expect(outcome.revokedAtSigning).toHaveLength(2);
+    const refusedRows = journalRows(space).filter((row) => row.type === "REFUSED");
+    expect(refusedRows).toHaveLength(2);
+    expect(refusedRows.every((row) => row.reasons[0].startsWith("REVOKED_AT_SIGNING"))).toBe(true);
+  }, 60_000);
+
   it("once revoked, K-2 refuses at the preflight and spends nothing", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     await space.state.revoke();
@@ -595,7 +614,7 @@ describe("TEST can never become operational authority through the entry", () => 
     } finally { vi.restoreAllMocks(); }
   });
 
-  it("…and so is a hard link, compared by inode (review L2) — with the approved ledger only ever stat-ed, and here not even that", () => {
+  it("…and so is a hard link, compared by inode (review L2) — the approved ledger is only ever stat-ed, never opened", () => {
     const hard = path.join(tmp, "hard-linked.jsonl");
     fs.writeFileSync(hard, "");
     const stat = fs.statSync.bind(fs);
@@ -611,6 +630,37 @@ describe("TEST can never become operational authority through the entry", () => 
   it("a qualification state root outside the temporary directory is refused", () => {
     expect(() => renewalInternals.assertInvocationMode({ activation: "INACTIVE", stateRoot: "/Users/nobody/pilot",
       ledgerPath: path.join(tmp, "x.jsonl") }, {})).toThrow(expect.objectContaining({ code: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" }));
+  });
+
+  it("a configuration that changed between two reads refuses before anything runs", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    await expect(space.renew({ supervisor: "michael-supervising", expectedConfigSha256: "0".repeat(64) }))
+      .rejects.toMatchObject({ code: "RENEWAL_CONFIGURATION_CHANGED" });
+    expect(space.captures()).toBe(0);
+  });
+
+  it("the command line imports only the environment module the configuration pins", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
+      configOverrides: { environmentModule: null, environmentModuleSha256: null } });
+    // An environment that binds nothing: a production run that reaches it refuses for want of a
+    // supervisor, before any capture — which proves the module was imported, and spends nothing.
+    const module = path.join(space.root, "environment.mjs");
+    fs.writeFileSync(module, "export function bindAnchorRenewalEnvironment() { return {}; }\n", { mode: 0o600 });
+    const pin = (sha) => writeProtected(path.join(space.root, ANCHOR_RENEWAL_CONFIG),
+      { ...space.config, environmentModule: module, environmentModuleSha256: sha });
+    const run = () => spawnSync(process.execPath, [ENTRY, "--root", space.root], { encoding: "utf8", timeout: 60_000 });
+    pin("0".repeat(64));
+    const wrong = run();
+    expect(wrong.status).toBe(78);
+    expect(wrong.stderr).toContain("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
+    pin(crypto.createHash("sha256").update(fs.readFileSync(module)).digest("hex"));
+    fs.chmodSync(module, 0o666);
+    expect(run().stderr).toContain("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
+    fs.chmodSync(module, 0o600);
+    const right = run();
+    expect(right.status).toBe(78);
+    expect(JSON.parse(right.stdout)).toMatchObject({ code: 78, stoppedAt: "RENEWAL_ENVIRONMENT_INCOMPLETE" });
+    expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
   });
 
   it("a configuration with a second hard link is not a protected file", async () => {
