@@ -95,8 +95,11 @@ function bindingFor(index, overrides = {}, sourceOverrides = {}) {
   };
 }
 
+// `revoked`, `ownerEpoch` and `ownerPrincipalId` are all required now: each used to default to
+// something permissive, so omitting them skipped the check rather than failing it.
 const context = { attemptId: "attempt-anchor-1", meteredAttemptId: "attempt-anchor-1",
-  civilDate: "2026-09-22", stateRoot: STATE_ROOT, appSnapshotCommit: SNAPSHOT, now: NOW };
+  civilDate: "2026-09-22", stateRoot: STATE_ROOT, appSnapshotCommit: SNAPSHOT, now: NOW,
+  revoked: false, ownerEpoch: 1, ownerPrincipalId: "catalystcash-mac-cycle" };
 
 // Decisions run against a *validated* delegation, because an unvalidated one is refused outright.
 const validate = (delegation, roleKeys) => validateRecordJudgeDelegation(delegation, { roleKeys, now: NOW });
@@ -281,9 +284,22 @@ describe("a change in what is being approved requires a person", () => {
     // `locator`, `locatorHash` and `sourceContentHash` move with every real observation; pinning
     // them would make the delegation unusable rather than safe.
     const moved = ASSERTIONS.map((assertion, index) => ({ ...assertion,
-      locator: { pointer: "/derived-" + index }, locatorHash: sha("locator-" + index),
+      locator: "/derived-" + index, locatorHash: sha("locator-" + index),
       sourceContentHash: sha("content-" + index) }));
     expect(decide(validated(), bindingFor(0, { assertions: moved })).permitted).toBe(true);
+  });
+
+  it("refuses an observation key carrying a payload instead of a locator", () => {
+    // The three excluded keys are the only part of an assertion the hash does not pin, so an
+    // object or an array there rides through unpinned. They float, but they float as strings.
+    for (const payload of [{ pointer: "/x", smuggled: "anything" }, ["/x"], 7]) {
+      const assertions = ASSERTIONS.map((assertion) => ({ ...assertion, locator: payload }));
+      expect(() => decide(validated(), bindingFor(0, { assertions })))
+        .toThrow(/ASSERTION_OBSERVATION_SHAPE/);
+    }
+    // A string, and an omitted key, both still work.
+    expect(decide(validated(), bindingFor(0, {
+      assertions: ASSERTIONS.map((a) => ({ ...a, locator: "/ok" })) })).permitted).toBe(true);
   });
 
   it("refuses an observation dated into the future or already past its life", () => {
@@ -360,7 +376,7 @@ describe("the gate is what the signer sees", () => {
     const delegation = signedDelegation({ roleKeys });
     const signed = [];
     const forged = { ...delegation, baseline: [{ ...baselineRecord(0), recordId: "rewards-card:anything" }] };
-    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, now: NOW,
+    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, now: NOW, nowProvider: () => NOW,
       context: { ...context, delegation: forged, binding: bindingFor(0) },
       sign: async (request) => { signed.push(request.binding.recordId); return { ack: true }; } });
     await expect(gate.signRecordJudge({ binding: bindingFor(0, { recordId: "rewards-card:not-in-cohort" }) }))
@@ -395,15 +411,115 @@ describe("the gate is what the signer sees", () => {
     // tampered one to the signature.
     const roleKeys = keys();
     const signedWith = [];
-    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys, context, now: NOW,
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys, context, now: NOW, nowProvider: () => NOW,
       sign: async (request) => { signedWith.push(request.binding); return { ack: true }; } });
     const clean = bindingFor(0);
     const tampered = bindingFor(0, { recordValueHash: sha("attacker"), adapterId: "attacker-adapter" });
     let reads = 0;
     await gate.signRecordJudge({ get binding() { return (reads++ === 0) ? clean : tampered; } });
     expect(signedWith).toHaveLength(1);
-    expect(signedWith[0]).toBe(clean);
+    // Not the caller's object: an owned, frozen copy of the bytes the gate decided about. Identity
+    // with `clean` would mean the module was still holding a handle whose fields can be re-read.
+    expect(signedWith[0]).not.toBe(clean);
+    expect(signedWith[0]).not.toBe(tampered);
+    expect(signedWith[0]).toStrictEqual(clean);
+    expect(Object.isFrozen(signedWith[0])).toBe(true);
     expect(signedWith[0].adapterId).not.toBe("attacker-adapter");
+  });
+
+  it("cannot be made to decide about one FIELD and sign another", async () => {
+    // The container-level fix did not reach the fields. A getter on `recordValueHash` returned
+    // the pinned value to the gate and the attacker's to `sign()`, and the gate recorded a clean
+    // permit for a signature over bytes it never saw.
+    const roleKeys = keys();
+    const signedWith = [];
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW,
+      sign: async (request) => { signedWith.push(request.binding.recordValueHash); return { ack: true }; } });
+    const clean = bindingFor(0);
+    let reads = 0;
+    const trap = Object.defineProperty({ ...clean }, "recordValueHash", {
+      enumerable: true, configurable: true,
+      get() { return (reads++ === 0) ? clean.recordValueHash : sha("attacker-value"); } });
+    await gate.signRecordJudge({ binding: trap });
+    expect(gate.decisions.at(-1).permitted).toBe(true);
+    expect(signedWith).toEqual([clean.recordValueHash]);
+    expect(signedWith[0]).not.toBe(sha("attacker-value"));
+  });
+
+  it("refuses a delegation whose baseline answers differently on a later read", () => {
+    // Three reads of the caller's document: the shape checks, the core hash both roles sign, and
+    // the copy the gate trusts. An accessor made the third differ, so the branded cohort held a
+    // record neither role signed for, on an attacker-chosen host, with a matching core hash.
+    const roleKeys = keys();
+    const honest = [baselineRecord(0), baselineRecord(1)];
+    const intruder = { ...baselineRecord(2), recordId: "rewards-card:intruder",
+      sourceUrl: "https://attacker.example/x", finalUrl: "https://attacker.example/x",
+      redirectHosts: ["attacker.example"] };
+    const document = signedDelegation({ roleKeys, coreOverrides: { baseline: honest } });
+    let reads = 0;
+    delete document.baseline;
+    Object.defineProperty(document, "baseline", { enumerable: true, configurable: true,
+      get() { return (reads++ === 0) ? [...honest] : [...honest, intruder]; } });
+    const delegation = validateRecordJudgeDelegation(document, { roleKeys, now: NOW });
+    // One read, so there is no later read to differ from.
+    expect(reads).toBe(1);
+    expect(delegation.baseline).toHaveLength(2);
+    expect(delegation.baseline.map((record) => record.recordId)).not.toContain("rewards-card:intruder");
+  });
+
+  it("refuses a scope, revocation or epoch it cannot establish", () => {
+    // Each of these used to default to something permissive, so omitting it skipped the check
+    // rather than failing it — and a revocation source that could not be reached read as "not
+    // revoked".
+    const delegation = validated();
+    const omit = (key) => { const { [key]: _dropped, ...rest } = context; return rest; };
+    const reasonsFor = (ctx) => authorizeDelegatedRecordJudgeSigning({
+      ...ctx, delegation, binding: bindingFor(0) }).reasons.join(" | ");
+
+    expect(reasonsFor(omit("stateRoot"))).toMatch(/SCOPE: no state root/);
+    expect(reasonsFor({ ...context, stateRoot: null })).toMatch(/SCOPE: no state root/);
+    expect(reasonsFor(omit("revoked"))).toMatch(/REVOKED: the revocation floor's answer is unknown/);
+    expect(reasonsFor({ ...context, revoked: null })).toMatch(/REVOKED: .*unknown/);
+    expect(reasonsFor({ ...context, revoked: true })).toMatch(/REVOKED: the A6 revocation floor/);
+    expect(reasonsFor(omit("ownerEpoch"))).toMatch(/SCOPE: owner epoch/);
+    expect(reasonsFor({ ...context, ownerEpoch: 2 })).toMatch(/SCOPE: owner epoch 2 is not the delegated epoch 1/);
+    expect(reasonsFor(omit("ownerPrincipalId"))).toMatch(/SCOPE: a different owner principal/);
+    // The control: with all of them supplied and correct, the same binding is permitted.
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding: bindingFor(0) })
+      .permitted).toBe(true);
+  });
+
+  it("derives the civil day from the delegation's own timezone rather than believing the caller", () => {
+    // `maxAnchorsPerCivilDay: 1` counts civil days. While `civilDate` was just a string the
+    // caller passed, one real day could be spent under as many names as the caller liked.
+    const delegation = validated();
+    const reasons = (civilDate) => authorizeDelegatedRecordJudgeSigning({
+      ...context, civilDate, delegation, binding: bindingFor(0) }).reasons.join(" | ");
+    expect(reasons("2026-09-23")).toMatch(/DAILY_LIMIT: 2026-09-23 is not the civil day/);
+    expect(reasons("2026-09-21")).toMatch(/DAILY_LIMIT: 2026-09-21 is not the civil day/);
+    // NOW is 12:00Z, which is 08:00 in America/New_York — the same civil day, not the UTC one.
+    expect(reasons("2026-09-22")).toBe("");
+    // 02:00Z is the PREVIOUS civil day in New York, which is the case a UTC-derived date gets wrong.
+    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation, binding: bindingFor(0),
+      now: new Date("2026-09-22T02:00:00.000Z"), civilDate: "2026-09-21" }).reasons.join(" | "))
+      .not.toMatch(/DAILY_LIMIT/);
+  });
+
+  it("refuses input that is not plain data, however it canonicalises", () => {
+    // A `toJSON` carrier hashed as the pinned string while holding something else, and a class
+    // instance or Date survived a "deep freeze" by reference.
+    const delegation = validated();
+    const carrier = { toJSON: () => ASSERTIONS[0].value, smuggled: "payload" };
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0, { assertions: [{ ...ASSERTIONS[0], value: carrier }, ASSERTIONS[1]] }) }))
+      .toThrow(/UNTRUSTED_INPUT_SHAPE/);
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation,
+      binding: bindingFor(0, { observedAt: new Date("2026-09-22T11:00:00.000Z") }) }))
+      .toThrow(/UNTRUSTED_INPUT_SHAPE/);
+    expect(() => validateRecordJudgeDelegation({ ...signedDelegation({ roleKeys: keys() }),
+      windowEnd: new Date("2026-10-15T00:00:00.000Z") }, { roleKeys: keys(), now: NOW }))
+      .toThrow(/UNTRUSTED_INPUT_SHAPE|DELEGATION_INVALID/);
   });
 
   it("brands a validated delegation in a way a caller cannot forge", () => {
@@ -438,7 +554,7 @@ describe("the gate is what the signer sees", () => {
     const roleKeys = keys();
     const delegation = signedDelegation({ roleKeys });
     const signed = [];
-    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, context, now: NOW,
+    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, context, now: NOW, nowProvider: () => NOW,
       sign: async (request) => { signed.push(request.binding.recordId); return { ack: request.binding.recordId }; } });
     await expect(gate.signRecordJudge({ binding: bindingFor(0) })).resolves.toEqual({ ack: "rewards-card:pilot-0" });
     await expect(gate.signRecordJudge({ binding: bindingFor(0, { adapterId: "changed" }) }))
@@ -451,7 +567,7 @@ describe("the gate is what the signer sees", () => {
   it("carries the decision on the refusal, so the reason survives to the operator", async () => {
     const roleKeys = keys();
     const delegation = signedDelegation({ roleKeys });
-    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, context, now: NOW, sign: async () => ({}) });
+    const gate = delegatedRecordJudgeSigner({ delegation, roleKeys, context, now: NOW, nowProvider: () => NOW, sign: async () => ({}) });
     await gate.signRecordJudge({ binding: bindingFor(0, {}, { officialHostApprovalHash: sha("new") }) })
       .then(() => expect.unreachable("a re-issued approval must not be signed"))
       .catch((error) => {

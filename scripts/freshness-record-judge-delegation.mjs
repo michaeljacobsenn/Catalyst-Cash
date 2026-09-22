@@ -41,22 +41,58 @@ const validatedDelegations = new WeakSet();
 export const isValidatedDelegation = (value) => validatedDelegations.has(value);
 
 /**
- * Freeze a whole structure, not just its surface.
+ * Take ownership of untrusted input, once, at the boundary.
  *
- * `Object.freeze` is shallow: a validated delegation that shared its `baseline` array with the
- * caller's document could have a record pushed into it, or a pinned record loosened in place,
- * *after* both role signatures were checked — and the gate then permitted and signed it. The
- * validated document is a deep copy that shares nothing with its input, deeply frozen.
+ * Three rounds of review found the same defect in three places, so the rule is now structural
+ * rather than per-call: **every value that crosses into this module is read exactly once, copied
+ * into plain data this module owns, and deeply frozen — before any guard looks at it.** Each
+ * guard then reads the copy, so no two guards can see different values.
+ *
+ * The earlier `deepFreezeClone` did the copying but ran *last*, after validation and after the
+ * role signatures had been checked. That made the final read authoritative: a getter or Proxy on
+ * the caller's `baseline` could return the approved cohort to the shape checks and the signature
+ * hash, and a longer one to the read that became the trusted, branded document. Copying first is
+ * what closes that, and it closes the binding's fields and `sign()`'s argument at the same time.
+ *
+ * Anything that is not plain data is refused rather than passed through by reference. A class
+ * instance, a `Date`, a `Map` or any object carrying `toJSON` used to survive untouched, which
+ * both kept a mutable handle inside a "frozen" document and let `toJSON` canonicalise as one
+ * value while the object carried another.
  */
-function deepFreezeClone(value) {
-  if (Array.isArray(value)) return Object.freeze(value.map(deepFreezeClone));
-  if (plain(value)) {
-    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, deepFreezeClone(entry)])));
-  }
-  return value;
+function adoptUntrusted(value, depth = 0) {
+  if (depth > 32) fail("UNTRUSTED_INPUT_SHAPE");
+  if (value === null) return null;
+  const type = typeof value;
+  if (type === "string" || type === "number" || type === "boolean" || type === "undefined") return value;
+  // Reading `.length` and each index once; a Proxy may answer however it likes, but only once.
+  if (Array.isArray(value)) return Object.freeze(Array.from(value, (entry) => adoptUntrusted(entry, depth + 1)));
+  if (!plain(value)) fail("UNTRUSTED_INPUT_SHAPE");
+  const adopted = {};
+  // `Object.entries` performs one `get` per own enumerable string key. Symbol keys are dropped,
+  // which is intended: nothing in this contract is keyed by a symbol, and canonicalisation
+  // ignores them, so carrying them would be carrying something no guard can see.
+  for (const [key, entry] of Object.entries(value)) adopted[key] = adoptUntrusted(entry, depth + 1);
+  return Object.freeze(adopted);
 }
 
 const fail = (code) => { throw Object.assign(new TypeError("record judge delegation: " + code), { code }); };
+
+/**
+ * The civil day of `when` in `timeZone`, as YYYY-MM-DD.
+ *
+ * Derived rather than accepted: the daily limit counts civil days, and a caller-supplied string
+ * lets one real day be spent under several different names.
+ */
+function civilDateIn(timeZone, when) {
+  if (!(when instanceof Date) || !Number.isFinite(when.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(when);
+    const get = (type) => parts.find((part) => part.type === type)?.value;
+    const [year, month, day] = [get("year"), get("month"), get("day")];
+    return year && month && day ? `${year}-${month}-${day}` : null;
+  } catch { return null; }
+}
 const plain = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value)
   && Object.getPrototypeOf(value) === Object.prototype;
 const canonical = (value) => Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
@@ -107,6 +143,15 @@ export function assertionSetHash(assertions) {
     // Everything except the three capture-derived keys, so a field nobody thought to enumerate
     // is pinned by default rather than free by default. Enumerating what was pinned is how
     // `role`, `proofUnit` and `sourceIndex` stayed changeable after values were covered.
+    // The excluded keys are observations, so they float — but they float as *strings*. Left
+    // untyped they accepted an object or an array, which is an arbitrary payload riding through
+    // the one part of the hash that is deliberately not pinned.
+    if (plain(assertion)) {
+      for (const key of CAPTURE_DERIVED_ASSERTION_KEYS) {
+        const value = assertion[key];
+        if (value !== undefined && value !== null && typeof value !== "string") fail("ASSERTION_OBSERVATION_SHAPE");
+      }
+    }
     const pinned = plain(assertion)
       ? Object.fromEntries(Object.entries(assertion).filter(([key]) => !CAPTURE_DERIVED_ASSERTION_KEYS.includes(key)))
       : assertion ?? null;
@@ -171,8 +216,11 @@ function validateBaseline(baseline) {
  * Both roles sign the same core hash with their own credential, nonce and validity, exactly as
  * the capture standing policy requires — a delegation signed by one role is not a delegation.
  */
-export function validateRecordJudgeDelegation(delegation, { roleKeys, now = new Date() } = {}) {
+export function validateRecordJudgeDelegation(untrusted, { roleKeys, now = new Date() } = {}) {
   const nowMs = now instanceof Date ? now.getTime() : NaN;
+  // Adopted before the first guard reads it, so the shape checks, the core hash the two role
+  // signatures cover, and the document the gate ends up trusting are all the same bytes.
+  const delegation = adoptUntrusted(untrusted);
   if (!Number.isFinite(nowMs) || !exactKeys(delegation, DELEGATION_KEYS)
     || delegation.schemaVersion !== 1 || delegation.type !== DELEGATION_TYPE
     || !ID.test(delegation.delegationId || "") || !ID.test(delegation.ownerPrincipalId || "")
@@ -221,7 +269,8 @@ export function validateRecordJudgeDelegation(delegation, { roleKeys, now = new 
     if (!verified) fail("ROLE_SIGNATURE_INVALID");
   }
   if (roleKeys.reviewer.credentialId === roleKeys.judge.credentialId) fail("ROLE_SEPARATION_REQUIRED");
-  const validated = deepFreezeClone({ ...delegation, coreHash });
+  // `delegation` is already an owned, deeply frozen copy; only the new outer object needs it.
+  const validated = Object.freeze({ ...delegation, coreHash });
   validatedDelegations.add(validated);
   return validated;
 }
@@ -267,10 +316,14 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
  * this module must not be the owner of.
  */
 export function authorizeDelegatedRecordJudgeSigning({
-  delegation, binding, attemptId, meteredAttemptId, civilDate, appSnapshotCommit,
+  delegation, binding: untrustedBinding, attemptId, meteredAttemptId, civilDate, appSnapshotCommit,
   resolution = { errors: [], warnings: [] },
-  signedToday = 0, revoked = false, stateRoot, now = new Date(),
+  signedToday = 0, revoked, stateRoot, ownerEpoch, ownerPrincipalId, now = new Date(),
 }) {
+  // Adopted once, here. Every comparison below, and the copy the signer is handed, read this one
+  // object: a getter on a binding *field* previously returned the pinned value to the gate and
+  // the attacker's to `sign()`, which the container-level fix did not reach.
+  const binding = adoptUntrusted(untrustedBinding);
   const reasons = [];
   const changed = [];
   const note = (id, detail) => { changed.push(id); reasons.push(id + ": " + detail); };
@@ -298,7 +351,14 @@ export function authorizeDelegatedRecordJudgeSigning({
   }
 
   // Bounds that are not about the evidence at all, checked before it.
-  if (revoked) reasons.push("REVOKED: the A6 revocation floor has closed this delegation");
+  // `revoked` must be an explicit `false`. Read as a plain truthiness test, an absent or
+  // undefined answer — which is what an unreachable revocation source produces — counted as
+  // "not revoked", so the floor failed open exactly when it could not be consulted.
+  if (revoked !== false) {
+    reasons.push(revoked === true
+      ? "REVOKED: the A6 revocation floor has closed this delegation"
+      : "REVOKED: the revocation floor's answer is unknown, which is not permission");
+  }
   const nowMs = now instanceof Date ? now.getTime() : NaN;
   if (!Number.isFinite(nowMs) || nowMs < windowStart || nowMs >= windowEnd) {
     reasons.push("WINDOW: outside the delegation's civil window");
@@ -306,8 +366,29 @@ export function authorizeDelegatedRecordJudgeSigning({
   if (!Number.isSafeInteger(signedToday) || signedToday >= delegation.maxAnchorsPerCivilDay) {
     reasons.push(`DAILY_LIMIT: ${signedToday} anchor(s) already signed for ${civilDate}`);
   }
-  if (typeof stateRoot === "string" && stateRoot !== delegation.stateRoot) {
+  // Required, not optional. Guarded on `typeof stateRoot === "string"`, omitting it — or a
+  // lookup that failed and returned null — skipped the only check that keeps a delegation inside
+  // the root it was scoped to.
+  if (typeof stateRoot !== "string" || !stateRoot) {
+    reasons.push("SCOPE: no state root was supplied, so scope could not be established");
+  } else if (stateRoot !== delegation.stateRoot) {
     reasons.push("SCOPE: a state root outside the delegation");
+  }
+  // Pinned in the document and signed by both roles, but never consulted at decision time, so an
+  // owner-epoch rotation did not invalidate a delegation already validated in this process and
+  // the civil day the daily limit counts was whatever string the caller passed.
+  if (delegation.releaseClass !== "SCOPED_PILOT") reasons.push("SCOPE: the release class is not the pinned one");
+  if (delegation.timezone !== "America/New_York") reasons.push("SCOPE: the timezone is not the pinned one");
+  if (ownerEpoch !== delegation.ownerEpoch) {
+    reasons.push(`SCOPE: owner epoch ${String(ownerEpoch)} is not the delegated epoch ${delegation.ownerEpoch}`);
+  }
+  if (ownerPrincipalId !== delegation.ownerPrincipalId) {
+    reasons.push("SCOPE: a different owner principal than the delegated one");
+  }
+  if (civilDate !== civilDateIn(delegation.timezone, now)) {
+    // The civil day is derived from the delegation's own pinned zone rather than believed, so
+    // `maxAnchorsPerCivilDay: 1` counts real days instead of distinct caller-chosen strings.
+    reasons.push(`DAILY_LIMIT: ${civilDate} is not the civil day of ${delegation.timezone}`);
   }
 
   const pinned = delegation.baseline.find((record) =>
@@ -371,7 +452,9 @@ export function authorizeDelegatedRecordJudgeSigning({
 
   return reasons.length === 0
     ? Object.freeze({ permitted: true, requiresHumanJudgment: false, changed: Object.freeze([]),
-      reasons: Object.freeze([]), surfaceId: binding.surfaceId, recordId: binding.recordId })
+      reasons: Object.freeze([]), surfaceId: binding.surfaceId, recordId: binding.recordId,
+      // The exact bytes this decision is about. The signer signs these, never the caller's object.
+      binding })
     : refusal(reasons, changed);
 
   function refusal(why, what) {
@@ -383,6 +466,7 @@ export function authorizeDelegatedRecordJudgeSigning({
       changed: Object.freeze([...new Set(what)].sort()),
       reasons: Object.freeze([...why]),
       surfaceId: binding?.surfaceId ?? null, recordId: binding?.recordId ?? null,
+      binding: binding ?? null,
     });
   }
 }
@@ -391,8 +475,10 @@ export function authorizeDelegatedRecordJudgeSigning({
  * Gate a real signer with the delegation. The signer is never called for a binding the
  * delegation does not permit, so an unpermitted approval cannot exist as a signature.
  */
-export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context, now = new Date() }) {
+export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context, now = new Date(),
+  nowProvider = () => new Date() }) {
   if (typeof sign !== "function") fail("SIGNER_REQUIRED");
+  if (typeof nowProvider !== "function") fail("SIGNER_CLOCK_REQUIRED");
   // The gate validates once, here, rather than trusting whatever object it was handed. Verifying
   // both role signatures per binding would be wasteful; verifying them never was the defect.
   const validated = validateRecordJudgeDelegation(delegation, { roleKeys, now });
@@ -400,21 +486,24 @@ export function delegatedRecordJudgeSigner({ delegation, roleKeys, sign, context
   return {
     decisions,
     async signRecordJudge(request) {
-      // The binding is read **once**. Read twice — once to decide, once to hand to the signer —
-      // a getter could return a clean binding to the gate and a tampered one to the signature.
-      const binding = request?.binding;
       // The context is spread FIRST. Spread last, a caller-supplied `context.delegation` or
       // `context.binding` replaced the ones the gate had validated — the signer then approved a
       // record outside the cohort with a clean audit trail.
-      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated, binding });
+      //
+      // `now` is set after the spread as well. A `context.now` pinned once — which both of this
+      // module's own tests did, and a production caller copying their shape would inherit —
+      // froze the window and expiry bounds at that instant for the life of the gate.
+      const decision = authorizeDelegatedRecordJudgeSigning({
+        ...context, delegation: validated, binding: request?.binding, now: nowProvider(),
+      });
       decisions.push(decision);
       if (!decision.permitted) {
         throw Object.assign(new TypeError("record judge delegation: DELEGATED_APPROVAL_REFUSED: "
           + decision.reasons.join("; ")), { code: "DELEGATED_APPROVAL_REFUSED", decision });
       }
-      // The signer receives exactly the binding that was decided about, never the request object
-      // it came from.
-      return sign({ ...request, binding });
+      // The signer receives the adopted copy the decision was made about — not the request's
+      // object, whose fields can answer differently on a second read.
+      return sign({ ...request, binding: decision.binding });
     },
   };
 }
