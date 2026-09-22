@@ -13,7 +13,7 @@ import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from 
 import { prepareScopedPilotStateRoot } from '../freshness-pilot-state-root.mjs';
 import { FULL_RECORD_RELEASE_CUSTODY } from '../freshness-record-release-candidate.mjs';
 
-export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRootHash, root, now, parent, environment = {} }) {
+export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRootHash, root, now, parent, environment = {}, hostTrustFactory = null }) {
   const ids = pilot.selectedRecords.map(r => r.recordId);
   const sourceOverrides = Object.fromEntries(pilot.selectedRecords.map(r => [r.recordId, r.sourceUrl]));
   const targets = new Map(buildRewardsEvidenceTargets(JSON.parse(fs.readFileSync('public/data/catalog.json')))
@@ -22,7 +22,7 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
     targets.get(record.cardName).claims.map(claim => '<p>' + [...claim.anchorGroups.map(group => group[0]),
       claim.valueTokens[0]].join(' ') + '</p>').join('')]));
   const f = await createDisposableNativeRewards({ now, snapshot, selected: ids, sourceOverrides, texts,
-    watcherRuntimePackageRootHash: runtimeRootHash, ...(parent ? { parent } : {}) });
+    watcherRuntimePackageRootHash: runtimeRootHash, ...(parent ? { parent } : {}), ...(hostTrustFactory ? { hostTrustFactory } : {}) });
   t.after(() => f.cleanup());
   // Existing governed producer fixture, narrowed to the two real maintained
   // surfaces. All hashes are produced afresh by its own factory and app builder.
@@ -97,6 +97,6 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
       `<catalog-scope data-catalog-scope="${record.recordIdentity.canonicalEntityId}">${f.rawById.get(record.recordId)}</catalog-scope>`).join('\n');
     return [[source.urls[0].url, body], [url.protocol + "//" + url.hostname.replace(/^www\./u, "") + url.pathname, body]];
   }));
-  return { f, bundle, binding, bindingReceipt: bound.receipt, env, invoke, trust, fullAuthority, fullAnchor,
+  return { f, bundle, binding, bindingReceipt: bound.receipt, env, invoke, trust, fullAuthority, fullAnchor, recordReleaseDirectory: recordDir,
     finalManifest, releaseBindingHash, lifecycleId: 'a6-' + releaseBindingHash, scopedBodies };
 }

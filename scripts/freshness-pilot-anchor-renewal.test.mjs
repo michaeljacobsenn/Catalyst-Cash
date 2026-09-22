@@ -639,27 +639,26 @@ describe("TEST can never become operational authority through the entry", () => 
     expect(space.captures()).toBe(0);
   });
 
-  it("the command line imports only the environment module the configuration pins", async () => {
+  it("the command line loads an environment only from a checkout proven to be the configured snapshot", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
       configOverrides: { environmentModule: null, environmentModuleSha256: null } });
-    // An environment that binds nothing: a production run that reaches it refuses for want of a
-    // supervisor, before any capture — which proves the module was imported, and spends nothing.
+    // Whatever the module and its pin, a checkout that is not exactly the configured commit
+    // (this one: another HEAD, and a working tree with local changes) is refused before the
+    // module is opened, bound or imported — and so before any day is claimed. The loader's own
+    // cases (a pinned closure, a stray file, a change during import) are in
+    // freshness-pilot-environment.test.mjs; the full load runs in the exact lane.
     const module = path.join(space.root, "environment.mjs");
-    fs.writeFileSync(module, "export function bindAnchorRenewalEnvironment() { return {}; }\n", { mode: 0o600 });
+    fs.writeFileSync(module, "export function bindAnchorRenewalEnvironment() { throw new Error('IMPORTED'); }\n", { mode: 0o600 });
     const pin = (sha) => writeProtected(path.join(space.root, ANCHOR_RENEWAL_CONFIG),
       { ...space.config, environmentModule: module, environmentModuleSha256: sha });
     const run = () => spawnSync(process.execPath, [ENTRY, "--root", space.root], { encoding: "utf8", timeout: 60_000 });
-    pin("0".repeat(64));
-    const wrong = run();
-    expect(wrong.status).toBe(78);
-    expect(wrong.stderr).toContain("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
-    pin(crypto.createHash("sha256").update(fs.readFileSync(module)).digest("hex"));
-    fs.chmodSync(module, 0o666);
-    expect(run().stderr).toContain("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
-    fs.chmodSync(module, 0o600);
-    const right = run();
-    expect(right.status).toBe(78);
-    expect(JSON.parse(right.stdout)).toMatchObject({ code: 78, stoppedAt: "RENEWAL_ENVIRONMENT_INCOMPLETE" });
+    for (const sha of ["0".repeat(64), crypto.createHash("sha256").update(fs.readFileSync(module)).digest("hex")]) {
+      pin(sha);
+      const refused = run();
+      expect(refused.status).toBe(78);
+      expect(refused.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+      expect(refused.stderr).not.toContain("IMPORTED");
+    }
     expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
   });
 

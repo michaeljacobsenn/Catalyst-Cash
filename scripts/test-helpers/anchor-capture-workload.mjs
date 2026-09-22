@@ -46,6 +46,23 @@ try {
   } else if (mode === "retry") {
     // The same URL fetched repeatedly. A retry is not cheaper than a first attempt.
     for (let index = 0; index < count; index += 1) await once(`${base}/page-retried`);
+  } else if (mode === "hosts") {
+    // One request per named host, addressed by that host's own name so the accounting records
+    // it as the cohort's host, and resolved to the parent's loopback server so nothing leaves
+    // the machine. The name reaches `http.request` as `hostname`, which is what the wrapper reads.
+    const { port } = new URL(base);
+    const loopback = (_host, options, callback) => (options?.all ? callback(null, [{ address: "127.0.0.1", family: 4 }])
+      : callback(null, "127.0.0.1", 4));
+    for (const hostname of String(process.argv[4] || "").split(",").filter(Boolean)) {
+      await new Promise((resolve, reject) => {
+        const request = http.request({ hostname, port: Number(port), path: "/capture", method: "GET", lookup: loopback }, (response) => {
+          response.resume();
+          response.on("end", resolve);
+        });
+        request.on("error", reject);
+        request.end();
+      });
+    }
   } else if (mode === "interrupt") {
     // Consumption is written before the transport runs, so a process killed mid-request
     // overcounts rather than undercounts. The parent kills this process during the hang.

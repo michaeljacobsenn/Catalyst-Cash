@@ -88,7 +88,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
-  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir() }) {
+  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -114,7 +114,10 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     watcherRuntimePackageRootHash ? { runtimePackageRootHash: watcherRuntimePackageRootHash } : {});
   // The host trust lives inside this fixture's own root, so a harness that pins its roots
   // can name it and so its cleanup is the fixture's cleanup.
-  const trust = hostHelper.createOfficialHostTestTrust({ root: path.join(root, "host-trust") });
+  // `hostTrustFactory` provisions the trust instead (e.g. through the runtime's own provisioning,
+  // so production custody can load its keys from real credential files).
+  const trust = hostTrustFactory ? await hostTrustFactory({ native, root: path.join(root, "host-trust"), stateRoot })
+    : hostHelper.createOfficialHostTestTrust({ root: path.join(root, "host-trust") });
   cleanupTasks.push(trust.cleanup);
   // The ledger's clock is fixed at `now` unless a caller advances it: a caller that publishes
   // several FULL attempts on one fixture must, because attempt ids are random and "latest" is

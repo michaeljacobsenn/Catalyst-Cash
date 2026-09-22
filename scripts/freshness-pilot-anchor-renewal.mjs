@@ -29,13 +29,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { assemblePilotAnchorFromPublishedAttempt, renewPilotAnchor } from "./freshness-pilot-anchor-build.mjs";
 import {
   DELEGATED_APPROVAL_CONDITIONS, assertionSetHash, delegatedRecordJudgeSigner, validateRecordJudgeDelegation,
 } from "./freshness-record-judge-delegation.mjs";
 import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
 export const ANCHOR_RENEWAL_CONFIG = "pilot-anchor-renewal.json";
 export const ANCHOR_RENEWAL_TYPE = "pilot-anchor-renewal";
@@ -649,9 +650,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
  * The `renewAnchor` step `runDailyPilotCycle` expects: throws on any refusal, with the report
  * attached and the stop code as the error code, so the day stops at the renewal with a reason.
  */
-export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null }) {
+export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null, expectedConfigSha256 = null }) {
   return async () => {
-    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification });
+    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification, expectedConfigSha256 });
     if (outcome.code !== 0) {
       throw Object.assign(new Error(`pilot anchor renewal: ${outcome.stoppedAt}: ${outcome.action ?? outcome.detail ?? ""}`),
         { code: outcome.stoppedAt, report: outcome });
@@ -739,21 +740,28 @@ async function main(argv) {
     return { code: 78, report: report({ code: 78, status: "REFUSED", stoppedAt: "RENEWAL_CONFIGURATION_INACTIVE",
       action: ACTIONS.RENEWAL_CONFIGURATION_INACTIVE }) };
   }
-  // Code this process is about to run: owned, not writable by anyone else, one link, and exactly
-  // the bytes the configuration pinned (review L4).
-  const moduleFd = fs.openSync(config.environmentModule, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-  try {
-    const stat = fs.fstatSync(moduleFd);
-    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o022) !== 0
-      || sha256(fs.readFileSync(moduleFd)) !== config.environmentModuleSha256) fail("RENEWAL_ENVIRONMENT_MODULE_UNPINNED");
-  } finally { fs.closeSync(moduleFd); }
-  const binding = await import(pathToFileURL(config.environmentModule).href);
-  if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
-  const environment = await binding.bindAnchorRenewalEnvironment({ config });
-  const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: flags.get("--supervised-by") ?? null,
-    expectedConfigSha256: config.configSha256 });
+  const outcome = await runConfiguredRenewalCommand({ root, config, supervisor: flags.get("--supervised-by") ?? null });
   const { renewal: _renewal, ...printable } = outcome;
   return { code: outcome.code, report: printable };
+}
+
+/**
+ * The command's work after its flags are read: load the pinned environment from the verified
+ * snapshot checkout (review L4 / carried N-1), bind it — which refuses any missing or mismatched
+ * input before a day is claimed — and renew. `qualification` is the disposable seam
+ * (`{ pinnedKeys, captureAttempt, allowGenerated }`) and is never passed by the process entry.
+ */
+export async function runConfiguredRenewalCommand({ root, config, supervisor = null, qualification = null }) {
+  const { module: binding } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
+  if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
+  const environment = await binding.bindAnchorRenewalEnvironment({ config, root,
+    qualification: qualification ? { captureAttempt: qualification.captureAttempt } : null });
+  try {
+    return await renewConfiguredPilotAnchor({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
+      qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null });
+  } finally {
+    environment.close?.();
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

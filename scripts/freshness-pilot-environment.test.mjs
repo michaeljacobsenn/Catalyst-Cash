@@ -1,0 +1,378 @@
+// The pilot's production environment module, qualified where a disposable fixture can reach it.
+//
+// What is real here: the environment module itself; the runtime's own custody loader, fed a
+// judge credential the runtime's own provisioning wrote (disposable TEST keys); the production
+// assembler and the accepted runtime's reader, which must accept a release the production signer
+// signed; the runtime's package verifier over a sealed runtime copy; the runtime's verified
+// ledger opener. What cannot be reached here — a registered pilot plan needs the governed
+// release registration only the exact lane prepares — is qualified end-to-end in
+// `freshness-pilot-environment-entry.node-test.mjs`. Nothing here reaches a source, uses a
+// production key, or touches the operational ledger.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, lastJsonDocument,
+  normalizePilotCaptureResult, readPilotEnvironmentDescriptor, recordJudgeCustody, resolveRecordJudgeCredentialReference,
+} from "./freshness-pilot-environment.mjs";
+import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
+import { ANCHOR_RENEWAL_CONFIG, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
+import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import {
+  createDisposableNativeRewards, disposableAnchorAssemblyInputs, prepareDisposableNativeRegistry, publishDisposableFullAttempt,
+} from "./test-helpers/disposable-native-rewards.mjs";
+import { provisionedHostTrust } from "./test-helpers/provisioned-host-trust.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SNAPSHOT = "e".repeat(39) + "5";
+let tmp, f, authority, sealedRuntime, sealedRuntimeHash;
+
+const writeProtected = (file, value) => {
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+};
+const seal = (target) => {
+  const stat = fs.lstatSync(target);
+  if (stat.isDirectory()) {
+    for (const child of fs.readdirSync(target)) seal(path.join(target, child));
+    fs.chmodSync(target, 0o500);
+  } else fs.chmodSync(target, 0o400);
+};
+const unseal = (target) => {
+  if (!fs.existsSync(target)) return;
+  const stat = fs.lstatSync(target);
+  fs.chmodSync(target, stat.isDirectory() ? 0o700 : 0o600);
+  if (stat.isDirectory()) for (const child of fs.readdirSync(target)) unseal(path.join(target, child));
+};
+
+beforeAll(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-environment-")));
+  const now = new Date().toISOString();
+  const rotating = (await buildCatalogRecordWatchPlan({ generatedAt: now })).records
+    .filter((record) => record.surfaceId === "ROTATING_CATEGORIES").slice(0, 2);
+  f = await createDisposableNativeRewards({ now, snapshot: SNAPSHOT, parent: tmp, hostTrustFactory: provisionedHostTrust,
+    selected: rotating.map((record) => record.recordId),
+    sourceOverrides: Object.fromEntries(rotating.map((record, index) =>
+      [record.recordId, `https://rotating-${index}.example.test/categories`])) });
+  authority = await prepareDisposableNativeRegistry(f, now);
+  // A sealed copy of the runtime, as the staged selection holds it: the package verifier refuses
+  // a runtime with any writable bit, which the fixture's own working copy has.
+  sealedRuntime = path.join(tmp, "sealed-runtime");
+  fs.cpSync(f.runtimeRoot, sealedRuntime, { recursive: true });
+  seal(sealedRuntime);
+  sealedRuntimeHash = (await f.native("lib/runtime-package-integrity.mjs")).verifyRuntimePackageIntegrity({ root: sealedRuntime }).rootHash;
+}, 180_000);
+
+afterAll(() => {
+  unseal(sealedRuntime);
+  f?.cleanup();
+  if (tmp) { unseal(tmp); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+const judge = () => ({ credentialRef: "file:" + f.trust.provisioned.judgeSigningCredentialPath,
+  credentialId: f.trust.keys[1].credentialId, principalId: f.trust.keys[1].principalId });
+const custodyFor = (overrides = {}) => recordJudgeCustody({ runtimeRoot: f.runtimeRoot, ...judge(),
+  trustPolicy: f.trust.trustPolicy, stateRoot: f.stateRoot, appSnapshotCommit: SNAPSHOT, ...overrides });
+
+describe("record-judge signing custody: a credential reference, resolved by the runtime's own loader", () => {
+  it("signs every binding of a real anchor, and the accepted reader authenticates the release", async () => {
+    const at = new Date().toISOString();
+    f.setLedgerNow(at);
+    const published = await publishDisposableFullAttempt(f, { now: at, authority, retrievalStaggerMs: 5 });
+    const custody = await custodyFor();
+    const acknowledgements = [];
+    const anchor = await assemblePilotAnchorFromPublishedAttempt({
+      ...(await disposableAnchorAssemblyInputs(f, { now: at, published })), appSnapshotCommit: SNAPSHOT,
+      directory: path.join(tmp, "release-" + published.attempt.attemptId),
+      signRecordJudge: async (request) => {
+        const ack = await custody.sign({ ...request, proofAttemptId: published.attempt.attemptId });
+        acknowledgements.push(ack);
+        return ack;
+      },
+    });
+    expect(anchor.verified).toBeTruthy();
+    expect(acknowledgements).toHaveLength(2);
+    for (const ack of acknowledgements) {
+      expect(ack).toMatchObject({ type: "catalog-record-judge-ack", schemaVersion: 4, judge: "catalog-maintenance-judge",
+        decision: "APPROVED", proofAttemptId: published.attempt.attemptId, proofType: "SAME_SOURCE_OBSERVATION" });
+      expect(ack.eventId).toMatch(/^pilot-anchor-[a-f0-9]{24}-\d+$/u);
+      expect(ack.authenticatedApproverReceipt.credentialId).toBe(f.trust.keys[1].credentialId);
+      // The signature is over the acknowledgement: flip one bound field and it no longer verifies.
+      const auth = await f.native("lib/official-host-role-auth.mjs");
+      const { authenticatedApproverReceipt: receipt, ackCanonicalHash: _hash, ...body } = ack;
+      expect(() => auth.verifyCatalogRecordJudgeAuthentication({ authenticatedApproverReceipt: receipt, eventId: ack.eventId,
+        eventScopeHash: ack.eventScopeHash, subjectHash: auth.officialHostHashJson({ ...body, recordValueHash: "0".repeat(64) }),
+        decision: ack.decision, issuedAt: ack.approvedAt, trustStore: JSON.parse(fs.readFileSync(f.trust.trustPolicy.trustStorePath, "utf8")),
+        verificationTime: new Date(ack.approvedAt) })).toThrow();
+    }
+    // The key never appears in what the signer returns.
+    const credential = JSON.parse(fs.readFileSync(f.trust.provisioned.judgeSigningCredentialPath, "utf8"));
+    expect(JSON.stringify(acknowledgements)).not.toContain(credential.privateKeyPkcs8Base64);
+  }, 120_000);
+
+  it("a signer holding a key outside the fixture's trust store produces a release the reader refuses", async () => {
+    // A second, independently provisioned judge: valid under its own trust, not under the pilot's.
+    const otherState = fs.mkdtempSync(path.join(tmp, "other-state-"));
+    const other = await provisionedHostTrust({ native: f.native, root: path.join(tmp, "other-trust-" + crypto.randomUUID().slice(0, 8)), stateRoot: otherState });
+    const foreign = await recordJudgeCustody({ runtimeRoot: f.runtimeRoot, credentialRef: "file:" + other.provisioned.judgeSigningCredentialPath,
+      credentialId: other.keys[1].credentialId, principalId: other.keys[1].principalId, trustPolicy: other.trustPolicy,
+      stateRoot: otherState, appSnapshotCommit: SNAPSHOT });
+    const at = new Date(Date.now() + 1000).toISOString();
+    f.setLedgerNow(at);
+    const published = await publishDisposableFullAttempt(f, { now: at, authority, retrievalStaggerMs: 5 });
+    await expect(assemblePilotAnchorFromPublishedAttempt({ ...(await disposableAnchorAssemblyInputs(f, { now: at, published })),
+      appSnapshotCommit: SNAPSHOT, directory: path.join(tmp, "foreign-" + published.attempt.attemptId),
+      signRecordJudge: (request) => foreign.sign({ ...request, proofAttemptId: published.attempt.attemptId }) })).rejects.toThrow();
+    other.cleanup();
+  }, 120_000);
+
+  it("refuses what the runtime's custody refuses: a reference form it cannot load, the wrong role file, loose permissions, another identity, an expired key", async () => {
+    expect(() => resolveRecordJudgeCredentialReference("keychain:catalystcash-record-judge"))
+      .toThrow(expect.objectContaining({ code: "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED" }));
+    expect(() => resolveRecordJudgeCredentialReference("file:relative/judge.json"))
+      .toThrow(expect.objectContaining({ code: "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED" }));
+    await expect(custodyFor({ credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath }))
+      .rejects.toMatchObject({ code: "RECORD_JUDGE_CUSTODY_REFUSED" });
+    await expect(custodyFor({ credentialId: "some-other-credential" })).rejects.toMatchObject({ code: "RECORD_JUDGE_CUSTODY_REFUSED" });
+    await expect(custodyFor({ now: new Date(Date.parse(f.trust.keys[1].validUntil) + 1000) })).rejects.toMatchObject({ code: "RECORD_JUDGE_KEY_NOT_LIVE" });
+    const file = f.trust.provisioned.judgeSigningCredentialPath;
+    const mode = fs.statSync(file).mode & 0o777;
+    fs.chmodSync(file, 0o644);
+    try { await expect(custodyFor()).rejects.toMatchObject({ code: "RECORD_JUDGE_CUSTODY_REFUSED" }); }
+    finally { fs.chmodSync(file, mode); }
+    await expect(custodyFor()).resolves.toBeTruthy();
+  });
+});
+
+/** A renewal root with a configuration and a descriptor that agree, over the fixture's state. */
+function renewalRoot({ descriptor: descriptorOverrides = {}, config: configOverrides = {} } = {}) {
+  const root = fs.mkdtempSync(path.join(tmp, "renewal-root-"));
+  fs.chmodSync(root, 0o700);
+  const ledgerPath = path.join(root, "acquisition-ledger.jsonl");
+  fs.writeFileSync(ledgerPath, "");
+  const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
+    stateRoot: f.stateRoot, ledgerPath, appSnapshotCommit: SNAPSHOT, ownerPrincipalId: "catalystcash-mac-cycle", ownerEpoch: 1,
+    expectedHosts: ["rotating-0.example.test", "rotating-1.example.test"], expectedSourceCount: 2, maximumStarts: 4,
+    environmentModule: path.join(HERE, "freshness-pilot-environment.mjs"), environmentModuleSha256: "0".repeat(64),
+    delegation: null, revocation: null, ...configOverrides };
+  const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: f.stateRoot, appSnapshotCommit: SNAPSHOT,
+    runtime: { root: sealedRuntime, rootHash: sealedRuntimeHash, applicationCheckout: path.resolve(HERE, "..") },
+    governedRelease: { bundle: tmp, binding: config.ledgerPath, maxBundleAgeSeconds: 600 },
+    watcherEnvironment: {
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: f.trust.trustPolicy.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: f.trust.trustPolicy.expectedTrustStoreHash,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: f.transport.context.signingCredential.signingKeyPath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: f.transport.context.trustStore.trustStorePath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: f.transport.context.trustStore.canonicalHash },
+    cohort: { recordIds: f.selectedRecords.map((record) => record.recordId), hosts: ["rotating-0.example.test", "rotating-1.example.test"] },
+    recordJudge: judge(),
+    anchors: { stagingDirectory: path.join(f.stateRoot, "pilot-anchors", "staging"),
+      currentDirectory: path.join(f.stateRoot, "pilot-anchors", "current"), maxRecordReleaseAgeSeconds: 600 },
+    guidance: { contractVersion: "catalog-record-pilot-guidance-v1", controlContractHash: "1".repeat(64), enforcementBundleHash: "2".repeat(64) },
+    capture: { timeoutMs: 60_000 },
+    scopedRun: { selectionRoot: root, selectorModule: path.join(root, "selector.mjs"), timeoutMs: 30_000 },
+    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1 },
+    ...descriptorOverrides };
+  writeProtected(path.join(root, ANCHOR_RENEWAL_CONFIG), config);
+  writeProtected(path.join(root, PILOT_ENVIRONMENT_FILE), descriptor);
+  return { root, config: readAnchorRenewalConfiguration(root), descriptor, ledgerPath };
+}
+
+const spent = (space) => ({ ledger: fs.readFileSync(space.ledgerPath, "utf8"),
+  journal: fs.existsSync(path.join(f.stateRoot, "pilot-anchor-renewal", "anchor-days")),
+  staging: fs.existsSync(path.join(f.stateRoot, "pilot-anchors")) });
+const NOTHING_SPENT = { ledger: "", journal: false, staging: false };
+
+describe("binding refuses a missing or mismatched input before anything is claimed, captured or signed", () => {
+  it("an absent, unprotected or malformed descriptor", async () => {
+    const space = renewalRoot();
+    fs.rmSync(path.join(space.root, PILOT_ENVIRONMENT_FILE));
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_ENVIRONMENT_MISSING" });
+    writeProtected(path.join(space.root, PILOT_ENVIRONMENT_FILE), { ...space.descriptor, extra: true });
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_ENVIRONMENT_INVALID" });
+    writeProtected(path.join(space.root, PILOT_ENVIRONMENT_FILE), space.descriptor);
+    fs.chmodSync(path.join(space.root, PILOT_ENVIRONMENT_FILE), 0o644);
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PROTECTED_FILE_REQUIRED" });
+    for (const overrides of [{ anchors: { ...space.descriptor.anchors, stagingDirectory: path.join(tmp, "outside") } },
+      { cohort: { ...space.descriptor.cohort, recordIds: [] } }, { watcherEnvironment: { ...space.descriptor.watcherEnvironment, EXTRA: "x" } },
+      { acceptance: { ...space.descriptor.acceptance, eligibleRecordCoverageFloor: 3 } }]) {
+      writeProtected(path.join(space.root, PILOT_ENVIRONMENT_FILE), { ...space.descriptor, ...overrides });
+      expect(() => readPilotEnvironmentDescriptor(space.root)).toThrow(expect.objectContaining({ code: "PILOT_ENVIRONMENT_INVALID" }));
+    }
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+
+  it("a descriptor that disagrees with the configuration names every field that differs", async () => {
+    const space = renewalRoot({ descriptor: { appSnapshotCommit: "f".repeat(40), cohort: { recordIds: ["a"], hosts: ["elsewhere.example.test"] } },
+      config: { maximumStarts: 15 } });
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({
+      code: "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH",
+      message: expect.stringMatching(/appSnapshotCommit, expectedHosts, maximumStarts exceeds the anchor day grant/u) });
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+
+  it("a runtime that is not the pinned, sealed package", async () => {
+    await expect(bindAnchorRenewalEnvironment({ ...renewalRoot({ descriptor: { runtime: { root: f.runtimeRoot, rootHash: sealedRuntimeHash,
+      applicationCheckout: path.resolve(HERE, "..") } } }) })).rejects.toMatchObject({ code: "PILOT_RUNTIME_UNVERIFIED" });
+    const space = renewalRoot({ descriptor: { runtime: { root: sealedRuntime, rootHash: "0".repeat(64), applicationCheckout: path.resolve(HERE, "..") } } });
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_RUNTIME_UNVERIFIED" });
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+
+  it("a missing trust file, governed release or pilot ledger", async () => {
+    const space = renewalRoot({ descriptor: { watcherEnvironment: { ...renewalRoot().descriptor.watcherEnvironment,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: path.join(tmp, "absent-key") } } });
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_ENVIRONMENT_INPUT_MISSING" });
+    const noBundle = renewalRoot({ descriptor: { governedRelease: { bundle: path.join(tmp, "absent-bundle"), binding: space.ledgerPath, maxBundleAgeSeconds: 600 } } });
+    await expect(bindAnchorRenewalEnvironment({ config: noBundle.config, root: noBundle.root })).rejects.toMatchObject({ code: "PILOT_ENVIRONMENT_INPUT_MISSING" });
+    const emptyState = fs.mkdtempSync(path.join(tmp, "empty-state-"));
+    const noLedger = renewalRoot({ descriptor: { stateRoot: emptyState, anchors: { stagingDirectory: path.join(emptyState, "a", "staging"),
+      currentDirectory: path.join(emptyState, "a", "current"), maxRecordReleaseAgeSeconds: 600 } }, config: { stateRoot: emptyState } });
+    await expect(bindAnchorRenewalEnvironment({ config: noLedger.config, root: noLedger.root })).rejects.toMatchObject({ code: "PILOT_ENVIRONMENT_INPUT_MISSING" });
+    // Refusing an absent ledger must not have created one.
+    expect(fs.existsSync(path.join(emptyState, "catalog-control.sqlite"))).toBe(false);
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+
+  it("a state root with no registered pilot plan: the verified runtime opens the ledger and refuses before custody or capture", async () => {
+    const space = renewalRoot();
+    const ledgerBefore = fs.readFileSync(path.join(f.stateRoot, "catalog-control.sqlite"));
+    await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_PLAN_NOT_REGISTERED" });
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+    expect(fs.readFileSync(path.join(f.stateRoot, "catalog-control.sqlite")).length).toBe(ledgerBefore.length);
+  });
+});
+
+describe("the production capture and the composed day's bound steps", () => {
+  it("exit 4 is a published capture only when the FULL run recorded exactly the missing pilot heartbeat", async () => {
+    const queries = () => f.ledger.db.prepare("SELECT attempt_id FROM attempts WHERE run_kind='FULL' AND state='COMMITTED' AND published_at IS NOT NULL ORDER BY started_at DESC, attempt_id DESC LIMIT 1").get()?.attempt_id;
+    const latestBefore = queries();
+    const at = new Date(Date.now() + 5000).toISOString();
+    f.setLedgerNow(at);
+    const published = await publishDisposableFullAttempt(f, { now: at, authority });
+    const attemptId = published.attempt.attemptId;
+    const deliver = (status, errorCode) => f.ledger.upsertRemoteDelivery(attemptId, { endpointHash: null, status, httpStatus: null,
+      errorCode, responseHash: null, nextRetryAt: at, deliveredAt: null });
+    deliver("CONFIG_MISSING", "HEARTBEAT_URL_MISSING");
+    expect(normalizePilotCaptureResult({ status: 4, stderr: "" }, { ledger: f.ledger, latestBefore })).toMatchObject({ status: 0, runtimeExitCode: 4 });
+    // No new attempt since the capture began: still a failure.
+    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore: attemptId }).status).toBe(4);
+    // Any other exit is untouched.
+    expect(normalizePilotCaptureResult({ status: 1 }, { ledger: f.ledger, latestBefore }).status).toBe(1);
+    deliver("CONFIG_MISSING", "HEARTBEAT_TOKEN_FILE_MISSING");
+    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore }).status).toBe(4);
+    deliver("FAILED", "HEARTBEAT_URL_MISSING");
+    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore }).status).toBe(4);
+  });
+
+  it("registration refuses an anchor this environment did not stage, and moves nothing", async () => {
+    const space = renewalRoot();
+    const day = bindDailyCycleEnvironment({ config: space.config, root: space.root });
+    const foreign = fs.mkdtempSync(path.join(tmp, "foreign-anchor-"));
+    await expect(day.registerAnchor({ anchor: { directory: foreign, receipt: { directory: foreign } } }))
+      .rejects.toMatchObject({ code: "ANCHOR_NOT_FROM_THIS_ENVIRONMENT" });
+    expect(fs.existsSync(foreign)).toBe(true);
+    expect(fs.existsSync(space.descriptor.anchors.currentDirectory)).toBe(false);
+    expect(day.allocation).toEqual(space.descriptor.acceptance);
+  });
+
+  it("the scoped run refuses before spawning when its protected configuration names another anchor directory", async () => {
+    const space = renewalRoot();
+    const marker = path.join(space.root, "selector-ran");
+    fs.writeFileSync(space.descriptor.scopedRun.selectorModule, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+    writeProtected(path.join(space.root, "scoped-run.json"), { nativeReleaseDirectory: path.join(tmp, "somewhere-else") });
+    const day = bindDailyCycleEnvironment({ config: space.config, root: space.root });
+    await expect(day.runScoped({})).rejects.toMatchObject({ code: "SCOPED_RUN_ANCHOR_MISMATCH" });
+    expect(fs.existsSync(marker)).toBe(false);
+    // Pointed at this environment's anchor, the selector is the scheduler's own target and its
+    // receipt is the last JSON document it prints.
+    writeProtected(path.join(space.root, "scoped-run.json"), { nativeReleaseDirectory: space.descriptor.anchors.currentDirectory });
+    fs.writeFileSync(space.descriptor.scopedRun.selectorModule, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(" "));
+console.log("{\\n  \\"mode\\": \\"PRODUCTION_SCOPED_RUN\\",\\n  \\"code\\": 78\\n}"); process.exitCode = 78;\n`);
+    expect(await day.runScoped({})).toEqual({ mode: "PRODUCTION_SCOPED_RUN", code: 78 });
+    expect(fs.readFileSync(marker, "utf8")).toBe(`--supervised ${space.root}`);
+    fs.writeFileSync(space.descriptor.scopedRun.selectorModule, "process.stderr.write('refused'); process.exitCode = 78;\n");
+    await expect(day.runScoped({})).rejects.toMatchObject({ code: "SCOPED_RUN_RECEIPT_UNREADABLE" });
+  });
+
+  it("reads the selector's receipt as the last complete JSON document", () => {
+    expect(lastJsonDocument('log line\n{"a":1}\n{\n "mode": "PRODUCTION_SCOPED_RUN", "nested": {"b": 2}\n}\n')).toEqual({ mode: "PRODUCTION_SCOPED_RUN", nested: { b: 2 } });
+    expect(lastJsonDocument("no json here")).toBeNull();
+    expect(lastJsonDocument("[1,2]")).toBeNull();
+  });
+});
+
+describe("the loader proves the checkout is the configured snapshot before importing the environment (review L4 / N-1)", () => {
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "q", GIT_AUTHOR_EMAIL: "q@example.test",
+    GIT_COMMITTER_NAME: "q", GIT_COMMITTER_EMAIL: "q@example.test" } }).trim();
+  const sha = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  function repository() {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "snapshot-")));
+    git(root, "init", "-q");
+    fs.mkdirSync(path.join(root, "scripts"));
+    fs.writeFileSync(path.join(root, "scripts", "dependency.mjs"), "export const VALUE = 'reviewed';\n", { mode: 0o644 });
+    fs.writeFileSync(path.join(root, "scripts", "environment.mjs"),
+      "import { VALUE } from './dependency.mjs';\nexport const loaded = VALUE;\nexport function bindAnchorRenewalEnvironment() { return {}; }\n", { mode: 0o644 });
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "snapshot");
+    const commit = git(root, "rev-parse", "HEAD");
+    const module = path.join(root, "scripts", "environment.mjs");
+    return { root, commit, module, config: { appSnapshotCommit: commit, environmentModule: module, environmentModuleSha256: sha(module) } };
+  }
+
+  it("imports the pinned module from a clean checkout at the configured commit", async () => {
+    const repo = repository();
+    const loaded = await loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root });
+    expect(loaded.module.loaded).toBe("reviewed");
+    expect(loaded.checkout).toMatchObject({ root: repo.root, commit: repo.commit });
+  });
+
+  it("an edited dependency of the pinned module refuses — the closure is pinned, not only the entry file", async () => {
+    const repo = repository();
+    fs.writeFileSync(path.join(repo.root, "scripts", "dependency.mjs"), "export const VALUE = 'substituted';\n");
+    await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_CHECKOUT_NOT_SNAPSHOT" });
+  });
+
+  it("a stray untracked file, another commit, or a module outside the checkout refuses", async () => {
+    const repo = repository();
+    fs.writeFileSync(path.join(repo.root, "scripts", "stray.mjs"), "export {};\n");
+    await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_CHECKOUT_NOT_SNAPSHOT" });
+    fs.rmSync(path.join(repo.root, "scripts", "stray.mjs"));
+    await expect(loadVerifiedEnvironmentModule({ ...repo.config, appSnapshotCommit: "a".repeat(40) }, { checkoutRoot: repo.root }))
+      .rejects.toMatchObject({ code: "PILOT_CHECKOUT_NOT_SNAPSHOT" });
+    const outside = path.join(tmp, "outside-environment.mjs");
+    fs.writeFileSync(outside, fs.readFileSync(repo.module));
+    await expect(loadVerifiedEnvironmentModule({ ...repo.config, environmentModule: outside, environmentModuleSha256: sha(outside) }, { checkoutRoot: repo.root }))
+      .rejects.toMatchObject({ code: "RENEWAL_ENVIRONMENT_MODULE_UNPINNED" });
+    await expect(loadVerifiedEnvironmentModule({ ...repo.config, environmentModuleSha256: "0".repeat(64) }, { checkoutRoot: repo.root }))
+      .rejects.toMatchObject({ code: "RENEWAL_ENVIRONMENT_MODULE_UNPINNED" });
+    fs.chmodSync(repo.module, 0o666);
+    await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "RENEWAL_ENVIRONMENT_MODULE_UNPINNED" });
+  });
+
+  it("a checkout that changes while the module is being imported refuses after the import", async () => {
+    const repo = repository();
+    // The module's own top-level code edits a tracked file: the second capture sees it.
+    fs.writeFileSync(repo.module, `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(path.join(repo.root, "scripts", "dependency.mjs"))}, "// changed\\n");\nexport function bindAnchorRenewalEnvironment() { return {}; }\n`);
+    git(repo.root, "commit", "-q", "-am", "self-editing");
+    const commit = git(repo.root, "rev-parse", "HEAD");
+    await expect(loadVerifiedEnvironmentModule({ appSnapshotCommit: commit, environmentModule: repo.module, environmentModuleSha256: sha(repo.module) },
+      { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_CHECKOUT_CHANGED_DURING_LOAD" });
+  });
+
+  it("the command lines refuse to load anything from a checkout that is not the snapshot, before claiming a day", () => {
+    const space = renewalRoot({ config: { activation: "ACTIVE", environmentModuleSha256: sha(path.join(HERE, "freshness-pilot-environment.mjs")) } });
+    for (const entry of ["freshness-pilot-anchor-renewal.mjs", "freshness-pilot-daily-cycle.mjs"]) {
+      const run = spawnSync(process.execPath, [path.join(HERE, entry), "--root", space.root, "--supervised-by", "michael-supervising"],
+        { encoding: "utf8", timeout: 60_000 });
+      expect(run.status, run.stdout).toBe(78);
+      expect(run.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+    }
+    expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+});

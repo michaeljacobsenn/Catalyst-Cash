@@ -1,0 +1,618 @@
+// The pilot's production environment: the one module that binds the accepted components to the
+// real ten-source pilot. `freshness-pilot-anchor-renewal.mjs` and `freshness-pilot-daily-cycle.mjs`
+// import it — only through `freshness-pilot-environment-loader.mjs`, which first proves the
+// checkout is exactly the configured snapshot — and it hands them:
+//
+//   - the **capture**: the staged, sealed candidate runtime's own FULL run, launched by the
+//     accepted anchor launcher so acquisition accounting is installed in the child before it can
+//     fetch (`freshness-anchor-launcher.mjs`);
+//   - the **runtime ledger**: the pilot state root's catalog ledger, opened by the runtime's own
+//     verified opener against pinned trust, and the reads the renewal needs of it;
+//   - the **assembly inputs**: the plan the pilot has registered, the cohort's records, the
+//     receipts the metered attempt captured for the cohort's sources, and the official-host
+//     evidence the runtime has verified for those sources — read through the runtime's own
+//     readers, never reconstructed;
+//   - the **record-judge signing custody**: a credential *reference*, resolved and checked by the
+//     runtime's own custody loader (`loadOfficialHostSigningContext`), which requires the exact
+//     judge credential file beside its pinned trust store and a key that matches the pinned
+//     fingerprint. No key material is configured here, printed, or held by the caller;
+//   - for the composed day, **registration** (the runtime's `tools/sync-record-release.mjs`),
+//     the **scoped run** (the scheduler's own target: the protected selector's `--supervised`)
+//     and the **acceptance allocation**.
+//
+// Everything it needs is named by one protected descriptor, `<renewal root>/pilot-environment.json`
+// (0600, owner, one link). Every input that could be missing or mismatched is checked when the
+// environment is bound — before the renewal claims its day, before anything is captured and
+// before anything is signed — and refuses with a named code.
+//
+// It owns no compiler, no accounting, no delegation logic and no signing policy: those stay in
+// the accepted modules it calls. It installs, schedules and activates nothing.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
+import { runtimeLedgerQueries } from "./freshness-pilot-anchor-renewal.mjs";
+import { verifyRuntime } from "./option-b-installation-contract.mjs";
+
+export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
+export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
+/** The pilot's two maintained surfaces; the plan projection the reader accepts has exactly these. */
+export const PILOT_SURFACES = Object.freeze(["REWARDS_CATALOG", "ROTATING_CATEGORIES"]);
+/** The FULL run's own heartbeat is the FULL lane's monitoring; a pilot capture never sends it. */
+const HEARTBEAT_VARIABLES = Object.freeze(["CATALOG_CONTROL_HEARTBEAT_URL", "CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE"]);
+const WATCHER_VARIABLES = Object.freeze([
+  "CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256",
+  "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH",
+  "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256",
+]);
+const DESCRIPTOR_KEYS = Object.freeze([
+  "acceptance", "anchors", "appSnapshotCommit", "capture", "cohort", "governedRelease", "guidance",
+  "recordJudge", "runtime", "schemaVersion", "scopedRun", "stateRoot", "type", "watcherEnvironment",
+]);
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const HASH = /^[a-f0-9]{64}$/u;
+const COMMIT = /^[a-f0-9]{40}$/u;
+const HOST = /^[a-z0-9.-]{1,253}$/u;
+const RECORD_JUDGE_ACTOR = "catalog-maintenance-judge";
+const JUDGE_LIFETIME_MS = 30 * 60_000;
+
+const fail = (code, detail) => {
+  throw Object.assign(new TypeError("pilot environment: " + code + (detail ? ": " + detail : "")), { code });
+};
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const plain = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value)
+  && Object.getPrototypeOf(value) === Object.prototype;
+const exactKeys = (value, keys) => plain(value)
+  && JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
+const absolute = (value) => typeof value === "string" && path.isAbsolute(value) && path.resolve(value) === value;
+const within = (child, parent) => {
+  const relative = path.relative(parent, child);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+};
+const bareHost = (value) => String(value).trim().toLowerCase().replace(/^www\./u, "");
+const sortedUnique = (values) => [...new Set(values)].sort();
+
+function readProtectedJson(file, label) {
+  if (!absolute(file)) fail("PROTECTED_FILE_PATH_REQUIRED", label);
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+  catch (error) { fail(error?.code === "ENOENT" ? "PILOT_ENVIRONMENT_MISSING" : "PROTECTED_FILE_UNREADABLE", `${label} (${error?.code || "open failed"})`); }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0
+      || stat.size < 2 || stat.size > 1024 * 1024) fail("PROTECTED_FILE_REQUIRED", label);
+    const bytes = fs.readFileSync(fd);
+    try { return { value: JSON.parse(bytes.toString("utf8")), sha256: sha256(bytes) }; }
+    catch { return fail("PROTECTED_FILE_INVALID_JSON", label); }
+  } finally { fs.closeSync(fd); }
+}
+
+function existingFile(file, label) {
+  if (!absolute(file)) fail("PILOT_ENVIRONMENT_INVALID", `${label} must be an absolute canonical path`);
+  let stat;
+  try { stat = fs.lstatSync(file); } catch { fail("PILOT_ENVIRONMENT_INPUT_MISSING", label); }
+  if (!stat.isFile() || stat.isSymbolicLink()) fail("PILOT_ENVIRONMENT_INPUT_MISSING", `${label} is not a regular file`);
+  return file;
+}
+
+/**
+ * The descriptor, validated in full. Shape only; agreement with the renewal configuration and
+ * with the runtime's own state is checked when the environment is bound.
+ */
+export function readPilotEnvironmentDescriptor(root) {
+  const { value: d, sha256: descriptorSha256 } = readProtectedJson(path.join(root, PILOT_ENVIRONMENT_FILE), "pilot environment");
+  const invalid = (detail) => fail("PILOT_ENVIRONMENT_INVALID", detail);
+  if (!exactKeys(d, DESCRIPTOR_KEYS)) invalid("the key set is not the pinned one");
+  if (d.schemaVersion !== 1 || d.type !== PILOT_ENVIRONMENT_TYPE) invalid("type");
+  if (!absolute(d.stateRoot)) invalid("stateRoot");
+  if (!COMMIT.test(d.appSnapshotCommit || "")) invalid("appSnapshotCommit");
+  if (!exactKeys(d.runtime, ["applicationCheckout", "root", "rootHash"]) || !absolute(d.runtime.root)
+    || !absolute(d.runtime.applicationCheckout) || !HASH.test(d.runtime.rootHash || "")) invalid("runtime");
+  if (!exactKeys(d.governedRelease, ["binding", "bundle", "maxBundleAgeSeconds"]) || !absolute(d.governedRelease.bundle)
+    || !absolute(d.governedRelease.binding) || !Number.isSafeInteger(d.governedRelease.maxBundleAgeSeconds)
+    || d.governedRelease.maxBundleAgeSeconds < 60 || d.governedRelease.maxBundleAgeSeconds > 604_800) invalid("governedRelease");
+  if (!exactKeys(d.watcherEnvironment, WATCHER_VARIABLES)) invalid("watcherEnvironment names exactly the five watcher trust variables");
+  for (const name of WATCHER_VARIABLES) {
+    const value = d.watcherEnvironment[name];
+    if (name.endsWith("_SHA256") ? !HASH.test(value || "") : !absolute(value)) invalid(`watcherEnvironment.${name}`);
+  }
+  if (!exactKeys(d.cohort, ["hosts", "recordIds"]) || !Array.isArray(d.cohort.recordIds) || d.cohort.recordIds.length < 1
+    || d.cohort.recordIds.some((id) => typeof id !== "string" || !ID.test(id)) || new Set(d.cohort.recordIds).size !== d.cohort.recordIds.length
+    || !Array.isArray(d.cohort.hosts) || d.cohort.hosts.length < 1 || d.cohort.hosts.some((host) => typeof host !== "string" || !HOST.test(host))) invalid("cohort");
+  if (!exactKeys(d.recordJudge, ["credentialId", "credentialRef", "principalId"]) || !ID.test(d.recordJudge.credentialId || "")
+    || !ID.test(d.recordJudge.principalId || "") || typeof d.recordJudge.credentialRef !== "string") invalid("recordJudge");
+  if (!exactKeys(d.anchors, ["currentDirectory", "maxRecordReleaseAgeSeconds", "stagingDirectory"])
+    || !absolute(d.anchors.currentDirectory) || !absolute(d.anchors.stagingDirectory)
+    || !within(d.anchors.currentDirectory, d.stateRoot) || !within(d.anchors.stagingDirectory, d.stateRoot)
+    || within(d.anchors.currentDirectory, d.anchors.stagingDirectory) || within(d.anchors.stagingDirectory, d.anchors.currentDirectory)
+    || !Number.isSafeInteger(d.anchors.maxRecordReleaseAgeSeconds) || d.anchors.maxRecordReleaseAgeSeconds < 60
+    || d.anchors.maxRecordReleaseAgeSeconds > 604_800) invalid("anchors live inside the pilot state root, apart from each other");
+  if (!exactKeys(d.guidance, ["contractVersion", "controlContractHash", "enforcementBundleHash"])
+    || typeof d.guidance.contractVersion !== "string" || !d.guidance.contractVersion
+    || !HASH.test(d.guidance.controlContractHash || "") || !HASH.test(d.guidance.enforcementBundleHash || "")) invalid("guidance");
+  if (!exactKeys(d.capture, ["timeoutMs"]) || !Number.isSafeInteger(d.capture.timeoutMs) || d.capture.timeoutMs < 1000
+    || d.capture.timeoutMs > 3_600_000) invalid("capture");
+  if (!exactKeys(d.scopedRun, ["selectionRoot", "selectorModule", "timeoutMs"]) || !absolute(d.scopedRun.selectionRoot)
+    || !absolute(d.scopedRun.selectorModule) || !Number.isSafeInteger(d.scopedRun.timeoutMs) || d.scopedRun.timeoutMs < 1000
+    || d.scopedRun.timeoutMs > 3_600_000) invalid("scopedRun");
+  if (!exactKeys(d.acceptance, ["anchorDayGrant", "eligibleRecordCoverageFloor", "scopedDayGrant"])
+    || !Number.isSafeInteger(d.acceptance.anchorDayGrant) || d.acceptance.anchorDayGrant < 1
+    || !Number.isSafeInteger(d.acceptance.scopedDayGrant) || d.acceptance.scopedDayGrant < 1
+    || !Number.isSafeInteger(d.acceptance.eligibleRecordCoverageFloor) || d.acceptance.eligibleRecordCoverageFloor < 1
+    || d.acceptance.eligibleRecordCoverageFloor > d.cohort.recordIds.length) invalid("acceptance");
+  return Object.freeze({ ...structuredClone(d), descriptorSha256 });
+}
+
+/**
+ * A credential reference, resolved to the one form the runtime's custody accepts.
+ *
+ * The runtime's judge custody reads the credential itself, from the exact role file beside the
+ * pinned trust store; a Keychain item cannot satisfy it without first being written to disk,
+ * which would be a second copy nobody reviewed. So only `file:<absolute path>` resolves, and
+ * the path is handed to the runtime — never read here.
+ */
+export function resolveRecordJudgeCredentialReference(reference) {
+  if (typeof reference !== "string" || !reference.startsWith("file:")) {
+    fail("RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED",
+      "only file:<absolute path> is accepted; the runtime's custody requires the judge credential file beside its pinned trust store");
+  }
+  const file = reference.slice("file:".length);
+  if (!absolute(file)) fail("RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED", "the referenced path must be absolute and canonical");
+  return file;
+}
+
+const runtimeImport = (root, name) => import(pathToFileURL(path.join(root, name)).href);
+
+/** The watcher trust as the ledger options the runtime's own opener takes. */
+function trustPolicies(watcherEnvironment) {
+  return {
+    officialHostTrustPolicy: Object.freeze({ trustStorePath: watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
+      expectedTrustStoreHash: watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 }),
+    watcherTransportTrustPolicy: Object.freeze({ trustStorePath: watcherEnvironment.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH,
+      expectedTrustStoreHash: watcherEnvironment.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256 }),
+  };
+}
+
+/** Active registered sources whose registry facts name the record; exactly one is required. */
+function registeredSources(ledger) {
+  return ledger.db.prepare("SELECT source_id, registry_json FROM sources WHERE active=1 ORDER BY source_id").all()
+    .map((row) => {
+      let definition = null;
+      try { definition = JSON.parse(row.registry_json); } catch { definition = null; }
+      return { sourceId: row.source_id, definition };
+    });
+}
+
+function sourceForRecord(sources, record) {
+  const matches = sources.filter(({ definition }) => Array.isArray(definition?.facts)
+    && definition.facts.some((fact) => fact?.factId === record.recordId && fact?.surfaceId === record.surfaceId));
+  if (matches.length !== 1) {
+    fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId} is named by ${matches.length} active registered sources`);
+  }
+  return matches[0];
+}
+
+function sourceHosts(source) {
+  const urls = Array.isArray(source.definition?.urls) ? source.definition.urls : [];
+  return urls.map((entry) => { try { return bareHost(new URL(entry.url).hostname); } catch { return null; } }).filter(Boolean);
+}
+
+/**
+ * The official-host evidence the runtime has verified for one source: its current approval set,
+ * and the reviewer attestation and judge approval of each host event the set is built from.
+ * Everything is read back through the runtime's verifying readers, which refuse a stale,
+ * incomplete or tampered packet; nothing here is signed or reconstructed.
+ */
+function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
+  const gateway = path.join(ledger.stateRoot, "gateway");
+  const prefix = path.join(gateway, "verified-host-approval-sets", sourceId + ".");
+  const candidates = ledger.db.prepare("SELECT packet_path FROM verified_packets WHERE packet_type='HOST_APPROVAL_SET' ORDER BY created_at DESC")
+    .all().map((row) => row.packet_path).filter((file) => typeof file === "string" && file.startsWith(prefix) && file.endsWith(".json"));
+  let set = null;
+  for (const file of candidates) {
+    const hash = file.slice(prefix.length, -".json".length);
+    if (!HASH.test(hash)) continue;
+    try {
+      approvals.readVerifiedOfficialHostApprovalSet(ledger, gateway, sourceId, hash);
+      set = JSON.parse(fs.readFileSync(file, "utf8"));
+      break;
+    } catch { /* a superseded set no longer verifies against the current registry; try the next */ }
+  }
+  if (set === null) fail("PILOT_HOST_APPROVAL_SET_UNAVAILABLE", `no current verified official-host approval set for ${sourceId}`);
+  const attestations = [], hostApprovals = [];
+  for (const approved of set.approvedHosts) {
+    attestations.push(readVerifiedPacket(() => host.readVerifiedHostAttestationPacket(ledger, gateway, approved.eventId), "packet"));
+    hostApprovals.push(readVerifiedPacket(() => host.readVerifiedHostApprovalPacket(ledger, gateway, approved.eventId), "approval"));
+  }
+  return { set, attestations, hostApprovals };
+}
+
+function readVerifiedPacket(read, field) {
+  let result;
+  try { result = read(); } catch (error) { fail("PILOT_HOST_EVIDENCE_UNVERIFIED", String(error?.message || error).slice(0, 300)); }
+  const packet = result?.[field];
+  if (!plain(packet)) fail("PILOT_HOST_EVIDENCE_UNVERIFIED", "the runtime's reader returned no packet");
+  return packet;
+}
+
+/**
+ * The FULL run exits 4 when it could not deliver the FULL lane's remote heartbeat. A pilot
+ * capture deliberately has no heartbeat configured, so exit 4 is expected — but only exactly
+ * that: a newly published FULL attempt whose recorded delivery is CONFIG_MISSING for want of a
+ * URL. Any other non-zero exit, or a 4 for any other reason, stays a failed capture.
+ */
+export function normalizePilotCaptureResult(result, { ledger, latestBefore }) {
+  if (result?.status !== 4) return result;
+  const latest = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
+  if (!latest || latest === latestBefore) return result;
+  const delivery = ledger.db.prepare("SELECT status, error_code FROM remote_deliveries WHERE attempt_id=?").get(latest);
+  if (delivery?.status !== "CONFIG_MISSING" || delivery?.error_code !== "HEARTBEAT_URL_MISSING") return result;
+  return { ...result, status: 0, runtimeExitCode: 4,
+    note: "the FULL run's remote heartbeat is not configured for the pilot, by design; the attempt was committed and published" };
+}
+
+function productionCaptureAttempt({ descriptor, config, ledger, journalRoot }) {
+  const runtimeRoot = descriptor.runtime.root;
+  return async () => {
+    const latestBefore = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
+    fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
+    const inherited = { ...process.env };
+    for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
+    const result = await anchorCaptureAttempt({
+      runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath,
+      proofPath: path.join(journalRoot, `accounting-proof-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}.json`),
+      entry: path.join(runtimeRoot, "run.mjs"),
+      args: ["--release-bundle", descriptor.governedRelease.bundle, "--release-binding", descriptor.governedRelease.binding,
+        "--expected-app-commit", descriptor.appSnapshotCommit,
+        "--max-bundle-age-seconds", String(descriptor.governedRelease.maxBundleAgeSeconds)],
+      watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
+      cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited,
+    })();
+    return normalizePilotCaptureResult(result, { ledger, latestBefore });
+  };
+}
+
+/**
+ * The record-judge signer, over the runtime's own custody.
+ *
+ * The acknowledgement is the runtime's schema-4 `catalog-record-judge-ack`, bound to the binding,
+ * the bridge-derived judge proof package and the metered attempt, and signed under the record
+ * judge's signature domain. The pilot lane operates no FULL control packet, so the control
+ * identifiers name the pilot's own renewal instead of borrowing a FULL one: the event is this
+ * binding of this attempt, and the control packet is a hash of the pilot renewal's scope. The
+ * signature is verified by the runtime's own authenticator before it is returned.
+ */
+function productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope }) {
+  const hash = auth.officialHostHashJson;
+  return async ({ binding, index, recordContractHash, bridge, approvedAt, proofAttemptId }) => {
+    if (!plain(binding) || !Array.isArray(binding.sources) || binding.sources.length < 1) fail("RECORD_JUDGE_BINDING_INVALID");
+    if (typeof proofAttemptId !== "string" || !proofAttemptId) fail("RECORD_JUDGE_ATTEMPT_REQUIRED");
+    const approvedAtMs = Date.parse(approvedAt);
+    if (!Number.isFinite(approvedAtMs) || new Date(approvedAtMs).toISOString() !== approvedAt) fail("RECORD_JUDGE_TIME_INVALID");
+    if (approvedAtMs < context.trustedKey.validFromMs || approvedAtMs >= context.trustedKey.validUntilMs) {
+      fail("RECORD_JUDGE_KEY_NOT_LIVE", "the pinned record-judge key is outside its validity window");
+    }
+    const judgeProofPackageCanonicalHash = proofAuth.hashCatalogRecordJudgeProofPackage({ binding, recordContractHash, bridge });
+    const semanticProofHash = hash({
+      schemaVersion: 1, type: "catalog-record-semantic-proof", adapterId: binding.adapterId,
+      adapterContractHash: binding.adapterContractHash, surfaceId: binding.surfaceId, recordId: binding.recordId,
+      recordValueHash: binding.recordValueHash, proofTargetHash: binding.proofTargetHash, sourceAuthority: binding.sourceAuthority,
+      sources: binding.sources.map((source) => ({ sourceId: source.sourceId, sourceRole: source.sourceRole,
+        registryEntryHash: source.registryEntryHash, url: source.url, contentHash: source.contentHash,
+        extractionAlgorithm: source.extractionAlgorithm, extractionContractHash: source.extractionContractHash,
+        officialHostApprovalHash: source.officialHostApprovalHash })),
+      assertions: structuredClone(binding.assertions),
+    });
+    const proofSourceId = binding.sources[0].sourceId;
+    const proofType = "SAME_SOURCE_OBSERVATION";
+    const controlPacketCanonicalHash = hash({ schemaVersion: 1, type: "scoped-pilot-anchor-renewal-control",
+      appSnapshotCommit: scope.appSnapshotCommit, stateRoot: scope.stateRoot, proofAttemptId });
+    const controlCandidateCanonicalHash = hash({ schemaVersion: 1, type: "catalog-control-proof-candidate",
+      controlPacketCanonicalHash, proofAttemptId, proofSourceId });
+    const eventId = ("pilot-anchor-" + sha256(proofAttemptId).slice(0, 24) + "-" + String(index)).slice(0, 128);
+    const assignment = { schemaVersion: 1, type: "catalog-record-judge-proof-assignment", surfaceId: binding.surfaceId,
+      recordId: binding.recordId, recordValueHash: binding.recordValueHash, proofTargetHash: binding.proofTargetHash,
+      semanticProofHash, judgeProofPackageCanonicalHash, controlCandidateCanonicalHash, controlPacketCanonicalHash,
+      proofType, proofAttemptId, proofSourceId };
+    const ack = { schemaVersion: 4, type: "catalog-record-judge-ack", eventId, surfaceId: binding.surfaceId,
+      recordId: binding.recordId, recordContractHash, recordValueHash: binding.recordValueHash,
+      proofTargetHash: binding.proofTargetHash, semanticProofHash, judgeProofPackageCanonicalHash,
+      recordJudgeAssignmentCanonicalHash: hash(assignment), controlCandidateCanonicalHash, controlPacketCanonicalHash,
+      proofType, proofAttemptId, proofSourceId,
+      contentHashes: sortedUnique(binding.sources.map((source) => source.contentHash)),
+      officialHostApprovalHashes: sortedUnique(binding.sources.map((source) => source.officialHostApprovalHash)),
+      eventScopeHash: null, judge: RECORD_JUDGE_ACTOR, decision: "APPROVED", approvedAt };
+    const { eventScopeHash: _pending, ...scopeFields } = ack;
+    ack.eventScopeHash = hash({ schemaVersion: 1, type: "catalog-record-judge-event-scope", ...pickScope(scopeFields) });
+    const expiresAtMs = Math.min(approvedAtMs + JUDGE_LIFETIME_MS, Date.parse(binding.expiresAt) - 1, context.trustedKey.validUntilMs - 1);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= approvedAtMs) fail("RECORD_JUDGE_TIME_INVALID", "no live bounded signing window");
+    const receiptCore = { schemaVersion: 1, type: "catalog-authenticated-role-receipt", credentialId: context.trustedKey.credentialId,
+      actor: RECORD_JUDGE_ACTOR, capability: "APPROVE_CATALOG_RECORD", eventIds: [eventId], eventScopeHash: ack.eventScopeHash,
+      subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt, expiresAt: new Date(expiresAtMs).toISOString(),
+      nonce: tooling.generateOfficialHostSigningNonce("judge"), signatureAlgorithm: "Ed25519" };
+    const signature = crypto.sign(null, auth.officialHostRoleReceiptSigningBytes(receiptCore, auth.CATALOG_RECORD_JUDGE_SIGNATURE_DOMAIN),
+      context.privateKey);
+    const signedBase = { ...ack, authenticatedApproverReceipt: { ...receiptCore, signatureBase64: signature.toString("base64") } };
+    auth.verifyCatalogRecordJudgeAuthentication({ authenticatedApproverReceipt: signedBase.authenticatedApproverReceipt,
+      eventId, eventScopeHash: ack.eventScopeHash, subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt,
+      trustStore: context.trustStore, verificationTime: new Date(approvedAtMs) });
+    return Object.freeze({ ...signedBase, ackCanonicalHash: hash(signedBase) });
+  };
+}
+
+// The event scope is the acknowledgement's fields in the runtime's order, minus the scope hash.
+const EVENT_SCOPE_FIELDS = Object.freeze(["eventId", "surfaceId", "recordId", "recordContractHash", "recordValueHash",
+  "proofTargetHash", "semanticProofHash", "judgeProofPackageCanonicalHash", "recordJudgeAssignmentCanonicalHash",
+  "controlCandidateCanonicalHash", "controlPacketCanonicalHash", "proofType", "proofAttemptId", "proofSourceId",
+  "contentHashes", "officialHostApprovalHashes", "judge", "decision", "approvedAt"]);
+const pickScope = (fields) => Object.fromEntries(EVENT_SCOPE_FIELDS.map((name) => [name, fields[name]]));
+
+/**
+ * The record-judge signing custody, resolved from a credential reference by the runtime's own
+ * loader and checked against the configured identity and the key's validity. Returns the signer
+ * the renewal hands each binding to; the key never leaves the runtime's key object.
+ */
+export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentialId, principalId, trustPolicy, stateRoot,
+  appSnapshotCommit, now = new Date() }) {
+  const [auth, tooling, proofAuth] = await Promise.all(["lib/official-host-role-auth.mjs", "lib/authenticated-role-tooling.mjs",
+    "lib/record-release-proof-auth.mjs"].map((name) => runtimeImport(runtimeRoot, name)));
+  const credentialPath = resolveRecordJudgeCredentialReference(credentialRef);
+  let context;
+  try {
+    context = tooling.loadOfficialHostSigningContext({ role: "judge", credentialPath, trustPolicy, stateRoot, forbiddenRoots: [stateRoot] });
+  } catch (error) { fail("RECORD_JUDGE_CUSTODY_REFUSED", `${error?.code || "custody"}: ${String(error?.message || error).slice(0, 200)}`); }
+  if (context.trustedKey.credentialId !== credentialId || context.trustedKey.principalId !== principalId) {
+    fail("RECORD_JUDGE_CUSTODY_REFUSED", "the referenced credential is not the configured record-judge identity");
+  }
+  const at = now.getTime();
+  if (!(at >= context.trustedKey.validFromMs && at < context.trustedKey.validUntilMs)) {
+    fail("RECORD_JUDGE_KEY_NOT_LIVE", "the pinned record-judge key is outside its validity window");
+  }
+  return Object.freeze({ credentialId, principalId,
+    sign: productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope: { appSnapshotCommit, stateRoot } }) });
+}
+
+/**
+ * Bind the renewal environment for one configuration.
+ *
+ * Every check that can refuse without spending anything runs here, in this order, and the first
+ * failure throws with a named code: the descriptor and its agreement with the configuration; the
+ * sealed runtime's package root; the watcher trust, governed release and pilot ledger files; the
+ * registered plan and the cohort's registered sources and hosts; and the record-judge custody.
+ * The renewal entry binds the environment before it claims a day, so none of these can cost a
+ * start or a signature.
+ *
+ * `qualification.captureAttempt` replaces only the capturing child — never the launcher's
+ * accounting, which a qualification capture must still run through — and exists because a
+ * disposable run cannot reach the pilot's real hosts. The production command never passes it.
+ */
+export async function bindAnchorRenewalEnvironment({ config, root, qualification = null }) {
+  if (!plain(config) || !absolute(root)) fail("PILOT_ENVIRONMENT_BINDING_INVALID");
+  const descriptor = readPilotEnvironmentDescriptor(root);
+  const mismatch = [];
+  if (descriptor.stateRoot !== config.stateRoot) mismatch.push("stateRoot");
+  if (descriptor.appSnapshotCommit !== config.appSnapshotCommit) mismatch.push("appSnapshotCommit");
+  const cohortHosts = sortedUnique(descriptor.cohort.hosts.map(bareHost));
+  if (JSON.stringify(cohortHosts) !== JSON.stringify(sortedUnique(config.expectedHosts.map(bareHost)))) mismatch.push("expectedHosts");
+  if (config.maximumStarts > descriptor.acceptance.anchorDayGrant) mismatch.push("maximumStarts exceeds the anchor day grant");
+  if (mismatch.length > 0) fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", mismatch.join(", "));
+
+  // The sealed runtime, verified by the pinned verifier over the exact bytes it checks.
+  try { await verifyRuntime(descriptor.runtime.root, descriptor.runtime.rootHash); }
+  catch (error) { fail("PILOT_RUNTIME_UNVERIFIED", String(error?.message || error).slice(0, 300)); }
+  for (const name of ["CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH",
+    "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH"]) existingFile(descriptor.watcherEnvironment[name], name);
+  existingFile(descriptor.governedRelease.binding, "governedRelease.binding");
+  if (!fs.existsSync(descriptor.governedRelease.bundle) || !fs.lstatSync(descriptor.governedRelease.bundle).isDirectory()) {
+    fail("PILOT_ENVIRONMENT_INPUT_MISSING", "governedRelease.bundle");
+  }
+  if (!fs.existsSync(descriptor.runtime.applicationCheckout)) fail("PILOT_ENVIRONMENT_INPUT_MISSING", "runtime.applicationCheckout");
+  // The ledger is opened only if it already exists: the runtime's opener would create an empty
+  // one, and an empty pilot ledger is a state root nobody prepared.
+  const ledgerFile = path.join(descriptor.stateRoot, "catalog-control.sqlite");
+  existingFile(ledgerFile, "the pilot state root's catalog ledger");
+
+  const modules = {
+    ledger: await runtimeImport(descriptor.runtime.root, "lib/runtime-ledger.mjs"),
+    recordControl: await runtimeImport(descriptor.runtime.root, "lib/record-control.mjs"),
+    exporter: await runtimeImport(descriptor.runtime.root, "lib/watcher-transport-export.mjs"),
+    html: await runtimeImport(descriptor.runtime.root, "lib/catalog-record-html-proof.mjs"),
+    control: await runtimeImport(descriptor.runtime.root, "lib/control-plane.mjs"),
+    approvals: await runtimeImport(descriptor.runtime.root, "lib/official-host-approval-set.mjs"),
+    host: await runtimeImport(descriptor.runtime.root, "lib/host-attestation.mjs"),
+    reconciliation: await runtimeImport(descriptor.runtime.root, "lib/record-denominator-reconciliation.mjs"),
+  };
+  const policies = trustPolicies(descriptor.watcherEnvironment);
+  let ledger;
+  try {
+    ({ ledger } = modules.ledger.openVerifiedRuntimeLedger(ledgerFile, { runtimePackageRoot: descriptor.runtime.root,
+      ledgerOptions: policies }));
+  } catch (error) { fail("PILOT_LEDGER_UNOPENED", String(error?.message || error).slice(0, 300)); }
+
+  try {
+    // The plan the pilot has registered is the plan its anchor proves against.
+    let registered;
+    try { registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date() }); }
+    catch (error) { fail("PILOT_PLAN_NOT_REGISTERED", String(error?.message || error).slice(0, 300)); }
+    const plan = registered?.plan;
+    if (!plain(plan) || !Array.isArray(plan.records)) fail("PILOT_PLAN_NOT_REGISTERED");
+    const surfaces = sortedUnique((plan.surfaceSummaries || []).map((surface) => surface.surfaceId));
+    if (JSON.stringify(surfaces) !== JSON.stringify([...PILOT_SURFACES].sort())) fail("PILOT_PLAN_SCOPE_MISMATCH", surfaces.join(","));
+    const cohort = new Set(descriptor.cohort.recordIds);
+    const records = plan.records.filter((record) => cohort.has(record.recordId));
+    if (records.length !== cohort.size) {
+      fail("PILOT_COHORT_NOT_IN_PLAN", [...cohort].filter((id) => !records.some((record) => record.recordId === id)).join(","));
+    }
+    const sources = registeredSources(ledger);
+    const sourceByRecord = new Map(records.map((record) => [record.surfaceId + "\u0000" + record.recordId, sourceForRecord(sources, record)]));
+    const cohortSourceIds = sortedUnique([...sourceByRecord.values()].map((source) => source.sourceId));
+    const registeredHosts = sortedUnique([...new Map([...sourceByRecord.values()].map((source) => [source.sourceId, source])).values()]
+      .flatMap(sourceHosts));
+    if (JSON.stringify(registeredHosts) !== JSON.stringify(cohortHosts)) {
+      fail("PILOT_COHORT_HOSTS_MISMATCH", `registered ${registeredHosts.join(",")} against configured ${cohortHosts.join(",")}`);
+    }
+    if (config.expectedSourceCount !== cohortSourceIds.length) {
+      fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", `expectedSourceCount ${config.expectedSourceCount}, registered cohort sources ${cohortSourceIds.length}`);
+    }
+    // Official-host evidence for every cohort source must already verify: a source without it
+    // would be captured and then refused at assembly, spending starts for nothing.
+    for (const sourceId of cohortSourceIds) verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId });
+
+    // Record-judge custody: the runtime's own loader, over the referenced file.
+    const custody = await recordJudgeCustody({ runtimeRoot: descriptor.runtime.root, credentialRef: descriptor.recordJudge.credentialRef,
+      credentialId: descriptor.recordJudge.credentialId, principalId: descriptor.recordJudge.principalId,
+      trustPolicy: policies.officialHostTrustPolicy, stateRoot: descriptor.stateRoot, appSnapshotCommit: descriptor.appSnapshotCommit });
+
+    const queries = runtimeLedgerQueries(ledger);
+    const journalRoot = path.join(descriptor.stateRoot, "pilot-anchor-renewal", "capture-proofs");
+    const captureAttempt = typeof qualification?.captureAttempt === "function" ? qualification.captureAttempt
+      : productionCaptureAttempt({ descriptor, config, ledger, journalRoot });
+    const recordJudgeSign = custody.sign;
+    const environment = Object.freeze({
+      captureAttempt,
+      latestPublishedFullAttemptId: () => queries.latestPublishedFullAttemptId(),
+      publishedFullAttemptsSince: (instant) => queries.publishedFullAttemptsSince(instant),
+      receiptAttemptId: (hash) => queries.receiptAttemptId(hash),
+      async assemblyInputs({ meteredAttemptId }) {
+        if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
+        const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
+          + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
+          + "WHERE observation.attempt_id=? ORDER BY observation.source_id, provenance.ordinal").all(meteredAttemptId)
+          .filter((row) => cohortSourceIds.includes(row.source_id));
+        const covered = sortedUnique(selected.map((row) => row.source_id));
+        if (JSON.stringify(covered) !== JSON.stringify(cohortSourceIds) || selected.some((row) => !HASH.test(row.hash || ""))) {
+          fail("METERED_ATTEMPT_COHORT_INCOMPLETE", `the metered attempt holds receipts for ${covered.length} of ${cohortSourceIds.length} cohort sources`);
+        }
+        const evidence = cohortSourceIds.map((sourceId) => verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId }));
+        const releaseDate = new Date().toISOString().slice(0, 10);
+        return {
+          ledger, exporter: modules.exporter, html: modules.html, recordControl: modules.recordControl,
+          hashJson: modules.control.hashJson, plan, records,
+          selectedReceiptCanonicalHashes: selected.map((row) => row.hash),
+          sourceIdForRecord: (record) => sourceByRecord.get(record.surfaceId + "\u0000" + record.recordId)?.sourceId
+            ?? fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId}`),
+          hostAttestations: evidence.flatMap((entry) => entry.attestations),
+          hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
+          approvalSets: evidence.map((entry) => entry.set),
+          releaseId: `scoped-pilot-anchor-${releaseDate}-${sha256(meteredAttemptId).slice(0, 12)}`,
+          guidance: { ...descriptor.guidance },
+          reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
+          directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
+        };
+      },
+      recordJudgeSign,
+      close: () => ledger.close(),
+    });
+    return environment;
+  } catch (error) {
+    ledger.close();
+    throw error;
+  }
+}
+
+function spawnCollect(command, args, { cwd, env, timeoutMs }) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "", timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr: String(error?.message || error), timedOut }); });
+    child.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal, stdout, stderr, timedOut }); });
+  });
+}
+
+/**
+ * Register a renewed anchor, then promote it to the one directory the scoped run reads.
+ *
+ * The runtime's registration tool authenticates the staged anchor against the pilot ledger and
+ * copies it into the ledger's own immutable release store, so registration does not depend on
+ * where the anchor sits afterwards. Only a registered anchor is promoted: a refused registration
+ * moves nothing, and the scoped run keeps reading yesterday's anchor, which the day then does not
+ * reach. The scoped run's protected configuration names a single `nativeReleaseDirectory`, and the
+ * assembler refuses to reuse a directory, so each day's anchor is staged under its attempt and
+ * moved into place; the previous one is kept, renamed, never deleted.
+ */
+async function registerAndPromote({ anchor, descriptor, environmentVariables }) {
+  const staged = anchor?.receipt?.directory;
+  if (typeof staged !== "string" || !within(staged, descriptor.anchors.stagingDirectory) || anchor.directory !== staged) {
+    fail("ANCHOR_NOT_FROM_THIS_ENVIRONMENT", "the anchor was not assembled into this environment's staging directory");
+  }
+  const result = await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
+    "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
+    "--max-age-seconds", String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
+  { cwd: descriptor.runtime.root, env: environmentVariables, timeoutMs: 120_000 });
+  if (result.status !== 0) return { status: result.status, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: null };
+  const current = descriptor.anchors.currentDirectory;
+  let supersededTo = null;
+  try {
+    if (fs.existsSync(current)) {
+      supersededTo = `${current}.superseded-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}`;
+      fs.renameSync(current, supersededTo);
+    }
+    fs.mkdirSync(path.dirname(current), { recursive: true, mode: 0o700 });
+    fs.renameSync(staged, current);
+  } catch (error) {
+    fail("ANCHOR_PROMOTION_FAILED", `registered, but not moved into ${current} (${error?.code || "rename failed"}); `
+      + (supersededTo ? `the previous anchor is at ${supersededTo}` : "no previous anchor existed"));
+  }
+  return { status: 0, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: current, supersededTo };
+}
+
+/**
+ * The scoped run the scheduler itself reaches: the protected selector with `--supervised`, whose
+ * no-claim path hands the occurrence to the production bridge. The receipt is the bridge's own
+ * JSON on the selector's stdout. Before spawning, the selection root's protected scoped-run
+ * configuration must name the directory this environment promotes anchors into, so the run can
+ * only compile against the anchor this day renewed.
+ */
+async function supervisedScopedRun({ descriptor, environmentVariables }) {
+  const { value: scoped } = readProtectedJson(path.join(descriptor.scopedRun.selectionRoot, "scoped-run.json"), "scoped-run configuration");
+  if (scoped?.nativeReleaseDirectory !== descriptor.anchors.currentDirectory) {
+    fail("SCOPED_RUN_ANCHOR_MISMATCH", "the scoped run's nativeReleaseDirectory is not this environment's current anchor");
+  }
+  existingFile(descriptor.scopedRun.selectorModule, "scopedRun.selectorModule");
+  const result = await spawnCollect(process.execPath, [descriptor.scopedRun.selectorModule, "--supervised", descriptor.scopedRun.selectionRoot],
+    { cwd: path.dirname(descriptor.scopedRun.selectorModule), env: environmentVariables, timeoutMs: descriptor.scopedRun.timeoutMs });
+  const receipt = lastJsonDocument(result.stdout);
+  if (!plain(receipt)) {
+    fail("SCOPED_RUN_RECEIPT_UNREADABLE", `selector exited ${result.status}${result.timedOut ? " (timed out)" : ""}: `
+      + String(result.stderr || "").trim().slice(0, 300));
+  }
+  return receipt;
+}
+
+/** The selector prints its receipt as the final JSON document on stdout. */
+export function lastJsonDocument(text) {
+  const source = String(text || "");
+  for (let start = source.lastIndexOf("{"); start >= 0; start = source.lastIndexOf("{", start - 1)) {
+    try {
+      const value = JSON.parse(source.slice(start));
+      if (plain(value)) return value;
+    } catch { /* not a complete document from here; keep looking earlier */ }
+  }
+  return null;
+}
+
+/**
+ * Bind the rest of the composed day: registration, the scoped run and the acceptance allocation.
+ * `qualification.runScoped` replaces only the supervised scoped run, whose SUPERVISED authority
+ * would reach the pilot's real hosts; the production command never passes it.
+ */
+export function bindDailyCycleEnvironment({ config, root, qualification = null }) {
+  const descriptor = readPilotEnvironmentDescriptor(root);
+  if (descriptor.stateRoot !== config.stateRoot || descriptor.appSnapshotCommit !== config.appSnapshotCommit) {
+    fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", "stateRoot, appSnapshotCommit");
+  }
+  const environmentVariables = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME ?? "",
+    ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: descriptor.stateRoot };
+  return Object.freeze({
+    registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables }),
+    runScoped: typeof qualification?.runScoped === "function" ? qualification.runScoped
+      : () => supervisedScopedRun({ descriptor, environmentVariables }),
+    allocation: Object.freeze({ ...descriptor.acceptance }),
+    descriptorSha256: descriptor.descriptorSha256,
+  });
+}

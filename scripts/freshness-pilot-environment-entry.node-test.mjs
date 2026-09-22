@@ -1,0 +1,341 @@
+// Run only through the exact governed harness, after the reviewed source freeze.
+//
+// The production environment module, loaded the way the commands load it, drives one pilot day:
+//
+//   loader   the pinned module from this implementation checkout, proven to be the exact commit
+//   bind     descriptor ↔ configuration, the staged sealed runtime's package root, the pilot
+//            ledger through the runtime's verified opener, the registered plan, the cohort's
+//            registered sources and hosts, the runtime-verified official-host evidence, and the
+//            record-judge custody through the runtime's own loader (TEST trust provisioned by the
+//            runtime's own provisioning — never a production key)
+//   renew    the production renewal (K-1) over the real launcher, whose child has the real
+//            accounting preloaded, the production assembler, the production signer and the
+//            accepted reader
+//   register the runtime's own `tools/sync-record-release.mjs` from the staged runtime, then
+//            promotion into the directory the scoped run reads
+//   scoped   the accepted offline scoped qualification (the generated selector, the real child
+//            from the staged sealed copy, the real exact-attempt compiler, the Worker route/SQL)
+//            compiling against the anchor this day renewed
+//   verdict  `evaluateCountedCycle`, which refuses a qualification receipt by design
+//
+// Two things are substituted, both at the edge the network would be: the capturing child makes
+// loopback requests addressed to the cohort's own host names (the launcher and its accounting are
+// real), and the scoped half runs under the paired OFFLINE_QUALIFICATION authority because a
+// SUPERVISED execution would reach the real hosts. A qualification day can therefore never count,
+// and the test asserts that it does not. Local TEST material only; nothing is issued, installed,
+// scheduled or activated, and the approved ledger is only ever read (copied) by the fixture.
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { register } from "node:module";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { createOfflineRoleAuthority, native, offlineRoot, seed } from "./test-helpers/bounded-offline.mjs";
+import { prepareScopedNativeAnchor } from "./test-helpers/scoped-native-anchor.mjs";
+import { bootstrapScopedQualification, stageScopedQualification } from "./test-helpers/scoped-qualification-bootstrap.mjs";
+import { runPairedScopedMaintenanceHarness } from "./test-helpers/scoped-maintenance-harness.mjs";
+import { authenticateScopedAuthorityPair } from "./test-helpers/scoped-authority-pair.mjs";
+import { createScopedWorkerPipeline } from "./test-helpers/scoped-worker-pipeline.mjs";
+import { provisionedHostTrust } from "./test-helpers/provisioned-host-trust.mjs";
+import { publishDisposableFullAttempt } from "./test-helpers/disposable-native-rewards.mjs";
+import { resolveExactTuple } from "./freshness-exact-tuple.mjs";
+import { initializeCalendar, latestCalendarOccurrence } from "./freshness-calendar-owner.mjs";
+import { initializeScopedOccurrenceState } from "./freshness-scoped-occurrence.mjs";
+import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
+import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
+import { ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, readSigningJournal } from "./freshness-pilot-anchor-renewal.mjs";
+import { PILOT_ENVIRONMENT_FILE } from "./freshness-pilot-environment.mjs";
+import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
+import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
+import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
+import { standingCoreHash, standingSigningBytes } from "../shared/a6CaptureStandingPolicy.js";
+import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+register("./bounded-native-loader.mjs", import.meta.url);
+// As in bounded-paired-entry: the protected selector hands the child an environment without
+// TMPDIR, so this process aligns its own temporary root with the child's before creating any.
+process.env.TMPDIR = "/tmp";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WORKLOAD = path.join(ROOT, "scripts/test-helpers/anchor-capture-workload.mjs");
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const EXECUTION_KEY_ID = "test-execution";
+const bareHost = (url) => new URL(url).hostname.toLowerCase().replace(/^www\./u, "");
+const writeProtected = (file, value) => { fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 }); fs.chmodSync(file, 0o600); };
+
+async function keyPair(keyId) {
+  const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+  const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+  const sign = async (value) => {
+    const { signature: _signature, ...unsigned } = value;
+    return signCatalogEnvelope(unsigned, { keyId, privateKeyPkcs8, subtle: crypto.webcrypto.subtle });
+  };
+  return { publicKey, sign };
+}
+
+async function signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil }) {
+  const core = { schemaVersion: 1, type: "a6-capture-standing-policy", policyId: "environment-standing-policy",
+    ownerPrincipalId: owner, ownerEpoch: 1, windowStart: validFrom, windowEnd: validUntil,
+    timezone: "America/New_York", localOccurrence: "09:00", maxCatchupsPerOccurrence: 1, maxRenewals: 1,
+    capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"], reviewerAuthorization: null, judgeAuthorization: null };
+  const hash = await standingCoreHash(core);
+  for (const role of ["reviewer", "judge"]) {
+    const key = roleAuthority.standingRoleKeys[role];
+    const authorization = { schemaVersion: 1, type: "a6-capture-standing-role-authorization",
+      role: role.toUpperCase(), capability: "AUTHORIZE_CAPTURE_STANDING_POLICY", policyId: core.policyId,
+      standingCoreHash: hash, credentialId: key.credentialId, principalId: key.principalId,
+      signatureAlgorithm: "Ed25519", nonce: role + "-environment-standing-nonce-01", issuedAt: validFrom, expiresAt: validUntil };
+    core[role + "Authorization"] = { ...authorization,
+      signatureBase64: crypto.sign(null, await standingSigningBytes(authorization), roleAuthority.standingSigners[role]).toString("base64") };
+  }
+  return core;
+}
+
+test("the production environment, loaded from the verified snapshot checkout, drives renewal, registration, scoped processing and acceptance for one pilot day — and a qualification day does not count", async (t) => {
+  assert.equal(process.env.OPTION_B_EXACT_TUPLE, "true", "exact governed harness required");
+  const candidateRoot = process.env.OPTION_B_CANDIDATE_ROOT, frozenApp = process.env.OPTION_B_FROZEN_APP, manifestFile = process.env.OPTION_B_MANIFEST;
+  const pilot = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  const originalManifest = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest.json"), "utf8"));
+  const exactTuple = resolveExactTuple(pilot.localMaintenanceTuple, candidateRoot);
+  const { verifyRuntimePackageIntegrity } = await native("lib/runtime-package-integrity.mjs");
+  const runtimeRootHash = verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash;
+  const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot: frozenApp, candidateRoot,
+    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple },
+  { moduleURL: process.env.OPTION_B_SELECTION_MODULE });
+  const h = offlineRoot(t);
+  const stage = await stageScopedQualification(qualification, { output: path.join(h.root, "stage"),
+    priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: process.env.OPTION_B_FULL_PLIST });
+  const stagedRuntime = path.join(stage.directory, "runtime");
+  const authorityFile = path.join(h.root, "authority.json"), owner = "environment-test-owner";
+  const anchor = await prepareScopedNativeAnchor(t, { pilot, snapshot: stage.app.applicationSnapshotCommit, runtimeRootHash,
+    root: h.root, parent: h.root, now: new Date(Date.now() - 15000).toISOString(),
+    environment: { CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: authorityFile }, hostTrustFactory: provisionedHostTrust });
+  const { f, bundle, binding, releaseBindingHash, lifecycleId, scopedBodies } = anchor;
+  assert.ok(f.trust.provisioned, "the fixture's official-host trust was provisioned by the runtime's own tool");
+
+  // ---- the accepted paired scoped qualification, set up exactly as bounded-paired-entry does ----
+  for (let group = 0; group < 10; group += 1) seed(h.ledgerPath, 1, group);
+  const ledgerPrefix = fs.readFileSync(h.ledgerPath);
+  const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 1_200_000).toISOString();
+  const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, lifecycleId, authorityId: lifecycleId + "-e1",
+    authorityEpoch: 1, appSnapshotCommit: pilot.applicationSnapshotCommit, runtimeRootHash, selectionHash: stage.selectionHash,
+    sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash, releaseBundle: bundle, releaseBinding: binding, validFrom, validUntil }, { hostTrust: f.trust });
+  const admissionRoot = path.join(h.root, "admission"); fs.mkdirSync(admissionRoot, { mode: 0o700 });
+  const watcherEnvironment = {
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: roleAuthority.trustStorePath,
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: roleAuthority.trustStoreCanonicalHash,
+    CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: f.transport.context.signingCredential.signingKeyPath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: f.transport.context.trustStore.trustStorePath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: f.transport.context.trustStore.canonicalHash };
+  const roles = { appSignerKeyId: ACTIVE_CATALOG_SIGNING_KEY_ID, ...roleAuthority.roles,
+    revocationAuthorityId: "test-revocation-authority", watcherPrincipalId: f.transport.context.signingCredential.principalId };
+  const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "environment-test-allocation",
+    appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
+    selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash,
+    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 441, ledgerPrefixStarts: 441,
+    globalConsumedStarts: 441, pilotConsumedStarts: 10, groupConsumedStarts: Array(10).fill(1),
+    futurePilotStarts: 40, futureGroupStarts: Array(10).fill(4), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+  const standingPolicy = await signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil });
+  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: "EXACT_TEN_RECORD_CAPTURE",
+    appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
+    selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
+    releaseBindingReceiptCanonicalHash: f.control.hashJson(anchor.bindingReceipt),
+    watcherTrustHash: f.transport.context.trustStore.canonicalHash, watcherPrincipalId: roles.watcherPrincipalId,
+    ledgerPath: h.ledgerPath, stateRoot: admissionRoot, releaseBundle: bundle, releaseBinding: binding, roles,
+    roleKeys: Object.fromEntries(["reviewer", "judge"].map((role) => {
+      const key = roleAuthority.standingRoleKeys[role];
+      return [role, { credentialId: key.credentialId, principalId: key.principalId, publicKeySpkiBase64: key.publicKeySpkiBase64,
+        trustStoreSha256: roleAuthority.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }];
+    })),
+    watcherEnvironment, standingPolicy, allocation,
+    budget: { baselineStarts: 441, choiceARemainingStarts: 88, globalCeiling: 600, pilotMaxStarts: 40, reserveStarts: 31, sourceGroupMaxStarts: 4 },
+    validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
+  const shared = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", lifecycleId, authorityId: lifecycleId + "-e1",
+    authorityEpoch: 1, supersedes: null, scope: "EXACT_TEN_RECORD_CAPTURE", allocation, standingPolicy, closedAggregates: true,
+    selectionAllowed: true, revoked: false, manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
+    runtimeRootHash, selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
+    policyHash: await a6IssuancePolicyHash(policy), releaseBundle: bundle, releaseBinding: binding, ledgerPath: h.ledgerPath,
+    watcherPrincipalId: roles.watcherPrincipalId, watcherTrustHash: policy.watcherTrustHash, watcherEnvironment, validFrom, validUntil,
+    revocationAuthorization: roleAuthority.revocationAuthorization, roleAuthorizations: roleAuthority.roleAuthorizations };
+  const a = await keyPair(ACTIVE_CATALOG_SIGNING_KEY_ID), b = await keyPair(EXECUTION_KEY_ID);
+  const admission = await a.sign({ ...shared, mode: "SUPERVISED", stateRoot: admissionRoot, offlineTransport: null, qualificationPublicKey: null, roles });
+  const offlineTransport = { bodies: scopedBodies, log: path.join(h.root, "dispatches.jsonl") };
+  const execution = await b.sign({ ...shared, mode: "OFFLINE_QUALIFICATION", stateRoot: f.stateRoot, offlineTransport,
+    qualificationPublicKey: b.publicKey, roles: { ...roles, appSignerKeyId: EXECUTION_KEY_ID } });
+  fs.writeFileSync(authorityFile, JSON.stringify(execution), { mode: 0o600 });
+  fs.rmSync(path.join(f.stateRoot, "a6-authority-revocations"), { recursive: true, force: true });
+  await initializeA6AuthorityRevocationFloor({ root: path.join(f.stateRoot, "a6-authority-revocations"), authority: execution });
+  await initializeA6AuthorityRevocationFloor({ root: path.join(admissionRoot, "a6-authority-revocations"), authority: admission });
+  const nowDate = new Date(Date.now() - 5000), now = nowDate.toISOString();
+  const pair = { admission, execution, policy, admissionKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: a.publicKey },
+    executionKeyId: EXECUTION_KEY_ID, executionPublicKey: b.publicKey, offlineTransport, harnessRoot: h.root, now: nowDate };
+  await authenticateScopedAuthorityPair(pair);
+  const protectedRoot = path.join(h.root, "protected"); fs.mkdirSync(protectedRoot, { mode: 0o700 });
+  const selector = await import(process.env.OPTION_B_SELECTION_MODULE);
+  assert.equal((await selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: stage.directory, authorityFile, expectedCurrentHash: null })).state, "COMMITTED");
+  const maintenanceRoot = path.join(h.root, "maintenance"); fs.mkdirSync(maintenanceRoot, { mode: 0o700 });
+  initializeCalendar(maintenanceRoot, { owner, now });
+  initializeScopedOccurrenceState(maintenanceRoot, { owner, now });
+  const cohort = pilot.selectedRecords.map((row) => row.recordId).sort();
+  const requestFile = path.join(h.root, "request.json");
+  fs.writeFileSync(requestFile, JSON.stringify({ owner, epoch: 1, assignment: { selectionHash: stage.selectionHash, cohort } }), { mode: 0o600 });
+  const occurrence = latestCalendarOccurrence(now).id;
+  const context = { occurrence, owner, selectionHash: stage.selectionHash, cohortHash: sha256(JSON.stringify(cohort)) };
+  const worker = createScopedWorkerPipeline({ context, authority: { authorityId: shared.authorityId, authorityEpoch: 1 }, pilot });
+  t.after(() => worker.close());
+  await worker.monitor();
+
+  // ---- the production environment: configuration, descriptor, and the two qualification seams ----
+  const renewalRoot = fs.realpathSync(fs.mkdtempSync(path.join(h.root, "renewal-")));
+  fs.chmodSync(renewalRoot, 0o700);
+  // The anchor half meters into its own disposable ledger: transport admission resolves any path
+  // other than the literal approved ledger to the original 300 ceiling, and the fixture's copy of
+  // the approved history is already past it. The scoped half keeps the paired harness's ledger.
+  const anchorLedger = path.join(renewalRoot, "anchor-acquisition-ledger.jsonl");
+  fs.writeFileSync(anchorLedger, "");
+  const hosts = [...new Set(f.sources.map((source) => bareHost(source.urls[0].url)))].sort();
+  const environmentModule = path.join(ROOT, "scripts/freshness-pilot-environment.mjs");
+  const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
+    stateRoot: f.stateRoot, ledgerPath: anchorLedger, appSnapshotCommit: stage.app.applicationSnapshotCommit,
+    ownerPrincipalId: "catalystcash-mac-cycle", ownerEpoch: 1, expectedHosts: hosts, expectedSourceCount: f.sources.length,
+    maximumStarts: 14, environmentModule, environmentModuleSha256: sha256(fs.readFileSync(environmentModule)),
+    delegation: null, revocation: null };
+  const anchors = { stagingDirectory: path.join(f.stateRoot, "pilot-anchors", "staging"),
+    currentDirectory: path.join(f.stateRoot, "pilot-anchors", "current"), maxRecordReleaseAgeSeconds: 600 };
+  const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: f.stateRoot, appSnapshotCommit: stage.app.applicationSnapshotCommit,
+    runtime: { root: stagedRuntime, rootHash: runtimeRootHash, applicationCheckout: frozenApp },
+    governedRelease: { bundle, binding, maxBundleAgeSeconds: 600 },
+    watcherEnvironment: { ...watcherEnvironment,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: f.trust.trustPolicy.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: f.trust.trustPolicy.expectedTrustStoreHash },
+    cohort: { recordIds: cohort, hosts },
+    recordJudge: { credentialRef: "file:" + f.trust.provisioned.judgeSigningCredentialPath,
+      credentialId: f.trust.keys[1].credentialId, principalId: f.trust.keys[1].principalId },
+    anchors,
+    guidance: { contractVersion: "catalog-record-pilot-guidance-v1", controlContractHash: f.control.hashJson("offline-control"),
+      enforcementBundleHash: f.control.hashJson("offline-enforcement") },
+    capture: { timeoutMs: 60_000 },
+    scopedRun: { selectionRoot: protectedRoot, selectorModule: fileURLToPath(process.env.OPTION_B_SELECTION_MODULE), timeoutMs: 120_000 },
+    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 8 } };
+  writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), config);
+  writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), descriptor);
+
+  const server = http.createServer((request, response) => { response.writeHead(200); response.end("captured " + request.headers.host); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  let captures = 0, scoped = null;
+  const seams = {
+    allowGenerated: true,
+    // The real launcher and accounting; the child reaches loopback under the cohort's host names.
+    // The FULL attempt the capture stands for is then published into the pilot state root.
+    captureAttempt: async () => {
+      captures += 1;
+      const result = await anchorCaptureAttempt({ runtimeRoot: stagedRuntime, stateRoot: f.stateRoot, ledgerPath: anchorLedger,
+        proofPath: path.join(renewalRoot, `accounting-proof-${captures}.json`), entry: WORKLOAD,
+        args: ["hosts", `http://127.0.0.1:${server.address().port}`, hosts.join(",")], cwd: path.join(ROOT, "scripts"), timeoutMs: 60_000 })();
+      if (result.status !== 0) return result;
+      const at = new Date().toISOString();
+      f.setLedgerNow(at);
+      await publishDisposableFullAttempt(f, { now: at, authority: anchor.fullAuthority, activeSources: anchor.finalManifest.sources, retrievalStaggerMs: 3 });
+      return result;
+    },
+    runScoped: async () => {
+      scoped = await runPairedScopedMaintenanceHarness({ qualification, pair, requestFile, authorityFile, maintenanceRoot, protectedRoot,
+        stageDirectory: stage.directory, reportScoped: worker.reportScoped,
+        compiler: { catalogLedger: f.ledger, nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: anchors.currentDirectory } });
+      return { mode: "OFFLINE_PAIRED_QUALIFICATION", outcome: scoped.outcome };
+    },
+  };
+  const approvedBefore = fs.statSync(APPROVED_ACQUISITION_LEDGER);
+
+  const receipt = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
+
+  // The day ran every step, and stopped exactly where a qualification day must: the verdict
+  // refuses a receipt that is not the production bridge's.
+  assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR", "REGISTER_ANCHOR", "SCOPED_RUN", "ACCEPTANCE"], JSON.stringify(receipt));
+  assert.equal(receipt.stoppedAt, "PRODUCTION_RUN_RECEIPT_REQUIRED");
+  assert.equal(receipt.counted, false);
+  assert.equal(receipt.code, 78);
+  // The loader verified this implementation checkout as the configured snapshot: the exact lane's
+  // tuple makes the application commit and the implementation commit one commit.
+  assert.equal(receipt.environment.checkoutCommit, execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim());
+  assert.equal(receipt.environment.checkoutCommit, stage.app.applicationSnapshotCommit);
+  assert.match(receipt.environment.checkoutDigest, /^[a-f0-9]{64}$/u);
+
+  // Renewal: one metered capture covering every cohort host, a reader-accepted anchor with a
+  // binding per cohort record, each signed through the production custody, journaled, supervised.
+  assert.equal(captures, 1);
+  assert.equal(receipt.anchorReceipt.readerAccepted, true);
+  assert.equal(receipt.anchorReceipt.bindingCount, cohort.length);
+  assert.match(receipt.anchorReceipt.releaseId, /^scoped-pilot-anchor-\d{4}-\d{2}-\d{2}-[a-f0-9]{12}$/u);
+  assert.equal(receipt.anchorReceipt.acquisition.campaign, PILOT_ANCHOR_CAMPAIGN);
+  assert.deepEqual(receipt.anchorReceipt.acquisition.observedHosts, hosts);
+  const anchorRows = fs.readFileSync(anchorLedger, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  assert.equal(anchorRows.length, hosts.length);
+  assert.ok(anchorRows.every((row) => row.type === "START" && row.campaign === PILOT_ANCHOR_CAMPAIGN));
+  const journal = readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
+  assert.equal(journal.malformed, 0);
+  assert.equal(journal.rows.filter((row) => row.type === "SIGNED").length, cohort.length);
+  assert.ok(journal.rows.every((row) => row.supervisor === "qualification-supervisor" && row.signingPath === "K1_SUPERVISED"));
+
+  // Registration: the staged anchor was authenticated by the runtime's own tool and promoted;
+  // the pilot ledger's registered release is now this day's anchor.
+  assert.equal(fs.existsSync(receipt.anchorReceipt.directory), false, "the staged anchor was moved into place");
+  const current = JSON.parse(fs.readFileSync(path.join(anchors.currentDirectory, "manifest.json"), "utf8"));
+  assert.equal(current.releaseId, receipt.anchorReceipt.releaseId);
+  const recordControl = await native("lib/record-control.mjs");
+  assert.equal(recordControl.readRegisteredCatalogRecordSummary(f.ledger, { now: new Date() }).ready, true);
+  assert.ok(fs.existsSync(path.join(f.stateRoot, "record-control", "releases", current.bundleCanonicalHash)),
+    "the runtime copied the renewed anchor into its immutable release store");
+
+  // Scoped processing: the real child and the real compiler, against the anchor this day renewed.
+  assert.ok(scoped, "the scoped half ran");
+  assert.equal(scoped.execution.code, 0);
+  assert.equal(scoped.execution.runtimeRoot, stagedRuntime, "the child ran from the staged sealed copy");
+  assert.equal(scoped.compiled.reportCapability.fullAnchor.nativeReleaseId, receipt.anchorReceipt.releaseId,
+    "the scoped compile consumed the environment's renewed anchor");
+  assert.equal(scoped.compiled.accounting.selectedRecordCount, cohort.length);
+  assert.ok(scoped.compiled.accounting.eligibleRecordCount >= 1, JSON.stringify(scoped.compiled.accounting));
+
+  // Missing or mismatched inputs refuse through the command before anything is acquired or
+  // signed. The day is already claimed, so reaching the renewal would refuse on the claim; each
+  // of these refuses earlier, with the binding's own code, and spends nothing.
+  const anchorLedgerAfterDay = fs.readFileSync(anchorLedger);
+  const signedAfterDay = journal.rows.length;
+  const refuse = async (mutate, code) => {
+    const original = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
+    writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), mutate(structuredClone(descriptor)));
+    try {
+      await assert.rejects(runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams }),
+        (error) => error.code === code || assert.fail(`${error.code}: ${error.message}`));
+    } finally { fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), original); }
+  };
+  await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: [...d.cohort.hosts.slice(1), "substituted.example.test"] } }), "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH");
+  await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_COHORT_NOT_IN_PLAN");
+  await refuse((d) => ({ ...d, runtime: { ...d.runtime, rootHash: "0".repeat(64) } }), "PILOT_RUNTIME_UNVERIFIED");
+  await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");
+  await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "keychain:catalystcash-record-judge" } }), "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED");
+  assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "no refusal acquired anything");
+  assert.equal(readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl")).rows.length, signedAfterDay, "no refusal signed anything");
+  assert.equal(captures, 1);
+
+  // The same day again, with everything correct, stops at the renewal's claim and spends nothing.
+  const again = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
+  assert.equal(again.stoppedAt, "ANCHOR_DAY_ALREADY_RENEWED", JSON.stringify(again));
+  assert.deepEqual(again.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
+  assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay);
+  assert.equal(captures, 1);
+
+  const approvedAfter = fs.statSync(APPROVED_ACQUISITION_LEDGER);
+  assert.deepEqual([approvedAfter.size, approvedAfter.mtimeMs], [approvedBefore.size, approvedBefore.mtimeMs], "the approved ledger was never written");
+  console.log(JSON.stringify({ exactTuple: exactTuple.digest, stageHash: stage.selectionHash, runtimeRootHash,
+    checkout: receipt.environment, anchor: { releaseId: receipt.anchorReceipt.releaseId, bindings: receipt.anchorReceipt.bindingCount,
+      appendedStarts: receipt.anchorReceipt.acquisition.appendedStarts }, scopedAccounting: scoped.compiled.accounting,
+    stoppedAt: receipt.stoppedAt, counted: receipt.counted }));
+});
