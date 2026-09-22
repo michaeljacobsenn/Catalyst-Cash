@@ -52,18 +52,24 @@ const ordered = (left, right) => left < right ? -1 : left > right ? 1 : 0;
  * An earlier version rebuilt candidate prefixes by re-joining parsed lines, which silently
  * dropped blank lines — so a ledger with blanks injected into its retained region hashed the
  * same and passed as un-rewritten. Real byte slices at real newline boundaries cannot do that.
- * The scan also stops as soon as it passes the prefix's own length rather than walking the whole
- * file for every candidate.
+ *
+ * A second version hashed each candidate prefix from offset zero, which is quadratic: measured
+ * at 7.5 s over a 20,000-line file, and the daily snapshot is the worst case. One running hash,
+ * copied at each boundary, makes the whole scan linear in the file's length.
  */
 export function retainedPrefixBoundary(bytes, expectedSha256) {
-  const limit = bytes.length;
-  for (let offset = 0; offset <= limit;) {
-    if (sha256Hex(bytes.subarray(0, offset)) === expectedSha256) return offset;
+  const running = createHash("sha256");
+  let offset = 0;
+  for (;;) {
+    if (running.copy().digest("hex") === expectedSha256) return offset;
     const next = bytes.indexOf(10, offset);
+    const end = next < 0 ? bytes.length : next + 1;
+    if (end === offset) break;
+    running.update(bytes.subarray(offset, end));
+    offset = end;
     if (next < 0) break;
-    offset = next + 1;
   }
-  return sha256Hex(bytes) === expectedSha256 ? limit : -1;
+  return running.copy().digest("hex") === expectedSha256 ? offset : -1;
 }
 
 export function assertAnchorCaptureMetered({
@@ -276,7 +282,9 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
   if (!metering || typeof metering.campaign !== "string" || !Number.isSafeInteger(metering.appendedStarts)) {
     fail("ANCHOR_RECEIPT_METERING_EVIDENCE_REQUIRED");
   }
+  if (!Array.isArray(bindings) || bindings.length === 0) fail("ANCHOR_RECEIPT_BINDINGS_REQUIRED");
   const expiries = bindings.map((binding) => Date.parse(binding.expiresAt));
+  if (expiries.some((value) => !Number.isFinite(value))) fail("ANCHOR_RECEIPT_BINDING_EXPIRY_INVALID");
   return Object.freeze({
     schemaVersion: 1, type: "scoped-pilot-anchor-build-receipt", generatedAt,
     stateRoot, directory,

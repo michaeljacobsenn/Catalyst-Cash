@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { evaluateCountedCycle, summariseCountedCycles, PILOT_SCOPE, SCOPED_CAMPAIGN_PREFIX } from "./freshness-cycle-acceptance.mjs";
+import { evaluateCountedCycle, summariseCountedCycles, countedCycleVerdictHash, PILOT_SCOPE, SCOPED_CAMPAIGN_PREFIX } from "./freshness-cycle-acceptance.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -22,7 +22,7 @@ const PREFIX = sha(RETAINED_BYTES);
  * A real ledger file on disk. The acceptance module reads it rather than trusting the receipt,
  * so the tests have to produce one — which is the point: a receipt cannot vouch for itself.
  */
-function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, prefix = RETAINED_BYTES } = {}) {
+function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, browserRows = 0, prefix = RETAINED_BYTES } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cycle-acceptance-")));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "acquisition-ledger.jsonl");
@@ -32,6 +32,9 @@ function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, prefix = RETAINED_B
     ...Array.from({ length: scoped }, (_item, index) => row(SCOPED_CAMPAIGN_PREFIX + (index % 10), index)),
     ...Array.from({ length: anchor }, (_item, index) => row(PILOT_ANCHOR_CAMPAIGN, index)),
     ...Array.from({ length: foreign }, (_item, index) => row("someone-elses-pass", index)),
+    ...Array.from({ length: browserRows }, (_item, index) => JSON.stringify({ type: "BROWSER_SECONDS",
+      seconds: 1, at: `2026-09-22T13:${String(index).padStart(2, "0")}:00.000Z`,
+      campaign: SCOPED_CAMPAIGN_PREFIX + index }) + "\n"),
   ].join("");
   fs.writeFileSync(file, Buffer.concat([prefix, Buffer.from(appended)]));
   return file;
@@ -71,11 +74,14 @@ const allocation = { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCover
 const worker = { reportStatus: "COMPLETED", acceptedReports: 1, incident: false };
 const tick = { observed: true };
 
+const ASOF = new Date("2026-09-22T13:00:00.000Z");
 const evaluate = (overrides = {}) => evaluateCountedCycle({
   receipt: receipt(overrides.receipt ?? {}),
   allocation: overrides.allocation ?? allocation,
   ledgerPath: overrides.ledgerPath ?? ledgerFile(overrides.ledger ?? {}),
   ledgerPrefixSha256: overrides.ledgerPrefixSha256 ?? PREFIX,
+  anchorReceipt: "anchorReceipt" in overrides ? overrides.anchorReceipt : null,
+  asOf: overrides.asOf ?? ASOF,
   workerStatus: "workerStatus" in overrides ? overrides.workerStatus : worker,
   tick: "tick" in overrides ? overrides.tick : tick,
 });
@@ -86,7 +92,7 @@ describe("a clean day counts", () => {
     expect(verdict.counted).toBe(true);
     expect(verdict.failures).toEqual([]);
     expect(verdict.criteria.map((entry) => entry.id)).toEqual([
-      "e1", "e2-growth", "e2-prefix", "e3-compiled", "e3-scope", "e3-closure", "e3-coverage", "e4", "e6", "e7",
+      "e1", "e2-growth", "e2-anchor", "e2-prefix", "e3-compiled", "e3-scope", "e3-closure", "e3-coverage", "e4", "e6", "e7",
     ]);
     expect(verdict.eligibleRecordCount).toBe(10);
     expect(verdict.verdictHash).toMatch(/^[a-f0-9]{64}$/);
@@ -179,11 +185,17 @@ describe("acquisition accounting is read from the ledger, not from the receipt",
     expect(evaluate({ ledger: { scoped: 20, anchor: 20 } }).failures).not.toContain("e2-growth");
   });
 
-  it("refuses a day that acquired nothing at all", () => {
+  it("refuses a day that observed nothing", () => {
     // A receipt reporting a zero delta used to pass; a cycle that fetched nothing observed
-    // nothing, whichever half is missing.
+    // nothing.
     expect(evaluate({ ledger: { scoped: 0, anchor: 10 } }).failures).toContain("e2-growth");
-    expect(evaluate({ ledger: { scoped: 10, anchor: 0 } }).failures).toContain("e2-growth");
+  });
+
+  it("counts only request starts, not any other ledger row", () => {
+    // Ten browser-second rows are not ten fetches. This previously counted as a full day.
+    const verdict = evaluate({ ledger: { scoped: 0, anchor: 10, browserRows: 10 } });
+    expect(verdict.scopedStarts).toBe(0);
+    expect(verdict.failures).toContain("e2-growth");
   });
 
   it("refuses appended rows belonging to neither campaign", () => {
@@ -268,7 +280,7 @@ describe("the programme roll-up", () => {
     // verdict hash rather than on a label the caller supplies. Replay was previously accepted.
     const one = counted("2026-09-22");
     expect(() => summariseCountedCycles(Array.from({ length: 7 }, () => one)))
-      .toThrow(/DUPLICATE_CIVIL_DATE|DUPLICATE_OCCURRENCE|DUPLICATE_VERDICT/);
+      .toThrow(/DUPLICATE_VERDICT/);
   });
 
   it("refuses a caller label that disagrees with the verdict's own day", () => {
@@ -276,9 +288,9 @@ describe("the programme roll-up", () => {
       .toThrow(/VERDICT_CIVIL_DATE_MISMATCH/);
   });
 
-  it("refuses a civil day presented twice under different occurrences", () => {
-    expect(() => summariseCountedCycles([counted("2026-09-22"), counted("2026-09-22")]))
-      .toThrow(/DUPLICATE_CIVIL_DATE|DUPLICATE_OCCURRENCE|DUPLICATE_VERDICT/);
+  it("refuses the identical verdict presented twice", () => {
+    const one = counted("2026-09-22");
+    expect(() => summariseCountedCycles([one, one])).toThrow(/DUPLICATE_VERDICT/);
   });
 });
 
@@ -296,5 +308,73 @@ describe("the verdict is about a specific day and anchor", () => {
 
   it("refuses a receipt whose occurrence carries no civil date", () => {
     expect(() => evaluate({ receipt: { occurrenceId: "daily" } })).toThrow(/OCCURRENCE_CIVIL_DATE_REQUIRED/);
+  });
+});
+
+describe("the anchor half is a rolling window, not a civil day", () => {
+  const anchorReceipt = (overrides = {}) => ({
+    type: "scoped-pilot-anchor-build-receipt",
+    acquisition: { campaign: PILOT_ANCHOR_CAMPAIGN, appendedStarts: 10 },
+    evidenceUsableUntil: "2026-09-23T06:00:00.000Z",
+    ...overrides,
+  });
+
+  it("accepts an anchor renewed inside this cycle's own window", () => {
+    expect(evaluate({ ledger: { scoped: 10, anchor: 10 } }).failures).not.toContain("e2-anchor");
+  });
+
+  it("accepts an anchor renewed earlier, on its own metered receipt", () => {
+    // The evening-before renewal is the normal case; requiring anchor starts inside the cycle's
+    // window would refuse a correct day.
+    const verdict = evaluate({ ledger: { scoped: 10, anchor: 0 }, anchorReceipt: anchorReceipt() });
+    expect(verdict.failures).not.toContain("e2-anchor");
+    expect(verdict.counted).toBe(true);
+  });
+
+  it("refuses an anchor with no starts and no receipt", () => {
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 } }).failures).toContain("e2-anchor");
+  });
+
+  it("refuses an anchor receipt that shows no metering", () => {
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 },
+      anchorReceipt: anchorReceipt({ acquisition: { campaign: PILOT_ANCHOR_CAMPAIGN, appendedStarts: 0 } }) })
+      .failures).toContain("e2-anchor");
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 }, anchorReceipt: anchorReceipt({ acquisition: null }) })
+      .failures).toContain("e2-anchor");
+  });
+
+  it("refuses an anchor whose evidence had already expired by the run", () => {
+    expect(evaluate({ ledger: { scoped: 10, anchor: 0 },
+      anchorReceipt: anchorReceipt({ evidenceUsableUntil: "2026-09-22T12:00:00.000Z" }) })
+      .failures).toContain("e2-anchor");
+  });
+});
+
+describe("a carried verdict hash is not evidence", () => {
+  it("refuses a verdict whose fields were edited after it was produced", () => {
+    const verdict = { ...evaluate() };
+    verdict.counted = true;
+    verdict.failures = [];
+    verdict.eligibleRecordCount = 10;
+    verdict.civilDate = "2026-09-30";
+    expect(() => summariseCountedCycles([{ verdict }])).toThrow(/VERDICT_HASH_MISMATCH/);
+  });
+
+  it("recomputes the same hash for an untouched verdict", () => {
+    const verdict = evaluate();
+    expect(countedCycleVerdictHash(verdict)).toBe(verdict.verdictHash);
+  });
+});
+
+describe("a contested civil day counts for nobody, and says so", () => {
+  it("reports the conflict rather than discarding the whole summary", () => {
+    const first = evaluate({ receipt: { occurrenceId: "daily:2026-09-22" } });
+    const second = evaluate({ receipt: { occurrenceId: "daily:2026-09-22", eligible: 3 } });
+    // Two different verdicts for one day: a re-run, or a settled leftover.
+    const summary = summariseCountedCycles([{ verdict: first }, { verdict: second },
+      { verdict: evaluate({ receipt: { occurrenceId: "daily:2026-09-23" } }) }]);
+    expect(summary.conflictedCivilDates).toEqual(["2026-09-22"]);
+    expect(summary.countedCivilDates).toEqual(["2026-09-23"]);
+    expect(summary.observedDays).toBe(2);
   });
 });

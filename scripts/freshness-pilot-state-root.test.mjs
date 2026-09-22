@@ -21,22 +21,27 @@ function workspace() {
 }
 
 function harness(dir, { invoke, recordSummary = { ready: true, reasonCodes: [] } } = {}) {
-  const manifest = { surfaces: [], sources: [] };
+  // Distinct objects per stage: one shared manifest made the ordering this module exists to
+  // enforce impossible to observe from the outside.
+  const governedManifest = { stage: "GOVERNED", surfaces: [], sources: [] };
+  const overlaidManifest = { stage: "OVERLAID", surfaces: [], sources: [] };
+  const preservedManifest = { stage: "PRESERVED", surfaces: [], sources: [] };
   return {
+    governedManifest, overlaidManifest, preservedManifest,
     stateRoot: path.join(dir, "state"),
     runtimeRoot: path.join(dir, "runtime"),
     ledger: { db: {}, syncManifest: vi.fn() },
     invoke: invoke ?? vi.fn(async () => ({ status: 0, stdout: "", stderr: "" })),
     governance: {
       readGovernedReleaseBundle: vi.fn(() => ({ releaseId: "governed" })),
-      buildGovernedWatcherManifest: vi.fn(() => ({ manifest })),
+      buildGovernedWatcherManifest: vi.fn(() => ({ manifest: governedManifest })),
       registerGovernedRelease: vi.fn(),
     },
     recordControl: {
-      applyRegisteredCatalogRecordDiscoveryOverlay: vi.fn(() => ({ manifest })),
+      applyRegisteredCatalogRecordDiscoveryOverlay: vi.fn(() => ({ manifest: overlaidManifest })),
       readRegisteredCatalogRecordSummary: vi.fn(() => recordSummary),
     },
-    boundedCampaign: { preserveRegisteredBoundedSources: vi.fn(() => manifest) },
+    boundedCampaign: { preserveRegisteredBoundedSources: vi.fn(() => preservedManifest) },
     releaseBundle: path.join(dir, "bundle"),
     releaseBinding: path.join(dir, "binding.json"),
     recordReleaseDirectory: path.join(dir, "records"),
@@ -98,6 +103,13 @@ describe("the sequence runs in one order and stops at the first refusal", () => 
     const overlayOrder = options.recordControl.applyRegisteredCatalogRecordDiscoveryOverlay.mock.invocationCallOrder[0];
     expect(overlayOrder).toBeGreaterThan(options.invoke.mock.invocationCallOrder[1]);
     expect(overlayOrder).toBeLessThan(options.invoke.mock.invocationCallOrder[2]);
+    // Which manifest reached each stage, in order: the governed one is synchronised first, the
+    // overlay is applied to it, and the preserved result is what the child will finally read.
+    expect(options.ledger.syncManifest.mock.calls.map(([value]) => value.stage))
+      .toEqual(["GOVERNED", "PRESERVED"]);
+    expect(options.recordControl.applyRegisteredCatalogRecordDiscoveryOverlay.mock.calls[0][1].stage).toBe("GOVERNED");
+    expect(options.boundedCampaign.preserveRegisteredBoundedSources.mock.calls[0][1].stage).toBe("OVERLAID");
+    expect(receipt.manifest).toBe(options.preservedManifest);
   });
 
   it("stops at coverage-sync and never registers anything afterwards", async () => {

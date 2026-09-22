@@ -71,9 +71,12 @@ function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation }) {
   const boundary = retainedPrefixBoundary(bytes, ledgerPrefixSha256);
   const appended = boundary < 0 ? [] : bytes.subarray(boundary).toString("utf8")
     .split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } });
-  const scoped = appended.filter((row) => typeof row?.campaign === "string"
+  // Only request starts are acquisition. A row of another type is not a fetch, and counting one
+  // as a fetch let a day with no scoped requests at all report ten.
+  const starts = appended.filter((row) => row?.type === "START");
+  const scoped = starts.filter((row) => typeof row.campaign === "string"
     && row.campaign.startsWith(SCOPED_CAMPAIGN_PREFIX)).length;
-  const anchor = appended.filter((row) => row?.campaign === PILOT_ANCHOR_CAMPAIGN).length;
+  const anchor = starts.filter((row) => row.campaign === PILOT_ANCHOR_CAMPAIGN).length;
   const foreign = appended.length - scoped - anchor;
   return { prefixRetained: boundary >= 0, appended: appended.length, scoped, anchor, foreign, scopedGrant, anchorGrant };
 }
@@ -114,8 +117,36 @@ function outcomeClosure(compilation) {
  * (`productionScopedRunBridge`); `workerStatus` and `tick` are observed separately because the
  * Mac cannot vouch for the Worker's own view of the day.
  */
+/**
+ * Was the anchor this day compiled against itself metered, and is it still live?
+ *
+ * Requiring at least one anchor start inside the cycle's own ledger window would have been a
+ * civil-day rule over a rolling one, and would refuse a correct cycle whose anchor was renewed
+ * the evening before. So the anchor half is satisfied either by starts inside this window or by
+ * the anchor's own build receipt, which carries its metering evidence and the instant its
+ * evidence stops being usable.
+ */
+function anchorAccounted({ growth, anchorReceipt, asOf }) {
+  if (growth.anchor >= 1) return { ok: true, observed: `${growth.anchor} anchor start(s) in this window` };
+  if (!plain(anchorReceipt)) return { ok: false, observed: "no anchor starts and no anchor build receipt" };
+  const metered = plain(anchorReceipt.acquisition)
+    && Number.isSafeInteger(anchorReceipt.acquisition.appendedStarts)
+    && anchorReceipt.acquisition.appendedStarts >= 1
+    && anchorReceipt.acquisition.campaign === PILOT_ANCHOR_CAMPAIGN;
+  const usableUntil = Date.parse(anchorReceipt.evidenceUsableUntil);
+  const live = Number.isFinite(usableUntil) && usableUntil > asOf.getTime();
+  return { ok: metered && live,
+    observed: `receipt ${metered ? "metered" : "unmetered"}, ${live ? "live" : "expired"} at ${asOf.toISOString()}` };
+}
+
+/**
+ * `ledgerPrefixSha256` is the ledger as it stood **before this cycle's first acquisition** —
+ * which is the anchor renewal when the anchor is renewed inside the cycle. Snapshotting it
+ * between the anchor and the scoped run hides the anchor's spend and refuses a correct day.
+ */
 export function evaluateCountedCycle({
-  receipt, allocation, ledgerPath, ledgerPrefixSha256, workerStatus = null, tick = null,
+  receipt, allocation, ledgerPath, ledgerPrefixSha256, anchorReceipt = null,
+  asOf = new Date(), workerStatus = null, tick = null,
 } = {}) {
   if (!plain(receipt) || receipt.mode !== "PRODUCTION_SCOPED_RUN") fail("PRODUCTION_RUN_RECEIPT_REQUIRED");
   if (!plain(allocation)) fail("ALLOCATION_REQUIRED");
@@ -123,6 +154,7 @@ export function evaluateCountedCycle({
   const occurrence = receipt.occurrence;
   const compilation = receipt.compilation;
   const growth = ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation });
+  const anchorEvidence = anchorAccounted({ growth, anchorReceipt, asOf });
   const occurrenceId = plain(occurrence) && typeof occurrence.occurrence === "string" ? occurrence.occurrence : null;
   if (!occurrenceId) fail("OCCURRENCE_IDENTITY_REQUIRED");
   const civilDate = (/:(\d{4}-\d\d-\d\d)$/u.exec(occurrenceId) || [])[1] || null;
@@ -142,11 +174,15 @@ export function evaluateCountedCycle({
       "occurrence COMPLETED, dispatched once",
       plain(occurrence) ? `${occurrence.status}, dispatched ${occurrence.dispatched}` : "no occurrence"),
 
-    criterion("e2-growth", "each campaign stayed inside its own day grant",
+    criterion("e2-growth", "the day's own acquisition stayed inside its grant",
       growth.scoped >= 1 && growth.scoped <= growth.scopedGrant
-        && growth.anchor >= 1 && growth.anchor <= growth.anchorGrant && growth.foreign === 0,
-      `scoped 1..${growth.scopedGrant}, anchor 1..${growth.anchorGrant}, no foreign campaign`,
-      `scoped ${growth.scoped}, anchor ${growth.anchor}, foreign ${growth.foreign}`),
+        && growth.anchor <= growth.anchorGrant && growth.foreign === 0,
+      `scoped 1..${growth.scopedGrant}, anchor 0..${growth.anchorGrant}, no foreign or non-START row`,
+      `scoped ${growth.scoped}, anchor ${growth.anchor}, other ${growth.foreign}`),
+
+    criterion("e2-anchor", "the anchor this day used was itself metered and still live",
+      anchorEvidence.ok, "anchor starts in this window, or a metered and unexpired anchor receipt",
+      anchorEvidence.observed),
 
     criterion("e2-prefix", "the ledger on disk still opens with the retained prefix",
       growth.prefixRetained,
@@ -208,9 +244,18 @@ export function evaluateCountedCycle({
     criteria,
     failures,
   };
-  return Object.freeze({ ...verdict, verdictHash: createHash("sha256")
-    .update(JSON.stringify({ ...verdict, criteria: criteria.map((entry) => [entry.id, entry.satisfied]) }))
-    .digest("hex") });
+  return Object.freeze({ ...verdict, verdictHash: countedCycleVerdictHash(verdict) });
+}
+
+/**
+ * The hash a verdict must carry. Exported so the roll-up can recompute it rather than trust it:
+ * a verdict that merely *carries* a hash proves nothing about whether its fields were edited.
+ */
+export function countedCycleVerdictHash(verdict) {
+  const { verdictHash: _carried, ...core } = verdict;
+  return createHash("sha256")
+    .update(JSON.stringify({ ...core, criteria: (core.criteria || []).map((entry) => [entry.id, entry.satisfied]) }))
+    .digest("hex");
 }
 
 /**
@@ -220,7 +265,7 @@ export function evaluateCountedCycle({
 export function summariseCountedCycles(verdicts, { required = 7 } = {}) {
   if (!Array.isArray(verdicts) || !Number.isSafeInteger(required) || required < 1) fail("VERDICT_SET_REQUIRED");
   const days = new Map();
-  const seenOccurrences = new Set();
+  const conflicts = new Map();
   const seenHashes = new Set();
   for (const entry of verdicts) {
     const verdict = plain(entry) && plain(entry.verdict) ? entry.verdict : null;
@@ -232,24 +277,35 @@ export function summariseCountedCycles(verdicts, { required = 7 } = {}) {
     // The day is whatever the verdict itself is about. A caller-supplied label, if given, must
     // agree with it rather than replace it.
     if (typeof entry.civilDate === "string" && entry.civilDate !== verdict.civilDate) fail("VERDICT_CIVIL_DATE_MISMATCH");
-    if (days.has(verdict.civilDate)) fail("DUPLICATE_CIVIL_DATE");
-    if (seenOccurrences.has(verdict.occurrence)) fail("DUPLICATE_OCCURRENCE");
+    // A carried hash is not evidence; recompute it. Editing a verdict's fields consistently
+    // would otherwise let one good day be presented as seven edited ones.
+    if (countedCycleVerdictHash(verdict) !== verdict.verdictHash) fail("VERDICT_HASH_MISMATCH");
+    // An exact replay — the same verdict presented twice — is a mistake worth refusing outright.
+    // Two *different* verdicts for one day are a real situation (a re-run, or a day that settled
+    // a leftover); the occurrence id is the civil day here, so these always share it. The honest
+    // answer is to report the conflict and count the day for nobody, not to discard the summary.
     if (seenHashes.has(verdict.verdictHash)) fail("DUPLICATE_VERDICT");
-    days.set(verdict.civilDate, verdict);
-    seenOccurrences.add(verdict.occurrence);
     seenHashes.add(verdict.verdictHash);
+    if (days.has(verdict.civilDate)) {
+      conflicts.set(verdict.civilDate,
+        [...(conflicts.get(verdict.civilDate) || [days.get(verdict.civilDate)]), verdict]);
+    }
+    days.set(verdict.civilDate, verdict);
   }
+  for (const date of conflicts.keys()) days.delete(date);
   const counted = [...days.entries()].filter(([, verdict]) => verdict.counted).map(([date]) => date).sort();
   return Object.freeze({
     schemaVersion: 1,
     type: "scoped-pilot-cycle-programme-summary",
     required,
-    observedDays: days.size,
+    observedDays: days.size + conflicts.size,
     countedDays: counted.length,
     countedCivilDates: Object.freeze(counted),
     complete: counted.length >= required,
     notCounted: Object.freeze([...days.entries()].filter(([, verdict]) => !verdict.counted)
       .map(([date, verdict]) => ({ civilDate: date, failures: verdict.failures }))),
+    // A contested day counts for nobody until it is resolved, and says so.
+    conflictedCivilDates: Object.freeze([...conflicts.keys()].sort()),
   });
 }
 
