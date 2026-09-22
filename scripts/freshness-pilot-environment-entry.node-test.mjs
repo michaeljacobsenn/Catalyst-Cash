@@ -199,7 +199,10 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   // the approved history is already past it. The scoped half keeps the paired harness's ledger.
   const anchorLedger = path.join(renewalRoot, "anchor-acquisition-ledger.jsonl");
   fs.writeFileSync(anchorLedger, "");
-  const hosts = [...new Set(f.sources.map((source) => bareHost(source.urls[0].url)))].sort();
+  // One host per source: four cohort cards are served from one citi.com host, and metering needs
+  // a counted start for every source, not for every distinct host.
+  const sourceHosts = f.sources.map((source) => bareHost(source.urls[0].url));
+  const hosts = [...new Set(sourceHosts)].sort();
   const environmentModule = path.join(ROOT, "scripts/freshness-pilot-environment.mjs");
   const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
     stateRoot: f.stateRoot, ledgerPath: anchorLedger, appSnapshotCommit: stage.app.applicationSnapshotCommit,
@@ -238,7 +241,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
       captures += 1;
       const result = await anchorCaptureAttempt({ runtimeRoot: stagedRuntime, stateRoot: f.stateRoot, ledgerPath: anchorLedger,
         proofPath: path.join(renewalRoot, `accounting-proof-${captures}.json`), entry: WORKLOAD,
-        args: ["hosts", `http://127.0.0.1:${server.address().port}`, hosts.join(",")], cwd: path.join(ROOT, "scripts"), timeoutMs: 60_000 })();
+        args: ["hosts", `http://127.0.0.1:${server.address().port}`, sourceHosts.join(",")], cwd: path.join(ROOT, "scripts"), timeoutMs: 60_000 })();
       if (result.status !== 0) return result;
       const at = new Date().toISOString();
       f.setLedgerNow(at);
@@ -277,7 +280,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.equal(receipt.anchorReceipt.acquisition.campaign, PILOT_ANCHOR_CAMPAIGN);
   assert.deepEqual(receipt.anchorReceipt.acquisition.observedHosts, hosts);
   const anchorRows = fs.readFileSync(anchorLedger, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  assert.equal(anchorRows.length, hosts.length);
+  assert.equal(anchorRows.length, f.sources.length);
   assert.ok(anchorRows.every((row) => row.type === "START" && row.campaign === PILOT_ANCHOR_CAMPAIGN));
   const journal = readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
   assert.equal(journal.malformed, 0);
