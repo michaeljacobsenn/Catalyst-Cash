@@ -5,8 +5,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { buildCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
-import { buildNativeRewardsBridgeCandidate } from "../rewards-native-record-consumer-compiler.mjs";
-import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "../freshness-pilot-record-release.mjs";
+import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anchor-build.mjs";
 
 const ordered = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const key = (r) => r.surfaceId + "\0" + r.recordId;
@@ -268,7 +267,7 @@ export async function prepareDisposableNativeRegistry(f, now) {
 
 export async function completeDisposableNativeRelease(f, { now, snapshot, executeCapture, authority = null, activeSources = null }) {
   authority ??= await prepareDisposableNativeRegistry(f, now);
-  const { ledger, control: { hashJson: hash, AttemptPublisher, sha256Hex }, stateRoot, plan } = f;
+  const { ledger, control: { hashJson: hash, AttemptPublisher }, stateRoot, plan } = f;
   const fullSources = activeSources ?? f.sources;
   const registeredActiveSourceIds = ledger.db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all()
     .map((row) => row.source_id);
@@ -316,87 +315,35 @@ export async function completeDisposableNativeRelease(f, { now, snapshot, execut
   }
   ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
   const selectedReceiptHashes = selectedDocuments.map((document) => document.receiptCanonicalHash);
-  const exported = f.exporter.buildCandidateWatcherTransportBridgeArtifactSet({ ledger, receiptCanonicalHashes: selectedReceiptHashes });
-  const receipts = JSON.parse(exported.artifacts.find((a) => a.name === "transport-provenance-receipts.json").bytes);
-  const contentArtifacts = exported.artifacts.filter((a) => a.name !== "transport-provenance-receipts.json");
-  const bindings = [];
-  for (const record of f.selectedRecords) {
-    const sourceEntry = f.sources.find((source) =>
-      f.recordsBySource.get(source.sourceId).some((candidate) => key(candidate) === key(record)));
-    const receipt = receipts.find((row) => row.sourceId === sourceEntry.sourceId);
-    const sourceText = sourceBody(f.recordsBySource.get(sourceEntry.sourceId), f.rawById);
-    const extract = f.html.deriveCatalogRecordHtmlProofExtract({ captureBytes: Buffer.from(sourceText) });
-    const contentHash = sha256Hex(extract);
-    const extractName = "record-extracts/" + contentHash + ".txt";
-    if (!contentArtifacts.some((artifact) => artifact.name === extractName)) {
-      contentArtifacts.push({ name: extractName, bytes: extract });
-    }
-    const source = { sourceId: receipt.sourceId, sourceRole: receipt.sourceRole, registryEntryHash: receipt.sourceRegistryEntryHash,
-      url: receipt.requestedUrl, finalUrl: receipt.finalUrl, contentHash, captureHash: receipt.capture.contentHash,
-      captureKind: receipt.capture.kind, captureMediaType: receipt.mediaTypeEssence, extractionAlgorithm: "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
-      extractionContractHash: f.html.hashCatalogRecordHtmlProofContract(), provenanceReceiptHash: receipt.receiptCanonicalHash,
-      officialHostApprovalHash: authority.sets.find((s) => s.sourceId === receipt.sourceId).approvalSetCanonicalHash,
-      observedAt: now, redirectHosts: receipt.redirectHosts };
-    const siblings = record.sourceSiblingRosters[0].siblings.map((s) => plan.records.find((r) => key(r) === key(s)).recordIdentity);
-    const assertions = record.requiredAssertions.map((a) => {
-      const identityValue = a.fieldPath === "/cardKey";
-      const valueText = identityValue ? a.value : JSON.stringify(a.value);
-      const locator = f.html.buildCatalogRecordHtmlProofLocator({ sourcePointer: a.fieldPath,
-        context: identityValue ? a.value : `${a.fieldPath} ${valueText}`, valueText,
-        valueEncoding: identityValue ? "EXACT_STRING" : "CANONICAL_JSON_SCALAR",
-        recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings });
-      const resolved = f.html.resolveCatalogRecordHtmlProof({ extractText: extract.toString("utf8"), locator,
-        fieldPath: a.fieldPath, expectedRecordIdentity: record.recordIdentity,
-        expectedSiblingRecordIdentities: siblings, expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId });
-      if (resolved.errors.length) {
-        throw new TypeError(`${record.recordId}:${a.fieldPath}:${resolved.errors.join(",")}:${JSON.stringify({
-          anchors: record.recordIdentity.scopeAnchorFields.map((anchor) => anchor.value),
-          siblingAnchors: siblings.map((sibling) => sibling.scopeAnchorFields.map((anchor) => anchor.value)),
-          extract: extract.toString("utf8"),
-        })}`);
-      }
-      const base = { schemaVersion: 3, ...a, sourceIndex: 0, sourceContentHash: contentHash, locator };
-      const { schemaVersion: _schemaVersion, ...assertion } = base;
-      return { ...assertion, locatorHash: hash(base) };
-    });
-    bindings.push({ schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
-      surfaceId: record.surfaceId, recordId: record.recordId, recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-      observedAt: now,
-      expiresAt: new Date(Date.parse(now) + (f.recordExpiryOffsetsMs[record.recordId] ?? 30 * 60_000)).toISOString(),
-      sourceAuthority: record.sourceAuthority, sources: [source], assertions });
-  }
-  const collections = { "host-approvals.json": authority.hostApprovals, "host-attestations.json": authority.attestations,
-    "judge-acknowledgements.json": [], "official-host-approval-sets.json": authority.sets,
-    "receipt-bindings.json": bindings, "transport-provenance-receipts.json": receipts };
-  const provenance = { sourceRegistryCanonicalHash: ledger.getMeta("registry_hash"), watcherRuntimePackageRootHash: ledger.watcherTransportRuntimePackageRootHash,
-    officialHostRoleTrustStoreCanonicalHash: ledger.officialHostTrustStore.canonicalHash,
-    watcherTransportTrustStoreCanonicalHash: ledger.watcherTransportTrustStore.canonicalHash };
-  const bridgeArgs = { generatedAt: now, recordContractHash: plan.recordContractHash, manifestId: "disposable-native-bridge", provenance, collections, contentArtifacts };
-  const unsigned = buildNativeRewardsBridgeCandidate(bridgeArgs);
-  const embedded = new Map(unsigned.artifacts.map((a) => [a.name, { ...a, bytes: Buffer.from(a.bytesBase64, "base64") }]));
-  const proof = await f.native("lib/record-release-proof-auth.mjs");
-  collections["judge-acknowledgements.json"] = bindings.map((binding, index) => f.hostHelper.signedCatalogRecordJudgeAcknowledgement({
-    binding, recordContractHash: plan.recordContractHash, approvedAt: now, trust: f.trust,
-    eventId: "disposable-record-judge-" + index, nonce: "disposable-record-nonce-" + index,
-    proofAttemptId: attempt.attemptId, judgeProofPackageCanonicalHash: proof.hashCatalogRecordJudgeProofPackage(
-      { binding, recordContractHash: plan.recordContractHash, bridge: { document: unsigned, embedded } }) }));
-  const bridge = buildNativeRewardsBridgeCandidate(bridgeArgs);
   const governedReleaseId = ledger.getMeta("governed_release_id") || "disposable-native-release";
-  // The release itself is assembled by the production pilot assembler, not by the accepted
-  // runtime's own test helper: the fixture supplies real captured evidence and real role
-  // signatures, and the bytes a cycle would read are produced by the shipped module.
-  const release = assemblePilotScopedRecordRelease({ plan, appSnapshotCommit: snapshot,
-    releaseId: governedReleaseId, generatedAt: now, receiptBridge: bridge, bindings,
+  const proof = await f.native("lib/record-release-proof-auth.mjs");
+  const recordControl = await f.native("lib/record-control.mjs");
+  // Everything from here is the production anchor build. The fixture supplies only what
+  // production cannot: the captured bytes (its own transport) and the role signatures.
+  const anchor = await assemblePilotAnchorFromPublishedAttempt({
+    ledger, exporter: f.exporter, html: f.html, recordControl, hashJson: hash, plan,
+    records: f.selectedRecords, selectedReceiptCanonicalHashes: selectedReceiptHashes,
+    sourceIdForRecord: (record) => f.sources.find((source) =>
+      f.recordsBySource.get(source.sourceId).some((candidate) => key(candidate) === key(record))).sourceId,
+    hostAttestations: authority.attestations, hostApprovals: authority.hostApprovals, approvalSets: authority.sets,
+    signRecordJudge: ({ binding, index, recordContractHash, bridge, approvedAt }) =>
+      f.hostHelper.signedCatalogRecordJudgeAcknowledgement({
+        binding, recordContractHash, approvedAt, trust: f.trust,
+        eventId: "disposable-record-judge-" + index, nonce: "disposable-record-nonce-" + index,
+        proofAttemptId: attempt.attemptId,
+        judgeProofPackageCanonicalHash: proof.hashCatalogRecordJudgeProofPackage({ binding, recordContractHash, bridge }) }),
+    appSnapshotCommit: snapshot, releaseId: governedReleaseId, generatedAt: now,
     guidance: { contractVersion: "catalog-record-pilot-guidance-v1",
       controlContractHash: hash("disposable-control"), enforcementBundleHash: hash("disposable-enforcement") },
     reconciliationVersion: (await f.native("lib/record-denominator-reconciliation.mjs")).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
-    hashJson: hash,
-    approvalRoles: ["catalog-independent-safety-net", "catalog-maintenance-judge"] });
-  // Each completed FULL anchor gets its own directory, so a caller that builds more than one
-  // never depends on an earlier call having failed before its write.
-  const directory = writePilotScopedRecordRelease(path.join(f.root, "release-" + attempt.attemptId), release);
+    // Each completed FULL anchor gets its own directory, so a caller that builds more than one
+    // never depends on an earlier call having failed before its write.
+    directory: path.join(f.root, "release-" + attempt.attemptId),
+    // The fixture's short-lived evidence keeps the disposable clock tight; production derives
+    // the lifetime from the surface's own freshness SLA.
+    evidenceLifetimeMsFor: (record) => f.recordExpiryOffsetsMs[record.recordId] ?? 30 * 60_000,
+  });
+  const { directory, release, verified, bindings } = anchor;
   if (!ledger.getMeta("governed_release_id")) ledger.setMeta("governed_release_id", governedReleaseId);
-  const recordControl = await f.native("lib/record-control.mjs");
-  const verified = recordControl.readCatalogRecordRelease({ ledger, directory, expectedAppCommit: snapshot, now: new Date(now) });
   return { directory, release, verified, bindings };
 }

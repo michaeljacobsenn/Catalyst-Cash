@@ -10,6 +10,8 @@ import { buildRewardsEvidenceTargets } from '../catalog-rewards-evidence-audit.m
 import { completeDisposableNativeRelease, createDisposableNativeRewards, prepareDisposableNativeRegistry } from './disposable-native-rewards.mjs';
 import { buildNativeRewardsBridgeCandidate } from '../rewards-native-record-consumer-compiler.mjs';
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from '../freshness-pilot-record-release.mjs';
+import { prepareScopedPilotStateRoot } from '../freshness-pilot-state-root.mjs';
+import { FULL_RECORD_RELEASE_CUSTODY } from '../freshness-record-release-candidate.mjs';
 
 export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRootHash, root, now, parent, environment = {} }) {
   const ids = pilot.selectedRecords.map(r => r.recordId);
@@ -53,14 +55,6 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
   // The reviewed selected-source proposals must bind their original fixture
   // surfaces before coverage-sync replaces them with the governed contract.
   const fullAuthority = await prepareDisposableNativeRegistry(f, now);
-  const sync = invoke([path.join(runtime, 'run.mjs'), '--coverage-sync', ...trust]);
-  if (sync.status !== 0) throw new Error(sync.stderr);
-  const governance = await native('lib/governed-release.mjs');
-  const release = governance.readGovernedReleaseBundle({ bundleRoot: bundle, bindingReceiptPath: binding,
-    expectedAppCommit: snapshot, maxBundleAgeMs: 600000, trustedNow: new Date() });
-  f.manifest = governance.buildGovernedWatcherManifest(release).manifest;
-  f.ledger.syncManifest({ ...f.manifest, sources: f.sources });
-  governance.registerGovernedRelease(f.ledger, release);
   // Bootstrap anchor: the empty-closure release the pilot state root must hold before any
   // FULL attempt can be published into it. Same production assembler as the evidence-bearing
   // anchor, with no bindings and the bridge's null provenance pins.
@@ -77,21 +71,21 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
     reconciliationVersion: (await native('lib/record-denominator-reconciliation.mjs')).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
     hashJson: f.control.hashJson, approvalRoles: [] });
   const recordDir = writePilotScopedRecordRelease(path.join(root, 'records'), records);
-  const recordSyncArgs = [path.join(runtime, 'tools/sync-record-release.mjs'), '--release', recordDir,
-    '--expected-app-commit', snapshot, '--max-age-seconds', '600'];
-  const recordSync = invoke(recordSyncArgs);
-  if (recordSync.status !== 0) throw new Error(recordSync.stderr);
-  // Registration is followed by the established coverage-sync/record-sync
-  // reconciliation, so SCOPED sees the exact persisted discovery closure.
+  // The whole preparation sequence is the production tool, driven with the fixture's own
+  // runtime invoker: coverage-sync, governed registration, record registration, the discovery
+  // overlay with bounded-source preservation, and re-registration.
+  const governance = await native('lib/governed-release.mjs');
   const recordControl = await native('lib/record-control.mjs');
-  const discovered = recordControl.applyRegisteredCatalogRecordDiscoveryOverlay(f.ledger, f.manifest).manifest;
-  const { preserveRegisteredBoundedSources } = await native('lib/bounded-campaign.mjs');
-  const finalManifest = preserveRegisteredBoundedSources(f.ledger, discovered);
+  const boundedCampaign = await native('lib/bounded-campaign.mjs');
+  const preparation = await prepareScopedPilotStateRoot({
+    stateRoot: f.stateRoot, runtimeRoot: runtime, ledger: f.ledger, invoke: (args) => invoke(args),
+    governance, recordControl, boundedCampaign,
+    releaseBundle: bundle, releaseBinding: binding, recordReleaseDirectory: recordDir,
+    appSnapshotCommit: snapshot, fullCustody: FULL_RECORD_RELEASE_CUSTODY,
+    sources: f.sources, now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600,
+  });
+  const finalManifest = preparation.manifest;
   f.manifest = finalManifest;
-  f.ledger.syncManifest(finalManifest);
-  governance.registerGovernedRelease(f.ledger, release);
-  const again = invoke(recordSyncArgs);
-  if (again.status !== 0) throw new Error(again.stderr);
   // A partial FULL run over the registered cohort is refused before the anchor exists.
   await assert.rejects(completeDisposableNativeRelease(f, { now, snapshot, authority: fullAuthority,
     activeSources: finalManifest.sources.slice(1) }), /every active registered source exactly once/);

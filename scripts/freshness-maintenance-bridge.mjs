@@ -277,8 +277,14 @@ export async function productionScopedRunBridge({ root, stage, authority, author
           const compiled = compileScoped ? await compileScoped({ execution: selected, selection, manifest, authority: admitted.authority, now }) : await compile(selected);
           // The receipt names the FULL anchor the day was compiled against: a stale or
           // wrong-snapshot release is refused above, and a fresh one is identified here.
+          // The accounting and the per-record outcomes ride along so a day's counted-cycle
+          // verdict is computable from the receipt alone (`freshness-cycle-acceptance.mjs`)
+          // rather than needing the live compile object a scheduled run no longer holds.
           compilation = { ok: true, eligibleRecordCount: compiled.accounting.eligibleRecordCount, nativeReleaseDirectory: config.nativeReleaseDirectory,
-            nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null }; return compiled;
+            nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null,
+            accounting: { ...compiled.accounting },
+            outcomes: compiled.nativeOutcomes.map((outcome) => ({ recordId: outcome.recordId,
+              runtimeBindingPrepared: outcome.runtimeBindingPrepared, reasonCodes: [...outcome.reasonCodes] })) }; return compiled;
         }
         catch (error) {
           compilation = { ok: false, code: reasonOf(error) };

@@ -1,0 +1,361 @@
+// Production caller for the pilot-scope record-release assembler.
+//
+// The assembler (`freshness-pilot-record-release.mjs`) turns a plan, a bridge and signed
+// bindings into a release. Everything upstream of it — reading a published FULL attempt's
+// transport receipts out of the pilot ledger, deriving each record's HTML proof from the bytes
+// that attempt actually captured, and closing the binding set — lived only inside the
+// disposable fixture. This module is that sequence as production code, so a cycle's anchor is
+// built by shipped bytes and the exact lane qualifies them.
+//
+// Two things it deliberately does not do:
+//
+//   * **It does not sign.** Official-host reviewer/judge approvals and the record-judge
+//     acknowledgement arrive as inputs (`signRecordJudge` is injected). Production signing is
+//     Michael's; the harness passes TEST signers. Approval never becomes something this module
+//     can mint.
+//   * **It does not capture.** The FULL-mode attempt that produces the receipts runs
+//     separately, because that is where the acquisition happens and where it must be metered —
+//     see `assertAnchorCaptureMetered` below and `09-CAPTURE-INDEPENDENCE-…` §1c.
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
+import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
+import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+
+/** The anchor's own acquisition campaign, distinct from the scoped cycle's group campaigns. */
+export const PILOT_ANCHOR_CAMPAIGN = "pilot-record-anchor-capture";
+const HTML_EXTRACTION_ALGORITHM = "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
+const DAY_MS = 86_400_000;
+
+const fail = (code, detail) => {
+  throw Object.assign(new TypeError("pilot anchor build: " + code + (detail ? ": " + detail : "")), { code });
+};
+const sha256Hex = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const recordKey = (row) => row.surfaceId + "\u0000" + row.recordId;
+const ordered = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+
+/**
+ * Refuse an anchor whose capture was not accounted for.
+ *
+ * Ledger admission inside the runtime is SCOPED-only (`lib/request-admission.mjs:78`), so a
+ * FULL-mode attempt fetches without appending anything. That is unmetered acquisition, and the
+ * only honest way to run an anchor capture is with `installAcquisitionAccounting` active in the
+ * process that fetches. This checks the outcome rather than trusting the setup: the ledger must
+ * have grown by at least one row per source, every appended row must name this campaign, and
+ * the retained prefix must be byte-identical.
+ */
+/**
+ * Byte offset just past the retained prefix, or -1.
+ *
+ * An earlier version rebuilt candidate prefixes by re-joining parsed lines, which silently
+ * dropped blank lines — so a ledger with blanks injected into its retained region hashed the
+ * same and passed as un-rewritten. Real byte slices at real newline boundaries cannot do that.
+ * The scan also stops as soon as it passes the prefix's own length rather than walking the whole
+ * file for every candidate.
+ */
+export function retainedPrefixBoundary(bytes, expectedSha256) {
+  const limit = bytes.length;
+  for (let offset = 0; offset <= limit;) {
+    if (sha256Hex(bytes.subarray(0, offset)) === expectedSha256) return offset;
+    const next = bytes.indexOf(10, offset);
+    if (next < 0) break;
+    offset = next + 1;
+  }
+  return sha256Hex(bytes) === expectedSha256 ? limit : -1;
+}
+
+export function assertAnchorCaptureMetered({
+  ledgerPath, beforeBytesSha256, expectedSourceCount, campaign = PILOT_ANCHOR_CAMPAIGN, maximumStarts = null,
+}) {
+  if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
+  if (!/^[a-f0-9]{64}$/u.test(beforeBytesSha256 || "")) fail("ANCHOR_LEDGER_PREFIX_REQUIRED");
+  if (!Number.isSafeInteger(expectedSourceCount) || expectedSourceCount < 1) fail("ANCHOR_SOURCE_COUNT_REQUIRED");
+  const resolved = fs.realpathSync(ledgerPath);
+  const bytes = fs.readFileSync(resolved);
+  const ledger = readAcquisitionLedger(resolved);
+  if (ledger.malformed > 0) fail("ANCHOR_LEDGER_UNREADABLE");
+  const boundary = retainedPrefixBoundary(bytes, beforeBytesSha256);
+  if (boundary < 0) fail("ANCHOR_LEDGER_PREFIX_NOT_RETAINED");
+  const appended = bytes.subarray(boundary).toString("utf8").split("\n").filter(Boolean).map((line) => {
+    try { return JSON.parse(line); } catch { return fail("ANCHOR_LEDGER_APPENDED_ROW_INVALID"); }
+  });
+  const prefixLines = bytes.subarray(0, boundary).toString("utf8").split("\n").filter(Boolean).length;
+  if (appended.length < expectedSourceCount) fail("ANCHOR_CAPTURE_NOT_METERED");
+  if (maximumStarts !== null && appended.length > maximumStarts) fail("ANCHOR_CAPTURE_EXCEEDED_ALLOWANCE");
+  if (appended.some((row) => row?.type !== "START" || row?.campaign !== campaign)) {
+    fail("ANCHOR_CAPTURE_CAMPAIGN_MISMATCH");
+  }
+  return Object.freeze({ campaign, appendedStarts: appended.length, prefixLines, totalStarts: ledger.starts });
+}
+
+/**
+ * Per-record evidence lifetime, from the surface's own declared freshness SLA.
+ *
+ * `expiresAt` is the one binding field the accepted reader tests against the read clock, so this
+ * is what decides how long an anchor stays usable — and therefore how often it must be rebuilt.
+ * Taking it from `freshnessSlaDays` rather than a constant keeps the cadence tied to the data's
+ * declared freshness. The assembler independently refuses anything longer.
+ */
+export function surfaceEvidenceLifetimeMs(plan, surfaceId) {
+  const surface = plan?.surfaceSummaries?.find((entry) => entry.surfaceId === surfaceId);
+  if (!surface || !Number.isSafeInteger(surface.freshnessSlaDays) || surface.freshnessSlaDays < 1) {
+    fail("ANCHOR_SURFACE_FRESHNESS_SLA_REQUIRED");
+  }
+  return surface.freshnessSlaDays * DAY_MS;
+}
+
+/**
+ * Build one receipt binding per selected record from a published FULL attempt's exported
+ * artifact set.
+ *
+ * The proof extract is derived from the **bytes the attempt captured** (the exported
+ * `captures/<hash>.bin`), not from any text the caller supplies — the accepted reader
+ * re-derives it the same way from the embedded capture, so anything else would be refused at
+ * read time with a hash difference instead of here with a cause.
+ */
+export function buildPilotAnchorReceiptBindings({
+  html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
+  observedAt, evidenceLifetimeMsFor = (record) => surfaceEvidenceLifetimeMs(plan, record.surfaceId),
+}) {
+  if (!html || typeof hashJson !== "function" || !plan || !Array.isArray(records) || !records.length) {
+    fail("ANCHOR_BINDING_INPUTS_REQUIRED");
+  }
+  if (!Array.isArray(receipts) || !receipts.length) fail("ANCHOR_RECEIPTS_REQUIRED");
+  const contentArtifacts = exported.artifacts
+    .filter((artifact) => artifact.name !== "transport-provenance-receipts.json")
+    .map((artifact) => ({ ...artifact, bytes: Buffer.from(artifact.bytes) }));
+  const captureByHash = new Map(contentArtifacts
+    .filter((artifact) => artifact.name.startsWith("captures/"))
+    .map((artifact) => [artifact.name.slice("captures/".length, -".bin".length), artifact.bytes]));
+  const receiptBySourceId = new Map(receipts.map((receipt) => [receipt.sourceId, receipt]));
+  const extractionContractHash = html.hashCatalogRecordHtmlProofContract();
+  const bindings = [];
+  for (const record of [...records].sort((left, right) => ordered(recordKey(left), recordKey(right)))) {
+    const sourceId = sourceIdForRecord(record);
+    const receipt = receiptBySourceId.get(sourceId);
+    if (!receipt) fail("ANCHOR_RECEIPT_MISSING_FOR_RECORD");
+    const captureBytes = captureByHash.get(receipt.capture.contentHash);
+    if (!captureBytes) fail("ANCHOR_CAPTURE_ARTIFACT_MISSING");
+    const extract = html.deriveCatalogRecordHtmlProofExtract({ captureBytes });
+    const contentHash = sha256Hex(extract);
+    const extractName = "record-extracts/" + contentHash + ".txt";
+    if (!contentArtifacts.some((artifact) => artifact.name === extractName)) {
+      contentArtifacts.push({ name: extractName, bytes: extract });
+    }
+    const approvalSet = approvalSetBySourceId.get(sourceId);
+    if (!approvalSet) fail("ANCHOR_OFFICIAL_HOST_APPROVAL_MISSING");
+    const source = {
+      sourceId: receipt.sourceId, sourceRole: receipt.sourceRole,
+      registryEntryHash: receipt.sourceRegistryEntryHash, url: receipt.requestedUrl,
+      finalUrl: receipt.finalUrl, contentHash, captureHash: receipt.capture.contentHash,
+      captureKind: receipt.capture.kind, captureMediaType: receipt.mediaTypeEssence,
+      extractionAlgorithm: HTML_EXTRACTION_ALGORITHM, extractionContractHash,
+      provenanceReceiptHash: receipt.receiptCanonicalHash,
+      officialHostApprovalHash: approvalSet.approvalSetCanonicalHash,
+      observedAt, redirectHosts: receipt.redirectHosts,
+    };
+    const siblings = (record.sourceSiblingRosters?.[0]?.siblings ?? []).map((sibling) => {
+      const match = plan.records.find((candidate) => recordKey(candidate) === recordKey(sibling));
+      if (!match) fail("ANCHOR_SIBLING_OUTSIDE_PLAN");
+      return match.recordIdentity;
+    });
+    const extractText = extract.toString("utf8");
+    const assertions = record.requiredAssertions.map((assertion) => {
+      const identityValue = assertion.fieldPath === "/cardKey";
+      const valueText = identityValue ? assertion.value : JSON.stringify(assertion.value);
+      const locator = html.buildCatalogRecordHtmlProofLocator({
+        sourcePointer: assertion.fieldPath,
+        context: identityValue ? assertion.value : `${assertion.fieldPath} ${valueText}`,
+        valueText, valueEncoding: identityValue ? "EXACT_STRING" : "CANONICAL_JSON_SCALAR",
+        recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings,
+      });
+      const resolved = html.resolveCatalogRecordHtmlProof({
+        extractText, locator, fieldPath: assertion.fieldPath,
+        expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
+        expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
+      });
+      if (resolved.errors.length) {
+        throw Object.assign(new TypeError("pilot anchor build: ANCHOR_RECORD_PROOF_UNRESOLVED:"
+          + `${record.recordId}:${assertion.fieldPath}:${resolved.errors.join(",")}`),
+        { code: "ANCHOR_RECORD_PROOF_UNRESOLVED", recordId: record.recordId, fieldPath: assertion.fieldPath });
+      }
+      const base = { schemaVersion: 3, ...assertion, sourceIndex: 0, sourceContentHash: contentHash, locator };
+      const { schemaVersion: _schemaVersion, ...rest } = base;
+      return { ...rest, locatorHash: hashJson(base) };
+    });
+    const lifetimeMs = evidenceLifetimeMsFor(record);
+    if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1) fail("ANCHOR_EVIDENCE_LIFETIME_INVALID");
+    bindings.push({
+      schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
+      surfaceId: record.surfaceId, recordId: record.recordId,
+      recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
+      observedAt, expiresAt: new Date(Date.parse(observedAt) + lifetimeMs).toISOString(),
+      sourceAuthority: record.sourceAuthority, sources: [source], assertions,
+    });
+  }
+  return { bindings, contentArtifacts };
+}
+
+/**
+ * The whole anchor tail: exported receipts -> bindings -> unsigned bridge -> record-judge
+ * acknowledgements -> signed bridge -> release -> written -> read back by the accepted runtime's
+ * own reader **with the pilot ledger**, which is the only thing that can authenticate evidence.
+ *
+ * `signRecordJudge` receives each binding and the unsigned bridge and returns that binding's
+ * acknowledgement. It is the one step this module cannot perform, by design.
+ */
+export async function assemblePilotAnchorFromPublishedAttempt({
+  ledger, exporter, html, recordControl, hashJson, plan, records,
+  selectedReceiptCanonicalHashes, sourceIdForRecord,
+  hostAttestations, hostApprovals, approvalSets, signRecordJudge,
+  appSnapshotCommit, releaseId, generatedAt, observedAt = generatedAt,
+  guidance, reconciliationVersion, directory, evidenceLifetimeMsFor,
+  approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"],
+}) {
+  if (!ledger || !exporter || !html || !recordControl) fail("ANCHOR_RUNTIME_INPUTS_REQUIRED");
+  if (typeof signRecordJudge !== "function") fail("ANCHOR_RECORD_JUDGE_SIGNER_REQUIRED");
+  if (!Array.isArray(selectedReceiptCanonicalHashes) || !selectedReceiptCanonicalHashes.length) {
+    fail("ANCHOR_RECEIPT_SELECTION_REQUIRED");
+  }
+  const exported = exporter.buildCandidateWatcherTransportBridgeArtifactSet({
+    ledger, receiptCanonicalHashes: selectedReceiptCanonicalHashes,
+  });
+  const receiptArtifact = exported.artifacts.find((artifact) => artifact.name === "transport-provenance-receipts.json");
+  if (!receiptArtifact) fail("ANCHOR_RECEIPT_EXPORT_UNAVAILABLE");
+  let receipts;
+  try { receipts = JSON.parse(Buffer.from(receiptArtifact.bytes).toString("utf8")); }
+  catch { fail("ANCHOR_RECEIPT_EXPORT_INVALID"); }
+  const approvalSetBySourceId = new Map(approvalSets.map((set) => [set.sourceId, set]));
+  const { bindings, contentArtifacts } = buildPilotAnchorReceiptBindings({
+    html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
+    observedAt, ...(evidenceLifetimeMsFor ? { evidenceLifetimeMsFor } : {}),
+  });
+  const provenance = {
+    sourceRegistryCanonicalHash: ledger.getMeta("registry_hash"),
+    watcherRuntimePackageRootHash: ledger.watcherTransportRuntimePackageRootHash,
+    officialHostRoleTrustStoreCanonicalHash: ledger.officialHostTrustStore.canonicalHash,
+    watcherTransportTrustStoreCanonicalHash: ledger.watcherTransportTrustStore.canonicalHash,
+  };
+  const collections = {
+    "host-approvals.json": hostApprovals, "host-attestations.json": hostAttestations,
+    "judge-acknowledgements.json": [], "official-host-approval-sets.json": approvalSets,
+    "receipt-bindings.json": bindings, "transport-provenance-receipts.json": receipts,
+  };
+  const bridgeArgs = { generatedAt, recordContractHash: plan.recordContractHash,
+    manifestId: "catalog-record-pilot-anchor-bridge", provenance, collections, contentArtifacts };
+  // The acknowledgements are bound to the bridge as it stands *without* them, which is why the
+  // unsigned bridge is built first and the signed one rebuilt afterwards.
+  const unsigned = buildNativeRewardsBridgeCandidate(bridgeArgs);
+  const embedded = new Map(unsigned.artifacts.map((artifact) =>
+    [artifact.name, { ...artifact, bytes: Buffer.from(artifact.bytesBase64, "base64") }]));
+  collections["judge-acknowledgements.json"] = await Promise.all(bindings.map((binding, index) =>
+    signRecordJudge({ binding, index, recordContractHash: plan.recordContractHash,
+      bridge: { document: unsigned, embedded }, approvedAt: generatedAt })));
+  const receiptBridge = buildNativeRewardsBridgeCandidate(bridgeArgs);
+  const release = assemblePilotScopedRecordRelease({
+    plan, appSnapshotCommit, releaseId, generatedAt, receiptBridge, bindings,
+    guidance, reconciliationVersion, hashJson, approvalRoles,
+  });
+  const written = writePilotScopedRecordRelease(directory, release);
+  const verified = recordControl.readCatalogRecordRelease({
+    ledger, directory: written, expectedAppCommit: appSnapshotCommit, now: new Date(generatedAt),
+  });
+  return Object.freeze({ directory: written, release, verified, bindings, exported, receipts });
+}
+
+/**
+ * The receipt an anchor build leaves behind: what was captured, what it cost, what was signed,
+ * and until when the result is usable. Written by the caller; never a substitute for the
+ * release itself.
+ */
+export function pilotAnchorReceipt({ release, verified, bindings, metering, stateRoot, directory, generatedAt }) {
+  // A build that captured has metering evidence or it is not a build we will describe. Accepting
+  // `null` here is how an unmetered capture would have become a receipt that looked fine.
+  if (!metering || typeof metering.campaign !== "string" || !Number.isSafeInteger(metering.appendedStarts)) {
+    fail("ANCHOR_RECEIPT_METERING_EVIDENCE_REQUIRED");
+  }
+  const expiries = bindings.map((binding) => Date.parse(binding.expiresAt));
+  return Object.freeze({
+    schemaVersion: 1, type: "scoped-pilot-anchor-build-receipt", generatedAt,
+    stateRoot, directory,
+    releaseId: release.manifest.releaseId,
+    appSnapshotCommit: release.manifest.appSnapshotCommit,
+    bundleCanonicalHash: release.manifest.bundleCanonicalHash,
+    receiptBridgeBundleCanonicalHash: release.manifest.receiptBridgeBundleCanonicalHash,
+    rawEvidence: { ...release.manifest.rawEvidenceBreadth },
+    bindingCount: bindings.length,
+    evidenceUsableUntil: new Date(Math.min(...expiries)).toISOString(),
+    readerAccepted: Boolean(verified),
+    acquisition: { ...metering },
+    registration: {
+      command: ["node", "<candidate runtime>/tools/sync-record-release.mjs", "--release", directory,
+        "--expected-app-commit", release.manifest.appSnapshotCommit, "--max-age-seconds", "604800"],
+      note: "registration is the runtime's own tool; this build neither registers nor promotes",
+    },
+  });
+}
+
+/**
+ * One anchor renewal: capture, prove it was metered, assemble, describe.
+ *
+ * This is the production entry point, and the only place the metering guard is enforced —
+ * assembly on its own is deliberately pure so the qualification harness can drive it with
+ * fixture captures that never touch an acquisition ledger. Anything that captures for real goes
+ * through here, and a capture that appended nothing is refused **before** a release is built, so
+ * an unmetered fetch can never become an anchor.
+ *
+ * `captureAttempt` runs the FULL-mode attempt (in production, a child spawned with this module
+ * preloaded via `--import`, so accounting is installed inside the process that actually fetches).
+ * `assemble` is `assemblePilotAnchorFromPublishedAttempt`, pre-bound by the operator to the
+ * runtime modules and signing this environment provides.
+ */
+export async function renewPilotAnchor({
+  ledgerPath, expectedSourceCount, maximumStarts = null, campaign = PILOT_ANCHOR_CAMPAIGN,
+  captureAttempt, assemble, stateRoot, generatedAt,
+}) {
+  if (typeof captureAttempt !== "function" || typeof assemble !== "function") fail("ANCHOR_RENEWAL_STEPS_REQUIRED");
+  if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
+  const resolved = fs.realpathSync(ledgerPath);
+  const beforeBytesSha256 = sha256Hex(fs.readFileSync(resolved));
+  const capture = await captureAttempt();
+  if (capture?.status !== 0) {
+    fail("ANCHOR_CAPTURE_FAILED", String(capture?.stderr || "").trim().slice(0, 400));
+  }
+  // Metering first. A release assembled from an unaccounted capture would be indistinguishable
+  // from a good one afterwards.
+  const metering = assertAnchorCaptureMetered({
+    ledgerPath: resolved, beforeBytesSha256, expectedSourceCount, campaign, maximumStarts,
+  });
+  const anchor = await assemble();
+  return Object.freeze({
+    ...anchor,
+    metering,
+    receipt: pilotAnchorReceipt({
+      release: anchor.release, verified: anchor.verified, bindings: anchor.bindings,
+      metering, stateRoot, directory: anchor.directory, generatedAt,
+    }),
+  });
+}
+
+/**
+ * Preload entry point for the capturing child process.
+ *
+ * `installAcquisitionAccounting` wraps the HTTP entry points **for one process**, and the
+ * anchor's FULL-mode attempt runs as a child of the orchestrator, so accounting installed in the
+ * parent would not reach it. Passing this module through `--import` installs it inside the child
+ * using the runtime's own bundled accounting module, and refuses to let the child run at all if
+ * the ledger or the module is not named.
+ */
+export async function installChildAcquisitionAccounting(env = process.env) {
+  const modulePath = env.CATALYST_ANCHOR_ACCOUNTING_MODULE;
+  const ledgerPath = env.CC_ACQUISITION_LEDGER;
+  const campaign = env.CATALYST_ANCHOR_CAMPAIGN || PILOT_ANCHOR_CAMPAIGN;
+  if (!modulePath || !ledgerPath) fail("ANCHOR_CHILD_ACCOUNTING_UNCONFIGURED");
+  const resolved = path.resolve(modulePath);
+  if (!fs.existsSync(resolved) || !fs.lstatSync(resolved).isFile()) fail("ANCHOR_ACCOUNTING_MODULE_MISSING");
+  const accounting = await import(pathToFileURL(resolved).href);
+  if (typeof accounting.installAcquisitionAccounting !== "function") fail("ANCHOR_ACCOUNTING_MODULE_INVALID");
+  return accounting.installAcquisitionAccounting({ ledgerPath, campaign });
+}
