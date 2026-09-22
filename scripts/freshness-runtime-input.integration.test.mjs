@@ -29,7 +29,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Re-pinned for the acquisition-grant expiry: the prepared tree differs from the previous pin
     // (fb5d6e6b…, reproduced exactly from the prior commit) only in lib/acquisition-approved-extension.mjs,
     // lib/a6-bounded-watcher-admission.mjs and the manifest/candidate records of their hashes.
-    outputRootHash: "79f33ac0447595d84ec60a8404093aa924ef3f09f7b543c4eddc6adfb2625bc9",
+    outputRootHash: "7a0f92c8ad94a51e4b47939f86af8fcb3abf640ce2e39b35c5ea1ad92fb7e0a5",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

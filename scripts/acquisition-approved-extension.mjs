@@ -137,6 +137,101 @@ export function validateSuccessorGrants(grants) {
 }
 
 /**
+ * The durable record that a successor grant has lapsed, kept beside the ledger it governs.
+ *
+ * `max(clock, latest ledger row)` stops a clock set back from re-opening a grant the ledger has
+ * already written past, but not one that lapsed while nothing was written — a lapse observed by
+ * a refused start, or by a status read, left no trace, so after a restart with the clock set
+ * back the grant was simply in force again (carried finding L1). This file is that trace: the
+ * first resolution that finds a successor lapsed appends one line naming it, durably, before it
+ * answers; every later resolution treats a witnessed grant as lapsed whatever the clock says.
+ *
+ * What it does not do, stated so nobody relies on more (the local clock trust model):
+ *   - it cannot see a clock set back **before** any process on this machine has resolved the
+ *     grant at or after its expiry and before any ledger row post-dates it. Until the clock
+ *     again reaches `expiresAt` the grant is honoured for the rolled-back span; nothing local
+ *     can distinguish that from the true time;
+ *   - it trusts the account that owns the ledger. The file is owner-only and never followed
+ *     through a link, but that account can delete it exactly as it could edit the ledger;
+ *   - it never changes accounting. The ledger's bytes, and so every count, are untouched: a
+ *     lapse can only lower the ceiling in force, never erase or rebase a start.
+ * It is read only when a successor chain is recorded, so with none recorded (today) no file is
+ * read or created. An unreadable witness refuses admission; a lapse that cannot be witnessed
+ * refuses too — an answer that a restart could silently reverse is not given.
+ */
+export const GRANT_LAPSE_WITNESS_SUFFIX = ".grant-lapses.jsonl";
+export const GRANT_LAPSE_WITNESS_TYPE = "acquisition-grant-lapse";
+const LAPSE_WITNESS_KEYS = ["expiresAt", "grantId", "observedAt", "schemaVersion", "type"];
+
+/** Where a canonical ledger's lapses are witnessed. */
+export function grantLapseWitnessFileFor(canonicalLedgerPath) {
+  return canonicalLedgerPath + GRANT_LAPSE_WITNESS_SUFFIX;
+}
+
+/** The grant ids a witness file records as lapsed. An absent file records none. */
+export function readGrantLapseWitness(file) {
+  const unreadable = (detail) => refuse(`grant lapse witness ${file} is unreadable: ${detail}; allowance is unknown`,
+    "ACQUISITION_GRANT_WITNESS_UNREADABLE");
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+  catch (error) {
+    if (error?.code === "ENOENT") return new Map();
+    return unreadable(error?.code === "ELOOP" ? "it is a link" : String(error?.code || "open failed"));
+  }
+  let text;
+  try {
+    if (!fs.fstatSync(fd).isFile()) unreadable("not a regular file");
+    text = fs.readFileSync(fd, "utf8");
+  } finally { fs.closeSync(fd); }
+  if (text !== "" && !text.endsWith("\n")) unreadable("a torn final line");
+  const lapsed = new Map();
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { unreadable("a line that is not JSON"); }
+    if (!row || typeof row !== "object" || Array.isArray(row)
+      || JSON.stringify(Object.keys(row).sort()) !== JSON.stringify(LAPSE_WITNESS_KEYS)
+      || row.schemaVersion !== 1 || row.type !== GRANT_LAPSE_WITNESS_TYPE
+      || typeof row.grantId !== "string" || !GRANT_ID.test(row.grantId)
+      || canonicalInstant(row.expiresAt) === null || canonicalInstant(row.observedAt) === null) {
+      unreadable("a malformed line");
+    }
+    if (!lapsed.has(row.grantId)) lapsed.set(row.grantId, Object.freeze({ ...row }));
+  }
+  return lapsed;
+}
+
+function witnessGrantLapse(file, grant, observedAtMs) {
+  const row = { schemaVersion: 1, type: GRANT_LAPSE_WITNESS_TYPE, grantId: grant.grantId,
+    expiresAt: grant.expiresAt, observedAt: new Date(observedAtMs).toISOString() };
+  let fd, created = false;
+  try {
+    try {
+      fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT
+        | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+      created = true;
+    }
+    // One write of one short line: concurrent witnesses of the same lapse interleave whole lines,
+    // and a duplicate line is harmless because a lapse is a set membership, not a count.
+    fs.writeSync(fd, JSON.stringify(row) + "\n");
+    fs.fsyncSync(fd);
+  } catch (error) {
+    if (error?.code === "EEXIST") return witnessGrantLapse(file, grant, observedAtMs);
+    refuse(`successor grant ${grant.grantId} lapsed but the lapse could not be witnessed (${String(error?.code || error)}); `
+      + "admission is refused rather than answered in a way a restart could reverse", "ACQUISITION_GRANT_WITNESS_UNWRITABLE");
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  if (created) {
+    const directory = fs.openSync(path.dirname(file), fs.constants.O_RDONLY);
+    try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
+  }
+}
+
+/**
  * The latest instant the ledger itself has recorded.
  *
  * Used only to decide whether a grant has lapsed: a machine clock set back must not re-open a
@@ -162,21 +257,29 @@ function ledgerWitnessMs(bytes) {
  * or the bounded-pilot qualification copy the scoped path admits as its stand-in). `successors`
  * defaults to the recorded chain and exists so qualification can exercise the same resolver.
  */
-export function resolveApprovedLedgerGrant(bytes, { now = new Date(), successors = RECORDED_SUCCESSOR_GRANTS } = {}) {
+export function resolveApprovedLedgerGrant(bytes, { now = new Date(), successors = RECORDED_SUCCESSOR_GRANTS,
+  lapseWitnessFile = null } = {}) {
   // The approved extension's own continuity first: every successor stands on it.
   validateApprovedLedgerBaseline(bytes);
   const chain = validateSuccessorGrants(successors);
   const nowMs = now instanceof Date ? now.getTime() : NaN;
   if (!Number.isFinite(nowMs)) refuse("the grant clock is unreadable", "ACQUISITION_GRANT_INVALID");
   const expiryClock = Math.max(nowMs, ledgerWitnessMs(bytes));
+  // Read only when there is something it could say: with no successor recorded nothing can lapse.
+  const witnessed = lapseWitnessFile !== null && chain.length > 0 ? readGrantLapseWitness(lapseWitnessFile) : new Map();
   let inForce = { grantId: APPROVED_EXTENSION_GRANT_ID, predecessorGrantId: ORIGINAL_GRANT_ID,
     ceilings: EXTENDED, expiresAt: null };
   const lapsed = [];
   for (const grant of chain) {
-    if (nowMs < grant.effectiveFromMs) break;
-    if (expiryClock >= grant.expiresAtMs) {
-      // Lapsed: the grant in force stays whatever this one's named predecessor resolved to.
-      lapsed.push(Object.freeze({ grantId: grant.grantId, expiresAt: grant.expiresAt }));
+    const witness = witnessed.get(grant.grantId) ?? null;
+    if (witness === null && nowMs < grant.effectiveFromMs) break;
+    if (witness !== null || expiryClock >= grant.expiresAtMs) {
+      // Lapsed: the grant in force stays whatever this one's named predecessor resolved to. A
+      // lapse seen here for the first time is witnessed before it is answered, so no restart
+      // with the clock set back can find the grant in force again.
+      if (witness === null && lapseWitnessFile !== null) witnessGrantLapse(lapseWitnessFile, grant, expiryClock);
+      lapsed.push(Object.freeze({ grantId: grant.grantId, expiresAt: grant.expiresAt,
+        witnessed: witness !== null || lapseWitnessFile !== null }));
       continue;
     }
     // In force, so its own recorded baseline must still be the ledger's prefix.
@@ -200,7 +303,7 @@ export function resolveApprovedLedgerGrant(bytes, { now = new Date(), successors
  * ceiling: a caller holding a different chain can compute a different number, but no admission
  * path ever asks it.
  */
-export function ceilingsForLedgerUnder(successors) {
+export function ceilingsForLedgerUnder(successors, { lapseWitnessFileFor = grantLapseWitnessFileFor } = {}) {
   return function ceilings(ledgerPath, { now = new Date() } = {}) {
     let canonical;
     try {
@@ -214,7 +317,8 @@ export function ceilingsForLedgerUnder(successors) {
     // The approval is pinned to the literal canonical file, not whichever file a
     // replacement symlink at that pathname might select.
     if (canonical !== APPROVED_ACQUISITION_LEDGER) return ORIGINAL_ACQUISITION_CEILINGS;
-    return resolveApprovedLedgerGrant(fs.readFileSync(canonical), { now, successors }).ceilings;
+    return resolveApprovedLedgerGrant(fs.readFileSync(canonical), { now, successors,
+      lapseWitnessFile: Array.isArray(successors) && successors.length > 0 ? lapseWitnessFileFor(canonical) : null }).ceilings;
   };
 }
 

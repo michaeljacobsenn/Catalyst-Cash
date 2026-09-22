@@ -12,22 +12,30 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const control = vi.hoisted(() => ({ grants: [], now: null }));
+const control = vi.hoisted(() => ({ grants: [], now: null, witnessFile: null }));
 vi.mock("./acquisition-approved-extension.mjs", async (importOriginal) => {
   const real = await importOriginal();
   const clock = () => control.now ?? new Date();
+  // The transport fixture resolves its disposable ledger to the approved path, so the production
+  // witness location (beside the approved ledger) must never be used here: each fixture names
+  // its own, and a test that forgets fails rather than writing beside the real ledger.
+  const witnessFor = () => {
+    if (!control.witnessFile) throw new Error("qualification witness file unset");
+    return control.witnessFile;
+  };
   return {
     ...real,
     acquisitionCeilingsForLedger: (ledgerPath, options = {}) =>
-      real.ceilingsForLedgerUnder(control.grants)(ledgerPath, { now: clock(), ...options }),
+      real.ceilingsForLedgerUnder(control.grants, { lapseWitnessFileFor: witnessFor })(ledgerPath, { now: clock(), ...options }),
     resolveApprovedLedgerGrant: (bytes, options = {}) =>
       real.resolveApprovedLedgerGrant(bytes, { successors: control.grants, now: clock(), ...options }),
   };
 });
 
 const extension = await vi.importActual("./acquisition-approved-extension.mjs");
-const { APPROVED_ACQUISITION_LEDGER, APPROVED_EXTENSION_GRANT_ID, RECORDED_SUCCESSOR_GRANTS,
-  resolveApprovedLedgerGrant, validateApprovedLedgerBaseline, validateSuccessorGrants } = extension;
+const { APPROVED_ACQUISITION_LEDGER, APPROVED_EXTENSION_GRANT_ID, RECORDED_SUCCESSOR_GRANTS, GRANT_LAPSE_WITNESS_SUFFIX,
+  grantLapseWitnessFileFor, readGrantLapseWitness, resolveApprovedLedgerGrant, validateApprovedLedgerBaseline,
+  validateSuccessorGrants } = extension;
 const ledgerModule = await import("./acquisition-grant-ledger.mjs");
 const { installAcquisitionAccounting, admitBoundedWatcherStart, readAcquisitionLedger } = ledgerModule;
 
@@ -44,6 +52,7 @@ afterEach(() => {
   accounting = null;
   control.grants = [];
   control.now = null;
+  control.witnessFile = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -207,6 +216,7 @@ function transportFixture(extraStarts) {
   cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
   const ledger = path.join(directory, "ledger.jsonl");
   fs.writeFileSync(ledger, Buffer.concat([retained, Buffer.from(Array.from({ length: extraStarts }, () => startRow()).join(""))]));
+  control.witnessFile = grantLapseWitnessFileFor(ledger);
   const realpath = fs.realpathSync.bind(fs);
   const readFile = fs.readFileSync.bind(fs);
   let identityCalls = 0;
@@ -346,5 +356,170 @@ describe("scoped admission honours the grant in force too", () => {
     expect(() => admitBoundedWatcherStart({ ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
       .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_CONTINUITY_FAILED" }));
     expect(validateApprovedLedgerBaseline(bytes)).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Carried finding L1: a lapse observed while nothing was written to the ledger left no trace, so
+ * a restart with the clock set back found the grant in force again. The witness beside the
+ * ledger is that trace. Every case here sets the clock back to a moment inside the grant's own
+ * window, with no ledger row after expiry — exactly the shape `max(clock, latest row)` misses.
+ */
+describe("a lapse once observed survives a clock set back and a restart (L1)", () => {
+  const bytes = fs.readFileSync(FIXTURE_431);
+  const witnessIn = () => {
+    const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "grant-lapse-witness-")));
+    cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
+    return path.join(directory, "ledger.jsonl" + GRANT_LAPSE_WITNESS_SUFFIX);
+  };
+
+  it("without a witness the resolver alone re-opens the grant — the exposure the witness closes", () => {
+    const grant = successor(bytes);
+    const inside = new Date(Date.parse(grant.expiresAt) - DAY);
+    expect(resolveApprovedLedgerGrant(bytes, { successors: [grant], now: new Date(grant.expiresAt) }).grantId).toBe(APPROVED_EXTENSION_GRANT_ID);
+    expect(resolveApprovedLedgerGrant(bytes, { successors: [grant], now: inside }).grantId).toBe("successor-test-1");
+  });
+
+  it("the first resolution at expiry witnesses the lapse; every later one honours it whatever the clock says", () => {
+    const grant = successor(bytes);
+    const lapseWitnessFile = witnessIn();
+    const inside = new Date(Date.parse(grant.expiresAt) - DAY);
+    // Before expiry nothing is witnessed and nothing is written.
+    expect(resolveApprovedLedgerGrant(bytes, { successors: [grant], now: inside, lapseWitnessFile }).grantId).toBe("successor-test-1");
+    expect(fs.existsSync(lapseWitnessFile)).toBe(false);
+    const atExpiry = resolveApprovedLedgerGrant(bytes, { successors: [grant], now: new Date(grant.expiresAt), lapseWitnessFile });
+    expect(atExpiry).toMatchObject({ grantId: APPROVED_EXTENSION_GRANT_ID, lapsed: [{ grantId: "successor-test-1", witnessed: true }] });
+    expect([...readGrantLapseWitness(lapseWitnessFile).keys()]).toEqual(["successor-test-1"]);
+    expect(fs.statSync(lapseWitnessFile).mode & 0o777).toBe(0o600);
+    for (const now of [inside, new Date(grant.effectiveFrom), new Date(Date.parse(grant.expiresAt) - 1)]) {
+      expect(resolveApprovedLedgerGrant(bytes, { successors: [grant], now, lapseWitnessFile }))
+        .toMatchObject({ grantId: APPROVED_EXTENSION_GRANT_ID, ceilings: { requestStarts: 600 } });
+    }
+    // Witnessed once: later resolutions read it and add nothing.
+    expect(fs.readFileSync(lapseWitnessFile, "utf8").split("\n").filter(Boolean)).toHaveLength(1);
+  });
+
+  it("a witnessed first link does not stop a second link from coming into force on its own dates", () => {
+    const first = successor(bytes, { expiresAt: iso(Date.now() + DAY) });
+    const second = successor(bytes, { grantId: "successor-test-2", predecessorGrantId: "successor-test-1",
+      requestStarts: 610, approvedAt: iso(Date.now()), effectiveFrom: iso(Date.now() + DAY), expiresAt: iso(Date.now() + 5 * DAY) });
+    const lapseWitnessFile = witnessIn();
+    const options = (now) => ({ successors: [first, second], now, lapseWitnessFile });
+    expect(resolveApprovedLedgerGrant(bytes, options(new Date(Date.now() + 2 * DAY))).grantId).toBe("successor-test-2");
+    // Set back into the first link's window: the first is witnessed lapsed, the second not yet
+    // effective, so the approved 600 applies — never the first link again.
+    expect(resolveApprovedLedgerGrant(bytes, options(new Date())).grantId).toBe(APPROVED_EXTENSION_GRANT_ID);
+    expect(resolveApprovedLedgerGrant(bytes, options(new Date(Date.now() + 6 * DAY))).grantId).toBe(APPROVED_EXTENSION_GRANT_ID);
+    expect([...readGrantLapseWitness(lapseWitnessFile).keys()].sort()).toEqual(["successor-test-1", "successor-test-2"]);
+    expect(resolveApprovedLedgerGrant(bytes, options(new Date(Date.now() + 2 * DAY))).grantId).toBe(APPROVED_EXTENSION_GRANT_ID);
+  });
+
+  it("transport admission: observed by a refused start, then restart with the clock set back — still closed", async () => {
+    const { ledger, retained, resetIdentity } = transportFixture(169); // 600 starts
+    control.grants = [successor(retained)];
+    let dispatched = 0;
+    vi.stubGlobal("fetch", async () => { dispatched += 1; return { status: 200 }; });
+    accounting = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-successor" });
+    await fetch("https://example.com", { redirect: "manual" }); // 601, inside the window
+    const beforeLapse = fs.readFileSync(ledger);
+    control.now = new Date(Date.parse(control.grants[0].expiresAt) + 1000);
+    await expect(fetch("https://example.com", { redirect: "manual" })).rejects.toMatchObject({ code: "ACQUISITION_CEILING_REACHED" });
+    // The refusal wrote nothing to the ledger — the case `max(clock, latest row)` cannot see.
+    expect(fs.readFileSync(ledger).equals(beforeLapse)).toBe(true);
+    expect([...readGrantLapseWitness(control.witnessFile).keys()]).toEqual(["successor-test-1"]);
+
+    accounting.restore();
+    resetIdentity();
+    control.now = new Date(Date.parse(control.grants[0].expiresAt) - DAY);
+    accounting = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-successor-rolled-back" });
+    expect(accounting.state()).toMatchObject({ starts: 601, remainingStarts: 0, ceilings: { requestStarts: 600 } });
+    await expect(fetch("https://example.com", { redirect: "manual" })).rejects.toMatchObject({ code: "ACQUISITION_CEILING_REACHED" });
+    expect(dispatched).toBe(1);
+    // Cumulative accounting is exactly what was spent; the witness never touched it.
+    expect(readAcquisitionLedger(ledger).starts).toBe(601);
+    expect(fs.readFileSync(ledger).subarray(0, retained.length).equals(retained)).toBe(true);
+  });
+
+  it("transport admission below 600: after a witnessed lapse the rolled-back clock gets the predecessor's 600, not the successor's 605", async () => {
+    const { ledger, retained, resetIdentity } = transportFixture(167); // 598 starts
+    control.grants = [successor(retained)];
+    vi.stubGlobal("fetch", async () => ({ status: 200 }));
+    control.now = new Date(Date.parse(control.grants[0].expiresAt));
+    // A status read is enough to observe the lapse.
+    expect(installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-observe" }).restore()).toBeUndefined();
+    expect(fs.existsSync(control.witnessFile)).toBe(true);
+    resetIdentity();
+    control.now = new Date(Date.parse(control.grants[0].expiresAt) - DAY);
+    accounting = installAcquisitionAccounting({ ledgerPath: ledger, campaign: "offline-successor-rolled-back" });
+    await fetch("https://example.com", { redirect: "manual" });
+    await fetch("https://example.com", { redirect: "manual" });
+    await expect(fetch("https://example.com", { redirect: "manual" })).rejects.toMatchObject({ code: "ACQUISITION_CEILING_REACHED" });
+    expect(readAcquisitionLedger(ledger).starts).toBe(600);
+  });
+
+  it("scoped admission: observed by a refused start, then a restart with the clock set back — still closed", () => {
+    const { ledgerPath, retained } = scopedFixture(169); // 600
+    control.grants = [successor(retained)];
+    admitBoundedWatcherStart({ ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() });
+    control.now = new Date(Date.parse(control.grants[0].expiresAt) + 1000);
+    const beforeLapse = fs.readFileSync(ledgerPath);
+    expect(() => admitBoundedWatcherStart({ ledgerPath, groupIndex: 1, qualification: true, request: scopedRequest() }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_CEILING_REACHED" }));
+    expect(fs.readFileSync(ledgerPath).equals(beforeLapse)).toBe(true);
+    const witness = grantLapseWitnessFileFor(ledgerPath);
+    expect([...readGrantLapseWitness(witness).keys()]).toEqual(["successor-test-1"]);
+    control.now = new Date(Date.parse(control.grants[0].expiresAt) - DAY);
+    expect(() => admitBoundedWatcherStart({ ledgerPath, groupIndex: 2, qualification: true, request: scopedRequest() }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_CEILING_REACHED" }));
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(601);
+  });
+
+  it("an unreadable witness refuses both admission paths, before anything is appended", async () => {
+    const scoped = scopedFixture(0);
+    control.grants = [successor(scoped.retained)];
+    const witness = grantLapseWitnessFileFor(scoped.ledgerPath);
+    for (const content of ["{\"type\":\"acquisition-grant-lapse\"}\n", "not json\n",
+      JSON.stringify({ schemaVersion: 1, type: "acquisition-grant-lapse", grantId: "successor-test-1",
+        expiresAt: control.grants[0].expiresAt, observedAt: control.grants[0].expiresAt })]) { // the last is torn
+      fs.writeFileSync(witness, content, { mode: 0o600 });
+      expect(() => admitBoundedWatcherStart({ ledgerPath: scoped.ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
+        .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNREADABLE" }));
+    }
+    fs.rmSync(witness);
+    fs.symlinkSync(scoped.ledgerPath, witness);
+    expect(() => admitBoundedWatcherStart({ ledgerPath: scoped.ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNREADABLE" }));
+    expect(readAcquisitionLedger(scoped.ledgerPath).starts).toBe(431);
+
+    const transport = transportFixture(0);
+    control.grants = [successor(transport.retained)];
+    fs.writeFileSync(control.witnessFile, "not json\n", { mode: 0o600 });
+    vi.stubGlobal("fetch", async () => ({ status: 200 }));
+    expect(() => installAcquisitionAccounting({ ledgerPath: transport.ledger, campaign: "offline-successor" }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNREADABLE" }));
+  });
+
+  it("a lapse that cannot be witnessed is refused, not answered in a way a restart could reverse", () => {
+    const { ledgerPath, retained } = scopedFixture(0);
+    control.grants = [successor(retained)];
+    control.now = new Date(Date.parse(control.grants[0].expiresAt));
+    // A directory where the witness file would go: the open for append fails.
+    fs.mkdirSync(grantLapseWitnessFileFor(ledgerPath));
+    expect(() => admitBoundedWatcherStart({ ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
+      .toThrow(expect.objectContaining({ code: expect.stringMatching(/^ACQUISITION_GRANT_WITNESS_UN(READABLE|WRITABLE)$/u) }));
+    fs.rmdirSync(grantLapseWitnessFileFor(ledgerPath));
+    // A witness that can be read but not appended to: the lapse is new, so it must be written.
+    fs.writeFileSync(grantLapseWitnessFileFor(ledgerPath), "", { mode: 0o400 });
+    expect(() => admitBoundedWatcherStart({ ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNWRITABLE" }));
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(431);
+  });
+
+  it("with no successor recorded, nothing is read or created — and nothing was ever written beside the approved ledger", () => {
+    const { ledgerPath } = scopedFixture(0);
+    admitBoundedWatcherStart({ ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() });
+    expect(fs.existsSync(grantLapseWitnessFileFor(ledgerPath))).toBe(false);
+    // A stat of a path beside the approved ledger; the ledger itself is never opened here.
+    expect(fs.existsSync(grantLapseWitnessFileFor(APPROVED_ACQUISITION_LEDGER))).toBe(false);
   });
 });

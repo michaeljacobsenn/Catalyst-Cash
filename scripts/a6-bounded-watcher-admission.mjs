@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { APPROVED_ACQUISITION_LEDGER, resolveApprovedLedgerGrant, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
+import { APPROVED_ACQUISITION_LEDGER, grantLapseWitnessFileFor, resolveApprovedLedgerGrant, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { admitA6PilotStart } from "../shared/a6PilotAllocation.js";
 
 const PILOT_PREFIX = "approved-option-b-supervised-pilot-20260912-group-";
@@ -52,7 +52,7 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
       // signed allocation says. The allocation pins a ceiling at issuance; the grant can lapse
       // after it, and a lapsed grant must close scoped admission exactly as it closes transport
       // admission. Before this, the scoped path never asked which grant was in force at all.
-      const grant = resolveApprovedLedgerGrant(bytes);
+      const grant = resolveApprovedLedgerGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(resolved) });
       if (committed.starts >= grant.ceilings.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED", `grant ${grant.grantId} ceiling of ${grant.ceilings.requestStarts} request starts is exhausted`);
       }
