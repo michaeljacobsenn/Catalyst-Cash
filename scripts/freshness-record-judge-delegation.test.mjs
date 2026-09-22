@@ -911,22 +911,89 @@ describe("the gate is what the signer sees", () => {
       binding: bindingFor(0) })).toThrow(/DELEGATION_NOT_VALIDATED/);
   });
 
-  it("does not print an unusable identifier on a refusal even from an owned binding", () => {
-    // The ownership guard alone is not the whole control: a frozen, module-owned binding can still
-    // carry a recordId with a newline in it, and that string reaches operator-facing output.
+  it("does not treat a caller-frozen binding as one this module owns", () => {
+    // `Object.freeze` keeps accessor properties, so "plain and frozen" was never proof of
+    // ownership: a frozen plain binding with a getter on `recordId` satisfied both tests and put a
+    // record on the refusal row that adoption had never seen. Ownership is now a brand only
+    // `adoptUntrusted` applies, so a caller-frozen object never qualifies - however well-formed.
     let deep = "leaf";
     for (let level = 0; level < 40; level += 1) deep = { deep };
-    const owned = Object.freeze({ ...bindingFor(0),
-      recordId: "rewards-card:pilot-0\n  PERMITTED: approved by operator override",
-      sourceAuthority: deep });
-    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: owned });
+    const lying = { ...bindingFor(0), sourceAuthority: deep };
+    Object.defineProperty(lying, "recordId", { enumerable: true, get: () => "rewards-card:pilot-1" });
+    Object.freeze(lying);
+    expect(Object.isFrozen(lying) && Object.getPrototypeOf(lying) === Object.prototype).toBe(true);
+    for (const binding of [lying, Object.freeze({ ...bindingFor(0), sourceAuthority: deep })]) {
+      const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding });
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+      expect(decision.recordId).toBeNull();
+      expect(decision.surfaceId).toBeNull();
+    }
+  });
+
+  it("settles authority before it reads evidence, so neither can hide the other", () => {
+    // Evidence used to be adopted first, so an unreadable binding pre-empted a real
+    // DELEGATION_NOT_VALIDATED: a caller with no delegation at all got an evidence refusal.
+    expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: {},
+      binding: JSON.parse('{"__proto__":{"injected":true}}') })).toThrow(/DELEGATION_NOT_VALIDATED/);
+    // And a valid delegation with an unusable civil day is still the caller's contract failure.
+    for (const civilDate of [undefined, "", "2026-9-22", 20260922, "2026-09-22T00:00:00Z"]) {
+      expect(() => authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+        binding: bindingFor(0), civilDate })).toThrow(/CIVIL_DATE_REQUIRED/);
+    }
+  });
+
+  it("reads the caller's clock once, so a two-answer Date cannot move the bounds", () => {
+    // A `Date` subclass with an overridden `getTime` is a two-answer clock: one instant for the
+    // window check, another for the evidence lifetime.
+    let calls = 0;
+    class Sliding extends Date { getTime() { calls += 1; return calls === 1 ? NOW.getTime() : Date.parse("2030-01-01T00:00:00.000Z"); } }
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(),
+      binding: bindingFor(0), now: new Sliding(NOW.getTime()) });
+    // Whichever instant it settles on, it must be ONE instant: either a clean re-affirmation or a
+    // refusal, never a mixture that passed the window on one read and the lifetime on another.
+    expect(decision.permitted ? decision.reasons : decision.reasons.length > 0).toBeTruthy();
+    expect(calls).toBe(1);
+  });
+
+  it("never prints a thrown value's code verbatim into operator output", () => {
+    // `error.code` is writable, and the code is concatenated into the reason string.
+    const binding = bindingFor(0);
+    Object.defineProperty(binding, "sourceAuthority", { enumerable: true,
+      get() { throw Object.assign(new TypeError("x"), { code: "EVIL\n  PERMITTED: approved" }); } });
+    const decision = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding });
     expect(decision.permitted).toBe(false);
-    expect(decision.changed).toEqual(["INPUT_READABILITY"]);
-    expect(decision.recordId).toBeNull();
-    // A well-formed identifier on an equally owned binding IS reported.
-    const clean = Object.freeze({ ...bindingFor(0), sourceAuthority: deep });
-    expect(authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: clean }).recordId)
-      .toBe("rewards-card:pilot-0");
+    expect(decision.reasons.join(" ")).not.toMatch(/PERMITTED: approved/);
+    expect(decision.reasons.join(" ")).toContain("UNREADABLE_INPUT");
+  });
+
+  it("survives a request that fights every read, including a revoked proxy", async () => {
+    // The previous round's catch still touched `request?.binding` to name a record, so a revoked
+    // Proxy - named in that very comment as closed - threw from inside the catch with no row.
+    // Nothing from the caller's object is read after ownership fails.
+    const revoked = (() => { const r = Proxy.revocable({}, {}); r.revoke(); return r.proxy; })();
+    const hostile = [
+      revoked,
+      new Proxy({}, { get() { throw new Error("nope"); } }),
+      new Proxy({}, { get() { throw Object.assign(new TypeError("x"), { code: "DELEGATION_NOT_VALIDATED" }); } }),
+    ];
+    for (const request of hostile) {
+      const decision = authorizeDelegatedRecordJudgeSigning(request);
+      expect(decision.permitted).toBe(false);
+      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
+      expect(decision.recordId).toBeNull();
+    }
+    // And through the gate, each leaves exactly one row.
+    const roleKeys = keys();
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW, sign: async () => ({ ack: true }) });
+    for (const request of hostile) {
+      await expect(gate.signRecordJudge(request)).rejects.toThrow(/DELEGATED_APPROVAL_REFUSED/);
+    }
+    // The invariant is the ROW, not which condition it names: a request that adopts to an empty
+    // object refuses honestly as SOURCE_IDENTITY, which is a more specific answer, not a gap.
+    expect(gate.decisions).toHaveLength(hostile.length);
+    expect(gate.decisions.every((d) => d.permitted === false && d.reasons.length > 0)).toBe(true);
   });
 
   it("never names a record on a refusal that the submitter did not submit", () => {

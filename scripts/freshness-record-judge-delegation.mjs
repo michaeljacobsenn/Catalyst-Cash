@@ -65,7 +65,7 @@ function adoptUntrusted(value, depth = 0) {
   const type = typeof value;
   if (type === "string" || type === "number" || type === "boolean" || type === "undefined") return value;
   // Reading `.length` and each index once; a Proxy may answer however it likes, but only once.
-  if (Array.isArray(value)) return Object.freeze(Array.from(value, (entry) => adoptUntrusted(entry, depth + 1)));
+  if (Array.isArray(value)) return own(Object.freeze(Array.from(value, (entry) => adoptUntrusted(entry, depth + 1))));
   if (!plain(value)) fail("UNTRUSTED_INPUT_SHAPE");
   const adopted = {};
   // `Object.entries` performs one `get` per own enumerable string key. Symbol keys are dropped,
@@ -79,17 +79,16 @@ function adoptUntrusted(value, depth = 0) {
     if (key === "__proto__") fail("UNTRUSTED_INPUT_SHAPE");
     adopted[key] = adoptUntrusted(entry, depth + 1);
   }
-  return Object.freeze(adopted);
+  return own(Object.freeze(adopted));
 }
 
-// Errors this module actually created. An error is not trusted because of what its `code` says —
-// evidence can throw a lookalike — but because this module made it.
-const moduleErrors = new WeakSet();
-const fail = (code) => {
-  const error = Object.assign(new TypeError("record judge delegation: " + code), { code });
-  moduleErrors.add(error);
-  throw error;
-};
+// The brand. `plain(x) && Object.isFrozen(x)` is NOT proof of ownership: `Object.freeze` keeps
+// accessor properties, so a frozen plain object with a getter on `recordId` satisfied both tests
+// and still answered differently on a later read. Only objects this module built are in here.
+const adoptedObjects = new WeakSet();
+const own = (value) => { adoptedObjects.add(value); return value; };
+
+const fail = (code) => { throw Object.assign(new TypeError("record judge delegation: " + code), { code }); };
 
 /**
  * The civil day of `when` in `timeZone`, as YYYY-MM-DD.
@@ -414,8 +413,9 @@ export const DELEGATED_APPROVAL_CONDITIONS = Object.freeze([
 /**
  * Whether two PEMs carry the same public key, compared as canonical SPKI DER rather than as text.
  *
- * If either fails to parse the signature check will refuse anyway; here an unparseable key must not
- * read as "a different key", so it falls back to string equality rather than to `false`.
+ * String equality is checked first, so two byte-identical PEMs match even if neither parses. Past
+ * that, an unparseable key answers `false`: the signature check refuses it anyway, and claiming two
+ * keys are "the same" on the strength of a failed parse would be the wrong direction to guess in.
  */
 function sameKeyMaterial(left, right) {
   if (left === right) return true;
@@ -424,10 +424,6 @@ function sameKeyMaterial(left, right) {
     return der(left).equals(der(right));
   } catch { return false; }
 }
-
-/** Thrown, never converted into a refusal: see the note in the wrapper below. */
-const AUTHORITY_FAILURES = new Set(["DELEGATION_NOT_VALIDATED", "DELEGATION_BOUNDS_UNREADABLE",
-  "CIVIL_DATE_REQUIRED"]);
 
 /**
  * The boundary, not another instance of it.
@@ -444,39 +440,114 @@ const AUTHORITY_FAILURES = new Set(["DELEGATION_NOT_VALIDATED", "DELEGATION_BOUN
  * otherwise have cost. The inner guards remain — catching a crash is not a licence to cause one.
  */
 export function authorizeDelegatedRecordJudgeSigning(request) {
+  // Own the whole request FIRST, before anything else reads it.
+  //
+  // Six rounds of review produced six escapes from this function, and five of the six were on this
+  // direct export; the gated path has never lost an audit row. That is not a coincidence and it is
+  // the actual boundary: `delegatedRecordJudgeSigner` adopts the envelope before it decides, so by
+  // the time anything is inspected it is module-owned plain data with no getters left to lie. This
+  // export took the caller's object raw and then tried to be careful about it — in the guards, then
+  // in the catch, then in the catch's identity read — and each round found the next place that
+  // still touched caller data. Patching the seventh such place would find an eighth.
+  //
+  // So this export now does what the gated path does. After the reads below there is no caller object
+  // left to re-read: not in the authority checks, not in the evaluator, not in the catch.
+  // Read each key once. These gets are the only contact with the caller's object.
+  let raw = null;
   try {
-    return evaluateDelegatedRecordJudgeSigning(request);
+    raw = {};
+    for (const key of REQUEST_KEYS) raw[key] = request?.[key];
   } catch (error) {
-    // `throw` accepts ANY value, so `error` is attacker-chosen and reading `.code` off it is
-    // itself an unguarded access on untrusted data — in a `catch` that is not inside a `try`.
-    // `{ get code() { throw } }`, a Proxy, or a revoked Proxy escaped this wrapper as a bare
-    // TypeError with no row: the same class, a fifth time, inside the code closing it. Read once,
-    // defensively, and never read it again.
-    // Deliberately NOT everything. These three say the caller has no delegation to decide under,
-    // or did not say which civil day — an authority or caller-contract failure, not unreadable
-    // evidence. A refusal row would imply a delegation existed and was consulted, so they stay
-    // hard throws.
-    //
-    // Gated on `moduleErrors`, NOT on the code alone. The binding is adopted before these checks
-    // run, so evidence throwing `{ code: "DELEGATION_NOT_VALIDATED" }` from a getter would
-    // otherwise escape the wrapper with no row — spoofing an authority failure to reopen the very
-    // gap this wrapper closes. Only an error this module created can claim to be one.
-    //
-    // Nothing else is re-thrown. An earlier version also re-threw ReferenceError/RangeError on the
-    // theory that a defect in this module should stay loud; that is spoofable the same way — the
-    // thrown value is caller-chosen — so it traded a real escape for a hypothetical one. A genuine
-    // defect still surfaces, named, as a refusal the day exits non-zero on.
-    const code = moduleErrors.has(error) ? error.code : thrownCode(error);
-    if (moduleErrors.has(error) && AUTHORITY_FAILURES.has(error.code)) throw error;
-    return unreadableRefusal("the evidence", code, safeRecordIdentity(request?.binding));
+    // Nothing from `request` is touched here — not even to name a record. A revoked Proxy throws
+    // on the property access itself, which is how the previous version's `safeRecordIdentity(
+    // request?.binding)` still escaped from inside the catch that was supposed to end this.
+    return unreadableRefusal("the request", thrownCode(error), {});
   }
+  // Authority is settled BEFORE any evidence is adopted, on values already read out of the
+  // caller's object. Two things follow. Evidence cannot reach these checks, so it cannot spoof one
+  // — which is what the `moduleErrors` tagging was standing in for, and provenance was never the
+  // right test: a genuine module error obtained from an exported entry point and re-thrown by
+  // evidence carried the right provenance and the wrong meaning. And evidence cannot MASK one
+  // either: an unreadable binding used to pre-empt a real `DELEGATION_NOT_VALIDATED`, so a caller
+  // with no delegation at all got an evidence refusal instead of the authority failure.
+  assertDecidableAuthority(raw);
+  let owned = null;
+  try {
+    owned = ownEvidence(raw);
+  } catch (error) {
+    return unreadableRefusal("the request", thrownCode(error), {});
+  }
+  try {
+    return evaluateDelegatedRecordJudgeSigning(owned);
+  } catch (error) {
+    // Everything that throws from here is an evidence problem, because authority was settled above
+    // and there is no caller object left in play. Nothing is re-thrown; the identity comes from the
+    // owned binding, never from `request`.
+    return unreadableRefusal("the evidence", thrownCode(error), safeRecordIdentity(owned.binding));
+  }
+}
+
+/**
+ * Take ownership of the whole request: one read per key, evidence adopted, nothing left by
+ * reference that a getter could answer differently for on a later read.
+ *
+ * `delegation` is passed through rather than copied — it is the module's own frozen, WeakSet-branded
+ * validated document, and copying it would strip the brand that is the only proof both role
+ * signatures were checked. `resolution` is passed through deliberately: the evaluator has its own
+ * refusal path for an unreadable one (`PROOF_RESOLUTION`), which is a more specific and more useful
+ * answer than `INPUT_READABILITY`.
+ */
+const REQUEST_KEYS = ["delegation", "binding", "attemptId", "meteredAttemptId", "civilDate",
+  "appSnapshotCommit", "resolution", "signedToday", "revoked", "stateRoot", "ownerEpoch",
+  "ownerPrincipalId", "now"];
+function ownEvidence(raw) {
+  // A `Date` subclass with an overridden `getTime` is a two-answer clock. Read the instant once
+  // and rebuild a plain Date from it, so every later read is of a number this module owns.
+  const nowMs = raw.now === undefined ? Date.now() : (raw.now instanceof Date ? raw.now.getTime() : NaN);
+  return Object.freeze({
+    delegation: raw.delegation,
+    resolution: raw.resolution,
+    now: new Date(nowMs),
+    binding: adoptUntrusted(raw.binding),
+    attemptId: adoptUntrusted(raw.attemptId),
+    meteredAttemptId: adoptUntrusted(raw.meteredAttemptId),
+    civilDate: adoptUntrusted(raw.civilDate),
+    appSnapshotCommit: adoptUntrusted(raw.appSnapshotCommit),
+    signedToday: adoptUntrusted(raw.signedToday),
+    revoked: adoptUntrusted(raw.revoked),
+    stateRoot: adoptUntrusted(raw.stateRoot),
+    ownerEpoch: adoptUntrusted(raw.ownerEpoch),
+    ownerPrincipalId: adoptUntrusted(raw.ownerPrincipalId),
+  });
+}
+
+/**
+ * The three failures that say there is nothing to decide under. Run on owned data, so they cannot
+ * be spoofed by evidence and cannot be pre-empted by it either.
+ */
+function assertDecidableAuthority({ delegation, civilDate }) {
+  // A delegation that was never validated is not a delegation. Without this, a forged object with
+  // no window and no authorizations disabled every bound by arithmetic alone: `Date.parse` of
+  // `undefined` is NaN, and every NaN comparison is false, so "outside the window" was never true.
+  // Membership of the module-private set is the only accepted evidence that both role signatures
+  // were verified; a hash the caller could compute proves nothing about who authorised it.
+  if (!isValidatedDelegation(delegation) || !Array.isArray(delegation.baseline)) {
+    fail("DELEGATION_NOT_VALIDATED");
+  }
+  if (iso(delegation.windowStart) === null || iso(delegation.windowEnd) === null
+    || !Number.isSafeInteger(delegation.maxAnchorsPerCivilDay) || delegation.maxAnchorsPerCivilDay < 1) {
+    fail("DELEGATION_BOUNDS_UNREADABLE");
+  }
+  if (typeof civilDate !== "string" || !CIVIL.test(civilDate)) fail("CIVIL_DATE_REQUIRED");
 }
 
 /** Read a thrown value's `code` exactly once, tolerating a value that fights being read. */
 function thrownCode(error) {
   try {
     const code = error?.code;
-    return typeof code === "string" ? code : null;
+    // This string is concatenated into operator-facing output, and `error.code` is writable even
+    // on an error this module created, so it is published only in the shape a code actually has.
+    return typeof code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/u.test(code) ? code : null;
   } catch { return null; }
 }
 
@@ -490,6 +561,20 @@ function thrownCode(error) {
  * applied because this string reaches operator-facing output, and newline-bearing attacker text
  * was landing in it verbatim.
  */
+/*
+ * DEFENCE IN DEPTH, AND NOT REACHABLE BY EVIDENCE TODAY — stated rather than implied, because this
+ * module's own doctrine is that a check published as though it could fire, but which cannot, is
+ * the same defect as a condition with no implementation.
+ *
+ * `ownEvidence` adopts the binding before the evaluator runs, so a binding that could lie has
+ * already been refused by then and everything reaching here carries the adoption brand. The
+ * guards below therefore only fire if the evaluator throws for some reason of its own — an
+ * internal defect. A mutation run confirms it: reverting the brand to `plain && isFrozen`,
+ * dropping `ID.test`, or re-reading the caller's request here are all killed by no test, because
+ * no input can get there. They are kept because this is the catch-all on a trust boundary and the
+ * cost of being wrong about "unreachable" is the whole class this module has spent six review
+ * rounds on; they are NOT counted as tested.
+ */
 function safeRecordIdentity(binding) {
   // The row names a record ONLY from data this module already owns.
   //
@@ -498,11 +583,10 @@ function safeRecordIdentity(binding) {
   // and a getter that flips once and then holds still defeats a stability check too. That is how
   // a refusal came to name a record that was never submitted.
   //
-  // So: if the binding is not a frozen plain object — which is what `adoptUntrusted` produces, and
-  // therefore what the gated path always passes — no identity is published. The direct path with a
-  // raw hostile binding genuinely cannot know which record it was, and says so by reporting
-  // nothing rather than by guessing.
-  if (!plain(binding) || !Object.isFrozen(binding)) return { surfaceId: null, recordId: null };
+  // So the identity is published only for an object carrying this module's own adoption brand.
+  // A caller-supplied frozen plain object does NOT carry it — `Object.freeze` keeps getters, and a
+  // frozen plain binding put a different surface and record on the row than adoption had seen.
+  if (!adoptedObjects.has(binding)) return { surfaceId: null, recordId: null };
   const read = (key) => {
     try {
       const value = binding[key];
@@ -537,22 +621,10 @@ function evaluateDelegatedRecordJudgeSigning({
   const changed = [];
   const note = (id, detail) => { changed.push(id); reasons.push(id + ": " + detail); };
 
-  // A delegation that was never validated is not a delegation. Without this, a forged object with
-  // no window and no authorizations disabled every bound below by arithmetic alone: `Date.parse`
-  // of `undefined` is NaN, and every NaN comparison is false, so "outside the window" was never
-  // true. The validator's own core hash is the marker, and it is recomputed rather than trusted.
-  // Membership in the module-private set is the only accepted evidence that both role signatures
-  // were verified. A hash the caller could compute proves nothing about who authorised it.
-  if (!isValidatedDelegation(delegation) || !Array.isArray(delegation.baseline)) {
-    fail("DELEGATION_NOT_VALIDATED");
-  }
+  // Authority is already settled by `assertDecidableAuthority`, on owned data, before this
+  // function is entered. These two are re-derived rather than re-checked.
   const windowStart = iso(delegation.windowStart);
   const windowEnd = iso(delegation.windowEnd);
-  if (windowStart === null || windowEnd === null
-    || !Number.isSafeInteger(delegation.maxAnchorsPerCivilDay) || delegation.maxAnchorsPerCivilDay < 1) {
-    fail("DELEGATION_BOUNDS_UNREADABLE");
-  }
-  if (!CIVIL.test(civilDate || "")) fail("CIVIL_DATE_REQUIRED");
   if (!plain(binding) || !Array.isArray(binding.sources) || binding.sources.length !== 1) {
     // A delegated approval covers one pinned source per record. More than one is a shape a
     // person approved differently, if at all.
