@@ -1,0 +1,53 @@
+// The approval-time generator for a successor grant record, over the retained 431-start history.
+// Nothing here records a grant: the recorded chain stays empty, and every record built here is a
+// disposable one checked by the same resolver the admission paths use.
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant } from "./acquisition-approved-extension.mjs";
+import { buildSuccessorGrantRecord, endOfCivilDate } from "./acquisition-successor-grant-record.mjs";
+
+const FIXTURE_431 = new URL("./test-fixtures/approved-ledger-prefix-431.jsonl", import.meta.url);
+const DAY = 86_400_000;
+
+describe("the successor grant record, computed at approval and never applied", () => {
+  const bytes = fs.readFileSync(FIXTURE_431);
+  const approvedAt = new Date(Date.now() - 60_000).toISOString();
+  const base = { ledgerBytes: bytes, grantId: "successor-seven-cycles-test", requestStarts: 678, approvedAt,
+    effectiveFrom: approvedAt, approvalReference: "disposable TEST record; not an approval" };
+
+  it("builds the recommended 678 programme over the retained history and the resolver puts it in force", () => {
+    const civil = new Date(Date.now() + 10 * DAY).toISOString().slice(0, 10);
+    const { record, sourceLine } = buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil });
+    expect(record).toMatchObject({ requestStarts: 678, browserSeconds: 1800, predecessorGrantId: "approved-extension-600-20260910",
+      baselineLines: 431, expiresAt: new Date(endOfCivilDate(civil)).toISOString() });
+    expect(resolveApprovedLedgerGrant(bytes, { successors: [record], now: new Date(approvedAt) }).ceilings.requestStarts).toBe(678);
+    expect(sourceLine).toContain('"requestStarts":678');
+    // The live chain is untouched.
+    expect(RECORDED_SUCCESSOR_GRANTS).toEqual([]);
+  });
+
+  it("expires at the earlier of the last cycle's civil midnight and 45 days", () => {
+    const far = new Date(Date.now() + 90 * DAY).toISOString().slice(0, 10);
+    const { record } = buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: far });
+    expect(Date.parse(record.expiresAt) - Date.parse(record.effectiveFrom)).toBe(45 * DAY);
+  });
+
+  it("the end of a civil date is the next local midnight, across both offsets of the zone", () => {
+    expect(new Date(endOfCivilDate("2026-10-05")).toISOString()).toBe("2026-10-06T04:00:00.000Z");
+    expect(new Date(endOfCivilDate("2026-12-05")).toISOString()).toBe("2026-12-06T05:00:00.000Z");
+    expect(new Date(endOfCivilDate("2026-11-01")).toISOString()).toBe("2026-11-02T05:00:00.000Z");
+  });
+
+  it("refuses what the resolver would refuse: a ceiling that does not raise 600, a torn ledger, a non-canonical instant", () => {
+    const civil = new Date(Date.now() + 10 * DAY).toISOString().slice(0, 10);
+    expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, requestStarts: 600 })).toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_INVALID" }));
+    expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, ledgerBytes: bytes.subarray(0, bytes.length - 1) }))
+      .toThrow(expect.objectContaining({ code: "LEDGER_BYTES_INVALID" }));
+    expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, approvedAt: "2026-10-01" }))
+      .toThrow(expect.objectContaining({ code: "INSTANT_INVALID" }));
+    const changed = Buffer.from(bytes);
+    changed[10] ^= 1;
+    expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, ledgerBytes: changed }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_CONTINUITY_FAILED" }));
+  });
+});
