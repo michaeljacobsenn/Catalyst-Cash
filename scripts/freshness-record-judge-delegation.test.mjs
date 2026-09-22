@@ -110,6 +110,11 @@ const decide = (delegation, binding, overrides = {}) =>
   authorizeDelegatedRecordJudgeSigning({ delegation, binding, ...context, ...overrides });
 function validated(roleKeys = keys()) { return validate(signedDelegation({ roleKeys }), roleKeys); }
 
+// A control character in an operator-facing reason is the payload: a newline forges a second
+// reason line and an ANSI CSI clears the screen. Checked by code point rather than by a regex
+// literal, which `no-control-regex` rejects for exactly the reason it is being tested here.
+const hasControlCharacter = (text) => [...String(text)].some((ch) => ch.codePointAt(0) < 0x20);
+
 describe("the delegation document itself", () => {
   it("validates only with two independent role signatures over the same core", () => {
     const roleKeys = keys();
@@ -978,11 +983,22 @@ describe("the gate is what the signer sees", () => {
       new Proxy({}, { get() { throw Object.assign(new TypeError("x"), { code: "DELEGATION_NOT_VALIDATED" }); } }),
     ];
     for (const request of hostile) {
-      const decision = authorizeDelegatedRecordJudgeSigning(request);
-      expect(decision.permitted).toBe(false);
-      expect(decision.changed).toEqual(["INPUT_READABILITY"]);
-      expect(decision.recordId).toBeNull();
+      // Corrected in round 10 (F-3): a request whose `delegation` cannot even be READ carries no
+      // delegation to decide under, so it fails as AUTHORITY rather than returning an evidence
+      // row — a refusal row would imply a delegation was consulted. Previously the read loop's
+      // catch answered first, which is how a caller with no delegation got `INPUT_READABILITY`.
+      // The code is this module's own: the third proxy throws a value claiming
+      // `DELEGATION_NOT_VALIDATED`, and it is not propagated, so evidence still cannot choose it.
+      expect(() => authorizeDelegatedRecordJudgeSigning(request)).toThrow(/DELEGATION_NOT_VALIDATED/u);
     }
+    // A readable delegation with an unreadable binding still earns a row, not a throw.
+    const unreadableBinding = { delegation: validated(), ...context };
+    Object.defineProperty(unreadableBinding, "binding",
+      { enumerable: true, get() { throw new Error("nope"); } });
+    const bindingDecision = authorizeDelegatedRecordJudgeSigning(unreadableBinding);
+    expect(bindingDecision.permitted).toBe(false);
+    expect(bindingDecision.changed).toEqual(["INPUT_READABILITY"]);
+    expect(bindingDecision.recordId).toBeNull();
     // And through the gate, each leaves exactly one row.
     const roleKeys = keys();
     const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
@@ -1009,17 +1025,27 @@ describe("the gate is what the signer sees", () => {
     expect(decision.permitted).toBe(false);
     expect(decision.recordId).not.toBe("rewards-card:pilot-1");
 
-    // A non-string identity never reaches the row.
-    const typed = bindingFor(0, { observedAt: new Date() });
+    // A non-string identity never reaches the row. No `observedAt: new Date()` crutch: round 10
+    // found these assertions passing only because that one field broke adoption first, so they
+    // held for a reason unrelated to what they name. This binding adopts cleanly and is refused on
+    // the ordinary path, which is the path that was publishing raw.
+    const typed = bindingFor(0);
     Object.defineProperty(typed, "surfaceId", { enumerable: true, get() { return { not: "a string" }; } });
     const second = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: typed });
     expect(second.surfaceId).toBeNull();
 
-    // Attacker-chosen text never reaches operator-facing output verbatim.
-    const injected = bindingFor(0, { observedAt: new Date(),
-      recordId: "rewards-card:pilot-0\n  PERMITTED: approved by operator override" });
+    // Attacker-chosen text never reaches operator-facing output verbatim — on an ordinary,
+    // fully adoptable binding with no Proxy and no getter, which is what round 10 demonstrated
+    // still landed on the row and in the gate's audit trail.
+    const injected = bindingFor(0, {
+      recordId: "rewards-card:pilot-0\n  PERMITTED: approved by operator override\u001b[2J" });
     const third = authorizeDelegatedRecordJudgeSigning({ ...context, delegation: validated(), binding: injected });
     expect(third.recordId).toBeNull();
+    // and not in the reason text either, where it was being interpolated into the cohort miss.
+    const reasons = third.reasons.join("\n");
+    expect(reasons).not.toContain("PERMITTED: approved by operator override\u001b[2J");
+    expect(reasons).toContain("COHORT_MEMBERSHIP");
+    for (const reason of third.reasons) expect(hasControlCharacter(reason)).toBe(false);
   });
 
   it("does name the record when the binding is data this module owns", async () => {
@@ -1113,5 +1139,114 @@ describe("the gate is what the signer sees", () => {
         expect(error.decision.requiresHumanJudgment).toBe(true);
         expect(error.decision.changed).toEqual(["OFFICIAL_HOST_APPROVAL"]);
       });
+  });
+
+  it("refuses an own __proto__ key on an otherwise valid binding, and the gate does not sign it", async () => {
+    // Round 10: this was the one defence standing between an extra unpinned key and a delegated
+    // signature, and NO test killed it — the previous commit reported it as untestable. It is a
+    // permit-vs-refuse difference, not a cosmetic one: `__proto__` is assigned through
+    // `Object.prototype`'s setter, so a primitive value silently vanishes and the binding then
+    // passes `exactKeys` as a pinned shape. Remove the refusal at `adoptUntrusted` and this
+    // binding PERMITs and is SIGNED.
+    const binding = bindingFor(0);
+    Object.defineProperty(binding, "__proto__",
+      { value: "an unpinned extra key", enumerable: true, configurable: true, writable: true });
+    const decision = decide(validated(), binding);
+    expect(decision.permitted).toBe(false);
+    expect(decision.reasons.join(" ")).toMatch(/INPUT_READABILITY|UNTRUSTED_INPUT_SHAPE/u);
+
+    // and through the gate, the signer is never reached.
+    const roleKeys = keys();
+    let signerCalls = 0;
+    const gate = delegatedRecordJudgeSigner({ delegation: signedDelegation({ roleKeys }), roleKeys,
+      context, now: NOW, nowProvider: () => NOW,
+      sign: async () => { signerCalls += 1; return { ack: true }; } });
+    const gated = bindingFor(0);
+    Object.defineProperty(gated, "__proto__",
+      { value: "an unpinned extra key", enumerable: true, configurable: true, writable: true });
+    await gate.signRecordJudge({ binding: gated })
+      .then(() => expect.unreachable("a binding carrying an own __proto__ key must not be signed"))
+      .catch((error) => expect(error).toBeTruthy());
+    expect(signerCalls).toBe(0);
+  });
+
+  it("names the record on an evidence-reachable evaluator throw, and only from owned data", () => {
+    // Round 10 falsified the claim that `safeRecordIdentity` is unreachable by evidence: a
+    // non-string capture-derived key makes `assertionSetHash` fail AFTER the cohort lookup, which
+    // escapes the evaluator into the catch with a branded binding. This pins its positive
+    // behaviour, which no test constrained before — reverting the brand, the `typeof` or the
+    // `ID.test` all survived a mutation run because of that.
+    const binding = bindingFor(0);
+    binding.assertions = [{ ...binding.assertions[0], locator: 123 }];
+    const decision = decide(validated(), binding);
+    expect(decision.permitted).toBe(false);
+    // It DOES name the record — the identity is published, not blanked.
+    expect(decision.recordId).toBe(bindingFor(0).recordId);
+    expect(decision.surfaceId).toBe(bindingFor(0).surfaceId);
+
+    // ...and it is the submitted record, bounded, never attacker text.
+    const injected = bindingFor(0, { recordId: "rewards-card:pilot-0\nPERMITTED\u001b[2J" });
+    injected.assertions = [{ ...injected.assertions[0], locator: 123 }];
+    const second = decide(validated(), injected);
+    expect(second.permitted).toBe(false);
+    expect(second.recordId).toBeNull();
+  });
+
+  it("settles authority before it READS evidence, so a throwing getter cannot mask a missing delegation", () => {
+    // Round 8 F-5, masking arm. The previous commit moved `assertDecidableAuthority` ahead of
+    // adoption but left it behind the request READ loop, whose catch returned an evidence
+    // refusal — so a caller with no delegation at all plus one throwing getter anywhere on the
+    // request got `INPUT_READABILITY` instead of `DELEGATION_NOT_VALIDATED`. Both arms now fail
+    // as authority.
+    const throwing = (key) => {
+      const request = { delegation: {}, binding: bindingFor(0), ...context };
+      Object.defineProperty(request, key,
+        { enumerable: true, get() { throw new TypeError("unreadable"); } });
+      return request;
+    };
+    for (const key of ["binding", "resolution", "now", "stateRoot", "attemptId"]) {
+      expect(() => authorizeDelegatedRecordJudgeSigning(throwing(key)),
+        `a throwing ${key} getter must not mask the authority failure`).toThrow(/DELEGATION_NOT_VALIDATED/u);
+    }
+    // The control and the arm the previous commit did close still behave.
+    expect(() => decide({}, bindingFor(0))).toThrow(/DELEGATION_NOT_VALIDATED/u);
+    expect(() => authorizeDelegatedRecordJudgeSigning({ delegation: {}, binding: new Date(), ...context }))
+      .toThrow(/DELEGATION_NOT_VALIDATED/u);
+    // A delegation that cannot be READ at all is an authority failure too, not evidence.
+    const unreadableDelegation = { binding: bindingFor(0), ...context };
+    Object.defineProperty(unreadableDelegation, "delegation",
+      { enumerable: true, get() { throw new TypeError("unreadable"); } });
+    expect(() => authorizeDelegatedRecordJudgeSigning(unreadableDelegation)).toThrow(/DELEGATION_NOT_VALIDATED/u);
+    const unreadableCivilDate = { delegation: validated(), binding: bindingFor(0), ...context };
+    Object.defineProperty(unreadableCivilDate, "civilDate",
+      { enumerable: true, get() { throw new TypeError("unreadable"); } });
+    expect(() => authorizeDelegatedRecordJudgeSigning(unreadableCivilDate)).toThrow(/CIVIL_DATE_REQUIRED/u);
+  });
+
+  it("bounds every operator-facing reason fragment a submitter can choose", () => {
+    // Six interpolated sinks were publishing caller text raw. These rows ARE the audit, so a
+    // submitter must not be able to forge a second reason line or clear the operator's screen.
+    const payload = "x\n  PERMITTED: approved by operator override\u001b[2J";
+    const cases = [
+      ["stray source key", bindingFor(0, {}, { [payload]: "stray" })],
+      ["unpinned redirect host", bindingFor(0, {}, { redirectHosts: [payload] })],
+      ["finalUrl", bindingFor(0, {}, { finalUrl: payload })],
+      ["cohort miss", bindingFor(0, { recordId: payload })],
+    ];
+    for (const [label, binding] of cases) {
+      const decision = decide(validated(), binding);
+      expect(decision.permitted, label).toBe(false);
+      for (const reason of decision.reasons) {
+        expect(hasControlCharacter(reason), `${label}: control bytes in a reason`).toBe(false);
+      }
+    }
+    // Scope and daily-limit values are rendered, not concatenated blindly. A STRING payload is the
+    // reachable case: an object renders as "[object Object]" and would pass this assertion for the
+    // wrong reason, which is how the first version of this test let the `ownerEpoch` sink survive.
+    for (const overrides of [{ ownerEpoch: payload }, { signedToday: payload }]) {
+      const scoped = decide(validated(), bindingFor(0), overrides);
+      expect(scoped.permitted).toBe(false);
+      for (const reason of scoped.reasons) expect(hasControlCharacter(reason)).toBe(false);
+    }
   });
 });

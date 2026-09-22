@@ -34,6 +34,36 @@ const COMMIT = /^[a-f0-9]{40}$/u;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
 const CIVIL = /^\d{4}-\d\d-\d\d$/u;
 
+/**
+ * Publish a caller-supplied identity on a decision row, or nothing.
+ *
+ * Round 10 found `safeRecordIdentity` applying `ID` to the path evidence cannot reach while the
+ * path every ordinary refusal takes published `binding.recordId` raw — so a fully adoptable
+ * binding, no Proxy and no getter, put newline-and-ANSI text straight onto the row and into the
+ * gate's audit trail, and a non-string object onto `surfaceId`. The bound belongs where the value
+ * is published, not only where it was easiest to add.
+ */
+const identityOrNull = (value) => (typeof value === "string" && ID.test(value) ? value : null);
+
+/**
+ * Render a caller-supplied value into an operator-facing reason fragment.
+ *
+ * These rows ARE the audit for this component, so a submitter must not be able to forge structure
+ * in one: newlines that fake a second reason, ANSI escapes that erase the screen, and unbounded
+ * length are the payload, not the identifier. A well-formed identifier is published as it is;
+ * anything else is JSON-escaped — which renders a control character visibly and inertly rather
+ * than executing it — and truncated. `JSON.stringify` is given a throwing getter and a circular
+ * object by the same callers, so it is guarded, and `String(value)` is never used on caller data
+ * because `Symbol.toPrimitive` is theirs to define.
+ */
+function printable(value) {
+  if (typeof value === "string" && ID.test(value)) return value;
+  let rendered = null;
+  try { rendered = JSON.stringify(value); } catch { rendered = null; }
+  if (typeof rendered !== "string") rendered = Object.prototype.toString.call(value);
+  return rendered.length > 200 ? rendered.slice(0, 197) + "..." : rendered;
+}
+
 // Only `validateRecordJudgeDelegation` puts a document in here, and nothing can forge membership.
 // An earlier version branded validated delegations with a plain SHA-256 of their own fields,
 // which a forger recomputes trivially — a shape check wearing a validation name.
@@ -453,24 +483,40 @@ export function authorizeDelegatedRecordJudgeSigning(request) {
   // So this export now does what the gated path does. After the reads below there is no caller object
   // left to re-read: not in the authority checks, not in the evaluator, not in the catch.
   // Read each key once. These gets are the only contact with the caller's object.
+  //
+  // The two authority-relevant keys are read FIRST and on their own. Round 10 found that the
+  // previous single read loop closed only one arm of round-8 F-5: a read failure on ANY request
+  // key returned an evidence refusal from the loop's catch, which still ran BEFORE
+  // `assertDecidableAuthority`. So a caller with no delegation at all, plus one throwing getter
+  // anywhere on the request, got `INPUT_READABILITY` instead of `DELEGATION_NOT_VALIDATED` — the
+  // masking the last commit asserted in two places was gone. A failure to read these two is not
+  // an evidence problem: it means authority cannot be decided, so it fails as authority. Each key
+  // is still read exactly once, and the values read here are the ones the loop below reuses.
+  let delegation = null;
+  let civilDate = null;
+  try { delegation = request?.delegation; } catch { fail("DELEGATION_NOT_VALIDATED"); }
+  try { civilDate = request?.civilDate; } catch { fail("CIVIL_DATE_REQUIRED"); }
+  assertDecidableAuthority({ delegation, civilDate });
   let raw = null;
   try {
-    raw = {};
-    for (const key of REQUEST_KEYS) raw[key] = request?.[key];
+    raw = { delegation, civilDate };
+    for (const key of REQUEST_KEYS) {
+      if (key === "delegation" || key === "civilDate") continue;
+      raw[key] = request?.[key];
+    }
   } catch (error) {
     // Nothing from `request` is touched here — not even to name a record. A revoked Proxy throws
     // on the property access itself, which is how the previous version's `safeRecordIdentity(
     // request?.binding)` still escaped from inside the catch that was supposed to end this.
     return unreadableRefusal("the request", thrownCode(error), {});
   }
-  // Authority is settled BEFORE any evidence is adopted, on values already read out of the
-  // caller's object. Two things follow. Evidence cannot reach these checks, so it cannot spoof one
-  // — which is what the `moduleErrors` tagging was standing in for, and provenance was never the
-  // right test: a genuine module error obtained from an exported entry point and re-thrown by
-  // evidence carried the right provenance and the wrong meaning. And evidence cannot MASK one
-  // either: an unreadable binding used to pre-empt a real `DELEGATION_NOT_VALIDATED`, so a caller
-  // with no delegation at all got an evidence refusal instead of the authority failure.
-  assertDecidableAuthority(raw);
+  // Authority was settled above, before any evidence was read or adopted. Two things follow.
+  // Evidence cannot reach those checks, so it cannot spoof one — which is what the `moduleErrors`
+  // tagging was standing in for, and provenance was never the right test: a genuine module error
+  // obtained from an exported entry point and re-thrown by evidence carried the right provenance
+  // and the wrong meaning. And evidence cannot MASK one either, on either arm now: neither an
+  // unreadable binding nor a throwing getter on any other request key can pre-empt a real
+  // `DELEGATION_NOT_VALIDATED`.
   let owned = null;
   try {
     owned = ownEvidence(raw);
@@ -562,18 +608,30 @@ function thrownCode(error) {
  * was landing in it verbatim.
  */
 /*
- * DEFENCE IN DEPTH, AND NOT REACHABLE BY EVIDENCE TODAY — stated rather than implied, because this
- * module's own doctrine is that a check published as though it could fire, but which cannot, is
- * the same defect as a condition with no implementation.
+ * REACHABLE BY ORDINARY EVIDENCE — corrected. The previous revision of this comment claimed this
+ * function "is not reachable by evidence today" and that the mutants covering it were therefore
+ * untestable rather than untested. Round 10 falsified that: a binding whose assertions carry a
+ * non-string capture-derived key makes `assertionSetHash` fail AFTER the cohort lookup, which
+ * escapes the evaluator into the catch and arrives here with a branded binding and a real record
+ * to name. Three of the six survivors the last commit called unreachable were reachable that way,
+ * and they now have tests that fail when the defence is reverted.
  *
- * `ownEvidence` adopts the binding before the evaluator runs, so a binding that could lie has
- * already been refused by then and everything reaching here carries the adoption brand. The
- * guards below therefore only fire if the evaluator throws for some reason of its own — an
- * internal defect. A mutation run confirms it: reverting the brand to `plain && isFrozen`,
- * dropping `ID.test`, or re-reading the caller's request here are all killed by no test, because
- * no input can get there. They are kept because this is the catch-all on a trust boundary and the
- * cost of being wrong about "unreachable" is the whole class this module has spent six review
- * rounds on; they are NOT counted as tested.
+ * What is genuinely unreachable is narrower, and it is exactly two guards — stated with the reason
+ * rather than asserted, because the last three commits each claimed a mutation-tested set that did
+ * not survive a mutation run:
+ *
+ *   - the `adoptedObjects` brand, because only an adopted binding reaches the evaluator at all;
+ *   - the `ID.test` bound inside `read`, because the only throw that reaches this catch is
+ *     `assertionSetHash` at the assertion comparison, which runs AFTER the cohort lookup. A
+ *     binding that got past that lookup matched a pinned baseline record by `surfaceId` and
+ *     `recordId`, so both are pinned values and already well formed. A binding whose identity is
+ *     attacker-chosen never matches, and returns through `refusal()` instead — which is where the
+ *     bound that actually fires now lives (`identityOrNull`), and that one IS tested.
+ *
+ * Both are kept as the catch-all on a trust boundary; the cost of being wrong about "unreachable"
+ * is the whole class this module has spent seven review rounds on. They are NOT counted as tested.
+ * Everything else here now is: reverting the brand-only-null behaviour, the `__proto__` refusal,
+ * the authority ordering and all six operator-output bounds are each killed by a test.
  */
 function safeRecordIdentity(binding) {
   // The row names a record ONLY from data this module already owns.
@@ -638,7 +696,7 @@ function evaluateDelegatedRecordJudgeSigning({
   }
   const strayKeys = Object.keys(binding.sources[0]).filter((key) => !SOURCE_KEYS.has(key));
   if (strayKeys.length > 0) {
-    return refusal(["SOURCE_IDENTITY: the source carries unpinned field(s): " + strayKeys.sort().join(", ")],
+    return refusal(["SOURCE_IDENTITY: the source carries unpinned field(s): " + strayKeys.sort().map(printable).join(", ")],
       ["SOURCE_IDENTITY"]);
   }
   // The source's four capture-derived fields float for the same reason the assertions' three do,
@@ -690,7 +748,7 @@ function evaluateDelegatedRecordJudgeSigning({
     }
   }
   if (!Number.isSafeInteger(signedToday) || signedToday >= delegation.maxAnchorsPerCivilDay) {
-    reasons.push(`DAILY_LIMIT: ${signedToday} anchor(s) already signed for ${civilDate}`);
+    reasons.push(`DAILY_LIMIT: ${printable(signedToday)} anchor(s) already signed for ${printable(civilDate)}`);
   }
   // Required, not optional. Guarded on `typeof stateRoot === "string"`, omitting it — or a
   // lookup that failed and returned null — skipped the only check that keeps a delegation inside
@@ -708,7 +766,7 @@ function evaluateDelegatedRecordJudgeSigning({
   // branded, so a re-check on this path can never fail — and a check that cannot fail, published
   // as though it could, is the same defect as a condition with no implementation.
   if (ownerEpoch !== delegation.ownerEpoch) {
-    reasons.push(`SCOPE: owner epoch ${String(ownerEpoch)} is not the delegated epoch ${delegation.ownerEpoch}`);
+    reasons.push(`SCOPE: owner epoch ${printable(ownerEpoch)} is not the delegated epoch ${delegation.ownerEpoch}`);
   }
   if (ownerPrincipalId !== delegation.ownerPrincipalId) {
     reasons.push("SCOPE: a different owner principal than the delegated one");
@@ -722,7 +780,7 @@ function evaluateDelegatedRecordJudgeSigning({
   const pinned = delegation.baseline.find((record) =>
     record.surfaceId === binding.surfaceId && record.recordId === binding.recordId);
   if (!pinned) {
-    note("COHORT_MEMBERSHIP", `${binding.surfaceId}/${binding.recordId} is not in the pinned cohort`);
+    note("COHORT_MEMBERSHIP", `${printable(binding.surfaceId)}/${printable(binding.recordId)} is not in the pinned cohort`);
     return refusal(reasons, changed);
   }
   const source = binding.sources[0];
@@ -741,13 +799,13 @@ function evaluateDelegatedRecordJudgeSigning({
   if (redirectHosts.length === 0) {
     note("REDIRECT_HOSTS", "no redirect chain recorded");
   } else if (unpinnedHosts.length > 0) {
-    note("REDIRECT_HOSTS", "unpinned host(s): " + unpinnedHosts.join(", "));
+    note("REDIRECT_HOSTS", "unpinned host(s): " + unpinnedHosts.map(printable).join(", "));
   }
   if (source.sourceRole !== pinned.sourceRole) note("SOURCE_IDENTITY", "sourceRole changed");
   if (source.registryEntryHash !== pinned.registryEntryHash) note("SOURCE_IDENTITY", "the registry entry changed");
   // The whole final URL, not just its host: a scheme downgrade or a different path on the same
   // host is a different page, and was permitted while only the hostname was compared.
-  if (source.finalUrl !== pinned.finalUrl) note("REDIRECT_HOSTS", "the request landed on " + String(source.finalUrl));
+  if (source.finalUrl !== pinned.finalUrl) note("REDIRECT_HOSTS", "the request landed on " + printable(source.finalUrl));
   if (binding.sourceAuthority !== pinned.sourceAuthority) note("RECORD_IDENTITY", "the source authority changed");
   if (binding.schemaVersion !== pinned.bindingSchemaVersion) note("RECORD_IDENTITY", "the binding schema changed");
   if (source.captureKind !== pinned.captureKind) note("EXTRACTION_CONTRACT", "the capture kind changed");
@@ -810,7 +868,9 @@ function evaluateDelegatedRecordJudgeSigning({
       requiresHumanJudgment: what.length > 0,
       changed: Object.freeze([...new Set(what)].sort()),
       reasons: Object.freeze([...why]),
-      surfaceId: binding?.surfaceId ?? null, recordId: binding?.recordId ?? null,
+      // Bounded here, on the path every ordinary refusal takes — not only in `safeRecordIdentity`,
+      // which only the evaluator-threw path reaches.
+      surfaceId: identityOrNull(binding?.surfaceId), recordId: identityOrNull(binding?.recordId),
       binding: binding ?? null,
     });
   }
