@@ -179,6 +179,20 @@ describe("rendered locators (version 4)", () => {
   });
 });
 
+describe("the patch applies wherever the runtime is prepared", () => {
+  it("applies inside a directory nested in another git repository (the exact lane's placement)", async () => {
+    // `git apply` resolves `diff --git` paths against an enclosing repository's root and silently
+    // skips them; the patch is a plain unified diff so it applies relative to the runtime root.
+    const repository = path.join(tmp, "enclosing-repository");
+    fs.mkdirSync(repository);
+    const { execFileSync } = await import("node:child_process");
+    execFileSync("git", ["init", "-q"], { cwd: repository });
+    const nested = path.join(repository, "tmp", "candidate", "runtime");
+    extract(nested);
+    expect(() => applyRecordProofRenderedPatch(nested)).not.toThrow();
+  });
+});
+
 describe("the compiler accepts exactly the archive or the archive with this patch", () => {
   const intake = (root) => intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: root, releaseDirectory: tmp,
     ledger: { db: {} }, appSnapshotCommit: "e".repeat(40), asOf: "2026-09-23T00:00:00.000Z" });

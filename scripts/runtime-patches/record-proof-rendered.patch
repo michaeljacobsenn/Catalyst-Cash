@@ -1,8 +1,7 @@
-diff --git a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
-index d811303..ce70e92 100644
+diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
 --- a/lib/catalog-record-html-proof.mjs
 +++ b/lib/catalog-record-html-proof.mjs
-@@ -8,8 +8,13 @@ export const CATALOG_RECORD_HTML_PROOF_MODES = Object.freeze({
+@@ -8,8 +8,13 @@
  export const CATALOG_RECORD_HTML_PROOF_SCOPE_MODES = Object.freeze({
    WHOLE_DOCUMENT_SINGLE_RECORD: "WHOLE_DOCUMENT_SINGLE_RECORD",
    MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE: "MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE",
@@ -16,7 +15,7 @@ index d811303..ce70e92 100644
  export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 2;
  export const CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM =
    "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
-@@ -87,6 +92,21 @@ const ANCHOR_KEYS = Object.freeze([
+@@ -87,6 +92,21 @@
    "valueHash",
  ]);
  const VALUE_ENCODINGS = new Set(["CANONICAL_JSON_SCALAR", "EXACT_STRING"]);
@@ -38,7 +37,7 @@ index d811303..ce70e92 100644
  const SCOPE_CONTAINER_TAGS = Object.freeze([
    "article", "catalog-scope", "div", "li", "main", "section", "tr",
  ]);
-@@ -135,6 +155,31 @@ function textHash(value) {
+@@ -135,6 +155,31 @@
    return crypto.createHash("sha256").update(Buffer.from(value, "utf8")).digest("hex");
  }
  
@@ -70,7 +69,7 @@ index d811303..ce70e92 100644
  function isHash(value) {
    return typeof value === "string" && HASH_RE.test(value);
  }
-@@ -583,12 +628,24 @@ export function resolveCatalogRecordHtmlProof({
+@@ -583,12 +628,24 @@
    expectedRecordIdentity,
    expectedSiblingRecordIdentities,
    expectedCanonicalEntityId = null,
@@ -95,7 +94,7 @@ index d811303..ce70e92 100644
    if (!exactKeys(locator, LOCATOR_KEYS)
      || locator.kind !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE"
      || locator.locatorVersion !== CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION
-@@ -681,7 +738,19 @@ export function buildCatalogRecordHtmlProofLocator({
+@@ -681,7 +738,19 @@
    valueEncoding = "EXACT_STRING",
    recordIdentity,
    siblingRecordIdentities = [],
@@ -115,7 +114,7 @@ index d811303..ce70e92 100644
    const identity = structuralIdentityDescriptor(recordIdentity);
    const siblings = identity
      ? siblingAnchorSetsFromRecordIdentities(
-@@ -744,6 +813,17 @@ function catalogRecordHtmlProofContractDescriptor() {
+@@ -744,6 +813,17 @@
        "TYPED_SOURCE_VISIBLE_SAFE_JSON_SCALAR_EXACT_UNIQUE_WITH_UNICODE_ALPHANUMERIC_BOUNDARIES",
      locatorVersion: CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION,
      proofMode: CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2,
@@ -133,10 +132,11 @@ index d811303..ce70e92 100644
      scopeModes: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES,
      scopePolicy: {
        sharedSource:
-@@ -763,3 +843,320 @@ function catalogRecordHtmlProofContractDescriptor() {
+@@ -762,4 +842,321 @@
+ 
  export function hashCatalogRecordHtmlProofContract() {
    return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
- }
++}
 +
 +// ---- Rendered locators (version 4) ------------------------------------------------------
 +
@@ -453,12 +453,11 @@ index d811303..ce70e92 100644
 +  if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
 +  return resolveRenderedScope(
 +    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts);
-+}
-diff --git a/lib/record-control.mjs b/lib/record-control.mjs
-index 7507188..7a0936b 100644
+ }
+diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
 --- a/lib/record-control.mjs
 +++ b/lib/record-control.mjs
-@@ -11,7 +11,9 @@ import {
+@@ -11,7 +11,9 @@
  import { writeImmutableFile } from "./immutable-write.mjs";
  import {
    CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM,
@@ -468,7 +467,7 @@ index 7507188..7a0936b 100644
    deriveCatalogRecordHtmlProofExtract,
    hashCatalogRecordHtmlProofContract,
    resolveCatalogRecordHtmlProof,
-@@ -262,6 +264,9 @@ const CONTROL_ROUTES = new Set([
+@@ -262,6 +264,9 @@
    "DETERMINISTIC_WATCHER", "SOURCE_CAPABILITY_QUEUE", "SOURCE_DISCOVERY_QUEUE",
  ]);
  const EXPANSION_GATE_STATES = new Set(["NOT_APPLICABLE", "WEEKLY_EXPANSION_REQUIRED"]);
@@ -478,7 +477,7 @@ index 7507188..7a0936b 100644
  const ASSERTION_ROLES = new Set([
    "SOURCE_FACT", "SOURCE_URL", "LIFECYCLE_SOURCE", "MONETARY_FACT",
  ]);
-@@ -1821,8 +1826,22 @@ function validateReceiptAssertionValue(
+@@ -1821,8 +1826,22 @@
      resolved = resolveJsonPointer(extract, locator.sourcePointer);
    } else if (locator.kind === "SOURCE_VISIBLE_STRUCTURAL_SCOPE") {
      const siblingIdentities = expectedHtmlSiblingIdentities(record, source, plan);
@@ -501,7 +500,7 @@ index 7507188..7a0936b 100644
        ? resolveCatalogRecordHtmlProof({
            extractText: extractBytes.toString("utf8"),
            locator: assertion.locator,
-@@ -1830,6 +1849,7 @@ function validateReceiptAssertionValue(
+@@ -1830,6 +1849,7 @@
            expectedRecordIdentity: record.recordIdentity,
            expectedSiblingRecordIdentities: siblingIdentities,
            expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
@@ -509,7 +508,7 @@ index 7507188..7a0936b 100644
          })
        : { errors: ["SOURCE_LOCATOR_RUNTIME_INPUT_INVALID"] };
      if (result.errors.length > 0) {
-@@ -1855,6 +1875,20 @@ function validateReceiptAssertionValue(
+@@ -1855,6 +1875,20 @@
            ? source.observedAt.slice(0, 10)
            : source.observedAt;
      resolved = { found: true, value };
@@ -530,8 +529,7 @@ index 7507188..7a0936b 100644
    } else {
      fail(
        "RECORD_RELEASE_INVALID",
-diff --git a/runtime-package-manifest-v19.1.json b/runtime-package-manifest-v19.1.json
-index 5e9d1ed..bea3ab3 100644
+diff -ruN a/runtime-package-manifest-v19.1.json b/runtime-package-manifest-v19.1.json
 --- a/runtime-package-manifest-v19.1.json
 +++ b/runtime-package-manifest-v19.1.json
 @@ -81,8 +81,8 @@
