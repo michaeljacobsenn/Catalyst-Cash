@@ -10,6 +10,10 @@
 // spec, the production anchor builder, the accepted reader (archive + the pinned rendered-proof
 // patch), and the compiler with its independent v5 replay of the same bytes. What is TEST: the
 // transport receipt signer and its clock, the official-host and record-judge keys, and the ledger.
+// Also TEST: source registration uses the fixture's own candidate page (no issuer page carries the
+// scope marker the registration gateway requires), the fixture records the FULL observation's
+// watcher fact bindings as satisfied, and the TEST receipt records no redirect although the real
+// Costco capture went through a 301 (its requested URL is what the record's /source proves).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -162,7 +166,7 @@ describe("unsupported, ambiguous, missing, contradictory and changed evidence is
   });
 
   it("refuses a page on which the card is not named at all", () => {
-    const error = refusal(() => bind(mutated((page) => page.replaceAll(/Costco Anywhere Visa(<sup>)?(&reg;|®)?(<\/sup>)? Card by Citi/gu, "the card"))));
+    const error = refusal(() => bind(mutated((page) => page.replaceAll(/Costco Anywhere Visa(<sup>)?(&reg;|®)?(<\/sup>)? Card by Citi/giu, "the card"))));
     expect(error.code).toBe("ANCHOR_RECORD_IDENTITY_UNRESOLVED");
     expect(error.errors).toEqual(["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]);
   });
@@ -296,14 +300,14 @@ describe("through the production anchor, the accepted reader and the compiler (T
     const internal = await reassemble(() => JSON.stringify({ kind: "INTERNAL_RECORD_METADATA", metadataClass: "INTERNAL_REVIEW_DATE",
       sourcePointer: "/catch-all" }), "internal");
     expect(internal.message).toMatch(/internal metadata locator is invalid/u);
-    const declared = await reassemble((assertion) => {
-      const locator = JSON.parse(assertion.locator);
-      return html.buildCatalogRecordHtmlProofLocator({ locatorVersion: 4, sourcePointer: "/catch-all", context: locator.context,
-        contextOccurrence: locator.contextOccurrence, valueText: "cash back", valueOccurrence: 0, valueEncoding: "DECLARED_TERM",
-        declaredValue: "one", recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
-        competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(f.plan.records.map((r) => r.recordIdentity),
-          record.recordIdentity.canonicalEntityId) });
-    }, "declared");
+    // The builder refuses to write this (the vocabulary has no /catch-all entry); the reader must
+    // refuse it on its own, so the locator is the valid /currency one re-pointed by hand.
+    const currencyLocator = JSON.parse(anchor.bindings.find((binding) => binding.recordId === RECORD_ID).assertions
+      .find((entry) => entry.fieldPath === "/currency").locator);
+    const canonical = (value) => Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+      : value && typeof value === "object" ? "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}"
+        : JSON.stringify(value);
+    const declared = await reassemble(() => canonical({ ...currencyLocator, sourcePointer: "/catch-all" }), "declared");
     expect(declared.message).toMatch(/declared term is not permitted/u);
   }, 120_000);
 });

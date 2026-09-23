@@ -35,7 +35,9 @@ const PLACEHOLDER = "{value}";
 const HASH = /^[a-f0-9]{64}$/u;
 const TERM_VALUE = /^[A-Za-z0-9_]{1,64}$/u;
 const GROUPED_DECIMAL = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u;
-const PRESENTATION_MARKS = /[®℠™]/u;
+const PRESENTATION_MARKS = /[\u00ae\u2120\u2122]/u;
+// The accepted proof's reserved structure delimiters: never part of an authored statement.
+const STRUCTURE_DELIMITERS = /[\u001e\u001f]/u;
 const MAX_TEMPLATE_LENGTH = 512;
 const MAX_TEMPLATES = 4;
 
@@ -53,7 +55,8 @@ const recordKey = (row) => row.surfaceId + "\u0000" + row.recordId;
 
 function auditedText(value) {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_TEMPLATE_LENGTH
-    && value.trim() === value && value.replace(/\s+/gu, " ") === value && !PRESENTATION_MARKS.test(value);
+    && value.trim() === value && value.replace(/\s+/gu, " ") === value && !PRESENTATION_MARKS.test(value)
+    && !STRUCTURE_DELIMITERS.test(value);
 }
 
 function validateTemplates(entry, where) {
@@ -162,8 +165,10 @@ function valuePattern(entry) {
     case "GROUPED_DECIMAL_NUMBER": return "(?<![\\p{L}\\p{N}.,])([1-9]\\d{0,2}(?:,\\d{3})+(?:\\.\\d+)?)(?![\\p{N}])";
     case "EXACT_STRING": return "(.+?)";
     case "DECLARED_TERM":
+      // Each wording is a whole token: "cash back" does not match inside "nocash back".
       return "(" + Object.keys(entry.renderings).sort((left, right) => right.length - left.length || (left < right ? -1 : 1))
-        .map(escapeRegExp).join("|") + ")";
+        .map((rendering) => (/^[\p{L}\p{N}]/u.test(rendering) ? "(?<![\\p{L}\\p{N}])" : "") + escapeRegExp(rendering)
+          + (/[\p{L}\p{N}]$/u.test(rendering) ? "(?![\\p{L}\\p{N}])" : "")).join("|") + ")";
     default: return fail("PILOT_PROOF_SPEC_INVALID", entry.encoding);
   }
 }

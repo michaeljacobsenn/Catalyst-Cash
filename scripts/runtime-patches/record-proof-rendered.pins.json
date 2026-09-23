@@ -1,7 +1,7 @@
 {
   "lib/catalog-record-html-proof.mjs": {
     "before": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
-    "after": "4bfbd46ece69a524b5d1aef37f3fc55ba6b45cdb5e848e71978a7bef4f59cc0f"
+    "after": "ee619c42a0447258cac81a8bbc391cc68931b1d779f2faa52d99d6a8708c727d"
   },
   "lib/record-control.mjs": {
     "before": "7e71bcb7c17a3aeeef1515571c1081e91924730c54f1e761b3bb317e6457d113",
@@ -9,6 +9,6 @@
   },
   "runtime-package-manifest-v19.1.json": {
     "before": "544c089441220cc300e9573229e4d66b63b95ee51a7593a4ffde8710105fa14e",
-    "after": "6deca849c6f2a2f88d2aac9da18139528875e36bcbb4409f196f88826807348e"
+    "after": "15cec1d327bb98c2cf9c591bdfa02f1c9b1c3d445ddd4588be96ffcd449775df"
   }
 }

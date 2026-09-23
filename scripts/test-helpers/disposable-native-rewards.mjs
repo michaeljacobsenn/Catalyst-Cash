@@ -23,7 +23,7 @@ const candidateBody = (records, rawById) => records.map((r) =>
 
 /**
  * The proof spec for this fixture's own synthetic page, which prints each fact as
- * `<fieldPath> <JSON value>` after an `<h1>` naming the card. It is authored for that wording
+ * `<fieldPath> <JSON value>` after an `<h1>Card name: …</h1>`. It is authored for that wording
  * exactly as a reviewer authors a real page's spec for its wording; production never derives a
  * spec from the value it proves.
  */
@@ -40,7 +40,7 @@ export function syntheticProofSpecRecord(record, sourceUrl) {
       }
       if (assertion.fieldPath === "/cardKey") {
         return { fieldPath: "/cardKey", basis: "ISSUER_STATED", encoding: "EXACT_STRING",
-          templates: ["\u001eO:main\u001f {value} " + sourceUrl] };
+          templates: ["Card name: {value} " + sourceUrl] };
       }
       return typeof assertion.value === "string"
         ? { fieldPath: assertion.fieldPath, basis: "ISSUER_STATED", encoding: "EXACT_STRING",
@@ -187,7 +187,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     const facts = r.requiredAssertions.filter((assertion) => assertion !== identity)
       .map((a) => `${a.fieldPath} ${JSON.stringify(a.value)}`).join(" ");
     const text = texts[r.recordId] || "Earn unlimited 1.5% cash back on every purchase.";
-    return [r.recordId, `<main>${identity ? `<h1>${identity.value}</h1>` : ""}${capturedSource(r).url} ${facts} ${text}</main>`];
+    return [r.recordId, `<main>${identity ? `<h1>Card name: ${identity.value}</h1>` : ""}${capturedSource(r).url} ${facts} ${text}</main>`];
   }));
   const recordsByUrl = Map.groupBy(selectedRecords, (record) => capturedSource(record).url);
   const recordsBySource = new Map();

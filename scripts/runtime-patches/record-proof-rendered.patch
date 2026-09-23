@@ -1,5 +1,5 @@
 diff --git a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
-index d811303..503997b 100644
+index d811303..6c6454e 100644
 --- a/lib/catalog-record-html-proof.mjs
 +++ b/lib/catalog-record-html-proof.mjs
 @@ -8,8 +8,13 @@ export const CATALOG_RECORD_HTML_PROOF_MODES = Object.freeze({
@@ -16,7 +16,7 @@ index d811303..503997b 100644
  export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 2;
  export const CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM =
    "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
-@@ -87,6 +92,15 @@ const ANCHOR_KEYS = Object.freeze([
+@@ -87,6 +92,21 @@ const ANCHOR_KEYS = Object.freeze([
    "valueHash",
  ]);
  const VALUE_ENCODINGS = new Set(["CANONICAL_JSON_SCALAR", "EXACT_STRING"]);
@@ -29,15 +29,40 @@ index d811303..503997b 100644
 +const GROUPED_DECIMAL_RE = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u;
 +const DECLARED_TERM_VALUE_RE = /^[A-Za-z0-9_]{1,64}$/u;
 +const PRESENTATION_MARK_RE = /[\u00ae\u2120\u2122]/gu;
++// The only issuer wordings a rendered locator may read as one of our string tokens, by field
++// pattern. A wording outside this reviewed table is refused by the reader, whatever a signer says.
++const DECLARED_TERM_VOCABULARY = Object.freeze({
++  "/bonusRules/*/merchantBrands/*": Object.freeze({ Costco: "costco" }),
++  "/currency": Object.freeze({ "cash back": "CASH" }),
++});
  const SCOPE_CONTAINER_TAGS = Object.freeze([
    "article", "catalog-scope", "div", "li", "main", "section", "tr",
  ]);
-@@ -135,6 +149,12 @@ function textHash(value) {
+@@ -135,6 +155,31 @@ function textHash(value) {
    return crypto.createHash("sha256").update(Buffer.from(value, "utf8")).digest("hex");
  }
  
 +// Registered-trademark, service-mark and trademark signs are typography, not wording:
 +// "Visa<sup>®</sup> Card" and "Visa Card" state the same name.
++function fieldPatternOf(pointer) {
++  return pointer.split("/").map((segment) => /^\d+$/u.test(segment) ? "*" : segment).join("/");
++}
++
++function declaredTermPermitted(pointer, valueText, declaredValue) {
++  const vocabulary = DECLARED_TERM_VOCABULARY[fieldPatternOf(pointer)];
++  return Boolean(vocabulary) && Object.hasOwn(vocabulary, valueText) && vocabulary[valueText] === declaredValue;
++}
++
++// Read as printed: the value's own characters are the whole token on the page, not a piece of a
++// longer word or number ("14%" does not state 4; "$7,000,000" and "$7,000.50" do not state 7,000).
++function valueStandsAlone(scope, index, valueText, numeric) {
++  const before = scope.slice(0, index);
++  const after = scope.slice(index + valueText.length);
++  if (/[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(valueText)) return false;
++  if (/^[\p{L}\p{N}]/u.test(after) && /[\p{L}\p{N}]$/u.test(valueText)) return false;
++  return !numeric || !(/\p{N}[.,]$/u.test(before) || /^[.,]\p{N}/u.test(after));
++}
++
 +function presentationNormalized(value) {
 +  return String(value).replace(PRESENTATION_MARK_RE, " ").replace(/\s+/gu, " ").trim();
 +}
@@ -45,7 +70,7 @@ index d811303..503997b 100644
  function isHash(value) {
    return typeof value === "string" && HASH_RE.test(value);
  }
-@@ -583,12 +603,24 @@ export function resolveCatalogRecordHtmlProof({
+@@ -583,12 +628,24 @@ export function resolveCatalogRecordHtmlProof({
    expectedRecordIdentity,
    expectedSiblingRecordIdentities,
    expectedCanonicalEntityId = null,
@@ -70,7 +95,7 @@ index d811303..503997b 100644
    if (!exactKeys(locator, LOCATOR_KEYS)
      || locator.kind !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE"
      || locator.locatorVersion !== CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION
-@@ -681,7 +713,19 @@ export function buildCatalogRecordHtmlProofLocator({
+@@ -681,7 +738,19 @@ export function buildCatalogRecordHtmlProofLocator({
    valueEncoding = "EXACT_STRING",
    recordIdentity,
    siblingRecordIdentities = [],
@@ -90,14 +115,16 @@ index d811303..503997b 100644
    const identity = structuralIdentityDescriptor(recordIdentity);
    const siblings = identity
      ? siblingAnchorSetsFromRecordIdentities(
-@@ -744,6 +788,15 @@ function catalogRecordHtmlProofContractDescriptor() {
+@@ -744,6 +813,17 @@ function catalogRecordHtmlProofContractDescriptor() {
        "TYPED_SOURCE_VISIBLE_SAFE_JSON_SCALAR_EXACT_UNIQUE_WITH_UNICODE_ALPHANUMERIC_BOUNDARIES",
      locatorVersion: CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION,
      proofMode: CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2,
 +    renderedLocatorPolicy: {
-+      declaredTerm: "STRING_TOKEN_VALUE_DECLARED_FOR_EXACT_ISSUER_RENDERING_IN_CONTEXT",
++      declaredTerm: "STRING_TOKEN_FROM_THE_PINNED_VOCABULARY_FOR_AN_EXACT_ISSUER_RENDERING_IN_CONTEXT",
++      declaredTermVocabulary: DECLARED_TERM_VOCABULARY,
++      valueToken: "VALUE_IS_A_WHOLE_TOKEN_OF_THE_PAGE_AND_A_NUMBER_IS_NOT_PART_OF_A_LONGER_NUMBER",
 +      dedicatedSourceIdentity:
-+        "EVERY_TARGET_ANCHOR_PRESENT_AND_STRICTLY_MORE_FREQUENT_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
++        "EVERY_TARGET_ANCHOR_PRESENT_AND_STRICTLY_MORE_FREQUENT_CASE_INSENSITIVELY_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
 +      groupedDecimal: "COMMA_GROUPED_THOUSANDS_DECIMAL_PARSED_TO_JSON_NUMBER",
 +      locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
 +      presentationNormalization: "REMOVE_REGISTERED_SERVICE_TRADE_MARK_SIGNS_COLLAPSE_WHITESPACE_V1",
@@ -106,7 +133,7 @@ index d811303..503997b 100644
      scopeModes: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES,
      scopePolicy: {
        sharedSource:
-@@ -763,3 +816,306 @@ function catalogRecordHtmlProofContractDescriptor() {
+@@ -763,3 +843,317 @@ function catalogRecordHtmlProofContractDescriptor() {
  export function hashCatalogRecordHtmlProofContract() {
    return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
  }
@@ -183,10 +210,13 @@ index d811303..503997b 100644
 +    return { errors: ["SOURCE_LOCATOR_SCOPE_UNCHECKED_EMBED"] };
 +  }
 +  if (siblingAnchorSets.length === 0) {
++    // Names are counted without regard to case, so a rival printed in capitals still competes.
++    const folded = text.toLowerCase();
 +    for (const anchor of identityAnchorFields) {
-+      const own = renderedAnchorText(anchor);
-+      const rivals = competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [];
-+      const counts = claimedOccurrenceCounts(text, [own, ...rivals]);
++      const own = renderedAnchorText(anchor).toLowerCase();
++      const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
++        .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
++      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
 +      if (counts.get(own) === 0) return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
 +      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
 +        return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
@@ -280,6 +310,8 @@ index d811303..503997b 100644
 +    || valueOccurrence < 0
 +    || !RENDERED_VALUE_ENCODINGS.has(valueEncoding)
 +    || !renderedValue(valueEncoding, normalizedValueText, declaredValue).valid
++    || (valueEncoding === "DECLARED_TERM"
++      && !declaredTermPermitted(sourcePointer, normalizedValueText, declaredValue))
 +    || exactTypedOccurrences(normalizedContext, normalizedValueText)[valueOccurrence] === undefined) {
 +    throw new TypeError("catalog record HTML proof rendered locator is invalid");
 +  }
@@ -368,6 +400,10 @@ index d811303..503997b 100644
 +  }
 +  const decoded = renderedValue(locator.valueEncoding, valueText, locator.declaredValue);
 +  if (!decoded.valid) return { errors: ["SOURCE_LOCATOR_VALUE_ENCODING_INVALID"] };
++  if (locator.valueEncoding === "DECLARED_TERM"
++    && !declaredTermPermitted(locator.sourcePointer, valueText, locator.declaredValue)) {
++    return { errors: ["SOURCE_LOCATOR_DECLARED_TERM_UNDECLARED"] };
++  }
 +  const inputs = renderedIdentityInputs(
 +    expectedRecordIdentity, expectedSiblingRecordIdentities, expectedCompetingRecordIdentities);
 +  if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
@@ -391,8 +427,10 @@ index d811303..503997b 100644
 +  if (scope.scopeMode !== locator.scopeMode) return { errors: ["SOURCE_LOCATOR_SCOPE_MODE_MISMATCH"] };
 +  const contextIndex = exactOccurrences(scope.scope, context)[locator.contextOccurrence];
 +  if (contextIndex === undefined) return { errors: ["SOURCE_LOCATOR_CONTEXT_UNRESOLVED"] };
-+  if (exactTypedOccurrences(context, valueText)[locator.valueOccurrence] === undefined) {
-+    return { errors: ["SOURCE_LOCATOR_VALUE_UNRESOLVED"] };
++  const valueIndex = exactTypedOccurrences(context, valueText)[locator.valueOccurrence];
++  if (valueIndex === undefined) return { errors: ["SOURCE_LOCATOR_VALUE_UNRESOLVED"] };
++  if (!valueStandsAlone(scope.scope, contextIndex + valueIndex, valueText, typeof decoded.value === "number")) {
++    return { errors: ["SOURCE_LOCATOR_VALUE_NOT_A_WHOLE_TOKEN"] };
 +  }
 +  return { errors: [], value: decoded.value };
 +}
@@ -490,7 +528,7 @@ index 7507188..7a0936b 100644
      fail(
        "RECORD_RELEASE_INVALID",
 diff --git a/runtime-package-manifest-v19.1.json b/runtime-package-manifest-v19.1.json
-index 5e9d1ed..86207a9 100644
+index 5e9d1ed..c45c0c6 100644
 --- a/runtime-package-manifest-v19.1.json
 +++ b/runtime-package-manifest-v19.1.json
 @@ -81,8 +81,8 @@
@@ -499,8 +537,8 @@ index 5e9d1ed..86207a9 100644
        "path": "lib/catalog-record-html-proof.mjs",
 -      "byteLength": 27937,
 -      "sha256": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93"
-+      "byteLength": 45708,
-+      "sha256": "4bfbd46ece69a524b5d1aef37f3fc55ba6b45cdb5e848e71978a7bef4f59cc0f"
++      "byteLength": 48062,
++      "sha256": "ee619c42a0447258cac81a8bbc391cc68931b1d779f2faa52d99d6a8708c727d"
      },
      {
        "path": "lib/content.mjs",
@@ -520,5 +558,5 @@ index 5e9d1ed..86207a9 100644
      }
    ],
 -  "rootHash": "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32"
-+  "rootHash": "fe47c7930aff95de9a68a9b7e32fbcf6419eb2a88950ef6e3c9434d16d194dd1"
++  "rootHash": "aac93fdc4e859c015296b3cbd26ae217820f7022cd4bd89c37325a75f6d13902"
  }

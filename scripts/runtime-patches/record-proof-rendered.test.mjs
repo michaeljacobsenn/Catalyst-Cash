@@ -125,6 +125,51 @@ describe("rendered locators (version 4)", () => {
     expect(resolve(text, card, [plus], locator, "/catch-all").errors).toEqual(["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"]);
   });
 
+  it("reads a value only as a whole token of the page, never inside a longer word or number", () => {
+    const cases = [
+      ["Acme Visa Card: 14% cash back on gas", "4% cash back on gas", "4", "CANONICAL_JSON_SCALAR"],
+      ["Acme Visa Card: 1.55% cash back on gas", "55% cash back on gas", "55", "CANONICAL_JSON_SCALAR"],
+      ["Acme Visa Card: the first $7,000,000 per year", "the first $7,000", "7,000", "GROUPED_DECIMAL_NUMBER"],
+      ["Acme Visa Card: the first $7,000.50 per year", "the first $7,000", "7,000", "GROUPED_DECIMAL_NUMBER"],
+    ];
+    for (const [body, context, valueText, valueEncoding] of cases) {
+      const locator = v4(card, [], { sourcePointer: "/gas", context, valueText, valueEncoding });
+      expect(resolve(page(body), card, [], locator, "/gas").errors, body).toEqual(["SOURCE_LOCATOR_VALUE_NOT_A_WHOLE_TOKEN"]);
+    }
+    const fine = v4(card, [], { sourcePointer: "/gas", context: "4% cash back on gas", valueText: "4", valueEncoding: "CANONICAL_JSON_SCALAR" });
+    expect(resolve(page("Acme Visa Card: 4% cash back on gas."), card, [], fine, "/gas")).toEqual({ errors: [], value: 4 });
+  });
+
+  it("accepts a declared term only from the reader's pinned vocabulary, at build and at read", () => {
+    expect(() => v4(card, [], { sourcePointer: "/currency", context: "1% cash back", valueText: "cash back",
+      valueEncoding: "DECLARED_TERM", declaredValue: "AA_AADVANTAGE" })).toThrow(/rendered locator is invalid/u);
+    const good = JSON.parse(v4(card, [], { sourcePointer: "/currency", context: "1% cash back", valueText: "cash back",
+      valueEncoding: "DECLARED_TERM", declaredValue: "CASH" }));
+    const forged = canon({ ...good, declaredValue: "AA_AADVANTAGE" });
+    expect(resolve(page("Acme Visa Card: 1% cash back"), card, [], forged, "/currency").errors)
+      .toEqual(["SOURCE_LOCATOR_DECLARED_TERM_UNDECLARED"]);
+    expect(resolve(page("Acme Visa Card: 1% cash back"), card, [], canon(good), "/currency")).toEqual({ errors: [], value: "CASH" });
+  });
+
+  it("counts a rival printed in capitals", () => {
+    const text = page("ACME VISA BUSINESS CARD earns 1% cash back. ACME VISA BUSINESS CARD. Acme Visa Card.");
+    const locator = v4(card, [business], { sourcePointer: "/catch-all", context: "earns 1% cash back", valueText: "1",
+      valueEncoding: "CANONICAL_JSON_SCALAR" });
+    expect(resolve(text, card, [business], locator, "/catch-all").errors).toEqual(["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"]);
+  });
+
+  it("on a shared source, reads only inside the record's own container", () => {
+    const text = page("<ul><li>Acme Visa Card earns 1% cash back</li><li>Acme Visa Business Card earns 2% cash back</li></ul>");
+    const shared = (context, valueText) => patched.buildCatalogRecordHtmlProofLocator({ locatorVersion: 4, recordIdentity: card,
+      siblingRecordIdentities: [business], competingRecordIdentities: [business], sourcePointer: "/catch-all", context, valueText,
+      valueEncoding: "CANONICAL_JSON_SCALAR" });
+    const read = (locator) => patched.resolveCatalogRecordHtmlProof({ extractText: text, locator, fieldPath: "/catch-all",
+      expectedRecordIdentity: card, expectedSiblingRecordIdentities: [business], expectedCanonicalEntityId: card.canonicalEntityId,
+      expectedCompetingRecordIdentities: [business] });
+    expect(read(shared("earns 1% cash back", "1"))).toEqual({ errors: [], value: 1 });
+    expect(read(shared("earns 2% cash back", "2")).errors).toEqual(["SOURCE_LOCATOR_CONTEXT_UNRESOLVED"]);
+  });
+
   it("refuses a locator whose competing-identity set differs from the reader's", () => {
     const other = identity("Other Card");
     const text = page("Acme Visa Card earns 1% cash back.");
@@ -141,6 +186,16 @@ describe("the compiler accepts exactly the archive or the archive with this patc
   it("verifies both byte-sets, then refuses the fake ledger on identity", async () => {
     await expect(intake(archiveRoot)).rejects.toThrow(/native CatalogLedger identity required/u);
     await expect(intake(patchedRoot)).rejects.toThrow(/native CatalogLedger identity required/u);
+  });
+
+  it("refuses any other byte change, in a pinned file or elsewhere", async () => {
+    for (const [label, relative] of [["pinned", "lib/record-control.mjs"], ["unpinned", "lib/control-plane.mjs"]]) {
+      const drifted = path.join(tmp, "drifted-" + label);
+      fs.cpSync(patchedRoot, drifted, { recursive: true });
+      fs.chmodSync(path.join(drifted, relative), 0o600);
+      fs.appendFileSync(path.join(drifted, relative), "\n// drift\n");
+      await expect(intake(drifted)).rejects.toThrow(/native verifier bytes drift/u);
+    }
   });
 
   it("refuses a verifier that mixes archive and patched files", async () => {

@@ -30,7 +30,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     // previous pin (7a0f92c8…, reproduced exactly from e15731be) only in lib/catalog-record-html-proof.mjs,
     // lib/record-control.mjs and the package manifest's records of their hashes — the pinned
     // scripts/runtime-patches/record-proof-rendered.patch.
-    outputRootHash: "107a8146c93e8a7b8242f9887baf60eaaa97eead74a0d7c7828132e84e934e4a",
+    outputRootHash: "45f7ecb0991a102f43caeba53e51d900415f538a7678302e9b5c91e46cde341c",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
