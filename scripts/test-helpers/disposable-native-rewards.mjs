@@ -9,6 +9,8 @@ import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anch
 import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
 import { validatePilotProofSpec } from "../freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "../runtime-patches/record-proof-rendered.mjs";
+import { applyPilotRealPageRegistrationPatch } from "../runtime-patches/pilot-real-page-registration-package.mjs";
+import { applyPilotRealPageTestReplayPatch } from "../runtime-patches/pilot-real-page-test-replay-package.mjs";
 
 const ordered = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const key = (r) => r.surfaceId + "\0" + r.recordId;
@@ -141,6 +143,8 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // The accepted verifier as production prepares it: the archive plus the pinned rendered
   // record-proof patch.
   applyRecordProofRenderedPatch(runtimeRoot);
+  await applyPilotRealPageRegistrationPatch(runtimeRoot);
+  await applyPilotRealPageTestReplayPatch(runtimeRoot);
   const native = async (name) => import(pathToFileURL(path.join(runtimeRoot, name)).href);
   const control = await native("lib/control-plane.mjs");
   const html = await native("lib/catalog-record-html-proof.mjs");
@@ -195,8 +199,9 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const sources = [...recordsByUrl].map(([url, sourceRecords], index) => {
     const transportHostname = new globalThis.URL(url).hostname;
     const authorityHostname = transportHostname.replace(/^www\./u, "");
-    const candidateText = candidateBody(sourceRecords, rawById);
-    const capture = captures.persistCaptureObject(stateRoot, Buffer.from(candidateText));
+    const candidateText = sourceRecords.length === 1 && registrationPages[sourceRecords[0].recordId]
+      ? registrationPages[sourceRecords[0].recordId] : Buffer.from(candidateBody(sourceRecords, rawById));
+    const capture = captures.persistCaptureObject(stateRoot, candidateText);
     const sourceId = "disposable-native-source-" + index;
     recordsBySource.set(sourceId, sourceRecords);
     return { sourceId, fetchMode: "HTTP",
@@ -240,7 +245,8 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     } };
 }
 
-export async function prepareDisposableNativeRegistry(f, now) {
+export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrationBytes = null,
+  mutateRegistrationReceipt = null, mutateRegistrationPacket = null } = {}) {
   const { ledger, control: { hashJson: hash, canonicalJson, AttemptPublisher }, captures, manifest, stateRoot } = f;
   const recordCapture = (bytes) => {
     const ref = captures.persistCaptureObject(stateRoot, bytes);
@@ -284,21 +290,25 @@ export async function prepareDisposableNativeRegistry(f, now) {
     const coverage = publishCoverage();
     const mutationAt = new Date(Date.parse(now) + index + 1).toISOString();
     const records = f.recordsBySource.get(source.sourceId);
-    // Registration (ADD_SOURCE) needs a page that marks the record's scope with its canonical
-    // entity id, which no issuer page does; it stays on the fixture's candidate even for a real
-    // page. Only the FULL capture below serves the real bytes.
-    const candidateBytes = records.length === 1 && f.registrationPages[records[0].recordId]
+    // This fixture's candidate receipt is TEST transport, not historical network authentication.
+    // The reviewed schema-2 route receives unchanged retained bytes; legacy fixtures keep schema 1.
+    const reviewedRealPage = records.length === 1 && f.registrationPages[records[0].recordId];
+    const candidateBytes = reviewedRealPage
       ? f.registrationPages[records[0].recordId] : Buffer.from(candidateBody(records, f.rawById));
-    const raw = recordCapture(candidateBytes);
+    const raw = recordCapture(reviewedRealPage && mutateRegistrationBytes
+      ? mutateRegistrationBytes(candidateBytes) : candidateBytes);
     const sourceUrl = source.urls[0];
     const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
     const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
     const registryHash = hash(source);
-    const receipt = { schemaVersion: 2, receiptType: "CANDIDATE_PINNED_FETCH", sourceId: source.sourceId,
+    const receiptType = reviewedRealPage ? "TEST_RETAINED_PACKAGE_REPLAY" : "TEST_SYNTHETIC_CAPTURE";
+    const receipt = { schemaVersion: 2, receiptType, sourceId: source.sourceId,
       sourceRegistryHash: registryHash, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
       finalHost: hostname, allowedHosts: receiptAllowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
-      transport: "PINNED_HTTPS", httpStatus: 200, contentType: "text/html", selectorRef: null,
+      transport: receiptType, httpStatus: 200, contentType: "text/html", selectorRef: null,
+      ...(reviewedRealPage ? { replayPackageSha256: "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b" } : {}),
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now };
+    if (reviewedRealPage) mutateRegistrationReceipt?.(receipt);
     const rr = recordCapture(Buffer.from(canonicalJson(receipt) + "\n"));
     ledger.db.prepare(`INSERT INTO candidate_capture_receipts(receipt_hash,source_id,source_registry_hash,source_role,requested_url,final_url,
       final_host,allowed_hosts_json,redirect_hosts_json,fetch_mode,http_status,content_type,selector_ref,content_object_hash,content_hash,byte_length,retrieved_at,created_at)
@@ -306,12 +316,15 @@ export async function prepareDisposableNativeRegistry(f, now) {
       hostname, canonicalJson(receiptAllowedHosts), canonicalJson([hostname]), "HTTP", 200, "text/html", null, raw.objectHash, raw.contentHash, raw.byteLength, now, now);
     const citation = { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now, selectorRef: null, receiptHash: rr.objectHash };
-    const packet = { schemaVersion: 1, packetType: "DISCOVERY_PROPOSAL", proposalId: "disposable-proposal-" + index, generatedAt: mutationAt,
+    const packet = { schemaVersion: reviewedRealPage ? 2 : 1,
+      ...(reviewedRealPage ? { registrationPolicyHash: "13ba79e9fb8a024b34c1fab8b3d5f81f8211f901ad5c9ea7ada09ec4eae5657c" } : {}),
+      packetType: "DISCOVERY_PROPOSAL", proposalId: "disposable-proposal-" + index, generatedAt: mutationAt,
       actor: "catalog-weekly-expansion", kind: "EXPANSION_CANDIDATE", targetEventId: null, observationRef: null,
       mutation: { operation: "ADD_SOURCE", sourceId: source.sourceId, replacesSourceId: null, source,
         expectedManifestHash: f.control.sha256Hex(fs.readFileSync(manifestPath)), nextCatalogVersion: now.slice(0, 10) + "." + (index + 2) },
       contractEvidenceHashes: [...new Set(records.map((r) => coverage.surfaceHashes.get(r.surfaceId))), coverage.censusHash], findings: source.facts.map((fact) => ({ factId: fact.factId, surfaceId: fact.surfaceId,
         claims: fact.assertions.map((a) => ({ ...a, qualifiers: {} })), citations: [citation] })) };
+    if (reviewedRealPage) mutateRegistrationPacket?.(packet);
     const submitted = proposal.submitDiscoveryProposal(ledger, packet);
     mutation.applyManifestProposal({ ledger, eventId: submitted.event.eventId, proposalHash: submitted.packetHash,
       manifestRoot, manifestPath, actor: "catalog-sole-writer", now: new Date(mutationAt) });

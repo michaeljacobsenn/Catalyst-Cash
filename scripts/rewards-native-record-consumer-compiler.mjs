@@ -25,6 +25,13 @@ const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c79
 // and the internal review-date locator. Its two files are pinned; a verifier is either the
 // archive exactly, or the archive with exactly this patch — never a mixture.
 const RECORD_PROOF_PINS_HASH = "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7e0a5a04e37fe0e6b";
+const REVIEWED_REGISTRATION_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
+const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "9eadb0cf4704eba0ac19d5d79162b166937df4ddfa3ef5ba9dea59f903a015bd";
+const TEST_REPLAY_MANIFEST_SHA256 = "dae69e96d8ceddadf9946936a12c610d3747928c34916187eb662d174839430c";
+const REVIEWED_REGISTRATION_ROOT_SHA256 = "8a5df3381c46c556d01dec8c2a3e4def021e078cfa9ffe249783f787430120ac";
+const TEST_REPLAY_ROOT_SHA256 = "2a507b3dc782c1dc677347debb1c74b82710e4e3334abe23cfe730fb7d12f65b";
+const REVIEWED_CANDIDATE_SHA256 = "c1bd731388f968f6a83ba39dececdec6a889b5c2e30c72e03e7d46a2be2997bb";
+const TEST_CANDIDATE_SHA256 = "0767d2f903196a4cbf8e3e49cf4e59efb1699a7ce79d6ea809df4c961772414e";
 const AUTHENTICATED_RELEASES = new WeakMap();
 const UNRESOLVED_POLICY_DEBT_RECORD_IDS = new Set([
   "rewards-card:costco-anywhere-visa-business-card-by-citi",
@@ -103,6 +110,8 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
   const root = fs.realpathSync(runtimeRoot);
   if (root !== path.resolve(runtimeRoot)) throw new TypeError("native verifier root symlink");
   const variants = new Set();
+  let registration = false;
+  let testReplay = false;
   for (const [relative, encoded] of JSON.parse(zlib.gunzipSync(archive))) {
     const file = path.join(root, relative);
     if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) {
@@ -117,11 +126,51 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
       if (Object.hasOwn(patched, relative)) variants.add("ARCHIVE");
     } else if (Object.hasOwn(patched, relative) && actual === patched[relative].after) {
       variants.add("RECORD_PROOF_RENDERED");
+    } else if (relative === "lib/proposal-gateway.mjs" && actual === REVIEWED_REGISTRATION_GATEWAY_SHA256) {
+      registration = true;
+    } else if (relative === "lib/candidate-capture.mjs" && actual === REVIEWED_CANDIDATE_SHA256) {
+      registration = true;
+    } else if (relative === "lib/candidate-capture.mjs" && actual === TEST_CANDIDATE_SHA256) {
+      registration = true;
+      testReplay = true;
+    } else if (relative === "runtime-package-manifest-v19.1.json"
+      && [REVIEWED_REGISTRATION_MANIFEST_SHA256, TEST_REPLAY_MANIFEST_SHA256].includes(actual)) {
+      registration = true;
+      testReplay = actual === TEST_REPLAY_MANIFEST_SHA256;
     } else {
       throw new TypeError("native verifier bytes drift: " + relative);
     }
   }
   if (variants.size !== 1) throw new TypeError("native verifier mixes archive and patched record proof files");
+  if (registration) {
+    const manifestBytes = fs.readFileSync(path.join(root, "runtime-package-manifest-v19.1.json"));
+    const manifestHash = sha256Bytes(manifestBytes);
+    const expectedManifest = testReplay ? TEST_REPLAY_MANIFEST_SHA256 : REVIEWED_REGISTRATION_MANIFEST_SHA256;
+    const expectedRoot = testReplay ? TEST_REPLAY_ROOT_SHA256 : REVIEWED_REGISTRATION_ROOT_SHA256;
+    if (manifestHash !== expectedManifest) throw new TypeError("native registration package variant is mixed");
+    const manifest = JSON.parse(manifestBytes);
+    const actualFiles = [];
+    const walk = (directory) => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        const relative = path.relative(root, file).split(path.sep).join("/");
+        if (relative === "runtime-package-manifest-v19.1.json") continue;
+        if (entry.isSymbolicLink() || !(entry.isDirectory() || entry.isFile())) {
+          throw new TypeError("native registration package contains unsafe entry");
+        }
+        if (entry.isDirectory()) walk(file);
+        else actualFiles.push({ path: relative, byteLength: fs.statSync(file).size,
+          sha256: sha256Bytes(fs.readFileSync(file)) });
+      }
+    };
+    walk(root);
+    actualFiles.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    if (manifest.rootHash !== expectedRoot || manifest.fileCount !== actualFiles.length
+      || JSON.stringify(manifest.files) !== JSON.stringify(actualFiles)
+      || sha256Bytes(Buffer.from(JSON.stringify(actualFiles))) !== expectedRoot) {
+      throw new TypeError("native registration package complete inventory differs from reviewed root");
+    }
+  }
   return root;
 }
 

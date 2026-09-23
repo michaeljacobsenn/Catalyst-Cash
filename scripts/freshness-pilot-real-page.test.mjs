@@ -27,6 +27,7 @@ import { buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
 import {
   buildNativeRewardsBridgeCandidate, compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
 } from "./rewards-native-record-consumer-compiler.mjs";
@@ -54,7 +55,7 @@ const personal = retainedPage("costco-anywhere-visa-capture-7.json");
 const business = retainedPage("costco-anywhere-visa-business-capture-6.json");
 const selected = MANIFEST.selectedRecords.find((row) => row.recordId === RECORD_ID);
 
-let tmp, html, hashJson, plan, record;
+let tmp, html, hashJson, plan, record, productionGateway;
 
 beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-real-page-")));
@@ -64,6 +65,10 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
   }
   applyRecordProofRenderedPatch(runtime);
+  const productionRuntime = path.join(tmp, "production-verifier");
+  fs.cpSync(runtime, productionRuntime, { recursive: true });
+  await applyPilotRealPageRegistrationPatch(productionRuntime);
+  productionGateway = await import(pathToFileURL(path.join(productionRuntime, "lib/proposal-gateway.mjs")).href);
   html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
   hashJson = (await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href)).hashJson;
   const appPlan = await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT });
@@ -244,14 +249,31 @@ describe("through the production anchor, the accepted reader and the compiler (T
 
   afterAll(() => f?.cleanup());
 
-  it("the source-registration gateway refuses the authentic PayPal page at its exact scope boundary", async () => {
+  it("the reviewed gateway registers authentic PayPal bytes and feeds the builder, reader and compiler under TEST provenance", async () => {
     const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
       selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
-      realPages: { [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records });
+      realPages: { [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records,
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: LATEST }).plan });
     try {
-      await expect(prepareDisposableNativeRegistry(probe, LATEST)).rejects.toMatchObject({ code: "GATEWAY_CLAIM_UNPROVEN" });
+      const registered = await prepareDisposableNativeRegistry(probe, LATEST);
+      expect(registered.sets).toHaveLength(1);
+      expect(probe.ledger.sourceSnapshot(probe.sources[0].sourceId)?.active).toBe(true);
+      const attempt = await publishDisposableFullAttempt(probe, { now: LATEST, authority: registered,
+        retrievedAtFor: () => paypal.response.observedAt });
+      const assembly = await disposableAnchorAssemblyInputs(probe, { now: LATEST, published: attempt });
+      const realAnchor = await assemblePilotAnchorFromPublishedAttempt({ ...assembly,
+        appSnapshotCommit: SNAPSHOT, signRecordJudge: await disposableRecordJudgeSigner(probe,
+          { attemptId: attempt.attempt.attemptId }) });
+      if (!probe.ledger.getMeta("governed_release_id")) probe.ledger.setMeta("governed_release_id", assembly.releaseId);
+      const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: probe.runtimeRoot,
+        releaseDirectory: realAnchor.directory, ledger: probe.ledger, appSnapshotCommit: SNAPSHOT, asOf: LATEST });
+      const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: LATEST });
+      expect(compiled.receipt.rows["PayPal Cashback Mastercard"]?.provedClaimIds).toEqual(["rate:catch-all"]);
+      expect(realAnchor.bindings[0].sources[0].captureHash).toBe(sha256(paypal.bytes));
     } finally { probe.cleanup(); }
-  }, 120_000);
+  }, 180_000);
 
   it("captured the authentic bytes unchanged, at their own retrieval instants, and the accepted reader verified the signed anchor", () => {
     const byRecord = Object.fromEntries(anchor.bindings.map((binding) => [binding.recordId, binding]));
@@ -263,6 +285,58 @@ describe("through the production anchor, the accepted reader and the compiler (T
     expect(byRecord[RECORD_ID].assertions).toHaveLength(15);
     expect(byRecord[PAYPAL_ID].assertions).toHaveLength(5);
   });
+
+  it.each([
+    ["wrong card on the PayPal host", { mutateRegistrationPacket: (packet) => {
+      packet.findings[0].factId = "rewards-card:some-other-paypal-card";
+    } }],
+    ["altered reviewed manifest digest", { mutateRegistrationPacket: (packet) => {
+      packet.registrationPolicyHash = "0".repeat(64);
+    } }],
+    ["mismatched record and source fact", { mutateRegistrationPacket: (packet) => {
+      packet.mutation.source.facts[0].factId = "rewards-card:some-other-paypal-card";
+    } }],
+    ["unapproved redirect destination", { mutateRegistrationReceipt: (receipt) => {
+      receipt.finalUrl = "https://unreviewed.example/paypal-card";
+      receipt.finalHost = "unreviewed.example";
+      receipt.redirectHosts.push("unreviewed.example");
+    } }],
+    ["missing product identity in altered HTML", { mutateRegistrationBytes: (bytes) =>
+      Buffer.from(bytes.toString("utf8").replaceAll("PayPal Cashback Mastercard", "a different card")) }],
+    ["ambiguous shared page with a rival product", { mutateRegistrationBytes: (bytes) =>
+      Buffer.concat([bytes, Buffer.from("<section><h1>Another Card</h1>5% cash back on purchases</section>")]) }],
+    ["replay package authority mismatch", { mutateRegistrationReceipt: (receipt) => {
+      receipt.replayPackageSha256 = "0".repeat(64);
+    } }],
+  ])("the gateway refuses %s", async (_label, mutation) => {
+    const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
+      selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: LATEST }).plan });
+    try {
+      await expect(prepareDisposableNativeRegistry(probe, LATEST, mutation)).rejects.toThrow();
+      expect(probe.ledger.sourceSnapshot(probe.sources[0].sourceId)).toBeNull();
+    } finally { probe.cleanup(); }
+  }, 60_000);
+
+  it("the production gateway rejects an otherwise valid retained TEST replay receipt", async () => {
+    const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
+      selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: LATEST }).plan });
+    try {
+      let packet;
+      await expect(prepareDisposableNativeRegistry(probe, LATEST, {
+        mutateRegistrationPacket: (candidate) => { packet = structuredClone(candidate); throw new Error("PACKET_RETAINED_FOR_PRODUCTION_BOUNDARY"); },
+      })).rejects.toThrow("PACKET_RETAINED_FOR_PRODUCTION_BOUNDARY");
+      expect(packet?.schemaVersion).toBe(2);
+      const error = refusal(() => productionGateway.validateDiscoveryProposal(probe.ledger, packet));
+      expect([error.code, error.message]).toEqual(["SCHEMA_INVALID", "candidate receipt shape is invalid"]);
+      expect(probe.ledger.sourceSnapshot(probe.sources[0].sourceId)).toBeNull();
+    } finally { probe.cleanup(); }
+  }, 60_000);
 
   it("serves PayPal from its real page, with the compiler's independent v5 replay agreeing, and holds Costco as its explicit policy debt", async () => {
     const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot,

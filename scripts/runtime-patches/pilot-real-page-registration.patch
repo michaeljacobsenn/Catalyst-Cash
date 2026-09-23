@@ -1,0 +1,43 @@
+diff -ruN a/lib/proposal-gateway.mjs b/lib/proposal-gateway.mjs
+--- a/lib/proposal-gateway.mjs	2026-09-23 13:15:44
++++ b/lib/proposal-gateway.mjs	2026-09-23 13:15:44
+@@ -4,6 +4,7 @@
+ import { readVerifiedCandidateCapture } from "./candidate-capture.mjs";
+ import { readBoundedRegularFile, readVerifiedCaptureObject } from "./capture-integrity.mjs";
+ import { assertionsMatchExactScope } from "./content.mjs";
++import { verifyReviewedRealPageFinding } from "./pilot-real-page-registration.mjs";
+ import {
+   ControlPlaneError,
+   canonicalJson,
+@@ -481,7 +482,10 @@
+         citedUrls.add(requestedUrl);
+         capture = readVerifiedCandidateCapture(ledger, candidateSource, citation);
+       }
+-      if (!assertionsMatchExactScope(capture.bytes.toString("utf8"), assertions)) {
++      if (packet.schemaVersion === 2) {
++        verifyReviewedRealPageFinding({ packet, source: candidateSource, finding, citation,
++          capture: { ...capture, receiptHash: citation.receiptHash } });
++      } else if (!assertionsMatchExactScope(capture.bytes.toString("utf8"), assertions)) {
+         fail("GATEWAY_CLAIM_UNPROVEN", field + " claims are not jointly present in the exact scoped capture");
+       }
+       cited.set(requirement, citation);
+@@ -587,14 +591,17 @@
+ }
+ 
+ export function validateDiscoveryProposal(ledger, packet, now = ledger.clock()) {
++  const reviewedRealPage = packet?.schemaVersion === 2;
+   exactKeys(
+     packet,
+-    ["schemaVersion", "packetType", "proposalId", "generatedAt", "actor", "kind", "targetEventId", "observationRef", "mutation", "contractEvidenceHashes", "findings"],
++    ["schemaVersion", "packetType", "proposalId", "generatedAt", "actor", "kind", "targetEventId", "observationRef", "mutation", "contractEvidenceHashes", "findings",
++      ...(reviewedRealPage ? ["registrationPolicyHash"] : [])],
+     "packet",
+   );
+-  if (packet.schemaVersion !== 1 || packet.packetType !== "DISCOVERY_PROPOSAL") {
++  if (![1, 2].includes(packet.schemaVersion) || packet.packetType !== "DISCOVERY_PROPOSAL") {
+     fail("SCHEMA_INVALID", "proposal identity is invalid");
+   }
++  if (reviewedRealPage) assertHash(packet.registrationPolicyHash, "packet.registrationPolicyHash");
+   assertId(packet.proposalId, "packet.proposalId");
+   assertId(packet.actor, "packet.actor");
+   if (!KINDS.has(packet.kind)) fail("SCHEMA_INVALID", "packet.kind is invalid");

@@ -3,12 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
 import { verifyAcceptedNativeRuntimeRoot } from "./rewards-native-record-consumer-compiler.mjs";
 import { PRIOR_ROOT, RUNTIME_MANIFEST, verifyRuntime } from "./option-b-installation-contract.mjs";
 
 // Derived from the pinned v19 package plus record-proof-rendered.patch. The
 // resulting package manifest is the patch's pinned after image (98e64c1e...).
-export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "ace940ee6922891a3142c453b2799d4c98087c6d65a7fb34ab9b2f658ac1da10";
+export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "8a5df3381c46c556d01dec8c2a3e4def021e078cfa9ffe249783f787430120ac";
 
 export async function verifyRecordProofNativeVerifier(root) {
   const verified = await verifyRuntime(root, QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);
@@ -28,9 +29,11 @@ export async function prepareRecordProofNativeVerifier({ priorRuntime, output })
   }
   fs.copyFileSync(path.join(prior.root, RUNTIME_MANIFEST), path.join(output, RUNTIME_MANIFEST));
   applyRecordProofRenderedPatch(output);
+  await applyPilotRealPageRegistrationPatch(output);
   // The runtime verifier requires read-only files. Stage sealing also makes all
   // directories read-only before the selection becomes visible.
-  for (const entry of manifest.files) fs.chmodSync(path.join(output, entry.path), 0o400);
+  const finalManifest = JSON.parse(fs.readFileSync(path.join(output, RUNTIME_MANIFEST), "utf8"));
+  for (const entry of finalManifest.files) fs.chmodSync(path.join(output, entry.path), 0o400);
   fs.chmodSync(path.join(output, RUNTIME_MANIFEST), 0o400);
   return verifyRecordProofNativeVerifier(output);
 }
