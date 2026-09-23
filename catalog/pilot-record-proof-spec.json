@@ -12,6 +12,7 @@
         "retrievedAt": "2026-09-12T02:08:12.949Z",
         "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-card"
       },
+      "pageShape": "SINGLE_PRODUCT",
       "assertions": [
         {
           "fieldPath": "/bonusRules/0/categories/0",
@@ -150,6 +151,7 @@
         "retrievedAt": "2026-09-12T02:08:15.601Z",
         "finalUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
       },
+      "pageShape": "SINGLE_PRODUCT",
       "assertions": [
         {
           "fieldPath": "/cardKey",

@@ -39,6 +39,9 @@ const PRESENTATION_MARKS = /[\u00ae\u2120\u2122]/u;
 // The accepted proof's reserved structure delimiters: never part of an authored statement.
 const STRUCTURE_DELIMITERS = /[\u001e\u001f]/u;
 const MAX_TEMPLATE_LENGTH = 512;
+// A reviewer's statement of what the page is. A dedicated read of a whole page is only honest for a
+// page about one product; a listing names other products the plan may not know.
+const PAGE_SHAPES = new Set(["SINGLE_PRODUCT", "SHARED"]);
 const MAX_TEMPLATES = 4;
 
 const fail = (code, detail) => {
@@ -109,7 +112,8 @@ export function validatePilotProofSpec(spec) {
   const seen = new Set();
   for (const [index, record] of spec.records.entries()) {
     const where = `records[${index}]`;
-    if (!exactKeys(record, ["assertions", "authoredAgainst", "recordId", "sourceUrl", "surfaceId"])
+    if (!exactKeys(record, ["assertions", "authoredAgainst", "pageShape", "recordId", "sourceUrl", "surfaceId"])
+      || !PAGE_SHAPES.has(record.pageShape)
       || typeof record.surfaceId !== "string" || typeof record.recordId !== "string"
       || typeof record.sourceUrl !== "string" || !record.sourceUrl.startsWith("https://")
       || !exactKeys(record.authoredAgainst, ["finalUrl", "rawSha256", "retainedPackage", "retrievedAt"])
@@ -264,6 +268,10 @@ export function assertPilotProofSpecCovers(entry, record, sourceUrl) {
   const where = `${record.surfaceId}/${record.recordId}`;
   if (!entry) fail("PILOT_PROOF_SPEC_MISSING", where);
   if (entry.sourceUrl !== sourceUrl) fail("PILOT_PROOF_SPEC_SOURCE_MISMATCH", `${where}: spec ${entry.sourceUrl}, captured ${sourceUrl}`);
+  const siblings = record.sourceSiblingRosters?.find((roster) => roster.url === sourceUrl)?.siblings ?? [];
+  if ((entry.pageShape === "SINGLE_PRODUCT") !== (siblings.length === 0)) {
+    fail("PILOT_PROOF_SPEC_PAGE_SHAPE_MISMATCH", `${where}: the spec says ${entry.pageShape}; the plan gives ${siblings.length} sibling record(s) on this source`);
+  }
   const required = record.requiredAssertions.map((assertion) => assertion.fieldPath).sort();
   const specified = entry.assertions.map((assertion) => assertion.fieldPath).sort();
   if (JSON.stringify(required) !== JSON.stringify(specified)) {

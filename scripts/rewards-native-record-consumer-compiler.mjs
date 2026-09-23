@@ -24,7 +24,7 @@ const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c79
 // The one reviewed change to the accepted verifier: rendered record-proof locators (version 4)
 // and the internal review-date locator. Its two files are pinned; a verifier is either the
 // archive exactly, or the archive with exactly this patch — never a mixture.
-const RECORD_PROOF_PINS_HASH = "6fb1993b937071a1e25ef0990204d72ac31c58047c7829492a4a3e2b2155204f";
+const RECORD_PROOF_PINS_HASH = "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7e0a5a04e37fe0e6b";
 const AUTHENTICATED_RELEASES = new WeakMap();
 const UNRESOLVED_POLICY_DEBT_RECORD_IDS = new Set([
   "rewards-card:costco-anywhere-visa-business-card-by-citi",

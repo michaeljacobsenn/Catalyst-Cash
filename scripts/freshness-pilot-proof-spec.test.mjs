@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readPilotPageFact, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 
-const spec = (assertions) => ({ schemaVersion: 1, type: "catalog-record-pilot-proof-spec", records: [{ surfaceId: "REWARDS_CATALOG",
+const spec = (assertions) => ({ schemaVersion: 1, type: "catalog-record-pilot-proof-spec", records: [{ surfaceId: "REWARDS_CATALOG", pageShape: "SINGLE_PRODUCT",
   recordId: "rewards-card:x", sourceUrl: "https://issuer.example/x",
   authoredAgainst: { retainedPackage: "unit", rawSha256: "0".repeat(64), retrievedAt: "2026-09-12T00:00:00.000Z", finalUrl: "https://issuer.example/x" },
   assertions }] });

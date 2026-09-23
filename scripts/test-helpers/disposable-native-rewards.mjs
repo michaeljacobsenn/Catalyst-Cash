@@ -28,7 +28,8 @@ const candidateBody = (records, rawById) => records.map((r) =>
  * spec from the value it proves.
  */
 export function syntheticProofSpecRecord(record, sourceUrl) {
-  return { surfaceId: record.surfaceId, recordId: record.recordId, sourceUrl,
+  const siblings = record.sourceSiblingRosters?.find((roster) => roster.url === sourceUrl)?.siblings ?? [];
+  return { surfaceId: record.surfaceId, recordId: record.recordId, sourceUrl, pageShape: siblings.length ? "SHARED" : "SINGLE_PRODUCT",
     authoredAgainst: { retainedPackage: "disposable-native-rewards synthetic page", rawSha256: "0".repeat(64),
       retrievedAt: "2026-01-01T00:00:00.000Z", finalUrl: sourceUrl },
     assertions: record.requiredAssertions.map((assertion) => {

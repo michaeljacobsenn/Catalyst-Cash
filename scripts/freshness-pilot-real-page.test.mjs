@@ -187,6 +187,17 @@ describe("unsupported, ambiguous, missing, contradictory and changed evidence is
     expect([error.code, error.fieldPath, error.observed, error.expected]).toEqual(["PILOT_PROOF_FACT_CHANGED", "/gas", "3", "4"]);
   });
 
+  it("refuses a spec that calls this dedicated page a shared listing", () => {
+    const spec = structuredClone(SPEC);
+    spec.records.find((entry) => entry.recordId === RECORD_ID).pageShape = "SHARED";
+    expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_PAGE_SHAPE_MISMATCH");
+  });
+
+  it("refuses a page that names the card only in capitals (mutation: every exact-case mention removed)", () => {
+    const error = refusal(() => bind(mutated((page) => page.replaceAll(/Costco Anywhere Visa(<sup>)?(&reg;|®)?(<\/sup>)? Card by Citi/gu, "the card"))));
+    expect([error.code, error.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]]);
+  });
+
   it("refuses a record with no reviewed spec, and a spec that does not cover the record's fields", () => {
     const unrelated = structuredClone(SPEC);
     unrelated.records[0].recordId = "rewards-card:some-other-card";

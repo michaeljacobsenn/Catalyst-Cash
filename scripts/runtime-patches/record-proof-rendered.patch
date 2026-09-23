@@ -1,5 +1,5 @@
 diff --git a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
-index d811303..6c6454e 100644
+index d811303..ce70e92 100644
 --- a/lib/catalog-record-html-proof.mjs
 +++ b/lib/catalog-record-html-proof.mjs
 @@ -8,8 +8,13 @@ export const CATALOG_RECORD_HTML_PROOF_MODES = Object.freeze({
@@ -124,7 +124,7 @@ index d811303..6c6454e 100644
 +      declaredTermVocabulary: DECLARED_TERM_VOCABULARY,
 +      valueToken: "VALUE_IS_A_WHOLE_TOKEN_OF_THE_PAGE_AND_A_NUMBER_IS_NOT_PART_OF_A_LONGER_NUMBER",
 +      dedicatedSourceIdentity:
-+        "EVERY_TARGET_ANCHOR_PRESENT_AND_STRICTLY_MORE_FREQUENT_CASE_INSENSITIVELY_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
++        "EVERY_TARGET_ANCHOR_PRESENT_IN_ITS_OWN_CASE_AND_STRICTLY_MORE_FREQUENT_CASE_INSENSITIVELY_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
 +      groupedDecimal: "COMMA_GROUPED_THOUSANDS_DECIMAL_PARSED_TO_JSON_NUMBER",
 +      locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
 +      presentationNormalization: "REMOVE_REGISTERED_SERVICE_TRADE_MARK_SIGNS_COLLAPSE_WHITESPACE_V1",
@@ -133,7 +133,7 @@ index d811303..6c6454e 100644
      scopeModes: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES,
      scopePolicy: {
        sharedSource:
-@@ -763,3 +843,317 @@ function catalogRecordHtmlProofContractDescriptor() {
+@@ -763,3 +843,320 @@ function catalogRecordHtmlProofContractDescriptor() {
  export function hashCatalogRecordHtmlProofContract() {
    return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
  }
@@ -217,7 +217,10 @@ index d811303..6c6454e 100644
 +      const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
 +        .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
 +      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
-+      if (counts.get(own) === 0) return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
++      // Presence needs the name as the record states it; only the rival comparison folds case.
++      if (counts.get(own) === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
++        return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
++      }
 +      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
 +        return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
 +      }
@@ -528,7 +531,7 @@ index 7507188..7a0936b 100644
      fail(
        "RECORD_RELEASE_INVALID",
 diff --git a/runtime-package-manifest-v19.1.json b/runtime-package-manifest-v19.1.json
-index 5e9d1ed..c45c0c6 100644
+index 5e9d1ed..bea3ab3 100644
 --- a/runtime-package-manifest-v19.1.json
 +++ b/runtime-package-manifest-v19.1.json
 @@ -81,8 +81,8 @@
@@ -537,8 +540,8 @@ index 5e9d1ed..c45c0c6 100644
        "path": "lib/catalog-record-html-proof.mjs",
 -      "byteLength": 27937,
 -      "sha256": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93"
-+      "byteLength": 48062,
-+      "sha256": "ee619c42a0447258cac81a8bbc391cc68931b1d779f2faa52d99d6a8708c727d"
++      "byteLength": 48264,
++      "sha256": "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b"
      },
      {
        "path": "lib/content.mjs",
@@ -558,5 +561,5 @@ index 5e9d1ed..c45c0c6 100644
      }
    ],
 -  "rootHash": "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32"
-+  "rootHash": "aac93fdc4e859c015296b3cbd26ae217820f7022cd4bd89c37325a75f6d13902"
++  "rootHash": "ace940ee6922891a3142c453b2799d4c98087c6d65a7fb34ab9b2f658ac1da10"
  }
