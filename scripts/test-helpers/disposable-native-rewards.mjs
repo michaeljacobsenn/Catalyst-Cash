@@ -301,11 +301,13 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
     const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
     const registryHash = hash(source);
-    const receiptType = reviewedRealPage ? "TEST_RETAINED_PACKAGE_REPLAY" : "TEST_SYNTHETIC_CAPTURE";
+    // The older synthetic fixture retains its established receipt contract because the
+    // downstream production reader verifies it. Only retained real HTML uses replay authority.
+    const receiptType = reviewedRealPage ? "TEST_RETAINED_PACKAGE_REPLAY" : "CANDIDATE_PINNED_FETCH";
     const receipt = { schemaVersion: 2, receiptType, sourceId: source.sourceId,
       sourceRegistryHash: registryHash, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
       finalHost: hostname, allowedHosts: receiptAllowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
-      transport: receiptType, httpStatus: 200, contentType: "text/html", selectorRef: null,
+      transport: reviewedRealPage ? receiptType : "PINNED_HTTPS", httpStatus: 200, contentType: "text/html", selectorRef: null,
       ...(reviewedRealPage ? { replayPackageSha256: "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b" } : {}),
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now };
     if (reviewedRealPage) mutateRegistrationReceipt?.(receipt);
