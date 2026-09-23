@@ -28,14 +28,20 @@ export const PILOT_PLAN_SURFACES = Object.freeze(["REWARDS_CATALOG", "ROTATING_C
  * The structural identity policy the pilot plan declares for every record.
  *
  * `anchorFieldPaths` are the typed record fields whose values identify a record's scope on a
- * source page; each record uses those of them it carries. These are the fields the exact lane
- * qualifies with. **They are not yet shown to bind on the cohort's real pages** — that needs the
- * real captured bytes (doc 11 §5, readiness audit) — so the policy is an explicit, hashed input
- * rather than a constant buried in the projection, and a different policy is a different plan.
+ * source page; each record uses those of them it carries. The policy is an explicit, hashed
+ * input rather than a constant buried in the projection, and a different policy is a different
+ * plan.
+ *
+ * v2 (2026-09-23, from the retained 2026-09-12 issuer pages): the card's name identifies it; its
+ * rewards currency does not. `/currency` is one of our tokens (`CASH`, `AA_AADVANTAGE`) that no
+ * issuer page prints, so as an anchor it made every real page unresolvable; it remains a
+ * required fact, proven from the issuer's own wording. The name is read as rendered
+ * (trademark signs removed) and must dominate a dedicated page, not appear on it exactly once:
+ * the Costco card's own page names it 22 times.
  */
 export const PILOT_IDENTITY_POLICY = Object.freeze({
-  version: "catalog-record-pilot-structural-identity-v1",
-  anchorFieldPaths: Object.freeze(["/cardKey", "/currency", "/quarter"]),
+  version: "catalog-record-pilot-structural-identity-v2",
+  anchorFieldPaths: Object.freeze(["/cardKey", "/quarter"]),
 });
 
 /** The one capture descriptor the pilot's registered sources carry: raw HTML, structural scope. */

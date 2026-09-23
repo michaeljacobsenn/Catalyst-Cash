@@ -284,7 +284,7 @@ describe("each binding's observation instant is its own receipt's retrieval time
     exported: { artifacts: [{ name: "captures/" + "a".repeat(64) + ".bin", bytes: Buffer.from("x") }] },
     receipts: [{ sourceId: "s", capture: { contentHash: "a".repeat(64) }, retrievedAt }],
     approvalSetBySourceId: new Map([["s", { approvalSetCanonicalHash: "b".repeat(64) }]]),
-    sourceIdForRecord: () => "s", evidenceLifetimeMsFor: () => 60_000,
+    sourceIdForRecord: () => "s", evidenceLifetimeMsFor: () => 60_000, proofSpec: { records: [] },
   });
   for (const retrievedAt of [undefined, "2026-09-22T12:00:00Z", "yesterday", 1_758_542_400_000]) {
     it(`refuses ${JSON.stringify(retrievedAt)}`, () => {

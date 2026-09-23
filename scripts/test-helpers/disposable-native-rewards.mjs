@@ -7,13 +7,48 @@ import { pathToFileURL } from "node:url";
 import { buildCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anchor-build.mjs";
 import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
+import { validatePilotProofSpec } from "../freshness-pilot-proof-spec.mjs";
+import { applyRecordProofRenderedPatch } from "../runtime-patches/record-proof-rendered.mjs";
 
 const ordered = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const key = (r) => r.surfaceId + "\0" + r.recordId;
-const sourceBody = (records, rawById) => records.map((r) =>
+// A record captured from authentic retained bytes is served exactly as retained: never wrapped,
+// re-encoded or edited into the fixture's own page shape.
+const realPage = (records, realPages) => records.length === 1 && realPages?.[records[0].recordId]
+  ? realPages[records[0].recordId].toString("utf8") : null;
+const sourceBody = (records, rawById, realPages) => realPage(records, realPages) ?? records.map((r) =>
   `<catalog-scope data-catalog-scope="${r.recordIdentity.canonicalEntityId}">${rawById.get(r.recordId)}</catalog-scope>`).join("\n");
 const candidateBody = (records, rawById) => records.map((r) =>
   `[catalog-scope data-catalog-scope=${JSON.stringify(r.recordIdentity.canonicalEntityId)}]${rawById.get(r.recordId).replace(/<[^>]+>/g, " ")}[/catalog-scope]`).join(" ");
+
+/**
+ * The proof spec for this fixture's own synthetic page, which prints each fact as
+ * `<fieldPath> <JSON value>` after an `<h1>` naming the card. It is authored for that wording
+ * exactly as a reviewer authors a real page's spec for its wording; production never derives a
+ * spec from the value it proves.
+ */
+export function syntheticProofSpecRecord(record, sourceUrl) {
+  return { surfaceId: record.surfaceId, recordId: record.recordId, sourceUrl,
+    authoredAgainst: { retainedPackage: "disposable-native-rewards synthetic page", rawSha256: "0".repeat(64),
+      retrievedAt: "2026-01-01T00:00:00.000Z", finalUrl: sourceUrl },
+    assertions: record.requiredAssertions.map((assertion) => {
+      if (assertion.role === "SOURCE_URL" && assertion.value === sourceUrl) {
+        return { fieldPath: assertion.fieldPath, basis: "TRANSPORT_RECEIPT" };
+      }
+      if (["/lastReviewed", "/verifiedAt"].includes(assertion.fieldPattern)) {
+        return { fieldPath: assertion.fieldPath, basis: "INTERNAL_REVIEW_METADATA" };
+      }
+      if (assertion.fieldPath === "/cardKey") {
+        return { fieldPath: "/cardKey", basis: "ISSUER_STATED", encoding: "EXACT_STRING",
+          templates: ["\u001eO:main\u001f {value} " + sourceUrl] };
+      }
+      return typeof assertion.value === "string"
+        ? { fieldPath: assertion.fieldPath, basis: "ISSUER_STATED", encoding: "EXACT_STRING",
+          templates: [`${assertion.fieldPath} "{value}"`] }
+        : { fieldPath: assertion.fieldPath, basis: "ISSUER_STATED", encoding: "CANONICAL_JSON_SCALAR",
+          templates: [`${assertion.fieldPath} {value}`] };
+    }) };
+}
 
 function counts(records) {
   const number = (fn) => records.filter(fn).length;
@@ -90,7 +125,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
   recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null,
-  planFactory = null }) {
+  planFactory = null, realPages = {}, proofSpecRecords = [] }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -102,6 +137,9 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, Buffer.from(encoded, "base64"));
   }
+  // The accepted verifier as production prepares it: the archive plus the pinned rendered
+  // record-proof patch.
+  applyRecordProofRenderedPatch(runtimeRoot);
   const native = async (name) => import(pathToFileURL(path.join(runtimeRoot, name)).href);
   const control = await native("lib/control-plane.mjs");
   const html = await native("lib/catalog-record-html-proof.mjs");
@@ -180,8 +218,13 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   ledger.syncManifest(manifest);
   // Remaining setup is kept in the same disposable ledger. The fixed verifier
   // will replay its immutable captures and real distinct-role signatures.
+  // Synthetic pages get a spec authored for their own synthetic wording; a record captured from
+  // real bytes must bring the reviewed spec written against those bytes.
+  const proofSpec = validatePilotProofSpec({ schemaVersion: 1, type: "catalog-record-pilot-proof-spec",
+    records: selectedRecords.map((r) => proofSpecRecords.find((entry) => entry.recordId === r.recordId && entry.surfaceId === r.surfaceId)
+      ?? (realPages[r.recordId] ? null : syntheticProofSpecRecord(r, capturedSource(r).url))).filter(Boolean) });
   return { root, runtimeRoot, stateRoot, ledger, plan, selectedRecords, rawById, recordsBySource, sources, transport, trust,
-    recordExpiryOffsetsMs,
+    recordExpiryOffsetsMs, realPages, proofSpec,
     native, control, html, captures, hostHelper, host, approvals, exporter, manifest,
     setLedgerNow(value) { clockState.now = value; },
     cleanup() {
@@ -240,6 +283,9 @@ export async function prepareDisposableNativeRegistry(f, now) {
     const coverage = publishCoverage();
     const mutationAt = new Date(Date.parse(now) + index + 1).toISOString();
     const records = f.recordsBySource.get(source.sourceId);
+    // Registration (ADD_SOURCE) needs a page that marks the record's scope with its canonical
+    // entity id, which no issuer page does; it stays on the fixture's candidate even for a real
+    // page. Only the FULL capture below serves the real bytes.
     const candidateText = candidateBody(records, f.rawById);
     const raw = recordCapture(Buffer.from(candidateText));
     const sourceUrl = source.urls[0];
@@ -285,7 +331,7 @@ export async function prepareDisposableNativeRegistry(f, now) {
 // first inside its own metered capture and the second through its own signing path. The composed
 // helper below keeps the original one-call shape for every existing fixture.
 export async function publishDisposableFullAttempt(f, { now, executeCapture, authority = null, activeSources = null,
-  retrievalStaggerMs = 0 }) {
+  retrievalStaggerMs = 0, retrievedAtFor = null }) {
   authority ??= await prepareDisposableNativeRegistry(f, now);
   const { ledger, control: { hashJson: hash, AttemptPublisher }, stateRoot } = f;
   const fullSources = activeSources ?? f.sources;
@@ -304,9 +350,11 @@ export async function publishDisposableFullAttempt(f, { now, executeCapture, aut
   for (const [sourceIndex, source] of fullSources.entries()) {
     // A real FULL attempt fetches each source at its own instant; a caller may ask for that
     // shape instead of the single shared instant the fixtures otherwise use.
-    const retrievedAt = retrievalStaggerMs ? new Date(Date.parse(now) + sourceIndex * retrievalStaggerMs).toISOString() : now;
+    // A retained real page keeps the instant it was actually retrieved (`retrievedAtFor`).
+    const retrievedAt = retrievedAtFor?.(source) ?? (retrievalStaggerMs
+      ? new Date(Date.parse(now) + sourceIndex * retrievalStaggerMs).toISOString() : now);
     const records = f.recordsBySource.get(source.sourceId) ?? [];
-    const sourceText = records.length ? sourceBody(records, f.rawById)
+    const sourceText = records.length ? sourceBody(records, f.rawById, f.realPages)
       : `<main>discovery-only observation ${source.urls[0].url}</main>`;
     const docs = executeCapture ? await executeCapture({ source, sourceRegistryHash: attempt.registryHash,
       attemptId: attempt.attemptId, phase: 'FIRST_PASS', retrievedAt, sourceText }) : f.transport.documents({ source, sourceRegistryHash: attempt.registryHash,
@@ -314,7 +362,7 @@ export async function publishDisposableFullAttempt(f, { now, executeCapture, aut
       valuesByRole: { PRIMARY: sourceText } });
     const observedHash = hash(docs.map((d) => ({ role: d.role, contentType: "HTML", contentHash: d.contentHash })));
     // A staggered retrieval is observed at its own instant, with the ledger's clock there too.
-    if (retrievalStaggerMs) f.setLedgerNow(retrievedAt);
+    if (retrievalStaggerMs || retrievedAtFor) f.setLedgerNow(retrievedAt);
     const recorded = ledger.recordObservation(attempt.attemptId, { sourceId: source.sourceId, status: "NEW_BASELINE", observedHash, observedAt: retrievedAt,
       evidence: { extractHash: observedHash, finalHost: source.urls[0].allowedHosts[0], httpStatus: 200, contentType: "HTML", recipeVersion: source.recipe.version,
         redirectHosts: source.urls[0].allowedHosts, documents: docs,
@@ -352,7 +400,7 @@ export async function disposableAnchorAssemblyInputs(f, { now, published }) {
   const { ledger, control: { hashJson: hash }, plan } = f;
   const recordControl = await f.native("lib/record-control.mjs");
   return {
-    ledger, exporter: f.exporter, html: f.html, recordControl, hashJson: hash, plan,
+    ledger, exporter: f.exporter, html: f.html, recordControl, hashJson: hash, plan, proofSpec: f.proofSpec,
     records: f.selectedRecords, selectedReceiptCanonicalHashes: published.selectedReceiptHashes,
     sourceIdForRecord: (record) => f.sources.find((source) =>
       f.recordsBySource.get(source.sourceId).some((candidate) => key(candidate) === key(record))).sourceId,

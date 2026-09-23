@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
@@ -96,6 +97,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
   for (const [name, bytes] of Object.entries(executableBytes)) {
     fs.writeFileSync(path.join(candidateRoot, name), bytes, { flag: 'wx', mode: 0o600 });
   }
+  // Rendered record-proof locators: the reader reads issuer pages as issued (pinned both sides).
+  const recordProof = applyRecordProofRenderedPatch(candidateRoot);
   if (exactTuple) {
     verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
     const content = JSON.stringify(exactTuple, null, 2) + "\n";
@@ -116,7 +119,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     sourceRoot, candidateRoot, inputRootHash: input.rootHash, outputRootHash: verified.rootHash,
     inputFileCount: input.fileCount, outputFileCount: verified.fileCount,
     patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
-    executablePatchHash: hash(executablePatchBytes), executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, executableInputDigest(bytes)])),
+    executablePatchHash: hash(executablePatchBytes),
+    recordProofPatchHash: recordProof.patchHash, recordProofPinsHash: recordProof.pinsHash, executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, executableInputDigest(bytes)])),
     installed: false, scheduled: false, paidExecution: false,
     ...(exactTuple ? { localMaintenanceTupleDigest: exactTuple.digest, sourceCommit: exactTuple.implementation.commit, applicationSnapshotCommit: exactTuple.application.commit } : {}),
     qualification: "SHARED_ADMISSION_RETENTION_ACCOUNTING_GATED_PUBLICATION_ADMITTED_INDEX_DISCOVERY_AND_INACTIVE_BOUNDED_PILOT_ENTRY; aggregate daily/monthly budgets, due scheduling, live acquisition and record-level source qualification remain unqualified",

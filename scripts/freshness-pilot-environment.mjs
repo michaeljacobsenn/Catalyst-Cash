@@ -37,6 +37,7 @@ import { runtimeLedgerQueries } from "./freshness-pilot-anchor-renewal.mjs";
 import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { PILOT_GUIDANCE_CONTRACT_VERSION } from "./freshness-pilot-bootstrap.mjs";
 import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
+import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
 export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
@@ -51,7 +52,7 @@ const WATCHER_VARIABLES = Object.freeze([
 ]);
 const DESCRIPTOR_KEYS = Object.freeze([
   "acceptance", "anchors", "appSnapshotCommit", "capture", "cohort", "governedRelease", "guidance",
-  "recordJudge", "runtime", "schemaVersion", "scopedRun", "stateRoot", "type", "watcherEnvironment",
+  "proofSpec", "recordJudge", "runtime", "schemaVersion", "scopedRun", "stateRoot", "type", "watcherEnvironment",
 ]);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
@@ -137,6 +138,9 @@ export function readPilotEnvironmentDescriptor(root) {
   if (!exactKeys(d.guidance, ["contractVersion", "controlContractHash", "enforcementBundleHash"])
     || typeof d.guidance.contractVersion !== "string" || !d.guidance.contractVersion
     || !HASH.test(d.guidance.controlContractHash || "") || !HASH.test(d.guidance.enforcementBundleHash || "")) invalid("guidance");
+  if (!exactKeys(d.proofSpec, ["file", "sha256"]) || !absolute(d.proofSpec.file) || !HASH.test(d.proofSpec.sha256 || "")) {
+    invalid("proofSpec");
+  }
   if (!exactKeys(d.capture, ["timeoutMs"]) || !Number.isSafeInteger(d.capture.timeoutMs) || d.capture.timeoutMs < 1000
     || d.capture.timeoutMs > 3_600_000) invalid("capture");
   if (!exactKeys(d.scopedRun, ["selectionRoot", "selectorModule", "timeoutMs"]) || !absolute(d.scopedRun.selectionRoot)
@@ -148,6 +152,17 @@ export function readPilotEnvironmentDescriptor(root) {
     || !Number.isSafeInteger(d.acceptance.eligibleRecordCoverageFloor) || d.acceptance.eligibleRecordCoverageFloor < 1
     || d.acceptance.eligibleRecordCoverageFloor > d.cohort.recordIds.length) invalid("acceptance");
   return Object.freeze({ ...structuredClone(d), descriptorSha256 });
+}
+
+/** The reviewed proof spec, read once as a regular file and held to the descriptor's pin. */
+function readPinnedProofSpec({ file, sha256: pinned }) {
+  existingFile(file, "proofSpec.file");
+  const bytes = fs.readFileSync(file);
+  if (sha256(bytes) !== pinned) fail("PILOT_PROOF_SPEC_PIN_MISMATCH", file);
+  let spec;
+  try { spec = validatePilotProofSpec(JSON.parse(bytes.toString("utf8"))); }
+  catch (error) { fail("PILOT_PROOF_SPEC_INVALID", String(error?.message || error).slice(0, 300)); }
+  return spec;
 }
 
 /**
@@ -481,6 +496,19 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     if (config.expectedSourceCount !== cohortSourceIds.length) {
       fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", `expectedSourceCount ${config.expectedSourceCount}, registered cohort sources ${cohortSourceIds.length}`);
     }
+    // Where each cohort fact is printed is the reviewed spec the descriptor pins. A record it does
+    // not cover would be captured and then refused at assembly, so it refuses here, before the
+    // day is claimed or anything is spent.
+    const proofSpec = readPinnedProofSpec(descriptor.proofSpec);
+    const uncovered = [];
+    for (const record of records) {
+      const source = record.sourceCandidates.find((candidate) => candidate.descriptorAvailable);
+      try { assertPilotProofSpecCovers(pilotProofSpecRecord(proofSpec, record), record, source?.url); }
+      catch (error) { uncovered.push(`${record.recordId} (${error.code})`); }
+    }
+    if (uncovered.length > 0) {
+      fail("PILOT_PROOF_SPEC_INCOMPLETE", `${uncovered.length} of ${records.length} cohort records lack a reviewed proof spec: ${uncovered.join(", ")}`);
+    }
     // Official-host evidence for every cohort source must already verify: a source without it
     // would be captured and then refused at assembly, spending starts for nothing.
     for (const sourceId of cohortSourceIds) verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId });
@@ -522,7 +550,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
           hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
           approvalSets: evidence.map((entry) => entry.set),
           releaseId: `scoped-pilot-anchor-${releaseDate}-${sha256(meteredAttemptId).slice(0, 12)}`,
-          guidance: { ...descriptor.guidance },
+          guidance: { ...descriptor.guidance }, proofSpec,
           reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
           directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
         };

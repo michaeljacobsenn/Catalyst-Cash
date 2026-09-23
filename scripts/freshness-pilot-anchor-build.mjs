@@ -24,10 +24,15 @@ import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from 
 import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
+import {
+  PILOT_PROOF_BASES, assertPilotProofSpecCovers, pilotProofSpecRecord, readPilotPageFact,
+} from "./freshness-pilot-proof-spec.mjs";
 
 /** The anchor's own acquisition campaign, distinct from the scoped cycle's group campaigns. */
 export const PILOT_ANCHOR_CAMPAIGN = "pilot-record-anchor-capture";
 const HTML_EXTRACTION_ALGORITHM = "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
+// Rendered locators: the accepted proof's version that reads an issuer page as issued.
+const RENDERED_LOCATOR_VERSION = 4;
 const DAY_MS = 86_400_000;
 
 const fail = (code, detail) => {
@@ -137,12 +142,15 @@ export function surfaceEvidenceLifetimeMs(plan, surfaceId) {
  * read time with a hash difference instead of here with a cause.
  */
 export function buildPilotAnchorReceiptBindings({
-  html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
+  html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord, proofSpec,
   evidenceLifetimeMsFor = (record) => surfaceEvidenceLifetimeMs(plan, record.surfaceId),
 }) {
   if (!html || typeof hashJson !== "function" || !plan || !Array.isArray(records) || !records.length) {
     fail("ANCHOR_BINDING_INPUTS_REQUIRED");
   }
+  // Where each fact is printed is a reviewed input, never derived from the value being proven.
+  if (!proofSpec || !Array.isArray(proofSpec.records)) fail("ANCHOR_PROOF_SPEC_REQUIRED");
+  const planIdentities = plan.records.map((candidate) => candidate.recordIdentity);
   if (!Array.isArray(receipts) || !receipts.length) fail("ANCHOR_RECEIPTS_REQUIRED");
   const contentArtifacts = exported.artifacts
     .filter((artifact) => artifact.name !== "transport-provenance-receipts.json")
@@ -201,26 +209,52 @@ export function buildPilotAnchorReceiptBindings({
       return match.recordIdentity;
     });
     const extractText = extract.toString("utf8");
+    const spec = pilotProofSpecRecord(proofSpec, record);
+    assertPilotProofSpecCovers(spec, record, receipt.requestedUrl);
+    const competing = html.catalogRecordHtmlProofCompetingIdentities(planIdentities, record.recordIdentity.canonicalEntityId);
+    if (!competing) fail("ANCHOR_COMPETING_IDENTITIES_INVALID", record.recordId);
+    // Facts are read from the scope the reader itself will resolve: the whole page when the
+    // record's identity dominates a dedicated source, the one container of a shared source.
+    // An identity the page does not establish refuses here, before any fact is read.
+    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText, recordIdentity: record.recordIdentity,
+      siblingRecordIdentities: siblings, competingRecordIdentities: competing });
+    if (scoped.errors.length) {
+      throw Object.assign(new TypeError(`pilot anchor build: ANCHOR_RECORD_IDENTITY_UNRESOLVED:${record.recordId}:${scoped.errors.join(",")}`),
+        { code: "ANCHOR_RECORD_IDENTITY_UNRESOLVED", recordId: record.recordId, errors: scoped.errors });
+    }
+    const scopeText = scoped.scope;
     const resolutionErrors = [];
+    const facts = [];
     const assertions = record.requiredAssertions.map((assertion) => {
-      const identityValue = assertion.fieldPath === "/cardKey";
-      const valueText = identityValue ? assertion.value : JSON.stringify(assertion.value);
-      const locator = html.buildCatalogRecordHtmlProofLocator({
-        sourcePointer: assertion.fieldPath,
-        context: identityValue ? assertion.value : `${assertion.fieldPath} ${valueText}`,
-        valueText, valueEncoding: identityValue ? "EXACT_STRING" : "CANONICAL_JSON_SCALAR",
-        recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings,
-      });
-      const resolved = html.resolveCatalogRecordHtmlProof({
-        extractText, locator, fieldPath: assertion.fieldPath,
-        expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
-        expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
-      });
-      resolutionErrors.push(...resolved.errors);
-      if (resolved.errors.length) {
-        throw Object.assign(new TypeError("pilot anchor build: ANCHOR_RECORD_PROOF_UNRESOLVED:"
-          + `${record.recordId}:${assertion.fieldPath}:${resolved.errors.join(",")}`),
-        { code: "ANCHOR_RECORD_PROOF_UNRESOLVED", recordId: record.recordId, fieldPath: assertion.fieldPath });
+      const entry = spec.assertions.find((candidate) => candidate.fieldPath === assertion.fieldPath);
+      let locator;
+      if (entry.basis === PILOT_PROOF_BASES.TRANSPORT_RECEIPT) {
+        locator = JSON.stringify({ kind: "TRANSPORT_SOURCE_FIELD", sourcePointer: assertion.fieldPath, target: "REQUESTED_URL" });
+        facts.push(Object.freeze({ fieldPath: assertion.fieldPath, basis: entry.basis, target: "REQUESTED_URL" }));
+      } else if (entry.basis === PILOT_PROOF_BASES.INTERNAL_REVIEW_METADATA) {
+        locator = JSON.stringify({ kind: "INTERNAL_RECORD_METADATA", metadataClass: "INTERNAL_REVIEW_DATE", sourcePointer: assertion.fieldPath });
+        facts.push(Object.freeze({ fieldPath: assertion.fieldPath, basis: entry.basis }));
+      } else {
+        const fact = readPilotPageFact({ entry, assertion, scopeText, recordId: record.recordId });
+        facts.push(fact.evidence);
+        locator = html.buildCatalogRecordHtmlProofLocator({
+          locatorVersion: RENDERED_LOCATOR_VERSION, sourcePointer: assertion.fieldPath, ...fact.locatorInputs,
+          recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings, competingRecordIdentities: competing,
+        });
+        const resolved = html.resolveCatalogRecordHtmlProof({
+          extractText, locator, fieldPath: assertion.fieldPath,
+          expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
+          expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId, expectedCompetingRecordIdentities: competing,
+        });
+        resolutionErrors.push(...resolved.errors);
+        if (!resolved.errors.length && hashJson(resolved.value) !== assertion.valueHash) {
+          resolved.errors.push("ANCHOR_RESOLVED_VALUE_DIFFERS");
+        }
+        if (resolved.errors.length) {
+          throw Object.assign(new TypeError("pilot anchor build: ANCHOR_RECORD_PROOF_UNRESOLVED:"
+            + `${record.recordId}:${assertion.fieldPath}:${resolved.errors.join(",")}`),
+          { code: "ANCHOR_RECORD_PROOF_UNRESOLVED", recordId: record.recordId, fieldPath: assertion.fieldPath });
+        }
       }
       const base = { schemaVersion: 3, ...assertion, sourceIndex: 0, sourceContentHash: contentHash, locator };
       const { schemaVersion: _schemaVersion, ...rest } = base;
@@ -229,7 +263,7 @@ export function buildPilotAnchorReceiptBindings({
     const lifetimeMs = evidenceLifetimeMsFor(record);
     if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1) fail("ANCHOR_EVIDENCE_LIFETIME_INVALID");
     resolutions.push(Object.freeze({ errors: Object.freeze([...resolutionErrors]), warnings: Object.freeze([]),
-      resolvedAssertions: assertions.length }));
+      resolvedAssertions: assertions.length, facts: Object.freeze(facts) }));
     bindings.push({
       schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
       surfaceId: record.surfaceId, recordId: record.recordId,
@@ -251,7 +285,7 @@ export function buildPilotAnchorReceiptBindings({
  */
 export async function assemblePilotAnchorFromPublishedAttempt({
   ledger, exporter, html, recordControl, hashJson, plan: registeredPlan, records,
-  selectedReceiptCanonicalHashes, sourceIdForRecord,
+  selectedReceiptCanonicalHashes, sourceIdForRecord, proofSpec,
   hostAttestations, hostApprovals, approvalSets, signRecordJudge,
   appSnapshotCommit, releaseId, generatedAt,
   guidance, reconciliationVersion, directory, evidenceLifetimeMsFor,
@@ -276,7 +310,7 @@ export async function assemblePilotAnchorFromPublishedAttempt({
   catch { fail("ANCHOR_RECEIPT_EXPORT_INVALID"); }
   const approvalSetBySourceId = new Map(approvalSets.map((set) => [set.sourceId, set]));
   const { bindings, contentArtifacts, resolutions } = buildPilotAnchorReceiptBindings({
-    html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord,
+    html, hashJson, plan, records, exported, receipts, approvalSetBySourceId, sourceIdForRecord, proofSpec,
     ...(evidenceLifetimeMsFor ? { evidenceLifetimeMsFor } : {}),
   });
   const provenance = {

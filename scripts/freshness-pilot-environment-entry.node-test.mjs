@@ -236,6 +236,13 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     anchors,
     // Exactly the bootstrap's guidance, as an operator copies it from the bootstrap receipt.
     guidance: { ...anchor.bootstrap.guidance },
+    // The fixture pages' own spec, pinned exactly as production pins the reviewed one.
+    proofSpec: (() => {
+      const file = path.join(renewalRoot, "pilot-record-proof-spec.json");
+      const bytes = Buffer.from(JSON.stringify(f.proofSpec, null, 2) + "\n");
+      fs.writeFileSync(file, bytes);
+      return { file, sha256: sha256(bytes) };
+    })(),
     capture: { timeoutMs: 60_000 },
     scopedRun: { selectionRoot: protectedRoot, selectorModule: fileURLToPath(process.env.OPTION_B_SELECTION_MODULE), timeoutMs: 120_000 },
     // The agreed floor is all ten (successor allocation proposal; doc 09 e3), never the
@@ -362,6 +369,16 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, controlContractHash: f.control.hashJson("some-other-guidance") } }), "PILOT_GUIDANCE_MISMATCH");
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, enforcementBundleHash: f.control.hashJson("some-other-enforcement") } }), "PILOT_GUIDANCE_MISMATCH");
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, contractVersion: "catalog-record-pilot-guidance-v2" } }), "PILOT_GUIDANCE_MISMATCH");
+  await refuse((d) => ({ ...d, proofSpec: { ...d.proofSpec, sha256: "0".repeat(64) } }), "PILOT_PROOF_SPEC_PIN_MISMATCH");
+  const partialSpec = path.join(renewalRoot, "pilot-record-proof-spec.partial.json");
+  const partialBytes = Buffer.from(JSON.stringify({ ...f.proofSpec, records: f.proofSpec.records.slice(1) }));
+  fs.writeFileSync(partialSpec, partialBytes);
+  await refuse((d) => ({ ...d, proofSpec: { file: partialSpec, sha256: sha256(partialBytes) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
+  // Today's production position, stated by the command itself: the committed reviewed spec covers
+  // two of the ten cohort records (authored against their retained 2026-09-12 pages), so a real
+  // bind refuses before the day is claimed or anything is spent.
+  const committedSpec = path.join(ROOT, "catalog/pilot-record-proof-spec.json");
+  await refuse((d) => ({ ...d, proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "keychain:catalystcash-record-judge" } }), "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED");
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "no refusal acquired anything");

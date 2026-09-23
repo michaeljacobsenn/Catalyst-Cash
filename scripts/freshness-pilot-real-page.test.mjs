@@ -1,0 +1,309 @@
+// One cohort record proven from an authentic issuer page, end to end.
+//
+// The page is Citi's Costco Anywhere Visa Card by Citi, retained 2026-09-12T02:08:12.949Z (after a 301 at .887Z) by the
+// accounted release-evidence acquisition (`real-source-evidence-20260910/release-evidence-package/
+// capture-7.json`, copied verbatim into test fixtures and pinned by the pilot manifest). It is
+// historical evidence: every TEST instant below is its own retrieval time, so nothing here is
+// relabelled as fresh. Mutations are applied only to copies and are named as mutations.
+//
+// What is real: the page bytes, the catalog plan projected by production code, the reviewed proof
+// spec, the production anchor builder, the accepted reader (archive + the pinned rendered-proof
+// patch), and the compiler with its independent v5 replay of the same bytes. What is TEST: the
+// transport receipt signer and its clock, the official-host and record-judge keys, and the ledger.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.mjs";
+import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
+import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
+import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import {
+  buildNativeRewardsBridgeCandidate, compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
+} from "./rewards-native-record-consumer-compiler.mjs";
+import {
+  createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, publishDisposableFullAttempt,
+} from "./test-helpers/disposable-native-rewards.mjs";
+import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
+
+const RECORD_ID = "rewards-card:costco-anywhere-visa-card-by-citi";
+const RETRIEVED_AT = "2026-09-12T02:08:12.949Z";
+const SNAPSHOT = "e".repeat(40);
+const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
+const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+
+function retainedPage(name) {
+  const packageBytes = fs.readFileSync(path.join("scripts/test-fixtures/retained-evidence", name));
+  const retained = JSON.parse(packageBytes);
+  const response = retained.captures.find((capture) => capture.status === 200);
+  return { packageBytes, retained, response, bytes: Buffer.from(response.bodyBase64, "base64") };
+}
+
+const personal = retainedPage("costco-anywhere-visa-capture-7.json");
+const business = retainedPage("costco-anywhere-visa-business-capture-6.json");
+const selected = MANIFEST.selectedRecords.find((row) => row.recordId === RECORD_ID);
+
+let tmp, html, hashJson, plan, record;
+
+beforeAll(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-real-page-")));
+  const runtime = path.join(tmp, "runtime");
+  for (const [name, encoded] of JSON.parse(zlib.gunzipSync(fs.readFileSync("scripts/runtime-patches/base-runtime.json.gz")))) {
+    fs.mkdirSync(path.dirname(path.join(runtime, name)), { recursive: true });
+    fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
+  }
+  applyRecordProofRenderedPatch(runtime);
+  html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
+  hashJson = (await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href)).hashJson;
+  const appPlan = await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT });
+  plan = projectPilotRecordWatchPlan({ appPlan, cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: RETRIEVED_AT }).plan;
+  record = plan.records.find((candidate) => candidate.recordId === RECORD_ID);
+}, 180_000);
+
+afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
+
+/** The production builder over one capture, with only the receipt's own fields supplied. */
+function bind(bytes, { spec = SPEC, target = record } = {}) {
+  const contentHash = sha256(bytes);
+  const url = selected.sourceUrl;
+  return buildPilotAnchorReceiptBindings({
+    html, hashJson, plan, records: [target], proofSpec: spec,
+    exported: { artifacts: [{ name: "captures/" + contentHash + ".bin", bytes }] },
+    receipts: [{ sourceId: "costco-source", sourceRole: "PRIMARY", sourceRegistryEntryHash: "a".repeat(64), requestedUrl: url,
+      finalUrl: personal.retained.captures.at(-1).sourceUrl, capture: { contentHash, kind: "WATCHER_RAW_RESPONSE_BYTES" },
+      mediaTypeEssence: "text/html", receiptCanonicalHash: "b".repeat(64), retrievedAt: RETRIEVED_AT, redirectHosts: ["citi.com"] }],
+    approvalSetBySourceId: new Map([["costco-source", { approvalSetCanonicalHash: "c".repeat(64) }]]),
+    sourceIdForRecord: () => "costco-source",
+  });
+}
+
+const mutated = (edit) => Buffer.from(edit(personal.bytes.toString("utf8")));
+const refusal = (fn) => { try { fn(); } catch (error) { return error; } throw new Error("expected a refusal"); };
+
+describe("the inputs are the authentic retained bytes the manifest pins", () => {
+  it("matches the manifest's package and wire hashes, with the redirect it was captured through", () => {
+    expect(sha256(personal.packageBytes)).toBe(selected.retainedPreparation.retainedPackageBytesHash);
+    expect(sha256(personal.bytes)).toBe(selected.retainedPreparation.wireResponseHash);
+    expect(personal.retained.captures.map((capture) => [capture.status, capture.sourceUrl])).toEqual([
+      [301, "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"],
+      [200, "https://www.citi.com/credit-cards/costco-anywhere-visa-card"],
+    ]);
+    expect(personal.response.observedAt).toBe(RETRIEVED_AT);
+    const spec = SPEC.records.find((entry) => entry.recordId === RECORD_ID);
+    expect(spec.authoredAgainst.rawSha256).toBe(sha256(personal.bytes));
+  });
+
+  it("projects the record as a dedicated source whose identity is the card's name alone", () => {
+    expect(record.watchState).toBe("DETERMINISTIC_EXTRACTION_READY");
+    expect(record.sourceSiblingRosters.find((roster) => roster.url === selected.sourceUrl).siblings).toEqual([]);
+    expect(record.recordIdentity.scopeAnchorFields.map((anchor) => [anchor.fieldPath, anchor.value]))
+      .toEqual([["/cardKey", "Costco Anywhere Visa Card by Citi"]]);
+  });
+});
+
+describe("every required fact is read from the issuer's own wording", () => {
+  it("binds all fifteen required fields, each on its declared basis, with the exact sentence it came from", () => {
+    const { bindings, resolutions } = bind(personal.bytes);
+    expect(bindings).toHaveLength(1);
+    expect(bindings[0].assertions.map((assertion) => assertion.fieldPath)).toEqual(record.requiredAssertions.map((a) => a.fieldPath));
+    const facts = Object.fromEntries(resolutions[0].facts.map((fact) => [fact.fieldPath, fact]));
+    const read = (field) => [facts[field].basis, facts[field].valueText, facts[field].context];
+    expect(read("/gas")).toEqual(["ISSUER_STATED", "4",
+      "4% cash back on other eligible gas and electric vehicle (EV) charging purchases worldwide"]);
+    expect(read("/caps/gas")).toEqual(["ISSUER_STATED", "7,000",
+      "for the first $7,000 per year in combined Costco and other eligible gas"]);
+    expect(read("/bonusRules/0/multiplier")).toEqual(["ISSUER_STATED", "5",
+      "5% cash back on gas purchased at Costco warehouse locations worldwide."]);
+    expect(read("/bonusRules/1/merchantBrands/0")).toEqual(["DERIVED_FROM_ISSUER_TEXT", "Costco",
+      "2% cash back on all other purchases from Costco and Costco.com"]);
+    expect(read("/currency")).toEqual(["DERIVED_FROM_ISSUER_TEXT", "cash back",
+      "1% cash back on all other purchases, including non-qualifying purchases listed above."]);
+    expect(read("/cardKey")).toEqual(["ISSUER_STATED", "Costco Anywhere Visa Card by Citi",
+      "Cash back earned from your Costco Anywhere Visa Card by Citi will be provided as an annual credit card reward certificate"]);
+    // Two statements of the cap on the page agree; both were read.
+    expect(facts["/caps/gas"].statements).toBe(2);
+    expect(facts["/gas"].templatesMatched).toBe(2);
+    expect(facts["/source"]).toEqual({ fieldPath: "/source", basis: "TRANSPORT_RECEIPT", target: "REQUESTED_URL" });
+  });
+
+  it("keeps our review date as internal metadata: never read from the page, never a page locator", () => {
+    const { bindings, resolutions } = bind(personal.bytes);
+    const reviewed = bindings[0].assertions.find((assertion) => assertion.fieldPath === "/lastReviewed");
+    expect(JSON.parse(reviewed.locator)).toEqual({ kind: "INTERNAL_RECORD_METADATA", metadataClass: "INTERNAL_REVIEW_DATE",
+      sourcePointer: "/lastReviewed" });
+    expect(resolutions[0].facts.find((fact) => fact.fieldPath === "/lastReviewed")).toEqual({ fieldPath: "/lastReviewed",
+      basis: "INTERNAL_REVIEW_METADATA" });
+    const spec = structuredClone(SPEC);
+    spec.records[0].assertions.find((entry) => entry.fieldPath === "/lastReviewed").basis = "ISSUER_STATED";
+    Object.assign(spec.records[0].assertions.find((entry) => entry.fieldPath === "/lastReviewed"),
+      { encoding: "EXACT_STRING", templates: ["Reviewed {value} today"] });
+    expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_BASIS_NOT_ALLOWED");
+  });
+
+  it("accepts the card's name repeated across its own page instead of assuming it appears once", () => {
+    const scope = html.presentationNormalizedCatalogRecordHtmlProofText(
+      html.deriveCatalogRecordHtmlProofExtract({ captureBytes: personal.bytes }).toString("utf8"));
+    expect(scope.split("Costco Anywhere Visa Card by Citi").length - 1).toBeGreaterThanOrEqual(20);
+    expect(bind(personal.bytes).bindings).toHaveLength(1);
+  });
+});
+
+describe("unsupported, ambiguous, missing, contradictory and changed evidence is refused before anything is signed", () => {
+  it("refuses the personal card on the Business card's page, which names it once in a cross-sell", () => {
+    const error = refusal(() => bind(business.bytes));
+    expect(error.code).toBe("ANCHOR_RECORD_IDENTITY_UNRESOLVED");
+    expect(error.errors).toEqual(["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"]);
+  });
+
+  it("refuses a page on which the card is not named at all", () => {
+    const error = refusal(() => bind(mutated((page) => page.replaceAll(/Costco Anywhere Visa(<sup>)?(&reg;|®)?(<\/sup>)? Card by Citi/gu, "the card"))));
+    expect(error.code).toBe("ANCHOR_RECORD_IDENTITY_UNRESOLVED");
+    expect(error.errors).toEqual(["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]);
+  });
+
+  it("refuses a fact whose statement is gone (mutation: the gas earn sentence removed)", () => {
+    const error = refusal(() => bind(mutated((page) => page.replaceAll("<strong>4% cash back </strong>on other eligible gas", "<strong>Earn </strong>on other eligible gas"))));
+    expect([error.code, error.fieldPath]).toEqual(["PILOT_PROOF_FACT_MISSING", "/gas"]);
+  });
+
+  it("refuses two statements that disagree (mutation: one cap statement says $8,000)", () => {
+    const error = refusal(() => bind(mutated((page) => page.replace("combined $7,000 spend", "combined $8,000 spend"))));
+    expect([error.code, error.fieldPath, error.observed]).toEqual(["PILOT_PROOF_FACT_CONTRADICTORY", "/caps/gas", ["7000", "8000"]]);
+  });
+
+  it("detects a material change and reports both values (mutation: 4% becomes 3% everywhere)", () => {
+    const error = refusal(() => bind(mutated((page) => page.replaceAll("<strong>4% cash back </strong>on other eligible gas", "<strong>3% cash back </strong>on other eligible gas")
+      .replaceAll("5% and 4% earn", "5% and 3% earn"))));
+    expect([error.code, error.fieldPath, error.observed, error.expected]).toEqual(["PILOT_PROOF_FACT_CHANGED", "/gas", "3", "4"]);
+  });
+
+  it("refuses a record with no reviewed spec, and a spec that does not cover the record's fields", () => {
+    const unrelated = structuredClone(SPEC);
+    unrelated.records[0].recordId = "rewards-card:some-other-card";
+    expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(unrelated) })).code).toBe("PILOT_PROOF_SPEC_MISSING");
+    const spec = structuredClone(SPEC);
+    spec.records[0].assertions = spec.records[0].assertions.filter((entry) => entry.fieldPath !== "/travel");
+    expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_INCOMPLETE");
+  });
+
+  it("never derives a monetary number from a declared term", () => {
+    const spec = structuredClone(SPEC);
+    Object.assign(spec.records[0].assertions.find((entry) => entry.fieldPath === "/gas"),
+      { basis: "DERIVED_FROM_ISSUER_TEXT", encoding: "DECLARED_TERM", renderings: { four: "four" } });
+    expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_BASIS_NOT_ALLOWED");
+  });
+});
+
+describe("through the production anchor, the accepted reader and the compiler (TEST keys, historical instants)", () => {
+  // PayPal's retained page (capture-11, 2026-09-12T02:08:15.601Z) rides beside Costco so the
+  // compiler half is shown on a record the compiler is allowed to serve: both Costco records
+  // are held by an existing, reviewed policy debt until a fresh record-bound proof exists.
+  const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
+  const paypal = retainedPage("paypal-cashback-capture-11.json");
+  const retrievedAt = { [selected.sourceUrl]: RETRIEVED_AT, [paypal.response.sourceUrl]: paypal.response.observedAt };
+  const LATEST = paypal.response.observedAt;
+  let f, published, inputs, anchor;
+
+  beforeAll(async () => {
+    expect(sha256(paypal.packageBytes)).toBe(MANIFEST.selectedRecords.find((row) => row.recordId === PAYPAL_ID)
+      .retainedPreparation.retainedPackageBytesHash);
+    f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [RECORD_ID, PAYPAL_ID],
+      realPages: { [RECORD_ID]: personal.bytes, [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records,
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      recordExpiryOffsetsMs: { [RECORD_ID]: 86_400_000, [PAYPAL_ID]: 86_400_000 } });
+    published = await publishDisposableFullAttempt(f, { now: RETRIEVED_AT, retrievedAtFor: (source) => retrievedAt[source.urls[0].url] });
+    inputs = await disposableAnchorAssemblyInputs(f, { now: LATEST, published });
+    anchor = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: SNAPSHOT,
+      signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: published.attempt.attemptId }) });
+    if (!f.ledger.getMeta("governed_release_id")) f.ledger.setMeta("governed_release_id", inputs.releaseId);
+  }, 300_000);
+
+  afterAll(() => f?.cleanup());
+
+  it("captured the authentic bytes unchanged, at their own retrieval instants, and the accepted reader verified the signed anchor", () => {
+    const byRecord = Object.fromEntries(anchor.bindings.map((binding) => [binding.recordId, binding]));
+    expect(byRecord[RECORD_ID].sources[0].captureHash).toBe(sha256(personal.bytes));
+    expect(byRecord[PAYPAL_ID].sources[0].captureHash).toBe(sha256(paypal.bytes));
+    expect(byRecord[RECORD_ID].observedAt).toBe(RETRIEVED_AT);
+    expect(byRecord[PAYPAL_ID].observedAt).toBe(LATEST);
+    expect(anchor.verified.receiptProof.rawEvidenceNumerator).toBe(2);
+    expect(byRecord[RECORD_ID].assertions).toHaveLength(15);
+    expect(byRecord[PAYPAL_ID].assertions).toHaveLength(5);
+  });
+
+  it("serves PayPal from its real page, with the compiler's independent v5 replay agreeing, and holds Costco as its explicit policy debt", async () => {
+    const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot,
+      releaseDirectory: anchor.directory, ledger: f.ledger, appSnapshotCommit: SNAPSHOT, asOf: LATEST });
+    const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: LATEST });
+    const outcomes = Object.fromEntries(compiled.outcomes.map((outcome) => [outcome.recordId, outcome]));
+    expect(outcomes[PAYPAL_ID], JSON.stringify(compiled.outcomes)).toMatchObject({ runtimeBindingPrepared: true, reasonCodes: [] });
+    expect(outcomes[RECORD_ID]).toMatchObject({ runtimeBindingPrepared: false, reasonCodes: ["POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED"] });
+    const row = compiled.receipt.rows["PayPal Cashback Mastercard"];
+    expect(row.observedAt).toBe(LATEST);
+    expect(row.provedClaimIds).toEqual(["rate:catch-all"]);
+    // The consumer's covered units are issuer claims and receipt facts; our review date is not one.
+    expect(row.recordEvidenceBinding.coveredProofUnits).toEqual(
+      ["claim:rate:catch-all", "identity:product", "receipt:observedAt", "receipt:sourceAuthority", "receipt:sourcePolicy"]);
+    expect(compiled.receipt.rows["Costco Anywhere Visa Card by Citi"]).toBeUndefined();
+  });
+
+  it("the reader itself refuses an internal-metadata locator on a monetary fact, and a declared term for a number", async () => {
+    const recordControl = await f.native("lib/record-control.mjs");
+    const judge = await disposableRecordJudgeSigner(f, { attemptId: published.attempt.attemptId });
+    const reassemble = async (mutate, label) => {
+      const bindings = structuredClone(anchor.bindings);
+      const assertion = bindings.find((binding) => binding.recordId === RECORD_ID).assertions.find((entry) => entry.fieldPath === "/catch-all");
+      assertion.locator = mutate(assertion);
+      const { locatorHash: _unused, ...rest } = assertion;
+      assertion.locatorHash = hashJson({ schemaVersion: 3, ...rest });
+      const exported = anchor.exported;
+      const receiptsArtifact = exported.artifacts.find((artifact) => artifact.name === "transport-provenance-receipts.json");
+      const contentArtifacts = exported.artifacts.filter((artifact) => artifact.name !== "transport-provenance-receipts.json")
+        .map((artifact) => ({ ...artifact, bytes: Buffer.from(artifact.bytes) }));
+      for (const page of [personal.bytes, paypal.bytes]) {
+        const derived = html.deriveCatalogRecordHtmlProofExtract({ captureBytes: page });
+        contentArtifacts.push({ name: "record-extracts/" + sha256(derived) + ".txt", bytes: derived });
+      }
+      const provenance = {
+        sourceRegistryCanonicalHash: f.ledger.getMeta("registry_hash"),
+        watcherRuntimePackageRootHash: f.ledger.watcherTransportRuntimePackageRootHash,
+        officialHostRoleTrustStoreCanonicalHash: f.ledger.officialHostTrustStore.canonicalHash,
+        watcherTransportTrustStoreCanonicalHash: f.ledger.watcherTransportTrustStore.canonicalHash,
+      };
+      const collections = { "host-approvals.json": inputs.hostApprovals, "host-attestations.json": inputs.hostAttestations,
+        "judge-acknowledgements.json": [], "official-host-approval-sets.json": inputs.approvalSets,
+        "receipt-bindings.json": bindings, "transport-provenance-receipts.json": JSON.parse(Buffer.from(receiptsArtifact.bytes).toString("utf8")) };
+      const args = { generatedAt: LATEST, recordContractHash: f.plan.recordContractHash,
+        manifestId: "catalog-record-pilot-anchor-bridge", provenance, collections, contentArtifacts };
+      const unsigned = buildNativeRewardsBridgeCandidate(args);
+      const embedded = new Map(unsigned.artifacts.map((artifact) => [artifact.name, { ...artifact, bytes: Buffer.from(artifact.bytesBase64, "base64") }]));
+      collections["judge-acknowledgements.json"] = await Promise.all(bindings.map((binding, index) => judge({ binding, index,
+        recordContractHash: f.plan.recordContractHash, bridge: { document: unsigned, embedded }, approvedAt: LATEST })));
+      const release = assemblePilotScopedRecordRelease({ plan: f.plan, appSnapshotCommit: SNAPSHOT, releaseId: inputs.releaseId + "-" + label,
+        generatedAt: LATEST, receiptBridge: buildNativeRewardsBridgeCandidate(args), bindings, guidance: inputs.guidance,
+        reconciliationVersion: inputs.reconciliationVersion, hashJson, approvalRoles: ["catalog-independent-safety-net", "catalog-maintenance-judge"] });
+      const directory = writePilotScopedRecordRelease(path.join(f.root, "tampered-" + label), release);
+      return refusal(() => recordControl.readCatalogRecordRelease({ ledger: f.ledger, directory, expectedAppCommit: SNAPSHOT, now: new Date(LATEST) }));
+    };
+    const internal = await reassemble(() => JSON.stringify({ kind: "INTERNAL_RECORD_METADATA", metadataClass: "INTERNAL_REVIEW_DATE",
+      sourcePointer: "/catch-all" }), "internal");
+    expect(internal.message).toMatch(/internal metadata locator is invalid/u);
+    const declared = await reassemble((assertion) => {
+      const locator = JSON.parse(assertion.locator);
+      return html.buildCatalogRecordHtmlProofLocator({ locatorVersion: 4, sourcePointer: "/catch-all", context: locator.context,
+        contextOccurrence: locator.contextOccurrence, valueText: "cash back", valueOccurrence: 0, valueEncoding: "DECLARED_TERM",
+        declaredValue: "one", recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
+        competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(f.plan.records.map((r) => r.recordIdentity),
+          record.recordIdentity.canonicalEntityId) });
+    }, "declared");
+    expect(declared.message).toMatch(/declared term is not permitted/u);
+  }, 120_000);
+});

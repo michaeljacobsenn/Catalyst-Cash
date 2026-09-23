@@ -21,6 +21,10 @@ import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconci
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
+// The one reviewed change to the accepted verifier: rendered record-proof locators (version 4)
+// and the internal review-date locator. Its two files are pinned; a verifier is either the
+// archive exactly, or the archive with exactly this patch — never a mixture.
+const RECORD_PROOF_PINS_HASH = "7f50fa16359a7af313e0953e5d4e160e2661659827d00b7f0bdbe9a436fb77fd";
 const AUTHENTICATED_RELEASES = new WeakMap();
 const UNRESOLVED_POLICY_DEBT_RECORD_IDS = new Set([
   "rewards-card:costco-anywhere-visa-business-card-by-citi",
@@ -93,15 +97,31 @@ export function buildNativeRewardsBridgeCandidate({
 function verifyAcceptedRuntimeBytes(runtimeRoot) {
   const archive = fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"));
   if (sha256Bytes(archive) !== ARCHIVE_HASH) throw new TypeError("accepted native runtime archive drift");
+  const pinBytes = fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/record-proof-rendered.pins.json"));
+  if (sha256Bytes(pinBytes) !== RECORD_PROOF_PINS_HASH) throw new TypeError("accepted record proof patch pins drift");
+  const patched = JSON.parse(pinBytes);
   const root = fs.realpathSync(runtimeRoot);
   if (root !== path.resolve(runtimeRoot)) throw new TypeError("native verifier root symlink");
+  const variants = new Set();
   for (const [relative, encoded] of JSON.parse(zlib.gunzipSync(archive))) {
     const file = path.join(root, relative);
-    if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file
-      || sha256Bytes(fs.readFileSync(file)) !== sha256Bytes(Buffer.from(encoded, "base64"))) {
+    if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) {
+      throw new TypeError("native verifier bytes drift: " + relative);
+    }
+    const actual = sha256Bytes(fs.readFileSync(file));
+    const archived = sha256Bytes(Buffer.from(encoded, "base64"));
+    if (Object.hasOwn(patched, relative) && patched[relative].before !== archived) {
+      throw new TypeError("accepted record proof patch does not start from the archive: " + relative);
+    }
+    if (actual === archived) {
+      if (Object.hasOwn(patched, relative)) variants.add("ARCHIVE");
+    } else if (Object.hasOwn(patched, relative) && actual === patched[relative].after) {
+      variants.add("RECORD_PROOF_RENDERED");
+    } else {
       throw new TypeError("native verifier bytes drift: " + relative);
     }
   }
+  if (variants.size !== 1) throw new TypeError("native verifier mixes archive and patched record proof files");
   return root;
 }
 

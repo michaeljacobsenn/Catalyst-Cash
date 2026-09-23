@@ -201,6 +201,7 @@ function renewalRoot({ descriptor: descriptorOverrides = {}, config: configOverr
     anchors: { stagingDirectory: path.join(f.stateRoot, "pilot-anchors", "staging"),
       currentDirectory: path.join(f.stateRoot, "pilot-anchors", "current"), maxRecordReleaseAgeSeconds: 600 },
     guidance: { contractVersion: "catalog-record-pilot-guidance-v1", controlContractHash: "1".repeat(64), enforcementBundleHash: "2".repeat(64) },
+    proofSpec: writeProofSpec(root),
     capture: { timeoutMs: 60_000 },
     scopedRun: { selectionRoot: root, selectorModule: path.join(root, "selector.mjs"), timeoutMs: 30_000 },
     acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1 },
@@ -208,6 +209,14 @@ function renewalRoot({ descriptor: descriptorOverrides = {}, config: configOverr
   writeProtected(path.join(root, ANCHOR_RENEWAL_CONFIG), config);
   writeProtected(path.join(root, PILOT_ENVIRONMENT_FILE), descriptor);
   return { root, config: readAnchorRenewalConfiguration(root), descriptor, ledgerPath };
+}
+
+/** The fixture's own reviewed-for-its-wording spec, written where a descriptor can pin it. */
+function writeProofSpec(root) {
+  const file = path.join(root, "pilot-record-proof-spec.json");
+  const bytes = Buffer.from(JSON.stringify(f.proofSpec, null, 2) + "\n");
+  fs.writeFileSync(file, bytes);
+  return { file, sha256: crypto.createHash("sha256").update(bytes).digest("hex") };
 }
 
 const spent = (space) => ({ ledger: fs.readFileSync(space.ledgerPath, "utf8"),

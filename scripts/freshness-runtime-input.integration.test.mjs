@@ -26,10 +26,11 @@ it("prepares through the real CLI without personal paths and exports identical i
     status: "INACTIVE", installed: false, scheduled: false, paidExecution: false,
     inputFileCount: 696,
     inputRootHash: "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32",
-    // Re-pinned for the acquisition-grant expiry: the prepared tree differs from the previous pin
-    // (fb5d6e6b…, reproduced exactly from the prior commit) only in lib/acquisition-approved-extension.mjs,
-    // lib/a6-bounded-watcher-admission.mjs and the manifest/candidate records of their hashes.
-    outputRootHash: "7a0f92c8ad94a51e4b47939f86af8fcb3abf640ce2e39b35c5ea1ad92fb7e0a5",
+    // Re-pinned for rendered record-proof locators (2026-09-23): the prepared tree differs from the
+    // previous pin (7a0f92c8…, reproduced exactly from e15731be) only in lib/catalog-record-html-proof.mjs,
+    // lib/record-control.mjs and the package manifest's records of their hashes — the pinned
+    // scripts/runtime-patches/record-proof-rendered.patch.
+    outputRootHash: "107a8146c93e8a7b8242f9887baf60eaaa97eead74a0d7c7828132e84e934e4a",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
