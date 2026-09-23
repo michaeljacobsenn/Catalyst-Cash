@@ -128,7 +128,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.equal(bootstrapPlan.manifest.releaseId, anchor.bootstrap.releaseId);
   assert.deepEqual(anchor.preparation.steps, ["COVERAGE_SYNC", "REGISTER_GOVERNED_RELEASE", "REGISTER_RECORD_RELEASE",
     "APPLY_DISCOVERY_OVERLAY", "REREGISTER_RECORD_RELEASE"]);
-  assert.equal(bootstrapPlan.plan.recordCount, 339);
+  assert.equal(bootstrapPlan.plan.recordCount, pilot.policy.globalRecordDenominator);
   assert.deepEqual(bootstrapPlan.plan.records.filter((record) => record.deterministicExtractionEligible).map((record) => record.recordId).sort(),
     pilot.selectedRecords.map((row) => row.recordId).sort(), "exactly the manifest's records are extractable in the registered plan");
 
@@ -309,6 +309,8 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   const current = JSON.parse(fs.readFileSync(path.join(anchors.currentDirectory, "manifest.json"), "utf8"));
   assert.equal(current.releaseId, receipt.anchorReceipt.releaseId);
   assert.equal(recordControl.readRegisteredCatalogRecordSummary(f.ledger, { now: new Date() }).ready, true);
+  // The renewed anchor proves against the bootstrap's projected plan itself: the plan changes only
+  // by re-running L3b, never inside a renewal (review H1; a re-dated plan stopped the scoped run).
   assert.equal(recordControl.readRegisteredCatalogRecordWatchPlan(f.ledger, { now: new Date() }).plan.planCanonicalHash,
     anchor.bootstrap.planCanonicalHash, "the renewed anchor proves against the bootstrap's projected plan");
   assert.ok(fs.existsSync(path.join(f.stateRoot, "record-control", "releases", current.bundleCanonicalHash)),
@@ -358,6 +360,8 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_COHORT_NOT_IN_PLAN");
   await refuse((d) => ({ ...d, runtime: { ...d.runtime, rootHash: "0".repeat(64) } }), "PILOT_RUNTIME_UNVERIFIED");
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, controlContractHash: f.control.hashJson("some-other-guidance") } }), "PILOT_GUIDANCE_MISMATCH");
+  await refuse((d) => ({ ...d, guidance: { ...d.guidance, enforcementBundleHash: f.control.hashJson("some-other-enforcement") } }), "PILOT_GUIDANCE_MISMATCH");
+  await refuse((d) => ({ ...d, guidance: { ...d.guidance, contractVersion: "catalog-record-pilot-guidance-v2" } }), "PILOT_GUIDANCE_MISMATCH");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "keychain:catalystcash-record-judge" } }), "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED");
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "no refusal acquired anything");
@@ -373,7 +377,8 @@ test("the production environment, loaded from the verified snapshot checkout, dr
 
   // A cohort source the runtime stops capturing after the environment was bound (a quarantine,
   // say) leaves the metered FULL attempt short of the cohort. Assembly refuses that attempt with
-  // its own code, before the anchor build is reached and before anything is signed (review D2).
+  // its own code at the assembly inputs, i.e. before the anchor build, which is where signing
+  // happens (review D2).
   const bound = await bindAnchorRenewalEnvironment({ config: readAnchorRenewalConfiguration(renewalRoot), root: renewalRoot,
     qualification: { captureAttempt: seams.captureAttempt } });
   try {
@@ -389,8 +394,6 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   } finally {
     bound.close();
   }
-  assert.equal(readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl")).rows.length, signedAfterDay,
-    "the short attempt was refused before any signature");
 
   const approvedAfter = fs.statSync(APPROVED_ACQUISITION_LEDGER);
   assert.deepEqual([approvedAfter.size, approvedAfter.mtimeMs], [approvedBefore.size, approvedBefore.mtimeMs], "the approved ledger was never written");

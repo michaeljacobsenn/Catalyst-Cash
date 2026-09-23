@@ -116,6 +116,32 @@ describe("record-judge signing custody: a credential reference, resolved by the 
     expect(JSON.stringify(acknowledgements)).not.toContain(credential.privateKeyPkcs8Base64);
   }, 120_000);
 
+  it("an anchor whose registered plan is past the reader's seven-day limit is refused before anything is signed; six days is fine (review H1)", async () => {
+    // Every day's anchor reuses the plan registered at L3b; the accepted reader refuses a release
+    // whose plan is more than seven days older than it. Without this check, pilot day 8 would have
+    // captured and signed every binding, and only then been refused.
+    const at = new Date().toISOString();
+    f.setLedgerNow(at);
+    const published = await publishDisposableFullAttempt(f, { now: at, authority, retrievalStaggerMs: 5 });
+    const inputs = await disposableAnchorAssemblyInputs(f, { now: at, published });
+    const aged = (days) => {
+      const { planCanonicalHash: _hash, ...base } = inputs.plan;
+      const dated = { ...base, generatedAt: new Date(Date.parse(at) - days * 86_400_000).toISOString() };
+      return { ...dated, planCanonicalHash: inputs.hashJson(dated) };
+    };
+    const custody = await custodyFor();
+    let signed = 0;
+    const sign = (request) => { signed += 1; return custody.sign({ ...request, proofAttemptId: published.attempt.attemptId }); };
+    await expect(assemblePilotAnchorFromPublishedAttempt({ ...inputs, plan: aged(8), appSnapshotCommit: SNAPSHOT,
+      directory: path.join(tmp, "aged-8-" + published.attempt.attemptId), signRecordJudge: sign }))
+      .rejects.toMatchObject({ code: "PILOT_PLAN_REBOOTSTRAP_REQUIRED" });
+    expect(signed).toBe(0);
+    const six = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, plan: aged(6), appSnapshotCommit: SNAPSHOT,
+      directory: path.join(tmp, "aged-6-" + published.attempt.attemptId), signRecordJudge: sign });
+    expect(six.verified).toBeTruthy();
+    expect(signed).toBeGreaterThan(0);
+  }, 120_000);
+
   it("a signer holding a key outside the fixture's trust store produces a release the reader refuses", async () => {
     // A second, independently provisioned judge: valid under its own trust, not under the pilot's.
     const otherState = fs.mkdtempSync(path.join(tmp, "other-state-"));

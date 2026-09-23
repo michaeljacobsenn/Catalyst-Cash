@@ -141,14 +141,17 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     throw new TypeError(`${error.message}${record ? `:${record.surfaceId}:${record.recordId}:${record.sourceAuthority}` : ""}`, { cause: error });
   }
   const selectedRecords = plan.records.filter((r) => selected.includes(r.recordId));
+  // The source a selected record is captured from: the one its plan gives a descriptor, which need
+  // not be its first catalog source.
+  const capturedSource = (r) => r.sourceCandidates.find((s) => s.descriptorAvailable) ?? r.sourceCandidates[0];
   const rawById = new Map(selectedRecords.map((r) => {
     const identity = r.requiredAssertions.find((assertion) => assertion.fieldPath === "/cardKey");
     const facts = r.requiredAssertions.filter((assertion) => assertion !== identity)
       .map((a) => `${a.fieldPath} ${JSON.stringify(a.value)}`).join(" ");
     const text = texts[r.recordId] || "Earn unlimited 1.5% cash back on every purchase.";
-    return [r.recordId, `<main>${identity ? `<h1>${identity.value}</h1>` : ""}${r.sourceCandidates[0].url} ${facts} ${text}</main>`];
+    return [r.recordId, `<main>${identity ? `<h1>${identity.value}</h1>` : ""}${capturedSource(r).url} ${facts} ${text}</main>`];
   }));
-  const recordsByUrl = Map.groupBy(selectedRecords, (record) => record.sourceCandidates[0].url);
+  const recordsByUrl = Map.groupBy(selectedRecords, (record) => capturedSource(record).url);
   const recordsBySource = new Map();
   const sources = [...recordsByUrl].map(([url, sourceRecords], index) => {
     const transportHostname = new globalThis.URL(url).hostname;

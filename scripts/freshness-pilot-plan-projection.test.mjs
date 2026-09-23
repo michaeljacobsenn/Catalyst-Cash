@@ -14,7 +14,8 @@ import { verifyRecordReleaseCandidate } from "./freshness-record-release-candida
 import { writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { PILOT_GUIDANCE_CONTRACT_VERSION, buildPilotBootstrapRecordRelease, pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import {
-  PILOT_IDENTITY_POLICY, PILOT_PLAN_SURFACES, pilotCohortFromManifest, pilotIdentityPolicyHash, projectPilotRecordWatchPlan,
+  PILOT_IDENTITY_POLICY, PILOT_PLAN_MAX_AGE_MS, PILOT_PLAN_SURFACES, assertPilotPlanUsableAt, pilotCohortFromManifest,
+  pilotIdentityPolicyHash, projectPilotRecordWatchPlan,
 } from "./freshness-pilot-plan-projection.mjs";
 
 const NOW = new Date(Date.now() - 60_000).toISOString();
@@ -48,6 +49,9 @@ afterAll(() => {
 
 const project = (overrides = {}) => projectPilotRecordWatchPlan({ appPlan, cohort: pilotCohortFromManifest(MANIFEST), hashJson,
   generatedAt: NOW, ...overrides });
+// A hand edit the catalog's own validator catches: one record's debt dropped without its closure.
+const withDebt = (plan) => ({ ...plan, records: plan.records.map((record) => record.evidenceDebtReasonCodes.length > 0
+  && record === plan.records.find((row) => row.evidenceDebtReasonCodes.length > 0) ? { ...record, evidenceDebtReasonCodes: [] } : record) });
 const refuses = (thunk, code) => {
   try { thunk(); } catch (error) { expect(error.code, error.message).toBe(code); return; }
   throw new Error("expected refusal " + code);
@@ -131,6 +135,82 @@ describe("the pilot plan, projected from the real catalog plan", () => {
     refuses(() => project({ appPlan: renamed }), "PILOT_APP_WATCH_STATE_UNKNOWN");
     refuses(() => project({ appPlan: built.plan }), "PILOT_APP_PLAN_INVALID");
   });
+
+  // Review L6/M1/L1/L2: every refusal the projection names, each reached by a real change to the
+  // catalog plan or the manifest.
+  const withRecord = (match, change, plan = appPlan) => ({ ...plan, records: plan.records.map((record) => match(record) ? change(record) : record) });
+  const selected = MANIFEST.selectedRecords[0];
+  const isSelected = (record) => key(record) === key(selected);
+  const nonCohort = () => appPlan.records.find((record) => record.surfaceId === "REWARDS_CATALOG" && record.sourceCandidates.length === 0
+    && record.requiredAssertions.some((assertion) => assertion.role === "LIFECYCLE_SOURCE")
+    && record.requiredAssertions.some((assertion) => assertion.fieldPath === "/cardKey"));
+  const isNonCohort = (record) => key(record) === key(nonCohort());
+
+  it("refuses every drift of what the manifest pinned, not only the value", () => {
+    const target = structuredClone(MANIFEST);
+    target.selectedRecords[0].proofTargetHash = "0".repeat(64);
+    refuses(() => project({ cohort: pilotCohortFromManifest(target) }), "PILOT_COHORT_RECORD_DRIFTED");
+    for (const [field, value] of [["freshnessSlaDays", 30], ["sourceAuthority", "someone-else"], ["adapterId", "other-adapter"],
+      ["requiredAssertions", selected.requiredAssertions.slice(1)]]) {
+      refuses(() => project({ appPlan: withRecord(isSelected, (record) => ({ ...record, [field]: value })) }), "PILOT_COHORT_RECORD_DRIFTED");
+    }
+  });
+
+  it("refuses a cohort record that cannot be a clean change-detection subject", () => {
+    refuses(() => project({ appPlan: withRecord(isSelected, (record) => ({ ...record, tombstone: true })) }), "PILOT_COHORT_RECORD_TOMBSTONED");
+    refuses(() => project({ appPlan: withRecord(isSelected, (record) => ({ ...record, minimumAuthoritativeSources: 2 })) }),
+      "PILOT_COHORT_RECORD_NOT_EXTRACTABLE");
+    refuses(() => project({ appPlan: withRecord(isSelected, (record) => ({ ...record, watchState: "WATCHABLE_WITH_EVIDENCE_DEBT",
+      evidenceDebtReasonCodes: ["EMBEDDED_EVIDENCE_STATUS_NOT_VERIFIED"] })) }), "PILOT_COHORT_RECORD_HAS_CATALOG_DEBT");
+  });
+
+  it("refuses identity anchors the accepted HTML proof could never render, on any record", () => {
+    const anchorOf = (record) => record.requiredAssertions.find((assertion) => assertion.fieldPath === "/cardKey");
+    const withAnchor = (change) => withRecord(isNonCohort, (record) => ({ ...record,
+      requiredAssertions: record.requiredAssertions.map((assertion) => assertion === anchorOf(record) ? change(assertion) : assertion) }));
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, value: "x".repeat(2049) })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, value: " padded" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: -0 })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: 2 ** 60 })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: "7" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, proofUnit: "record:/elsewhere" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+  });
+
+  it("refuses a surface policy the records do not share, an invalid identity policy, and a bad manifest", () => {
+    refuses(() => project({ appPlan: withRecord(isNonCohort, (record) => ({ ...record, freshnessSlaDays: 3 })) }), "PILOT_SURFACE_POLICY_NOT_UNIFORM");
+    refuses(() => project({ identityPolicy: { version: "v", anchorFieldPaths: ["/quarter", "/cardKey"] } }), "PILOT_IDENTITY_POLICY_INVALID");
+    refuses(() => project({ identityPolicy: { version: "", anchorFieldPaths: ["/cardKey"] } }), "PILOT_IDENTITY_POLICY_INVALID");
+    const duplicate = structuredClone(MANIFEST);
+    duplicate.selectedRecords.push(structuredClone(duplicate.selectedRecords[0]));
+    refuses(() => pilotCohortFromManifest(duplicate), "PILOT_MANIFEST_INVALID");
+    const outside = structuredClone(MANIFEST);
+    outside.selectedRecords[0].surfaceId = "PLAID";
+    refuses(() => pilotCohortFromManifest(outside), "PILOT_MANIFEST_INVALID");
+    const empty = { ...appPlan, records: appPlan.records.filter((record) => record.surfaceId !== "ROTATING_CATEGORIES"),
+      surfaceSummaries: appPlan.surfaceSummaries.map((surface) => surface.surfaceId === "ROTATING_CATEGORIES" ? { ...surface, recordDenominator: 0 } : surface) };
+    refuses(() => project({ appPlan: empty }), "PILOT_SURFACE_EMPTY");
+  });
+
+  it("carries a retired record with the lifecycle receipt it owes, as the accepted runtime requires", async () => {
+    const tombstoned = withRecord(isNonCohort, (record) => ({ ...record, tombstone: true,
+      evidenceDebtReasonCodes: [...new Set([...record.evidenceDebtReasonCodes, "TOMBSTONE_LIFECYCLE_PROOF_REQUIRED"])].sort() }));
+    const { plan } = project({ appPlan: tombstoned });
+    const record = plan.records.find(isNonCohort);
+    expect(record.evidenceDebtReasonCodes).toEqual(expect.arrayContaining(["TOMBSTONE_LIFECYCLE_PROOF_REQUIRED", "TOMBSTONE_LIFECYCLE_RECEIPT_REQUIRED"]));
+    const recordControl = await f.native("lib/record-control.mjs");
+    expect(() => recordControl.validateCatalogRecordWatchPlan(plan)).not.toThrow();
+  });
+});
+
+describe("the registered plan's age limit (review H1)", () => {
+  it("allows a release up to exactly seven days after the plan, and refuses one millisecond later, a plan from the future, or an unknown date", () => {
+    const plan = { generatedAt: "2026-09-01T00:00:00.000Z" };
+    expect(assertPilotPlanUsableAt(plan, new Date(Date.parse(plan.generatedAt) + PILOT_PLAN_MAX_AGE_MS))).toBe(PILOT_PLAN_MAX_AGE_MS);
+    refuses(() => assertPilotPlanUsableAt(plan, new Date(Date.parse(plan.generatedAt) + PILOT_PLAN_MAX_AGE_MS + 1)), "PILOT_PLAN_REBOOTSTRAP_REQUIRED");
+    refuses(() => assertPilotPlanUsableAt(plan, "2026-08-31T23:59:59.999Z"), "PILOT_PLAN_FROM_THE_FUTURE");
+    refuses(() => assertPilotPlanUsableAt({}, new Date()), "PILOT_PLAN_AGE_UNKNOWN");
+    expect(PILOT_PLAN_MAX_AGE_MS).toBe(7 * 86_400_000);
+  });
 });
 
 describe("the bootstrap record release built from it", () => {
@@ -145,5 +225,11 @@ describe("the bootstrap record release built from it", () => {
     const verified = await verifyRecordReleaseCandidate({ candidate: directory, appSnapshotCommit: SNAPSHOT, now: new Date().toISOString(),
       priorRuntime: f.runtimeRoot });
     expect(verified).toMatchObject({ proofAuthentication: "EMPTY_CLOSURE_VERIFIED", bundleCanonicalHash: built.release.manifest.bundleCanonicalHash });
+  });
+
+  it("refuses a catalog plan its own builder would not accept (review I1)", () => {
+    const edited = withDebt(appPlan);
+    expect(() => buildPilotBootstrapRecordRelease({ appPlan: edited, manifest: MANIFEST, appSnapshotCommit: SNAPSHOT, generatedAt: NOW,
+      hashJson, reconciliationVersion })).toThrow(expect.objectContaining({ code: "PILOT_APP_PLAN_INVALID" }));
   });
 });

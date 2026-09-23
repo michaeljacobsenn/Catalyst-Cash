@@ -23,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
 
 /** The anchor's own acquisition campaign, distinct from the scoped cycle's group campaigns. */
 export const PILOT_ANCHOR_CAMPAIGN = "pilot-record-anchor-capture";
@@ -189,7 +190,12 @@ export function buildPilotAnchorReceiptBindings({
       officialHostApprovalHash: approvalSet.approvalSetCanonicalHash,
       observedAt, redirectHosts: receipt.redirectHosts,
     };
-    const siblings = (record.sourceSiblingRosters?.[0]?.siblings ?? []).map((sibling) => {
+    // The roster of the source this binding actually captured, found by URL: a record may list
+    // other catalog sources ahead of its registered one, and the reader looks the roster up by
+    // `source.url` (review L3). A missing roster refuses here, before anything is signed.
+    const roster = record.sourceSiblingRosters?.find((candidate) => candidate.url === receipt.requestedUrl);
+    if (!roster) fail("ANCHOR_SIBLING_ROSTER_MISSING", `${record.recordId}: ${receipt.requestedUrl}`);
+    const siblings = roster.siblings.map((sibling) => {
       const match = plan.records.find((candidate) => recordKey(candidate) === recordKey(sibling));
       if (!match) fail("ANCHOR_SIBLING_OUTSIDE_PLAN");
       return match.recordIdentity;
@@ -244,7 +250,7 @@ export function buildPilotAnchorReceiptBindings({
  * acknowledgement. It is the one step this module cannot perform, by design.
  */
 export async function assemblePilotAnchorFromPublishedAttempt({
-  ledger, exporter, html, recordControl, hashJson, plan, records,
+  ledger, exporter, html, recordControl, hashJson, plan: registeredPlan, records,
   selectedReceiptCanonicalHashes, sourceIdForRecord,
   hostAttestations, hostApprovals, approvalSets, signRecordJudge,
   appSnapshotCommit, releaseId, generatedAt,
@@ -253,6 +259,10 @@ export async function assemblePilotAnchorFromPublishedAttempt({
 }) {
   if (!ledger || !exporter || !html || !recordControl) fail("ANCHOR_RUNTIME_INPUTS_REQUIRED");
   if (typeof signRecordJudge !== "function") fail("ANCHOR_RECORD_JUDGE_SIGNER_REQUIRED");
+  // The registered plan, as registered: its age limit is checked before anything is exported or
+  // signed — the reader would otherwise refuse only after every binding was signed (review H1).
+  const plan = registeredPlan;
+  assertPilotPlanUsableAt(plan, generatedAt);
   if (!Array.isArray(selectedReceiptCanonicalHashes) || !selectedReceiptCanonicalHashes.length) {
     fail("ANCHOR_RECEIPT_SELECTION_REQUIRED");
   }

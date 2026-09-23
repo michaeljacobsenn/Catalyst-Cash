@@ -54,6 +54,11 @@ const RECEIPT_DEBT = "RECEIPT_MISSING";
 // reviewed against, and it refuses rather than guess.
 const APP_WATCH_STATES = new Set(["WATCHABLE", "WATCHABLE_WITH_EVIDENCE_DEBT", "SOURCE_DISCOVERY_REQUIRED"]);
 const HASH = /^[a-f0-9]{64}$/u;
+// The record fields a pilot manifest pins beside the two hashes; each must still hold in the catalog.
+const PINNED_RECORD_FIELDS = Object.freeze(["adapterId", "adapterContractHash", "sourceAuthority", "freshnessSlaDays", "requiredAssertions"]);
+// The accepted HTML proof's limit on an identity anchor's rendered text.
+const MAX_ANCHOR_TEXT_LENGTH = 2048;
+const TOMBSTONE_RECEIPT_DEBT = "TOMBSTONE_LIFECYCLE_RECEIPT_REQUIRED";
 const CANONICAL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
 const fail = (code, detail) => {
@@ -114,6 +119,32 @@ function recordCounts(records) {
   };
 }
 
+/** The accepted reader's limit on how much older a release's plan may be than the release. */
+export const PILOT_PLAN_MAX_AGE_MS = 7 * 86_400_000;
+
+/**
+ * Refuse a plan that a release at `instant` could not carry.
+ *
+ * Every day's anchor proves against the plan the pilot registered at L3b, and the accepted reader
+ * refuses a release whose plan is more than seven days older than the release
+ * (`record-control.mjs` `MAX_RELEASE_AGE_MS`). The plan cannot simply be re-dated per anchor: the
+ * L3b preparation (discovery overlay, re-registration) is bound to the plan it registered, and a
+ * plan whose identity changes outside that sequence stops the scoped run (observed at 7e018aa0).
+ * So the plan is renewed only by re-running the L3b bootstrap, and this refuses before anything is
+ * captured or signed once that is due (review H1).
+ */
+export function assertPilotPlanUsableAt(plan, instant) {
+  const planAt = Date.parse(plan?.generatedAt ?? "");
+  const at = instant instanceof Date ? instant.getTime() : Date.parse(instant ?? "");
+  if (!Number.isFinite(planAt) || !Number.isFinite(at)) fail("PILOT_PLAN_AGE_UNKNOWN");
+  if (at < planAt) fail("PILOT_PLAN_FROM_THE_FUTURE", `${plan.generatedAt} is after ${new Date(at).toISOString()}`);
+  if (at - planAt > PILOT_PLAN_MAX_AGE_MS) {
+    fail("PILOT_PLAN_REBOOTSTRAP_REQUIRED", `the registered plan of ${plan.generatedAt} is more than seven days older than `
+      + `${new Date(at).toISOString()}; re-run the L3b bootstrap before the next renewal`);
+  }
+  return at - planAt;
+}
+
 /** The policy's hash: what a record's `identityPolicyHash` names. */
 export function pilotIdentityPolicyHash(policy, hashJson) {
   return hashJson({ type: "catalog-record-pilot-identity-policy", version: policy.version,
@@ -142,8 +173,11 @@ export function pilotCohortFromManifest(manifest) {
       || !HASH.test(row.recordValueHash || "") || !HASH.test(row.proofTargetHash || "") || typeof row.sourceUrl !== "string") {
       fail("PILOT_MANIFEST_INVALID", "selectedRecords");
     }
+    // Everything the manifest pins about the record, so the projection can refuse any drift, not
+    // only a value change (review M1): a changed SLA or authority would otherwise pass silently.
     return Object.freeze({ surfaceId: row.surfaceId, recordId: row.recordId, recordValueHash: row.recordValueHash,
-      proofTargetHash: row.proofTargetHash, sourceUrl: row.sourceUrl });
+      proofTargetHash: row.proofTargetHash, sourceUrl: row.sourceUrl, pinned: Object.freeze(Object.fromEntries(
+        PINNED_RECORD_FIELDS.filter((field) => field in row).map((field) => [field, clone(row[field])]))) });
   });
   if (new Set(cohort.map(recordKey)).size !== cohort.length) fail("PILOT_MANIFEST_INVALID", "duplicate selected record");
   return Object.freeze(cohort);
@@ -161,9 +195,14 @@ function identityFor(record, anchorFieldPaths, policyHash) {
   for (const anchor of scopeAnchorFields) {
     // The HTML proof resolves an anchor by its exact text; a value it cannot render as audited
     // text would make the record permanently unresolvable. Refused here, with the field named.
-    const textual = anchor.type === "string" ? typeof anchor.value === "string" && anchor.value.length > 0
-      && anchor.value.trim() === anchor.value && anchor.value.replace(/\s+/gu, " ") === anchor.value
-      : ["number", "boolean", "null"].includes(anchor.type);
+    // Restates the accepted proof's `typedIdentityAnchorValueText` and anchor-shape rules (review L2).
+    const textual = anchor.proofUnit === "record:" + anchor.fieldPath && (anchor.type === "string"
+      ? typeof anchor.value === "string" && anchor.value.length > 0 && anchor.value.length <= MAX_ANCHOR_TEXT_LENGTH
+        && anchor.value.trim() === anchor.value && anchor.value.replace(/\s+/gu, " ") === anchor.value
+      : anchor.type === "number" ? typeof anchor.value === "number" && Number.isFinite(anchor.value) && !Object.is(anchor.value, -0)
+        && (!Number.isInteger(anchor.value) || Number.isSafeInteger(anchor.value))
+        : anchor.type === "boolean" ? typeof anchor.value === "boolean"
+          : anchor.type === "null" && anchor.value === null);
     if (!textual) fail("PILOT_IDENTITY_ANCHOR_UNRENDERABLE", `${record.surfaceId}/${record.recordId}${anchor.fieldPath}`);
   }
   return {
@@ -229,10 +268,18 @@ export function projectPilotRecordWatchPlan({ appPlan, cohort, hashJson, generat
       || !Array.isArray(appRecord.evidenceDebtReasonCodes)) fail("PILOT_APP_PLAN_INVALID", where);
     const selected = cohortByKey.get(recordKey(appRecord)) ?? null;
     if (selected) {
-      if (appRecord.recordValueHash !== selected.recordValueHash || appRecord.proofTargetHash !== selected.proofTargetHash) {
-        fail("PILOT_COHORT_RECORD_DRIFTED", `${where}: the catalog value is not the one the manifest selected; regenerate the manifest`);
+      const drifted = [["recordValueHash", appRecord.recordValueHash !== selected.recordValueHash],
+        ["proofTargetHash", appRecord.proofTargetHash !== selected.proofTargetHash],
+        ...Object.entries(selected.pinned ?? {}).map(([field, value]) => [field, JSON.stringify(appRecord[field]) !== JSON.stringify(value)])]
+        .filter(([, changed]) => changed).map(([field]) => field);
+      if (drifted.length > 0) {
+        fail("PILOT_COHORT_RECORD_DRIFTED", `${where}: ${drifted.join(",")} differ from the manifest's selection; regenerate the manifest`);
       }
       if (appRecord.tombstone) fail("PILOT_COHORT_RECORD_TOMBSTONED", where);
+      // A record the catalog itself marks as owing evidence is not a clean change-detection subject.
+      if (appRecord.evidenceDebtReasonCodes.length > 0) {
+        fail("PILOT_COHORT_RECORD_HAS_CATALOG_DEBT", `${where}: ${appRecord.evidenceDebtReasonCodes.join(",")}`);
+      }
       if (!appRecord.sourceCandidates.some((source) => source.url === selected.sourceUrl)) {
         fail("PILOT_COHORT_SOURCE_NOT_IN_CATALOG", `${where}: ${selected.sourceUrl}`);
       }
@@ -259,7 +306,9 @@ export function projectPilotRecordWatchPlan({ appPlan, cohort, hashJson, generat
       sourcePresenceState: closure.sourcePresenceState, watchState: closure.watchState, controlRoute: closure.controlRoute,
       transportEligible: closure.eligible, deterministicExtractionEligible: closure.eligible,
       // The catalog's own debt is carried; the pilot's structural reason is added beside it.
-      evidenceDebtReasonCodes: sortedUnique([...appRecord.evidenceDebtReasonCodes, closure.structuralDebt]),
+      evidenceDebtReasonCodes: sortedUnique([...appRecord.evidenceDebtReasonCodes, closure.structuralDebt,
+        // A retired record's lifecycle still needs a receipt; the bootstrap carries none (review L1).
+        ...(appRecord.tombstone === true ? [TOMBSTONE_RECEIPT_DEBT] : [])]),
     });
     accounting.push({ surfaceId: appRecord.surfaceId, recordId: appRecord.recordId, appWatchState: appRecord.watchState,
       pilotWatchState: closure.watchState, cohort: Boolean(selected) });
@@ -279,17 +328,18 @@ export function projectPilotRecordWatchPlan({ appPlan, cohort, hashJson, generat
 
   const surfaceSummaries = PILOT_PLAN_SURFACES.map((surfaceId) => {
     const rows = records.filter((record) => record.surfaceId === surfaceId);
+    if (rows.length === 0) fail("PILOT_SURFACE_EMPTY", surfaceId);
     const app = summaries.get(surfaceId);
     for (const field of ["minimumAuthoritativeSources", "additionalSourceRule", "freshnessSlaDays", "sourceAuthority"]) {
       if (new Set(rows.map((record) => record[field])).size > 1) fail("PILOT_SURFACE_POLICY_NOT_UNIFORM", `${surfaceId}.${field}`);
     }
-    if (rows.length > 0 && (rows[0].sourceAuthority !== app.sourceAuthority || rows[0].freshnessSlaDays !== app.freshnessSlaDays)) {
+    if ((rows[0].sourceAuthority !== app.sourceAuthority || rows[0].freshnessSlaDays !== app.freshnessSlaDays)) {
       fail("PILOT_SURFACE_POLICY_NOT_UNIFORM", `${surfaceId}: records disagree with the surface summary`);
     }
     const counts = recordCounts(rows);
     return {
-      surfaceId, sourceAuthority: app.sourceAuthority, minimumAuthoritativeSources: rows[0]?.minimumAuthoritativeSources ?? 1,
-      additionalSourceRule: rows[0]?.additionalSourceRule, requiredFieldPolicy: REQUIRED_FIELD_POLICY,
+      surfaceId, sourceAuthority: app.sourceAuthority, minimumAuthoritativeSources: rows[0].minimumAuthoritativeSources,
+      additionalSourceRule: rows[0].additionalSourceRule, requiredFieldPolicy: REQUIRED_FIELD_POLICY,
       freshnessSlaDays: app.freshnessSlaDays, recordDenominator: rows.length,
       watchableRecords: counts.watchableRecordCount,
       deterministicExtractionEligibleRecords: counts.deterministicExtractionEligibleRecordCount,

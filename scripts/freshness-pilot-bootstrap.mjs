@@ -11,6 +11,7 @@
 // It acquires nothing, signs nothing, registers nothing. The caller hands the written directory to
 // `prepareScopedPilotStateRoot`, which is where registration happens and is authenticated.
 import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
+import { validateCatalogRecordWatchPlan as validateAppRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { assemblePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { PILOT_IDENTITY_POLICY, pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
 
@@ -59,6 +60,10 @@ export function buildPilotBootstrapRecordRelease({
   identityPolicy = PILOT_IDENTITY_POLICY,
 }) {
   if (!COMMIT.test(appSnapshotCommit || "")) fail("APP_SNAPSHOT_COMMIT_REQUIRED");
+  // The catalog plan must be one its own builder would accept: a hand-edited plan whose hashes no
+  // longer close is refused here, before anything is projected from it (review I1).
+  try { validateAppRecordWatchPlan(appPlan); }
+  catch (error) { fail("PILOT_APP_PLAN_INVALID", String(error?.message || error).slice(0, 300)); }
   const cohort = pilotCohortFromManifest(manifest);
   const { plan, projection } = projectPilotRecordWatchPlan({ appPlan, cohort, hashJson, generatedAt, identityPolicy });
   const guidance = pilotGuidance(hashJson);

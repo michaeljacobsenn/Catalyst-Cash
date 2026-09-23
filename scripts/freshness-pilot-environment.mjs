@@ -35,6 +35,8 @@ import { pathToFileURL } from "node:url";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import { runtimeLedgerQueries } from "./freshness-pilot-anchor-renewal.mjs";
 import { verifyRuntime } from "./option-b-installation-contract.mjs";
+import { PILOT_GUIDANCE_CONTRACT_VERSION } from "./freshness-pilot-bootstrap.mjs";
+import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
 export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
@@ -57,6 +59,9 @@ const COMMIT = /^[a-f0-9]{40}$/u;
 const HOST = /^[a-z0-9.-]{1,253}$/u;
 const RECORD_JUDGE_ACTOR = "catalog-maintenance-judge";
 const JUDGE_LIFETIME_MS = 30 * 60_000;
+// Assembly, signing and registration after the capture finishes; the capture itself is bounded
+// by the descriptor's own timeout.
+const PLAN_AGE_BUILD_MARGIN_MS = 60 * 60_000;
 
 const fail = (code, detail) => {
   throw Object.assign(new TypeError("pilot environment: " + code + (detail ? ": " + detail : "")), { code });
@@ -448,10 +453,16 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     // The guidance the descriptor pins must be the guidance the registered release was assembled
     // with (the L3b bootstrap, then each day's anchor built from this same descriptor). A drift
     // here would assemble an anchor the day's registration then compares against other values.
-    if (registered.manifest?.automaticGuidanceControlContractHash !== descriptor.guidance.controlContractHash
+    // The registered manifest carries the two hashes but not the version, so the version is held to
+    // the one contract this lane has (review L4).
+    if (descriptor.guidance.contractVersion !== PILOT_GUIDANCE_CONTRACT_VERSION
+      || registered.manifest?.automaticGuidanceControlContractHash !== descriptor.guidance.controlContractHash
       || registered.manifest?.automaticGuidanceEnforcementBundleHash !== descriptor.guidance.enforcementBundleHash) {
       fail("PILOT_GUIDANCE_MISMATCH", "descriptor guidance differs from the registered release's");
     }
+    // The day's release is assembled after the capture, so the plan must still be within the
+    // reader's age limit then: refused here, before the day is claimed or anything captured (H1).
+    assertPilotPlanUsableAt(plan, new Date(Date.now() + descriptor.capture.timeoutMs + PLAN_AGE_BUILD_MARGIN_MS));
     const surfaces = sortedUnique((plan.surfaceSummaries || []).map((surface) => surface.surfaceId));
     if (JSON.stringify(surfaces) !== JSON.stringify([...PILOT_SURFACES].sort())) fail("PILOT_PLAN_SCOPE_MISMATCH", surfaces.join(","));
     const cohort = new Set(descriptor.cohort.recordIds);
