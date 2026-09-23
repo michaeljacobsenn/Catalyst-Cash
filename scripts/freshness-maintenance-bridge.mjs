@@ -12,6 +12,7 @@ import { createScopedReportTransport, resolveScopedReportAuthorization } from ".
 import { describeCredentialReference } from "./freshness-notification-credential.mjs";
 import { publishTask } from "./freshness-notification-outbox.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { verifyRecordProofNativeVerifier } from "./record-proof-native-verifier.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Only the generated selector beside this committed bridge is eligible by default; the
@@ -178,17 +179,19 @@ const canonicalEnvironment = (value) => JSON.stringify(Object.entries(value && t
 // what it ran; all of it must agree with the admitted authority and the verified selection
 // before the attempt is read: the state root that holds the attempt, the sealed runtime it
 // ran from and that runtime's hash, and the trust environment. The FULL anchor is the record
-// release at the configured native release directory, read by the prior (accepted) runtime
+// release at the configured native release directory, read by the sealed, qualified verifier
 // against the verified selection's application snapshot; the bridge passes the admitted
 // authority, which in production is the very document the selector handed the child.
 export async function compileProductionScopedOccurrence({ selection, authority, config, execution, manifest, now, ledgerPath }) {
   const runtimeRoot = path.join(selection.directory, "runtime");
-  const nativeRoot = selection.prior?.root;
-  if (typeof nativeRoot !== "string" || !path.isAbsolute(nativeRoot) || typeof config?.nativeReleaseDirectory !== "string" || !path.isAbsolute(config.nativeReleaseDirectory)) throw new Error("SCOPED_COMPILE_INPUTS_REQUIRED");
+  const nativeRoot = path.join(selection.directory, "native-verifier");
+  if (typeof selection.nativeVerifier?.rootHash !== "string" || typeof config?.nativeReleaseDirectory !== "string" || !path.isAbsolute(config.nativeReleaseDirectory)) throw new Error("SCOPED_COMPILE_INPUTS_REQUIRED");
   if (!execution || typeof execution !== "object" || execution.code !== 0 || typeof execution.attemptId !== "string" || !TOKEN.test(execution.attemptId)
     || !execution.expected || typeof execution.expected !== "object") throw new Error("SCOPED_EXECUTION_RESULT_REQUIRED");
   if (execution.stateRoot !== authority.stateRoot || execution.runtimeRoot !== runtimeRoot || execution.runtimeRootHash !== selection.candidate?.rootHash
     || canonicalEnvironment(execution.watcherEnvironment) !== canonicalEnvironment(authority.watcherEnvironment)) throw new Error("SCOPED_EXECUTION_BINDING_MISMATCH");
+  const verifiedNative = await verifyRecordProofNativeVerifier(nativeRoot);
+  if (selection.nativeVerifier.rootHash !== verifiedNative.rootHash || selection.nativeVerifier.fileCount !== verifiedNative.fileCount) throw new Error("SCOPED_NATIVE_VERIFIER_BINDING_MISMATCH");
   const { CatalogLedger } = await import(pathToFileURL(path.join(nativeRoot, "lib/control-plane.mjs")).href);
   const { watcherTransportPublicTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/watcher-transport-provenance.mjs")).href);
   const { officialHostTrustPolicyFromEnvironment } = await import(pathToFileURL(path.join(nativeRoot, "lib/official-host-role-auth.mjs")).href);

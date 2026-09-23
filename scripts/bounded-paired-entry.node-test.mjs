@@ -90,6 +90,10 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const h = offlineRoot(t);
   const stage = await stageScopedQualification(qualification, { output: path.join(h.root, "stage"),
     priorRuntime: process.env.OPTION_B_PRIOR_RUNTIME, fullPlist: process.env.OPTION_B_FULL_PLIST });
+  assert.equal(stage.nativeVerifier.rootHash, "ace940ee6922891a3142c453b2799d4c98087c6d65a7fb34ab9b2f658ac1da10");
+  assert.notEqual(stage.nativeVerifier.rootHash, stage.prior.rootHash, "the native reader is a separate qualified package");
+  const stagedReader = await import(pathToFileURL(path.join(stage.directory, "native-verifier/lib/catalog-record-html-proof.mjs")).href);
+  assert.equal(stagedReader.CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION, 4);
   assert.deepEqual({ rootHash: stage.candidate.rootHash, manifestDigest: stage.manifestDigest, app: stage.app.applicationSnapshotCommit, scheduled: stage.scheduled },
     { rootHash: runtimeRootHash, manifestDigest: pilot.manifestDigest, app: pilot.applicationSnapshotCommit, scheduled: false });
   const authorityFile = path.join(h.root, "authority.json"), owner = "paired-test-owner";

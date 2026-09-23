@@ -12,6 +12,8 @@ import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-governed-tuple.mjs';
+import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
+  QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
 import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
 
@@ -124,7 +126,10 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'scripts/disposable-governed-tuple.mjs',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
-     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
+    'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
+    'scripts/freshness-maintenance-bridge.mjs', 'scripts/bounded-scoped-compiler.mjs',
+    'scripts/record-proof-native-verifier.mjs', 'scripts/runtime-patches/record-proof-rendered.mjs',
+    'scripts/runtime-patches/record-proof-rendered.patch', 'scripts/runtime-patches/record-proof-rendered.pins.json',
      'scripts/bounded-scoped-selector-execution.mjs', 'scripts/bounded-scoped-selector-result.mjs',
      'scripts/bounded-scoped-provenance.mjs', 'shared/a6AuthorityRevocation.js',
      'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
@@ -141,7 +146,11 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   try {
     fs.cpSync(candidateRoot, path.join(temporary, 'runtime'), { recursive: true, errorOnExist: true });
     sealRuntime(path.join(temporary, 'runtime'));
+    const nativeVerifier = await prepareRecordProofNativeVerifier({ priorRuntime: prior.root,
+      output: path.join(temporary, 'native-verifier') });
+    sealRuntime(path.join(temporary, 'native-verifier'));
     durable(path.join(temporary, 'candidate-metadata.json'), readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+    body.nativeVerifier = { rootHash: nativeVerifier.rootHash, fileCount: nativeVerifier.fileCount };
     durable(path.join(temporary, 'selection.json'), json({ ...body, selectionHash: hash(Buffer.from(json(body))) }));
     durable(path.join(temporary, 'prior-full.plist'), fullBytes);
     durable(path.join(temporary, 'bounded-disabled.plist'), plistBytes(config));
@@ -165,6 +174,9 @@ export async function verifyExecutableSelection(directory) {
   await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT); await verifyRuntime(body.prior.root, body.prior.rootHash);
   if (body.prior.rootHash !== PRIOR_ROOT || hash(readRegular(path.join(directory, 'prior-full.plist'))) !== body.priorFullHash
     || hash(readRegular(path.join(directory, 'candidate-metadata.json'))) !== body.metadataHash) fail('PRIOR_OR_METADATA_CHANGED');
+  if (body.nativeVerifier?.rootHash !== QUALIFIED_RECORD_PROOF_VERIFIER_ROOT) fail('NATIVE_VERIFIER_NOT_QUALIFIED');
+  const nativeVerifier = await verifyRecordProofNativeVerifier(path.join(directory, 'native-verifier'));
+  if (body.nativeVerifier.fileCount !== nativeVerifier.fileCount) fail('NATIVE_VERIFIER_CHANGED');
   const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
   verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
   return { ...doc, directory };

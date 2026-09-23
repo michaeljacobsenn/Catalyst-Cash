@@ -31,7 +31,8 @@ import {
   buildNativeRewardsBridgeCandidate, compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
 } from "./rewards-native-record-consumer-compiler.mjs";
 import {
-  createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, publishDisposableFullAttempt,
+  createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, prepareDisposableNativeRegistry,
+  publishDisposableFullAttempt,
 } from "./test-helpers/disposable-native-rewards.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
 
@@ -242,6 +243,15 @@ describe("through the production anchor, the accepted reader and the compiler (T
   }, 300_000);
 
   afterAll(() => f?.cleanup());
+
+  it("the source-registration gateway refuses the authentic PayPal page at its exact scope boundary", async () => {
+    const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
+      selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
+      realPages: { [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records });
+    try {
+      await expect(prepareDisposableNativeRegistry(probe, LATEST)).rejects.toMatchObject({ code: "GATEWAY_CLAIM_UNPROVEN" });
+    } finally { probe.cleanup(); }
+  }, 120_000);
 
   it("captured the authentic bytes unchanged, at their own retrieval instants, and the accepted reader verified the signed anchor", () => {
     const byRecord = Object.fromEntries(anchor.bindings.map((binding) => [binding.recordId, binding]));

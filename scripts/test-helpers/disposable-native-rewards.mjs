@@ -126,7 +126,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
   recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null,
-  planFactory = null, realPages = {}, proofSpecRecords = [] }) {
+  planFactory = null, realPages = {}, registrationPages = {}, proofSpecRecords = [] }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -225,7 +225,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     records: selectedRecords.map((r) => proofSpecRecords.find((entry) => entry.recordId === r.recordId && entry.surfaceId === r.surfaceId)
       ?? (realPages[r.recordId] ? null : syntheticProofSpecRecord(r, capturedSource(r).url))).filter(Boolean) });
   return { root, runtimeRoot, stateRoot, ledger, plan, selectedRecords, rawById, recordsBySource, sources, transport, trust,
-    recordExpiryOffsetsMs, realPages, proofSpec,
+    recordExpiryOffsetsMs, realPages, registrationPages, proofSpec,
     native, control, html, captures, hostHelper, host, approvals, exporter, manifest,
     setLedgerNow(value) { clockState.now = value; },
     cleanup() {
@@ -287,8 +287,9 @@ export async function prepareDisposableNativeRegistry(f, now) {
     // Registration (ADD_SOURCE) needs a page that marks the record's scope with its canonical
     // entity id, which no issuer page does; it stays on the fixture's candidate even for a real
     // page. Only the FULL capture below serves the real bytes.
-    const candidateText = candidateBody(records, f.rawById);
-    const raw = recordCapture(Buffer.from(candidateText));
+    const candidateBytes = records.length === 1 && f.registrationPages[records[0].recordId]
+      ? f.registrationPages[records[0].recordId] : Buffer.from(candidateBody(records, f.rawById));
+    const raw = recordCapture(candidateBytes);
     const sourceUrl = source.urls[0];
     const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
     const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
