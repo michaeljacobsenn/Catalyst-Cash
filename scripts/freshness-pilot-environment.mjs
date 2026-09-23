@@ -445,6 +445,13 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     catch (error) { fail("PILOT_PLAN_NOT_REGISTERED", String(error?.message || error).slice(0, 300)); }
     const plan = registered?.plan;
     if (!plain(plan) || !Array.isArray(plan.records)) fail("PILOT_PLAN_NOT_REGISTERED");
+    // The guidance the descriptor pins must be the guidance the registered release was assembled
+    // with (the L3b bootstrap, then each day's anchor built from this same descriptor). A drift
+    // here would assemble an anchor the day's registration then compares against other values.
+    if (registered.manifest?.automaticGuidanceControlContractHash !== descriptor.guidance.controlContractHash
+      || registered.manifest?.automaticGuidanceEnforcementBundleHash !== descriptor.guidance.enforcementBundleHash) {
+      fail("PILOT_GUIDANCE_MISMATCH", "descriptor guidance differs from the registered release's");
+    }
     const surfaces = sortedUnique((plan.surfaceSummaries || []).map((surface) => surface.surfaceId));
     if (JSON.stringify(surfaces) !== JSON.stringify([...PILOT_SURFACES].sort())) fail("PILOT_PLAN_SCOPE_MISMATCH", surfaces.join(","));
     const cohort = new Set(descriptor.cohort.recordIds);

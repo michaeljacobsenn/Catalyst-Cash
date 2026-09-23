@@ -46,10 +46,11 @@ import { initializeCalendar, latestCalendarOccurrence } from "./freshness-calend
 import { initializeScopedOccurrenceState } from "./freshness-scoped-occurrence.mjs";
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
-import { ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, readSigningJournal } from "./freshness-pilot-anchor-renewal.mjs";
-import { PILOT_ENVIRONMENT_FILE } from "./freshness-pilot-environment.mjs";
+import { ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration, readSigningJournal } from "./freshness-pilot-anchor-renewal.mjs";
+import { PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment } from "./freshness-pilot-environment.mjs";
 import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
+import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { standingCoreHash, standingSigningBytes } from "../shared/a6CaptureStandingPolicy.js";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
@@ -118,6 +119,18 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     environment: { CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: authorityFile }, hostTrustFactory: provisionedHostTrust });
   const { f, bundle, binding, releaseBindingHash, lifecycleId, scopedBodies } = anchor;
   assert.ok(f.trust.provisioned, "the fixture's official-host trust was provisioned by the runtime's own tool");
+  // L3b from real inputs: the state root was bootstrapped with the production projection of the
+  // catalog plan built in this checkout and the pilot manifest (not a fixture plan), registered by
+  // the production preparation sequence, and the runtime now reads that plan back as registered.
+  const recordControl = await native("lib/record-control.mjs");
+  const bootstrapPlan = recordControl.readRegisteredCatalogRecordWatchPlan(f.ledger, { now: new Date() });
+  assert.equal(bootstrapPlan.plan.planCanonicalHash, anchor.bootstrap.planCanonicalHash);
+  assert.equal(bootstrapPlan.manifest.releaseId, anchor.bootstrap.releaseId);
+  assert.deepEqual(anchor.preparation.steps, ["COVERAGE_SYNC", "REGISTER_GOVERNED_RELEASE", "REGISTER_RECORD_RELEASE",
+    "APPLY_DISCOVERY_OVERLAY", "REREGISTER_RECORD_RELEASE"]);
+  assert.equal(bootstrapPlan.plan.recordCount, 339);
+  assert.deepEqual(bootstrapPlan.plan.records.filter((record) => record.deterministicExtractionEligible).map((record) => record.recordId).sort(),
+    pilot.selectedRecords.map((row) => row.recordId).sort(), "exactly the manifest's records are extractable in the registered plan");
 
   // ---- the accepted paired scoped qualification, set up exactly as bounded-paired-entry does ----
   for (let group = 0; group < 10; group += 1) seed(h.ledgerPath, 1, group);
@@ -221,11 +234,14 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     recordJudge: { credentialRef: "file:" + f.trust.provisioned.judgeSigningCredentialPath,
       credentialId: f.trust.keys[1].credentialId, principalId: f.trust.keys[1].principalId },
     anchors,
-    guidance: { contractVersion: "catalog-record-pilot-guidance-v1", controlContractHash: f.control.hashJson("offline-control"),
-      enforcementBundleHash: f.control.hashJson("offline-enforcement") },
+    // Exactly the bootstrap's guidance, as an operator copies it from the bootstrap receipt.
+    guidance: { ...anchor.bootstrap.guidance },
     capture: { timeoutMs: 60_000 },
     scopedRun: { selectionRoot: protectedRoot, selectorModule: fileURLToPath(process.env.OPTION_B_SELECTION_MODULE), timeoutMs: 120_000 },
-    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 8 } };
+    // The agreed floor is all ten (successor allocation proposal; doc 09 e3), never the
+    // fixture's own eligible count.
+    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 10 } };
+  assert.deepEqual(descriptor.guidance, { ...pilotGuidance(f.control.hashJson) });
   writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), config);
   writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), descriptor);
 
@@ -292,8 +308,9 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.equal(fs.existsSync(receipt.anchorReceipt.directory), false, "the staged anchor was moved into place");
   const current = JSON.parse(fs.readFileSync(path.join(anchors.currentDirectory, "manifest.json"), "utf8"));
   assert.equal(current.releaseId, receipt.anchorReceipt.releaseId);
-  const recordControl = await native("lib/record-control.mjs");
   assert.equal(recordControl.readRegisteredCatalogRecordSummary(f.ledger, { now: new Date() }).ready, true);
+  assert.equal(recordControl.readRegisteredCatalogRecordWatchPlan(f.ledger, { now: new Date() }).plan.planCanonicalHash,
+    anchor.bootstrap.planCanonicalHash, "the renewed anchor proves against the bootstrap's projected plan");
   assert.ok(fs.existsSync(path.join(f.stateRoot, "record-control", "releases", current.bundleCanonicalHash)),
     "the runtime copied the renewed anchor into its immutable release store");
 
@@ -340,6 +357,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: [...d.cohort.hosts.slice(1), "substituted.example.test"] } }), "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH");
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_COHORT_NOT_IN_PLAN");
   await refuse((d) => ({ ...d, runtime: { ...d.runtime, rootHash: "0".repeat(64) } }), "PILOT_RUNTIME_UNVERIFIED");
+  await refuse((d) => ({ ...d, guidance: { ...d.guidance, controlContractHash: f.control.hashJson("some-other-guidance") } }), "PILOT_GUIDANCE_MISMATCH");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "keychain:catalystcash-record-judge" } }), "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED");
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "no refusal acquired anything");
@@ -353,10 +371,33 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay);
   assert.equal(captures, 1);
 
+  // A cohort source the runtime stops capturing after the environment was bound (a quarantine,
+  // say) leaves the metered FULL attempt short of the cohort. Assembly refuses that attempt with
+  // its own code, before the anchor build is reached and before anything is signed (review D2).
+  const bound = await bindAnchorRenewalEnvironment({ config: readAnchorRenewalConfiguration(renewalRoot), root: renewalRoot,
+    qualification: { captureAttempt: seams.captureAttempt } });
+  try {
+    const dropped = f.sources[0].sourceId;
+    f.ledger.db.prepare("UPDATE sources SET active=0 WHERE source_id=?").run(dropped);
+    const shortAt = new Date().toISOString();
+    f.setLedgerNow(shortAt);
+    const short = await publishDisposableFullAttempt(f, { now: shortAt, authority: anchor.fullAuthority,
+      activeSources: anchor.finalManifest.sources.filter((source) => source.sourceId !== dropped) });
+    await assert.rejects(bound.assemblyInputs({ meteredAttemptId: short.attempt.attemptId }),
+      (error) => (error.code === "METERED_ATTEMPT_COHORT_INCOMPLETE" && /receipts for 9 of 10/u.test(error.message))
+        || assert.fail(`${error.code}: ${error.message}`));
+  } finally {
+    bound.close();
+  }
+  assert.equal(readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl")).rows.length, signedAfterDay,
+    "the short attempt was refused before any signature");
+
   const approvedAfter = fs.statSync(APPROVED_ACQUISITION_LEDGER);
   assert.deepEqual([approvedAfter.size, approvedAfter.mtimeMs], [approvedBefore.size, approvedBefore.mtimeMs], "the approved ledger was never written");
   console.log(JSON.stringify({ exactTuple: exactTuple.digest, stageHash: stage.selectionHash, runtimeRootHash,
     checkout: receipt.environment, anchor: { releaseId: receipt.anchorReceipt.releaseId, bindings: receipt.anchorReceipt.bindingCount,
       appendedStarts: receipt.anchorReceipt.acquisition.appendedStarts }, scopedAccounting: scoped.compiled.accounting,
+    bootstrap: { releaseId: anchor.bootstrap.releaseId, planCanonicalHash: anchor.bootstrap.planCanonicalHash,
+      transitions: anchor.bootstrap.projection.transitions },
     stoppedAt: receipt.stoppedAt, counted: receipt.counted }));
 });

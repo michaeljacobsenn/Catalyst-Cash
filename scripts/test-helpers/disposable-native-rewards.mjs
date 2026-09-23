@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { buildCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anchor-build.mjs";
+import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
 
 const ordered = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const key = (r) => r.surfaceId + "\0" + r.recordId;
@@ -88,7 +89,8 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
-  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null }) {
+  recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null,
+  planFactory = null }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -126,7 +128,10 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   const ledger = new control.CatalogLedger(path.join(stateRoot, "catalog-control.sqlite"), {
     clock: () => new Date(clockState.now), officialHostTrustPolicy: trust.trustPolicy, ...transport.ledgerOptions });
   const hash = control.hashJson;
-  const plan = await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides);
+  // `planFactory` supplies the plan from production code (the L3b projection over the real
+  // catalog plan) instead of this fixture's own; the fixture then only captures and signs.
+  const plan = planFactory ? await planFactory({ now, hashJson: hash })
+    : await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides);
   const recordControl = await native("lib/record-control.mjs");
   try {
     recordControl.validateCatalogRecordWatchPlan(plan);
@@ -351,8 +356,7 @@ export async function disposableAnchorAssemblyInputs(f, { now, published }) {
     hostAttestations: published.authority.attestations, hostApprovals: published.authority.hostApprovals,
     approvalSets: published.authority.sets,
     releaseId: ledger.getMeta("governed_release_id") || "disposable-native-release", generatedAt: now,
-    guidance: { contractVersion: "catalog-record-pilot-guidance-v1",
-      controlContractHash: hash("disposable-control"), enforcementBundleHash: hash("disposable-enforcement") },
+    guidance: pilotGuidance(hash),
     reconciliationVersion: (await f.native("lib/record-denominator-reconciliation.mjs")).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
     // Each completed FULL anchor gets its own directory, so a caller that builds more than one
     // never depends on an earlier call having failed before its write.

@@ -8,8 +8,9 @@ import { spawnSync } from 'node:child_process';
 import { native, runtime } from './bounded-offline.mjs';
 import { buildRewardsEvidenceTargets } from '../catalog-rewards-evidence-audit.mjs';
 import { completeDisposableNativeRelease, createDisposableNativeRewards, prepareDisposableNativeRegistry } from './disposable-native-rewards.mjs';
-import { buildNativeRewardsBridgeCandidate } from '../rewards-native-record-consumer-compiler.mjs';
-import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from '../freshness-pilot-record-release.mjs';
+import { writePilotScopedRecordRelease } from '../freshness-pilot-record-release.mjs';
+import { buildPilotBootstrapRecordRelease } from '../freshness-pilot-bootstrap.mjs';
+import { buildCatalogRecordWatchPlan } from '../catalog-record-watch-plan.mjs';
 import { prepareScopedPilotStateRoot } from '../freshness-pilot-state-root.mjs';
 import { FULL_RECORD_RELEASE_CUSTODY } from '../freshness-record-release-candidate.mjs';
 
@@ -21,8 +22,21 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
   const texts = Object.fromEntries(pilot.selectedRecords.map(record => [record.recordId,
     targets.get(record.cardName).claims.map(claim => '<p>' + [...claim.anchorGroups.map(group => group[0]),
       claim.valueTokens[0]].join(' ') + '</p>').join('')]));
-  const f = await createDisposableNativeRewards({ now, snapshot, selected: ids, sourceOverrides, texts,
+  // L3b's real inputs: the catalog plan built in this snapshot checkout and the pilot manifest.
+  // The pilot plan is the production projection of them, built once by the production bootstrap
+  // step — never this fixture's own plan — and the fixture only captures and signs against it.
+  const reconciliationVersion = (await native('lib/record-denominator-reconciliation.mjs')).RECORD_DENOMINATOR_RECONCILIATION_VERSION;
+  const appPlan = await buildCatalogRecordWatchPlan({ generatedAt: now });
+  let bootstrap = null;
+  const planFactory = ({ hashJson }) => {
+    bootstrap = buildPilotBootstrapRecordRelease({ appPlan, manifest: pilot, appSnapshotCommit: snapshot, generatedAt: now,
+      hashJson, reconciliationVersion });
+    return bootstrap.plan;
+  };
+  const f = await createDisposableNativeRewards({ now, snapshot, selected: ids, sourceOverrides, texts, planFactory,
     watcherRuntimePackageRootHash: runtimeRootHash, ...(parent ? { parent } : {}), ...(hostTrustFactory ? { hostTrustFactory } : {}) });
+  assert.equal(f.plan, bootstrap.plan, 'the fixture registers the projected plan itself');
+  assert.equal(f.selectedRecords.length, ids.length, 'every manifest record is in the projected plan');
   t.after(() => f.cleanup());
   // Existing governed producer fixture, narrowed to the two real maintained
   // surfaces. All hashes are produced afresh by its own factory and app builder.
@@ -56,21 +70,8 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
   // surfaces before coverage-sync replaces them with the governed contract.
   const fullAuthority = await prepareDisposableNativeRegistry(f, now);
   // Bootstrap anchor: the empty-closure release the pilot state root must hold before any
-  // FULL attempt can be published into it. Same production assembler as the evidence-bearing
-  // anchor, with no bindings and the bridge's null provenance pins.
-  const emptyBridge = buildNativeRewardsBridgeCandidate({ generatedAt: now, recordContractHash: f.plan.recordContractHash,
-    manifestId: 'catalog-record-pilot-empty-bridge',
-    provenance: { sourceRegistryCanonicalHash: null, watcherRuntimePackageRootHash: null,
-      officialHostRoleTrustStoreCanonicalHash: null, watcherTransportTrustStoreCanonicalHash: null },
-    collections: { 'host-approvals.json': [], 'host-attestations.json': [], 'judge-acknowledgements.json': [],
-      'official-host-approval-sets.json': [], 'receipt-bindings.json': [], 'transport-provenance-receipts.json': [] } });
-  const records = assemblePilotScopedRecordRelease({ plan: f.plan, appSnapshotCommit: snapshot,
-    releaseId: 'offline-pilot-records', generatedAt: now, receiptBridge: emptyBridge, bindings: [],
-    guidance: { contractVersion: 'catalog-record-pilot-guidance-v1',
-      controlContractHash: f.control.hashJson('offline-control'), enforcementBundleHash: f.control.hashJson('offline-enforcement') },
-    reconciliationVersion: (await native('lib/record-denominator-reconciliation.mjs')).RECORD_DENOMINATOR_RECONCILIATION_VERSION,
-    hashJson: f.control.hashJson, approvalRoles: [] });
-  const recordDir = writePilotScopedRecordRelease(path.join(root, 'records'), records);
+  // FULL attempt can be published into it — the production bootstrap step's own release.
+  const recordDir = writePilotScopedRecordRelease(path.join(root, 'records'), bootstrap.release);
   // The whole preparation sequence is the production tool, driven with the fixture's own
   // runtime invoker: coverage-sync, governed registration, record registration, the discovery
   // overlay with bounded-source preservation, and re-registration.
@@ -98,5 +99,6 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
     return [[source.urls[0].url, body], [url.protocol + "//" + url.hostname.replace(/^www\./u, "") + url.pathname, body]];
   }));
   return { f, bundle, binding, bindingReceipt: bound.receipt, env, invoke, trust, fullAuthority, fullAnchor, recordReleaseDirectory: recordDir,
+    bootstrap: bootstrap.receipt, preparation,
     finalManifest, releaseBindingHash, lifecycleId: 'a6-' + releaseBindingHash, scopedBodies };
 }
