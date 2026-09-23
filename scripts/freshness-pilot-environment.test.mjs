@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, lastJsonDocument,
   normalizePilotCaptureResult, productionCaptureAttempt, readPilotEnvironmentDescriptor, recordJudgeCustody,
-  resolveRecordJudgeCredentialReference,
+  resolveRecordJudgeCredentialReference, verifiedHostEvidence,
 } from "./freshness-pilot-environment.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { ANCHOR_RENEWAL_CONFIG, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
@@ -249,6 +249,36 @@ describe("binding refuses a missing or mismatched input before anything is claim
     await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PILOT_PLAN_NOT_REGISTERED" });
     expect(spent(space)).toEqual(NOTHING_SPENT);
     expect(fs.readFileSync(path.join(f.stateRoot, "catalog-control.sqlite")).length).toBe(ledgerBefore.length);
+  });
+});
+
+describe("official-host evidence is read back through the runtime's verifying readers (review F5/E21)", () => {
+  it("returns exactly the approval set, attestations and approvals the runtime verified, and refuses when they cannot be verified", async () => {
+    const modules = { approvals: await f.native("lib/official-host-approval-set.mjs"), host: await f.native("lib/host-attestation.mjs") };
+    for (const source of f.sources) {
+      const evidence = verifiedHostEvidence({ ledger: f.ledger, ...modules, sourceId: source.sourceId });
+      expect(authority.sets).toContainEqual(evidence.set);
+      for (const packet of evidence.attestations) expect(authority.attestations).toContainEqual(packet);
+      for (const packet of evidence.hostApprovals) expect(authority.hostApprovals).toContainEqual(packet);
+      expect(evidence.attestations.length).toBe(evidence.set.approvedHosts.length);
+    }
+    const gateway = path.join(f.stateRoot, "gateway");
+    const sets = path.join(gateway, "verified-host-approval-sets");
+    fs.renameSync(sets, sets + ".aside");
+    try {
+      expect(() => verifiedHostEvidence({ ledger: f.ledger, ...modules, sourceId: f.sources[0].sourceId }))
+        .toThrow(expect.objectContaining({ code: "PILOT_HOST_APPROVAL_SET_UNAVAILABLE" }));
+    } finally { fs.renameSync(sets + ".aside", sets); }
+    // The set's own verification reads its approval and attestation packets, so a missing packet
+    // already refuses the set; the per-packet reads guard only a change between the two.
+    for (const directory of ["verified-host-attestations", "verified-host-approvals"]) {
+      const target = path.join(gateway, directory);
+      fs.renameSync(target, target + ".aside");
+      try {
+        expect(() => verifiedHostEvidence({ ledger: f.ledger, ...modules, sourceId: f.sources[0].sourceId }))
+          .toThrow(expect.objectContaining({ code: "PILOT_HOST_APPROVAL_SET_UNAVAILABLE" }));
+      } finally { fs.renameSync(target + ".aside", target); }
+    }
   });
 });
 

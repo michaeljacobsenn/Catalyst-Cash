@@ -205,7 +205,7 @@ function sourceHosts(source) {
  * Everything is read back through the runtime's verifying readers, which refuse a stale,
  * incomplete or tampered packet; nothing here is signed or reconstructed.
  */
-function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
+export function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
   const gateway = path.join(ledger.stateRoot, "gateway");
   const prefix = path.join(gateway, "verified-host-approval-sets", sourceId + ".");
   const candidates = ledger.db.prepare("SELECT packet_path FROM verified_packets WHERE packet_type='HOST_APPROVAL_SET' ORDER BY created_at DESC")

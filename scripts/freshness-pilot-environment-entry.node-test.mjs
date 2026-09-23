@@ -331,7 +331,9 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     { mutateConfig: (c) => ({ ...c, expectedHosts: wrongHosts }) });
   await refuse((d) => d, "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", { mutateConfig: (c) => ({ ...c, expectedSourceCount: f.sources.length - 1 }) });
   const approvalSets = path.join(f.stateRoot, "gateway", "verified-host-approval-sets");
-  await refuse((d) => d, "PILOT_HOST_APPROVAL_SET_UNAVAILABLE", { around: async (run) => {
+  // Without its verified approval sets the runtime's own registered-plan validation refuses first;
+  // the environment's per-source evidence check behind it is qualified in the vitest suite.
+  await refuse((d) => d, "PILOT_PLAN_NOT_REGISTERED", { around: async (run) => {
     fs.renameSync(approvalSets, approvalSets + ".aside");
     try { await run(); } finally { fs.renameSync(approvalSets + ".aside", approvalSets); }
   } });
