@@ -37,7 +37,7 @@ const TERM_VALUE = /^[A-Za-z0-9_]{1,64}$/u;
 const GROUPED_DECIMAL = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u;
 const PRESENTATION_MARKS = /[\u00ae\u2120\u2122]/u;
 // The accepted proof's reserved structure delimiters: never part of an authored statement.
-const STRUCTURE_DELIMITERS = /[\u001e\u001f]/u;
+const STRUCTURE_DELIMITERS = Object.freeze(["\u001e", "\u001f"]);
 const MAX_TEMPLATE_LENGTH = 512;
 // A reviewer's statement of what the page is. A dedicated read of a whole page is only honest for a
 // page about one product; a listing names other products the plan may not know.
@@ -59,7 +59,7 @@ const recordKey = (row) => row.surfaceId + "\u0000" + row.recordId;
 function auditedText(value) {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_TEMPLATE_LENGTH
     && value.trim() === value && value.replace(/\s+/gu, " ") === value && !PRESENTATION_MARKS.test(value)
-    && !STRUCTURE_DELIMITERS.test(value);
+    && !STRUCTURE_DELIMITERS.some((delimiter) => value.includes(delimiter));
 }
 
 function validateTemplates(entry, where) {
