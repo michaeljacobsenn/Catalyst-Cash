@@ -13,11 +13,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, lastJsonDocument,
-  normalizePilotCaptureResult, readPilotEnvironmentDescriptor, recordJudgeCustody, resolveRecordJudgeCredentialReference,
+  normalizePilotCaptureResult, productionCaptureAttempt, readPilotEnvironmentDescriptor, recordJudgeCustody,
+  resolveRecordJudgeCredentialReference,
 } from "./freshness-pilot-environment.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { ANCHOR_RENEWAL_CONFIG, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
@@ -200,7 +201,10 @@ describe("binding refuses a missing or mismatched input before anything is claim
     await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code: "PROTECTED_FILE_REQUIRED" });
     for (const overrides of [{ anchors: { ...space.descriptor.anchors, stagingDirectory: path.join(tmp, "outside") } },
       { cohort: { ...space.descriptor.cohort, recordIds: [] } }, { watcherEnvironment: { ...space.descriptor.watcherEnvironment, EXTRA: "x" } },
-      { acceptance: { ...space.descriptor.acceptance, eligibleRecordCoverageFloor: 3 } }]) {
+      { acceptance: { ...space.descriptor.acceptance, eligibleRecordCoverageFloor: 3 } },
+      // Nested anchor directories: promotion would move one inside the other (review F5/E17).
+      { anchors: { ...space.descriptor.anchors, currentDirectory: path.join(space.descriptor.anchors.stagingDirectory, "current") } },
+      { anchors: { ...space.descriptor.anchors, stagingDirectory: path.join(space.descriptor.anchors.currentDirectory, "staging") } }]) {
       writeProtected(path.join(space.root, PILOT_ENVIRONMENT_FILE), { ...space.descriptor, ...overrides });
       expect(() => readPilotEnvironmentDescriptor(space.root)).toThrow(expect.objectContaining({ code: "PILOT_ENVIRONMENT_INVALID" }));
     }
@@ -259,15 +263,100 @@ describe("the production capture and the composed day's bound steps", () => {
     const deliver = (status, errorCode) => f.ledger.upsertRemoteDelivery(attemptId, { endpointHash: null, status, httpStatus: null,
       errorCode, responseHash: null, nextRetryAt: at, deliveredAt: null });
     deliver("CONFIG_MISSING", "HEARTBEAT_URL_MISSING");
-    expect(normalizePilotCaptureResult({ status: 4, stderr: "" }, { ledger: f.ledger, latestBefore })).toMatchObject({ status: 0, runtimeExitCode: 4 });
+    expect(normalizePilotCaptureResult({ status: 4, stderr: "", proof: { pid: 1 } }, { ledger: f.ledger, latestBefore })).toMatchObject({ status: 0, runtimeExitCode: 4 });
     // No new attempt since the capture began: still a failure.
-    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore: attemptId }).status).toBe(4);
+    expect(normalizePilotCaptureResult({ status: 4, proof: { pid: 1 } }, { ledger: f.ledger, latestBefore: attemptId }).status).toBe(4);
     // Any other exit is untouched.
     expect(normalizePilotCaptureResult({ status: 1 }, { ledger: f.ledger, latestBefore }).status).toBe(1);
+    // The launcher's own refusals stand whatever the runtime recorded (review F1).
+    for (const refused of [{ status: 4, proof: null, proofError: "ANCHOR_ACCOUNTING_PROOF_ABSENT" },
+      { status: 4, proof: null }, { status: 4, proof: { pid: 1 }, timedOut: true }]) {
+      expect(normalizePilotCaptureResult(refused, { ledger: f.ledger, latestBefore }).status).toBe(4);
+    }
     deliver("CONFIG_MISSING", "HEARTBEAT_TOKEN_FILE_MISSING");
-    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore }).status).toBe(4);
+    expect(normalizePilotCaptureResult({ status: 4, proof: { pid: 1 } }, { ledger: f.ledger, latestBefore }).status).toBe(4);
     deliver("FAILED", "HEARTBEAT_URL_MISSING");
-    expect(normalizePilotCaptureResult({ status: 4 }, { ledger: f.ledger, latestBefore }).status).toBe(4);
+    expect(normalizePilotCaptureResult({ status: 4, proof: { pid: 1 } }, { ledger: f.ledger, latestBefore }).status).toBe(4);
+  });
+
+  it("the production capture launches the staged runtime's FULL run with the governed release, pinned trust and accounting — never the FULL heartbeat (review F3)", async () => {
+    // A recording runtime: its run.mjs writes down exactly what it was given; its accounting
+    // module is the real one, so the launcher's preload must install it and leave a proof.
+    const runtime = fs.mkdtempSync(path.join(tmp, "recording-runtime-"));
+    fs.mkdirSync(path.join(runtime, "lib"));
+    fs.writeFileSync(path.join(runtime, "lib/acquisition-grant-ledger.mjs"),
+      `export { installAcquisitionAccounting } from ${JSON.stringify(pathToFileURL(path.join(HERE, "acquisition-grant-ledger.mjs")).href)};\n`);
+    const record = path.join(runtime, "recorded.json");
+    fs.writeFileSync(path.join(runtime, "run.mjs"), `import fs from "node:fs";
+const pick = (names) => Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]));
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(),
+  env: pick(["CATALOG_CONTROL_HEARTBEAT_URL", "CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE", "CC_REPO", "WATCHER_STATE_DIR",
+    "CC_ACQUISITION_LEDGER", "CATALYST_ANCHOR_CAMPAIGN", "CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256",
+    "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256"]) }));
+process.exitCode = Number(process.env.RECORDING_EXIT || 0);\n`);
+    const space = renewalRoot({ descriptor: { runtime: { root: runtime, rootHash: sealedRuntimeHash, applicationCheckout: path.resolve(HERE, "..") } } });
+    const previous = { url: process.env.CATALOG_CONTROL_HEARTBEAT_URL, token: process.env.CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE };
+    process.env.CATALOG_CONTROL_HEARTBEAT_URL = "https://heartbeat.example.test/full";
+    process.env.CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE = path.join(tmp, "heartbeat-token");
+    try {
+      const journalRoot = path.join(space.root, "proofs");
+      const result = await productionCaptureAttempt({ descriptor: space.descriptor, config: space.config, ledger: f.ledger, journalRoot })();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.proof).toMatchObject({ type: "anchor-child-accounting-proof" });
+      const seen = JSON.parse(fs.readFileSync(record, "utf8"));
+      expect(seen.argv).toEqual(["--release-bundle", space.descriptor.governedRelease.bundle, "--release-binding", space.descriptor.governedRelease.binding,
+        "--expected-app-commit", SNAPSHOT, "--max-bundle-age-seconds", "600"]);
+      expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(runtime));
+      expect(seen.env).toEqual({ CATALOG_CONTROL_HEARTBEAT_URL: null, CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE: null,
+        CC_REPO: space.descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: f.stateRoot, CC_ACQUISITION_LEDGER: space.ledgerPath,
+        CATALYST_ANCHOR_CAMPAIGN: "pilot-record-anchor-capture", ...space.descriptor.watcherEnvironment });
+      // A FULL run that exits 4 without publishing anything new stays a failed capture.
+      process.env.RECORDING_EXIT = "4";
+      const four = await productionCaptureAttempt({ descriptor: space.descriptor, config: space.config, ledger: f.ledger, journalRoot })();
+      expect(four.status).toBe(4);
+    } finally {
+      delete process.env.RECORDING_EXIT;
+      if (previous.url === undefined) delete process.env.CATALOG_CONTROL_HEARTBEAT_URL; else process.env.CATALOG_CONTROL_HEARTBEAT_URL = previous.url;
+      if (previous.token === undefined) delete process.env.CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE; else process.env.CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE = previous.token;
+    }
+  });
+
+  it("registers before it promotes: a refused registration moves nothing; an accepted one supersedes, never deletes (review F4)", async () => {
+    const state = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "promotion-state-")));
+    const runtime = fs.mkdtempSync(path.join(tmp, "registration-runtime-"));
+    fs.mkdirSync(path.join(runtime, "tools"));
+    const calls = path.join(runtime, "calls.jsonl");
+    fs.writeFileSync(path.join(runtime, "tools/sync-record-release.mjs"), `import fs from "node:fs";
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + "\\n");
+process.exitCode = Number(fs.readFileSync(${JSON.stringify(path.join(runtime, "exit"))}, "utf8"));\n`);
+    const anchors = { stagingDirectory: path.join(state, "pilot-anchors", "staging"), currentDirectory: path.join(state, "pilot-anchors", "current"),
+      maxRecordReleaseAgeSeconds: 600 };
+    const space = renewalRoot({ descriptor: { stateRoot: state, anchors, runtime: { root: runtime, rootHash: sealedRuntimeHash,
+      applicationCheckout: path.resolve(HERE, "..") } }, config: { stateRoot: state } });
+    const day = bindDailyCycleEnvironment({ config: space.config, root: space.root });
+    const stage = (name) => {
+      const directory = path.join(anchors.stagingDirectory, name);
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, "manifest.json"), JSON.stringify({ name }));
+      return { directory, receipt: { directory } };
+    };
+    fs.mkdirSync(anchors.currentDirectory, { recursive: true });
+    fs.writeFileSync(path.join(anchors.currentDirectory, "manifest.json"), JSON.stringify({ name: "yesterday" }));
+    fs.writeFileSync(path.join(runtime, "exit"), "1");
+    const refused = stage("attempt-refused");
+    expect(await day.registerAnchor({ anchor: refused })).toMatchObject({ status: 1, promotedTo: null });
+    expect(fs.existsSync(refused.directory)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(anchors.currentDirectory, "manifest.json"), "utf8")).name).toBe("yesterday");
+    fs.writeFileSync(path.join(runtime, "exit"), "0");
+    const accepted = stage("attempt-accepted");
+    const outcome = await day.registerAnchor({ anchor: accepted });
+    expect(outcome).toMatchObject({ status: 0, promotedTo: anchors.currentDirectory, stagedAt: accepted.directory });
+    expect(JSON.parse(fs.readFileSync(path.join(anchors.currentDirectory, "manifest.json"), "utf8")).name).toBe("attempt-accepted");
+    expect(JSON.parse(fs.readFileSync(path.join(outcome.supersededTo, "manifest.json"), "utf8")).name).toBe("yesterday");
+    // Registration authenticated the STAGED directory, before anything moved.
+    const argv = fs.readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(argv.map((call) => call[1])).toEqual([refused.directory, accepted.directory]);
+    expect(argv[1]).toEqual(["--release", accepted.directory, "--expected-app-commit", SNAPSHOT, "--max-age-seconds", "600"]);
   });
 
   it("registration refuses an anchor this environment did not stage, and moves nothing", async () => {
@@ -315,6 +404,18 @@ describe("the loader proves the checkout is the configured snapshot before impor
     const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "snapshot-")));
     git(root, "init", "-q");
     fs.mkdirSync(path.join(root, "scripts"));
+    // A locked, installed dependency tree: the pilot path imports jsdom and typescript.
+    const packages = { "node_modules/jsdom": { version: "1.0.0", integrity: "sha512-jsdom" },
+      "node_modules/typescript": { version: "5.0.0", integrity: "sha512-typescript" },
+      "node_modules/fsevents": { version: "2.0.0", integrity: "sha512-fsevents", optional: true } };
+    fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": {}, ...packages } }));
+    fs.writeFileSync(path.join(root, ".gitignore"), "node_modules/\n");
+    fs.mkdirSync(path.join(root, "node_modules", "jsdom"), { recursive: true });
+    fs.mkdirSync(path.join(root, "node_modules", "typescript"));
+    fs.writeFileSync(path.join(root, "node_modules", ".package-lock.json"), JSON.stringify({ lockfileVersion: 3,
+      packages: { "node_modules/jsdom": packages["node_modules/jsdom"], "node_modules/typescript": packages["node_modules/typescript"] } }));
+    fs.writeFileSync(path.join(root, "node_modules", "jsdom", "package.json"), JSON.stringify({ version: "1.0.0" }));
+    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), JSON.stringify({ version: "5.0.0" }));
     fs.writeFileSync(path.join(root, "scripts", "dependency.mjs"), "export const VALUE = 'reviewed';\n", { mode: 0o644 });
     fs.writeFileSync(path.join(root, "scripts", "environment.mjs"),
       "import { VALUE } from './dependency.mjs';\nexport const loaded = VALUE;\nexport function bindAnchorRenewalEnvironment() { return {}; }\n", { mode: 0o644 });
@@ -336,6 +437,25 @@ describe("the loader proves the checkout is the configured snapshot before impor
     const repo = repository();
     fs.writeFileSync(path.join(repo.root, "scripts", "dependency.mjs"), "export const VALUE = 'substituted';\n");
     await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_CHECKOUT_NOT_SNAPSHOT" });
+  });
+
+  it("a drifted install refuses: an unlocked package, a missing locked one, or a pilot-path package at another version (review F2)", async () => {
+    const hidden = (repo) => path.join(repo.root, "node_modules", ".package-lock.json");
+    const drift = [
+      (repo) => { const d = JSON.parse(fs.readFileSync(hidden(repo))); d.packages["node_modules/jsdom"].version = "1.0.1"; fs.writeFileSync(hidden(repo), JSON.stringify(d)); },
+      (repo) => { const d = JSON.parse(fs.readFileSync(hidden(repo))); d.packages["node_modules/left-pad"] = { version: "1.0.0" }; fs.writeFileSync(hidden(repo), JSON.stringify(d)); },
+      (repo) => { const d = JSON.parse(fs.readFileSync(hidden(repo))); delete d.packages["node_modules/typescript"]; fs.writeFileSync(hidden(repo), JSON.stringify(d)); },
+      (repo) => fs.writeFileSync(path.join(repo.root, "node_modules", "typescript", "package.json"), JSON.stringify({ version: "5.9.9" })),
+      (repo) => fs.rmSync(hidden(repo)),
+    ];
+    for (const mutate of drift) {
+      const repo = repository();
+      mutate(repo);
+      await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_DEPENDENCIES_NOT_LOCKED" });
+    }
+    // An optional package the platform did not install is not drift.
+    const repo = repository();
+    await expect(loadVerifiedEnvironmentModule(repo.config, { checkoutRoot: repo.root })).resolves.toMatchObject({ checkout: { dependencies: expect.stringMatching(/^[a-f0-9]{64}$/u) } });
   });
 
   it("a stray untracked file, another commit, or a module outside the checkout refuses", async () => {

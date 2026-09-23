@@ -38,6 +38,22 @@ describe("the successor grant record, computed at approval and never applied", (
     expect(new Date(endOfCivilDate("2026-11-01")).toISOString()).toBe("2026-11-02T05:00:00.000Z");
   });
 
+  it("refuses an impossible civil date rather than rolling it into the next month (review F8)", () => {
+    for (const civil of ["2026-02-30", "2026-13-01", "2026-04-31", "2026-9-01"]) {
+      expect(() => endOfCivilDate(civil)).toThrow(expect.objectContaining({ code: "CIVIL_DATE_INVALID" }));
+    }
+  });
+
+  it("a second link's source line carries the whole recorded chain (review F8)", () => {
+    const first = buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: new Date(Date.now() + 2 * DAY).toISOString().slice(0, 10) }).record;
+    const effectiveFrom = first.expiresAt;
+    const second = buildSuccessorGrantRecord({ ...base, grantId: "successor-second-link-test", requestStarts: 700,
+      predecessorGrantId: first.grantId, predecessors: [first], approvedAt: effectiveFrom, effectiveFrom,
+      lastCycleCivilDate: new Date(Date.parse(effectiveFrom) + 5 * DAY).toISOString().slice(0, 10) });
+    expect(second.sourceLine).toContain(JSON.stringify(first));
+    expect(second.sourceLine).toContain(JSON.stringify(second.record));
+  });
+
   it("refuses what the resolver would refuse: a ceiling that does not raise 600, a torn ledger, a non-canonical instant", () => {
     const civil = new Date(Date.now() + 10 * DAY).toISOString().slice(0, 10);
     expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, requestStarts: 600 })).toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_INVALID" }));

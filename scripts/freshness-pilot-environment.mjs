@@ -244,7 +244,9 @@ function readVerifiedPacket(read, field) {
  * URL. Any other non-zero exit, or a 4 for any other reason, stays a failed capture.
  */
 export function normalizePilotCaptureResult(result, { ledger, latestBefore }) {
-  if (result?.status !== 4) return result;
+  // The launcher's own refusals stand: a capture with no accounting proof, or one that timed out,
+  // is never re-read as a success whatever the runtime recorded (review F1).
+  if (result?.status !== 4 || result.proofError || !result.proof || result.timedOut) return result;
   const latest = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
   if (!latest || latest === latestBefore) return result;
   const delivery = ledger.db.prepare("SELECT status, error_code FROM remote_deliveries WHERE attempt_id=?").get(latest);
@@ -253,7 +255,12 @@ export function normalizePilotCaptureResult(result, { ledger, latestBefore }) {
     note: "the FULL run's remote heartbeat is not configured for the pilot, by design; the attempt was committed and published" };
 }
 
-function productionCaptureAttempt({ descriptor, config, ledger, journalRoot }) {
+/**
+ * The production capture: the staged runtime's FULL run through the metered launcher. Exported so
+ * its command line and environment can be qualified against a recording runtime (review F3); the
+ * environment binds it, and nothing else calls it.
+ */
+export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot }) {
   const runtimeRoot = descriptor.runtime.root;
   return async () => {
     const latestBefore = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();

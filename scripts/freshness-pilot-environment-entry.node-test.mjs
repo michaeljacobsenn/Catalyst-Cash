@@ -311,14 +311,30 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   // of these refuses earlier, with the binding's own code, and spends nothing.
   const anchorLedgerAfterDay = fs.readFileSync(anchorLedger);
   const signedAfterDay = journal.rows.length;
-  const refuse = async (mutate, code) => {
-    const original = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
+  const refuse = async (mutate, code, { mutateConfig = (c) => c, around = async (run) => run() } = {}) => {
+    const originalDescriptor = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
+    const originalConfig = fs.readFileSync(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG));
     writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), mutate(structuredClone(descriptor)));
+    writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), mutateConfig(structuredClone(config)));
     try {
-      await assert.rejects(runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams }),
-        (error) => error.code === code || assert.fail(`${error.code}: ${error.message}`));
-    } finally { fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), original); }
+      await around(() => assert.rejects(runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams }),
+        (error) => error.code === code || assert.fail(`${error.code}: ${error.message}`)));
+    } finally {
+      fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), originalDescriptor);
+      fs.writeFileSync(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), originalConfig);
+    }
   };
+  // Configuration and descriptor agree with each other but not with what the runtime registered
+  // (review F5): the registered cohort's hosts, its source count, and its verified host evidence.
+  const wrongHosts = [...hosts.slice(1), "substituted.example.test"].sort();
+  await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: wrongHosts } }), "PILOT_COHORT_HOSTS_MISMATCH",
+    { mutateConfig: (c) => ({ ...c, expectedHosts: wrongHosts }) });
+  await refuse((d) => d, "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", { mutateConfig: (c) => ({ ...c, expectedSourceCount: f.sources.length - 1 }) });
+  const approvalSets = path.join(f.stateRoot, "gateway", "verified-host-approval-sets");
+  await refuse((d) => d, "PILOT_HOST_APPROVAL_SET_UNAVAILABLE", { around: async (run) => {
+    fs.renameSync(approvalSets, approvalSets + ".aside");
+    try { await run(); } finally { fs.renameSync(approvalSets + ".aside", approvalSets); }
+  } });
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: [...d.cohort.hosts.slice(1), "substituted.example.test"] } }), "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH");
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_COHORT_NOT_IN_PLAN");
   await refuse((d) => ({ ...d, runtime: { ...d.runtime, rootHash: "0".repeat(64) } }), "PILOT_RUNTIME_UNVERIFIED");

@@ -479,6 +479,9 @@ describe("a lapse once observed survives a clock set back and a restart (L1)", (
     control.grants = [successor(scoped.retained)];
     const witness = grantLapseWitnessFileFor(scoped.ledgerPath);
     for (const content of ["{\"type\":\"acquisition-grant-lapse\"}\n", "not json\n",
+      // A row with an extra key (review F7: the key set is part of what makes a row a witness).
+      JSON.stringify({ schemaVersion: 1, type: "acquisition-grant-lapse", grantId: "successor-test-1",
+        expiresAt: control.grants[0].expiresAt, observedAt: control.grants[0].expiresAt, note: "extra" }) + "\n",
       JSON.stringify({ schemaVersion: 1, type: "acquisition-grant-lapse", grantId: "successor-test-1",
         expiresAt: control.grants[0].expiresAt, observedAt: control.grants[0].expiresAt })]) { // the last is torn
       fs.writeFileSync(witness, content, { mode: 0o600 });
@@ -486,7 +489,10 @@ describe("a lapse once observed survives a clock set back and a restart (L1)", (
         .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNREADABLE" }));
     }
     fs.rmSync(witness);
-    fs.symlinkSync(scoped.ledgerPath, witness);
+    // A link to a perfectly valid, empty witness: followed, it would read as "nothing lapsed" (review F7).
+    const decoy = path.join(path.dirname(scoped.ledgerPath), "decoy-witness.jsonl");
+    fs.writeFileSync(decoy, "", { mode: 0o600 });
+    fs.symlinkSync(decoy, witness);
     expect(() => admitBoundedWatcherStart({ ledgerPath: scoped.ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() }))
       .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_WITNESS_UNREADABLE" }));
     expect(readAcquisitionLedger(scoped.ledgerPath).starts).toBe(431);

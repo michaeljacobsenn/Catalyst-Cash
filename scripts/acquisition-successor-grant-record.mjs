@@ -30,7 +30,9 @@ const canonical = (value, label) => {
 
 /** The first instant of the civil day after `civilDate` in the programme's zone. */
 export function endOfCivilDate(civilDate, timeZone = PROGRAMME_TIME_ZONE) {
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(civilDate || "")) fail("CIVIL_DATE_INVALID");
+  // Round-tripped, because the date parser is lenient: "2026-02-30" would otherwise become March 2 (review F8).
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(civilDate || "") || !Number.isFinite(Date.parse(civilDate + "T12:00:00Z"))
+    || new Date(Date.parse(civilDate + "T12:00:00Z")).toISOString().slice(0, 10) !== civilDate) fail("CIVIL_DATE_INVALID", String(civilDate));
   const next = new Date(Date.parse(civilDate + "T12:00:00Z") + 86_400_000).toISOString().slice(0, 10);
   const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -72,7 +74,8 @@ export function buildSuccessorGrantRecord({ ledgerBytes, grantId, requestStarts,
     fail("GRANT_NOT_IN_FORCE", `the resolver resolves ${resolved.grantId} (${resolved.ceilings.requestStarts}) over these bytes`);
   }
   return Object.freeze({ record: Object.freeze(record),
-    sourceLine: `export const RECORDED_SUCCESSOR_GRANTS = Object.freeze([${JSON.stringify(record)}]);` });
+    // The whole chain: the constant is the recorded chain, so a second link's line carries the first (review F8).
+    sourceLine: `export const RECORDED_SUCCESSOR_GRANTS = Object.freeze([${chain.map((grant) => JSON.stringify(grant)).join(", ")}]);` });
 }
 
 async function main(argv) {
