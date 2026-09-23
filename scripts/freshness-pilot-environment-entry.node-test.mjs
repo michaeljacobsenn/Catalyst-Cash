@@ -375,6 +375,23 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay);
   assert.equal(captures, 1);
 
+  // The registered plan's age limit refuses at bind, before the day is claimed or anything is
+  // captured: with the clock at the last instant the day's release could still carry this plan,
+  // plus one millisecond, the bind refuses (review H1). Only the bind's own age check reads
+  // Date.now on this path; the runtime's registered read uses its own clock.
+  {
+    const planAt = Date.parse(bootstrapPlan.plan.generatedAt);
+    const realNow = Date.now;
+    Date.now = () => planAt + 7 * 86_400_000 - descriptor.capture.timeoutMs - 60 * 60_000 + 1;
+    try {
+      await assert.rejects(bindAnchorRenewalEnvironment({ config: readAnchorRenewalConfiguration(renewalRoot), root: renewalRoot,
+        qualification: { captureAttempt: seams.captureAttempt } }),
+      (error) => error.code === "PILOT_PLAN_REBOOTSTRAP_REQUIRED" || assert.fail(`${error.code}: ${error.message}`));
+    } finally { Date.now = realNow; }
+    assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "the stale-plan refusal acquired nothing");
+    assert.equal(captures, 1);
+  }
+
   // A cohort source the runtime stops capturing after the environment was bound (a quarantine,
   // say) leaves the metered FULL attempt short of the cohort. Assembly refuses that attempt with
   // its own code at the assembly inputs, i.e. before the anchor build, which is where signing

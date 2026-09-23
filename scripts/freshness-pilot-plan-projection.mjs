@@ -170,14 +170,16 @@ export function pilotCohortFromManifest(manifest) {
     || manifest.selectedRecords.length < 1) fail("PILOT_MANIFEST_INVALID");
   const cohort = manifest.selectedRecords.map((row) => {
     if (!plain(row) || !PILOT_PLAN_SURFACES.includes(row.surfaceId) || typeof row.recordId !== "string"
-      || !HASH.test(row.recordValueHash || "") || !HASH.test(row.proofTargetHash || "") || typeof row.sourceUrl !== "string") {
+      || !HASH.test(row.recordValueHash || "") || !HASH.test(row.proofTargetHash || "") || typeof row.sourceUrl !== "string"
+      // A field the manifest does not state cannot be held to it, so its absence is refused.
+      || PINNED_RECORD_FIELDS.some((field) => !(field in row))) {
       fail("PILOT_MANIFEST_INVALID", "selectedRecords");
     }
     // Everything the manifest pins about the record, so the projection can refuse any drift, not
     // only a value change (review M1): a changed SLA or authority would otherwise pass silently.
     return Object.freeze({ surfaceId: row.surfaceId, recordId: row.recordId, recordValueHash: row.recordValueHash,
       proofTargetHash: row.proofTargetHash, sourceUrl: row.sourceUrl, pinned: Object.freeze(Object.fromEntries(
-        PINNED_RECORD_FIELDS.filter((field) => field in row).map((field) => [field, clone(row[field])]))) });
+        PINNED_RECORD_FIELDS.map((field) => [field, clone(row[field])]))) });
   });
   if (new Set(cohort.map(recordKey)).size !== cohort.length) fail("PILOT_MANIFEST_INVALID", "duplicate selected record");
   return Object.freeze(cohort);

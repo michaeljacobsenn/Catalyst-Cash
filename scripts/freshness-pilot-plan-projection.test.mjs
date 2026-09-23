@@ -151,6 +151,7 @@ describe("the pilot plan, projected from the real catalog plan", () => {
     target.selectedRecords[0].proofTargetHash = "0".repeat(64);
     refuses(() => project({ cohort: pilotCohortFromManifest(target) }), "PILOT_COHORT_RECORD_DRIFTED");
     for (const [field, value] of [["freshnessSlaDays", 30], ["sourceAuthority", "someone-else"], ["adapterId", "other-adapter"],
+      ["adapterContractHash", "0".repeat(64)],
       ["requiredAssertions", selected.requiredAssertions.slice(1)]]) {
       refuses(() => project({ appPlan: withRecord(isSelected, (record) => ({ ...record, [field]: value })) }), "PILOT_COHORT_RECORD_DRIFTED");
     }
@@ -173,6 +174,8 @@ describe("the pilot plan, projected from the real catalog plan", () => {
     refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: -0 })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
     refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: 2 ** 60 })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
     refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "number", value: "7" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "boolean", value: "true" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
+    refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, type: "null", value: 0 })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
     refuses(() => project({ appPlan: withAnchor((anchor) => ({ ...anchor, proofUnit: "record:/elsewhere" })) }), "PILOT_IDENTITY_ANCHOR_UNRENDERABLE");
   });
 
@@ -186,6 +189,9 @@ describe("the pilot plan, projected from the real catalog plan", () => {
     const outside = structuredClone(MANIFEST);
     outside.selectedRecords[0].surfaceId = "PLAID";
     refuses(() => pilotCohortFromManifest(outside), "PILOT_MANIFEST_INVALID");
+    const unpinned = structuredClone(MANIFEST);
+    delete unpinned.selectedRecords[0].freshnessSlaDays;
+    refuses(() => pilotCohortFromManifest(unpinned), "PILOT_MANIFEST_INVALID");
     const empty = { ...appPlan, records: appPlan.records.filter((record) => record.surfaceId !== "ROTATING_CATEGORIES"),
       surfaceSummaries: appPlan.surfaceSummaries.map((surface) => surface.surfaceId === "ROTATING_CATEGORIES" ? { ...surface, recordDenominator: 0 } : surface) };
     refuses(() => project({ appPlan: empty }), "PILOT_SURFACE_EMPTY");
