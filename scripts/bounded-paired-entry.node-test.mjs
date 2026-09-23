@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { register } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createOfflineRoleAuthority, native, offlineRoot, seed } from "./test-helpers/bounded-offline.mjs";
 import { prepareScopedNativeAnchor } from "./test-helpers/scoped-native-anchor.mjs";
 import { bootstrapScopedQualification, stageScopedQualification } from "./test-helpers/scoped-qualification-bootstrap.mjs";
