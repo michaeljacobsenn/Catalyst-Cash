@@ -28,7 +28,7 @@ const budgets = {
   recordCurrentness: 16000, // shared fail-closed release/currentness validator, independently capped (2026-07-28)
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
-  rewardsCatalog: 126700, // closed-aggregate Option B consumers measured at 126636 B (2026-09-13)
+  rewardsCatalog: 127317, // restricted-redemption programs (registry + valuation/variant rules) measured at 127253 B (2026-09-24)
   rewardsEvidenceRuntime: 7000, // fail-closed receipt and annual-fee runtime, independently capped (2026-07-28)
   rewardsEvidenceReceipt: 17725, // v19.1 extraction preserves the prior 2232 B headroom (2026-07-28)
   rewardsCatalogWithEvidence: 148673, // v19.1 aggregate shrank 12727 B; preserves prior headroom (2026-07-28)

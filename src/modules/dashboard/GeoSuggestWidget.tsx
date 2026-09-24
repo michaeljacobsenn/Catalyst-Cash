@@ -179,19 +179,13 @@ function RadiusDropdown({
 function formatRewardLabel(card: SuggestedCard | null) {
   if (!card) return "See best card";
   const multiplier = Number(card.multiplier || 0);
-  const restricted = formatRestrictedRewardRate(multiplier, card.currency);
-  if (restricted) return restricted;
-  if (card.currency === "CASH") return `${multiplier}% cash back`;
-  return `${multiplier}x points`;
+  return formatRestrictedRewardRate(multiplier, card.currency) ?? (card.currency === "CASH" ? `${multiplier}% cash back` : `${multiplier}x points`);
 }
 
 function formatRewardChipLabel(card: SuggestedCard | null) {
   if (!card) return "Compare";
   const multiplier = Number(card.multiplier || 0);
-  const restricted = formatRestrictedRewardRate(multiplier, card.currency, { short: true });
-  if (restricted) return restricted;
-  if (card.currency === "CASH") return `${multiplier}%`;
-  return `${multiplier}x`;
+  return formatRestrictedRewardRate(multiplier, card.currency, { short: true }) ?? (card.currency === "CASH" ? `${multiplier}%` : `${multiplier}x`);
 }
 
 function formatCategoryLabel(category: string) {

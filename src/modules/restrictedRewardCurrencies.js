@@ -31,6 +31,21 @@ export function restrictedRewardCurrencyForCard(catalogKey, currency) {
     ? RESTRICTED_REWARD_CARD_PROGRAMS[catalogKey] : null;
 }
 
+/**
+ * The rules with the card's restricted program, if any: its own, else the nearest variant parent's, as a
+ * variant inherits its parent's rates. `parentKeyOf(key)` names a row's parent; a cycle stops the walk.
+ */
+export function withRestrictedRewardCurrency(catalogKey, rules, parentKeyOf) {
+  if (!rules) return rules;
+  const seen = new Set();
+  for (let key = catalogKey; key && !seen.has(key); key = parentKeyOf(key)) {
+    seen.add(key);
+    const restricted = restrictedRewardCurrencyForCard(key, rules.currency);
+    if (restricted) return { ...rules, currency: restricted };
+  }
+  return rules;
+}
+
 const rateNumber = (value) => {
   const number = Number(value);
   const normalized = Number.isFinite(number) ? Number.parseFloat(number.toFixed(2)) : 0;

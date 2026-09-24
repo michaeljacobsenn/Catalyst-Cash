@@ -14,6 +14,7 @@ import {
   formatRestrictedRewardRate,
   isRestrictedRewardCurrency,
   restrictedRewardCurrencyForCard,
+  withRestrictedRewardCurrency,
 } from "./restrictedRewardCurrencies.js";
 import { getHomeRewardRuleEvidenceRuntime } from "./rewardsEvidenceRuntime.js";
 import { formatRewardRate, formatRewardRateShort } from "./tabs/cardWizard/format.ts";
@@ -108,6 +109,15 @@ describe("valuation and ranking", () => {
     } finally {
       delete REWARDS_CATALOG[variant];
     }
+  });
+
+  it("take the nearest restricted ancestor over a variant's own cash row, and stop on a variant cycle", () => {
+    const parents = { "Grandchild": "Child", "Child": "L.L.Bean Mastercard", "Loop A": "Loop B", "Loop B": "Loop A" };
+    const parentKeyOf = (key) => parents[key] ?? null;
+    expect(withRestrictedRewardCurrency("Grandchild", { currency: "CASH", rate: 3 }, parentKeyOf)).toEqual({ currency: "LLBEAN_BEAN_BUCKS", rate: 3 });
+    const looping = { currency: "CASH" };
+    expect(withRestrictedRewardCurrency("Loop A", looping, parentKeyOf)).toBe(looping);
+    expect(withRestrictedRewardCurrency("Loop A", null, parentKeyOf)).toBeNull();
   });
 
   it("give a restricted signup reward no automatic dollar value", () => {

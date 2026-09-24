@@ -1,3 +1,5 @@
+import { RESTRICTED_REWARD_CURRENCIES } from "../../../shared/restrictedRewardPrograms.js";
+
 const REQUEST_PATTERN = /\b(which|what|best|better|recommend|maximize|optim(?:al|ize)).{0,60}\b(card|rewards?)\b|\b(card|rewards?).{0,60}\b(which|best|better|recommend|maximize|optim(?:al|ize))\b/i;
 const OUTPUT_PATTERN = /\b(best|better|top|optimal|winner|recommend(?:ed)?|should use|use the).{0,50}\bcard\b|\bcard\b.{0,50}\b(best|better|top|optimal|winner|recommend(?:ed)?|should use)\b/i;
 const CHOICE_REQUEST_PATTERN = /\b(?:which|what)\b.{0,80}\b(?:use|choose|pick|pay with|good|right|best|better)\b|\bshould\s+i\s+(?:use|choose|pick|pay with)\b/i;
@@ -85,6 +87,12 @@ export function buildClosedSingleCardFactResponse(financialBrief, request) {
   return facts.length > 0
     ? `${possessive(target)} current authorized rewards facts are: ${facts.join("; ")}.`
     : `${possessive(target)} rewards facts are unavailable because current authorized evidence is not available.`;
+}
+
+// A merchant-restricted reward is described from the shared reviewed registry, never as a cpp value.
+export function describeRestrictedRewardEarn(currency) {
+  const program = typeof currency === "string" && Object.hasOwn(RESTRICTED_REWARD_CURRENCIES, currency) ? RESTRICTED_REWARD_CURRENCIES[currency] : null;
+  return program ? `paid in ${program.label}, redeemable only at ${program.redeemableAt} (not cash; no cash value)` : null;
 }
 
 export function formatRewardsComparisonAuthority(financialBrief) {

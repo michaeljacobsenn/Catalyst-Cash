@@ -19117,6 +19117,18 @@
     },
     {
       "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_25D8925283A3B290FDF4",
+      "kind": "claim",
+      "locator": "`paid in ${program.label}, redeemable only at ${program.redeemableAt} (not cash; no cash value)`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
       "binding": "NESTED_CLAIM_2FA4CB0CDF6E252747C2",
       "kind": "claim",
       "locator": "`${possessive(target)} current authorized rewards facts are: ${facts.join(\"; \")}.`",

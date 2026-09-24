@@ -106,7 +106,8 @@ import type { SignupBonusPurchaseProjection } from "./cardWizard/signupBonusGuid
 import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
 import { useSignupBonusProgress } from "./cardWizard/useSignupBonusProgress.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
-import { isRestrictedRewardCurrency, restrictedRewardProgram } from "../restrictedRewardCurrencies.js";
+import { isRestrictedRewardCurrency } from "../restrictedRewardCurrencies.js";
+import { RewardValueBadge } from "./cardWizard/RewardValueBadge.js";
 
 export { USED_CAPS_KEY };
 export { RewardsTrackerHeader };
@@ -2637,12 +2638,7 @@ export default function CardWizardTab({
                              </span>
                            </div>
                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 7 }}>
-                             {card.currency !== "CASH" && card.cpp !== 1.0 && !isRestrictedRewardCurrency(card.currency) && (
-                               <Badge variant="gray" style={{ fontSize: 9, padding: "2px 6px" }}>{card.cpp}¢ / pt</Badge>
-                             )}
-                             {isRestrictedRewardCurrency(card.currency) && (
-                               <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>{restrictedRewardProgram(card.currency)?.redeemableAt} only{Number(card.cpp) > 0 ? "" : " · no cash value"}</Badge>
-                             )}
+                             <RewardValueBadge currency={card.currency} cpp={card.cpp} />
                              <span style={{ fontSize: 11, fontWeight: 500, color: T.text.muted }}>{formatRewardRate(card.currentMultiplier, card.currency)} on {formatRewardCategoryLabel(card.effectiveCategory || resolvedCategory)}</span>
                              {card.issuerCategory && card.issuerCategory !== resolvedCategory && (
                                <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>Coded as {formatRewardCategoryLabel(card.issuerCategory)}</Badge>

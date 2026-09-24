@@ -214,10 +214,7 @@ function constrainMerchantIdentityToQualifiedCategory(
 function formatReward(card: RankedRewardCard | null) {
   if (!card) return "best available return";
   const multiplier = Number(card.multiplier || 0);
-  const restricted = formatRestrictedRewardRate(multiplier, card.currency);
-  if (restricted) return restricted;
-  if (card.currency === "CASH") return `${multiplier}% cash back`;
-  return `${multiplier}x`;
+  return formatRestrictedRewardRate(multiplier, card.currency) ?? (card.currency === "CASH" ? `${multiplier}% cash back` : `${multiplier}x`);
 }
 
 function getCardDisplayName(card?: (RankedRewardCard | Card | null)) {

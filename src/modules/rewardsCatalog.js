@@ -13,7 +13,7 @@ import { getBestRewardOfferBoost } from "./rewardOffers.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
 import { REWARDS_EVIDENCE_RECEIPT } from "./rewardsEvidenceReceipt.js";
-import { formatRestrictedRewardRate, isRestrictedRewardCurrency, restrictedRewardCurrencyForCard, restrictedRewardProgram } from "./restrictedRewardCurrencies.js";
+import { formatRestrictedRewardRate, isRestrictedRewardCurrency, restrictedRewardProgram, withRestrictedRewardCurrency } from "./restrictedRewardCurrencies.js";
 import {
   getCardAnnualFeeEvidenceRuntime,
   getHomeRewardRuleEvidenceRuntime,
@@ -272,14 +272,10 @@ function buildRewardReasoning(card, rewardInfo, category, spendAmount = 0) {
   const rate = Number(rewardInfo?.effectiveYield ?? rewardInfo?.multiplier ?? 0);
   const categoryLabel = rewardInfo?.merchantDisplayName || category || "this purchase";
   const annualEstimate = spendAmount > 0 ? ` On a ${spendAmount.toLocaleString("en-US", { style: "currency", currency: "USD" })} purchase, that is about ${(spendAmount * rate / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} in rewards.` : "";
-  if (rewardInfo?.restrictedReward) {
-    // Restricted rewards are not cash: state the earn at face value and the restriction, never a dollar estimate.
+  if (rewardInfo?.restrictedReward) { // Not cash: the earn at face value and the restriction, never a dollar estimate.
     const { label } = rewardInfo.restrictedReward;
-    const valuation = Number(rewardInfo.cpp) > 0
-      ? `${label} are valued at your own ${rewardInfo.cpp}¢ setting in this ranking.`
-      : `${label} are not cash, so they count as no cash value in this ranking.`;
-    return `${cardName} earns ${formatRestrictedRewardRate(rewardInfo.multiplier, rewardInfo.currency)} on ${categoryLabel}. ${valuation}`
-      + (rewardInfo.rewardOffer ? " An activated offer adds its own value." : "");
+    const valuation = Number(rewardInfo.cpp) > 0 ? `${label} are valued at your own ${rewardInfo.cpp}¢ setting in this ranking.` : `${label} are not cash, so they count as no cash value in this ranking.`;
+    return `${cardName} earns ${formatRestrictedRewardRate(rewardInfo.multiplier, rewardInfo.currency)} on ${categoryLabel}. ${valuation}` + (rewardInfo.rewardOffer ? " An activated offer adds its own value." : "");
   }
   const qualifier = rewardInfo?.rewardOffer
     ? " including an activated offer"
@@ -2837,25 +2833,10 @@ function resolveInheritedCatalogRules(catalogKey, visited = new Set()) {
   return parentRules ? { ...parentRules, ...rules } : { ...rules };
 }
 
-// The rules a card earns under. A card whose rewards are restricted to one merchant resolves to its
-// restricted program, never to unrestricted cash (restrictedRewardCurrencies.js). A variant row inherits
-// its parent's restriction, as it inherits the parent's rates.
-function restrictedRewardCurrencyForKey(catalogKey, currency) {
-  const seen = new Set();
-  for (let key = catalogKey; key && !seen.has(key);) {
-    seen.add(key);
-    const restricted = restrictedRewardCurrencyForCard(key, currency);
-    if (restricted) return restricted;
-    const parent = REWARDS_CATALOG[key]?.variantOf;
-    key = parent ? (REWARDS_CATALOG[parent] ? parent : resolveCatalogCardKey(parent)) : null;
-  }
-  return null;
-}
-
+// The rules a card earns under: a merchant-restricted card (or its variant) earns its program, never cash.
+function catalogParentKey(key) { const parent = REWARDS_CATALOG[key]?.variantOf; return parent ? (REWARDS_CATALOG[parent] ? parent : resolveCatalogCardKey(parent)) : null; }
 function resolveCatalogRulesByKey(catalogKey) {
-  const rules = resolveInheritedCatalogRules(catalogKey);
-  const restricted = rules ? restrictedRewardCurrencyForKey(catalogKey, rules.currency) : null;
-  return restricted ? { ...rules, currency: restricted } : rules;
+  return withRestrictedRewardCurrency(catalogKey, resolveInheritedCatalogRules(catalogKey), catalogParentKey);
 }
 
 export function getResolvedCatalogCard(cardNameOrKey) {
@@ -3040,11 +3021,9 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       }
     }
 
-    // Calculate effective yield based on point valuation. A restricted reward has no cash-equivalent
-    // value unless the person values it explicitly: no default rate, and never the 1.0 fallback.
+    // Effective yield from the point valuation. A restricted reward is worth 0 unless the person values it: never 1.0.
     const restrictedProgram = restrictedRewardProgram(currency);
-    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency]
-      : restrictedProgram ? 0 : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
+    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : restrictedProgram ? 0 : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
     const effectiveYield = parseFloat((multiplier * activeCPP).toFixed(2));
 
     return applyRateOverride({

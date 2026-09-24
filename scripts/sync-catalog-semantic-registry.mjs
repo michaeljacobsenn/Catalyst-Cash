@@ -41,6 +41,7 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/restrictedRewardCurrencies.js", binding: "NESTED_CLAIM_C603EEAC8E458ACB03F3", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/rewardsCatalog.js", binding: "NESTED_CLAIM_4BF4C12E68015500214F", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/tabs/cardWizard/resultSurface.tsx", binding: "NESTED_CLAIM_53F1A4BB2AF32F127686", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "worker/src/lib/rewardsComparisonGuardrail.js", binding: "NESTED_CLAIM_25D8925283A3B290FDF4", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "shared/recordAvailability.js", binding: "NESTED_CLAIM_76DC4E99A69FE60A49B0", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "shared/recordAvailability.js", binding: "NESTED_CLAIM_A97ED7073F09F6D62F76", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "shared/recordAvailability.js", binding: "REWARDS_CARD_RECORD_DENOMINATOR", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
