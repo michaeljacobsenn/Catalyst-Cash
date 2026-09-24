@@ -26,10 +26,10 @@ const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c79
 // archive exactly, or the archive with exactly this patch — never a mixture.
 const RECORD_PROOF_PINS_HASH = "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7e0a5a04e37fe0e6b";
 const REVIEWED_REGISTRATION_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
-const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "9eadb0cf4704eba0ac19d5d79162b166937df4ddfa3ef5ba9dea59f903a015bd";
-const TEST_REPLAY_MANIFEST_SHA256 = "dae69e96d8ceddadf9946936a12c610d3747928c34916187eb662d174839430c";
-const REVIEWED_REGISTRATION_ROOT_SHA256 = "8a5df3381c46c556d01dec8c2a3e4def021e078cfa9ffe249783f787430120ac";
-const TEST_REPLAY_ROOT_SHA256 = "2a507b3dc782c1dc677347debb1c74b82710e4e3334abe23cfe730fb7d12f65b";
+const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "c4515c704fc256ce7b98a03c1ccd73acbef20b96c492fff96982dff1d13f0475";
+const TEST_REPLAY_MANIFEST_SHA256 = "b9512c3cd8d3c12db78ebc18b414dd283a65d410f9a8b33e21428b60b36d3f4c";
+const REVIEWED_REGISTRATION_ROOT_SHA256 = "e1c4c2702314aa227c7e1c568451addbbccf3e811e785dd5d91fc0501e40c695";
+const TEST_REPLAY_ROOT_SHA256 = "31e3d0d733e6f0de102c2b690b51743aaaa6c68359e2c466bff9d855978236d5";
 const REVIEWED_CANDIDATE_SHA256 = "c1bd731388f968f6a83ba39dececdec6a889b5c2e30c72e03e7d46a2be2997bb";
 const TEST_CANDIDATE_SHA256 = "0767d2f903196a4cbf8e3e49cf4e59efb1699a7ce79d6ea809df4c961772414e";
 const AUTHENTICATED_RELEASES = new WeakMap();
@@ -467,6 +467,23 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     accounting: Object.freeze({ recordDenominator: 339, selectedRecordCount: selectedByKey.size, eligibleRecordCount,
       selectedDebtRecordCount: selectedByKey.size - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount }),
     nativeBridgeHash: capability.bridgeHash };
+}
+
+/**
+ * The V5 semantic view of one raw capture, evaluated exactly as FULL compilation evaluates a row:
+ * the same catalog targets, evaluator and normalized-capture hash. A SCOPED day may reuse a FULL row
+ * only when this view of its own bytes is VERIFIED and hashes equal to that row. Returns null when
+ * the card has no reviewed target or the inputs are not bytes and a media type.
+ */
+export function replayRewardsSemanticCapture({ cardName, captureBytes, mediaType }) {
+  if (typeof cardName !== "string" || !Buffer.isBuffer(captureBytes) || typeof mediaType !== "string") return null;
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
+  const target = new Map(buildRewardsEvidenceTargets(catalog).map((candidate) => [candidate.cardName, candidate])).get(cardName);
+  if (!target) return null;
+  const { normalizedCapture, ...semantic } = evaluateRewardsSemanticEvidence(
+    cardName, target.claims, captureBytes, mediaType, { includeNormalizedCapture: true });
+  return Object.freeze({ semanticStatus: semantic.semanticStatus, contentHash: semantic.contentHash ?? null,
+    evidenceCaptureHash: normalizedCapture ? encodeNormalizedEvidenceCapture(normalizedCapture).captureHash : null });
 }
 
 export function resolveCompiledNativeRecordBindings(capability, asOf) {

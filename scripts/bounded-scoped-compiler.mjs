@@ -6,7 +6,7 @@ import { verifyScopedAttemptEvidence } from "./freshness-scoped-authority-eviden
 import { selectVerifiedScopedProvenance } from "./bounded-scoped-provenance.mjs";
 import { verifyBoundedDispatchIntake } from "./bounded-dispatch-proof.mjs";
 import { compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
-  resolveCompiledNativeRecordBindings } from "./rewards-native-record-consumer-compiler.mjs";
+  replayRewardsSemanticCapture, resolveCompiledNativeRecordBindings } from "./rewards-native-record-consumer-compiler.mjs";
 
 function fail(code) { throw new TypeError("scoped compiler: " + code); }
 function debt(recordId, reasons) { return { recordId, runtimeBindingPrepared: false, reasonCodes: [...new Set(reasons)].sort() }; }
@@ -23,14 +23,31 @@ function scopedReceiptByUrl(receipts) {
   }
   return byUrl;
 }
-function unchangedFullEvidence(record, fullOutcome, fullBinding, receipt, scopedNativeContentHash) {
+const HASH = /^[a-f0-9]{64}$/u;
+// A SCOPED day reuses the FULL anchor's outcome, which rests on two views of the same raw capture:
+// the native record extract (every proven field is resolved from it, under the extraction contract
+// the native intake verified) and the V5 semantic replay (which also reads the page title and
+// visibility the extract drops). So the day is unchanged exactly when both views are: the SCOPED
+// bytes derive the same record extract, and their V5 replay is VERIFIED with the FULL row's content
+// and capture hashes, at the same media type. Raw capture hashes are compared only for being
+// well-formed and receipt-bound: real issuer pages carry per-response bytes neither view reads
+// (38-53 CSP nonces on each retained 2026-09-12 Citi and PayPal page), which would otherwise refuse
+// every unchanged day. The SCOPED raw bytes stay retained under their own verified receipt.
+function unchangedFullEvidence(record, fullOutcome, fullBinding, receipt, scopedNativeContentHash, fullRow = null, scopedSemantic = null) {
   const source = fullBinding?.sources?.[0];
   if (!fullOutcome?.runtimeBindingPrepared) return fullOutcome
     ? debt(record.recordId, fullOutcome.reasonCodes?.length ? fullOutcome.reasonCodes : ["FULL_NATIVE_SEMANTIC_DEBT"])
     : debt(record.recordId, ["FULL_NATIVE_OUTCOME_MISSING"]);
   if (!source || fullBinding.recordValueHash !== record.recordValueHash || fullBinding.proofTargetHash !== record.proofTargetHash
-    || source.url !== record.sourceUrl || receipt?.requestedUrl !== record.sourceUrl || source.captureHash !== receipt.capture?.contentHash
-    || source.contentHash !== scopedNativeContentHash || source.sourceRole !== receipt.sourceRole) {
+    || source.url !== record.sourceUrl || receipt?.requestedUrl !== record.sourceUrl
+    || !HASH.test(source.captureHash || "") || !HASH.test(receipt.capture?.contentHash || "")
+    || !HASH.test(source.contentHash || "") || source.contentHash !== scopedNativeContentHash
+    || source.sourceRole !== receipt.sourceRole
+    || typeof source.captureMediaType !== "string" || receipt.mediaTypeEssence !== source.captureMediaType
+    || fullRow?.recordEvidenceBinding?.recordId !== record.recordId
+    || scopedSemantic?.semanticStatus !== "VERIFIED" || !HASH.test(fullRow.contentHash || "")
+    || scopedSemantic.contentHash !== fullRow.contentHash || !HASH.test(fullRow.evidenceCaptureHash || "")
+    || scopedSemantic.evidenceCaptureHash !== fullRow.evidenceCaptureHash) {
     return debt(record.recordId, ["SCOPED_FULL_EVIDENCE_CHANGED"]);
   }
   return { recordId: record.recordId, runtimeBindingPrepared: true, reasonCodes: [] };
@@ -63,9 +80,11 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   const { deriveCatalogRecordHtmlProofExtract } = await import(pathToFileURL(path.join(nativeRuntimeRoot,
     "lib/catalog-record-html-proof.mjs")).href);
   const scopedNativeContentByUrl = new Map();
+  const scopedCaptureByUrl = new Map();
   for (const receipt of receipts) {
     const capture = exported.artifacts.find((artifact) => artifact.name === "captures/" + receipt.capture.contentHash + ".bin");
     if (!capture || !(typeof capture.bytes === "string" || Buffer.isBuffer(capture.bytes))) fail("SCOPED_CAPTURE_EXPORT_UNAVAILABLE");
+    scopedCaptureByUrl.set(receipt.requestedUrl, Buffer.from(capture.bytes));
     const nativeExtract = deriveCatalogRecordHtmlProofExtract({ captureBytes: Buffer.from(capture.bytes) });
     scopedNativeContentByUrl.set(receipt.requestedUrl, crypto.createHash("sha256").update(nativeExtract).digest("hex"));
   }
@@ -75,9 +94,16 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   const fullOutcomes = new Map(full.outcomes.map((outcome) => [outcome.recordId, outcome]));
   const fullBindings = new Map(resolved.bindings.map((binding) => [binding.recordId, binding]));
   const receiptByUrl = scopedReceiptByUrl(receipts);
-  const nativeOutcomes = scoped.selectedRecords.map((record) => unchangedFullEvidence(record,
-    fullOutcomes.get(record.recordId), fullBindings.get(record.recordId), receiptByUrl.get(record.sourceUrl),
-    scopedNativeContentByUrl.get(record.sourceUrl)));
+  const fullRows = new Map(Object.entries(resolved.receipt?.rows ?? {})
+    .map(([cardName, row]) => [row.recordEvidenceBinding?.recordId, { cardName, row }]));
+  const nativeOutcomes = scoped.selectedRecords.map((record) => {
+    const fullRow = fullRows.get(record.recordId);
+    const receipt = receiptByUrl.get(record.sourceUrl);
+    const scopedSemantic = fullRow && receipt ? replayRewardsSemanticCapture({ cardName: fullRow.cardName,
+      captureBytes: scopedCaptureByUrl.get(record.sourceUrl), mediaType: receipt.mediaTypeEssence }) : null;
+    return unchangedFullEvidence(record, fullOutcomes.get(record.recordId), fullBindings.get(record.recordId), receipt,
+      scopedNativeContentByUrl.get(record.sourceUrl), fullRow?.row ?? null, scopedSemantic);
+  });
   if (nativeOutcomes.length !== 10 || new Set(nativeOutcomes.map((outcome) => outcome.recordId)).size !== 10) fail("EXACT_SCOPED_OUTCOMES_REQUIRED");
   const eligibleRecordCount = nativeOutcomes.filter((outcome) => outcome.runtimeBindingPrepared).length;
   const accounting = Object.freeze({ recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount,

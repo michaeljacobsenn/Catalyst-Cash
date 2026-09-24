@@ -9,7 +9,7 @@ import { PRIOR_ROOT, RUNTIME_MANIFEST, verifyRuntime } from "./option-b-installa
 
 // Derived from the pinned v19 package plus record-proof-rendered.patch. The
 // resulting package manifest is the patch's pinned after image (98e64c1e...).
-export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "8a5df3381c46c556d01dec8c2a3e4def021e078cfa9ffe249783f787430120ac";
+export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "e1c4c2702314aa227c7e1c568451addbbccf3e811e785dd5d91fc0501e40c695";
 
 export async function verifyRecordProofNativeVerifier(root) {
   const verified = await verifyRuntime(root, QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);

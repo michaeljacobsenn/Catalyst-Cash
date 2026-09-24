@@ -319,7 +319,7 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     const citation = { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
       contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now, selectorRef: null, receiptHash: rr.objectHash };
     const packet = { schemaVersion: reviewedRealPage ? 2 : 1,
-      ...(reviewedRealPage ? { registrationPolicyHash: "13ba79e9fb8a024b34c1fab8b3d5f81f8211f901ad5c9ea7ada09ec4eae5657c" } : {}),
+      ...(reviewedRealPage ? { registrationPolicyHash: "89070ae6a3a51643a2cf0edd449bc3c7a7ac67b788e5f1b478312062d9cc9523" } : {}),
       packetType: "DISCOVERY_PROPOSAL", proposalId: "disposable-proposal-" + index, generatedAt: mutationAt,
       actor: "catalog-weekly-expansion", kind: "EXPANSION_CANDIDATE", targetEventId: null, observationRef: null,
       mutation: { operation: "ADD_SOURCE", sourceId: source.sourceId, replacesSourceId: null, source,

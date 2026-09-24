@@ -3,7 +3,7 @@
   "type": "reviewed-real-page-source-registration",
   "version": "paypal-cashback-v1",
   "reviewedPilotManifestSha256": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
-  "reviewedProofSpecSha256": "280e1d702660b89a80f2d0352eb8ee3e8cdea20fbd53d898ed54ceb020697f5f",
+  "reviewedProofSpecSha256": "7c6add4f4ec4a9185f1d9db94aab35177af39707a786154a7c26136ff8edff2b",
   "records": [
     {
       "surfaceId": "REWARDS_CATALOG",

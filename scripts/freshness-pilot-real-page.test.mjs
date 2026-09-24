@@ -94,6 +94,8 @@ function bind(bytes, { spec = SPEC, target = record } = {}) {
 }
 
 const mutated = (edit) => Buffer.from(edit(personal.bytes.toString("utf8")));
+// The reviewed spec entry for the record under test, found by identity rather than position.
+const specFor = (spec, recordId = RECORD_ID) => spec.records.find((entry) => entry.recordId === recordId);
 const refusal = (fn) => { try { fn(); } catch (error) { return error; } throw new Error("expected a refusal"); };
 
 describe("the inputs are the authentic retained bytes the manifest pins", () => {
@@ -150,8 +152,8 @@ describe("every required fact is read from the issuer's own wording", () => {
     expect(resolutions[0].facts.find((fact) => fact.fieldPath === "/lastReviewed")).toEqual({ fieldPath: "/lastReviewed",
       basis: "INTERNAL_REVIEW_METADATA" });
     const spec = structuredClone(SPEC);
-    spec.records[0].assertions.find((entry) => entry.fieldPath === "/lastReviewed").basis = "ISSUER_STATED";
-    Object.assign(spec.records[0].assertions.find((entry) => entry.fieldPath === "/lastReviewed"),
+    specFor(spec).assertions.find((entry) => entry.fieldPath === "/lastReviewed").basis = "ISSUER_STATED";
+    Object.assign(specFor(spec).assertions.find((entry) => entry.fieldPath === "/lastReviewed"),
       { encoding: "EXACT_STRING", templates: ["Reviewed {value} today"] });
     expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_BASIS_NOT_ALLOWED");
   });
@@ -206,16 +208,16 @@ describe("unsupported, ambiguous, missing, contradictory and changed evidence is
 
   it("refuses a record with no reviewed spec, and a spec that does not cover the record's fields", () => {
     const unrelated = structuredClone(SPEC);
-    unrelated.records[0].recordId = "rewards-card:some-other-card";
+    specFor(unrelated).recordId = "rewards-card:some-other-card";
     expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(unrelated) })).code).toBe("PILOT_PROOF_SPEC_MISSING");
     const spec = structuredClone(SPEC);
-    spec.records[0].assertions = spec.records[0].assertions.filter((entry) => entry.fieldPath !== "/travel");
+    specFor(spec).assertions = specFor(spec).assertions.filter((entry) => entry.fieldPath !== "/travel");
     expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_INCOMPLETE");
   });
 
   it("never derives a monetary number from a declared term", () => {
     const spec = structuredClone(SPEC);
-    Object.assign(spec.records[0].assertions.find((entry) => entry.fieldPath === "/gas"),
+    Object.assign(specFor(spec).assertions.find((entry) => entry.fieldPath === "/gas"),
       { basis: "DERIVED_FROM_ISSUER_TEXT", encoding: "DECLARED_TERM", renderings: { four: "four" } });
     expect(refusal(() => bind(personal.bytes, { spec: validatePilotProofSpec(spec) })).code).toBe("PILOT_PROOF_SPEC_BASIS_NOT_ALLOWED");
   });

@@ -375,8 +375,9 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   fs.writeFileSync(partialSpec, partialBytes);
   await refuse((d) => ({ ...d, proofSpec: { file: partialSpec, sha256: sha256(partialBytes) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
   // Today's production position, stated by the command itself: the committed reviewed spec covers
-  // two of the ten cohort records (authored against their retained 2026-09-12 pages), so a real
-  // bind refuses before the day is claimed or anything is spent.
+  // three of the ten cohort records completely and four more up to a named decision (authored
+  // against their retained 2026-09-12 pages), so a real bind refuses before the day is claimed or
+  // anything is spent.
   const committedSpec = path.join(ROOT, "catalog/pilot-record-proof-spec.json");
   await refuse((d) => ({ ...d, proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");

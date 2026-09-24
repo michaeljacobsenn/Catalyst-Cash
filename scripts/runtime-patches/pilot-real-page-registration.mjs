@@ -11,7 +11,7 @@ import {
   assertPilotProofSpecCovers, readPilotPageFact, validatePilotProofSpec,
 } from "./pilot-proof-spec.mjs";
 
-const POLICY_SHA256 = "13ba79e9fb8a024b34c1fab8b3d5f81f8211f901ad5c9ea7ada09ec4eae5657c";
+const POLICY_SHA256 = "89070ae6a3a51643a2cf0edd449bc3c7a7ac67b788e5f1b478312062d9cc9523";
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => { throw Object.assign(new TypeError("real-page registration: " + code), { code }); };
 const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
