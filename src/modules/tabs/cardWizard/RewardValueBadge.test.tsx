@@ -38,7 +38,7 @@ describe("RewardValueBadge", () => {
   it("shows a points valuation other than 1¢, and nothing for cash or a 1¢ point", () => {
     expect(renderBadge("CHASE_UR", 1.5)).toBe("1.5¢ / pt");
     act(() => root?.unmount()); root = null; container?.remove();
-    expect(renderBadge("CASH", 1)).toBe("");
+    expect(renderBadge("CASH", 1.5)).toBe("");
     act(() => root?.unmount()); root = null; container?.remove();
     expect(renderBadge("CHASE_UR", 1)).toBe("");
   });

@@ -112,9 +112,14 @@ describe("valuation and ranking", () => {
   });
 
   it("take the nearest restricted ancestor over a variant's own cash row, and stop on a variant cycle", () => {
-    const parents = { "Grandchild": "Child", "Child": "L.L.Bean Mastercard", "Loop A": "Loop B", "Loop B": "Loop A" };
-    const parentKeyOf = (key) => parents[key] ?? null;
-    expect(withRestrictedRewardCurrency("Grandchild", { currency: "CASH", rate: 3 }, parentKeyOf)).toEqual({ currency: "LLBEAN_BEAN_BUCKS", rate: 3 });
+    const parents = { "Grandchild": "Child", "Child": "T-Mobile Visa", "T-Mobile Visa": "L.L.Bean Mastercard", "Loop A": "Loop B", "Loop B": "Loop A" };
+    let steps = 0;
+    const parentKeyOf = (key) => {
+      if (++steps > 20) throw new Error("variant walk did not stop");
+      return parents[key] ?? null;
+    };
+    expect(withRestrictedRewardCurrency("Grandchild", { currency: "CASH", rate: 3 }, parentKeyOf)).toEqual({ currency: "TMOBILE_REWARDS", rate: 3 });
+    steps = 0;
     const looping = { currency: "CASH" };
     expect(withRestrictedRewardCurrency("Loop A", looping, parentKeyOf)).toBe(looping);
     expect(withRestrictedRewardCurrency("Loop A", null, parentKeyOf)).toBeNull();
