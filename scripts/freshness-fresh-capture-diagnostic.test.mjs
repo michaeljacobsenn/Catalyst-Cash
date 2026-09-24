@@ -128,7 +128,11 @@ const page = (url, status = 200) => ({ sourceUrl: url, status, complete: true, b
 
 describe("an approved run, offline", () => {
   it("prepares without fetching and refuses to run without a recorded approval of that exact manifest", async () => {
-    expect(DIAGNOSTIC_AUTHORIZATIONS).toEqual([]);
+    // The one recorded approval names exactly the v2 plan Michael approved (2026-09-24), for at most seven days;
+    // the test harness's ledger gives a different plan hash, which that approval does not cover.
+    expect(DIAGNOSTIC_AUTHORIZATIONS.map(({ planHash, approvedAt, notAfter }) => ({ planHash, approvedAt, notAfter }))).toEqual([
+      { planHash: "085bf0cf0e724e9a661a9d49ca83e657755543e346fa48774deefeaf7549b0cd",
+        approvedAt: "2026-09-24T17:23:43.326Z", notAfter: "2026-10-01T17:23:43.326Z" }]);
     const h = harness("unauthorized");
     expect(h.prepared.plan.fetches).toHaveLength(18);
     expect(h.prepared.plan.measurementExclusions).toEqual(MEASUREMENT_EXCLUSIONS);
@@ -138,7 +142,7 @@ describe("an approved run, offline", () => {
     const offline = { ledgerPath: h.ledgerPath, catalog: CATALOG, installAccounting: () => { throw new Error("TEST_MUST_NOT_ACCOUNT"); },
       acquire: async () => { throw new Error("TEST_MUST_NOT_FETCH"); } };
     await expect(runFreshCaptureDiagnostic({ outputDirectory: h.output, clock: h.clock, ...offline }))
-      .rejects.toThrow("DIAGNOSTIC_NOT_AUTHORIZED");
+      .rejects.toThrow("DIAGNOSTIC_NOT_AUTHORIZED: no recorded approval of plan");
     await expect(runFreshCaptureDiagnostic({ outputDirectory: h.output, clock: h.clock, ...offline,
       authorizations: [{ ...h.authorization, planHash: "0".repeat(64) }] })).rejects.toThrow("DIAGNOSTIC_NOT_AUTHORIZED");
     await expect(runFreshCaptureDiagnostic({ outputDirectory: h.output, clock: () => new Date(T0 + 7 * 3_600_000), ...offline,
