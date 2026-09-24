@@ -15,8 +15,8 @@ test("refuses compilation before native intake when the published SCOPED attempt
 test("projects changed SCOPED native-replayed bytes as selected debt", () => {
   const record = { recordId: "record-0", recordValueHash: "a".repeat(64), proofTargetHash: "b".repeat(64), sourceUrl: "https://issuer.example/terms" };
   const fullBinding = { recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-    sources: [{ url: record.sourceUrl, captureHash: "c".repeat(64), contentHash: "d".repeat(64), sourceRole: "PRIMARY" }] };
-  const receipt = { requestedUrl: record.sourceUrl, capture: { contentHash: "c".repeat(64) }, sourceRole: "PRIMARY" };
+    sources: [{ url: record.sourceUrl, finalUrl: record.sourceUrl, captureHash: "c".repeat(64), contentHash: "d".repeat(64), sourceRole: "PRIMARY" }] };
+  const receipt = { requestedUrl: record.sourceUrl, finalUrl: record.sourceUrl, capture: { contentHash: "c".repeat(64) }, sourceRole: "PRIMARY" };
   assert.deepEqual(boundedScopedCompilerInternals.unchangedFullEvidence(record, { runtimeBindingPrepared: true },
     fullBinding, receipt, "e".repeat(64)), { recordId: record.recordId, runtimeBindingPrepared: false,
     reasonCodes: ["SCOPED_FULL_EVIDENCE_CHANGED"] });
@@ -27,11 +27,11 @@ test("an unchanged extract and V5 replay are unchanged evidence whatever the raw
   const h = (character) => character.repeat(64);
   const record = { recordId: "record-0", recordValueHash: h("a"), proofTargetHash: h("b"), sourceUrl: "https://issuer.example/card" };
   const fullBinding = { recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-    sources: [{ url: record.sourceUrl, captureHash: h("c"), contentHash: h("d"), sourceRole: "PRIMARY", captureMediaType: "text/html" }] };
+    sources: [{ url: record.sourceUrl, finalUrl: record.sourceUrl + "/", captureHash: h("c"), contentHash: h("d"), sourceRole: "PRIMARY", captureMediaType: "text/html" }] };
   const fullRow = { contentHash: h("5"), evidenceCaptureHash: h("6"), recordEvidenceBinding: { recordId: record.recordId } };
   const semantic = { semanticStatus: "VERIFIED", contentHash: h("5"), evidenceCaptureHash: h("6") };
-  const receipt = (captureHash) => ({ requestedUrl: record.sourceUrl, capture: { contentHash: captureHash }, sourceRole: "PRIMARY",
-    mediaTypeEssence: "text/html" });
+  const receipt = (captureHash) => ({ requestedUrl: record.sourceUrl, finalUrl: record.sourceUrl + "/", capture: { contentHash: captureHash },
+    sourceRole: "PRIMARY", mediaTypeEssence: "text/html" });
   const compare = (overrides = {}) => boundedScopedCompilerInternals.unchangedFullEvidence(overrides.record ?? record,
     { runtimeBindingPrepared: true }, overrides.fullBinding ?? fullBinding, overrides.receipt ?? receipt(h("c")),
     "extract" in overrides ? overrides.extract : h("d"), "fullRow" in overrides ? overrides.fullRow : fullRow,
@@ -48,6 +48,12 @@ test("an unchanged extract and V5 replay are unchanged evidence whatever the raw
     "receipt without a capture hash": { receipt: receipt(undefined) },
     "malformed capture hash": { receipt: receipt("not-a-hash") },
     "other requested URL": { receipt: { ...receipt(h("c")), requestedUrl: "https://issuer.example/other" } },
+    // Review C-2: the same host and bytes, but the redirect now ends somewhere else.
+    "other final URL on the same host": { receipt: { ...receipt(h("c")), finalUrl: "https://issuer.example/card-v2" } },
+    "no redirect where FULL was redirected": { receipt: { ...receipt(h("c")), finalUrl: record.sourceUrl } },
+    "receipt without a final URL": { receipt: { ...receipt(h("c")), finalUrl: undefined } },
+    "anchor without a final URL": { fullBinding: source({ finalUrl: undefined }) },
+    "neither side has a final URL": { fullBinding: source({ finalUrl: undefined }), receipt: { ...receipt(h("c")), finalUrl: undefined } },
     "other role": { receipt: { ...receipt(h("c")), sourceRole: "SECONDARY" } },
     "other media type": { receipt: { ...receipt(h("c")), mediaTypeEssence: "application/json" } },
     "other record value": { record: { ...record, recordValueHash: h("9") } },
@@ -98,10 +104,12 @@ test("real Citi bytes: renewed CSP nonces are unchanged evidence; visible, hidde
     const record = { recordId: "rewards-card:costco-anywhere-visa-card-by-citi", recordValueHash: "a".repeat(64), proofTargetHash: "b".repeat(64),
       sourceUrl: "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card" };
     const fullBinding = { recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-      sources: [{ url: record.sourceUrl, captureHash: sha256(page), contentHash: extractHash(page), sourceRole: "PRIMARY", captureMediaType: "text/html" }] };
+      sources: [{ url: record.sourceUrl, finalUrl: "https://www.citi.com/credit-cards/costco-anywhere-visa-card", captureHash: sha256(page),
+        contentHash: extractHash(page), sourceRole: "PRIMARY", captureMediaType: "text/html" }] };
     const fullRow = { contentHash: anchored.contentHash, evidenceCaptureHash: anchored.evidenceCaptureHash, recordEvidenceBinding: { recordId: record.recordId } };
     const scoped = (text) => boundedScopedCompilerInternals.unchangedFullEvidence(record, { runtimeBindingPrepared: true }, fullBinding,
-      { requestedUrl: record.sourceUrl, capture: { contentHash: sha256(text) }, sourceRole: "PRIMARY", mediaTypeEssence: "text/html" },
+      { requestedUrl: record.sourceUrl, finalUrl: "https://www.citi.com/credit-cards/costco-anywhere-visa-card", capture: { contentHash: sha256(text) },
+        sourceRole: "PRIMARY", mediaTypeEssence: "text/html" },
       extractHash(text), fullRow, v5(text)).reasonCodes;
     const edited = (text, from, to) => {
       const result = text.replaceAll(from, to);

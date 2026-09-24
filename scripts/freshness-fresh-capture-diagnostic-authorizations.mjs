@@ -5,6 +5,6 @@
 //
 // Each entry: { planHash, approvalReference, approvedAt, notAfter }. `planHash` is what
 // `node scripts/freshness-fresh-capture-diagnostic.mjs --plan-hash` prints: the pinned inputs, limits,
-// ledger baseline and the twenty fetches. The runner accepts exactly one entry naming the prepared
+// ledger baseline, measurement exclusions and the eighteen fetches. The runner accepts exactly one entry naming the prepared
 // plan, inside its window, and nothing else. None is recorded.
 export const DIAGNOSTIC_AUTHORIZATIONS = Object.freeze([]);

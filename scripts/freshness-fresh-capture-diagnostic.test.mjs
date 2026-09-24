@@ -11,8 +11,8 @@ import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  DIAGNOSTIC_LIMITS, allowedStartsForFetch, analyzeDiagnosticRecord, diagnosticFetchPlan, diagnosticPlanHash, finalBody,
-  prepareFreshCaptureDiagnostic, runFreshCaptureDiagnostic,
+  DIAGNOSTIC_LIMITS, DISCOVERY_CANDIDATES, MEASUREMENT_EXCLUSIONS, allowedStartsForFetch, analyzeDiagnosticRecord, analyzeDiscoveryCandidate,
+  diagnosticFetchPlan, diagnosticPlanHash, finalBody, finalUrlOf, prepareFreshCaptureDiagnostic, runFreshCaptureDiagnostic,
 } from "./freshness-fresh-capture-diagnostic.mjs";
 import { DIAGNOSTIC_AUTHORIZATIONS } from "./freshness-fresh-capture-diagnostic-authorizations.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
@@ -32,16 +32,32 @@ let tmp;
 beforeAll(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fresh-capture-diagnostic-"))); });
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
+const BECU = "rewards-card:becu-cash-back-credit-card";
+const FNBO = "rewards-card:fnbo-evergreen-rewards-visa-card";
+
 describe("the plan and the start budget", () => {
-  it("fetches the ten approved URLs twice, in the same host-interleaved order, on the reviewed hosts only", () => {
+  it("discovers the two candidates once, then measures the eight record-own URLs twice, on the reviewed hosts only", () => {
     const plan = diagnosticFetchPlan({ manifest: MANIFEST, catalog: CATALOG });
     expect(plan).toHaveLength(DIAGNOSTIC_LIMITS.nominalFetches);
-    const round = (number) => plan.filter((fetch) => fetch.round === number);
-    expect(new Set(round(1).map((fetch) => fetch.sourceUrl))).toEqual(new Set(MANIFEST.selectedRecords.map((row) => row.sourceUrl)));
+    expect(plan.slice(0, 2).map((fetch) => [fetch.phase, fetch.key, fetch.recordId, fetch.sourceUrl])).toEqual([
+      ["DISCOVERY", "discovery-0", BECU, "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card"],
+      ["DISCOVERY", "discovery-1", FNBO, "https://www.fnbo.com/personal-banking/credit-cards/evergreen"]]);
+    for (const fetch of plan.slice(0, 2)) {
+      const row = MANIFEST.selectedRecords.find((entry) => entry.recordId === fetch.recordId);
+      expect([fetch.replacesSourceUrl, fetch.allowedHosts, fetch.targetCardNames]).toEqual([row.sourceUrl, [...row.allowedHosts].sort(), [row.cardName]]);
+    }
+    const round = (number) => plan.filter((fetch) => fetch.phase === "MEASUREMENT" && fetch.round === number);
+    const measured = MANIFEST.selectedRecords.filter((row) => !MEASUREMENT_EXCLUSIONS[row.recordId]);
+    expect(Object.keys(MEASUREMENT_EXCLUSIONS).sort()).toEqual([BECU, FNBO]);
+    expect(measured).toHaveLength(8);
+    expect(new Set(round(1).map((fetch) => fetch.sourceUrl))).toEqual(new Set(measured.map((row) => row.sourceUrl)));
     expect(round(2).map((fetch) => fetch.sourceUrl)).toEqual(round(1).map((fetch) => fetch.sourceUrl));
-    for (const fetch of plan) {
+    for (const fetch of [...round(1), ...round(2)]) {
       expect(fetch.allowedHosts).toEqual([...MANIFEST.selectedRecords.find((row) => row.sourceUrl === fetch.sourceUrl).allowedHosts].sort());
     }
+    // No fetch goes to a known-wrong approved page.
+    const excludedUrls = MANIFEST.selectedRecords.filter((row) => MEASUREMENT_EXCLUSIONS[row.recordId]).map((row) => row.sourceUrl);
+    expect(plan.filter((fetch) => excludedUrls.includes(fetch.sourceUrl))).toEqual([]);
     const hosts = round(1).map((fetch) => new URL(fetch.sourceUrl).hostname);
     expect(hosts.some((host, index) => index > 0 && host === hosts[index - 1])).toBe(false);
   });
@@ -52,12 +68,24 @@ describe("the plan and the start budget", () => {
     expect(() => diagnosticFetchPlan({ manifest: drifted, catalog: CATALOG })).toThrow("DIAGNOSTIC_HOST_POLICY_MISMATCH");
   });
 
+  it("refuses a discovery candidate off its record's reviewed hosts, for a measured record, or otherwise malformed", () => {
+    const withCandidate = (edit) => () => diagnosticFetchPlan({ manifest: MANIFEST, catalog: CATALOG,
+      candidates: [{ ...DISCOVERY_CANDIDATES[0], ...edit }, DISCOVERY_CANDIDATES[1]] });
+    expect(withCandidate({ sourceUrl: "https://www.synchronycredit.com/terms.html" })).toThrow("DIAGNOSTIC_HOST_POLICY_MISMATCH");
+    expect(withCandidate({ sourceUrl: "http://www.becu.org/everyday-banking/credit-card/cash-back-credit-card" })).toThrow("DIAGNOSTIC_DISCOVERY_INVALID");
+    expect(withCandidate({ sourceUrl: MANIFEST.selectedRecords.find((row) => row.recordId === BECU).sourceUrl })).toThrow("DIAGNOSTIC_DISCOVERY_INVALID");
+    expect(withCandidate({ recordId: "rewards-card:paypal-cashback-mastercard" })).toThrow("DIAGNOSTIC_DISCOVERY_INVALID");
+    expect(withCandidate({ basis: "" })).toThrow("DIAGNOSTIC_DISCOVERY_INVALID");
+    expect(() => diagnosticFetchPlan({ manifest: MANIFEST, catalog: CATALOG, candidates: [DISCOVERY_CANDIDATES[0]] })).toThrow("DIAGNOSTIC_DISCOVERY_INVALID");
+    expect(() => diagnosticFetchPlan({ manifest: MANIFEST, catalog: CATALOG, exclusions: { [BECU]: "x" } })).toThrow("DIAGNOSTIC_COHORT_INVALID");
+  });
+
   it("never allows a fetch more than three starts, nor so many that a later fetch loses its first", () => {
-    expect(allowedStartsForFetch({ used: 0, pendingAfter: 19 })).toBe(3);
-    expect(allowedStartsForFetch({ used: 10, pendingAfter: 19 })).toBe(1);
-    expect(allowedStartsForFetch({ used: 11, pendingAfter: 19 })).toBe(0);
-    expect(allowedStartsForFetch({ used: 28, pendingAfter: 0 })).toBe(2);
-    expect(allowedStartsForFetch({ used: 30, pendingAfter: 0 })).toBe(0);
+    expect(allowedStartsForFetch({ used: 0, pendingAfter: 17 })).toBe(3);
+    expect(allowedStartsForFetch({ used: 9, pendingAfter: 17 })).toBe(1);
+    expect(allowedStartsForFetch({ used: 10, pendingAfter: 17 })).toBe(0);
+    expect(allowedStartsForFetch({ used: 25, pendingAfter: 0 })).toBe(2);
+    expect(allowedStartsForFetch({ used: 27, pendingAfter: 0 })).toBe(0);
     expect(() => allowedStartsForFetch({ used: -1, pendingAfter: 0 })).toThrow("DIAGNOSTIC_ALLOCATION_INVALID");
   });
 });
@@ -86,10 +114,14 @@ function harness(label, { starts = 100 } = {}) {
   const prepared = prepareFreshCaptureDiagnostic({ outputDirectory: output, now: clock(), ledgerPath, baseline });
   const authorization = { planHash: prepared.planHash, approvalReference: "TEST-ONLY offline qualification",
     approvedAt: new Date(T0 - 60_000).toISOString(), notAfter: new Date(T0 + 6 * 3_600_000).toISOString() };
+  const groups = [];
   const run = (behaviour, extra = {}) => runFreshCaptureDiagnostic({ outputDirectory: output, authorizations: [authorization],
     ledgerPath, clock, sleep, installAccounting: () => ({ restore() {} }), catalog: CATALOG,
-    acquire: async (group, { maximumStarts }) => behaviour({ url: group[0].sourceUrl, maximumStarts, append }), ...extra });
-  return { directory, ledgerPath, output, prepared, authorization, run, requests, clock, sleep, append, baseline };
+    acquire: async (group, { maximumStarts }) => {
+      groups.push(group.map((target) => [target.cardName, target.sourceUrl]));
+      return behaviour({ url: group[0].sourceUrl, maximumStarts, append });
+    }, ...extra });
+  return { directory, ledgerPath, output, prepared, authorization, run, requests, clock, sleep, append, baseline, groups };
 }
 
 const page = (url, status = 200) => ({ sourceUrl: url, status, complete: true, bodyBase64: Buffer.from("<html>" + url + "</html>").toString("base64") });
@@ -98,9 +130,10 @@ describe("an approved run, offline", () => {
   it("prepares without fetching and refuses to run without a recorded approval of that exact manifest", async () => {
     expect(DIAGNOSTIC_AUTHORIZATIONS).toEqual([]);
     const h = harness("unauthorized");
-    expect(h.prepared.plan.fetches).toHaveLength(20);
+    expect(h.prepared.plan.fetches).toHaveLength(18);
+    expect(h.prepared.plan.measurementExclusions).toEqual(MEASUREMENT_EXCLUSIONS);
     expect(h.prepared.planHash).toBe(diagnosticPlanHash({ ledgerPath: h.ledgerPath, baseline: h.baseline }));
-    expect(h.prepared.accountingAfterBound).toEqual({ maximumStartsAfter: 130, remainingUnderGrantAfterBound: 170 });
+    expect(h.prepared.accountingAfterBound).toEqual({ maximumStartsAfter: 127, remainingUnderGrantAfterBound: 173 });
     // Never the real transport from a test: a regression past the authority check must fail here, not fetch.
     const offline = { ledgerPath: h.ledgerPath, catalog: CATALOG, installAccounting: () => { throw new Error("TEST_MUST_NOT_ACCOUNT"); },
       acquire: async () => { throw new Error("TEST_MUST_NOT_FETCH"); } };
@@ -139,16 +172,20 @@ describe("an approved run, offline", () => {
       ledgerPath: rewritten.ledgerPath, baseline: rewritten.baseline })).toThrow("DIAGNOSTIC_LEDGER_BASELINE_DRIFT");
   });
 
-  it("completes with 24 starts when only the two Costco URLs redirect, five minutes apart per URL, paced per host", async () => {
+  it("completes with 22 starts when only the two Costco URLs redirect, five minutes apart per URL, paced per host", async () => {
     const h = harness("nominal");
     const result = await h.run(async ({ url, append }) => {
       const hops = COSTCO_HOPS.has(url) ? 2 : 1;
       append(hops, url);
       return { sourceUrl: url, captures: hops === 2 ? [page(url, 301), page(url.replace("citi-", ""))] : [page(url)], observations: [] };
     });
-    expect([result.complete, result.stop, result.startsUsed, result.ledgerAfter]).toEqual([true, null, 24, 124]);
-    const firstStart = (round, url) => Date.parse(result.outcomes.find((outcome) => outcome.round === round && outcome.sourceUrl === url).startedAt);
-    for (const row of MANIFEST.selectedRecords) {
+    expect([result.complete, result.stop, result.startsUsed, result.ledgerAfter]).toEqual([true, null, 22, 122]);
+    // Discovery fetches the candidate under the record's own card only, never the shared approved group.
+    expect(h.groups.slice(0, 2)).toEqual([[["BECU Cash Back Credit Card", DISCOVERY_CANDIDATES[0].sourceUrl]],
+      [["FNBO Evergreen Rewards Visa Card", DISCOVERY_CANDIDATES[1].sourceUrl]]]);
+    const firstStart = (round, url) => Date.parse(result.outcomes.find((outcome) => outcome.phase === "MEASUREMENT"
+      && outcome.round === round && outcome.sourceUrl === url).startedAt);
+    for (const row of MANIFEST.selectedRecords.filter((entry) => !MEASUREMENT_EXCLUSIONS[entry.recordId])) {
       expect(firstStart(2, row.sourceUrl) - firstStart(1, row.sourceUrl)).toBeGreaterThanOrEqual(DIAGNOSTIC_LIMITS.minimumRoundSeparationMs);
     }
     const byHost = new Map();
@@ -160,9 +197,14 @@ describe("an approved run, offline", () => {
     const capture = JSON.parse(fs.readFileSync(path.join(h.output, "round-1-0.json"), "utf8"));
     expect(capture.manifestHash).toBe(h.prepared.manifestHash);
     expect(finalBody(capture)?.toString("utf8")).toMatch(/^<html>/u);
+    const discovered = JSON.parse(fs.readFileSync(path.join(h.output, "discovery-0.json"), "utf8"));
+    expect([discovered.fetch.phase, discovered.sourceUrl]).toEqual(["DISCOVERY", DISCOVERY_CANDIDATES[0].sourceUrl]);
+    // Every retained file is indexed by content hash.
+    expect(Object.keys(result.retainedFiles)).toHaveLength(1 + 18 * 2);
+    expect(result.retainedFiles["discovery-0.json"]).toBe(sha256(fs.readFileSync(path.join(h.output, "discovery-0.json"))));
   });
 
-  it("a redirect-heavy run stays inside 30 starts and ends as an honest partial", async () => {
+  it("a redirect-heavy run stays inside 27 starts and ends as an honest partial", async () => {
     const h = harness("redirect-heavy");
     const allowances = [];
     const result = await h.run(async ({ url, maximumStarts, append }) => {
@@ -171,15 +213,15 @@ describe("an approved run, offline", () => {
       if (maximumStarts < 3) throw new Error("source capture local request allowance exhausted");
       return { sourceUrl: url, captures: [page(url, 301), page(url, 301), page(url)], observations: [] };
     });
-    expect(result.startsUsed).toBe(30);
-    expect(result.ledgerAfter - 100).toBe(30);
+    expect(result.startsUsed).toBe(27);
+    expect(result.ledgerAfter - 100).toBe(27);
     expect(Math.max(...allowances)).toBeLessThanOrEqual(3);
     expect(result.complete).toBe(false);
     expect(result.outcomes.filter((outcome) => outcome.state === "FAILED").length).toBeGreaterThan(0);
     expect(result.outcomes.every((outcome) => ["RETAINED", "FAILED"].includes(outcome.state))).toBe(true);
   });
 
-  it.each([[403, "onepay"], [429, "synchrony"], [401, "becu"]])("stops fetching a host that answers %s, also after a resume", async (status, marker) => {
+  it.each([[403, "onepay"], [429, "synchrony"], [401, "paypal"]])("stops fetching a host that answers %s, also after a resume", async (status, marker) => {
     const blocked = harness("blocked-" + status);
     let calls = 0;
     const behaviour = async ({ url, append }) => {
@@ -191,9 +233,9 @@ describe("an approved run, offline", () => {
     const hit = result.outcomes.filter((outcome) => outcome.sourceUrl.includes(marker));
     expect(hit.map((outcome) => [outcome.state, outcome.reason ?? null])).toEqual([["RETAINED", null], ["NOT_ATTEMPTED", "HOST_BLOCKED"]]);
     expect(result.blockedHosts).toEqual([new URL(hit[0].sourceUrl).hostname]);
-    expect(calls).toBe(19);
+    expect(calls).toBe(17);
     const resumed = await blocked.run(behaviour);
-    expect(calls).toBe(19);
+    expect(calls).toBe(17);
     expect(resumed.outcomes.find((outcome) => outcome.sourceUrl.includes(marker) && outcome.round === 2).reason).toBe("HOST_BLOCKED");
   });
 
@@ -208,7 +250,7 @@ describe("an approved run, offline", () => {
     const h = harness("halt-" + code);
     const stopped = await h.run(behaviour);
     expect(stopped.stop).toBe(code);
-    expect(stopped.outcomes.filter((outcome) => outcome.state === "NOT_ATTEMPTED")).toHaveLength(19);
+    expect(stopped.outcomes.filter((outcome) => outcome.state === "NOT_ATTEMPTED")).toHaveLength(17);
     expect(fs.existsSync(path.join(h.output, "stopped.json"))).toBe(true);
     await expect(h.run(async () => { throw new Error("TEST_MUST_NOT_FETCH"); })).rejects.toThrow("DIAGNOSTIC_STOPPED_EARLIER");
     fs.rmSync(path.join(h.output, "stopped.json"));
@@ -222,11 +264,11 @@ describe("an approved run, offline", () => {
     await expect(h.run(async ({ url, append }) => { calls += 1; append(1, url); return { sourceUrl: url, captures: [page(url)] }; },
       { sleep: async () => { throw new Error("SIMULATED_CRASH"); } })).rejects.toThrow("SIMULATED_CRASH");
     expect(calls).toBe(1);
-    fs.rmSync(path.join(h.output, "round-1-0.json"));
+    fs.rmSync(path.join(h.output, "discovery-0.json"));
     const resumed = await h.run(async ({ url, append }) => { calls += 1; append(1, url); return { sourceUrl: url, captures: [page(url)] }; });
     expect(resumed.outcomes[0].state).toBe("INTERRUPTED_NOT_RETRIED");
-    expect(calls).toBe(20);
-    expect(resumed.startsUsed).toBe(20);
+    expect(calls).toBe(18);
+    expect(resumed.startsUsed).toBe(18);
   });
 });
 
@@ -256,35 +298,59 @@ describe("offline analysis on the authentic retained pages", () => {
       cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt }).plan;
   }, 180_000);
 
-  it("PayPal: renewed nonces change the raw bytes, not the extract; the SCOPED comparison is unchanged and registration needs review", () => {
+  const PAYPAL = "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard";
+  it("PayPal: renewed nonces (a labelled mutation, not a measured response) change the raw bytes, not the extract; SCOPED is unchanged and registration needs review", () => {
     const bytes = retained("paypal-cashback-capture-11.json");
     const renewed = renewNonces(bytes);
     const report = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
       cardName: "PayPal Cashback Mastercard",
-      sourceUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard", retainedBytes: bytes,
+      sourceUrl: PAYPAL, retainedBytes: bytes, roundFinalUrls: [PAYPAL, PAYPAL], retainedFinalUrl: PAYPAL,
       rounds: [renewed, renewNonces(renewed, "second")], registrationPin: sha256(bytes) });
     expect(report.rounds[0].nonceAttributes).toBe(45);
     expect([report.rawEqualBetweenRounds, report.extractEqualBetweenRounds, report.extractEqualToRetained]).toEqual([false, true, true]);
     expect(report.semanticChangesBetweenRounds).toEqual([]);
     expect(report.semanticChangesSinceRetained).toEqual([]);
     expect(report.specCoverage).toEqual({ state: "COMPLETE" });
-    expect(report.consequences).toEqual({ scopedComparison: "UNCHANGED", registration: "REVIEW_REQUIRED_CHANGED_BYTES" });
+    expect(report.consequences).toEqual({ scopedComparison: "UNCHANGED", registration: "REVIEW_REQUIRED_CHANGED_BYTES", costcoHolds: null });
+    expect([report.finalUrlEqualBetweenRounds, report.finalUrlEqualToRetained]).toEqual([true, true]);
     expect(report.v5EqualBetweenRounds).toBe(true);
     expect(report.rounds[0].v5.semanticStatus).toBe("VERIFIED");
     const same = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
-      cardName: "PayPal Cashback Mastercard", sourceUrl: report.sourceUrl, retainedBytes: bytes, rounds: [bytes, bytes], registrationPin: sha256(bytes) });
-    expect(same.consequences).toEqual({ scopedComparison: "UNCHANGED", registration: "PINNED_BYTES_MATCH" });
+      cardName: "PayPal Cashback Mastercard", sourceUrl: report.sourceUrl, retainedBytes: bytes, rounds: [bytes, bytes], registrationPin: sha256(bytes),
+      roundFinalUrls: [PAYPAL, PAYPAL] });
+    expect(same.consequences).toEqual({ scopedComparison: "UNCHANGED", registration: "PINNED_BYTES_MATCH", costcoHolds: null });
+    // Review C-2: the same bytes at another final URL are SCOPED debt; without final URLs the consequence is undetermined.
+    const moved = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
+      cardName: "PayPal Cashback Mastercard", sourceUrl: PAYPAL, retainedBytes: bytes, rounds: [bytes, bytes], roundFinalUrls: [PAYPAL, PAYPAL + "-v2"] });
+    expect([moved.finalUrlEqualBetweenRounds, moved.consequences.scopedComparison]).toEqual([false, "SCOPED_FULL_EVIDENCE_CHANGED"]);
+    const unknown = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
+      cardName: "PayPal Cashback Mastercard", sourceUrl: PAYPAL, retainedBytes: bytes, rounds: [bytes, bytes] });
+    expect([unknown.finalUrlEqualBetweenRounds, unknown.consequences.scopedComparison]).toEqual([null, "UNDETERMINED"]);
   });
 
-  it("Costco: a changed visible rate between rounds is a semantic change and SCOPED debt (labelled mutation)", () => {
+  it("Costco: a changed visible rate between rounds is a semantic change and SCOPED debt, and the holds stay (labelled mutation)", () => {
     const bytes = retained("costco-anywhere-visa-capture-7.json");
+    const FINAL = "https://www.citi.com/credit-cards/costco-anywhere-visa-card";
     const changed = Buffer.from(bytes.toString("utf8").replaceAll("<strong>4% cash back </strong>on other eligible gas", "<strong>3% cash back </strong>on other eligible gas"));
     expect(changed.equals(bytes)).toBe(false);
     const report = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:costco-anywhere-visa-card-by-citi",
-      cardName: "Costco Anywhere Visa Card by Citi", sourceUrl: "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card", retainedBytes: bytes, rounds: [renewNonces(bytes), changed] });
+      cardName: "Costco Anywhere Visa Card by Citi", sourceUrl: "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card", retainedBytes: bytes,
+      rounds: [renewNonces(bytes), changed], roundFinalUrls: [FINAL, FINAL], retainedFinalUrl: FINAL });
     expect(report.semanticChangesBetweenRounds).toEqual(["/gas"]);
     expect(report.rounds[1].facts["/gas"]).toMatchObject({ outcome: "PILOT_PROOF_FACT_CONTRADICTORY" });
-    expect(report.consequences).toEqual({ scopedComparison: "SCOPED_FULL_EVIDENCE_CHANGED", registration: "NO_REVIEWED_REGISTRATION" });
+    expect(report.finalUrlEqualToRetained).toBe(true);
+    expect(report.finalUrlComparison).toBe("PATH_ONLY_QUERY_AND_FRAGMENT_REDACTED");
+    // The final URL is the last hop's, i.e. the in-host 301 target, never the requested URL (review D-1).
+    const retainedCapture = JSON.parse(fs.readFileSync("scripts/test-fixtures/retained-evidence/costco-anywhere-visa-capture-7.json", "utf8"));
+    expect(retainedCapture.captures.map((capture) => capture.status)).toEqual([301, 200]);
+    expect(finalUrlOf(retainedCapture)).toBe(FINAL);
+    const { costcoHolds, ...rest } = report.consequences;
+    expect(rest).toEqual({ scopedComparison: "SCOPED_FULL_EVIDENCE_CHANGED", registration: "NO_REVIEWED_REGISTRATION" });
+    // The unchanged round reads every spec fact and verifies the current claim set; the mutated one does not. Neither closes a hold.
+    expect(costcoHolds.holds).toEqual(["POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED", "DERIVATIVE_PARSER_BINDING_ONLY"]);
+    expect(costcoHolds.exploratoryEvidence).toEqual({ specComplete: true, everySpecFactRead: [true, false], currentClaimSetVerified: [true, false] });
+    expect(costcoHolds.closes).toBe(false);
+    expect(costcoHolds.stillRequired[0]).toMatch(/signed transport receipt/u);
   });
 
   it("PayPal: hiding the page's blocks leaves the extract but not the V5 view, so the SCOPED comparison refuses (labelled mutation)", () => {
@@ -293,7 +359,7 @@ describe("offline analysis on the authentic retained pages", () => {
     expect(hidden.equals(bytes)).toBe(false);
     const report = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
       cardName: "PayPal Cashback Mastercard", sourceUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
-      retainedBytes: bytes, rounds: [bytes, hidden] });
+      retainedBytes: bytes, rounds: [bytes, hidden], roundFinalUrls: [PAYPAL, PAYPAL] });
     expect(report.extractEqualBetweenRounds).toBe(true);
     expect(report.v5EqualBetweenRounds).toBe(false);
     expect(report.consequences.scopedComparison).toBe("SCOPED_FULL_EVIDENCE_CHANGED");
@@ -308,5 +374,23 @@ describe("offline analysis on the authentic retained pages", () => {
     expect(report.rounds[1]).toEqual({ available: false });
     expect(report.specCoverage).toEqual({ state: "PARTIAL", unspecified: ["/cardKey"] });
     expect(report.consequences.scopedComparison).toBe("UNDETERMINED");
+  });
+
+  it("discovery: a candidate is reported for review, never verified; no usable page and a mismatched record are explicit", () => {
+    const [candidate] = diagnosticFetchPlan({ manifest: MANIFEST, catalog: CATALOG });
+    // A labelled stand-in: the retained BECU Low Rate page served as if it were the candidate's response.
+    const standIn = JSON.parse(fs.readFileSync("scripts/test-fixtures/retained-evidence/becu-cash-back-capture-5.json", "utf8")).captures;
+    const fetchRecord = { fetch: candidate, sourceUrl: candidate.sourceUrl, captures: standIn };
+    const report = analyzeDiscoveryCandidate({ html, plan, recordId: BECU, cardName: "BECU Cash Back Credit Card", fetchRecord });
+    expect([report.verified, report.verdict, report.available, report.finalHostReviewed]).toEqual([false, "REVIEW_REQUIRED", true, true]);
+    expect(report.finalUrl).toBe(finalUrlOf(fetchRecord));
+    expect(report.title).toMatch(/Low Rate/u);
+    expect(report.scopeErrors.length).toBeGreaterThan(0);
+    expect(report.replacesSourceUrl).toBe(MANIFEST.selectedRecords.find((row) => row.recordId === BECU).sourceUrl);
+    const missing = analyzeDiscoveryCandidate({ html, plan, recordId: BECU, cardName: "BECU Cash Back Credit Card",
+      fetchRecord: { ...fetchRecord, captures: [{ sourceUrl: candidate.sourceUrl, status: 404, complete: true, bodyBase64: "" }] } });
+    expect([missing.available, missing.verdict, missing.verified]).toEqual([false, "NO_USABLE_PAGE", false]);
+    expect(() => analyzeDiscoveryCandidate({ html, plan, recordId: FNBO, cardName: "FNBO Evergreen Rewards Visa Card", fetchRecord }))
+      .toThrow("DIAGNOSTIC_DISCOVERY_RECORD_MISMATCH");
   });
 });

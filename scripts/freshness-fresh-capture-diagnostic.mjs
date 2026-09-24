@@ -1,31 +1,40 @@
 #!/usr/bin/env node
-// A bounded two-round fresh capture of the ten pilot source URLs: prepared here, never self-authorized.
+// A bounded fresh capture of the pilot's issuer pages: prepared here, never self-authorized.
 //
-// Purpose (engineering evidence, not an operating capture): fetch each of the ten approved URLs
-// twice, at least five minutes apart, through the same accounted HTTPS transport the 2026-09-12
-// release-evidence acquisition used (`acquireRewardsSourceGroup`: reviewed host policy, manual
-// redirects, raw bodies and content headers retained per hop), and then compare offline: access and
-// redirects, per-record extraction and identity, the reviewed proof spec, raw-byte and extract
-// differences between the rounds and against the retained 2026-09-12 bytes, and what each difference
-// means for registration and the SCOPED comparison.
+// Purpose (engineering evidence, not an operating capture). Two phases, one approval:
+//   * DISCOVERY — each candidate replacement source is fetched once. The retained 2026-09-12 bytes
+//     show two approved URLs are the wrong page for their record (BECU's is the Low Rate card's page;
+//     FNBO's is a listing), and each links a dedicated page. A candidate is only a candidate: the
+//     fetch shows what the page is; a reviewed decision, not this module, adopts it.
+//   * MEASUREMENT — the eight approved URLs whose page is the record's own, fetched twice at least
+//     five minutes apart, so raw-byte, extract and final-URL-path differences between two responses
+//     are measured rather than inferred. (The transport records URLs without query or fragment, so a
+//     query-only change in a redirect target is not visible here; the governed SCOPED check compares
+//     the full final URL.) The two excluded approved URLs are not spent on known-wrong pages.
+// Every fetch goes through the same accounted HTTPS transport the 2026-09-12 release-evidence
+// acquisition used (`acquireRewardsSourceGroup`: reviewed host policy, manual redirects, raw bodies
+// and content headers retained per hop), and everything else is offline analysis.
 //
 // Bounds, all fixed here in reviewed code:
-//   * 20 nominal fetches (10 URLs x 2 rounds); at most 30 transport starts for the whole diagnostic,
-//     redirect hops included, counted by the cumulative grant ledger at the transport and never reset;
+//   * 18 nominal fetches (2 discovery + 8 URLs x 2 rounds); at most 27 transport starts for the whole
+//     diagnostic, redirect hops included, counted by the cumulative grant ledger at the transport and
+//     never reset;
 //   * no retries; at most 3 starts per fetch, and never so many that a later nominal fetch could not
-//     still have its first start inside 30 — a redirect-heavy page ends the run as an honest partial;
-//   * only the manifest's reviewed hosts, request and redirect alike;
-//   * a 403/429 from a host stops every further fetch to that host; any accounting error stops all;
+//     still have its first start inside 27 — a redirect-heavy page ends the run as an honest partial;
+//   * only the manifest's reviewed hosts, request and redirect alike; a discovery candidate must sit
+//     on its record's reviewed host set, so discovery adds no host;
+//   * a 401/403/429 from a host stops every further fetch to that host; any accounting error stops all;
 //   * the prepared manifest expires 24 hours after preparation and binds the ledger baseline.
 //
 // Authority. The only grant in force (`approved-extension-600-20260910`) is a cumulative count ceiling;
 // capacity under it is not permission to acquire. The runner refuses until Michael's explicit approval
-// of this exact prepared manifest is recorded in `freshness-fresh-capture-diagnostic-authorizations.mjs`,
+// of this exact prepared plan is recorded in `freshness-fresh-capture-diagnostic-authorizations.mjs`,
 // in reviewed code — never an argument, environment variable or writable file. None is recorded.
 //
 // Provenance, stated plainly: these captures are ledger-accounted and hash-retained, with the issuer's
-// content headers, but they carry no signed transport receipt; they qualify reading and stability,
-// never an anchor. The first operational capture remains the governed FULL renewal (Sequence 3).
+// content headers, but they carry no signed transport receipt; they qualify reading, source choice and
+// stability, never an anchor, a registration or Sequence 2 milestone 2. Signed receipts exist only on
+// the watcher's governed runs, FULL and bounded SCOPED, under the production transport signer: Sequence 3.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -39,12 +48,28 @@ import { readPilotPageFact } from "./freshness-pilot-proof-spec.mjs";
 import { replayRewardsSemanticCapture } from "./rewards-native-record-consumer-compiler.mjs";
 import { DIAGNOSTIC_AUTHORIZATIONS } from "./freshness-fresh-capture-diagnostic-authorizations.mjs";
 
-export const DIAGNOSTIC_ID = "pilot-fresh-capture-diagnostic-v1";
+export const DIAGNOSTIC_ID = "pilot-fresh-capture-diagnostic-v2";
 export const DIAGNOSTIC_CAMPAIGN = "pilot-fresh-capture-diagnostic";
 export const DIAGNOSTIC_LIMITS = Object.freeze({
-  rounds: 2, urls: 10, nominalFetches: 20, maximumStarts: 30, perFetchMaximumStarts: 3, retries: 0,
+  cohortRecords: 10, discoveryFetches: 2, measurementUrls: 8, rounds: 2, nominalFetches: 18, maximumStarts: 27,
+  perFetchMaximumStarts: 3, retries: 0,
   minimumRoundSeparationMs: 5 * 60_000, minimumSpacingMs: 2_000, sameHostSpacingMs: 5_000,
   timeoutMs: 8_000, preparationLifetimeMs: 86_400_000,
+});
+// Candidate replacement sources, each named by the retained evidence that points at it. None has been
+// fetched; fetching one does not adopt it.
+export const DISCOVERY_CANDIDATES = Object.freeze([
+  Object.freeze({ recordId: "rewards-card:becu-cash-back-credit-card",
+    sourceUrl: "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card",
+    basis: "Linked three times from the retained approved page (capture-5, the BECU Low Rate card's page, where Cash Back appears only in navigation and a comparison table); the repository's own BECU Cash Back welcome-bonus source." }),
+  Object.freeze({ recordId: "rewards-card:fnbo-evergreen-rewards-visa-card",
+    sourceUrl: "https://www.fnbo.com/personal-banking/credit-cards/evergreen",
+    basis: "Linked from the retained approved listing (capture-8) as the personal Evergreen card's page; distinct from the Evergreen Business Edition page (/small-business/credit-cards/evergreen), a competing product." }),
+]);
+// Approved URLs not re-measured, and why. Their 2026-09-12 bytes stay retained.
+export const MEASUREMENT_EXCLUSIONS = Object.freeze({
+  "rewards-card:becu-cash-back-credit-card": "The approved URL is the BECU Low Rate card's page (retained capture-5): the wrong product. Its candidate is in discovery.",
+  "rewards-card:fnbo-evergreen-rewards-visa-card": "The approved URL is a listing that does not print the plan's card name (retained capture-8). Its dedicated candidate is in discovery.",
 });
 // The ledger the diagnostic must find before its first start: the committed 431/600 state.
 export const DIAGNOSTIC_BASELINE = Object.freeze({
@@ -91,22 +116,57 @@ function importClosure(entries) {
   return [...seen].sort();
 }
 
+/** The record's own catalog target for a discovery candidate: same reviewed hosts, the candidate URL. */
+function discoveryTarget(targets, fetch) {
+  const [cardName] = fetch.targetCardNames;
+  const target = targets.find((candidate) => candidate.cardName === cardName);
+  if (!target || target.urlPolicyStatus !== "ALLOWED"
+    || canonical([...target.allowedHosts].sort()) !== canonical(fetch.allowedHosts)) fail("DIAGNOSTIC_HOST_POLICY_MISMATCH", fetch.recordId);
+  return { ...target, sourceUrl: fetch.sourceUrl };
+}
+
 /**
- * The twenty fetches, in order. Round 1 visits every URL once, interleaving hosts so no host sees two
- * consecutive requests where another is available; round 2 repeats round 1's order. Each fetch carries
- * the reviewed host set its record's catalog target and the pilot manifest agree on.
+ * The eighteen fetches, in order: the two discovery candidates once each, then measurement round 1
+ * over the eight record-own URLs, interleaving hosts so no host sees two consecutive requests where
+ * another is available, then round 2 in round 1's order. Each fetch carries the reviewed host set its
+ * record's catalog target and the pilot manifest agree on; a candidate must sit inside that set.
  */
-export function diagnosticFetchPlan({ manifest, catalog }) {
+export function diagnosticFetchPlan({ manifest, catalog, candidates = DISCOVERY_CANDIDATES, exclusions = MEASUREMENT_EXCLUSIONS }) {
   const selected = manifest?.selectedRecords;
-  if (!Array.isArray(selected) || selected.length !== DIAGNOSTIC_LIMITS.urls
-    || new Set(selected.map((row) => row.sourceUrl)).size !== DIAGNOSTIC_LIMITS.urls) fail("DIAGNOSTIC_COHORT_INVALID");
+  if (!Array.isArray(selected) || selected.length !== DIAGNOSTIC_LIMITS.cohortRecords
+    || new Set(selected.map((row) => row.sourceUrl)).size !== DIAGNOSTIC_LIMITS.cohortRecords) fail("DIAGNOSTIC_COHORT_INVALID");
+  const excluded = Object.keys(exclusions);
+  if (excluded.some((recordId) => !selected.some((row) => row.recordId === recordId))
+    || selected.length - excluded.length !== DIAGNOSTIC_LIMITS.measurementUrls) fail("DIAGNOSTIC_COHORT_INVALID", "exclusions");
   const targets = buildRewardsEvidenceTargets(catalog);
-  const sources = selected.map((row) => {
+  const reviewedHosts = (row) => {
     const group = targets.filter((target) => target.sourceUrl === row.sourceUrl);
     const hosts = [...row.allowedHosts].sort();
     if (!group.length || group.some((target) => target.urlPolicyStatus !== "ALLOWED"
       || canonical([...target.allowedHosts].sort()) !== canonical(hosts))) fail("DIAGNOSTIC_HOST_POLICY_MISMATCH", row.recordId);
     if (!hosts.includes(hostOf(row.sourceUrl))) fail("DIAGNOSTIC_HOST_POLICY_MISMATCH", row.sourceUrl);
+    return { hosts, group };
+  };
+  if (candidates.length !== DIAGNOSTIC_LIMITS.discoveryFetches
+    || new Set(candidates.map((candidate) => candidate.recordId)).size !== candidates.length) fail("DIAGNOSTIC_DISCOVERY_INVALID");
+  const discovery = candidates.map((candidate, position) => {
+    const row = selected.find((entry) => entry.recordId === candidate.recordId);
+    if (!row || !exclusions[candidate.recordId]) fail("DIAGNOSTIC_DISCOVERY_INVALID", candidate.recordId);
+    const { hosts } = reviewedHosts(row);
+    let url;
+    try { url = new URL(candidate.sourceUrl); } catch { fail("DIAGNOSTIC_DISCOVERY_INVALID", candidate.sourceUrl); }
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.href !== candidate.sourceUrl
+      || candidate.sourceUrl === row.sourceUrl || typeof candidate.basis !== "string" || !candidate.basis) fail("DIAGNOSTIC_DISCOVERY_INVALID", candidate.sourceUrl);
+    // Discovery adds no host: the candidate must be on the record's own reviewed host set.
+    if (!hosts.includes(hostOf(candidate.sourceUrl))) fail("DIAGNOSTIC_HOST_POLICY_MISMATCH", candidate.sourceUrl);
+    const fetch = { phase: "DISCOVERY", round: 0, position, key: `discovery-${position}`, recordId: row.recordId,
+      sourceUrl: candidate.sourceUrl, allowedHosts: hosts, targetCardNames: [row.cardName], replacesSourceUrl: row.sourceUrl,
+      basis: candidate.basis };
+    discoveryTarget(targets, fetch);
+    return fetch;
+  });
+  const sources = selected.filter((row) => !exclusions[row.recordId]).map((row) => {
+    const { hosts, group } = reviewedHosts(row);
     return { recordId: row.recordId, sourceUrl: row.sourceUrl, allowedHosts: hosts,
       targetCardNames: group.map((target) => target.cardName).sort() };
   });
@@ -127,7 +187,8 @@ export function diagnosticFetchPlan({ manifest, catalog }) {
     order.push(byHost.get(host).shift());
     last = host;
   }
-  return [1, 2].flatMap((round) => order.map((source, position) => ({ round, position, ...source })));
+  return [...discovery, ...[1, 2].flatMap((round) => order.map((source, position) =>
+    ({ phase: "MEASUREMENT", round, position, key: `round-${round}-${position}`, ...source })))];
 }
 
 /** How many starts one fetch may use: never more than 3, and never so many that a later fetch loses its first start. */
@@ -154,8 +215,8 @@ function writeExclusive(file, value) {
 }
 
 /**
- * What an approval approves: the pinned inputs, the limits, the ledger baseline and the twenty
- * fetches. It excludes the preparation instant and the commit, so an approval can be recorded (and
+ * What an approval approves: the pinned inputs, the limits, the ledger baseline, the measurement
+ * exclusions and the eighteen fetches (each discovery candidate with its evidence basis). It excludes the preparation instant and the commit, so an approval can be recorded (and
  * committed) before the manifest is prepared, and a different plan is a different hash.
  */
 export function diagnosticPlan({ ledgerPath = DIAGNOSTIC_BASELINE.ledgerPath, baseline = DIAGNOSTIC_BASELINE } = {}) {
@@ -163,14 +224,16 @@ export function diagnosticPlan({ ledgerPath = DIAGNOSTIC_BASELINE.ledgerPath, ba
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
   return {
     diagnosticId: DIAGNOSTIC_ID, campaign: DIAGNOSTIC_CAMPAIGN, inputs: inputPins(), limits: DIAGNOSTIC_LIMITS,
-    baseline: { ...baseline, ledgerPath }, fetches: diagnosticFetchPlan({ manifest, catalog }),
+    baseline: { ...baseline, ledgerPath }, measurementExclusions: MEASUREMENT_EXCLUSIONS,
+    fetches: diagnosticFetchPlan({ manifest, catalog }),
     stopConditions: [
       "ledger not at baseline plus this diagnostic's own recorded starts", "manifest expired or approval absent/mismatched/outside its window",
-      "cumulative diagnostic starts would exceed 30", "a later nominal fetch could no longer get its first start",
+      "cumulative diagnostic starts would exceed 27", "a later nominal fetch could no longer get its first start",
       "401/403/429 from a host: no further fetch to that host", "any acquisition accounting error: stop everything",
       "an interrupted fetch (attempt file without capture): never repeated",
     ],
-    provenance: "Ledger-accounted HTTPS through the reviewed release-evidence transport; raw bodies and content headers per hop; no signed transport receipt. Engineering evidence only; never an anchor.",
+    provenance: "Ledger-accounted HTTPS through the reviewed release-evidence transport; raw bodies and content headers per hop; no signed transport receipt. Engineering evidence only: never an anchor, a source registration or a signed Sequence 2 capture.",
+    adoption: "A discovery fetch never adopts a source; a reviewed decision and a new manifest do.",
   };
 }
 
@@ -201,7 +264,7 @@ export function prepareFreshCaptureDiagnostic({ outputDirectory, now = new Date(
     remainingStartsBefore: ledger.state.remainingStarts,
     accountingAfterBound: { maximumStartsAfter: baseline.ledgerStarts + DIAGNOSTIC_LIMITS.maximumStarts,
       remainingUnderGrantAfterBound: baseline.grantCeiling - baseline.ledgerStarts - DIAGNOSTIC_LIMITS.maximumStarts },
-    outputs: { directory: outputDirectory, perFetch: "round-<r>-<position>.json", attempts: "attempt-round-<r>-<position>.json",
+    outputs: { directory: outputDirectory, perFetch: "<key>.json (discovery-<p>, round-<r>-<p>)", attempts: "attempt-<key>.json",
       result: "result.json" },
   };
   const prepared = { ...body, manifestHash: sha256(canonical(body)) };
@@ -275,7 +338,7 @@ export async function runFreshCaptureDiagnostic({ outputDirectory, authorization
   const authorization = authorizationFor(prepared.planHash, authorizations, clock());
   if (fs.existsSync(path.join(outputDirectory, STOP_MARKER))) fail("DIAGNOSTIC_STOPPED_EARLIER");
   const targets = buildRewardsEvidenceTargets(catalog);
-  const file = (kind, fetch) => path.join(outputDirectory, `${kind}round-${fetch.round}-${fetch.position}.json`);
+  const file = (kind, fetch) => path.join(outputDirectory, `${kind}${fetch.key}.json`);
   const read = (name) => JSON.parse(fs.readFileSync(name, "utf8"));
   const retained = fetches.map((fetch) => fs.existsSync(file("", fetch)) ? read(file("", fetch)) : null);
   const interrupted = fetches.map((fetch, index) => !retained[index] && fs.existsSync(file("attempt-", fetch)) ? read(file("attempt-", fetch)) : null);
@@ -311,8 +374,9 @@ export async function runFreshCaptureDiagnostic({ outputDirectory, authorization
         && !blockedHosts.has(hostOf(later.sourceUrl))).length;
     const allowance = allowedStartsForFetch({ used, pendingAfter });
     if (allowance < 1) { stop = "START_BUDGET_EXHAUSTED"; outcomes.push({ ...fetch, state: "NOT_ATTEMPTED", reason: stop }); continue; }
-    if (fetch.round === 2) {
-      const firstIndex = fetches.findIndex((candidate) => candidate.round === 1 && candidate.sourceUrl === fetch.sourceUrl);
+    if (fetch.phase === "MEASUREMENT" && fetch.round === 2) {
+      const firstIndex = fetches.findIndex((candidate) => candidate.phase === "MEASUREMENT" && candidate.round === 1
+        && candidate.sourceUrl === fetch.sourceUrl);
       const firstStartedAt = outcomes[firstIndex]?.startedAt ?? retained[firstIndex]?.startedAt ?? interrupted[firstIndex]?.startedAt;
       if (firstStartedAt) {
         const wait = Date.parse(firstStartedAt) + DIAGNOSTIC_LIMITS.minimumRoundSeparationMs - clock().getTime();
@@ -322,7 +386,8 @@ export async function runFreshCaptureDiagnostic({ outputDirectory, authorization
     const spacing = Math.max(...[...lastRequestAt.entries()].map(([seenHost, at]) =>
       at + (seenHost === host ? DIAGNOSTIC_LIMITS.sameHostSpacingMs : DIAGNOSTIC_LIMITS.minimumSpacingMs) - clock().getTime()), 0);
     if (spacing > 0) await sleep(spacing);
-    const group = targets.filter((target) => target.sourceUrl === fetch.sourceUrl);
+    const group = fetch.phase === "DISCOVERY" ? [discoveryTarget(targets, fetch)]
+      : targets.filter((target) => target.sourceUrl === fetch.sourceUrl);
     const before = used;
     const startedAt = clock().toISOString();
     writeExclusive(file("attempt-", fetch), { manifestHash: prepared.manifestHash, fetch, before, startedAt, allowance });
@@ -348,7 +413,11 @@ export async function runFreshCaptureDiagnostic({ outputDirectory, authorization
   const result = { manifestHash: prepared.manifestHash, planHash: prepared.planHash, completedAt: clock().toISOString(),
     startsUsed: used, maximumStarts: DIAGNOSTIC_LIMITS.maximumStarts, stop, blockedHosts: [...blockedHosts].sort(), outcomes,
     ledgerAfter: acquisitionState(ledgerPath).starts,
-    complete: outcomes.every((outcome) => outcome.state === "RETAINED" || outcome.state === "ALREADY_RETAINED") };
+    complete: outcomes.every((outcome) => outcome.state === "RETAINED" || outcome.state === "ALREADY_RETAINED"),
+    // What the run retained, by content hash, so later analysis, fixtures and review cite exact bytes
+    // and never need a second fetch for want of packaging.
+    retainedFiles: Object.fromEntries(fs.readdirSync(outputDirectory).filter((name) => name.endsWith(".json") && name !== "result.json")
+      .sort().map((name) => [name, sha256(fs.readFileSync(path.join(outputDirectory, name)))])) };
   fs.writeFileSync(path.join(outputDirectory, "result.json"), JSON.stringify(result, null, 2) + "\n", { mode: 0o600 });
   return result;
 }
@@ -360,12 +429,34 @@ export function finalBody(capture) {
     ? Buffer.from(final.bodyBase64, "base64") : null;
 }
 
+/** The final URL of one retained fetch (the last hop's URL), or null. */
+export function finalUrlOf(capture) {
+  const final = capture?.captures?.at(-1);
+  return typeof final?.sourceUrl === "string" ? final.sourceUrl : null;
+}
+
+// The compiler's Costco policy debt (`UNRESOLVED_POLICY_DEBT_RECORD_IDS`) and the reconciliation's
+// `DERIVATIVE_PARSER_BINDING_ONLY` profile hold exactly these two records. Reported, never lifted here.
+const COSTCO_HELD_RECORD_IDS = new Set([
+  "rewards-card:costco-anywhere-visa-business-card-by-citi",
+  "rewards-card:costco-anywhere-visa-card-by-citi",
+]);
+const COSTCO_HOLDS = Object.freeze(["POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED", "DERIVATIVE_PARSER_BINDING_ONLY"]);
+const COSTCO_CLOSURE_REQUIREMENTS = Object.freeze([
+  "a governed FULL capture with a signed transport receipt (Sequence 3), not this unsigned diagnostic",
+  "on those bytes: the complete reviewed spec binds every field, and the current-claim-set semantic replay is VERIFIED",
+  "Michael's adoption of that record-bound current-claim-set observation as the Costco successor, replacing the v5-to-v6 derivative classification",
+  "a reviewed code change removing the record from the compiler's policy-debt set, tested to withhold without and release with that evidence",
+]);
+
 /**
  * Offline analysis of one record across the retained 2026-09-12 page and the diagnostic's rounds.
  * Pure: the accepted reader (`html`), the projected plan and the reviewed spec are supplied.
+ * `roundFinalUrls` (each round's last-hop URL) makes the final-URL comparison, and so the SCOPED
+ * consequence, determinate; without it the SCOPED consequence is UNDETERMINED.
  */
 export function analyzeDiagnosticRecord({ html, plan, spec, recordId, cardName, sourceUrl, retainedBytes, rounds, registrationPin = null,
-  mediaType = "text/html" }) {
+  mediaType = "text/html", roundFinalUrls = null, retainedFinalUrl = null }) {
   const record = plan.records.find((candidate) => candidate.recordId === recordId);
   if (!record) fail("DIAGNOSTIC_RECORD_OUTSIDE_PLAN", recordId);
   const identities = plan.records.map((candidate) => candidate.recordIdentity);
@@ -402,6 +493,10 @@ export function analyzeDiagnosticRecord({ html, plan, spec, recordId, cardName, 
   const bothRounds = first.available && second?.available;
   const specified = new Set(entry ? entry.assertions.map((assertion) => assertion.fieldPath) : []);
   const unspecified = record.requiredAssertions.map((assertion) => assertion.fieldPath).filter((field) => !specified.has(field));
+  const finalUrls = Array.isArray(roundFinalUrls) ? roundFinalUrls.map((url) => (typeof url === "string" ? url : null)) : [null, null];
+  const finalUrlsKnown = bothRounds && finalUrls[0] !== null && finalUrls[1] !== null;
+  const specFactsRead = (round) => round.available && entry !== null && unspecified.length === 0
+    && Object.values(round.facts).every((fact) => fact.outcome === "READ");
   const semanticChanges = (from, to) => from.available && to.available
     ? Object.keys({ ...from.facts, ...to.facts }).filter((field) => canonical(from.facts[field]) !== canonical(to.facts[field])) : null;
   return {
@@ -413,21 +508,69 @@ export function analyzeDiagnosticRecord({ html, plan, spec, recordId, cardName, 
     v5EqualBetweenRounds: bothRounds ? canonical(first.v5) === canonical(second.v5) : null,
     extractEqualBetweenRounds: bothRounds ? first.extractSha256 === second.extractSha256 : null,
     extractEqualToRetained: first.available ? first.extractSha256 === baseline.extractSha256 : null,
+    finalUrls,
+    // The release-evidence transport redacts query and fragment from every recorded URL, so this is a
+    // path-level comparison; the governed SCOPED check compares the full final URL (review B-1).
+    finalUrlComparison: "PATH_ONLY_QUERY_AND_FRAGMENT_REDACTED",
+    finalUrlEqualBetweenRounds: finalUrlsKnown ? finalUrls[0] === finalUrls[1] : null,
+    finalUrlEqualToRetained: finalUrls[0] !== null && typeof retainedFinalUrl === "string" ? finalUrls[0] === retainedFinalUrl : null,
     semanticChangesBetweenRounds: bothRounds ? semanticChanges(first, second) : null,
     semanticChangesSinceRetained: first.available ? semanticChanges(baseline, first) : null,
     specCoverage: entry ? (unspecified.length ? { state: "PARTIAL", unspecified } : { state: "COMPLETE" }) : { state: "NONE" },
     consequences: {
       // A SCOPED day is unchanged exactly when both views are (bounded-scoped-compiler): the record
-      // extract, and a VERIFIED V5 replay with equal content and capture hashes.
-      scopedComparison: !bothRounds ? "UNDETERMINED"
-        : first.extractSha256 === second.extractSha256 && first.v5?.semanticStatus === "VERIFIED"
+      // extract, and a VERIFIED V5 replay with equal content and capture hashes; and it reached the
+      // same final URL.
+      scopedComparison: !finalUrlsKnown ? "UNDETERMINED"
+        : finalUrls[0] === finalUrls[1] && first.extractSha256 === second.extractSha256 && first.v5?.semanticStatus === "VERIFIED"
           && second.v5?.semanticStatus === "VERIFIED" && first.v5.contentHash === second.v5.contentHash
           && first.v5.evidenceCaptureHash === second.v5.evidenceCaptureHash ? "UNCHANGED" : "SCOPED_FULL_EVIDENCE_CHANGED",
       // The reviewed registration policy pins exact historical page bytes; any other bytes need review.
       registration: registrationPin === null ? "NO_REVIEWED_REGISTRATION"
         : first.available && first.rawSha256 === registrationPin ? "PINNED_BYTES_MATCH" : "REVIEW_REQUIRED_CHANGED_BYTES",
+      // What these bytes show toward the Costco holds. Exploratory only: it never closes a hold.
+      costcoHolds: !COSTCO_HELD_RECORD_IDS.has(recordId) ? null : {
+        holds: [...COSTCO_HOLDS],
+        exploratoryEvidence: {
+          specComplete: entry !== null && unspecified.length === 0,
+          everySpecFactRead: observed.map((round) => (round.available ? specFactsRead(round) : null)),
+          currentClaimSetVerified: observed.map((round) => (round.available ? round.v5?.semanticStatus === "VERIFIED" : null)),
+        },
+        closes: false,
+        stillRequired: [...COSTCO_CLOSURE_REQUIREMENTS],
+      },
     },
   };
+}
+
+/**
+ * Offline report on one discovery fetch: what the candidate page is, measured against the record it
+ * might replace a source for. It never verifies a candidate — `verified` is always false and the
+ * verdict is REVIEW_REQUIRED unless the fetch produced no usable page. A reviewed decision adopts a
+ * source, and a new manifest carries it.
+ */
+export function analyzeDiscoveryCandidate({ html, plan, recordId, cardName, fetchRecord, mediaType = "text/html" }) {
+  const record = plan.records.find((candidate) => candidate.recordId === recordId);
+  if (!record) fail("DIAGNOSTIC_RECORD_OUTSIDE_PLAN", recordId);
+  const fetch = fetchRecord?.fetch;
+  if (fetch?.phase !== "DISCOVERY" || fetch.recordId !== recordId) fail("DIAGNOSTIC_DISCOVERY_RECORD_MISMATCH", recordId);
+  const finalUrl = finalUrlOf(fetchRecord);
+  const base = { recordId, candidateUrl: fetch.sourceUrl, replacesSourceUrl: fetch.replacesSourceUrl, basis: fetch.basis,
+    statusChain: (fetchRecord.captures ?? []).map((capture) => ({ status: capture.status ?? null, url: capture.sourceUrl ?? null })),
+    finalUrl, finalHostReviewed: finalUrl !== null && fetch.allowedHosts.includes(hostOf(finalUrl)), verified: false };
+  const bytes = finalBody(fetchRecord);
+  if (!bytes) return { ...base, available: false, verdict: "NO_USABLE_PAGE" };
+  const extract = html.deriveCatalogRecordHtmlProofExtract({ captureBytes: bytes });
+  const text = extract.toString("utf8");
+  const normalized = html.presentationNormalizedCatalogRecordHtmlProofText(text);
+  const identities = plan.records.map((candidate) => candidate.recordIdentity);
+  const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: text, recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
+    competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(identities, record.recordIdentity.canonicalEntityId) });
+  const title = (bytes.toString("utf8").match(/<title[^>]*>([^<]*)<\/title>/iu)?.[1] ?? "").replace(/\s+/gu, " ").trim();
+  return { ...base, available: true, rawSha256: sha256(bytes), extractSha256: sha256(extract), title,
+    catalogNameOccurrences: normalized.split(cardName).length - 1, scopeErrors: scoped.errors,
+    v5: replayRewardsSemanticCapture({ cardName, captureBytes: Buffer.from(bytes), mediaType }),
+    nonceAttributes: (bytes.toString("utf8").match(/\bnonce="/gu) ?? []).length, verdict: "REVIEW_REQUIRED" };
 }
 
 async function main(args) {

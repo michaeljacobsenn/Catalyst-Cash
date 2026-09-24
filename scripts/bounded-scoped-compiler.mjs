@@ -29,10 +29,15 @@ const HASH = /^[a-f0-9]{64}$/u;
 // the native intake verified) and the V5 semantic replay (which also reads the page title and
 // visibility the extract drops). So the day is unchanged exactly when both views are: the SCOPED
 // bytes derive the same record extract, and their V5 replay is VERIFIED with the FULL row's content
-// and capture hashes, at the same media type. Raw capture hashes are compared only for being
-// well-formed and receipt-bound: real issuer pages carry per-response bytes neither view reads
-// (38-53 CSP nonces on each retained 2026-09-12 Citi and PayPal page), which would otherwise refuse
-// every unchanged day. The SCOPED raw bytes stay retained under their own verified receipt.
+// and capture hashes, at the same media type. The SCOPED response must also have ended at the FULL
+// anchor's final URL (review C-2): the dispatch intake already holds every hop to the source host,
+// and this holds the redirect target itself, e.g. Citi's in-host 301s for both Costco pages.
+// Raw capture hashes are compared only for being well-formed and receipt-bound. Each retained
+// 2026-09-12 Citi and PayPal page carries 38-53 CSP nonce attributes that neither view reads; CSP
+// issues nonces per response, so raw equality would be expected to refuse unchanged days, but
+// whether these pages' bytes differ between two live responses has not yet been measured (the
+// tests regenerate nonces as labelled mutations). The SCOPED raw bytes stay retained under their
+// own verified receipt.
 function unchangedFullEvidence(record, fullOutcome, fullBinding, receipt, scopedNativeContentHash, fullRow = null, scopedSemantic = null) {
   const source = fullBinding?.sources?.[0];
   if (!fullOutcome?.runtimeBindingPrepared) return fullOutcome
@@ -40,6 +45,7 @@ function unchangedFullEvidence(record, fullOutcome, fullBinding, receipt, scoped
     : debt(record.recordId, ["FULL_NATIVE_OUTCOME_MISSING"]);
   if (!source || fullBinding.recordValueHash !== record.recordValueHash || fullBinding.proofTargetHash !== record.proofTargetHash
     || source.url !== record.sourceUrl || receipt?.requestedUrl !== record.sourceUrl
+    || typeof source.finalUrl !== "string" || receipt.finalUrl !== source.finalUrl
     || !HASH.test(source.captureHash || "") || !HASH.test(receipt.capture?.contentHash || "")
     || !HASH.test(source.contentHash || "") || source.contentHash !== scopedNativeContentHash
     || source.sourceRole !== receipt.sourceRole
