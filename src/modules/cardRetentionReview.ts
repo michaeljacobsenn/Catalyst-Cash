@@ -15,6 +15,7 @@ import { buildCardEarnProfile, type CardEarnProfile } from "./cardEarnProfile.js
 import { getDecisionEligibleAnnualFee } from "./cardAnnualFeeProvenance.js";
 
 import type { Card } from "../types/index.js";
+import { isRestrictedRewardCurrency } from "./restrictedRewardCurrencies.js";
 
 export type CardRetentionVerdict = "keep" | "monitor" | "downgrade_candidate" | "close_candidate";
 
@@ -176,7 +177,10 @@ export function buildCardRetentionReview(
     const earn =
       (card.id ? options.earnProfiles?.get(String(card.id)) : null) ??
       buildCardEarnProfile(card, options.customValuations || {}, referenceDate);
-    const baselineYield = earn?.catchAllYield ?? earn?.catchAllMultiplier ?? null;
+    // A merchant-restricted reward has no cash value to screen against a fee: unknown, never $0.
+    const baselineYield = isRestrictedRewardCurrency(earn?.currency)
+      ? null
+      : earn?.catchAllYield ?? earn?.catchAllMultiplier ?? null;
     const minimumRewardValue =
       spend90Days != null && baselineYield != null
         ? round((spend90Days * 4 * baselineYield) / 100)

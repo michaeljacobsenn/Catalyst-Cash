@@ -85,28 +85,6 @@
       "coverageRole": "DERIVED"
     },
     {
-      "path": "shared/a6CaptureStandingPolicy.js",
-      "binding": "AUTHORIZATION_KEYS",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "APP_RUNTIME_CONFIG",
-      "reason": "The A6 standing authorization key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
-      "reviewedAt": "2026-09-19",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
-    },
-    {
-      "path": "shared/a6CaptureStandingPolicy.js",
-      "binding": "STANDING_KEYS",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "APP_RUNTIME_CONFIG",
-      "reason": "The A6 standing policy key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
-      "reviewedAt": "2026-09-19",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
-    },
-    {
       "path": "shared/a6AuthorityRevocation.js",
       "binding": "CONTROL_KEYS",
       "kind": "table",
@@ -204,6 +182,28 @@
       "surface": "APP_RUNTIME_CONFIG",
       "reason": "The A6 watcher environment key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
       "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "AUTHORIZATION_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing authorization key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "STANDING_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing policy key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
@@ -723,6 +723,17 @@
       "reviewedAt": "2026-07-25",
       "kind": "table",
       "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/restrictedRewardPrograms.js",
+      "binding": "RESTRICTED_REWARD_CURRENCIES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_FACT",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
     },
     {
       "path": "shared/retirementPublicBenefitPolicy.js",
@@ -8367,6 +8378,29 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "src/modules/restrictedRewardCurrencies.js",
+      "binding": "NESTED_CLAIM_C603EEAC8E458ACB03F3",
+      "kind": "claim",
+      "locator": "`${rateNumber(multiplier)}% in ${program.label} (${program.redeemableAt} only)`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
+      "path": "src/modules/restrictedRewardCurrencies.js",
+      "binding": "RESTRICTED_REWARD_CARD_PROGRAMS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
       "path": "src/modules/revenuecat.js",
       "binding": "NESTED_CLAIM_C61C2EBA375441A23A7C",
       "kind": "claim",
@@ -8832,6 +8866,18 @@
       "reason": "MERCHANT_DISPLAY_NAMES changes facts or behavior governed by REWARDS_CATALOG; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_4BF4C12E68015500214F",
+      "kind": "claim",
+      "locator": "`${label} are valued at your own ${rewardInfo.cpp}¢ setting in this ranking.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -11747,6 +11793,18 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
+    },
+    {
+      "path": "src/modules/tabs/cardWizard/resultSurface.tsx",
+      "binding": "NESTED_CLAIM_53F1A4BB2AF32F127686",
+      "kind": "claim",
+      "locator": "`${restricted.label}: ${restricted.redeemableAt} only, ${Number(winner.cpp) > 0 ? `valued at your ${formatRewardNumber(winner.cpp)}¢ setting` : \"counted as no cash value\"}`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
     },
     {
       "path": "src/modules/tabs/cardWizard/resultSurface.tsx",

@@ -555,6 +555,12 @@ export function buildRewardComparison(
       actualYield = Number(usedCardData.effectiveYield);
     }
   }
+  // A purchase on a card that earns a merchant-restricted reward (Bean Bucks, T-Mobile Rewards) did earn
+  // something, just not cash: no dollar comparison is honest, so it is withheld rather than shown as $0 earned.
+  const usedRestrictedReward = usedCardData?.restrictedReward
+    ? { ...usedCardData.restrictedReward, multiplier: Number(usedCardData.multiplier) || 0 }
+    : null;
+  if (usedRestrictedReward) actualYield = null;
   const rankedUsedCard = usedCard && actualYield != null
     ? rankCardsWithProjectedIncentives({
         cards: [{
@@ -619,7 +625,7 @@ export function buildRewardComparison(
     projectedActualMatchValue: manualPreview || usedCardEvidenceQualified ? projectedActualMatchValue : null,
     projectedGuidanceIncrementalValue: manualPreview || homeEvidenceQualified ? projectedGuidanceIncrementalValue : null,
     optimalGuidanceYield: manualPreview || homeEvidenceQualified ? Number(bestCard.guidanceYield || optimalYield) : null,
-    actualGuidanceYield: manualPreview || usedCardEvidenceQualified
+    actualGuidanceYield: (manualPreview || usedCardEvidenceQualified) && !usedRestrictedReward
       ? Number(rankedUsedCard?.guidanceYield ?? actualYield ?? 0)
       : null,
     incentiveProjection: manualPreview || homeEvidenceQualified ? bestCard.cardIncentiveProjection || null : null,
@@ -629,6 +635,7 @@ export function buildRewardComparison(
       Number(bestCard.guidanceYield || optimalYield) <= Number(rankedUsedCard?.guidanceYield ?? actualYield)
     ),
     usedCardMatched: Boolean(usedCard),
+    usedCardRestrictedReward: usedRestrictedReward,
     usedCardMatchConfidence: isKnownBankAccount ? "bank" : usedCardMatch.confidence,
     usedCardMatchSource: isKnownBankAccount ? "linked_bank_account_id" : usedCardMatch.source,
     categoryEvidenceQualified,

@@ -15,6 +15,11 @@ const T_MOBILE = {
   name: "T-Mobile Visa",
   institution: "Capital One",
 };
+const ACTIVE_CASH = {
+  id: "cash-card",
+  name: "Wells Fargo Active Cash Card",
+  institution: "Wells Fargo",
+};
 
 describe("transaction reward evidence", () => {
   it("never highlights a monetary miss without qualified evidence", () => {
@@ -110,7 +115,7 @@ describe("transaction reward evidence", () => {
     });
     expect(forged).toBeNull();
 
-    const preview = buildRewardComparison(transaction, cards, undefined, {
+    const preview = buildRewardComparison(transaction, [ALLIANT, ACTIVE_CASH] as never[], undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
       evidenceMode: "manual-preview",
     });
@@ -118,6 +123,44 @@ describe("transaction reward evidence", () => {
     expect(preview?.actualRewardValue).toBeCloseTo(1.5);
     expect(preview?.optimalRewardValue).toBeCloseTo(2);
     expect(preview?.incrementalRewardValue).toBeCloseTo(0.5);
+  });
+
+  it("never counts restricted T-Mobile Rewards as cash in a preview comparison", () => {
+    // 2% in T-Mobile Rewards is redeemable only with T-Mobile: it is not $2 of value on a $100 dinner.
+    const preview = buildRewardComparison({
+      id: "txn-restricted",
+      amount: 100,
+      date: "2026-07-27",
+      category: "dining",
+      merchantName: "Beanie Cafe",
+      linkedCardId: "used-card",
+    }, [ALLIANT, T_MOBILE] as never[], undefined, {
+      evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
+      evidenceMode: "manual-preview",
+    });
+    expect(preview?.actualRewardValue).toBeCloseTo(1.5);
+    expect(preview?.optimalRewardValue).toBeCloseTo(1.5);
+    expect(preview?.incrementalRewardValue).toBeCloseTo(0);
+    expect(preview?.usedCardRestrictedReward).toBeNull();
+  });
+
+  it("withholds the dollar comparison when the card used earned restricted rewards, instead of '$0 earned, $1.50 missed'", () => {
+    const preview = buildRewardComparison({
+      id: "txn-restricted-used",
+      amount: 100,
+      date: "2026-07-27",
+      category: "dining",
+      merchantName: "Beanie Cafe",
+      linkedCardId: "best-card",
+    }, [ALLIANT, T_MOBILE] as never[], undefined, {
+      evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
+      evidenceMode: "manual-preview",
+    });
+    expect(preview?.usedCardRestrictedReward).toMatchObject({ label: "T-Mobile Rewards", redeemableAt: "T-Mobile", multiplier: 2 });
+    expect([preview?.actualYield, preview?.actualRewardValue, preview?.incrementalRewardValue, preview?.actualGuidanceYield])
+      .toEqual([null, null, null, null]);
+    expect(preview?.usedOptimal).toBe(false);
+    expect(shouldHighlightRewardMiss(preview)).toBe(false);
   });
 
   it("rejects bare MCCs and caller-supplied provider lookalikes", () => {

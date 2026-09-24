@@ -14,6 +14,7 @@ import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 import { CREDIT_UTILIZATION_POLICY } from "../../shared/financialPolicy.js";
 import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
+import { RESTRICTED_REWARD_CURRENCIES } from "../../shared/restrictedRewardPrograms.js";
 import { sanitizeAnnualFeePromptContext } from "./lib/cardAnnualFeeSafety.js";
 import { formatRewardsComparisonAuthority } from "./lib/rewardsComparisonGuardrail.js";
 
@@ -1610,7 +1611,12 @@ function formatCardEarnDetail(earn, money) {
         .join(", ")
     );
   }
-  if (earn.currency && earn.currency !== "CASH") {
+  // A merchant-restricted reward is described from the shared reviewed registry, never as a cpp value.
+  const restricted = typeof earn.currency === "string" && Object.hasOwn(RESTRICTED_REWARD_CURRENCIES, earn.currency)
+    ? RESTRICTED_REWARD_CURRENCIES[earn.currency] : null;
+  if (restricted) {
+    parts.push(`paid in ${restricted.label}, redeemable only at ${restricted.redeemableAt} (not cash; no cash value)`);
+  } else if (earn.currency && earn.currency !== "CASH") {
     parts.push(`${earn.currency}${earn.centsPerPoint != null ? ` @ ${earn.centsPerPoint}cpp` : ""}`);
   }
   if (Array.isArray(earn.rotatingCategories) && earn.rotatingCategories.length > 0) {

@@ -1,4 +1,5 @@
 import { REWARD_CATEGORY_LABELS } from "./constants.js";
+import { formatRestrictedRewardRate, isRestrictedRewardCurrency } from "../../restrictedRewardCurrencies.js";
 
 export function formatRewardNumber(value: number) {
   const normalized = Number.isFinite(value) ? Number.parseFloat(value.toFixed(2)) : 0;
@@ -6,12 +7,14 @@ export function formatRewardNumber(value: number) {
 }
 
 export function formatRewardRate(multiplier: number, currency: string) {
+  if (isRestrictedRewardCurrency(currency)) return formatRestrictedRewardRate(multiplier, currency) as string;
   return currency === "CASH"
     ? `${formatRewardNumber(multiplier)}% cash back`
     : `${formatRewardNumber(multiplier)}x points`;
 }
 
 export function formatRewardRateShort(multiplier: number, currency: string) {
+  if (isRestrictedRewardCurrency(currency)) return formatRestrictedRewardRate(multiplier, currency, { short: true }) as string;
   return currency === "CASH" ? `${formatRewardNumber(multiplier)}%` : `${formatRewardNumber(multiplier)}x`;
 }
 

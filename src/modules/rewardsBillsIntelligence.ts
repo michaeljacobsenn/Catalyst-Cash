@@ -6,6 +6,7 @@ import { categoryEvidenceQualifies, type CategoryEvidenceProvenance, type Nearby
 import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 import type { RewardOffer } from "./rewardOffers.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
+import { formatRestrictedRewardRate } from "./restrictedRewardCurrencies.js";
 
 export type RewardCatalogFreshnessStatus = "fresh" | "current" | "stale" | "expired" | "offline" | "unknown";
 
@@ -213,6 +214,8 @@ function constrainMerchantIdentityToQualifiedCategory(
 function formatReward(card: RankedRewardCard | null) {
   if (!card) return "best available return";
   const multiplier = Number(card.multiplier || 0);
+  const restricted = formatRestrictedRewardRate(multiplier, card.currency);
+  if (restricted) return restricted;
   if (card.currency === "CASH") return `${multiplier}% cash back`;
   return `${multiplier}x`;
 }

@@ -5,6 +5,7 @@ import {
 } from "./rewardsEvidenceReceipt.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 import { getRewardsRecordAccess } from "./ota/rewardsRecordAdmission.js";
+import { isRestrictedRewardCurrency } from "./restrictedRewardCurrencies.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -187,7 +188,8 @@ export function getHomeRewardRuleEvidenceRuntime({
 
   const resolvedRules = resolveCatalogRulesByKey(cardKey);
   const currency = String(resolvedRules?.currency || "CASH").trim() || "CASH";
-  if (currency !== "CASH") {
+  // A restricted reward needs no valuation evidence: its cash-equivalent value is zero by rule.
+  if (currency !== "CASH" && !isRestrictedRewardCurrency(currency)) {
     return { eligible: false, cardKey, currency, reason: "valuation_unverified" };
   }
   const currentQuarter = getCurrentRewardQuarter(reference);
