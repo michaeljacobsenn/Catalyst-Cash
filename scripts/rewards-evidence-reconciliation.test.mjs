@@ -6,6 +6,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildRewardsEvidenceTargets } from "./catalog-rewards-evidence-audit.mjs";
+import { REWARDS_EVIDENCE_ALGORITHM_VERSION as ACTIVE } from "./catalog-rewards-evidence-security.mjs";
+
+const HISTORICAL_V5 = "rewards-semantic-evidence-v5";
 import {
   canonicalRewardsEvidenceHistoryHash,
   currentRewardsParserExecution,
@@ -15,7 +18,7 @@ import {
 
 const AS_OF = "2026-09-16T17:00:00.000Z";
 
-function observation(cardName, { algorithmVersion = "rewards-semantic-evidence-v5", value = "old" } = {}) {
+function observation(cardName, { algorithmVersion = ACTIVE, value = "old" } = {}) {
   return {
     cardName, algorithmVersion,
     claimSetHash: "claims-" + value,
@@ -29,7 +32,7 @@ function observation(cardName, { algorithmVersion = "rewards-semantic-evidence-v
   };
 }
 
-function target(cardName, { algorithmVersion = "rewards-semantic-evidence-v5", value = "old" } = {}) {
+function target(cardName, { algorithmVersion = ACTIVE, value = "old" } = {}) {
   return {
     cardName, algorithmVersion,
     claimSetHash: "claims-" + value,
@@ -64,7 +67,7 @@ function currentPolicy(parents, targets) {
 function costcoPair() {
   const cardName = "Costco Anywhere Visa Card by Citi";
   const historical = {
-    ...observation(cardName),
+    ...observation(cardName, { algorithmVersion: HISTORICAL_V5 }),
     claimSetHash: "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
     rowFactHash: "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
     sourcePolicyHash: "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
@@ -83,10 +86,11 @@ function costcoPair() {
 describe("rewards evidence reconciliation; synthetic preparation only", () => {
   it("identifies bounded active evaluator sources, not the inactive successor helper or policy authority", () => {
     const execution = currentRewardsParserExecution();
-    expect(execution).toMatchObject({ schemaVersion: 3, algorithmVersion: "rewards-semantic-evidence-v5" });
+    expect(execution).toMatchObject({ schemaVersion: 3, algorithmVersion: "rewards-semantic-evidence-v6" });
     expect(execution.sourceFiles.map((entry) => entry.dependencyPath)).toEqual([
       "scripts/catalog-rewards-evidence-audit.mjs",
       "scripts/catalog-rewards-evidence-security.mjs",
+      "shared/restrictedRewardPrograms.js",
     ]);
     expect(execution.sourceFiles.every((entry) => /^[a-f0-9]{64}$/.test(entry.dependencyHash))).toBe(true);
     expect(execution.sourceHash).toMatch(/^[a-f0-9]{64}$/);
@@ -125,7 +129,7 @@ describe("rewards evidence reconciliation; synthetic preparation only", () => {
     })).toBeNull();
   });
 
-  it("retains fresh active-v5 input as explicit policy debt and makes exact replay idempotent", () => {
+  it("retains fresh active-identity input as explicit policy debt and makes exact replay idempotent", () => {
     const parent = observation("Refresh");
     const replacement = { ...parent, observedAt: AS_OF, evidenceCapture: { captureHash: "capture-fresh", payload: "fresh" } };
     const targets = [target("Refresh")];
@@ -159,7 +163,7 @@ describe("rewards evidence reconciliation; synthetic preparation only", () => {
       cardName: historical.cardName, disposition: "EXACT_DERIVATIVE", retained: true,
     }]);
     const broadTarget = target("Unreviewed", { algorithmVersion: "rewards-semantic-evidence-v6", value: "successor" });
-    const broadParent = observation("Unreviewed");
+    const broadParent = observation("Unreviewed", { algorithmVersion: HISTORICAL_V5 });
     const broad = reconcileRewardsEvidenceHistory({
       ...parentInput([broadParent]), targets: [broadTarget],
       policy: currentPolicy([broadParent], [broadTarget]), asOf: AS_OF,
@@ -173,7 +177,7 @@ describe("rewards evidence reconciliation; synthetic preparation only", () => {
     const parentArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url));
     const parentArtifact = JSON.parse(parentArtifactBytes);
     const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url)));
-    const targets = buildRewardsEvidenceTargets(catalog).map((entry) => ({ ...entry, algorithmVersion: "rewards-semantic-evidence-v5" }));
+    const targets = buildRewardsEvidenceTargets(catalog).map((entry) => ({ ...entry, algorithmVersion: ACTIVE }));
     const result = reconcileRewardsEvidenceHistory({
       parentArtifact, parentArtifactBytes,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),

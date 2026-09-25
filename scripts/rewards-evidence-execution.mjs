@@ -3,11 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ACTIVE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
+const ACTIVE_ALGORITHM_VERSION = REWARDS_EVIDENCE_ALGORITHM_VERSION;
 const EVALUATOR_SOURCE_PATHS = Object.freeze([
   "scripts/catalog-rewards-evidence-audit.mjs",
   "scripts/catalog-rewards-evidence-security.mjs",
+  // Decides the restricted-denomination family (v6 D5).
+  "shared/restrictedRewardPrograms.js",
 ]);
 
 function sha256(bytes) {
@@ -25,8 +29,8 @@ function canonical(value) {
 }
 
 /**
- * Observes the bounded local sources that construct and evaluate active v5
- * claims. It is source identity only, not a complete import closure or policy
+ * Observes the bounded local sources that construct and evaluate the active
+ * identity's claims. It is source identity only, not a complete import closure or policy
  * authority; governed semantic profiles decide replacement eligibility.
  */
 export function currentRewardsParserExecution({ root = ROOT } = {}) {

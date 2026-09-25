@@ -80,7 +80,8 @@ async function loadPinnedHistoricalModules(catalogBytes) {
   return { audit: audit.namespace, security: security.namespace };
 }
 
-if (process.argv[2] !== "--stdin-snapshot") throw new Error("HISTORICAL_WORKER_STDIN_SNAPSHOT_REQUIRED");
+const MODE = process.argv[2];
+if (MODE !== "--stdin-snapshot" && MODE !== "--stdin-ledger") throw new Error("HISTORICAL_WORKER_STDIN_SNAPSHOT_REQUIRED");
 const snapshot = JSON.parse(fs.readFileSync(0, "utf8"));
 const artifactBytes = Buffer.from(snapshot.artifactBase64 || "", "base64");
 const catalogBytes = Buffer.from(snapshot.catalogBase64 || "", "base64");
@@ -88,6 +89,28 @@ if (snapshot.artifactSha256 !== sha256(artifactBytes) || snapshot.catalogSha256 
 const artifact = JSON.parse(artifactBytes.toString("utf8"));
 const catalog = JSON.parse(catalogBytes.toString("utf8"));
 const { audit, security } = await loadPinnedHistoricalModules(catalogBytes);
+const parentProfileBase = { commit: COMMIT, algorithmVersion: "rewards-semantic-evidence-v5", closure: CLOSURE,
+  inputDigests: { artifactSha256: snapshot.artifactSha256, catalogSha256: snapshot.catalogSha256 },
+  hostImportPolicy: { safe: [...SAFE_HOST_MODULES].sort(), restrictedReadOnly: ["node:fs:public/data/catalog.json"], denied: Object.keys(DENIED_HOST_EXPORTS).sort(), osLevelNetworkSandbox: process.env.HISTORICAL_NETWORK_SANDBOX === "macos-sandbox-exec-deny-network" } };
+if (MODE === "--stdin-ledger") {
+  // Successor-ledger interpretation: one entry per parent index, in order, never keyed by
+  // name and never aborting the batch; a record that cannot be interpreted says why.
+  const ledgerTargets = new Map(audit.buildRewardsEvidenceTargets(catalog).map((target) => [target.cardName, target]));
+  const entries = (Array.isArray(artifact.observations) ? artifact.observations : []).map((observation, index) => {
+    const cardName = typeof observation?.cardName === "string" ? observation.cardName : null;
+    const target = cardName ? ledgerTargets.get(cardName) : null;
+    const binding = target ? { claimSetHash: audit.stableHash(target.claims), rowFactHash: target.rowFactHash,
+      sourceUrl: target.sourceUrl, sourcePolicyHash: target.sourcePolicyHash } : null;
+    if (!target || !observation?.evidenceCapture) return { index, cardName, target: binding, evaluation: null, error: target ? null : "HISTORICAL_TARGET_MISSING" };
+    try {
+      const evaluation = audit.evaluateNormalizedRewardsCapture(cardName, target.claims, security.decodeNormalizedEvidenceCapture(observation.evidenceCapture));
+      return { index, cardName, target: binding, evaluation, error: null };
+    } catch (error) {
+      return { index, cardName, target: binding, evaluation: null, error: "HISTORICAL_REPLAY_FAILED: " + String(error?.message || error).slice(0, 200) };
+    }
+  });
+  process.stdout.write(JSON.stringify({ parentProfile: parentProfileBase, entries }) + "\n");
+} else {
 const targets = audit.buildRewardsEvidenceTargets(catalog).map((target) => ({ cardName: target.cardName, claims: target.claims, claimSetHash: audit.stableHash(target.claims) }));
 const targetByName = new Map(targets.map((target) => [target.cardName, target]));
 const evaluations = Object.fromEntries(artifact.observations.filter((observation) => observation.evidenceCapture).map((observation) => {
@@ -98,3 +121,4 @@ const evaluations = Object.fromEntries(artifact.observations.filter((observation
 process.stdout.write(JSON.stringify({ parentProfile: { commit: COMMIT, algorithmVersion: "rewards-semantic-evidence-v5", closure: CLOSURE,
   inputDigests: { artifactSha256: snapshot.artifactSha256, catalogSha256: snapshot.catalogSha256 },
   hostImportPolicy: { safe: [...SAFE_HOST_MODULES].sort(), restrictedReadOnly: ["node:fs:public/data/catalog.json"], denied: Object.keys(DENIED_HOST_EXPORTS).sort(), osLevelNetworkSandbox: process.env.HISTORICAL_NETWORK_SANDBOX === "macos-sandbox-exec-deny-network" } }, targets, evaluations }) + "\n");
+}

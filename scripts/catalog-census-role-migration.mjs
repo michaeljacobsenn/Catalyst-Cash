@@ -19,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v34.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v35.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +207,19 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v35.1 (evaluator-identity acceptance policy: the runtime's supported identities, the one
+  // pinned v5 receipt and the per-identity provenance type; deterministic units only) chains
+  // to the immutable v34.1 head, with its source reproduced at 5ebb0689, whose census equals
+  // the v34.1 target.
+  "catalog-census-role-migration-v35.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v34.1.json",
+    rawSha256: "36bc4773a0ae1e55f48e4f931dc32f5b46386bdac2547688dba1c7a7a4f9d6fa",
+    artifactCanonicalHash: "2d7746fd4c00da4279d5666092da35d5e7e644beaa7c337bc5420d2136ec3238",
+    retainedAtCommit: "5ebb068906256df478bd9779345ca8ccbf45a808",
+    sourceCommit: "5ebb068906256df478bd9779345ca8ccbf45a808",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+  }),
   // v34.1 (restricted-reward programs: two evidence-bound canonical facts, the interim
   // card-to-program policy table, and the derived copy and module units that use them)
   // chains to the immutable v33.1 head, with its source reproduced at 8472e7d9, the

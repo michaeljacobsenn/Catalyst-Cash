@@ -30,10 +30,10 @@ function historicalWorker(artifact) {
   const result = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1) (allow default) (deny network*)", process.execPath, "--experimental-vm-modules", WORKER, "--stdin-snapshot"], { cwd: ROOT, input, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env: { PATH: process.env.PATH, HISTORICAL_NETWORK_SANDBOX: "macos-sandbox-exec-deny-network" } });
   expect(result.status).toBe(0); return JSON.parse(result.stdout);
 }
-function validInactiveReceiptInputs() {
+function validInactiveReceiptInputs(version = "rewards-semantic-evidence-v6") {
   const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH)); const surface = { freshness: { tightDays: 1 } }; const targets = buildRewardsEvidenceTargets(catalog); const target = targets[0];
-  const observations = [{ cardName: target.cardName, cohort: target.cohort, sourceUrl: target.sourceUrl, sourceOrigin: target.sourceOrigin, claimSetHash: target.claimSetHash, rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash, algorithmVersion: "rewards-semantic-evidence-v6", observedAt: "2026-09-16T00:00:00.000Z", fetchStatus: "OK", semanticStatus: "VERIFIED", semanticReason: null, contentHash: "a".repeat(64), evidenceCapture: { captureHash: "b".repeat(64) }, identityProof: { status: "PROVED" }, claimResults: target.claims.map((claim) => ({ claimId: claim.id, status: "PROVED" })) }];
-  const artifact = { schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v6", generatedAt: "2026-09-16T00:00:00.000Z", rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG), surfaceContractHash: "c".repeat(64), sourceRegistryHash: stableHash(targets.map((entry) => ({ cardName: entry.cardName, sourcePolicyHash: entry.sourcePolicyHash }))), policy: { freshnessSlaDays: 1 }, catalogDebt: [], catalogDebtHash: stableHash([]), observations, observationsHash: stableHash(observations) };
+  const observations = [{ cardName: target.cardName, cohort: target.cohort, sourceUrl: target.sourceUrl, sourceOrigin: target.sourceOrigin, claimSetHash: target.claimSetHash, rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash, algorithmVersion: version, observedAt: "2026-09-16T00:00:00.000Z", fetchStatus: "OK", semanticStatus: "VERIFIED", semanticReason: null, contentHash: "a".repeat(64), evidenceCapture: { captureHash: "b".repeat(64) }, identityProof: { status: "PROVED" }, claimResults: target.claims.map((claim) => ({ claimId: claim.id, status: "PROVED" })) }];
+  const artifact = { schemaVersion: 2, algorithmVersion: version, generatedAt: "2026-09-16T00:00:00.000Z", rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG), surfaceContractHash: "c".repeat(64), sourceRegistryHash: stableHash(targets.map((entry) => ({ cardName: entry.cardName, sourcePolicyHash: entry.sourcePolicyHash }))), policy: { freshnessSlaDays: 1 }, catalogDebt: [], catalogDebtHash: stableHash([]), observations, observationsHash: stableHash(observations) };
   return { artifact, catalog, surface };
 }
 
@@ -92,8 +92,8 @@ describe("corrected v6 derivation", () => {
     expect(() => validatePinnedParentSnapshot({ artifact: altered, artifactBytes, ...loadPinnedParentInputs(ROOT), historicalTargets: buildRewardsEvidenceTargets(JSON.parse(fs.readFileSync(CATALOG_PATH))) })).toThrow("V6_PARENT_ARTIFACT_OBJECT_BYTES_MISMATCH");
   });
 
-  it("rejects a valid-shape inactive v6 artifact at the active v5 receipt version boundary", () => {
-    const receiptInputs = validInactiveReceiptInputs(); expect(() => buildRewardsEvidenceReceipt({ ...receiptInputs, now: new Date("2026-09-16T00:00:00.000Z"), verifiedPromotedCardNames: [] })).toThrow("algorithmVersion is stale");
+  it("rejects a valid-shape historical v5 artifact at the current v6 receipt version boundary", () => {
+    const receiptInputs = validInactiveReceiptInputs("rewards-semantic-evidence-v5"); expect(() => buildRewardsEvidenceReceipt({ ...receiptInputs, now: new Date("2026-09-16T00:00:00.000Z"), verifiedPromotedCardNames: [] })).toThrow("algorithmVersion is stale");
   });
 
   it("rejects traversal before any authorized output effect", () => {

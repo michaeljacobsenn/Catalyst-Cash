@@ -1,5 +1,5 @@
 import { hashCatalogValueSync } from "../../shared/catalogValueHash.js";
-import { SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./rewardsEvidenceRuntime.js";
+import { isSupportedRewardsEvidenceAlgorithmVersion } from "./rewardsEvidenceRuntime.js";
 import { isVerifiedCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -168,7 +168,7 @@ export function getRewardsDecisionBindingFailure(
   if (!exactKeys(binding, ROOT_KEYS)) return "record_evidence_binding_invalid";
   if (
     binding.schemaVersion !== 1 ||
-    binding.adapterId !== SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION ||
+    !isSupportedRewardsEvidenceAlgorithmVersion(binding.adapterId) ||
     binding.surfaceId !== "REWARDS_CATALOG" ||
     binding.recordId !== "rewards-card:" + normalizeIdentity(cardName) ||
     !RECORD_ID_PATTERN.test(binding.recordId) ||

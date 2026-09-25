@@ -95,6 +95,21 @@ describe("rewards catalog synchronization", () => {
       .toThrow(/evidence receipt is missing or invalid/);
   });
 
+  it("applies the runtime identity rules: v5 only for the pinned receipt, never its observations relabelled", () => {
+    const pinned = fixturePayload();
+    pinned.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
+    expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v5");
+    expect(() => validateBundledRewardsPayload(pinned)).not.toThrow();
+    const edited = fixturePayload();
+    edited.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
+    edited.REWARDS_EVIDENCE.generatedAt = "2026-09-12T11:28:09.004Z";
+    expect(() => validateBundledRewardsPayload(edited)).toThrow(/fails the evaluator identity rules/);
+    const relabelled = fixturePayload();
+    relabelled.REWARDS_EVIDENCE = { ...structuredClone(REWARDS_EVIDENCE_RECEIPT), algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      generatedAt: "2026-09-24T00:00:00.000Z" };
+    expect(() => validateBundledRewardsPayload(relabelled)).toThrow(/fails the evaluator identity rules/);
+  });
+
   it("loads the real app-bundle rewards source through a no-write build", async () => {
     const payload = await loadBundledRewardsPayload();
     expect(Object.keys(payload.REWARDS_CATALOG).length).toBeGreaterThanOrEqual(300);

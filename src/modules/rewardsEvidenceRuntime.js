@@ -1,4 +1,4 @@
-import { validateNativeRewardsProofAssociation } from "../../shared/catalogValueHash.js";
+import { hashCatalogValueSync, validateNativeRewardsProofAssociation } from "../../shared/catalogValueHash.js";
 import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
@@ -11,7 +11,67 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const EVIDENCE_HASH_PATTERN = /^[a-f0-9]{64}$/;
 
-export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
+// A receipt names the one evaluator identity that produced every row. v6 is the current
+// evaluator; v5 is historical and stays valid for receipts it produced (the bundled one).
+// A row's record binding must name its receipt's identity, so rows never mix identities.
+export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v6";
+export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS = Object.freeze([
+  "rewards-semantic-evidence-v5",
+  SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
+]);
+
+export function isSupportedRewardsEvidenceAlgorithmVersion(value) {
+  return SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS.includes(value);
+}
+
+// No producer emits v5 any more, so a v5 label can only be one of the receipts v5 really
+// produced. The bundled 2026-09-12 receipt (also published in public/ and site/ catalog.json)
+// is the only one; any other v5-labelled receipt is refused. Hashed on every check: receipts
+// are plain objects, and an admission must not outlive a later in-place change.
+export const HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES = Object.freeze([
+  "96e46a8fde3d911ebfe7609081ed4fd0fe7b8d63a31288138aee73e31bbb27b0",
+]);
+
+// Its observations stay v5 observations under any other label: a row carrying one of their
+// (capture, observed instant) pairs is refused in a receipt that names another identity, however
+// the rest of the receipt is changed, and whatever format the instant is written in. Pinned here
+// rather than read from the bundled receipt, so the rule holds in builds that bundle a different
+// receipt. (Rows must also state observedAt canonically; see receiptRowMatchesCatalog.)
+export const HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS = Object.freeze([
+  "04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8@2026-09-12T02:08:14.107Z",
+  "437d76ff2acb8ca3456385c992219cc7fffab05cd7088fcd00f65f2c88e79bb9@2026-09-12T02:08:06.165Z",
+  "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb@2026-09-12T02:08:17.897Z",
+  "8fc096f40e811ded56f49a05ca7259302fc3d1b262dae46bdb7018480635e790@2026-09-12T02:08:11.026Z",
+  "a68056e54c2648daeb6ebad67b0822de33b3177521505b6f175b1bf106c8d07f@2026-09-11T13:52:21.934Z",
+  "ab06b7612cc49e21f2a151a384e7c3971cb02fcbcd4899a87f4af74a2db171f6@2026-09-11T13:52:07.046Z",
+  "c04434db51b3e16a491fd6da0fb7a0b3a3eb9bd5c28132e67ae448dcf856c476@2026-09-12T02:08:05.521Z",
+  "c29cb97a36d240985ee18a99c1c1a0c34bce34c7f745d2e1ddd0d54ec13e2ed0@2026-09-12T02:08:12.109Z",
+  "d347d3f95dcb2252a0795e0a4df2ca6e6d6e5a7401e8d1259803b0535f8d65b9@2026-09-11T13:51:42.216Z",
+  "dbfe946cf1a623a2729310c6a76179776f0b5d73c1ec47563c74b6d49dbc4d13@2026-09-12T02:08:17.424Z",
+  "e73e19baada799cae6e8012861929ade7963c71f646bec5f833e233414eb2f59@2026-09-12T02:08:13.542Z",
+  "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da@2026-09-12T02:08:14.688Z",
+  "f81da154c0850b04fe0f529774654179109dcc1db7050c39b0b08f089b0e55c2@2026-09-12T02:08:12.878Z",
+  "fa1ca630803a3bae85b27853b4cc75f19bd4e40e83c064cb5be6cb2d7d95dd35@2026-09-11T13:51:56.406Z",
+  "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0@2026-09-12T02:08:15.550Z",
+]);
+
+function isHistoricalV5Observation(row) {
+  const instant = Date.parse(String(row?.observedAt ?? ""));
+  return Number.isFinite(instant) && HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS.some((entry) => {
+    const separator = entry.indexOf("@");
+    return entry.slice(0, separator) === row.evidenceCaptureHash && Date.parse(entry.slice(separator + 1)) === instant;
+  });
+}
+
+/** The identity rules a receipt must meet before any row is read (also applied at bundle sync). */
+export function isRewardsEvidenceReceiptIdentityAdmitted(receipt) {
+  if (receipt?.algorithmVersion === "rewards-semantic-evidence-v5") {
+    return HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES.includes(hashCatalogValueSync(receipt));
+  }
+  const rows = isPlainEvidenceObject(receipt?.rows) ? Object.values(receipt.rows) : [];
+  return !rows.some((row) => isPlainEvidenceObject(row) && isHistoricalV5Observation(row));
+}
+
 export const HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS = 1;
 
 function strictHttpsEvidenceUrl(value) {
@@ -90,7 +150,9 @@ function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
   if (!Array.isArray(receiptRow.provedClaimIds) || receiptRow.provedClaimIds.length === 0) return false;
   if (new Set(receiptRow.provedClaimIds).size !== receiptRow.provedClaimIds.length) return false;
   if (!receiptRow.provedClaimIds.every((claimId) => typeof claimId === "string" && claimId.length > 0)) return false;
-  if (!Number.isFinite(Date.parse(String(receiptRow.observedAt || "")))) return false;
+  // Canonical ISO only (every producer writes toISOString), so one instant has one spelling.
+  const observedMs = Date.parse(String(receiptRow.observedAt || ""));
+  if (!Number.isFinite(observedMs) || new Date(observedMs).toISOString() !== receiptRow.observedAt) return false;
   const sourceUrl = receiptSourceUrl(receiptRow);
   if (!sourceUrl) return false;
   for (const hash of [
@@ -114,13 +176,16 @@ function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
 export function validateRewardsEvidenceReceipt(receipt, catalog) {
   if (!isPlainEvidenceObject(receipt) || !isPlainEvidenceObject(catalog)) return false;
   if (receipt.schemaVersion !== REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION) return false;
-  if (receipt.algorithmVersion !== SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION) return false;
+  if (!isSupportedRewardsEvidenceAlgorithmVersion(receipt.algorithmVersion)) return false;
+  if (!isRewardsEvidenceReceiptIdentityAdmitted(receipt)) return false;
   if (receipt.freshnessSlaDays !== HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS) return false;
   if (receipt.surfaceContractHash !== REWARDS_EVIDENCE_RECEIPT.surfaceContractHash) return false;
   if (!Number.isFinite(Date.parse(String(receipt.generatedAt || "")))) return false;
   if (!isPlainEvidenceObject(receipt.rows) || Object.keys(receipt.rows).length === 0) return false;
   return Object.entries(receipt.rows).every(([cardName, receiptRow]) =>
-    receiptRowMatchesCatalog(cardName, receiptRow, catalog) && validateNativeRewardsProofAssociation(receipt, receiptRow)
+    receiptRowMatchesCatalog(cardName, receiptRow, catalog)
+    && (receiptRow.recordEvidenceBinding == null || receiptRow.recordEvidenceBinding.adapterId === receipt.algorithmVersion)
+    && validateNativeRewardsProofAssociation(receipt, receiptRow)
   );
 }
 

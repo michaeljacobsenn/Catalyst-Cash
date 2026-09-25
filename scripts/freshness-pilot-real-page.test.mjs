@@ -23,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { getRewardsEvidenceFreshnessFailure, validateRewardsEvidenceReceipt } from "../src/modules/rewardsEvidenceRuntime.js";
 import { buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.mjs";
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
@@ -354,6 +355,88 @@ describe("through the production anchor, the accepted reader and the compiler (T
     expect(row.recordEvidenceBinding.coveredProofUnits).toEqual(
       ["claim:rate:catch-all", "identity:product", "receipt:observedAt", "receipt:sourceAuthority", "receipt:sourcePolicy"]);
     expect(compiled.receipt.rows["Costco Anywhere Visa Card by Citi"]).toBeUndefined();
+  });
+
+  it("never certifies a merchant-restricted card as cash: the reviewed spec, the reader and the compiler each refuse", async () => {
+    const TMOBILE_ID = "rewards-card:t-mobile-visa";
+    const tmobile = retainedPage("t-mobile-visa-capture-14.json");
+    const instant = tmobile.response.observedAt;
+    // The reviewed registration gateway admits only its pinned PayPal package, so this record rides the
+    // unregistered disposable path of the Costco/PayPal anchor above (TEST keys, its own retrieval instant).
+    async function anchorWith(proofSpecRecords, pageBytes, use) {
+      const probe = await createDisposableNativeRewards({ now: instant, snapshot: SNAPSHOT, parent: tmp,
+        selected: [TMOBILE_ID], realPages: { [TMOBILE_ID]: pageBytes }, proofSpecRecords,
+        planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+          appPlan: await buildCatalogRecordWatchPlan({ generatedAt: instant }), cohort: pilotCohortFromManifest(MANIFEST),
+          hashJson: runtimeHash, generatedAt: instant }).plan,
+        recordExpiryOffsetsMs: { [TMOBILE_ID]: 86_400_000 } });
+      try {
+        const attempt = await publishDisposableFullAttempt(probe, { now: instant, retrievedAtFor: () => instant });
+        const assembly = await disposableAnchorAssemblyInputs(probe, { now: instant, published: attempt });
+        const realAnchor = await assemblePilotAnchorFromPublishedAttempt({ ...assembly, appSnapshotCommit: SNAPSHOT,
+          signRecordJudge: await disposableRecordJudgeSigner(probe, { attemptId: attempt.attempt.attemptId }) });
+        if (!probe.ledger.getMeta("governed_release_id")) probe.ledger.setMeta("governed_release_id", assembly.releaseId);
+        await use(probe, realAnchor);
+      } finally { probe.cleanup(); }
+    }
+    const withCurrency = (template) => {
+      const records = structuredClone(SPEC.records);
+      const record = Array.isArray(records) ? records.find((entry) => entry.recordId === TMOBILE_ID) : records[TMOBILE_ID];
+      record.assertions.push({ fieldPath: "/currency", basis: "DERIVED_FROM_ISSUER_TEXT", encoding: "DECLARED_TERM",
+        templates: [template], renderings: { "cash back": "CASH" } });
+      return records;
+    };
+    // 1. The reviewed spec has no basis for the card's /currency (the issuer never states cash): the builder refuses.
+    await expect(anchorWith(SPEC.records, tmobile.bytes, async () => {})).rejects.toThrow("PILOT_PROOF_SPEC_INCOMPLETE");
+    // 2. A forged TEST spec entry cannot make the real page say cash: the fact is not on the page.
+    await expect(anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), tmobile.bytes, async () => {})).rejects.toThrow();
+    // 3. SYNTHETIC adversarial substitution: the retained page with one inserted false sentence that the forged
+    //    spec reads as CASH. Builder and reader accept it; the compiler must still withhold the verified row.
+    const marker = "<p>There is no annual fee with the T-Mobile Visa.</p>";
+    expect(tmobile.bytes.toString("utf8").split(marker).length).toBe(2);
+    const adversarialBytes = Buffer.from(tmobile.bytes.toString("utf8")
+      .replace(marker, "<p>Earn 2% cash back with the T-Mobile Visa.</p>" + marker));
+    await anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), adversarialBytes, async (probe, realAnchor) => {
+      const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: probe.runtimeRoot,
+        releaseDirectory: realAnchor.directory, ledger: probe.ledger, appSnapshotCommit: SNAPSHOT, asOf: instant });
+      const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: instant });
+      expect(realAnchor.bindings[0].sources[0].captureHash).toBe(sha256(adversarialBytes));
+      expect(compiled.receipt.rows["T-Mobile Visa"]).toBeUndefined();
+      expect(compiled.outcomes.find((outcome) => outcome.recordId === TMOBILE_ID))
+        .toMatchObject({ runtimeBindingPrepared: false, reasonCodes: ["RESTRICTED_PROGRAM_CURRENCY_MISMATCH"] });
+    });
+  }, 300_000);
+
+  it("names the successor evaluator identity end to end, and the runtime refuses relabelled, altered and stale receipts", async () => {
+    const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot,
+      releaseDirectory: anchor.directory, ledger: f.ledger, appSnapshotCommit: SNAPSHOT, asOf: LATEST });
+    const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: LATEST });
+    const receipt = compiled.receipt;
+    const row = receipt.rows["PayPal Cashback Mastercard"];
+    expect(receipt.algorithmVersion).toBe("rewards-semantic-evidence-v6");
+    expect(row.recordEvidenceBinding.adapterId).toBe("rewards-semantic-evidence-v6");
+    expect(row.recordEvidenceProvenance.type).toBe("native-to-v6-derived-provenance");
+    const catalog = JSON.parse(fs.readFileSync("public/data/catalog.json", "utf8")).REWARDS_CATALOG;
+    expect(validateRewardsEvidenceReceipt(receipt, catalog)).toBe(true);
+    // Wrong evaluator: the same v6-built rows under a v5 label, or a binding naming another identity.
+    expect(validateRewardsEvidenceReceipt({ ...receipt, algorithmVersion: "rewards-semantic-evidence-v5" }, catalog)).toBe(false);
+    const mixed = structuredClone(receipt);
+    mixed.rows["PayPal Cashback Mastercard"].recordEvidenceBinding.adapterId = "rewards-semantic-evidence-v5";
+    expect(validateRewardsEvidenceReceipt(mixed, catalog)).toBe(false);
+    const wrongProvenance = structuredClone(receipt);
+    wrongProvenance.rows["PayPal Cashback Mastercard"].recordEvidenceProvenance.type = "native-to-v5-derived-provenance";
+    expect(validateRewardsEvidenceReceipt(wrongProvenance, catalog)).toBe(false);
+    // Altered capture: the semantic capture hash no longer matches the native association.
+    const alteredCapture = structuredClone(receipt);
+    alteredCapture.rows["PayPal Cashback Mastercard"].evidenceCaptureHash = "0".repeat(64);
+    expect(validateRewardsEvidenceReceipt(alteredCapture, catalog)).toBe(false);
+    // Wrong record: the row presented under another card's name.
+    const wrongRecord = structuredClone(receipt);
+    wrongRecord.rows = { "Quicksilver Cash Rewards": receipt.rows["PayPal Cashback Mastercard"] };
+    expect(validateRewardsEvidenceReceipt(wrongRecord, catalog)).toBe(false);
+    // Stale: the TEST receipt is current only at its own historical instant, never at the present.
+    expect(getRewardsEvidenceFreshnessFailure(row, new Date(LATEST), receipt.freshnessSlaDays)).toBeNull();
+    expect(getRewardsEvidenceFreshnessFailure(row, new Date("2026-09-24T12:00:00.000Z"), receipt.freshnessSlaDays)).not.toBeNull();
   });
 
   it("the reader itself refuses an internal-metadata locator on a monetary fact, and a declared term for a number", async () => {

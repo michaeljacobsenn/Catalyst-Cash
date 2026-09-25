@@ -5,6 +5,7 @@ import {
   reconciliationPolicyDisposition,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
+import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 
 function compareCodePoints(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -267,7 +268,7 @@ export function validateReconciledRewardsEvidenceHistory({
     let expected = null;
     if (!target) expected = expectedDisposition(cardName, "TARGET_REMOVED", true);
     else if (current && !equal(current, parent)) expected = null;
-    else if (current && target.algorithmVersion === "rewards-semantic-evidence-v5" && equal(current, parent)
+    else if (current && target.algorithmVersion === REWARDS_EVIDENCE_ALGORITHM_VERSION && equal(current, parent)
       && equal(observationIdentity(parent), observationIdentity(target))) {
       expected = expectedDisposition(cardName, "CURRENT", false);
     } else if (!current) {

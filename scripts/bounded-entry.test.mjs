@@ -159,9 +159,12 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       boundedAttemptId: receiptRows[0].attempt_id });
     const receipts = JSON.parse(exported.artifacts.find(a => a.name === 'transport-provenance-receipts.json').bytes);
 
+    // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
     assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: 10,
-      eligibleRecordCount: 8, selectedDebtRecordCount: 2, unavailableRecordCount: 331 },
+      eligibleRecordCount: 6, selectedDebtRecordCount: 4, unavailableRecordCount: 333 },
     JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
+    assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
+      .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
     assert.equal(compiled.nativeOutcomes.length, 10);
     assert.deepEqual(compiled.reportCapability.publicationAuthorization, false);
     assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);

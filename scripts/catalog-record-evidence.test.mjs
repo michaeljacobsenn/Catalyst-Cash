@@ -102,8 +102,8 @@ function fixture() {
 }
 
 describe("record-level catalog evidence", () => {
-  it("recognizes the published v5 semantic receipt without treating it as record authority", () => {
-    expect(REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
+  it("recognizes the published historical v5 semantic receipt without treating it as record authority", () => {
+    expect(REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v6");
     expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v5");
     expect(REWARDS_EVIDENCE_RECEIPT.rows).toHaveProperty("Alliant Cashback Visa Signature Credit Card");
   });

@@ -194,21 +194,27 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     expect(result.exactCandidateDebtCount).toBe(targets.filter((target) => target.cohort === "EXACT_NAME_CANDIDATE_DEBT").length);
     expect(result.unmatchedDebtCount).toBe(targets.filter((target) => target.cohort === "UNMATCHED_EVIDENCE_DEBT").length);
     expect(result.verifiedPromotedCount).toBe(0);
-    expect(result.artifact.observations).toHaveLength(200);
-    expect(result.observedRowCount).toBe(200);
-    expect(result.artifact.retainedHistory).toHaveLength(20);
+    // Every parent is a historical v5 record and the targets are the current v6 identity, so
+    // none is carried forward as current: all 220 are retained, none relabelled.
+    expect(result.artifact.observations).toHaveLength(0);
+    expect(result.observedRowCount).toBe(0);
+    expect(result.artifact.retainedHistory).toHaveLength(220);
     expect(result.artifact.accounting).toMatchObject({
-      parentObservationCount: 220, currentObservationCount: 200, retainedHistoryCount: 20,
-      policyDebtCount: 1, missingCurrentTargetCount: 124,
+      parentObservationCount: 220, currentObservationCount: 0, retainedHistoryCount: 220,
+      policyDebtCount: 1, missingCurrentTargetCount: 324,
     });
-    expect(result.artifact.dispositions.filter((entry) => entry.disposition === "CURRENT")).toHaveLength(200);
-    expect(result.artifact.dispositions.filter((entry) => entry.disposition === "SEMANTIC_SUCCESSOR_REQUIRED")).toHaveLength(20);
+    expect(result.artifact.dispositions.filter((entry) => entry.disposition === "CURRENT")).toHaveLength(0);
+    expect(result.artifact.dispositions.filter((entry) => entry.disposition === "SEMANTIC_SUCCESSOR_REQUIRED")).toHaveLength(218);
+    // The accepted exact Costco profile (1e7ba356) classifies, and only classifies, its two records.
+    expect(result.artifact.dispositions.filter((entry) => entry.disposition === "EXACT_DERIVATIVE").map((entry) => entry.cardName))
+      .toEqual(["Costco Anywhere Visa Business Card by Citi", "Costco Anywhere Visa Card by Citi"]);
+    expect(result.artifact.dispositions.every((entry) => entry.retained === true)).toBe(true);
     expect(result.artifact.policyDebt).toEqual([expect.objectContaining({
       disposition: "SEMANTIC_SUCCESSOR_REQUIRED", observation: replacement,
     })]);
     expect(result.artifact.reconciliationPolicy).toMatchObject({
       schemaVersion: 5,
-      semanticProfiles: [],
+      semanticProfiles: [expect.objectContaining({ profileId: "COSTCO_V5_TO_V6_EXACT_DERIVATIVE" })],
     });
     expect(result.artifact.policyDebtHash).toMatch(/^[a-f0-9]{64}$/);
     expect(result.artifact.predecessorEnvelope.parentArtifactHash)
@@ -246,7 +252,7 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       parentArtifactHash: parentHashMismatchHash, catalog, asOf: AS_OF,
     })).toThrow("PARENT_ARTIFACT_INVALID:observationsHash does not match observations");
     const substitutedTarget = structuredClone(result.artifact);
-    substitutedTarget.observations[0].rowFactHash = "0".repeat(64);
+    substitutedTarget.observations = [{ ...replacement, rowFactHash: "0".repeat(64) }];
     substitutedTarget.observationsHash = stableHash(substitutedTarget.observations);
     expect(() => validateHistoricalRewardsProjection({
       artifact: substitutedTarget, parentArtifact: existing,

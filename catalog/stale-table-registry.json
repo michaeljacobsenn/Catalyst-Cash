@@ -218,6 +218,17 @@
       "reviewedAt": "2026-07-27"
     },
     {
+      "path": "shared/catalogValueHash.js",
+      "binding": "NATIVE_DERIVED_PROVENANCE_TYPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
+    },
+    {
       "path": "shared/financialPolicy.js",
       "binding": "CREDIT_UTILIZATION_POLICY",
       "kind": "table",
@@ -9102,6 +9113,28 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
       "binding": "HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS",
       "kind": "claim",
       "scope": "auto",
@@ -9302,6 +9335,17 @@
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
     },
     {
       "path": "src/modules/rewardsHistory.ts",

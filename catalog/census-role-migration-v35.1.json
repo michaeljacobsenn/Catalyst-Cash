@@ -1,0 +1,481 @@
+{
+  "schemaVersion": 6,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v35.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v34.1.json",
+    "rawSha256": "36bc4773a0ae1e55f48e4f931dc32f5b46386bdac2547688dba1c7a7a4f9d6fa",
+    "artifactCanonicalHash": "2d7746fd4c00da4279d5666092da35d5e7e644beaa7c337bc5420d2136ec3238",
+    "retainedAtCommit": "5ebb068906256df478bd9779345ca8ccbf45a808",
+    "reproducedTargetSnapshotHash": "e74a79322af2e363d96553a6fd285136962e9e16928e536476d00d8e853ef887"
+  },
+  "sourceAttestation": {
+    "sourceCommit": "5ebb068906256df478bd9779345ca8ccbf45a808",
+    "sourceSummarySha256": "71d3eefb5c9bbdf7264467d5931bc22ea14e2c227bb47454a7194a9687de6534",
+    "sourceSummaryCanonicalHash": "0a1be1e56012df1ae51f318faac689b04d7cd57ec9657dfe3c2339e3201a2b09",
+    "surfaceCensusScriptSha256": "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "5ebb068906256df478bd9779345ca8ccbf45a808",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "f49434a9996c62fc44975d039e908b447297a78944e893ef4d6b109e50fa2147",
+    "coverageUnitCount": 15624,
+    "coverageUnitHash": "7b8c5787f0f86604ae03bdc7b03f40b0f55f4b1c03632e3d6a5fb8cad8e97d0f",
+    "factUnitCount": 2523,
+    "factUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
+    "deterministicUnitCount": 3668,
+    "deterministicUnitHash": "422c6a2255dda9aeea63a506d43c0ce7225dcf674bd439118999242a27369006",
+    "derivedUnitCount": 6555,
+    "derivedUnitHash": "7bcdd139d266ed3d119b4cc5c1c53a3101d01b58beaabf5940277f1dd4e758ef",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3668,
+      "CANONICAL_FACT": 2523,
+      "DERIVED": 6555,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "4033aa50ad204f9f0d78f3b1cb45797086dc1eaf0121f139545ec89c3578998b",
+    "roleBindingHash": "c49af95f5d93c06b86b8858687468a246408119d4261d4e04436aab61a8c64d5",
+    "unitSetHash": "7931b6c6890ec67b6aeb07e8b638f7a04d7ecb0f4976ddc068244a8a0d3ff1f8",
+    "baselineCanonicalHash": "2d7746fd4c00da4279d5666092da35d5e7e644beaa7c337bc5420d2136ec3238"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "5ebb068906256df478bd9779345ca8ccbf45a808",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "0dda6c47505b1e3728e1e442b1c39845399b4fe591d15d5ba0b579f08b98f80b",
+    "coverageUnitCount": 15644,
+    "coverageUnitHash": "99222018a2a82032a540b83609bc261542638ff7304c1fde1c0fd4a230c76ba3",
+    "factUnitCount": 2523,
+    "factUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
+    "deterministicUnitCount": 3688,
+    "deterministicUnitHash": "6203cbe5c5fe3a528ef0084c60fdff48cec4faf4fdbf0528ce65a59592f4c7b7",
+    "derivedUnitCount": 6555,
+    "derivedUnitHash": "7bcdd139d266ed3d119b4cc5c1c53a3101d01b58beaabf5940277f1dd4e758ef",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3688,
+      "CANONICAL_FACT": 2523,
+      "DERIVED": 6555,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "fcc71124efe8d5f3e4a9d438ac3f6157fb96ca6eed3f1e3d1db6d4e0ff426ae4",
+    "roleBindingHash": "a8d959c4408539489f45e9cdf377f33f5fa861526ee68b8d0c8c737f5d830f88",
+    "unitSetHash": "7dfb6a82f76e1acea8ce61374b2f5d19782a9f10bdda57e0f7559e5d3ebd151b"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15624,
+    "targetUnitCount": 15644,
+    "unchangedUnitCount": 15622,
+    "mappedUnitCount": 2,
+    "identityMappedUnitCount": 0,
+    "collapsedSourceUnitCount": 0,
+    "addedUnitCount": 20,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 2
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "targetSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "signal": "input:catalog/stale-table-registry.json",
+      "origin": "catalog/stale-table-registry.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:7438f750d5b252a2995ce70eb8a5a13fb0668d21a237865300ad45f417535626",
+          "entityPath": "$/entries",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
+          "targetSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
+          "sourceValueHash": "b46e293939325a2429e3f079857fcf52bfe1d025786d940bf2e38b8788aa92ff",
+          "targetValueHash": "55cb25ac068f471c9515be064b72a9b4e3b2fe94ac3d33cd77b804c1beed058b"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "REWARDS_CATALOG",
+      "targetSurfaceId": "REWARDS_CATALOG",
+      "signal": "semantic-registry:REWARDS_CATALOG",
+      "origin": "catalog/stale-table-registry.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:78c2a8c6c5dacb428f827aaf94a8ca0ccd5f25156dda6af18d3d08c41168eb09",
+          "entityPath": "$semantic-registry/REWARDS_CATALOG",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a4d30245f6d2704fea6b99a13141807f611cea95cf136cfc781cf281d4df9924",
+          "targetSemanticIdentityHash": "a4d30245f6d2704fea6b99a13141807f611cea95cf136cfc781cf281d4df9924",
+          "sourceValueHash": "0f0d04be1daf61e1804defd20d872436f26fb9cf1e9a1411758430f448dc053d",
+          "targetValueHash": "c81726c4306241f94c2393fe39b56b1ddafbd93808252e468d01b343b8fb51bf"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [],
+  "collapseMappings": [],
+  "additions": [
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:089b9091d8223ebd55fbc96cf84232d679912ddc386fc9fed4403ee489567808",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=437d76ff2acb8ca3456385c992219cc7fffab05cd7088fcd00f65f2c88e79bb9@2026-09-12T02:08:06.165Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:089b9091d8223ebd55fbc96cf84232d679912ddc386fc9fed4403ee489567808",
+        "semanticIdentityHash": "6889121451cf45d810856f70cf83b9a11e28055a9845132d30c0eb84d359ff9b",
+        "valueHash": "1e4f5f9972d6b03e28481a54f6ce201780cd15b07dfbc2702a2f51f22dbfd8ca"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:136b58fda08f1359a311cac78b6906d1fa94172c41679cd7386d6bd6b34b8e75",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=c29cb97a36d240985ee18a99c1c1a0c34bce34c7f745d2e1ddd0d54ec13e2ed0@2026-09-12T02:08:12.109Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:136b58fda08f1359a311cac78b6906d1fa94172c41679cd7386d6bd6b34b8e75",
+        "semanticIdentityHash": "c4008c293f3004e07b394f7f61aaf966d0b845c693fe724402483a32da3ed244",
+        "valueHash": "2c4f997fa15bb63b0b5565d51d430dc8f604eec25169da9ad72be67e15f89ac9"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:1ef5c73a8eb3ff0e813ebfc09c7ed6384c01cb01f6e0307d98fc0c3a6209d90a",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=dbfe946cf1a623a2729310c6a76179776f0b5d73c1ec47563c74b6d49dbc4d13@2026-09-12T02:08:17.424Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1ef5c73a8eb3ff0e813ebfc09c7ed6384c01cb01f6e0307d98fc0c3a6209d90a",
+        "semanticIdentityHash": "ca20b17ff180c16e0597bbe0177a23d1f7b775a3bf33533e069fe0e8b50dd721",
+        "valueHash": "3e8d4bfc7f7761ae29fea1adef8d3f23afb72f07d538bf33a2b41d666859be72"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:206bd09a80087f1e29d8e508c66efad859f8570f56a9342364f585e7b33f8f48",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=e73e19baada799cae6e8012861929ade7963c71f646bec5f833e233414eb2f59@2026-09-12T02:08:13.542Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:206bd09a80087f1e29d8e508c66efad859f8570f56a9342364f585e7b33f8f48",
+        "semanticIdentityHash": "56e0d25c42379f300147a000d906c56dd6500c41db989d584a6dceb752a53c3c",
+        "valueHash": "08f6bc2c9625a4ba1bb1aabc7763d42ca237ae7a4ada58ca6a8789dcb34762b0"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:2ea2001e404693ffb926a059938f377baae15166d5572e074358f030bc9106ac",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=fa1ca630803a3bae85b27853b4cc75f19bd4e40e83c064cb5be6cb2d7d95dd35@2026-09-11T13:51:56.406Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2ea2001e404693ffb926a059938f377baae15166d5572e074358f030bc9106ac",
+        "semanticIdentityHash": "eafd612e441c1f1e453a3facb2875cbd29d516796e2a762618ce75ac036d0679",
+        "valueHash": "41a0555a4ef60d537059c7a83ebf6c9322880dc6de10fc8b8f0acfda133da012"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:484723add2d8988006b4fb41cd96b5d8b83b9b70b4dfd3173e8d122d9a97a369",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=96e46a8fde3d911ebfe7609081ed4fd0fe7b8d63a31288138aee73e31bbb27b0",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:484723add2d8988006b4fb41cd96b5d8b83b9b70b4dfd3173e8d122d9a97a369",
+        "semanticIdentityHash": "4525dcb6a1c2cb9cd92223563fefe6e0e6b19eabcbcc0b6a408a6d551d568c8a",
+        "valueHash": "6a78dcdd1586bb8c711b1334ad034f4bf1589631317fc308107dfc434a579d65"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:493d20e938f4bfc1403857e8b89be8b364a5673ce039b56848bf93f76acef410",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=c04434db51b3e16a491fd6da0fb7a0b3a3eb9bd5c28132e67ae448dcf856c476@2026-09-12T02:08:05.521Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:493d20e938f4bfc1403857e8b89be8b364a5673ce039b56848bf93f76acef410",
+        "semanticIdentityHash": "39e05aeb2990582bee97db8fe7607b2ddb314f8cd6fa0eb85b7ee6fb00f5950f",
+        "valueHash": "d6eecd0acea33ec30e70cd4d2393119cedf6d856da060e6957ba59b55f5a0fd9"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:5260290b7300c04570f93f301c794fc9953712f3237b93e47ffaf7cd6403c7cf",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8@2026-09-12T02:08:14.107Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5260290b7300c04570f93f301c794fc9953712f3237b93e47ffaf7cd6403c7cf",
+        "semanticIdentityHash": "70974c4ad3ac745e86b6513e9ff6340df9d0e8194bf66081571b1a026bb569ce",
+        "valueHash": "83ac6218780273819bd36023e09ce10f76a8a8d80358e1cfa3214fcf90a88149"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:53eba2a12731b375dda2bcf774a877b5775de502fa243f46890add956ff3f0dd",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=f81da154c0850b04fe0f529774654179109dcc1db7050c39b0b08f089b0e55c2@2026-09-12T02:08:12.878Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:53eba2a12731b375dda2bcf774a877b5775de502fa243f46890add956ff3f0dd",
+        "semanticIdentityHash": "4445a71cc79d89aa3cab4cc849d7c4f0e5d5d2f366eae018a87996362fbc12fc",
+        "valueHash": "2ddf2b2fadfce386a6188f9b1162b15352a27cad78857db45a9ab41396e517e9"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:5689b32512ed076ae715ad48e3a8d221fd653b06aa5a76e15bb6d5e3259b37c0",
+        "signal": "table:shared/catalogValueHash.js#NATIVE_DERIVED_PROVENANCE_TYPES",
+        "origin": "shared/catalogValueHash.js",
+        "entityPath": "$/rewards-semantic-evidence-v6",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5689b32512ed076ae715ad48e3a8d221fd653b06aa5a76e15bb6d5e3259b37c0",
+        "semanticIdentityHash": "dda62e5823521f57a169b661c339193cb6b7717eefec664b2051984951c67523",
+        "valueHash": "4d2d9f8c6638f9377d91fc01c8c0e8e782fa11fb06bf0edcca9dece7d7e116d9"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:74b51ecabc539f880acba02d81f80d11f299970803344ecf55d94391bd3dd221",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb@2026-09-12T02:08:17.897Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:74b51ecabc539f880acba02d81f80d11f299970803344ecf55d94391bd3dd221",
+        "semanticIdentityHash": "c4445b0a9454c20444fcf2268309cd92f38b98626bd5218d2b3ab2fe6c152cdd",
+        "valueHash": "a1a49da0eb9bbaca3abc8ceb8ee4f2454ec642adc83f6819ccc664ea07359bc9"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:7b0a4d5c1c9df2d5692b9058f8b4b1c072a7b761b5006af558ac77af0d1ab345",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@index=1",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7b0a4d5c1c9df2d5692b9058f8b4b1c072a7b761b5006af558ac77af0d1ab345",
+        "semanticIdentityHash": "8b770c8f8077e91a8f1f6680ec70b60f1cb72b9d9d42bd5d74acfd991e6a7a85",
+        "valueHash": "a4ffd2bd902553dc7049093d8a1ac49c36b327d5cb09c1f43e9cb4701bf3082d"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:8270d69b9f36de33731efe567452b287b077d47d33ed85cc2742f6bf5344b995",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=8fc096f40e811ded56f49a05ca7259302fc3d1b262dae46bdb7018480635e790@2026-09-12T02:08:11.026Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:8270d69b9f36de33731efe567452b287b077d47d33ed85cc2742f6bf5344b995",
+        "semanticIdentityHash": "c7fb8e0ef751529f25b18f1115e0c8b6d09f5014dfcb6fdb9a09c2545289ea3e",
+        "valueHash": "f0b62146316c3b257e195844457de385ac53e548149b139b192f87d0a3f05351"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:890628997d7828ac6330aba7062336f57a9e22cc3fccdf066ca033ec25c3210d",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=ab06b7612cc49e21f2a151a384e7c3971cb02fcbcd4899a87f4af74a2db171f6@2026-09-11T13:52:07.046Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:890628997d7828ac6330aba7062336f57a9e22cc3fccdf066ca033ec25c3210d",
+        "semanticIdentityHash": "45a06d1cb2e0d10b1111cdfaa5123a5ca38e194c818b3907ddd6c245b45096c4",
+        "valueHash": "c52ca68aaa59e87efc5c6a84e90c8ea22b02953cd17fd63dbd40d0286906e1ba"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:8c62c38fe527c2f7d4ed90bc19ba1710614dfe0632c7a66d9aa45c33b619d5ea",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=d347d3f95dcb2252a0795e0a4df2ca6e6d6e5a7401e8d1259803b0535f8d65b9@2026-09-11T13:51:42.216Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:8c62c38fe527c2f7d4ed90bc19ba1710614dfe0632c7a66d9aa45c33b619d5ea",
+        "semanticIdentityHash": "485a3b8a5550a8485c9faa2faa41c83c90682670d289e9df72b16531ec2639f7",
+        "valueHash": "16db183263eefe08c27fad6e669a5837eec1bd84ae4b1e5d5a9af4e3ec46f1cd"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:9432d4a6339f3f1de9fefa64c07d1632cbe1b74114c4be72cd04a142d2e3e852",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da@2026-09-12T02:08:14.688Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9432d4a6339f3f1de9fefa64c07d1632cbe1b74114c4be72cd04a142d2e3e852",
+        "semanticIdentityHash": "01268fdc29bac47bdf133954b1896ff9c019dbb156b83ea09eec2c81fe97e8e2",
+        "valueHash": "1f301aa0fbe9ebbbba28e48eb0f2b517edf2c6d41d5291953c7ff9abe4343f96"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:97bcf93ffaeba35e2a2d0f257e490db4813eeb331f57b116d9e680439a712d7f",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=a68056e54c2648daeb6ebad67b0822de33b3177521505b6f175b1bf106c8d07f@2026-09-11T13:52:21.934Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:97bcf93ffaeba35e2a2d0f257e490db4813eeb331f57b116d9e680439a712d7f",
+        "semanticIdentityHash": "89da088484c88ba2834408b9bab732be1bb32a55e0490776ff54cee93fe0c5fa",
+        "valueHash": "7092eb3ed8817f2ece8f7a8d6f6768ba2ef0a5650cd517046bb8c8b150e90d9c"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:b708f7b89a1508bc3dbd963417c9587ae89fbe4a2be9581a7d8217a83ea84d26",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=rewards-semantic-evidence-v5",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b708f7b89a1508bc3dbd963417c9587ae89fbe4a2be9581a7d8217a83ea84d26",
+        "semanticIdentityHash": "98ddfa72210435936dadd9f4d1fab89451670bce343085280548fb2e29c0ecca",
+        "valueHash": "bab8b4fbe161c1462097c3bf44dbe71b7d7ccada6a762eedf696e0c7b0cf31e8"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:e10cd353f0b4617d0ac7c6c112992d7e3cf89fe1f6b27192b07e364eeb297347",
+        "signal": "table:shared/catalogValueHash.js#NATIVE_DERIVED_PROVENANCE_TYPES",
+        "origin": "shared/catalogValueHash.js",
+        "entityPath": "$/rewards-semantic-evidence-v5",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e10cd353f0b4617d0ac7c6c112992d7e3cf89fe1f6b27192b07e364eeb297347",
+        "semanticIdentityHash": "df540b791881b9f12ec4bfc3e513dd932f791d9eb83aa430f9c12bd2a155c470",
+        "valueHash": "13d4b6617656257c30c1a21510a259438eba7a4cceb901724fbf09cd78f4cd90"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "REWARDS_CATALOG",
+        "coverageUnitId": "cu:eade1a16a50d34155853fff50754cff94e56fadfb624ec0ab73109682fc09cb0",
+        "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+        "origin": "src/modules/rewardsEvidenceRuntime.js",
+        "entityPath": "$/@value=fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0@2026-09-12T02:08:15.550Z",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:eade1a16a50d34155853fff50754cff94e56fadfb624ec0ab73109682fc09cb0",
+        "semanticIdentityHash": "db9fdb00e6f64a8d2d191e5492449aeeeffc553567378f867d152baf7b28e9e7",
+        "valueHash": "3248cc729b9b29e6b77575ff5263e4db12b2f43307af6c173ced1f0d3f248273"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    }
+  ],
+  "unchangedUnitSetHash": "e61636a1c431894aebdc337cc3c8c3881f498f1578d979553a427c534fa0e884",
+  "mappingCanonicalHash": "e6fae0aa9acb3800cf4b76f48ac4b99e4d7caabd8b0c5f09b7c10eb5d415e481",
+  "identityMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "additionCanonicalHash": "90f111ddde19a0f54f82a6c53ecb1d36e9505da6b319d45d876bf4be2d11c1fb",
+  "artifactCanonicalHash": "d5fe8ab15513534304f466122c8e4deeb862129f229e707081a4a9721948aee4"
+}

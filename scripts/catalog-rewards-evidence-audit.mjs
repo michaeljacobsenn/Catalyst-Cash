@@ -19,8 +19,11 @@ import {
 
 import { JSDOM, VirtualConsole } from "jsdom";
 
+import { RESTRICTED_REWARD_CURRENCIES } from "../shared/restrictedRewardPrograms.js";
+
 import {
   REWARDS_EVIDENCE_ALGORITHM_VERSION,
+  REWARDS_EVIDENCE_V5_ALGORITHM_VERSION,
   acquireExclusiveEvidenceLock,
   decodeEvidenceBody,
   decodeNormalizedEvidenceCapture,
@@ -505,7 +508,51 @@ function numberForms(value) {
   return [...new Set([raw, comma])];
 }
 
+// v6 (D5): a merchant-restricted program (an exact key of RESTRICTED_REWARD_CURRENCIES)
+// is its own family. Its rate is the issuer's percentage in program units: a rate
+// followed by cash wording never proves it, and no cash value or conversion exists.
+// The proving block (with its headings) must name the unit in a positive statement,
+// in the issuer wording reviewed from the retained product page. `afterRate` wording
+// counts only directly after the matched rate ("2% in rewards"). The evaluator reads
+// this table itself; a program without reviewed wording can never prove.
+const RESTRICTED_DENOMINATION_WORDING = Object.freeze({
+  LLBEAN_BEAN_BUCKS: Object.freeze({ inBlock: Object.freeze(["bean buck", "bean bucks"]), afterRate: Object.freeze([]) }),
+  TMOBILE_REWARDS: Object.freeze({ inBlock: Object.freeze(["t-mobile rewards"]), afterRate: Object.freeze(["in rewards", "in t-mobile rewards"]) }),
+});
+// Cash wording anywhere in the rate's sentence, or in the proving block's heading chain,
+// contradicts a merchant-restricted unit: cash, cash back, money back, rebates, statement or
+// account credits, and deposits to an account. A cash advance, cash equivalent or cash-like
+// transaction is a transaction type, not a reward form, so it is not cash wording.
+const RESTRICTED_CASH_WORDING = new RegExp("\\b(?:"
+  + "cash(?:back)?\\b(?!\\s*-?\\s*(?:advances?|equivalents?|like\\s+transactions?)\\b)"
+  + "|money back\\b|rebates?\\b|statement credits?\\b"
+  + "|credit(?:s|ed)? (?:to|on|toward|towards|against) (?:your )?(?:statement|account)\\b"
+  + "|deposit(?:s|ed)? (?:in|into|to) (?:your )?(?:(?:bank|checking|savings) )?account\\b)");
+// A unit mention in a clause with any of these is not a positive naming of the unit.
+// (Normalized text: "doesn't" reads "doesn t".)
+const RESTRICTED_UNIT_NEGATION = new RegExp("\\b(?:"
+  + "no|not|never|nor|neither|ineligible|excludes?|excluded|excluding|except|without|unavailable|discontinued"
+  + "|instead of|rather than|cannot|can t|won t|doesn t|don t|isn t|aren t|didn t|hasn t|haven t|wasn t|weren t"
+  + "|wouldn t|shouldn t|couldn t)\\b");
+
+function restrictedProgramKey(denomination) {
+  return typeof denomination === "string" && Object.hasOwn(RESTRICTED_REWARD_CURRENCIES, denomination) ? denomination : null;
+}
+
+function restrictedDenominationBinding(denomination) {
+  const program = restrictedProgramKey(denomination);
+  if (!program) return null;
+  const wording = RESTRICTED_DENOMINATION_WORDING[program];
+  return {
+    program,
+    cardKeys: [...RESTRICTED_REWARD_CURRENCIES[program].cardKeys].sort(),
+    inBlock: wording ? normalizedAnchorGroup([...wording.inBlock]) : [],
+    afterRate: wording ? normalizedAnchorGroup([...wording.afterRate]) : [],
+  };
+}
+
 function denominationFamily(denomination) {
+  if (restrictedProgramKey(denomination)) return "restricted";
   const currency = String(denomination || "").trim().toUpperCase();
   if (!currency || currency === "CASH") return "cash";
   if (currency === "AVIOS") return "avios";
@@ -515,7 +562,7 @@ function denominationFamily(denomination) {
 
 function denominationAnchorGroups(denomination) {
   const family = denominationFamily(denomination);
-  if (family === "cash") return [];
+  if (family === "cash" || family === "restricted") return [];
   if (family === "miles") return [["mile", "miles"]];
   if (family === "avios") return [["avios"]];
   return [["point", "points"]];
@@ -525,6 +572,7 @@ function rateTokens(rate, denomination) {
   const family = denominationFamily(denomination);
   return numberForms(rate).flatMap((form) => {
     if (family === "cash") return [form + "%", form + " percent", form + " cash back"];
+    if (family === "restricted") return [form + "%", form + " percent"];
     if (family === "miles") return [form + "x", form + " x", form + " mile", form + " miles"];
     if (family === "avios") return [form + "x", form + " x", form + " avios"];
     return [form + "x", form + " x", form + " point", form + " points"];
@@ -563,7 +611,14 @@ function makeRateClaim({
       ...conditionGroups.map(normalizedAnchorGroup),
     ],
     valueTokens: [...new Set(rateTokens(rate, denomination))].sort(),
-    metadata: { requiredSourceRole: "PRODUCT_OR_TERMS", ...metadata, denomination },
+    metadata: {
+      requiredSourceRole: "PRODUCT_OR_TERMS",
+      ...metadata,
+      denomination,
+      ...(restrictedProgramKey(denomination)
+        ? { restrictedDenomination: restrictedDenominationBinding(denomination) }
+        : {}),
+    },
   };
 }
 
@@ -1059,6 +1114,7 @@ function rateExpressionMatchesClaim(expression, claim) {
   const normalized = normalizeEvidenceText(expression);
   const family = denominationFamily(claim.metadata?.denomination);
   if (family === "cash") return /(?:%|percent|cash back)/.test(normalized);
+  if (family === "restricted") return /(?:%|percent)/.test(normalized) && !/cash back/.test(normalized);
   if (family === "miles") return /(?:x\b|mile|miles)/.test(normalized);
   if (family === "avios") return /(?:x\b|avios)/.test(normalized);
   if (/x\b/.test(normalized)) return true;
@@ -1111,8 +1167,44 @@ function relationIsPositive(window, anchorIndex, anchorLength, valueIndex, value
   return !/\b(after meeting|once you)\b/.test(relation);
 }
 
+// The scoped window is the rate's sentence (it ends at "." or "|"); the heading chain is
+// what the block's own headings say about everything under them.
+function restrictedRateInCashContext(window, headingContext) {
+  return RESTRICTED_CASH_WORDING.test(window) || RESTRICTED_CASH_WORDING.test(headingContext || "");
+}
+
+function positiveUnitMention(text, phrase) {
+  for (const index of tokenOccurrenceIndexes(text, phrase)) {
+    const left = text.slice(Math.max(0, index - 40), index).split(/[.;|]/).at(-1);
+    const right = text.slice(index + phrase.length, index + phrase.length + 40).split(/[.;|]/)[0];
+    const clause = (left + phrase + right).trim();
+    if (!RESTRICTED_UNIT_NEGATION.test(clause)) return clause;
+  }
+  return null;
+}
+
+// The unit must be named by the proving block itself (its text carries its heading
+// chain), or directly after the matched rate for `afterRate` wording.
+function restrictedUnitProof(blockText, window, candidate, binding) {
+  const following = window.slice(candidate.index + candidate.length).trimStart();
+  for (const phrase of binding.afterRate) {
+    if (tokenOccurrenceIndexes(following, phrase)[0] === 0) {
+      const excerpt = (candidate.expression + " " + phrase).trim();
+      return { phrase, basis: "AFTER_RATE", excerpt, excerptHash: sha256(excerpt) };
+    }
+  }
+  for (const phrase of binding.inBlock) {
+    const excerpt = positiveUnitMention(blockText, phrase);
+    if (excerpt) return { phrase, basis: "IN_BLOCK", excerpt, excerptHash: sha256(excerpt) };
+  }
+  return null;
+}
+
 export function proveRewardsEvidenceClaim(normalizedText, claim, options = {}) {
   const nearbyChars = Number(options.nearbyChars) || NEARBY_CHARS;
+  const restrictedBinding = restrictedDenominationBinding(claim.metadata?.denomination);
+  const unitText = [normalizedText, options.unitContext].filter(Boolean).join(" | ");
+  let refusedExcerptHash = null;
   const primaryGroup = claim.anchorGroups?.[0] || [];
   const primaryOccurrences = primaryGroup.flatMap((anchor) => (
     tokenOccurrenceIndexes(normalizedText, anchor).map((index) => ({ anchor, index }))
@@ -1128,11 +1220,13 @@ export function proveRewardsEvidenceClaim(normalizedText, claim, options = {}) {
     const allAnchorsPresent = (claim.anchorGroups || []).every((group) => groupPresent(window, group));
     if (!allAnchorsPresent) continue;
     let matchedValueToken = null;
+    let denominationProof = null;
     if (String(claim.kind || "").endsWith("_RATE")) {
       const closestExpressions = closestRateExpressions(window, scoped.anchorIndex, occurrence.anchor.length);
       const closestMatches = closestExpressions.map((candidate) => ({
         ...candidate,
         matchedToken: rateExpressionMatchesClaim(candidate.expression, claim)
+          && !(restrictedBinding && restrictedRateInCashContext(window, options.headingContext))
           ? candidate.expression
           : null,
       }));
@@ -1147,6 +1241,13 @@ export function proveRewardsEvidenceClaim(normalizedText, claim, options = {}) {
           claim.kind,
         ))) continue;
       matchedValueToken = closestMatches[0].matchedToken;
+      if (restrictedBinding) {
+        denominationProof = restrictedUnitProof(unitText, window, closestMatches[0], restrictedBinding);
+        if (!denominationProof) {
+          refusedExcerptHash ??= sha256(window);
+          continue;
+        }
+      }
     } else {
       const valueMatches = (claim.valueTokens || []).flatMap((token) => (
         tokenOccurrenceIndexes(window, token).map((index) => ({ token, index }))
@@ -1170,14 +1271,30 @@ export function proveRewardsEvidenceClaim(normalizedText, claim, options = {}) {
       matchedValueToken,
       excerpt,
       excerptHash: sha256(excerpt),
+      ...(denominationProof ? { denominationProof } : {}),
     };
   }
   return {
     claimId: claim.id,
     status: "MISSING",
+    ...(refusedExcerptHash ? { reason: "RESTRICTED_DENOMINATION_NOT_NAMED", refusedExcerptHash } : {}),
     expectedAnchorGroups: claim.anchorGroups,
     expectedValueTokens: claim.valueTokens,
   };
+}
+
+// A restricted claim is admitted only as the evaluator itself defines it: the binding
+// is recomputed from the denomination, never read from the claim, and the program must
+// name this exact card.
+function restrictedClaimGate(cardName, claim) {
+  const expected = restrictedDenominationBinding(claim.metadata?.denomination);
+  const recorded = claim.metadata?.restrictedDenomination;
+  const refuse = (reason) => ({ claimId: claim.id, status: "MISSING", reason });
+  if (!expected) return recorded === undefined ? null : refuse("CLAIM_METADATA_MISMATCH");
+  if (canonicalJson(recorded) !== canonicalJson(expected)) return refuse("CLAIM_METADATA_MISMATCH");
+  if (!expected.cardKeys.includes(cardName)) return refuse("RESTRICTED_PROGRAM_CARD_MISMATCH");
+  if (expected.inBlock.length + expected.afterRate.length === 0) return refuse("RESTRICTED_DENOMINATION_WORDING_UNREVIEWED");
+  return null;
 }
 
 function buildRewardsIdentityProof(cardName, normalizedText) {
@@ -1240,8 +1357,19 @@ function normalizedProductMarker(value) {
 }
 
 let catalogProductMarkerSet;
+// The catalog key set decides product segmentation, so it is an evaluator input. A caller
+// that must be reproducible (conformance digest, successor ledger) supplies it explicitly.
+let productMarkerSetOverride = null;
+
+export function rewardsProductMarkerSet(rewardsCatalog) {
+  if (!rewardsCatalog || typeof rewardsCatalog !== "object" || Array.isArray(rewardsCatalog)) {
+    throw new TypeError("product marker catalog must be a REWARDS_CATALOG object");
+  }
+  return new Set(Object.keys(rewardsCatalog).map(normalizedProductMarker));
+}
 
 function isCatalogProductMarker(value) {
+  if (productMarkerSetOverride) return productMarkerSetOverride.has(normalizedProductMarker(value));
   if (!catalogProductMarkerSet) {
     const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
     const rewardsCatalog = catalog?.REWARDS_CATALOG;
@@ -1368,6 +1496,17 @@ function atomicEvidenceSections(blocks) {
 }
 
 export function evaluateNormalizedRewardsCapture(cardName, claims, capture, options = {}) {
+  if (options.productMarkerCatalog === undefined) return evaluateNormalizedCapture(cardName, claims, capture, options);
+  const previous = productMarkerSetOverride;
+  productMarkerSetOverride = rewardsProductMarkerSet(options.productMarkerCatalog);
+  try {
+    return evaluateNormalizedCapture(cardName, claims, capture, options);
+  } finally {
+    productMarkerSetOverride = previous;
+  }
+}
+
+function evaluateNormalizedCapture(cardName, claims, capture, options) {
   const title = normalizeEvidenceText(capture.blocks?.[0]?.headings?.[0] || "");
   const titleProvesTarget = buildRewardsIdentityProof(cardName, title).status === "PROVED";
   const targetMarkerPresent = (capture.blocks || []).some((block) => (
@@ -1391,11 +1530,21 @@ export function evaluateNormalizedRewardsCapture(cardName, claims, capture, opti
   const identityProof = identityScopedBlocks[0]?.identityProof
     || buildRewardsIdentityProof(cardName, capture.text);
   const claimResults = claims.map((claim) => {
+    const restricted = restrictedClaimGate(cardName, claim);
+    if (restricted) return restricted;
+    let refusedRestrictedProof = null;
     for (const block of identityScopedBlocks) {
-      const result = proveRewardsEvidenceClaim(block.text, claim);
+      const result = proveRewardsEvidenceClaim(block.text, claim,
+        { headingContext: normalizeEvidenceText((Array.isArray(block.headings) ? block.headings : []).join(" | ")) });
       if (result.status === "PROVED") {
         return { ...result, evidenceBlockHash: sha256(block.text) };
       }
+      if (result.reason === "RESTRICTED_DENOMINATION_NOT_NAMED" && !refusedRestrictedProof) {
+        refusedRestrictedProof = { refusedEvidenceBlockHash: sha256(block.text), refusedExcerptHash: result.refusedExcerptHash };
+      }
+    }
+    if (refusedRestrictedProof) {
+      return { claimId: claim.id, status: "MISSING", reason: "RESTRICTED_DENOMINATION_NOT_NAMED", ...refusedRestrictedProof };
     }
     return {
       claimId: claim.id,
@@ -1589,6 +1738,9 @@ export function replayRewardsEvidenceObservation(target, observation) {
     rowFactHash: target.rowFactHash,
     sourcePolicyHash: target.sourcePolicyHash,
     algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+    // Every replay outcome, refused or not, names the record it re-read.
+    replayedFromAlgorithmVersion: typeof observation?.algorithmVersion === "string" ? observation.algorithmVersion : null,
+    replayedFromObservationHash: observation == null ? null : stableHash(observation),
   };
   const missingResults = (reason) => target.claims.map((claim) => ({
     claimId: claim.id,
@@ -1629,7 +1781,6 @@ export function replayRewardsEvidenceObservation(target, observation) {
       ...base,
       evidenceCapture: encodeNormalizedEvidenceCapture(capture),
       ...semantic,
-      replayedFromAlgorithmVersion: observation.algorithmVersion || null,
     };
   } catch {
     return {
@@ -2011,7 +2162,14 @@ function validateVerifiedObservation(observation, target, errors) {
       errors.push("verified observation excerpt hash mismatch: " + target.cardName + "/" + result.claimId);
       return false;
     }
-    const reproved = proveRewardsEvidenceClaim(normalizeEvidenceText(result.excerpt), claim);
+    const unit = result.denominationProof;
+    if (restrictedDenominationBinding(claim.metadata?.denomination)
+      && (!unit || typeof unit.excerpt !== "string" || !isSha256(unit.excerptHash) || sha256(unit.excerpt) !== unit.excerptHash)) {
+      errors.push("verified observation lacks restricted denomination proof: " + target.cardName + "/" + result.claimId);
+      return false;
+    }
+    const reproved = proveRewardsEvidenceClaim(normalizeEvidenceText(result.excerpt), claim,
+      unit ? { unitContext: normalizeEvidenceText(unit.excerpt) } : {});
     if (reproved.status !== "PROVED"
       || reproved.matchedAnchor !== result.matchedAnchor
       || reproved.matchedValueToken !== result.matchedValueToken) {
@@ -2056,7 +2214,12 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     structuralErrors.push("No rewards evidence artifact exists; run a bounded --write first");
   } else {
     if (artifact.schemaVersion !== 2) structuralErrors.push("schemaVersion must be 2");
-    if (artifact.algorithmVersion !== REWARDS_EVIDENCE_ALGORITHM_VERSION) {
+    if (artifact.algorithmVersion === REWARDS_EVIDENCE_V5_ALGORITHM_VERSION) {
+      // Historical evidence stays under its own identity: it is interpreted by the
+      // pinned v5 closure (successor ledger), never re-validated or relabelled here.
+      structuralErrors.push(`algorithmVersion ${REWARDS_EVIDENCE_V5_ALGORITHM_VERSION} is a historical evaluator identity; `
+        + `current evidence requires ${REWARDS_EVIDENCE_ALGORITHM_VERSION}`);
+    } else if (artifact.algorithmVersion !== REWARDS_EVIDENCE_ALGORITHM_VERSION) {
       structuralErrors.push("algorithmVersion does not match the current verifier");
     }
     if (artifact.surfaceContractHash !== surfaceContractHash) {

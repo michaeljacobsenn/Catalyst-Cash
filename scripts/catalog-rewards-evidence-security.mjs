@@ -5,15 +5,18 @@ import net from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 
-// v5: "World Elite" is a network tier in family matching. Separate fragments
-// inside a product run remain separate because adjacency and heading equality do
-// not establish that a rate belongs to a descriptor. The published receipt and
-// its runtime pin stay on v4 until a receipt is regenerated from v5 observations
-// that satisfy the release SLA.
-export const REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
-// Stage1 identifies isolated retained-capture candidates only. It does not alter
-// the canonical v5 validator, receipt, runtime pin, or freshness policy.
+// v5 is historical. Its records are interpreted only by the pinned v5 closure
+// (scripts/rewards-semantic-evidence-v6-historical-worker.mjs), never by this
+// evaluator, and are never relabelled.
+export const REWARDS_EVIDENCE_V5_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
+// v6 is the in-tree evaluator: v5 plus the semantic changes that shipped in
+// e4a953d1 without a version change, plus the restricted-denomination family.
+// Its semantics are frozen by a conformance digest
+// (scripts/rewards-evidence-evaluator-identity.mjs); a semantic change needs a
+// new identity. The bundled receipt stays a valid v5 receipt until a v6 receipt
+// is legitimately eligible.
 export const REWARDS_EVIDENCE_V6_ALGORITHM_VERSION = "rewards-semantic-evidence-v6";
+export const REWARDS_EVIDENCE_ALGORITHM_VERSION = REWARDS_EVIDENCE_V6_ALGORITHM_VERSION;
 export const REWARDS_EVIDENCE_CAPTURE_VERSION = "rewards-normalized-capture-v3";
 export const MAX_NORMALIZED_CAPTURE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_TEXT_BYTES = 2 * 1024 * 1024;

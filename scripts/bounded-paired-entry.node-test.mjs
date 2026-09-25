@@ -219,9 +219,12 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
     assert.equal(selected.authorityEvidence[key], value, `retained attempt evidence ${key}`);
   }
   assert.deepEqual(compiled.reportCapability.authorityEvidence, selected.authorityEvidence);
+  // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
   assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: 10,
-    eligibleRecordCount: 8, selectedDebtRecordCount: 2, unavailableRecordCount: 331 },
+    eligibleRecordCount: 6, selectedDebtRecordCount: 4, unavailableRecordCount: 333 },
   JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
+  assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
+    .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
   assert.equal(compiled.reportCapability.publicationAuthorization, false);
   const rows = () => scopedOccurrenceStatus(maintenanceRoot).rows;
   assert.equal(rows().length, 1);

@@ -52,13 +52,25 @@ export function hashCatalogValueSync(value) {
   return hashCatalogBytesSync(new TextEncoder().encode(canonicalCatalogJson(value)));
 }
 
+// The derived provenance names the evaluator identity that replayed the native capture;
+// it must be the receipt's own identity.
+const NATIVE_DERIVED_PROVENANCE_TYPES = Object.freeze({
+  "rewards-semantic-evidence-v5": "native-to-v5-derived-provenance",
+  "rewards-semantic-evidence-v6": "native-to-v6-derived-provenance",
+});
+
+export function nativeDerivedProvenanceType(algorithmVersion) {
+  return Object.hasOwn(NATIVE_DERIVED_PROVENANCE_TYPES, algorithmVersion) ? NATIVE_DERIVED_PROVENANCE_TYPES[algorithmVersion] : null;
+}
+
 export function validateNativeRewardsProofAssociation(receipt, row) {
   const provenance = row.recordEvidenceProvenance;
   if (provenance == null) return receipt.nativeRecordProofBridge == null && row.recordEvidenceBinding == null;
   try {
     const bridge = receipt.nativeRecordProofBridge;
     const { bundleCanonicalHash, ...base } = bridge;
-    if (bridge.schemaVersion !== 4 || provenance.type !== "native-to-v5-derived-provenance"
+    const expectedType = nativeDerivedProvenanceType(receipt.algorithmVersion);
+    if (bridge.schemaVersion !== 4 || !expectedType || provenance.type !== expectedType
       || provenance.nativeBridgeHash !== bundleCanonicalHash
       || bundleCanonicalHash !== hashCatalogValueSync(base)
       || provenance.semanticContentHash !== row.contentHash

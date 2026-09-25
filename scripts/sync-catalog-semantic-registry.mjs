@@ -54,6 +54,12 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/publicWelcomeBonusCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_WELCOME_BONUSES" },
   { path: "src/modules/rewardOffers.ts", locator: "\"user-confirmed-offer-terms\"", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  // Evaluator-identity acceptance policy (S2e): which receipt identities the runtime admits,
+  // the one pinned v5 receipt and its observations, and the provenance type each identity must name.
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/catalogValueHash.js", binding: "NATIVE_DERIVED_PROVENANCE_TYPES", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0E5EF4D5424D2A1FFF21", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0F0BF5B672B377654E48", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0FC6DA71B41F3F70E933", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },

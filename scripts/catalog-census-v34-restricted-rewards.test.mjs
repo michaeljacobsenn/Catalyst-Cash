@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
   preflightExactCatalogCensusSourcePolicy,
@@ -17,7 +16,7 @@ import {
 } from "./catalog-census-role-migration.mjs";
 import { evidencedFactAdmissionsFor, validateEvidencedFactAdmission } from "./catalog-evidenced-fact-admission.mjs";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
-import { buildCatalogFloorMigrationAuthorization, runSurfaceInventoryFloorCheck } from "./catalog-surface-floors.mjs";
+import { buildCatalogFloorMigrationAuthorization } from "./catalog-surface-floors.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V34_PATH = "catalog/census-role-migration-v34.1.json";
@@ -59,8 +58,9 @@ function writeTemporaryArtifact(prefix, artifact) {
 }
 
 describe("v34.1 chained migration for restricted-reward programs", () => {
-  it("is the chain head and pins the byte-identical v33.1 predecessor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V34_PATH);
+  // v35.1 is now the chain head; the current-census authorization assertions moved
+  // to catalog-census-v35-evaluator-identity.test.mjs with the head.
+  it("pins the byte-identical v33.1 predecessor", () => {
     expect(V34.schemaVersion).toBe(6);
     expect(chainPolicyFor(V34.migrationId)).toEqual({ artifactPath: V33_PATH, rawSha256: crypto.createHash("sha256").update(V33_RAW).digest("hex"), artifactCanonicalHash: V33.artifactCanonicalHash, retainedAtCommit: "5b20d141dd7fecc5687553e2af1d8d4f7f696b74", sourceCommit: SOURCE_COMMIT, surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb", surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04" });
     expect(V34.sourceAttestation.sourceCommit).toBe(SOURCE_COMMIT);
@@ -127,12 +127,10 @@ describe("v34.1 chained migration for restricted-reward programs", () => {
     expect(calls).toEqual([]);
   });
 
-  it("requires the exact source at migration and floor authorization gates", () => {
+  it("requires the exact source at the floor authorization gate and refuses a substituted source", () => {
     const source = reproduceExactSourceSummary();
-    const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath: V34_PATH });
-    expect(result.ok).toBe(true); expect(validate(V34, result.summary, { sourceSummary: source.summary, sourceSummaryRawBytes: source.rawBytes, sourceInputs: source.inputs })).toEqual([]);
+    expect(validate(V34, null, { sourceSummary: source.summary, sourceSummaryRawBytes: source.rawBytes, sourceInputs: source.inputs })).toEqual([]);
     expect(buildCatalogFloorMigrationAuthorization({ artifact: V34, predecessorArtifact: V33, predecessorRawBytes: V33_RAW, resolveChainedArtifact, root: ROOT })).toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
-    expect(runSurfaceInventoryFloorCheck({ root: ROOT, migrationArtifactPath: V34_PATH }).migrationAuthorization).toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
     const substituted = structuredClone(V34);
     const substitutedSummary = structuredClone(source.summary);
     substitutedSummary.inventoryHash = "0".repeat(64);

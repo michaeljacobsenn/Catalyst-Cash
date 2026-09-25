@@ -12,6 +12,7 @@ import {
   buildRewardsEvidenceTargets, stableHash, validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
 import { decodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
+import { isSupportedRewardsEvidenceAlgorithmVersion } from "../src/modules/rewardsEvidenceRuntime.js";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import {
   loadCatalogRecordReceiptBridge,
@@ -34,7 +35,8 @@ import {
 } from "./rewards-native-record-consumer-compiler.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const VERSION = "rewards-semantic-evidence-v5";
+// A projected binding names the evaluator identity of the receipt it projects; it never
+// relabels a historical (v5) receipt as the current identity or the reverse.
 const DAY_MS = 86_400_000;
 const CANDIDATE_HASH_HELPER = fs.readFileSync(new URL("./rewards-consumer-templates/catalogValueHash.mjs", import.meta.url), "utf8");
 const HISTORICAL_REWARDS_PROJECTIONS = new WeakMap();
@@ -59,14 +61,21 @@ export function validateHistoricalRewardsProjection({
     artifact, parentArtifact, parentArtifactHash, targets,
   });
   const parentByName = new Map(parentArtifact.observations.map((observation) => [observation?.cardName, observation]));
+  const historicalIdentityDiagnostic = "algorithmVersion " + parentArtifact.algorithmVersion
+    + " is a historical evaluator identity; current evidence requires " + artifact.algorithmVersion;
+  const retainedParentHashes = new Set((artifact.retainedHistory || [])
+    .filter((entry) => entry?.parentArtifactHash === parentArtifactHash
+      && entry.parentObservationHash === stableHash(entry.observation))
+    .map((entry) => entry.parentObservationHash));
+  const parentHashByName = new Map(parentArtifact.observations.map((observation) => [observation?.cardName, stableHash(observation)]));
   const explainedParentDiagnostic = (error) => {
+    // A historical parent under the current identity is explained only when the child
+    // retains every parent observation (the reconciled history is validated separately).
+    if (error === historicalIdentityDiagnostic) {
+      return [...parentHashByName.values()].every((hash) => retainedParentHashes.has(hash));
+    }
     const match = /^observation source, row, policy, algorithm, or claim roster drift: (.+)$/.exec(error);
-    const parent = match && parentByName.get(match[1]);
-    return Boolean(parent && artifact.retainedHistory?.some((entry) => (
-      entry?.parentArtifactHash === parentArtifactHash
-      && entry.parentObservationHash === stableHash(parent)
-      && stableHash(entry.observation) === stableHash(parent)
-    )));
+    return Boolean(match && parentByName.get(match[1]) && retainedParentHashes.has(parentHashByName.get(match[1])));
   };
   const structuralErrors = [
     ...parentDiagnostics.structuralErrors
@@ -140,7 +149,7 @@ export function projectRewardsConsumerReceipt({
   receipt, catalog, adapterContractHash, recordContractHash,
   registrySurface, surface, receiptBridge = null, asOf,
 }) {
-  if (!isCanonicalIso(asOf) || receipt?.algorithmVersion !== VERSION
+  if (!isCanonicalIso(asOf) || !isSupportedRewardsEvidenceAlgorithmVersion(receipt?.algorithmVersion)
     || receipt.schemaVersion !== 2 || receipt.freshnessSlaDays !== 1
     || receipt.surfaceContractHash !== stableHash(surface)
     || !isCanonicalIso(receipt.generatedAt)
@@ -215,7 +224,7 @@ export function projectRewardsConsumerReceipt({
         })),
       });
       row.recordEvidenceBinding = {
-        schemaVersion: 1, adapterId: VERSION, surfaceId: record.surfaceId,
+        schemaVersion: 1, adapterId: receipt.algorithmVersion, surfaceId: record.surfaceId,
         recordId, recordValueHash: binding.recordValueHash,
         // Typed proofTargetHash is validated above; runtime targets the exact
         // semantic row hash. These are intentionally different hash domains.

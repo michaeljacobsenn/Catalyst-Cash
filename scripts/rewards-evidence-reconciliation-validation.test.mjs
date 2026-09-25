@@ -113,7 +113,7 @@ describe("reconciled rewards history validation; synthetic preparation only", ()
   });
 
   it("rejects rehashed current-observation mutations and preserves original debt exactly", () => {
-    const parent = observation("Current", "rewards-semantic-evidence-v5", "same");
+    const parent = observation("Current", "rewards-semantic-evidence-v6", "same");
     const current = { ...parent };
     const input = parentInput([parent]);
     const artifact = reconcileRewardsEvidenceHistory({ ...input, targets: [current], policy: null, asOf: AS_OF });

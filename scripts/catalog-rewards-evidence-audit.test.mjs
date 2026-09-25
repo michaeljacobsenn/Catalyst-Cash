@@ -1489,6 +1489,17 @@ describe("catalog rewards evidence audit", () => {
       semanticReason: "CAPTURE_REPLAY_FAILED",
       evidenceCapture: null,
     });
+    // Refused replays name the record they re-read exactly as successful ones do.
+    const tamperedParent = { ...legacy, evidenceCapture: { ...legacy.evidenceCapture, captureHash: "0".repeat(64) } };
+    expect(tampered).toMatchObject({ replayedFromAlgorithmVersion: "rewards-semantic-evidence-v3",
+      replayedFromObservationHash: stableHash(tamperedParent) });
+    const noCapture = { ...legacy, fetchStatus: "BROKEN", evidenceCapture: null };
+    expect(replayRewardsEvidenceObservation(target, noCapture)).toMatchObject({ semanticStatus: "EVIDENCE_DEBT",
+      replayedFromAlgorithmVersion: "rewards-semantic-evidence-v3", replayedFromObservationHash: stableHash(noCapture) });
+    const drifted = { ...legacy, rowFactHash: "0".repeat(64) };
+    expect(replayRewardsEvidenceObservation(target, drifted)).toMatchObject({ semanticReason: "TARGET_CONTRACT_DRIFT",
+      replayedFromAlgorithmVersion: "rewards-semantic-evidence-v3", replayedFromObservationHash: stableHash(drifted) });
+    expect(replayed.replayedFromObservationHash).toBe(stableHash(legacy));
   });
 
   it("replays the retained product-scoped rewards captures without changing their bytes or time", () => {

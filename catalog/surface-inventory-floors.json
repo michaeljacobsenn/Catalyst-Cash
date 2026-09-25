@@ -4,15 +4,15 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "f49434a9996c62fc44975d039e908b447297a78944e893ef4d6b109e50fa2147",
-  "acceptedCoverageUnitCount": 15624,
-  "acceptedCoverageUnitHash": "7b8c5787f0f86604ae03bdc7b03f40b0f55f4b1c03632e3d6a5fb8cad8e97d0f",
+  "acceptedInventoryHash": "0dda6c47505b1e3728e1e442b1c39845399b4fe591d15d5ba0b579f08b98f80b",
+  "acceptedCoverageUnitCount": 15644,
+  "acceptedCoverageUnitHash": "99222018a2a82032a540b83609bc261542638ff7304c1fde1c0fd4a230c76ba3",
   "acceptedFactUnitCount": 2523,
   "acceptedFactUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
-  "acceptedRoleBindingHash": "4033aa50ad204f9f0d78f3b1cb45797086dc1eaf0121f139545ec89c3578998b",
+  "acceptedRoleBindingHash": "fcc71124efe8d5f3e4a9d438ac3f6157fb96ca6eed3f1e3d1db6d4e0ff426ae4",
   "acceptedRoleCounts": {
     "ASSET": 786,
-    "CANONICAL_DETERMINISTIC": 3668,
+    "CANONICAL_DETERMINISTIC": 3688,
     "CANONICAL_FACT": 2523,
     "DERIVED": 6555,
     "REPLICA": 2092
@@ -22865,7 +22865,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "2e00641c7ef61ec45a3fcf55fb6eeab05521ff191b584045d04222fd1fceff45"
+              "acceptedValueHash": "16f628d06f83bb93938d81b18739227159fb0d7f95c13b63fa893ae57b98e196"
             }
           ]
         },
@@ -73517,9 +73517,9 @@
     },
     {
       "id": "REWARDS_CATALOG",
-      "minimumEntityCount": 2688,
-      "minimumSignalCount": 51,
-      "minimumCoverageUnitCount": 1576,
+      "minimumEntityCount": 2712,
+      "minimumSignalCount": 55,
+      "minimumCoverageUnitCount": 1596,
       "requiredCoverageUnitIds": [
         "__AqAL4ooB2e9o43",
         "_-wWlMh68TuVHBT2",
@@ -73594,6 +73594,7 @@
         "0KiGbp5KYetE4Qmg",
         "0ld6ZHDKXmoPMCNY",
         "0MIR6GwgXlY1U_hh",
+        "0N4C01SH-1keayVX",
         "0n6JifV-inwEdsbM",
         "0qt-nohwM6mb2qRy",
         "0Qt5W4hUOPLwxfqZ",
@@ -73661,6 +73662,7 @@
         "3c00uisqIRTBKb2N",
         "3D-aVp_OfQ3QTUDX",
         "3eIoOmNqelUdNibz",
+        "3EsMYgQ1Y1BSf2Y6",
         "3FcXj4cxMR0pGRk1",
         "3H-D4465ijPaQk4B",
         "3HEhya5gRhIjCQQ9",
@@ -73748,6 +73750,7 @@
         "70dQ953wgHrlfPyq",
         "73CnhSNrRJZLpE6R",
         "7aOEfUr37FUIxDji",
+        "7bxOoKIjNxgpjQHu",
         "7EAJBXR4cukSvrJ7",
         "7EYLXZJBtavekSBz",
         "7EZ36yBW1qzN1l-k",
@@ -73765,6 +73768,7 @@
         "7TZ7vrFM5LIpb3y-",
         "7vYc-lFir0BScpTX",
         "7wJxmpj_J2oZCURd",
+        "7x5k6Y4rzFjvLiOS",
         "7xlcPapLhJDHzAd8",
         "7xO5Bbl5KP91nnEA",
         "7ZFfCT9qIJJp3NUI",
@@ -73781,6 +73785,7 @@
         "8BvYLyYt46IBQ-NL",
         "8cOXsPocfGaHeVfq",
         "8CtQyEr70x2VhsBg",
+        "8D5Hmpp8iouWCcKY",
         "8Dc5VoU21G44LSuE",
         "8dn9YdfipGIzmV2E",
         "8G6qDzxeq2WctpLa",
@@ -73860,6 +73865,7 @@
         "aObmpv44kMUNO7cE",
         "apF3kaP2hDUfmWFo",
         "atYYhO1PS__s8xFZ",
+        "AU8IpL3u6biHx_D3",
         "aUctOxg7Prq9ZYw1",
         "aUYE6bbp-tbUSZmW",
         "AXn2nZuRsMMjQfLp",
@@ -73951,6 +73957,7 @@
         "CMIX1E29HGEmjxrk",
         "CmTRMhFf5Tcdm8PH",
         "CNmP2ZX_eOvxWe7d",
+        "CnwRqFu9qAiVRnto",
         "cO9cCGAZc-MK0F1F",
         "CPHroYACt0kjoQsD",
         "cQas1u8hlB4m7Dha",
@@ -73990,6 +73997,7 @@
         "dc1X-6o1bHC_Wm2X",
         "DCZSWHrPcIHFN6Cl",
         "DDpyLAJXkwushbzS",
+        "DETkC9RzlXNaXQ_O",
         "DfNaKzcN9OMjdRvR",
         "dHK0qDTzwSXfg_r3",
         "DhmSvSt5D5AEBrIC",
@@ -74033,6 +74041,7 @@
         "e-3EPDGjAENMDNYx",
         "E-C7WoosQUvs_W40",
         "E-ERfdhxBNy3SdH7",
+        "e-HPh6qbGO9xiMyJ",
         "e0pOIAD05LRDcm_e",
         "E16thsHQcthdzutQ",
         "e1KLTET-r54DjrFx",
@@ -74084,6 +74093,7 @@
         "f-pR1c0JAHj_a_YE",
         "f2252zp4_CyjOigh",
         "f3CQJkPB0mHb-B3E",
+        "F4XbJu6MhJJj6Dze",
         "f5B2WVJUtl7tLSKx",
         "f6bao8gdUi0jt8yf",
         "F72hjvneXLs26Hfb",
@@ -74119,6 +74129,7 @@
         "g880JCR_hDAQXDDz",
         "g88DWn5Meezpk_x6",
         "G8nGWgsPquQfN2yT",
+        "G8ZeXIdwx3TYkTdl",
         "g97FzHmoGUBESmTs",
         "G9f_j9OhHqf1cUpf",
         "GB52yvx1cU0psgwX",
@@ -74272,6 +74283,7 @@
         "J8fAFZUIkMZriYXh",
         "j8HEgF8OhkY7CfsA",
         "JaAIfrAf0PouC_t7",
+        "JbfJIjQHf8tQwL9Q",
         "JDItP6Brx642_gBb",
         "JDx654v8ng8tFMIb",
         "JeefoTgZZwkXGmHL",
@@ -74371,6 +74383,7 @@
         "l8EtyNjIiWgx4jgq",
         "L8g1AO0Ctri8fdeZ",
         "l94371BVkPMhQf0o",
+        "lAQ-S0yIgysJImvg",
         "LAtL8y1ePqWptcg-",
         "LblPjCpK6_aAQj79",
         "lbp2pH1Qvw9JSS-u",
@@ -74398,6 +74411,8 @@
         "LNRTFrFjxauIMIdo",
         "loGSNtQYq2EGPKgH",
         "lPWAeRP93ARHMDuK",
+        "Lr-NdYYWkd_gh6Zo",
+        "Lr7CtumIh3OkE3fn",
         "lrbeVhXZoOTlqir0",
         "LRO35hRP9kkyibzu",
         "lRpNB7UNt0XOuX9P",
@@ -74471,6 +74486,7 @@
         "nb4cMiCpMchRwDiz",
         "NB55ihBeGM_p_nOo",
         "nd9gZvbldzILLt8J",
+        "nebkSfYd86FWvQSM",
         "NfIBo66e_ti_CaK-",
         "nfVRnezsc7u0I4Lm",
         "NgdO3rIEfL8rLKKZ",
@@ -74555,6 +74571,7 @@
         "OQ-1Z5xIy8cPvK04",
         "OqaKClw-Qu8vilxJ",
         "OQMJLaIYTotLtWa8",
+        "orEh2CBm5oYK7Xox",
         "OS8gvFtVkXS0HL4g",
         "OUH-QR4tTVkJwmDW",
         "OvelXIlpeNvTKHp3",
@@ -74584,6 +74601,7 @@
         "PFUShzWSlcq2tig1",
         "phFifdMDFNnJAkBq",
         "PHjXqlNqM9OKOVgO",
+        "PhzSdwgDoU2sfOue",
         "PIgtBG45PmCnV3oN",
         "pIrmzpQoJ4vaPyLP",
         "PItAa1N6LciMHxRx",
@@ -74660,6 +74678,7 @@
         "qX9hIuFs3hMNhzON",
         "qycPdG9XHpKvJ4Dr",
         "qZfV04Cdg_htpq2m",
+        "R_i3VH9ktZf8jnOc",
         "R0_K06QLFebyCZ4d",
         "r01rL_99dcqLQuo0",
         "R186-qNLCJkXLRs4",
@@ -74756,6 +74775,7 @@
         "snQH1hn34AOt1r8s",
         "Sp8g7CEmvl-nXKnL",
         "SPhAeEpxvUzUwjzu",
+        "sPqwDa-RLV-TJ2Fa",
         "SRcEiPkcbdFr4JRx",
         "sSH0vjnK39wV2xAB",
         "sTlm24nJcJ17ni0c",
@@ -75453,10 +75473,10 @@
         "ZVzy8mozIEfEPZ3V",
         "ZzMGa9nFpErbflhy"
       ],
-      "acceptedRoleBindingHash": "90cba78b01f313fd5fc51a265b70367f5a678e229def0739a4cbee1503475df2",
+      "acceptedRoleBindingHash": "0157ade78a89ccd71408d7edc52748d144c7e3e822e42172beb79388320ac735",
       "acceptedRoleCounts": {
         "ASSET": 0,
-        "CANONICAL_DETERMINISTIC": 74,
+        "CANONICAL_DETERMINISTIC": 94,
         "CANONICAL_FACT": 352,
         "DERIVED": 782,
         "REPLICA": 368
@@ -78068,7 +78088,24 @@
               "requiredEntityIds": [
                 "g1NUW6rUD9tOz-TO"
               ],
-              "acceptedValueHash": "0f0d04be1daf61e1804defd20d872436f26fb9cf1e9a1411758430f448dc053d"
+              "acceptedValueHash": "c81726c4306241f94c2393fe39b56b1ddafbd93808252e468d01b343b8fb51bf"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/catalogValueHash.js#NATIVE_DERIVED_PROVENANCE_TYPES",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "shared/catalogValueHash.js",
+              "path": "shared/catalogValueHash.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S",
+                "p496yCjf4B037x0B",
+                "PQ-xozuxlT_aiBSx"
+              ],
+              "acceptedValueHash": "ab434ac1c1eeebbb53e0e9d0c9deb1ef6b9328f22b6fcec1f5cc9810fe90c2d7"
             }
           ]
         },
@@ -78893,6 +78930,69 @@
                 "ZYZagqxeIR4GtXBT"
               ],
               "acceptedValueHash": "3b9d75ff12ce57f66ea3dd7ae29ad970d436681f88aa3a6ded59629617f57804"
+            }
+          ]
+        },
+        {
+          "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+          "minimumEntityCount": 16,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsEvidenceRuntime.js",
+              "path": "src/modules/rewardsEvidenceRuntime.js",
+              "minimumEntityCount": 16,
+              "requiredEntityIds": [
+                "_d_JtMYKsZoi3xB7",
+                "3vytBoAYJcHnJfkA",
+                "6VTjtqPoWGY1q4dM",
+                "7KdI0C8LHT8xyO-F",
+                "CfyWCC00wt_BKV2S",
+                "EkWuM3gKAposfjkq",
+                "JiL0ttvIkeBwjAlK",
+                "LP9Z9ufza7umeCeH",
+                "PP2V-_bQUJsRLS4u",
+                "SS-kmO6MD63X6-r1",
+                "TWECHRJ3ynVPGqyJ",
+                "UR4JOno_NaM6gItl",
+                "VZdnHNiaDtMzdADp",
+                "X2y19Gia32ZxaM_G",
+                "x5WOJloJd5F2_E_R",
+                "z4WEG0VuCb14Wxv6"
+              ],
+              "acceptedValueHash": "d76f8641314ac0661b36fff449e8933a58f1ff473da7469ce228326d1198fe6c"
+            }
+          ]
+        },
+        {
+          "signal": "table:src/modules/rewardsEvidenceRuntime.js#HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES",
+          "minimumEntityCount": 2,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsEvidenceRuntime.js",
+              "path": "src/modules/rewardsEvidenceRuntime.js",
+              "minimumEntityCount": 2,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S",
+                "vDixGldpv2JzDQ21"
+              ],
+              "acceptedValueHash": "fb1d40a03618a01af2ccf3590a1a5e4cfcf794f7fc05842e7448c46ea3a8af3f"
+            }
+          ]
+        },
+        {
+          "signal": "table:src/modules/rewardsEvidenceRuntime.js#SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsEvidenceRuntime.js",
+              "path": "src/modules/rewardsEvidenceRuntime.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S",
+                "jaiMFLoU8DfrGfqD",
+                "m3AVZTnf8WXZ7GRi"
+              ],
+              "acceptedValueHash": "198993bfcb204f5174e771ac62e2f005ebd7f1d35343b4070ee9c255d8d3b729"
             }
           ]
         }

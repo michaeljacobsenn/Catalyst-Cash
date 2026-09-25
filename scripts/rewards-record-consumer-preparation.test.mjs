@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, webcrypto } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
+import { execFileSync } from "node:child_process";
+import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 import {
+  buildRewardsConsumerCandidateFiles,
   buildRewardsConsumerReadiness,
   projectRewardsConsumerReceipt,
   prepareRewardsConsumerPackage,
@@ -144,7 +150,7 @@ function fixture({ mutateBinding, omitHost = false, omitJudge = false, sourceEvi
   }));
   const target = buildRewardsEvidenceTargets({ REWARDS_CATALOG: catalog, PUBLIC_WELCOME_BONUSES: [] }).find((row) => row.cardName === CARD);
   const receipt = {
-    schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v5",
+    schemaVersion: 2, algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
     generatedAt: NOW, freshnessSlaDays: 1, surfaceContractHash: stableHash(surface),
     rows: { [CARD]: {
       observedAt: OBSERVED, resolvedRow: rules,
@@ -185,7 +191,7 @@ function syntheticPreparationFixture({ mutateBinding } = {}) {
   const observation = {
     cardName: target.cardName, cohort: target.cohort, sourceOrigin: target.sourceOrigin,
     sourceUrl: target.sourceUrl, claimSetHash: target.claimSetHash, rowFactHash: target.rowFactHash,
-    sourcePolicyHash: target.sourcePolicyHash, algorithmVersion: "rewards-semantic-evidence-v5",
+    sourcePolicyHash: target.sourcePolicyHash, algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
     observedAt: OBSERVED, fetchStatus: "OK", httpStatus: 200, finalUrl: target.sourceUrl,
     finalHost: new URL(target.sourceUrl).hostname, redirectCount: 0,
     redirectHosts: [new URL(target.sourceUrl).hostname], contentType: "text/html",
@@ -199,10 +205,10 @@ function syntheticPreparationFixture({ mutateBinding } = {}) {
   const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
   const reconciliation = reconcileRewardsEvidenceHistory({
     parentArtifact, parentArtifactBytes, parentArtifactHash,
-    targets: [{ ...target, algorithmVersion: "rewards-semantic-evidence-v5" }], policy: null, asOf: NOW,
+    targets: [{ ...target, algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION }], policy: null, asOf: NOW,
   });
   const artifact = {
-    schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v5", generatedAt: NOW,
+    schemaVersion: 2, algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION, generatedAt: NOW,
     rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG),
     surfaceContractHash: getRewardsSurfaceContractHash(),
     sourceRegistryHash: stableHash([{ cardName: target.cardName, sourcePolicyHash: target.sourcePolicyHash }]),
@@ -481,7 +487,7 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     expect(packet.projectedBindingCount).toBe(1);
     expect(packet.nativeSourceAssociations).toEqual([]);
   });
-  it("keeps a structurally valid current-v5 replacement policy-blocked without receipt or runtime", async () => {
+  it("keeps a structurally valid current-identity replacement policy-blocked without receipt or runtime", async () => {
     const values = syntheticReplacementPreparationFixture();
     const validation = validateRewardsEvidenceArtifact(values.artifact, values.catalog, {
       now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
@@ -500,7 +506,7 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     expect(packet.receipt).toBeUndefined();
     expect(packet.nativeSourceAssociations).toEqual([]);
   });
-  it("blocks a rehashed qualifying current-v5 row whose byte-identified parent omitted that card", async () => {
+  it("blocks a rehashed qualifying current-identity row whose byte-identified parent omitted that card", async () => {
     const values = syntheticPreparationFixture();
     const artifact = values.artifact;
     const parent = JSON.parse(Buffer.from(artifact.predecessorEnvelope.parentArtifactBytesBase64, "base64").toString("utf8"));
@@ -729,7 +735,7 @@ describe("rewards receipt bridge preparation; synthetic mechanics", () => {
     expect(packet.nativeSourceAssociations).toEqual([]);
   });
 
-describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semantic-evidence-v5")(
+describe(
   "isolated consumer candidate; disposable synthetic authority only", () => {
     async function signed(payload) {
       const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
@@ -764,7 +770,7 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       });
       receipt.nativeRecordProofBridge = bridge;
       row.recordEvidenceProvenance = {
-        type: "native-to-v5-derived-provenance", nativeBridgeHash: bridge.bundleCanonicalHash,
+        type: "native-to-v6-derived-provenance", nativeBridgeHash: bridge.bundleCanonicalHash,
         semanticContentHash: row.contentHash, semanticCaptureHash: row.evidenceCaptureHash,
         nativeBindingHash: sha256Canonical(nativeBinding), nativeProofTargetHash: nativeBinding.proofTargetHash,
         runtimeBindingHash: sha256Canonical(runtime), nativeSource: nativeBinding.sources[0],
@@ -826,10 +832,39 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
         if (kind === "source") binding.sources[0].url = "https://wrong.example/terms";
         expect(getRewardsDecisionBindingFailure(CARD, row, new Date(NOW))).not.toBeNull();
       });
+    it("the packaged 09-12 consumer, built on its pinned base with the current template, admits what it was built for and refuses the successor", async () => {
+      // The candidate-file builder is pinned to its base (70dbec6b: record-evidence module fe6fbd30) and
+      // produces a v5-only consumer. Materialize that exact package and execute its runtime, not the shared modules.
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), "consumer-package-"));
+      try {
+        execFileSync("sh", ["-c", "git archive 70dbec6b272f894e479b73c5f9881d6bd491f23c src shared scripts/catalog-record-evidence.mjs | tar -x -C \"$0\"", base]);
+        expect(() => buildRewardsConsumerCandidateFiles({ receipt: REWARDS_EVIDENCE_RECEIPT })).toThrow("candidate record evidence base drift");
+        const files = buildRewardsConsumerCandidateFiles({ receipt: REWARDS_EVIDENCE_RECEIPT, root: base });
+        expect(files["shared/catalogValueHash.js"]).toBe(fs.readFileSync(new URL("./rewards-consumer-templates/catalogValueHash.mjs", import.meta.url), "utf8"));
+        for (const [relative, text] of Object.entries(files)) fs.writeFileSync(path.join(base, relative), text);
+        const packaged = await import(pathToFileURL(path.join(base, "src/modules/rewardsEvidenceRuntime.js")).href);
+        const packagedHash = await import(pathToFileURL(path.join(base, "shared/catalogValueHash.js")).href);
+        expect(packaged.SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
+        const canonical = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8")).REWARDS_CATALOG;
+        expect(packaged.validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, canonical)).toBe(true);
+        // A native v6 receipt: associated by the packaged template exactly as by the shared module, but refused by
+        // the packaged runtime, which never supported that identity (C6), not by a stale provenance type.
+        const input = fixture(), receipt = projected(), row = receipt.rows[CARD];
+        expect(validateRewardsEvidenceReceipt(receipt, input.catalog)).toBe(true);
+        expect(packagedHash.validateNativeRewardsProofAssociation(receipt, row)).toBe(true);
+        expect(packaged.validateRewardsEvidenceReceipt(receipt, input.catalog)).toBe(false);
+        expect(packaged.validateRewardsEvidenceReceipt({ ...receipt, algorithmVersion: "rewards-semantic-evidence-v6" }, input.catalog)).toBe(false);
+      } finally {
+        fs.rmSync(base, { recursive: true, force: true });
+      }
+    }, 60_000);
     it("rejects wrong receipt versions and changed catalog values", () => {
       const input = fixture(), receipt = projected();
       expect(validateRewardsEvidenceReceipt(receipt, input.catalog)).toBe(true);
       expect(validateRewardsEvidenceReceipt({ ...receipt, algorithmVersion: "rewards-semantic-evidence-v4" }, input.catalog)).toBe(false);
+      // Relabelling a v6-built receipt as v5 is refused: v5 is admitted only for the pinned bundled receipt,
+      // and a row binding must name its receipt's identity.
+      expect(validateRewardsEvidenceReceipt({ ...receipt, algorithmVersion: "rewards-semantic-evidence-v5" }, input.catalog)).toBe(false);
       input.catalog[CARD]["catch-all"] = 3;
       expect(validateRewardsEvidenceReceipt(receipt, input.catalog)).toBe(false);
     });
@@ -863,16 +898,30 @@ describe.skipIf(SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION !== "rewards-semant
       // This DTO has no authentic native signatures. Positive assertion below
       // tests child association only, never authenticated native intake.
       row.recordEvidenceProvenance = {
-        type: "native-to-v5-derived-provenance", nativeBridgeHash: bridge.bundleCanonicalHash,
+        type: "native-to-v6-derived-provenance", nativeBridgeHash: bridge.bundleCanonicalHash,
         semanticContentHash: row.contentHash, semanticCaptureHash: row.evidenceCaptureHash,
         nativeBindingHash: sha256Canonical(nativeBinding), nativeProofTargetHash: nativeBinding.proofTargetHash,
         runtimeBindingHash: sha256Canonical(row.recordEvidenceBinding),
         nativeSource: nativeBinding.sources[0],
       };
-      expect(validateNativeRewardsProofAssociation(receipt, row)).toBe(false);
+      // The packaged consumer substitutes rewards-consumer-templates/catalogValueHash.mjs for the
+      // shared module; it must associate exactly as the shared module does.
+      const packaged = fs.mkdtempSync(path.join(os.tmpdir(), "consumer-template-"));
+      fs.copyFileSync(new URL("../shared/catalogEnvelopeSignature.js", import.meta.url), path.join(packaged, "catalogEnvelopeSignature.js"));
+      fs.copyFileSync(new URL("./rewards-consumer-templates/catalogValueHash.mjs", import.meta.url), path.join(packaged, "catalogValueHash.js"));
+      const template = await import(pathToFileURL(path.join(packaged, "catalogValueHash.js")).href);
+      fs.rmSync(packaged, { recursive: true, force: true });
+      const both = () => [validateNativeRewardsProofAssociation(receipt, row), template.validateNativeRewardsProofAssociation(receipt, row)];
+      expect(both()).toEqual([false, false]);
       receipt.nativeRecordProofBridge = bridge;
-      expect(validateNativeRewardsProofAssociation(receipt, row)).toBe(true);
+      expect(both()).toEqual([true, true]);
       expect(validateRewardsEvidenceReceipt(receipt, typed.catalog)).toBe(true);
+      for (const [version, type] of [["rewards-semantic-evidence-v5", "native-to-v5-derived-provenance"], ["rewards-semantic-evidence-v4", null]]) {
+        expect(template.nativeDerivedProvenanceType(version)).toBe(type);
+        expect(both(), version).toEqual([true, true]);
+        const relabelled = { ...receipt, algorithmVersion: version };
+        expect([validateNativeRewardsProofAssociation(relabelled, row), template.validateNativeRewardsProofAssociation(relabelled, row)]).toEqual([false, false]);
+      }
       const originalExpiry = row.recordEvidenceBinding.expiresAt;
       row.recordEvidenceBinding.expiresAt = "2026-09-13T13:01:00.000Z";
       expect(validateRewardsEvidenceReceipt(receipt, typed.catalog)).toBe(false);

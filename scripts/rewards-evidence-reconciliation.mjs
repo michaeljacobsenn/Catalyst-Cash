@@ -5,8 +5,17 @@ import {
   hasCurrentRewardsParserExecution,
 } from "./rewards-evidence-execution.mjs";
 
-const V5 = "rewards-semantic-evidence-v5";
-const V6 = "rewards-semantic-evidence-v6";
+import {
+  REWARDS_EVIDENCE_ALGORITHM_VERSION,
+  REWARDS_EVIDENCE_V5_ALGORITHM_VERSION,
+  REWARDS_EVIDENCE_V6_ALGORITHM_VERSION,
+} from "./catalog-rewards-evidence-security.mjs";
+
+// The Costco derivative profile maps exactly the historical v5 record to the v6 successor.
+const V5 = REWARDS_EVIDENCE_V5_ALGORITHM_VERSION;
+const V6 = REWARDS_EVIDENCE_V6_ALGORITHM_VERSION;
+// An unchanged record carries forward as CURRENT only under the identity the evaluator emits.
+const CURRENT_IDENTITY = REWARDS_EVIDENCE_ALGORITHM_VERSION;
 const COSTCO_CLAIM_HASHES = {
   historical: "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
   current: "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
@@ -290,7 +299,7 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
     const replacement = newByName.get(parent.cardName);
     if (!target) retain("TARGET_REMOVED", parent, null);
     else if (!replacement) {
-      if (target.algorithmVersion === V5 && identitiesEqual(observationIdentity(parent), observationIdentity(target))) {
+      if (target.algorithmVersion === CURRENT_IDENTITY && identitiesEqual(observationIdentity(parent), observationIdentity(target))) {
         current.push(structuredClone(parent));
         retainDisposition(disposition(parent.cardName, "CURRENT", false));
       } else retain(reconciliationPolicyDisposition(policy, parent, target), parent, target);

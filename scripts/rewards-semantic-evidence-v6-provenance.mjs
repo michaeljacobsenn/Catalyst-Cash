@@ -150,9 +150,13 @@ export function validatePinnedParentSnapshot({ artifact, artifactBytes, catalog,
     observations.set(observation.cardName, observation);
     if (target.claimSetHash !== observation.claimSetHash) expectedDrift.push(observation.cardName);
   }
-  const expectedErrorSet = new Set(expectedDrift.map((name) => (
-    "observation source, row, policy, algorithm, or claim roster drift: " + name
-  )));
+  // The canonical validator now emits v6, so this historical v5 parent is reported as a
+  // historical identity and every record differs by algorithm; the claim-set drift above
+  // is still established record by record from the targets.
+  const expectedErrorSet = new Set([
+    "algorithmVersion rewards-semantic-evidence-v5 is a historical evaluator identity; current evidence requires rewards-semantic-evidence-v6",
+    ...artifact.observations.map((observation) => "observation source, row, policy, algorithm, or claim roster drift: " + observation.cardName),
+  ]);
   if (baseline.structuralErrors.length !== expectedErrorSet.size
     || baseline.structuralErrors.some((error) => !expectedErrorSet.has(error))) {
     fail("V6_PARENT_VALIDATOR_ERRORS_UNEXPECTED");

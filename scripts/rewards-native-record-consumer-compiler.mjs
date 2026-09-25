@@ -8,12 +8,13 @@ import {
   isCanonicalIso, isHash, sha256Bytes, sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
-  resolveRewardsReceiptRow, loadRewardsEvidenceReceiptInputs,
+  resolveRewardsReceiptRow, loadRewardsEvidenceReceiptInputs, restrictedProgramCurrencyMismatch,
 } from "./generate-rewards-evidence-receipt.mjs";
 import {
   buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence,
 } from "./catalog-rewards-evidence-audit.mjs";
-import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
+import { encodeNormalizedEvidenceCapture, REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
+import { nativeDerivedProvenanceType } from "../shared/catalogValueHash.js";
 import { canonicalRewardsRecordParts } from "./catalog-decision-record-values.mjs";
 import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
@@ -302,7 +303,8 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   verifyAcceptedRuntimeBytes(native.runtimeRoot);
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map((target) => [target.cardName, target]));
-  const receipt = { schemaVersion: 2, algorithmVersion: "rewards-semantic-evidence-v5",
+  // The compiled receipt names the identity of the evaluator that replays each capture here.
+  const receipt = { schemaVersion: 2, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
     generatedAt: asOf, freshnessSlaDays: 1,
     surfaceContractHash: loadRewardsEvidenceReceiptInputs(ROOT).artifact.surfaceContractHash, rows: {} };
   const plan = await buildCatalogRecordWatchPlan({ generatedAt: asOf });
@@ -313,6 +315,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     binding.surfaceId + "\0" + binding.recordId, binding,
   ]));
   const outcomes = [];
+  const restrictedCurrencyMismatch = new Set();
   const selectedRecords = native.boundedDispatchProof?.selectedRecords;
   const boundedCohort = native.boundedDispatchProof !== undefined;
   if (boundedCohort && (!Array.isArray(selectedRecords) || selectedRecords.length !== 10)) {
@@ -343,6 +346,11 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
       { includeNormalizedCapture: true });
     if (semantic.semanticStatus !== "VERIFIED" || !semantic.normalizedCapture) continue;
     const resolved = resolveRewardsReceiptRow(catalog.REWARDS_CATALOG, cardName);
+    // Never certify a merchant-restricted program's card as cash (or any other currency).
+    if (restrictedProgramCurrencyMismatch(resolved.row, resolved.inheritanceChain)) {
+      restrictedCurrencyMismatch.add(record.recordId);
+      continue;
+    }
     receipt.rows[cardName] = { claimSetHash: target.claimSetHash, contentHash: semantic.contentHash,
       evidenceCaptureHash: encodeNormalizedEvidenceCapture(semantic.normalizedCapture).captureHash,
       ...(resolved.inheritanceChain.length > 1 ? { inheritanceChain: resolved.inheritanceChain } : {}),
@@ -386,7 +394,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
           cardName, target.claims, raw, source.captureMediaType, { includeNormalizedCapture: true });
         if (semantic.semanticStatus !== "VERIFIED" || semantic.contentHash !== row.contentHash
           || encodeNormalizedEvidenceCapture(normalizedCapture).captureHash !== row.evidenceCaptureHash) {
-          errors.push("NATIVE_TO_V5_CAPTURE_REPLAY_MISMATCH");
+          errors.push("NATIVE_TO_SEMANTIC_CAPTURE_REPLAY_MISMATCH");
         }
       }
       if (errors.length === 0) {
@@ -416,7 +424,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
           })),
         };
         row.recordEvidenceProvenance = {
-          schemaVersion: 1, type: "native-to-v5-derived-provenance",
+          schemaVersion: 1, type: nativeDerivedProvenanceType(receipt.algorithmVersion),
           nativeBridgeHash: capability.bridgeHash, nativeBindingHash: sha256Canonical(binding),
           runtimeBindingHash: sha256Canonical(row.recordEvidenceBinding),
           nativeSource: source, semanticContentHash: row.contentHash,
@@ -439,7 +447,9 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     outcomes.push({ cardName: cardName || null, recordId: record.recordId, runtimeBindingPrepared: false,
       reasonCodes: UNRESOLVED_POLICY_DEBT_RECORD_IDS.has(record.recordId)
         ? ["POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED"]
-        : reconciliationOutcome?.reasonCodes?.length
+        : restrictedCurrencyMismatch.has(record.recordId)
+          ? ["RESTRICTED_PROGRAM_CURRENCY_MISMATCH"]
+          : reconciliationOutcome?.reasonCodes?.length
           ? reconciliationOutcome.reasonCodes : ["NATIVE_TO_SEMANTIC_CAPTURE_OR_ASSERTION_FAILURE"] });
   }
   outcomes.sort((left, right) => left.recordId < right.recordId ? -1 : left.recordId > right.recordId ? 1 : 0);
@@ -470,7 +480,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
 }
 
 /**
- * The V5 semantic view of one raw capture, evaluated exactly as FULL compilation evaluates a row:
+ * The current-identity semantic view of one raw capture, evaluated exactly as FULL compilation evaluates a row:
  * the same catalog targets, evaluator and normalized-capture hash. A SCOPED day may reuse a FULL row
  * only when this view of its own bytes is VERIFIED and hashes equal to that row. Returns null when
  * the card has no reviewed target or the inputs are not bytes and a media type.

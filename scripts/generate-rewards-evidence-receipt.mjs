@@ -12,6 +12,7 @@ import {
 } from "./catalog-rewards-evidence-audit.mjs";
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
+import { RESTRICTED_REWARD_CURRENCIES } from "../shared/restrictedRewardPrograms.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATALOG_RELATIVE_PATH = "public/data/catalog.json";
@@ -107,6 +108,19 @@ function assertArtifactEnvelope(artifact, catalog, surface, targets) {
   if (!Number.isFinite(new Date(artifact.generatedAt).getTime())) {
     throw new Error("rewards evidence artifact generatedAt is invalid");
   }
+}
+
+/**
+ * A card that earns a merchant-restricted program (an evidence-bound fact naming its exact
+ * catalog keys) must carry that program as its currency before any receipt certifies it:
+ * a receipt row is never allowed to certify such a card as cash. Variants inherit the
+ * program from any card in their inheritance chain. Returns the program when the row
+ * contradicts it, else null.
+ */
+export function restrictedProgramCurrencyMismatch(resolvedRow, inheritanceChain) {
+  const program = Object.entries(RESTRICTED_REWARD_CURRENCIES)
+    .find(([, { cardKeys }]) => (inheritanceChain || []).some((key) => cardKeys.includes(key)))?.[0] || null;
+  return program && resolvedRow?.currency !== program ? program : null;
 }
 
 function buildObservationMap(observations) {
@@ -214,6 +228,10 @@ export function buildRewardsEvidenceReceipt({
         resolvedRow: resolved.row,
       }) !== target.rowFactHash) {
       throw new Error(`receipt row resolution drifted: ${cardName}`);
+    }
+    const restrictedProgram = restrictedProgramCurrencyMismatch(resolved.row, resolved.inheritanceChain);
+    if (restrictedProgram) {
+      throw new Error(`receipt row would certify a ${restrictedProgram} card as ${resolved.row.currency}: ${cardName}`);
     }
     const nontrivialInheritance = resolved.inheritanceChain.length > 1
       || resolved.inheritanceChain[0] !== cardName;

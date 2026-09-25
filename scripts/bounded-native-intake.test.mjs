@@ -11,6 +11,7 @@ import { campaignFixture, native, runtime } from './test-helpers/bounded-offline
 import { createDisposableNativeRewards, completeDisposableNativeRelease } from './test-helpers/disposable-native-rewards.mjs';
 import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
 import { buildRewardsEvidenceTargets, stableHash } from './catalog-rewards-evidence-audit.mjs';
+import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from './catalog-rewards-evidence-security.mjs';
 import { reconcileRewardsEvidenceHistory } from './rewards-evidence-reconciliation.mjs';
 import { prepareAuthenticatedRewardsConsumerEvidence, resolveAuthenticatedRewardsConsumerEvidence,
   validateHistoricalRewardsProjection } from './rewards-record-consumer-preparation.mjs';
@@ -71,15 +72,17 @@ function canonicalHistoricalProjection(catalog, asOf) {
   const parentArtifactBytes = fs.readFileSync("catalog/evidence/rewards-evidence-observations.json");
   const parentArtifact = JSON.parse(parentArtifactBytes);
   const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
+  // Targets and child both carry the emitted identity, as on the write path (catalog-rewards-evidence-audit.mjs) and in the real-parent test.
   const targets = buildRewardsEvidenceTargets(catalog).map(target => ({
-    ...target, algorithmVersion: parentArtifact.algorithmVersion,
+    ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
   }));
   const reconciliation = reconcileRewardsEvidenceHistory({
     parentArtifact, parentArtifactBytes, parentArtifactHash, targets, policy: null, asOf, newObservations: [],
   });
   const catalogDebt = catalogDebtForObservations(catalog, reconciliation.observations);
+  // The write path labels the reconciled child with the emitted identity, never the parent's.
   const artifact = {
-    ...parentArtifact, generatedAt: asOf, observations: reconciliation.observations,
+    ...parentArtifact, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION, generatedAt: asOf, observations: reconciliation.observations,
     observationsHash: stableHash(reconciliation.observations), catalogDebt, catalogDebtHash: stableHash(catalogDebt),
     reconciliationPolicy: reconciliation.reconciliationPolicy,
     predecessorEnvelope: reconciliation.predecessorEnvelope, retainedCatalogDebt: reconciliation.retainedCatalogDebt,
@@ -322,7 +325,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.equal(resolvedJoined.compilerOutcomes.length, 10);
   assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
   assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
-  assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, 8);
+  assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, 6);
   const joinedOutcome = structuredClone(resolvedJoined.compilerOutcomes[0]);
   const joinedBridgeHash = resolvedJoined.receipt.nativeRecordProofBridge.bundleCanonicalHash;
   resolvedJoined.compilerOutcomes[0].reasonCodes.push("CALLER_MUTATION");
@@ -335,8 +338,10 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   assert.equal(joinedEvidence.errors.length, 0, JSON.stringify(joinedEvidence.errors));
   assert.equal(joinedEvidence.rows.filter(row => row.state === "VERIFIED"
-    && row.surfaceId === "REWARDS_CATALOG").length, 8);
+    && row.surfaceId === "REWARDS_CATALOG").length, 6);
   assert.equal(joinedEvidence.rows.filter(row => row.recordId.includes("costco-anywhere-visa")
+    && row.state === "VERIFIED").length, 0);
+  assert.equal(joinedEvidence.rows.filter(row => ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].includes(row.recordId)
     && row.state === "VERIFIED").length, 0);
   assert.equal(nativeAuthority.nativeBridgeHash, compiled.nativeBridgeHash);
   const otaEvidence = joinedEvidence;
@@ -449,16 +454,19 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal((await ota.validateSignedOtaCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle })).valid, true);
   assert.equal((await ota.applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle, cache: true })).accepted, true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 8, unavailable: 331, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 6, unavailable: 333, denominator: 339 });
   const eligibleCardName = c.pilot.selectedRecords.find((record) =>
     record.cardName === "BECU Cash Back Credit Card").cardName;
   const eligibleEvidence = rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now));
   assert.equal(eligibleEvidence.eligible, true, JSON.stringify(eligibleEvidence));
   assert.equal(rewards.getHomeRewardRuleEvidence("Costco Anywhere Visa Card by Citi").eligible, false);
+  for (const restricted of ["L.L.Bean Mastercard", "T-Mobile Visa"]) {
+    assert.equal(rewards.getHomeRewardRuleEvidence(restricted, new Date(now)).eligible, false, restricted);
+  }
   assert.ok(storage.get(ota.OTA_VERIFIED_CATALOG_ENVELOPE_KEY));
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal(await ota.injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle }), true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 8, unavailable: 331, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 6, unavailable: 333, denominator: 339 });
   assert.equal(rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now)).eligible, true);
   assert.equal(rewards.getHomeRewardRuleEvidence("Costco Anywhere Visa Card by Citi").eligible, false);
   const otherState = path.join(f.root, 'untrusted-caller-ledger'); fs.mkdirSync(otherState);
@@ -478,13 +486,16 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     compiled.receipt.boundedDispatchProvenance), /exact ten/);
   const crossRecord = structuredClone(complete.bindings); crossRecord[0].recordId = 'rewards-card:unselected-record';
   assert.throws(() => verifyBoundedNativeCohort(crossRecord, compiled.receipt.boundedDispatchProvenance), /exact manifest/);
-  assert.equal(Object.keys(compiled.receipt.rows).length, 8);
+  assert.equal(Object.keys(compiled.receipt.rows).length, 6);
   assert.equal(compiled.outcomes.length, 10);
-  assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, 8);
+  assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, 6);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 8,
-    selectedDebtRecordCount: 2, unavailableRecordCount: 331,
+    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 6,
+    selectedDebtRecordCount: 4, unavailableRecordCount: 333,
   });
+  // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
+  assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH")).map(r => r.recordId).sort(),
+    ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
   assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED")).map(r => r.recordId), [
     "rewards-card:costco-anywhere-visa-business-card-by-citi",
     "rewards-card:costco-anywhere-visa-card-by-citi",
@@ -576,11 +587,13 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
   });
   assert.equal(compiled.outcomes.length, 10);
   assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, 10);
-  assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, 7);
+  assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, 5);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 7,
-    selectedDebtRecordCount: 3, unavailableRecordCount: 332,
+    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 5,
+    selectedDebtRecordCount: 5, unavailableRecordCount: 334,
   });
+  assert.deepEqual(compiled.outcomes.filter(outcome => outcome.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
+    .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
 });
 
 test("native-valid adapter mismatch propagates through joined evidence into a local OTA debt", async t => {
@@ -668,8 +681,8 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     cardName: mismatched.cardName, recordId: mismatched.recordId, runtimeBindingPrepared: false,
     reasonCodes: ["NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
   });
-  assert.equal(nativeAuthority.accounting.eligibleRecordCount, 7);
-  assert.equal(nativeAuthority.accounting.selectedDebtRecordCount, 3);
+  assert.equal(nativeAuthority.accounting.eligibleRecordCount, 5);
+  assert.equal(nativeAuthority.accounting.selectedDebtRecordCount, 5);
   const joined = await prepareAuthenticatedRewardsConsumerEvidence({
     historicalProjection: canonicalHistoricalProjection(catalog, now), nativeCapability: nativeAuthority.capability, asOf: now,
   });
@@ -733,8 +746,8 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   const delivery = await createNativeCompilerDelivery({ ...compilerDeliveryInput });
   assert.equal(delivery.attestation.recordDenominator, 339);
   assert.equal(delivery.attestation.selectedRecordCount, 10);
-  assert.equal(delivery.attestation.eligibleRecordCount, 7);
-  assert.equal(delivery.attestation.selectedDebtRecordCount, 3);
+  assert.equal(delivery.attestation.eligibleRecordCount, 5);
+  assert.equal(delivery.attestation.selectedDebtRecordCount, 5);
   assert.equal(delivery.outcomes.length, 10);
   assert.equal(await compilerAttestationHash(delivery.outcomes, { subtle: webcrypto.subtle }), delivery.attestation.outcomesHash);
   fs.chmodSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), 0o644);
