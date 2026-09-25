@@ -27,6 +27,10 @@ import {
   validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
 import { buildRewardsEvidenceReceipt, rewardsSurfaceFromContract } from "./generate-rewards-evidence-receipt.mjs";
+import { testPilotDelivery } from "./test-helpers/test-pilot-delivery.mjs";
+import { applyIsolatedPilotDelivery } from "../src/modules/ota/a6IsolatedPilotDelivery.js";
+import { getActiveRewardsEvidenceReceipt, resetRewardsCatalogToBundled } from "../src/modules/rewardsCatalog.js";
+import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 
 const CARDS = { "L.L.Bean Mastercard": "LLBEAN_BEAN_BUCKS", "T-Mobile Visa": "TMOBILE_REWARDS" };
 const FIXTURES = { "L.L.Bean Mastercard": "llbean-capture-9.json", "T-Mobile Visa": "t-mobile-visa-capture-14.json" };
@@ -153,6 +157,25 @@ describe("restricted-token candidate (isolated, retained evidence, TEST instant 
       expect(getRewardsEvidenceFreshnessFailure(row, PRESENT, receipt.freshnessSlaDays)).not.toBeNull();
     }
   });
+
+  it("reaches the app's pilot delivery path only as one candidate package, only under TEST keys, at the capture instant", async () => {
+    const receipt = buildRewardsEvidenceReceipt({ artifact, catalog: candidate, surface, now: testInstant, verifiedPromotedCardNames: Object.keys(CARDS) });
+    const instant = testInstant.toISOString();
+    try {
+      // The program rows and their receipt arrive together; either one beside the canonical other is refused.
+      const beside = await testPilotDelivery(receipt, canonical.REWARDS_CATALOG, instant);
+      expect((await applyIsolatedPilotDelivery(beside.value, beside.options)).accepted).toBe(false);
+      expect(getActiveRewardsEvidenceReceipt()).toBe(REWARDS_EVIDENCE_RECEIPT);
+      const bundledBeside = await testPilotDelivery(REWARDS_EVIDENCE_RECEIPT, candidate.REWARDS_CATALOG, instant);
+      expect((await applyIsolatedPilotDelivery(bundledBeside.value, bundledBeside.options)).accepted).toBe(false);
+      const delivery = await testPilotDelivery(receipt, candidate.REWARDS_CATALOG, instant);
+      expect((await applyIsolatedPilotDelivery(delivery.value, { ...delivery.options, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS })).accepted).toBe(false);
+      expect(getActiveRewardsEvidenceReceipt()).toBe(REWARDS_EVIDENCE_RECEIPT);
+      expect(await applyIsolatedPilotDelivery(delivery.value, delivery.options)).toMatchObject({ accepted: true });
+      expect(Object.fromEntries(Object.entries(getActiveRewardsEvidenceReceipt().rows).map(([name, row]) => [name, row.resolvedRow.currency])))
+        .toEqual(CARDS);
+    } finally { resetRewardsCatalogToBundled(); }
+  }, 60_000);
 
   it("never certifies these cards as cash: a v6 receipt over the canonical CASH rows is refused", async () => {
     const { artifact: cashArtifact, observations: cashObservations } = await v6Artifact(canonical);

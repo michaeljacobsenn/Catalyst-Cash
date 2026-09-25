@@ -1,5 +1,4 @@
 import path from "node:path";
-import crypto from "node:crypto";
 
 import {
   persistCaptureObject,
@@ -190,10 +189,10 @@ export async function captureCandidateSource(ledger, source, { role, url, regist
   const ordinaryBytes = capturedBytes(source, sourceUrl, response);
   let bytes = ordinaryBytes;
   if (registrationPolicyHash !== null) {
-    const expectedRawHash = assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash });
+    const reviewedPage = assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash });
     bytes = response.bytes;
-    if (crypto.createHash("sha256").update(bytes).digest("hex") !== expectedRawHash) {
-      fail("REGISTRATION_CAPTURE_BYTES_UNREVIEWED", "raw issuer page differs from the reviewed byte-pinned page");
+    if (!reviewedPage.pageMatches(bytes)) {
+      fail("REGISTRATION_CAPTURE_EXTRACT_UNREVIEWED", "raw issuer page's source-visible text differs from the reviewed page");
     }
   }
   const retrievedAt = new Date().toISOString();

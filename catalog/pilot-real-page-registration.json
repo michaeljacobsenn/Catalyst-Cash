@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "type": "reviewed-real-page-source-registration",
-  "version": "paypal-cashback-v1",
+  "version": "paypal-cashback-v2",
   "reviewedPilotManifestSha256": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
   "reviewedProofSpecSha256": "7c6add4f4ec4a9185f1d9db94aab35177af39707a786154a7c26136ff8edff2b",
   "records": [
@@ -9422,6 +9422,38 @@
         "retainedPackageSha256": "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b",
         "rawSha256": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
         "retrievedAt": "2026-09-12T02:08:15.601Z"
+      },
+      "registrationBytePolicy": {
+        "mode": "REVIEWED_PROOF_EXTRACT_EXACT_V1",
+        "proofReaderPath": "lib/catalog-record-html-proof.mjs",
+        "proofReaderSha256": "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b",
+        "proofMode": "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
+        "reviewedScopeMode": "DEDICATED_SOURCE_DOMINANT_IDENTITY",
+        "proofExtractSha256": "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
+        "reviewedTitle": "PayPal Cashback Mastercard®: Up to 3% Cash Back | PayPal US",
+        "pageFrame": "ONE_BODY_NOTHING_AFTER_BODY_BUT_HTML_CLOSE",
+        "reviewBasis": [
+          {
+            "rawSha256": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+            "retrievedAt": "2026-09-12T02:08:15.601Z",
+            "provenance": "RETAINED_RELEASE_EVIDENCE_PACKAGE",
+            "evidenceSha256": "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b"
+          },
+          {
+            "rawSha256": "580483fcf0f92c516fac932070adf24215dd00eda8e096eaabcb56afaf05a8ed",
+            "retrievedAt": "2026-09-24T18:17:29.598Z",
+            "provenance": "UNSIGNED_DIAGNOSTIC",
+            "evidenceSha256": "919fa2460e6a2a8578ef0419375f06588b4aa62ca9fa4a7c85b9655227c16add",
+            "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+          },
+          {
+            "rawSha256": "63fab91f291a0b05e5e8f83497bac98bda05c55cd8e2d76314670729bfdf6b8e",
+            "retrievedAt": "2026-09-24T18:22:29.604Z",
+            "provenance": "UNSIGNED_DIAGNOSTIC",
+            "evidenceSha256": "2bec9c82b08dbd58d0072cd00c64ac48d663ad457c52ef30d5378f4657392e3e",
+            "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+          }
+        ]
       }
     }
   ]

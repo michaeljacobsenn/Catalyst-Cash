@@ -128,7 +128,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
   recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null,
-  planFactory = null, realPages = {}, registrationPages = {}, proofSpecRecords = [] }) {
+  planFactory = null, realPages = {}, registrationPages = {}, proofSpecRecords = [], testReplayVerifier = true }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -144,7 +144,9 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // record-proof patch.
   applyRecordProofRenderedPatch(runtimeRoot);
   await applyPilotRealPageRegistrationPatch(runtimeRoot);
-  await applyPilotRealPageTestReplayPatch(runtimeRoot);
+  // `testReplayVerifier: false` keeps the production registration variant (no TEST replay
+  // adapter), so registration can go through the production candidate ingress itself.
+  if (testReplayVerifier) await applyPilotRealPageTestReplayPatch(runtimeRoot);
   const native = async (name) => import(pathToFileURL(path.join(runtimeRoot, name)).href);
   const control = await native("lib/control-plane.mjs");
   const html = await native("lib/catalog-record-html-proof.mjs");
@@ -246,7 +248,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
 }
 
 export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrationBytes = null,
-  mutateRegistrationReceipt = null, mutateRegistrationPacket = null } = {}) {
+  mutateRegistrationReceipt = null, mutateRegistrationPacket = null, registrationIngress = null } = {}) {
   const { ledger, control: { hashJson: hash, canonicalJson, AttemptPublisher }, captures, manifest, stateRoot } = f;
   const recordCapture = (bytes) => {
     const ref = captures.persistCaptureObject(stateRoot, bytes);
@@ -295,31 +297,38 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     const reviewedRealPage = records.length === 1 && f.registrationPages[records[0].recordId];
     const candidateBytes = reviewedRealPage
       ? f.registrationPages[records[0].recordId] : Buffer.from(candidateBody(records, f.rawById));
-    const raw = recordCapture(reviewedRealPage && mutateRegistrationBytes
-      ? mutateRegistrationBytes(candidateBytes) : candidateBytes);
-    const sourceUrl = source.urls[0];
-    const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
-    const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
-    const registryHash = hash(source);
-    // The older synthetic fixture retains its established receipt contract because the
-    // downstream production reader verifies it. Only retained real HTML uses replay authority.
-    const receiptType = reviewedRealPage ? "TEST_RETAINED_PACKAGE_REPLAY" : "CANDIDATE_PINNED_FETCH";
-    const receipt = { schemaVersion: 2, receiptType, sourceId: source.sourceId,
-      sourceRegistryHash: registryHash, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
-      finalHost: hostname, allowedHosts: receiptAllowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
-      transport: reviewedRealPage ? receiptType : "PINNED_HTTPS", httpStatus: 200, contentType: "text/html", selectorRef: null,
-      ...(reviewedRealPage ? { replayPackageSha256: "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b" } : {}),
-      contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now };
-    if (reviewedRealPage) mutateRegistrationReceipt?.(receipt);
-    const rr = recordCapture(Buffer.from(canonicalJson(receipt) + "\n"));
-    ledger.db.prepare(`INSERT INTO candidate_capture_receipts(receipt_hash,source_id,source_registry_hash,source_role,requested_url,final_url,
-      final_host,allowed_hosts_json,redirect_hosts_json,fetch_mode,http_status,content_type,selector_ref,content_object_hash,content_hash,byte_length,retrieved_at,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(rr.objectHash, source.sourceId, registryHash, "PRIMARY", sourceUrl.url, sourceUrl.url,
-      hostname, canonicalJson(receiptAllowedHosts), canonicalJson([hostname]), "HTTP", 200, "text/html", null, raw.objectHash, raw.contentHash, raw.byteLength, now, now);
-    const citation = { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
-      contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now, selectorRef: null, receiptHash: rr.objectHash };
+    const policyHash = "cab42a132a0e71754d170aaae8f06d8679244296930f692c3354b6871ffb6f2b";
+    let citation;
+    if (reviewedRealPage && registrationIngress) {
+      // The caller's ingress (e.g. the production candidate capture) records the capture and its receipt.
+      citation = await registrationIngress({ source, sourceUrl: source.urls[0], registrationPolicyHash: policyHash });
+    } else {
+      const raw = recordCapture(reviewedRealPage && mutateRegistrationBytes
+        ? mutateRegistrationBytes(candidateBytes) : candidateBytes);
+      const sourceUrl = source.urls[0];
+      const hostname = new URL(sourceUrl.url).hostname.replace(/^www\./u, "");
+      const receiptAllowedHosts = sourceUrl.allowedHosts.map((host) => host.replace(/^www\./u, ""));
+      const registryHash = hash(source);
+      // The older synthetic fixture retains its established receipt contract because the
+      // downstream production reader verifies it. Only retained real HTML uses replay authority.
+      const receiptType = reviewedRealPage ? "TEST_RETAINED_PACKAGE_REPLAY" : "CANDIDATE_PINNED_FETCH";
+      const receipt = { schemaVersion: 2, receiptType, sourceId: source.sourceId,
+        sourceRegistryHash: registryHash, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
+        finalHost: hostname, allowedHosts: receiptAllowedHosts, redirectHosts: [hostname], sourceFetchMode: "HTTP",
+        transport: reviewedRealPage ? receiptType : "PINNED_HTTPS", httpStatus: 200, contentType: "text/html", selectorRef: null,
+        ...(reviewedRealPage ? { replayPackageSha256: "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b" } : {}),
+        contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now };
+      if (reviewedRealPage) mutateRegistrationReceipt?.(receipt);
+      const rr = recordCapture(Buffer.from(canonicalJson(receipt) + "\n"));
+      ledger.db.prepare(`INSERT INTO candidate_capture_receipts(receipt_hash,source_id,source_registry_hash,source_role,requested_url,final_url,
+        final_host,allowed_hosts_json,redirect_hosts_json,fetch_mode,http_status,content_type,selector_ref,content_object_hash,content_hash,byte_length,retrieved_at,created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(rr.objectHash, source.sourceId, registryHash, "PRIMARY", sourceUrl.url, sourceUrl.url,
+        hostname, canonicalJson(receiptAllowedHosts), canonicalJson([hostname]), "HTTP", 200, "text/html", null, raw.objectHash, raw.contentHash, raw.byteLength, now, now);
+      citation = { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url,
+        contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: now, selectorRef: null, receiptHash: rr.objectHash };
+    }
     const packet = { schemaVersion: reviewedRealPage ? 2 : 1,
-      ...(reviewedRealPage ? { registrationPolicyHash: "89070ae6a3a51643a2cf0edd449bc3c7a7ac67b788e5f1b478312062d9cc9523" } : {}),
+      ...(reviewedRealPage ? { registrationPolicyHash: policyHash } : {}),
       packetType: "DISCOVERY_PROPOSAL", proposalId: "disposable-proposal-" + index, generatedAt: mutationAt,
       actor: "catalog-weekly-expansion", kind: "EXPANSION_CANDIDATE", targetEventId: null, observationRef: null,
       mutation: { operation: "ADD_SOURCE", sourceId: source.sourceId, replacesSourceId: null, source,

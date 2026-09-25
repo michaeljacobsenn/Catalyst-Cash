@@ -1,0 +1,324 @@
+// Registration byte policy v2 (R-2): PayPal registers from a page whose raw bytes differ from the
+// reviewed capture but whose server-rendered source-visible text does not.
+//
+// What is real: the 09-24 diagnostic page bytes (unsigned; retained verbatim with their
+// result.json hash index), the production candidate ingress and gateway of the production
+// registration verifier (no TEST replay adapter), the catalog plan projected by production code,
+// the reviewed proof spec, the anchor builder, the accepted reader and the compiler with its
+// independent v6 replay. What is TEST: the network — dns and https are substituted in process and
+// serve the retained bytes at their own retrieval instant (network transport simulated; no page
+// was fetched) — the ledger, the host and record-judge keys, and the transport receipt signer.
+// Nothing here is labelled fresh, and no retained file is modified.
+import crypto from "node:crypto";
+import dnsPromises from "node:dns/promises";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
+import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
+import {
+  compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
+} from "./rewards-native-record-consumer-compiler.mjs";
+import {
+  createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, prepareDisposableNativeRegistry,
+  publishDisposableFullAttempt,
+} from "./test-helpers/disposable-native-rewards.mjs";
+import { getRewardsEvidenceFreshnessFailure, validateRewardsEvidenceReceipt } from "../src/modules/rewardsEvidenceRuntime.js";
+import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { testPilotDelivery } from "./test-helpers/test-pilot-delivery.mjs";
+import { applyIsolatedPilotDelivery } from "../src/modules/ota/a6IsolatedPilotDelivery.js";
+import { getActiveRewardsEvidenceReceipt, resetRewardsCatalogToBundled } from "../src/modules/rewardsCatalog.js";
+import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+
+const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
+const SNAPSHOT = "e".repeat(40);
+const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
+const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
+const POLICY = JSON.parse(fs.readFileSync("catalog/pilot-real-page-registration.json", "utf8"));
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const RESULT_SHA256 = "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4";
+
+// The unsigned diagnostic files, byte-identical to the run's retained files (result.json index).
+function diagnosticPage(name, fileSha256, rawSha256) {
+  const fileBytes = fs.readFileSync(path.join("scripts/test-fixtures/retained-evidence", name));
+  expect(sha256(fileBytes)).toBe(fileSha256);
+  const capture = JSON.parse(fileBytes).captures[0];
+  const bytes = Buffer.from(capture.bodyBase64, "base64");
+  expect(sha256(bytes)).toBe(rawSha256);
+  return { bytes, observedAt: capture.observedAt, sourceUrl: capture.sourceUrl };
+}
+const r1 = diagnosticPage("paypal-cashback-diagnostic-v2-round-1-5.json",
+  "919fa2460e6a2a8578ef0419375f06588b4aa62ca9fa4a7c85b9655227c16add", "580483fcf0f92c516fac932070adf24215dd00eda8e096eaabcb56afaf05a8ed");
+const r2 = diagnosticPage("paypal-cashback-diagnostic-v2-round-2-5.json",
+  "2bec9c82b08dbd58d0072cd00c64ac48d663ad457c52ef30d5378f4657392e3e", "63fab91f291a0b05e5e8f83497bac98bda05c55cd8e2d76314670729bfdf6b8e");
+const retained = Buffer.from(JSON.parse(fs.readFileSync("scripts/test-fixtures/retained-evidence/paypal-cashback-capture-11.json"))
+  .captures.find((capture) => capture.status === 200).bodyBase64, "base64");
+const edit = (bytes, from, to) => {
+  const text = bytes.toString("utf8");
+  expect(text.split(from).length, from).toBe(2);
+  return Buffer.from(text.replace(from, to));
+};
+
+// Simulated network: one response per request, recorded; nothing leaves the process.
+async function withSimulatedNetwork(responses, instant, run) {
+  const { lookup } = dnsPromises, { request } = https;
+  const requests = [];
+  dnsPromises.lookup = async () => [{ address: "93.184.216.34", family: 4 }];
+  https.request = (options, callback) => {
+    const outgoing = new EventEmitter();
+    outgoing.destroy = (error) => { if (error) outgoing.emit("error", error); };
+    outgoing.end = () => queueMicrotask(() => {
+      const next = responses[requests.length] ?? responses.at(-1);
+      requests.push(options.hostname + options.path);
+      const response = new PassThrough();
+      response.statusCode = next.status ?? 200;
+      response.headers = { "content-type": next.contentType ?? "text/html; charset=utf-8", ...(next.location ? { location: next.location } : {}) };
+      response.setTimeout = () => response;
+      callback(response);
+      response.end(next.bytes ?? Buffer.alloc(0));
+    });
+    return outgoing;
+  };
+  vi.useFakeTimers({ now: new Date(instant), toFake: ["Date"] });
+  try {
+    return await run(requests);
+  } finally {
+    vi.useRealTimers();
+    dnsPromises.lookup = lookup;
+    https.request = request;
+  }
+}
+
+const planFactory = (at) => async ({ hashJson }) => projectPilotRecordWatchPlan({
+  appPlan: await buildCatalogRecordWatchPlan({ generatedAt: at }), cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: at }).plan;
+const productionFixture = (now, pages) => createDisposableNativeRewards({ now, snapshot: SNAPSHOT, parent: tmp, selected: [PAYPAL_ID],
+  registrationPages: { [PAYPAL_ID]: pages.registration }, realPages: { [PAYPAL_ID]: pages.daily ?? pages.registration },
+  proofSpecRecords: SPEC.records, planFactory: planFactory(now), testReplayVerifier: false,
+  recordExpiryOffsetsMs: { [PAYPAL_ID]: 86_400_000 } });
+const ingressWith = (f, responses, instant, seen = []) => async ({ source, sourceUrl, registrationPolicyHash }) => {
+  const ingress = await f.native("lib/candidate-capture.mjs");
+  return withSimulatedNetwork(responses, instant, async (requests) => {
+    try {
+      return await ingress.captureCandidateSource(f.ledger, source, { role: "PRIMARY", url: sourceUrl.url, registrationPolicyHash });
+    } finally { seen.push(...requests); }
+  });
+};
+function stateFiles(root) {
+  const files = [];
+  const walk = (directory) => { for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) walk(file); else if (!file.endsWith("-journal") && !file.endsWith(".sqlite") && !file.endsWith("-wal") && !file.endsWith("-shm")) files.push(file);
+  } };
+  walk(root);
+  return files.sort();
+}
+
+let tmp;
+beforeAll(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-registration-successor-"))); });
+afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
+
+describe("the reviewed page is its server-rendered source-visible text, not its raw bytes", () => {
+  it("pins the reviewed extract, reader, title and frame, and keeps the review basis as documentation only", () => {
+    const [record] = POLICY.records;
+    expect(POLICY).toMatchObject({ schemaVersion: 2, version: "paypal-cashback-v2" });
+    expect(record.registrationBytePolicy).toMatchObject({ mode: "REVIEWED_PROOF_EXTRACT_EXACT_V1",
+      proofReaderSha256: "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b",
+      proofExtractSha256: "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
+      reviewedTitle: "PayPal Cashback Mastercard®: Up to 3% Cash Back | PayPal US" });
+    // Three different raw captures, one reviewed page; the two diagnostics are unsigned.
+    expect(new Set([sha256(retained), sha256(r1.bytes), sha256(r2.bytes)]).size).toBe(3);
+    expect(record.registrationBytePolicy.reviewBasis.map((entry) => [entry.rawSha256, entry.provenance, entry.resultSha256 ?? null]))
+      .toEqual([[sha256(retained), "RETAINED_RELEASE_EVIDENCE_PACKAGE", null], [sha256(r1.bytes), "UNSIGNED_DIAGNOSTIC", RESULT_SHA256],
+        [sha256(r2.bytes), "UNSIGNED_DIAGNOSTIC", RESULT_SHA256]]);
+    // The review basis is never authority: no registration code reads it.
+    for (const file of ["scripts/runtime-patches/pilot-real-page-registration.mjs", "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs",
+      "scripts/runtime-patches/pilot-real-page-test-candidate-capture.mjs"]) {
+      expect(fs.readFileSync(file, "utf8")).not.toContain("reviewBasis");
+    }
+    // The TEST replay binding is unchanged: it still names the one retained package and its raw bytes.
+    expect(record.historicalExample).toEqual({ retainedPackageSha256: "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b",
+      rawSha256: sha256(retained), retrievedAt: "2026-09-12T02:08:15.601Z" });
+  });
+});
+
+describe("production ingress and gateway register a page served with different raw bytes (network simulated)", () => {
+  it("retains the served bytes verbatim at their own instant, registers them, and a later differing capture reaches the v6 consumer receipt", async () => {
+    const f = await productionFixture(r2.observedAt, { registration: r1.bytes, daily: r2.bytes });
+    try {
+      const requests = [];
+      const registered = await prepareDisposableNativeRegistry(f, r2.observedAt,
+        { registrationIngress: ingressWith(f, [{ bytes: r1.bytes }], r1.observedAt, requests) });
+      expect(requests).toEqual(["www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"]);
+      expect(registered.sets).toHaveLength(1);
+      expect(f.ledger.sourceSnapshot(f.sources[0].sourceId)?.active).toBe(true);
+      // The receipt is the capture identity: raw hash of what was served, at the instant it was served.
+      const rows = f.ledger.db.prepare("SELECT * FROM candidate_capture_receipts").all();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ content_hash: sha256(r1.bytes), byte_length: r1.bytes.length, retrieved_at: r1.observedAt,
+        final_url: r1.sourceUrl, final_host: "paypal.com", redirect_hosts_json: "[\"paypal.com\"]" });
+      const kept = await f.captures.readVerifiedCaptureObject(f.stateRoot, { contentHash: rows[0].content_hash,
+        objectHash: rows[0].content_object_hash, byteLength: rows[0].byte_length });
+      expect(Buffer.compare(kept.bytes, r1.bytes)).toBe(0);
+      // A daily capture five minutes later differs again in raw bytes and flows through the anchor and compiler.
+      const attempt = await publishDisposableFullAttempt(f, { now: r2.observedAt, authority: registered, retrievedAtFor: () => r2.observedAt });
+      const assembly = await disposableAnchorAssemblyInputs(f, { now: r2.observedAt, published: attempt });
+      const anchor = await assemblePilotAnchorFromPublishedAttempt({ ...assembly, appSnapshotCommit: SNAPSHOT,
+        signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: attempt.attempt.attemptId }) });
+      if (!f.ledger.getMeta("governed_release_id")) f.ledger.setMeta("governed_release_id", assembly.releaseId);
+      expect(anchor.bindings[0].sources[0].captureHash).toBe(sha256(r2.bytes));
+      const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot,
+        releaseDirectory: anchor.directory, ledger: f.ledger, appSnapshotCommit: SNAPSHOT, asOf: r2.observedAt });
+      const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: r2.observedAt });
+      const row = compiled.receipt.rows["PayPal Cashback Mastercard"];
+      expect(compiled.receipt.algorithmVersion).toBe("rewards-semantic-evidence-v6");
+      expect(row).toMatchObject({ observedAt: r2.observedAt, provedClaimIds: ["rate:catch-all"] });
+      const catalog = JSON.parse(fs.readFileSync("public/data/catalog.json", "utf8")).REWARDS_CATALOG;
+      expect(validateRewardsEvidenceReceipt(compiled.receipt, catalog)).toBe(true);
+      // Current only at its own (TEST, historical) instant; stale at any present-day reading.
+      expect(getRewardsEvidenceFreshnessFailure(row, new Date(r2.observedAt), compiled.receipt.freshnessSlaDays)).toBeNull();
+      expect(getRewardsEvidenceFreshnessFailure(row, new Date("2026-09-26T00:00:00.000Z"), compiled.receipt.freshnessSlaDays))
+        .toBe("evidence_receipt_stale");
+      // The app's pilot delivery path (A6 isolated delivery: signed envelope + compiler attestation) takes the
+      // compiled receipt under TEST keys at its own instant, and refuses the same delivery under the production key.
+      const delivery = await testPilotDelivery(compiled.receipt, catalog, r2.observedAt);
+      resetRewardsCatalogToBundled();
+      const production = await applyIsolatedPilotDelivery(delivery.value, { ...delivery.options, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS });
+      expect(production).toMatchObject({ accepted: false, admission: "a6_isolated_pilot_envelope_signature_verification_failed" });
+      expect(getActiveRewardsEvidenceReceipt()).toBe(REWARDS_EVIDENCE_RECEIPT);
+      expect(await applyIsolatedPilotDelivery(delivery.value, delivery.options)).toMatchObject({ accepted: true });
+      expect(getActiveRewardsEvidenceReceipt().algorithmVersion).toBe("rewards-semantic-evidence-v6");
+      expect(Object.keys(getActiveRewardsEvidenceReceipt().rows)).toEqual(["PayPal Cashback Mastercard"]);
+      resetRewardsCatalogToBundled();
+    } finally { f.cleanup(); }
+  }, 300_000);
+});
+
+describe("anything the reviewed page does not already say refuses at ingress, and nothing is retained", () => {
+  let f;
+  beforeAll(async () => { f = await productionFixture(r1.observedAt, { registration: r1.bytes }); }, 120_000);
+  afterAll(() => f?.cleanup());
+  // Registration refusals happen at the production ingress itself, before any proposal exists.
+  const capture = (responses) => ingressWith(f, responses, r1.observedAt)({ source: f.sources[0], sourceUrl: f.sources[0].urls[0],
+    registrationPolicyHash: sha256(fs.readFileSync("catalog/pilot-real-page-registration.json")) });
+  const refuse = async (responses, code) => {
+    const before = stateFiles(f.stateRoot);
+    const receipts = f.ledger.db.prepare("SELECT count(*) AS n FROM candidate_capture_receipts").get().n;
+    await expect(capture(responses)).rejects.toMatchObject({ code });
+    expect(f.ledger.sourceSnapshot(f.sources[0].sourceId)).toBeNull();
+    expect(f.ledger.db.prepare("SELECT count(*) AS n FROM candidate_capture_receipts").get().n).toBe(receipts);
+    // No object of any kind (raw capture or receipt) was written: captures live under untrusted/objects/<hash>.gz.
+    expect(stateFiles(f.stateRoot).filter((file) => !before.includes(file))).toEqual([]);
+  };
+  it.each([
+    ["a changed visible rate", () => edit(r1.bytes, "you earn unlimited 3% cash back<sup>1</sup>", "you earn unlimited 2% cash back<sup>1</sup>")],
+    ["a changed title (the reader never keeps it)", () => Buffer.from(r1.bytes.toString("utf8").replace(/(<title(?:\s[^>]*)?>[^<]*)Up to 3%/u, "$1Up to 1%"))],
+    ["content after </body> (the reader keeps only the first body)", () => edit(r1.bytes, "</body>\n</html>",
+      "</body>\n<div><h2>Update</h2><p>The 3% rate has ended; earn 1% on PayPal purchases.</p></div></html>")],
+    ["flow text inside <head>", () => edit(r1.bytes, "</head>", "<p>The 3% rate has ended; earn 1% on PayPal purchases.</p></head>")],
+    ["flow text between </head> and <body>", () => edit(r1.bytes, "</head>", "</head><div>The 3% rate has ended.</div>")],
+    ["a non-head element in <head>, with no text", () => edit(r1.bytes, "</head>", "<img src=\"https://www.paypal.com/one-percent.png\" alt=\"\"></head>")],
+    ["bare text in <head>, with no element", () => edit(r1.bytes, "</head>", "The 3% rate has ended.</head>")],
+    ["a second title opened as <title/>", () => edit(r1.bytes, "</head>", "<title/>PayPal Cashback Mastercard: Up to 1% Cash Back</title></head>")],
+    ["an abrupt comment close in <head> (<!-->)", () => edit(r1.bytes, "</head>", "<!--><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
+    ["an abrupt comment close in <head> (<!--->)", () => edit(r1.bytes, "</head>", "<!---><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
+    ["a --!> comment close in <head>", () => edit(r1.bytes, "</head>", "<!-- a --!><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
+    ["a script end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<script></script x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></head>")],
+    ["a script end tag closed with / in <head>", () => edit(r1.bytes, "</head>", "<script></script/><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></head>")],
+    ["a style end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<style></style x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><style></style></head>")],
+    ["a template end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<template></template x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><template></template></head>")],
+    ["an abrupt comment close inside the body", () => edit(r1.bytes, "</body>", "<!--><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></body>")],
+    ["a script end tag with an attribute inside the body", () => edit(r1.bytes, "</body>", "<script></script x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></body>")],
+    ["a CDATA section", () => edit(r1.bytes, "</body>", "<![CDATA[x]]></body>")],
+    ["a processing instruction", () => edit(r1.bytes, "</body>", "<?x y?></body>")],
+    ["a bogus <! declaration", () => edit(r1.bytes, "</body>", "<!x></body>")],
+    ["<plaintext>", () => edit(r1.bytes, "</body>", "<plaintext></body>")],
+    ["a prefixed element name in <head> (<link:x>)", () => edit(r1.bytes, "</head>", "<link:x></link:x></head>")],
+    ["a custom element named like a raw-text one in <head> (<style-x>)", () => edit(r1.bytes, "</head>", "<style-x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><style></style></head>")],
+    ["a comment opener inside a <head> script", () => edit(r1.bytes, "</head>", "<script>var a = \"<!--\";</script><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script>var b = \"-->\";</script></head>")],
+    ["a second body", () => edit(r1.bytes, "</body>\n</html>", "</body><body><p>Earn 1%.</p></body>\n</html>")],
+    ["a second body opening tag that adds no text", () => edit(r1.bytes, "</body>", "<body></body>")],
+    ["a page with no </body>", () => edit(r1.bytes, "</body>\n</html>", "</html>")],
+    ["a rival product inside the page", () => edit(r1.bytes, "</body>", "<section><h1>Another Card</h1>5% cash back on purchases</section></body>")],
+    ["another card's name in place of this one", () => Buffer.from(r1.bytes.toString("utf8").replaceAll("PayPal Cashback Mastercard", "PayPal Rewards Mastercard"))],
+    ["bytes that are not UTF-8", () => Buffer.concat([edit(r1.bytes, "</body>", "<p>x</p></body>").subarray(0, 1000), Buffer.from([0xff]),
+      edit(r1.bytes, "</body>", "<p>x</p></body>").subarray(1000)])],
+    ["a NUL byte", () => edit(r1.bytes, "</body>", "<p>\u0000</p></body>")],
+  ])("refuses %s", async (_label, mutate) => {
+    await refuse([{ bytes: mutate() }], "REGISTRATION_CAPTURE_EXTRACT_UNREVIEWED");
+  }, 60_000);
+  it("refuses a redirect off the source's exact host before any bytes are read", async () => {
+    await refuse([{ status: 301, location: "https://paypal-offers.example/card" }, { bytes: r1.bytes }], "CANDIDATE_REDIRECT_UNSAFE");
+  }, 60_000);
+  it("refuses a response that is not HTML", async () => {
+    await refuse([{ bytes: r1.bytes, contentType: "application/json" }], "CANDIDATE_CONTENT_TYPE_MISMATCH");
+  }, 60_000);
+  it("refuses under a runtime whose reader differs from the pinned reader", async () => {
+    const reader = path.join(f.runtimeRoot, "lib/catalog-record-html-proof.mjs");
+    const original = fs.readFileSync(reader);
+    fs.chmodSync(reader, 0o600);
+    fs.writeFileSync(reader, Buffer.concat([original, Buffer.from("\n// altered\n")]));
+    try {
+      await expect(capture([{ bytes: r1.bytes }])).rejects.toThrow("REGISTRATION_POLICY_READER_MISMATCH");
+    } finally { fs.writeFileSync(reader, original); }
+    expect(f.ledger.sourceSnapshot(f.sources[0].sourceId)).toBeNull();
+  }, 60_000);
+});
+
+describe("the boundary is stated honestly", () => {
+  it("a change the reader does not keep (a script) registers: scripts are provenance, never reviewed", async () => {
+    const scripted = edit(r1.bytes, "</body>", "<script>window.__unreviewed = \"Earn 1%\";</script></body>");
+    const f = await productionFixture(r1.observedAt, { registration: scripted });
+    try {
+      const registered = await prepareDisposableNativeRegistry(f, r1.observedAt,
+        { registrationIngress: ingressWith(f, [{ bytes: scripted }], r1.observedAt) });
+      expect(registered.sets).toHaveLength(1);
+      expect(f.ledger.db.prepare("SELECT content_hash FROM candidate_capture_receipts").get().content_hash).toBe(sha256(scripted));
+    } finally { f.cleanup(); }
+  }, 120_000);
+
+  it("the gateway re-checks the page itself: a receipt row naming unreviewed bytes cannot register", async () => {
+    // The fixture's host attestation is bound to the changed bytes too, so only the page check can refuse.
+    const changed = edit(r1.bytes, "you earn unlimited 3% cash back<sup>1</sup>", "you earn unlimited 2% cash back<sup>1</sup>");
+    const f = await productionFixture(r1.observedAt, { registration: changed });
+    try {
+      // Written straight into the state root, as a pre-S3a ingress or a tampered ledger would: only the gateway stands between it and registration.
+      const direct = async ({ source, sourceUrl }) => {
+        const { canonicalJson, hashJson } = f.control;
+        const raw = f.captures.persistCaptureObject(f.stateRoot, changed);
+        const put = (ref) => f.ledger.db.prepare("INSERT INTO capture_objects(object_hash,content_hash,byte_length,relative_path,created_at) VALUES (?,?,?,?,?) ON CONFLICT(object_hash) DO NOTHING")
+          .run(ref.objectHash, ref.contentHash, ref.byteLength, path.relative(f.stateRoot, f.captures.readVerifiedCaptureObject(f.stateRoot, ref).path), r1.observedAt);
+        put(raw);
+        const receipt = { schemaVersion: 2, receiptType: "CANDIDATE_PINNED_FETCH", sourceId: source.sourceId, sourceRegistryHash: hashJson(source),
+          sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url, finalHost: "paypal.com", allowedHosts: ["paypal.com"],
+          redirectHosts: ["paypal.com"], sourceFetchMode: "HTTP", transport: "PINNED_HTTPS", httpStatus: 200, contentType: "text/html; charset=utf-8",
+          selectorRef: null, contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: r1.observedAt };
+        const rr = f.captures.persistCaptureObject(f.stateRoot, Buffer.from(canonicalJson(receipt) + "\n"));
+        put(rr);
+        f.ledger.db.prepare(`INSERT INTO candidate_capture_receipts(receipt_hash,source_id,source_registry_hash,source_role,requested_url,final_url,
+          final_host,allowed_hosts_json,redirect_hosts_json,fetch_mode,http_status,content_type,selector_ref,content_object_hash,content_hash,byte_length,retrieved_at,created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(rr.objectHash, source.sourceId, receipt.sourceRegistryHash, "PRIMARY", sourceUrl.url, sourceUrl.url,
+          "paypal.com", "[\"paypal.com\"]", "[\"paypal.com\"]", "HTTP", 200, receipt.contentType, null, raw.objectHash, raw.contentHash, raw.byteLength, r1.observedAt, r1.observedAt);
+        return { sourceId: source.sourceId, sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url, contentHash: raw.contentHash,
+          objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: r1.observedAt, selectorRef: null, receiptHash: rr.objectHash };
+      };
+      await expect(prepareDisposableNativeRegistry(f, r1.observedAt, { registrationIngress: direct }))
+        .rejects.toThrow("REGISTRATION_BINDING_MISMATCH");
+      expect(f.ledger.sourceSnapshot(f.sources[0].sourceId)).toBeNull();
+    } finally { f.cleanup(); }
+  }, 120_000);
+
+  it("unsigned diagnostic bytes cannot enter through the TEST replay route, which stays bound to its one retained package", async () => {
+    const f = await createDisposableNativeRewards({ now: r1.observedAt, snapshot: SNAPSHOT, parent: tmp, selected: [PAYPAL_ID],
+      registrationPages: { [PAYPAL_ID]: r1.bytes }, planFactory: planFactory(r1.observedAt) });
+    try {
+      await expect(prepareDisposableNativeRegistry(f, r1.observedAt)).rejects.toMatchObject({ code: "TEST_REPLAY_PACKAGE_MISMATCH" });
+      expect(f.ledger.sourceSnapshot(f.sources[0].sourceId)).toBeNull();
+    } finally { f.cleanup(); }
+  }, 120_000);
+});

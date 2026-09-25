@@ -7,9 +7,9 @@ import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-rea
 import { verifyAcceptedNativeRuntimeRoot } from "./rewards-native-record-consumer-compiler.mjs";
 import { PRIOR_ROOT, RUNTIME_MANIFEST, verifyRuntime } from "./option-b-installation-contract.mjs";
 
-// Derived from the pinned v19 package plus record-proof-rendered.patch. The
-// resulting package manifest is the patch's pinned after image (98e64c1e...).
-export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "e1c4c2702314aa227c7e1c568451addbbccf3e811e785dd5d91fc0501e40c695";
+// Derived from the pinned v19 package plus record-proof-rendered.patch and the reviewed
+// real-page registration package (registration byte policy v2, S3a).
+export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "d593fcb6e7bd20503f2602b8942c1bf4392a3c9567c960504f734140abc4f741";
 
 export async function verifyRecordProofNativeVerifier(root) {
   const verified = await verifyRuntime(root, QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);
