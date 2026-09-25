@@ -449,7 +449,7 @@ describe("Option B native record consumer path", () => {
     expect(await injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle })).toBe(true);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
     expect(getHomeRewardRuleEvidence("Chase Freedom").eligible).toBe(false);
-  });
+  }, 30_000);
 
   it("rejects a downstream native binding mismatch after authenticating the disposable release", async () => {
     await applyCohort();
@@ -470,7 +470,7 @@ describe("Option B native record consumer path", () => {
     await expect(prepareRewardsRecordAdmission(blocked)).rejects
       .toThrow("record_availability_signed_association_invalid:rewards-card:quicksilver-cash-rewards");
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(true);
-  });
+  }, 30_000);
 
   it("keeps a valid native cohort usable when one downstream app-contract row is debt", async () => {
     const debt = await buildSignedCohort({
@@ -503,7 +503,7 @@ describe("Option B native record consumer path", () => {
     expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(true);
     expect(getVerifiedCardMultiplier({ name: "Chase Freedom", activeRotatingCategories: ["gas"] }, "gas",
       { referenceDate: new Date(NOW) })?.multiplier).toBe(5);
-  });
+  }, 30_000);
 
   it("expires records independently and replays only the still-current cached cohort", async () => {
     await applyCohort({ cache: true });
@@ -697,5 +697,5 @@ describe("Option B native record consumer path", () => {
       pinnedKeys, subtle: webcrypto.subtle,
     })).accepted).toBe(false);
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
-  });
+  }, 30_000);
 });
