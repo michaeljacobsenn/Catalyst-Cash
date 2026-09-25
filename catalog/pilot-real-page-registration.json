@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "type": "reviewed-real-page-source-registration",
-  "version": "paypal-cashback-v2",
+  "version": "paypal-cashback-v3",
   "reviewedPilotManifestSha256": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
   "reviewedProofSpecSha256": "7c6add4f4ec4a9185f1d9db94aab35177af39707a786154a7c26136ff8edff2b",
   "records": [
@@ -9426,12 +9426,25 @@
       "registrationBytePolicy": {
         "mode": "REVIEWED_PROOF_EXTRACT_EXACT_V1",
         "proofReaderPath": "lib/catalog-record-html-proof.mjs",
-        "proofReaderSha256": "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b",
+        "proofReaderSha256": "e8a48eac67a3e73d050fd4385c3d55cc2be0dc684d6f2885690853827b711180",
+        "interpreterPath": "lib/source-visible-html.mjs",
+        "interpreterSha256": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
+        "documentInterpretation": "SOURCE_VISIBLE_HTML5_DOM_V3",
         "proofMode": "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
         "reviewedScopeMode": "DEDICATED_SOURCE_DOMINANT_IDENTITY",
         "proofExtractSha256": "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
         "reviewedTitle": "PayPal Cashback Mastercard®: Up to 3% Cash Back | PayPal US",
-        "pageFrame": "ONE_BODY_NOTHING_AFTER_BODY_BUT_HTML_CLOSE",
+        "reviewedDisclosedIds": [
+          "accordion-content1",
+          "accordion-content2",
+          "accordion-content3",
+          "accordion-content4",
+          "accordion-content5",
+          "accordion-content6",
+          "accordion-content7",
+          "accordion-content8",
+          "accordion-content9"
+        ],
         "reviewBasis": [
           {
             "rawSha256": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",

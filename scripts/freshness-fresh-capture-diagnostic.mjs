@@ -467,7 +467,7 @@ export function analyzeDiagnosticRecord({ html, plan, spec, recordId, cardName, 
     if (!bytes) return { available: false };
     const extract = html.deriveCatalogRecordHtmlProofExtract({ captureBytes: bytes });
     const text = extract.toString("utf8");
-    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: text, recordIdentity: record.recordIdentity,
+    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: text, captureBytes: bytes, recordIdentity: record.recordIdentity,
       siblingRecordIdentities: siblings, competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(identities, record.recordIdentity.canonicalEntityId) });
     // Facts are read from the reader's own scope; where the page does not resolve the record's identity,
     // they are still read from the whole page for the report and labelled as unscoped.
@@ -564,7 +564,7 @@ export function analyzeDiscoveryCandidate({ html, plan, recordId, cardName, fetc
   const text = extract.toString("utf8");
   const normalized = html.presentationNormalizedCatalogRecordHtmlProofText(text);
   const identities = plan.records.map((candidate) => candidate.recordIdentity);
-  const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: text, recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
+  const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: text, captureBytes: bytes, recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
     competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(identities, record.recordIdentity.canonicalEntityId) });
   const title = (bytes.toString("utf8").match(/<title[^>]*>([^<]*)<\/title>/iu)?.[1] ?? "").replace(/\s+/gu, " ").trim();
   return { ...base, available: true, rawSha256: sha256(bytes), extractSha256: sha256(extract), title,

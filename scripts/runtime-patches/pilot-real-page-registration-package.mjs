@@ -10,15 +10,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const PATCH = "scripts/runtime-patches/pilot-real-page-registration.patch";
 const BEFORE = "07ea47202d1290b5c7d38297e02f8c41799b00194e6befc4c11c8c8bdfc11e9a";
 const CANDIDATE_BEFORE = "9da9c74feee5086c21f84936e20a22a48f816560e2563edb33d72ab5ffc53587";
-export const REVIEWED_CANDIDATE_SHA256 = "90f50801469fdd589183bca45897b786193e5e50315f173289b0ef340c49e758";
+export const REVIEWED_CANDIDATE_SHA256 = "8ea69809a6b561f6586b27d0d6754d4e463af4c8c482d8bab7a61bb6ebf32437";
 export const REVIEWED_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
 const INPUTS = Object.freeze([
   ["scripts/runtime-patches/pilot-real-page-registration.mjs", "lib/pilot-real-page-registration.mjs",
-    "70821d1ac0f4f2998a82fc90388bf7f9baeeb18e314faee159bbe7fdb759198a"],
+    "3890b6bc6218102941c579a29ce77181d55938e2e7e5ca2f55e14cfc26094b73"],
   ["scripts/freshness-pilot-proof-spec.mjs", "lib/pilot-proof-spec.mjs",
     "1b5bf3ca5032eb04376000d11b32b0ab89adf68d90bb63d3ba64e88bdc89ecf3"],
   ["catalog/pilot-real-page-registration.json", "lib/pilot-registration-policy.json",
-    "cab42a132a0e71754d170aaae8f06d8679244296930f692c3354b6871ffb6f2b"],
+    "ecf212ee7754241db38ee49b895f03e8b5cb9fdb9cb47b5e3c8836134f228623"],
   ["catalog/pilot-record-proof-spec.json", "lib/pilot-record-proof-spec.json",
     "7c6add4f4ec4a9185f1d9db94aab35177af39707a786154a7c26136ff8edff2b"],
   ["catalog/option-b-pilot-manifest.json", "lib/pilot-manifest.json",

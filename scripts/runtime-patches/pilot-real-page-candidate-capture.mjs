@@ -82,11 +82,17 @@ export function translateCandidateTransportError(error) {
   fail("CANDIDATE_FETCH_FAILED", "candidate transport failed closed");
 }
 
-async function controlledCandidateFetch(sourceUrl) {
+// Every attempt of every hop runs inside the caller's request scheduler, which admits it (for a
+// registration capture: durably, against the acquisition ledger) before DNS or a socket. One
+// attempt per hop, so a capture spends at most 1 + 5 redirects = 6 starts, the reviewed allowance.
+export const CANDIDATE_CAPTURE_ATTEMPTS_PER_HOP = 1;
+async function controlledCandidateFetch(sourceUrl, requestScheduler) {
   try {
     return await fetchPinnedHttps(sourceUrl.url, sourceUrl, {
       timeoutMs: 45000,
       maximumBytes: MAX_RESPONSE_BYTES,
+      requestScheduler,
+      retryOptions: { maximumAttempts: CANDIDATE_CAPTURE_ATTEMPTS_PER_HOP },
     });
   } catch (error) {
     translateCandidateTransportError(error);
@@ -175,7 +181,12 @@ function receiptShape(receipt) {
   return receipt;
 }
 
-export async function captureCandidateSource(ledger, source, { role, url, registrationPolicyHash = null }) {
+export async function captureCandidateSource(ledger, source, { role, url, registrationPolicyHash = null, requestScheduler = null }) {
+  // No capture in this runtime starts a transport unadmitted. This catches accidental unscheduled
+  // use only; the accounted entrypoint is what binds a scheduler to the acquisition ledger.
+  if (typeof requestScheduler !== "function") {
+    fail("CANDIDATE_REQUEST_ADMISSION_REQUIRED", "a candidate capture needs an admitting request scheduler");
+  }
   validateSource(source, "candidate source");
   if (!ROLES.has(role)) fail("SCHEMA_INVALID", "candidate source role is invalid");
   const matching = source.urls.filter((item) => item.role === role && normalizedUrl(item.url, "source URL").href === normalizedUrl(url, "requested URL").href);
@@ -183,15 +194,18 @@ export async function captureCandidateSource(ledger, source, { role, url, regist
   if (!source.active || source.probation.successfulNights !== 0) fail("SCHEMA_INVALID", "candidate source must be active and start at zero probation");
   const sourceUrl = matching[0];
   const allowedHosts = new Set(sourceUrl.allowedHosts.map(normalizedHost));
-  const response = await controlledCandidateFetch(sourceUrl);
+  // The reviewed-registration request is checked before any transport, so a misconfigured
+  // request spends nothing.
+  const reviewedPage = registrationPolicyHash === null ? null
+    : assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash });
+  const response = await controlledCandidateFetch(sourceUrl, requestScheduler);
   const finalUrl = normalizedUrl(response.finalUrl, "final URL");
   if (!allowedHosts.has(normalizedHost(finalUrl.hostname))) fail("CANDIDATE_REDIRECT_UNSAFE", "candidate final host is outside the exact allowlist");
   const ordinaryBytes = capturedBytes(source, sourceUrl, response);
   let bytes = ordinaryBytes;
   if (registrationPolicyHash !== null) {
-    const reviewedPage = assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash });
     bytes = response.bytes;
-    if (!reviewedPage.pageMatches(bytes)) {
+    if (!reviewedPage.pageMatches(bytes, response.responseContentType)) {
       fail("REGISTRATION_CAPTURE_EXTRACT_UNREVIEWED", "raw issuer page's source-visible text differs from the reviewed page");
     }
   }

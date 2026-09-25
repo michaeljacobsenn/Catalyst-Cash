@@ -28,6 +28,7 @@ import { buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
 import {
   buildNativeRewardsBridgeCandidate, compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
@@ -66,6 +67,7 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
   }
   applyRecordProofRenderedPatch(runtime);
+  await applySourceVisibleHtmlLayer(runtime);
   const productionRuntime = path.join(tmp, "production-verifier");
   fs.cpSync(runtime, productionRuntime, { recursive: true });
   await applyPilotRealPageRegistrationPatch(productionRuntime);
@@ -388,14 +390,18 @@ describe("through the production anchor, the accepted reader and the compiler (T
     };
     // 1. The reviewed spec has no basis for the card's /currency (the issuer never states cash): the builder refuses.
     await expect(anchorWith(SPEC.records, tmobile.bytes, async () => {})).rejects.toThrow("PILOT_PROOF_SPEC_INCOMPLETE");
-    // 2. A forged TEST spec entry cannot make the real page say cash: the fact is not on the page.
-    await expect(anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), tmobile.bytes, async () => {})).rejects.toThrow();
-    // 3. SYNTHETIC adversarial substitution: the retained page with one inserted false sentence that the forged
-    //    spec reads as CASH. Builder and reader accept it; the compiler must still withhold the verified row.
-    const marker = "<p>There is no annual fee with the T-Mobile Visa.</p>";
-    expect(tmobile.bytes.toString("utf8").split(marker).length).toBe(2);
-    const adversarialBytes = Buffer.from(tmobile.bytes.toString("utf8")
-      .replace(marker, "<p>Earn 2% cash back with the T-Mobile Visa.</p>" + marker));
+    // 2. A forged TEST spec entry cannot make the real page say cash: nothing it needs is rendered (under the
+    //    shared interpretation the page's one name statement is in a display:none FAQ item, so the name
+    //    refuses first; the cash wording is not on the page at all).
+    await expect(anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), tmobile.bytes, async () => {}))
+      .rejects.toThrow("PILOT_PROOF_FACT_MISSING");
+    // 3. SYNTHETIC adversarial substitution: the retained page with two inserted, rendered sentences at the top of
+    //    its body: the name statement and a false cash statement the forged spec reads as CASH. Builder and reader
+    //    accept it; the compiler must still withhold the verified row.
+    const page = tmobile.bytes.toString("utf8");
+    const bodyOpen = page.indexOf(">", page.search(/<body[\s>]/u)) + 1;
+    const adversarialBytes = Buffer.from(page.slice(0, bodyOpen)
+      + "<p>There is no annual fee with the T-Mobile Visa.</p><p>Earn 2% cash back with the T-Mobile Visa.</p>" + page.slice(bodyOpen));
     await anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), adversarialBytes, async (probe, realAnchor) => {
       const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: probe.runtimeRoot,
         releaseDirectory: realAnchor.directory, ledger: probe.ledger, appSnapshotCommit: SNAPSHOT, asOf: instant });

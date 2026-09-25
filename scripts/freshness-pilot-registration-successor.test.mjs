@@ -1,5 +1,7 @@
-// Registration byte policy v2 (R-2): PayPal registers from a page whose raw bytes differ from the
-// reviewed capture but whose server-rendered source-visible text does not.
+// Registration byte policy (R-2, now v3 under S3b): PayPal registers from a page whose raw bytes
+// differ from the reviewed capture but whose rendered text, as the one shared HTML5 interpretation
+// reads it, does not. A page is refused exactly when what a browser renders (text, the document
+// title, the disclosure panels read) differs from the reviewed page.
 //
 // What is real: the 09-24 diagnostic page bytes (unsigned; retained verbatim with their
 // result.json hash index), the production candidate ingress and gateway of the production
@@ -59,6 +61,10 @@ const r2 = diagnosticPage("paypal-cashback-diagnostic-v2-round-2-5.json",
   "2bec9c82b08dbd58d0072cd00c64ac48d663ad457c52ef30d5378f4657392e3e", "63fab91f291a0b05e5e8f83497bac98bda05c55cd8e2d76314670729bfdf6b8e");
 const retained = Buffer.from(JSON.parse(fs.readFileSync("scripts/test-fixtures/retained-evidence/paypal-cashback-capture-11.json"))
   .captures.find((capture) => capture.status === 200).bodyBase64, "base64");
+// TEST admission: the accounted scheduler (and the ledger it writes) is exercised in
+// freshness-pilot-registration-capture.test.mjs; here the ingress's registration semantics are.
+const TEST_ADMISSION = (_hostname, runAttempt) => runAttempt();
+const LAYER_PINS = JSON.parse(fs.readFileSync("scripts/runtime-patches/source-visible-html.pins.json", "utf8"));
 const edit = (bytes, from, to) => {
   const text = bytes.toString("utf8");
   expect(text.split(from).length, from).toBe(2);
@@ -105,7 +111,8 @@ const ingressWith = (f, responses, instant, seen = []) => async ({ source, sourc
   const ingress = await f.native("lib/candidate-capture.mjs");
   return withSimulatedNetwork(responses, instant, async (requests) => {
     try {
-      return await ingress.captureCandidateSource(f.ledger, source, { role: "PRIMARY", url: sourceUrl.url, registrationPolicyHash });
+      return await ingress.captureCandidateSource(f.ledger, source, { role: "PRIMARY", url: sourceUrl.url, registrationPolicyHash,
+        requestScheduler: TEST_ADMISSION });
     } finally { seen.push(...requests); }
   });
 };
@@ -123,14 +130,20 @@ let tmp;
 beforeAll(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-registration-successor-"))); });
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
-describe("the reviewed page is its server-rendered source-visible text, not its raw bytes", () => {
-  it("pins the reviewed extract, reader, title and frame, and keeps the review basis as documentation only", () => {
+describe("the reviewed page is its rendered text under the shared interpretation, not its raw bytes", () => {
+  it("pins the reviewed extract, reader, interpreter, title and disclosures, and keeps the review basis as documentation only", () => {
     const [record] = POLICY.records;
-    expect(POLICY).toMatchObject({ schemaVersion: 2, version: "paypal-cashback-v2" });
-    expect(record.registrationBytePolicy).toMatchObject({ mode: "REVIEWED_PROOF_EXTRACT_EXACT_V1",
-      proofReaderSha256: "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b",
+    expect(POLICY).toMatchObject({ schemaVersion: 3, version: "paypal-cashback-v3" });
+    expect(record.registrationBytePolicy).toEqual({ mode: "REVIEWED_PROOF_EXTRACT_EXACT_V1",
+      proofReaderPath: "lib/catalog-record-html-proof.mjs", proofReaderSha256: LAYER_PINS.reader.after,
+      interpreterPath: "lib/source-visible-html.mjs", interpreterSha256: LAYER_PINS.interpreter,
+      documentInterpretation: "SOURCE_VISIBLE_HTML5_DOM_V3", proofMode: "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
+      reviewedScopeMode: "DEDICATED_SOURCE_DOMINANT_IDENTITY",
+      // Byte-identical to the version-2 reviewed extract: PayPal's rendered text did not change.
       proofExtractSha256: "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
-      reviewedTitle: "PayPal Cashback Mastercard®: Up to 3% Cash Back | PayPal US" });
+      reviewedTitle: "PayPal Cashback Mastercard®: Up to 3% Cash Back | PayPal US",
+      reviewedDisclosedIds: Array.from({ length: 9 }, (_, index) => "accordion-content" + (index + 1)),
+      reviewBasis: record.registrationBytePolicy.reviewBasis });
     // Three different raw captures, one reviewed page; the two diagnostics are unsigned.
     expect(new Set([sha256(retained), sha256(r1.bytes), sha256(r2.bytes)]).size).toBe(3);
     expect(record.registrationBytePolicy.reviewBasis.map((entry) => [entry.rawSha256, entry.provenance, entry.resultSha256 ?? null]))
@@ -215,42 +228,62 @@ describe("anything the reviewed page does not already say refuses at ingress, an
     // No object of any kind (raw capture or receipt) was written: captures live under untrusted/objects/<hash>.gz.
     expect(stateFiles(f.stateRoot).filter((file) => !before.includes(file))).toEqual([]);
   };
+  // Each case names, by hand, whether a browser renders anything the reviewed page does not (text, the
+  // document title, a disclosure panel). Rendered changes refuse; markup no browser renders registers.
+  const RATE_ENDED = "<p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p>";
   it.each([
     ["a changed visible rate", () => edit(r1.bytes, "you earn unlimited 3% cash back<sup>1</sup>", "you earn unlimited 2% cash back<sup>1</sup>")],
-    ["a changed title (the reader never keeps it)", () => Buffer.from(r1.bytes.toString("utf8").replace(/(<title(?:\s[^>]*)?>[^<]*)Up to 3%/u, "$1Up to 1%"))],
-    ["content after </body> (the reader keeps only the first body)", () => edit(r1.bytes, "</body>\n</html>",
+    ["a changed title", () => Buffer.from(r1.bytes.toString("utf8").replace(/(<title(?:\s[^>]*)?>[^<]*)Up to 3%/u, "$1Up to 1%"))],
+    ["content after </body> (the parser places it in the body)", () => edit(r1.bytes, "</body>\n</html>",
       "</body>\n<div><h2>Update</h2><p>The 3% rate has ended; earn 1% on PayPal purchases.</p></div></html>")],
     ["flow text inside <head>", () => edit(r1.bytes, "</head>", "<p>The 3% rate has ended; earn 1% on PayPal purchases.</p></head>")],
     ["flow text between </head> and <body>", () => edit(r1.bytes, "</head>", "</head><div>The 3% rate has ended.</div>")],
-    ["a non-head element in <head>, with no text", () => edit(r1.bytes, "</head>", "<img src=\"https://www.paypal.com/one-percent.png\" alt=\"\"></head>")],
     ["bare text in <head>, with no element", () => edit(r1.bytes, "</head>", "The 3% rate has ended.</head>")],
     ["a second title opened as <title/>", () => edit(r1.bytes, "</head>", "<title/>PayPal Cashback Mastercard: Up to 1% Cash Back</title></head>")],
-    ["an abrupt comment close in <head> (<!-->)", () => edit(r1.bytes, "</head>", "<!--><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
-    ["an abrupt comment close in <head> (<!--->)", () => edit(r1.bytes, "</head>", "<!---><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
-    ["a --!> comment close in <head>", () => edit(r1.bytes, "</head>", "<!-- a --!><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></head>")],
-    ["a script end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<script></script x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></head>")],
-    ["a script end tag closed with / in <head>", () => edit(r1.bytes, "</head>", "<script></script/><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></head>")],
-    ["a style end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<style></style x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><style></style></head>")],
-    ["a template end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<template></template x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><template></template></head>")],
-    ["an abrupt comment close inside the body", () => edit(r1.bytes, "</body>", "<!--><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><!-- --></body>")],
-    ["a script end tag with an attribute inside the body", () => edit(r1.bytes, "</body>", "<script></script x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script></script></body>")],
-    ["a CDATA section", () => edit(r1.bytes, "</body>", "<![CDATA[x]]></body>")],
-    ["a processing instruction", () => edit(r1.bytes, "</body>", "<?x y?></body>")],
-    ["a bogus <! declaration", () => edit(r1.bytes, "</body>", "<!x></body>")],
-    ["<plaintext>", () => edit(r1.bytes, "</body>", "<plaintext></body>")],
-    ["a prefixed element name in <head> (<link:x>)", () => edit(r1.bytes, "</head>", "<link:x></link:x></head>")],
-    ["a custom element named like a raw-text one in <head> (<style-x>)", () => edit(r1.bytes, "</head>", "<style-x><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><style></style></head>")],
-    ["a comment opener inside a <head> script", () => edit(r1.bytes, "</head>", "<script>var a = \"<!--\";</script><p>The 3% cash back rate has ended. You now earn 1% on PayPal purchases.</p><script>var b = \"-->\";</script></head>")],
-    ["a second body", () => edit(r1.bytes, "</body>\n</html>", "</body><body><p>Earn 1%.</p></body>\n</html>")],
-    ["a second body opening tag that adds no text", () => edit(r1.bytes, "</body>", "<body></body>")],
-    ["a page with no </body>", () => edit(r1.bytes, "</body>\n</html>", "</html>")],
+    ["an abrupt comment close in <head> (<!-->)", () => edit(r1.bytes, "</head>", "<!-->" + RATE_ENDED + "<!-- --></head>")],
+    ["an abrupt comment close in <head> (<!--->)", () => edit(r1.bytes, "</head>", "<!--->" + RATE_ENDED + "<!-- --></head>")],
+    ["a --!> comment close in <head>", () => edit(r1.bytes, "</head>", "<!-- a --!>" + RATE_ENDED + "<!-- --></head>")],
+    ["a script end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<script></script x>" + RATE_ENDED + "<script></script></head>")],
+    ["a script end tag closed with / in <head>", () => edit(r1.bytes, "</head>", "<script></script/>" + RATE_ENDED + "<script></script></head>")],
+    ["a style end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<style></style x>" + RATE_ENDED + "<style></style></head>")],
+    ["a template end tag with an attribute in <head>", () => edit(r1.bytes, "</head>", "<template></template x>" + RATE_ENDED + "<template></template></head>")],
+    ["an abrupt comment close inside the body", () => edit(r1.bytes, "</body>", "<!-->" + RATE_ENDED + "<!-- --></body>")],
+    ["a script end tag with an attribute inside the body", () => edit(r1.bytes, "</body>", "<script></script x>" + RATE_ENDED + "<script></script></body>")],
+    ["<plaintext> (the rest of the document becomes text)", () => edit(r1.bytes, "</body>", "<plaintext></body>")],
+    ["a custom element named like a raw-text one in <head> (<style-x>)", () => edit(r1.bytes, "</head>", "<style-x>" + RATE_ENDED + "<style></style></head>")],
+    ["a comment opener inside a <head> script", () => edit(r1.bytes, "</head>", "<script>var a = \"<!--\";</script>" + RATE_ENDED + "<script>var b = \"-->\";</script></head>")],
+    ["a second body with text", () => edit(r1.bytes, "</body>\n</html>", "</body><body><p>Earn 1%.</p></body>\n</html>")],
     ["a rival product inside the page", () => edit(r1.bytes, "</body>", "<section><h1>Another Card</h1>5% cash back on purchases</section></body>")],
     ["another card's name in place of this one", () => Buffer.from(r1.bytes.toString("utf8").replaceAll("PayPal Cashback Mastercard", "PayPal Rewards Mastercard"))],
+    ["a disclosure panel whose control no longer discloses it", () => Buffer.from(r1.bytes.toString("utf8")
+      .replace(/aria-controls="accordion-content1"/u, "aria-controls=\"accordion-content1-moved\""))],
+    ["a new disclosure panel", () => edit(r1.bytes, "</body>", "<button aria-expanded=\"false\" aria-controls=\"late\">More</button><div id=\"late\" hidden>Earn 1%.</div></body>")],
     ["bytes that are not UTF-8", () => Buffer.concat([edit(r1.bytes, "</body>", "<p>x</p></body>").subarray(0, 1000), Buffer.from([0xff]),
       edit(r1.bytes, "</body>", "<p>x</p></body>").subarray(1000)])],
     ["a NUL byte", () => edit(r1.bytes, "</body>", "<p>\u0000</p></body>")],
   ])("refuses %s", async (_label, mutate) => {
     await refuse([{ bytes: mutate() }], "REGISTRATION_CAPTURE_EXTRACT_UNREVIEWED");
+  }, 60_000);
+  it("refuses a response whose HTTP charset is not UTF-8 (it outranks the page's own declaration)", async () => {
+    await refuse([{ bytes: r1.bytes, contentType: "text/html; charset=iso-8859-1" }], "REGISTRATION_CAPTURE_EXTRACT_UNREVIEWED");
+  }, 60_000);
+  // Markup no browser renders as anything the reviewed page does not already show: these register,
+  // retaining the served bytes verbatim. (The version-2 frame rule refused them; the parser decides now.)
+  it.each([
+    ["a non-head element in <head>, with no text", () => edit(r1.bytes, "</head>", "<img src=\"https://www.paypal.com/one-percent.png\" alt=\"\"></head>")],
+    ["a CDATA section (a bogus comment in HTML)", () => edit(r1.bytes, "</body>", "<![CDATA[x]]></body>")],
+    ["a processing instruction (a bogus comment)", () => edit(r1.bytes, "</body>", "<?x y?></body>")],
+    ["a bogus <! declaration", () => edit(r1.bytes, "</body>", "<!x></body>")],
+    ["a prefixed element name in <head> with no text (<link:x>)", () => edit(r1.bytes, "</head>", "<link:x></link:x></head>")],
+    ["a second body opening tag that adds no text", () => edit(r1.bytes, "</body>", "<body></body>")],
+    ["a page with no </body>", () => edit(r1.bytes, "</body>\n</html>", "</html>")],
+    ["a changed rate inside a script", () => edit(r1.bytes, "</body>", "<script>window.rate = \"1%\";</script></body>")],
+    ["a changed rate inside a noscript (not rendered with scripting on)", () => edit(r1.bytes, "</body>", "<noscript><p>Earn 1%.</p></noscript></body>")],
+    ["a changed rate inside a hidden element that no control discloses", () => edit(r1.bytes, "</body>", "<div hidden><p>Earn 1%.</p></div></body>")],
+  ])("registers %s", async (_label, mutate) => {
+    const bytes = mutate();
+    const citation = await capture([{ bytes }]);
+    expect(citation.contentHash).toBe(sha256(bytes));
   }, 60_000);
   it("refuses a redirect off the source's exact host before any bytes are read", async () => {
     await refuse([{ status: 301, location: "https://paypal-offers.example/card" }, { bytes: r1.bytes }], "CANDIDATE_REDIRECT_UNSAFE");

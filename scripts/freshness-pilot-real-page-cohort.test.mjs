@@ -28,6 +28,7 @@ import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshnes
 import { assemblePilotAnchorFromPublishedAttempt, buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.mjs";
 import { readPilotPageFact, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 import {
   compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
 } from "./rewards-native-record-consumer-compiler.mjs";
@@ -84,6 +85,7 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
   }
   applyRecordProofRenderedPatch(runtime);
+  await applySourceVisibleHtmlLayer(runtime);
   html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
   hashJson = (await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href)).hashJson;
   const generatedAt = pages[BUSINESS].response.observedAt;
@@ -94,11 +96,11 @@ beforeAll(async () => {
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
 /** The production builder over one retained capture, filed under the target record's own source. */
-function bind(bytes, { target, spec = SPEC, page = pages[target] }) {
+function bind(bytes, { target, spec = SPEC, page = pages[target], reader = html }) {
   const contentHash = sha256(bytes);
   const record = recordFor(target);
   return buildPilotAnchorReceiptBindings({
-    html, hashJson, plan, records: [record], proofSpec: spec,
+    html: reader, hashJson, plan, records: [record], proofSpec: spec,
     exported: { artifacts: [{ name: "captures/" + contentHash + ".bin", bytes }] },
     receipts: [{ sourceId: "cohort-source", sourceRole: "PRIMARY", sourceRegistryEntryHash: "a".repeat(64),
       requestedUrl: selectedFor(target).sourceUrl, finalUrl: page.retained.captures.at(-1).sourceUrl,
@@ -248,23 +250,34 @@ describe("the business record through the production anchor, the accepted reader
 });
 
 describe("records held by a named decision: every supported fact authored, the rest refused", () => {
-  it("T-Mobile Visa: name and rate bind; the rewards currency does not, because the page never says cash back", () => {
+  it("T-Mobile Visa: only the rate binds; the name's one statement is on a display:none FAQ page, which is not read; the currency is never cash back", () => {
     const text = dedicatedText(TMOBILE);
-    expect(authoredFacts(TMOBILE, text)).toEqual({
-      "/cardKey": ["T-Mobile Visa", "There is no annual fee with the T-Mobile Visa."],
-      "/catch-all": ["2", "Earn 2% in rewards on every purchase, every day and 5% in rewards on T-Mobile purchases."],
-    });
+    // Under the shared interpretation the reviewed name template is not on the rendered page: its one
+    // occurrence sits in a paginated FAQ item hidden by an inline display:none (the version-2 reader
+    // read it). Nothing replaces it; the name is refused rather than proven from unrendered text.
+    const nameError = refusal(() => authoredFacts(TMOBILE, text));
+    expect([nameError.code, nameError.fieldPath]).toEqual(["PILOT_PROOF_FACT_MISSING", "/cardKey"]);
+    expect(pages[TMOBILE].bytes.toString("utf8")).toContain("There is no annual fee with the T-Mobile Visa");
+    const rate = specFor(TMOBILE).assertions.find((entry) => entry.fieldPath === "/catch-all");
+    const rateFact = readPilotPageFact({ entry: rate, assertion: recordFor(TMOBILE).requiredAssertions
+      .find((candidate) => candidate.fieldPath === "/catch-all"), scopeText: text, recordId: TMOBILE });
+    expect([rateFact.locatorInputs.valueText, rateFact.evidence.context])
+      .toEqual(["2", "Earn 2% in rewards on every purchase, every day and 5% in rewards on T-Mobile purchases."]);
     const error = refusal(() => bind(pages[TMOBILE].bytes, { target: TMOBILE }));
     expect([error.code, missingFields(error)]).toEqual(["PILOT_PROOF_SPEC_INCOMPLETE", "/currency"]);
     // The only reviewed wording for CASH is "cash back"; the issuer's own currency is T-Mobile Rewards,
     // redeemable only toward T-Mobile bills and devices. ("Cash Back" appears only as a label in
-    // Capital One's site navigation, twice.)
+    // Capital One's site navigation: twice in the markup, once rendered.)
     expect(count(text, "cash back")).toBe(0);
-    expect(count(text, " Cash Back ")).toBe(2);
+    expect(count(text, " Cash Back ")).toBe(1);
     const spec = structuredClone(SPEC);
     specFor(TMOBILE, spec).assertions.push({ fieldPath: "/currency", basis: "DERIVED_FROM_ISSUER_TEXT", encoding: "DECLARED_TERM",
       templates: ["Earn 2% in {value} on every purchase, every day"], renderings: { "cash back": "CASH" } });
-    const currency = refusal(() => bind(pages[TMOBILE].bytes, { target: TMOBILE, spec: validatePilotProofSpec(spec) }));
+    // Binding now stops at the name (above); the currency, read on its own, is refused too.
+    const bound = refusal(() => bind(pages[TMOBILE].bytes, { target: TMOBILE, spec: validatePilotProofSpec(spec) }));
+    expect([bound.code, bound.fieldPath]).toEqual(["PILOT_PROOF_FACT_MISSING", "/cardKey"]);
+    const currency = refusal(() => readPilotPageFact({ entry: specFor(TMOBILE, spec).assertions.at(-1),
+      assertion: recordFor(TMOBILE).requiredAssertions.find((candidate) => candidate.fieldPath === "/currency"), scopeText: text, recordId: TMOBILE }));
     expect([currency.code, currency.fieldPath]).toEqual(["PILOT_PROOF_FACT_MISSING", "/currency"]);
     // The statement is there; only the wording differs. Mapping "rewards" to CASH would read it —
     // which is exactly the equivalence the catalog decision has to make, and no spec here makes.
@@ -272,7 +285,18 @@ describe("records held by a named decision: every supported fact authored, the r
     const read = readPilotPageFact({ entry: unreviewed, assertion: recordFor(TMOBILE).requiredAssertions
       .find((candidate) => candidate.fieldPath === "/currency"), scopeText: text, recordId: TMOBILE });
     expect(read.locatorInputs.valueText).toBe("rewards");
-    expect(text).toContain("Accumulated T-Mobile Rewards may only be redeemed to pay your T-Mobile wireless bill");
+    // The redemption restriction is in the page's markup but, like the name, only in the hidden FAQ.
+    expect(pages[TMOBILE].bytes.toString("utf8")).toContain("Accumulated T-Mobile Rewards may only be redeemed to pay your T-Mobile wireless bill");
+    expect(text).not.toContain("Accumulated T-Mobile Rewards may only be redeemed to pay your T-Mobile wireless bill");
+  });
+
+  it("an extract from the historical version-2 reader cannot be bound: every reader path re-derives the capture's interpretation", () => {
+    // The Costco business page binds under the current reader (above); its two extracts differ.
+    const v2 = html.deriveCatalogRecordHtmlProofExtractV2({ captureBytes: pages[BUSINESS].bytes });
+    expect(v2.equals(html.deriveCatalogRecordHtmlProofExtract({ captureBytes: pages[BUSINESS].bytes }))).toBe(false);
+    const historical = { ...html, deriveCatalogRecordHtmlProofExtract: html.deriveCatalogRecordHtmlProofExtractV2 };
+    const error = refusal(() => bind(pages[BUSINESS].bytes, { target: BUSINESS, reader: historical }));
+    expect([error.code, error.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_EXTRACT_CAPTURE_MISMATCH"]]);
   });
 
   it("L.L.Bean Mastercard: name and rates bind; Bean Bucks are not cash, and the brand token awaits the reader's vocabulary", () => {
@@ -345,18 +369,21 @@ describe("records the accepted reader refuses before any fact could be read (no 
   it.each([
     [BECU, "SOURCE_LOCATOR_SCOPE_UNCHECKED_EMBED"],
     [FNBO, "SOURCE_LOCATOR_SCOPE_UNRESOLVED"],
-    [SYNCHRONY, "SOURCE_LOCATOR_STRUCTURE_INVALID"],
+    // Synchrony's scope tree was invalid under the version-2 reader (an implied </li>); parsed as
+    // HTML5 it is valid and the identity resolves. It still has no reviewed spec, so nothing binds.
+    [SYNCHRONY, null],
   ])("%s refuses as %s on its real page, and has no reviewed spec", (recordId, code) => {
     const record = recordFor(recordId);
     const siblings = record.sourceSiblingRosters.find((roster) => roster.url === selectedFor(recordId).sourceUrl).siblings
       .map((sibling) => recordFor(sibling.recordId).recordIdentity);
     const scoped = html.renderedCatalogRecordHtmlProofScope({
       extractText: html.deriveCatalogRecordHtmlProofExtract({ captureBytes: pages[recordId].bytes }).toString("utf8"),
+      captureBytes: pages[recordId].bytes,
       recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings,
       competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(
         plan.records.map((candidate) => candidate.recordIdentity), record.recordIdentity.canonicalEntityId),
     });
-    expect(scoped.errors).toEqual([code]);
+    expect(scoped.errors).toEqual(code === null ? [] : [code]);
     expect(specFor(recordId)).toBeUndefined();
     expect(refusal(() => bind(pages[recordId].bytes, { target: recordId })).code).toBe("PILOT_PROOF_SPEC_MISSING");
   });

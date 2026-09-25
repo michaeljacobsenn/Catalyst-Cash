@@ -8,6 +8,8 @@ import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyRecordProofRenderedPatch } from "./record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./source-visible-html-layer.mjs";
+import { applyPilotRealPageRegistrationPatch } from "./pilot-real-page-registration-package.mjs";
 import { intakeAuthenticatedNativeRewardsRelease } from "../rewards-native-record-consumer-compiler.mjs";
 
 let tmp, archiveRoot, patchedRoot, base, patched;
@@ -193,19 +195,47 @@ describe("the patch applies wherever the runtime is prepared", () => {
   });
 });
 
-describe("the compiler accepts exactly the archive or the archive with this patch", () => {
+describe("the compiler accepts exactly the archive, or the verifier production prepares from this patch", () => {
   const intake = (root) => intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: root, releaseDirectory: tmp,
     ledger: { db: {} }, appSnapshotCommit: "e".repeat(40), asOf: "2026-09-23T00:00:00.000Z" });
+  // Production (prepareRecordProofNativeVerifier) follows this patch with the S3b interpretation
+  // layer and the reviewed registration package; that whole verifier is what the compiler pins.
+  let layeredRoot;
+  beforeAll(async () => {
+    layeredRoot = path.join(tmp, "layered");
+    fs.cpSync(patchedRoot, layeredRoot, { recursive: true });
+    await applySourceVisibleHtmlLayer(layeredRoot);
+    await applyPilotRealPageRegistrationPatch(layeredRoot);
+  });
 
   it("verifies both byte-sets, then refuses the fake ledger on identity", async () => {
     await expect(intake(archiveRoot)).rejects.toThrow(/native CatalogLedger identity required/u);
-    await expect(intake(patchedRoot)).rejects.toThrow(/native CatalogLedger identity required/u);
+    await expect(intake(layeredRoot)).rejects.toThrow(/native CatalogLedger identity required/u);
+  });
+
+  it("refuses this patch without its successor layer: the regular-expression reader is superseded", async () => {
+    await expect(intake(patchedRoot)).rejects.toThrow(/superseded pre-interpretation lib\/catalog-record-html-proof\.mjs/u);
+    const halfLayered = path.join(tmp, "half-layered");
+    fs.cpSync(layeredRoot, halfLayered, { recursive: true });
+    fs.chmodSync(path.join(halfLayered, "lib/record-control.mjs"), 0o600);
+    fs.copyFileSync(path.join(patchedRoot, "lib/record-control.mjs"), path.join(halfLayered, "lib/record-control.mjs"));
+    await expect(intake(halfLayered)).rejects.toThrow(/superseded pre-interpretation lib\/record-control\.mjs/u);
+  });
+
+  it("refuses a layered verifier whose interpreter or parser closure drifted", async () => {
+    for (const relative of ["lib/source-visible-html.mjs", "node_modules/parse5/package.json"]) {
+      const drifted = path.join(tmp, "drifted-layer-" + path.basename(relative));
+      fs.cpSync(layeredRoot, drifted, { recursive: true });
+      fs.chmodSync(path.join(drifted, relative), 0o600);
+      fs.appendFileSync(path.join(drifted, relative), "\n");
+      await expect(intake(drifted)).rejects.toThrow(/differs from the reviewed layer/u);
+    }
   });
 
   it("refuses any other byte change, in a pinned file or elsewhere", async () => {
     for (const [label, relative] of [["pinned", "lib/record-control.mjs"], ["unpinned", "lib/control-plane.mjs"]]) {
       const drifted = path.join(tmp, "drifted-" + label);
-      fs.cpSync(patchedRoot, drifted, { recursive: true });
+      fs.cpSync(layeredRoot, drifted, { recursive: true });
       fs.chmodSync(path.join(drifted, relative), 0o600);
       fs.appendFileSync(path.join(drifted, relative), "\n// drift\n");
       await expect(intake(drifted)).rejects.toThrow(/native verifier bytes drift/u);
@@ -214,7 +244,7 @@ describe("the compiler accepts exactly the archive or the archive with this patc
 
   it("refuses a verifier that mixes archive and patched files", async () => {
     const mixed = path.join(tmp, "mixed");
-    fs.cpSync(patchedRoot, mixed, { recursive: true });
+    fs.cpSync(layeredRoot, mixed, { recursive: true });
     fs.copyFileSync(path.join(archiveRoot, "lib/record-control.mjs"), path.join(mixed, "lib/record-control.mjs"));
     await expect(intake(mixed)).rejects.toThrow(/mixes archive and patched/u);
   });

@@ -216,7 +216,7 @@ export function buildPilotAnchorReceiptBindings({
     // Facts are read from the scope the reader itself will resolve: the whole page when the
     // record's identity dominates a dedicated source, the one container of a shared source.
     // An identity the page does not establish refuses here, before any fact is read.
-    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText, recordIdentity: record.recordIdentity,
+    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText, captureBytes, recordIdentity: record.recordIdentity,
       siblingRecordIdentities: siblings, competingRecordIdentities: competing });
     if (scoped.errors.length) {
       throw Object.assign(new TypeError(`pilot anchor build: ANCHOR_RECORD_IDENTITY_UNRESOLVED:${record.recordId}:${scoped.errors.join(",")}`),
@@ -242,7 +242,7 @@ export function buildPilotAnchorReceiptBindings({
           recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings, competingRecordIdentities: competing,
         });
         const resolved = html.resolveCatalogRecordHtmlProof({
-          extractText, locator, fieldPath: assertion.fieldPath,
+          extractText, captureBytes, locator, fieldPath: assertion.fieldPath,
           expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
           expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId, expectedCompetingRecordIdentities: competing,
         });

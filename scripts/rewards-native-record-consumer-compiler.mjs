@@ -19,19 +19,28 @@ import { canonicalRewardsRecordParts } from "./catalog-decision-record-values.mj
 import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
+import { sourceVisibleHtmlParserClosure } from "./runtime-patches/source-visible-html.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
 // The one reviewed change to the accepted verifier: rendered record-proof locators (version 4)
 // and the internal review-date locator. Its two files are pinned; a verifier is either the
-// archive exactly, or the archive with exactly this patch — never a mixture.
+// archive exactly, or the archive with exactly this patch, its successor layer and the reviewed
+// registration package (the verifier production prepares) — never a mixture.
 const RECORD_PROOF_PINS_HASH = "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7e0a5a04e37fe0e6b";
+// Its successor layer (S3b): the reader reads every page through the one shared HTML5
+// interpretation, and record control hands it the capture so rival names are counted in the
+// interpretation's competition views. A patched verifier must carry the whole layer (both patched
+// files, the interpreter and the parser closure); the rendered files it supersedes are refused,
+// so no path accepted here reads a capture with the regular-expression reader.
+const SOURCE_VISIBLE_HTML_PINS_HASH = "445396baa1511dac46cea7787cff27f790e00f67e737227fa3f12c7742b22076";
+const LAYER_FILES = Object.freeze({ "lib/catalog-record-html-proof.mjs": "reader", "lib/record-control.mjs": "recordControl" });
 const REVIEWED_REGISTRATION_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
-const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "89067e79ad027f794c26dbe884be6c4c18ee4dffab30371207434de35dd31731";
-const TEST_REPLAY_MANIFEST_SHA256 = "b3b30d3f55457d37decfab665dc01b3b90685d31a0ec93e83b29fc8d7fef9199";
-const REVIEWED_REGISTRATION_ROOT_SHA256 = "d593fcb6e7bd20503f2602b8942c1bf4392a3c9567c960504f734140abc4f741";
-const TEST_REPLAY_ROOT_SHA256 = "9cc2e1629d7f8ebe96f72eba15d4f18663d7b2cd756c05237cb67cc7cf5940a6";
-const REVIEWED_CANDIDATE_SHA256 = "90f50801469fdd589183bca45897b786193e5e50315f173289b0ef340c49e758";
+const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "43b8bd9b7efd6040c342b75e76e91d5ca71a1cc88d7c11c1881e9e65b6924407";
+const TEST_REPLAY_MANIFEST_SHA256 = "28ba62cf7a91c0fdb170ea9edb4cce9d11d83e81081a08f12a65c35a739be34c";
+const REVIEWED_REGISTRATION_ROOT_SHA256 = "382371794af440f184f9e1522e0d711ec1ad5f84f02eef4fc9da42a56605a619";
+const TEST_REPLAY_ROOT_SHA256 = "017b0e3e2621e2a3be40bdc426cb87ee00201db4d5c4c14f6b0db5c1e1a02d78";
+const REVIEWED_CANDIDATE_SHA256 = "8ea69809a6b561f6586b27d0d6754d4e463af4c8c482d8bab7a61bb6ebf32437";
 const TEST_CANDIDATE_SHA256 = "4267380d30bc463aeac7c5cdb0a4b9a01b78382030da51810fb6de89ca67a054";
 const AUTHENTICATED_RELEASES = new WeakMap();
 const UNRESOLVED_POLICY_DEBT_RECORD_IDS = new Set([
@@ -108,11 +117,18 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
   const pinBytes = fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/record-proof-rendered.pins.json"));
   if (sha256Bytes(pinBytes) !== RECORD_PROOF_PINS_HASH) throw new TypeError("accepted record proof patch pins drift");
   const patched = JSON.parse(pinBytes);
+  const layerBytes = fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/source-visible-html.pins.json"));
+  if (sha256Bytes(layerBytes) !== SOURCE_VISIBLE_HTML_PINS_HASH) throw new TypeError("accepted source-visible HTML layer pins drift");
+  const layer = JSON.parse(layerBytes);
+  for (const [relative, name] of Object.entries(LAYER_FILES)) {
+    if (layer[name].before !== patched[relative].after) throw new TypeError("source-visible HTML layer does not start from the rendered " + relative);
+  }
   const root = fs.realpathSync(runtimeRoot);
   if (root !== path.resolve(runtimeRoot)) throw new TypeError("native verifier root symlink");
   const variants = new Set();
   let registration = false;
   let testReplay = false;
+  let layerFiles = 0;
   for (const [relative, encoded] of JSON.parse(zlib.gunzipSync(archive))) {
     const file = path.join(root, relative);
     if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) {
@@ -125,6 +141,11 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
     }
     if (actual === archived) {
       if (Object.hasOwn(patched, relative)) variants.add("ARCHIVE");
+    } else if (Object.hasOwn(LAYER_FILES, relative) && actual === layer[LAYER_FILES[relative]].after) {
+      variants.add("RECORD_PROOF_RENDERED");
+      layerFiles += 1;
+    } else if (Object.hasOwn(LAYER_FILES, relative) && actual === patched[relative].after) {
+      throw new TypeError("native verifier carries the superseded pre-interpretation " + relative);
     } else if (Object.hasOwn(patched, relative) && actual === patched[relative].after) {
       variants.add("RECORD_PROOF_RENDERED");
     } else if (relative === "lib/proposal-gateway.mjs" && actual === REVIEWED_REGISTRATION_GATEWAY_SHA256) {
@@ -143,6 +164,11 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
     }
   }
   if (variants.size !== 1) throw new TypeError("native verifier mixes archive and patched record proof files");
+  if (variants.has("RECORD_PROOF_RENDERED")) {
+    if (layerFiles !== Object.keys(LAYER_FILES).length) throw new TypeError("native verifier carries part of the shared HTML interpretation layer");
+    verifyInterpretationFiles(root, layer);
+  }
+  if (registration && !variants.has("RECORD_PROOF_RENDERED")) throw new TypeError("native registration verifier lacks the shared HTML interpretation");
   if (registration) {
     const manifestBytes = fs.readFileSync(path.join(root, "runtime-package-manifest-v19.1.json"));
     const manifestHash = sha256Bytes(manifestBytes);
@@ -173,6 +199,20 @@ function verifyAcceptedRuntimeBytes(runtimeRoot) {
     }
   }
   return root;
+}
+
+// The interpreter and every file of its parser closure, exactly as pinned, beside the patched reader.
+function verifyInterpretationFiles(root, layer) {
+  const interpreter = path.join(root, "lib/source-visible-html.mjs");
+  if (!fs.lstatSync(interpreter).isFile() || sha256Bytes(fs.readFileSync(interpreter)) !== layer.interpreter) {
+    throw new TypeError("native verifier interpreter differs from the reviewed layer");
+  }
+  const closureBytes = fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/source-visible-html.closure.json"));
+  if (sha256Bytes(closureBytes) !== layer.closure) throw new TypeError("accepted parser closure pin drift");
+  const closure = JSON.parse(closureBytes);
+  if (sourceVisibleHtmlParserClosure(path.join(root, "node_modules")).closureSha256 !== closure.closureSha256) {
+    throw new TypeError("native verifier parser closure differs from the reviewed layer");
+  }
 }
 
 export async function resolveReviewedNativeCandidate() {

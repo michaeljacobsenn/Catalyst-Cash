@@ -78,6 +78,7 @@ test("real Citi bytes: renewed CSP nonces are unchanged evidence; visible, hidde
   const zlib = await import("node:zlib");
   const { pathToFileURL } = await import("node:url");
   const { applyRecordProofRenderedPatch } = await import("./runtime-patches/record-proof-rendered.mjs");
+  const { applySourceVisibleHtmlLayer } = await import("./runtime-patches/source-visible-html-layer.mjs");
   const { replayRewardsSemanticCapture } = await import("./rewards-native-record-consumer-compiler.mjs");
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scoped-compare-real-")));
   try {
@@ -87,6 +88,7 @@ test("real Citi bytes: renewed CSP nonces are unchanged evidence; visible, hidde
       fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
     }
     applyRecordProofRenderedPatch(runtime);
+    await applySourceVisibleHtmlLayer(runtime);
     const { deriveCatalogRecordHtmlProofExtract } = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
     const retained = JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/costco-anywhere-visa-capture-7.json", import.meta.url)));

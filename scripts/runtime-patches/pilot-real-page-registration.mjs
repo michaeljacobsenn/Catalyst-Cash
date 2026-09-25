@@ -5,24 +5,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { canonicalJson } from "./control-plane.mjs";
 import {
-  deriveCatalogRecordHtmlProofExtract, renderedCatalogRecordHtmlProofScope,
+  interpretCatalogRecordHtmlDocument, renderedCatalogRecordHtmlProofScope,
 } from "./catalog-record-html-proof.mjs";
 import {
   assertPilotProofSpecCovers, readPilotPageFact, validatePilotProofSpec,
 } from "./pilot-proof-spec.mjs";
 
-const POLICY_SHA256 = "cab42a132a0e71754d170aaae8f06d8679244296930f692c3354b6871ffb6f2b";
+const POLICY_SHA256 = "ecf212ee7754241db38ee49b895f03e8b5cb9fdb9cb47b5e3c8836134f228623";
 const HASH = /^[a-f0-9]{64}$/u;
-const HEAD_TAGS = new Set(["!doctype", "html", "head", "meta", "link", "base", "noscript"]);
-// Markup on which these regular expressions (and the pinned reader's) and an HTML parser end a
-// comment, raw-text element or tag at different places, so text a browser renders could hide
-// from both. A reviewed page carries none of it; a page that does is refused whole.
-const PARSER_DIVERGENCE = [
-  /<!---?>|--!>/u,
-  /<\/(?:script|style|template|title|noscript|textarea|xmp|iframe|noembed|noframes|plaintext)(?!\s*>)/iu,
-  /<plaintext[\s/>]|<!\[CDATA\[|<\?|<!(?!--|doctype[\s>])/iu,
-];
-const HEAD_TAG = /<(\/?)(!doctype|[a-z][a-z0-9-]*)(?=[\s/>])[^>]*>/giu;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => { throw Object.assign(new TypeError("real-page registration: " + code), { code }); };
 const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
@@ -39,7 +29,7 @@ function reviewedPolicy(packet) {
     fail("REGISTRATION_POLICY_MISMATCH");
   }
   const policy = readPinnedJson("./pilot-registration-policy.json", POLICY_SHA256);
-  if (policy.schemaVersion !== 2 || policy.type !== "reviewed-real-page-source-registration"
+  if (policy.schemaVersion !== 3 || policy.type !== "reviewed-real-page-source-registration"
     || policy.records.length !== 1) fail("REGISTRATION_POLICY_INVALID");
   const manifest = readPinnedJson("./pilot-manifest.json", policy.reviewedPilotManifestSha256);
   const spec = validatePilotProofSpec(readPinnedJson("./pilot-record-proof-spec.json", policy.reviewedProofSpecSha256));
@@ -56,54 +46,51 @@ function reviewedPolicy(packet) {
   return reviewed;
 }
 
-// Registration byte policy v2 (R-2). Live issuer pages differ per response in scripts and
-// nonces, so what is reviewed is the page's server-rendered source-visible text: the exact
-// proof extract this runtime's reader derives from the raw page (bound to that reader's
-// bytes), the exact <title>, and a page frame with nothing after its one </body>. Script,
-// noscript, CSS-generated and attribute content is retained as provenance, never reviewed
-// or read here. The raw page stays the retained capture and its hash the capture identity.
+// Registration byte policy v3 (S3b). Live issuer pages differ per response in scripts and
+// nonces, so what is reviewed is the page as the shared HTML5 interpretation reads it (the same
+// interpretation every daily capture is read through): the exact proof extract, derived by the
+// pinned reader and interpreter, the one document title, and the exact set of disclosure panels
+// read. Where a browser would place text (before, after or around the body) is decided by the
+// parser, so no frame rule is needed. Script, noscript, CSS-generated and attribute content is
+// retained as provenance, never reviewed or read. The raw page stays the retained capture.
 function reviewedBytePolicy(reviewed) {
   const bytePolicy = reviewed.registrationBytePolicy;
   if (!bytePolicy || bytePolicy.mode !== "REVIEWED_PROOF_EXTRACT_EXACT_V1"
     || bytePolicy.proofReaderPath !== "lib/catalog-record-html-proof.mjs"
+    || bytePolicy.interpreterPath !== "lib/source-visible-html.mjs"
     || bytePolicy.proofMode !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2"
     || bytePolicy.reviewedScopeMode !== "DEDICATED_SOURCE_DOMINANT_IDENTITY"
-    || bytePolicy.pageFrame !== "ONE_BODY_NOTHING_AFTER_BODY_BUT_HTML_CLOSE"
+    || bytePolicy.documentInterpretation !== "SOURCE_VISIBLE_HTML5_DOM_V3"
     || typeof bytePolicy.reviewedTitle !== "string" || bytePolicy.reviewedTitle.length < 1
-    || !HASH.test(bytePolicy.proofReaderSha256) || !HASH.test(bytePolicy.proofExtractSha256)) {
+    || !Array.isArray(bytePolicy.reviewedDisclosedIds)
+    || !bytePolicy.reviewedDisclosedIds.every((id) => typeof id === "string" && id.length > 0)
+    || !HASH.test(bytePolicy.proofReaderSha256) || !HASH.test(bytePolicy.interpreterSha256)
+    || !HASH.test(bytePolicy.proofExtractSha256)) {
     fail("REGISTRATION_POLICY_INVALID");
   }
-  if (sha256(fs.readFileSync(new URL("./catalog-record-html-proof.mjs", import.meta.url))) !== bytePolicy.proofReaderSha256) {
+  if (sha256(fs.readFileSync(new URL("./catalog-record-html-proof.mjs", import.meta.url))) !== bytePolicy.proofReaderSha256
+    || sha256(fs.readFileSync(new URL("./source-visible-html.mjs", import.meta.url))) !== bytePolicy.interpreterSha256) {
     fail("REGISTRATION_POLICY_READER_MISMATCH");
   }
   return bytePolicy;
 }
 
-function reviewedPageMatches(bytePolicy, bytes) {
-  let html, extract;
+// The reviewed page, and nothing more: the same extract, the one title, the same disclosure panels,
+// and the record's identity still dominating once every rival name the page carries is counted
+// (hidden or not), exactly as the gateway and the daily reader will count it.
+function reviewedPageMatches(reviewed, bytePolicy, bytes) {
+  let document;
   try {
-    html = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    extract = deriveCatalogRecordHtmlProofExtract({ captureBytes: bytes });
+    document = interpretCatalogRecordHtmlDocument({ captureBytes: bytes });
   } catch {
     return false;
   }
-  // The reader keeps only the first body, while browsers and the downstream evaluator also render
-  // flow content found before it or after it. So the reviewed frame admits, before the first
-  // <body, only head elements (script, style, template and title content opaque; no text), and
-  // after the first </body> only </html>. Titles are counted as parsers see them (<title/> too).
-  const open = html.search(/<body[\s>]/iu);
-  const close = html.search(/<\/body\s*>/iu);
-  if (open < 0 || (html.match(/<body[\s>]/giu) || []).length !== 1
-    || PARSER_DIVERGENCE.some((pattern) => pattern.test(html))) return false;
-  // Raw-text elements first (a "<!--" inside a script is script text), then comments.
-  const head = html.slice(0, open).replace(/<(script|style|template|title)(?=[\s/>])[^>]*>[\s\S]*?<\/\1\s*>/giu, "")
-    .replace(/<!--[\s\S]*?-->/gu, "");
-  const headTags = [...head.matchAll(HEAD_TAG)].map((match) => match[2].toLowerCase());
-  const titles = [...html.matchAll(/<title(?:\s[^>]*)?>([^<]*)<\/title>/giu)].map((match) => match[1]);
-  return headTags.every((tag) => HEAD_TAGS.has(tag)) && /^\s*$/u.test(head.replace(HEAD_TAG, ""))
-    && /^<\/body\s*>\s*(?:<\/html\s*>\s*)?$/iu.test(html.slice(close))
-    && (html.match(/<title[\s/>]/giu) || []).length === 1 && titles.length === 1 && titles[0] === bytePolicy.reviewedTitle
-    && sha256(extract) === bytePolicy.proofExtractSha256;
+  if (!(document.titleElementCount === 1 && document.title === bytePolicy.reviewedTitle
+    && equal(document.report.disclosedIds, bytePolicy.reviewedDisclosedIds)
+    && sha256(document.extract) === bytePolicy.proofExtractSha256)) return false;
+  const scoped = renderedCatalogRecordHtmlProofScope({ extractText: document.extract.toString("utf8"), captureBytes: bytes,
+    recordIdentity: reviewed.recordIdentity, siblingRecordIdentities: [], competingRecordIdentities: reviewed.competingRecordIdentities });
+  return scoped.errors.length === 0 && scoped.scopeMode === bytePolicy.reviewedScopeMode;
 }
 
 /** The controlled network ingress may retain raw HTML only for this exact reviewed source,
@@ -119,17 +106,30 @@ export function assertReviewedRawCaptureRequest({ source, sourceUrl, registratio
     fail("REGISTRATION_RAW_CAPTURE_UNAUTHORIZED");
   }
   const bytePolicy = reviewedBytePolicy(reviewed);
-  return Object.freeze({ pageMatches: (bytes) => reviewedPageMatches(bytePolicy, bytes) });
+  return Object.freeze({
+    pageMatches: (bytes, responseContentType) => responseCharsetIsUtf8(responseContentType)
+      && reviewedPageMatches(reviewed, bytePolicy, bytes),
+  });
 }
 
-function productHeading(bytes, expectedName) {
-  const html = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+// The product is the page's one document title and its one rendered h1, as the interpretation
+// reads them from the tree (a heading's markup, hidden headings and template titles are not read).
+function productHeading(document, expectedName) {
   const normalized = (value) => value.replace(/[®™℠]/gu, "").replace(/\s+/gu, " ").trim();
-  const titles = [...html.matchAll(/<title(?:\s[^>]*)?>([^<]*)<\/title>/giu)].map((match) => normalized(match[1]));
-  const headings = [...html.matchAll(/<h1(?:\s[^>]*)?>([^<]*)<\/h1>/giu)].map((match) => normalized(match[1]));
   const name = normalized(expectedName);
-  if (titles.length !== 1 || (html.match(/<title[\s/>]/giu) || []).length !== 1 || headings.length !== 1 || headings[0] !== name
-    || !titles[0].startsWith(name + ":")) fail("REGISTRATION_PRODUCT_IDENTITY_UNPROVEN");
+  if (document.titleElementCount !== 1 || typeof document.title !== "string" || document.h1.length !== 1
+    || normalized(document.h1[0]) !== name || !normalized(document.title).startsWith(name + ":")) {
+    fail("REGISTRATION_PRODUCT_IDENTITY_UNPROVEN");
+  }
+}
+
+// A response's HTTP charset outranks any in-page declaration in a browser: it must be UTF-8 or
+// absent. The receipt keeps only the media type, so this is checked at the ingress, on the response.
+function responseCharsetIsUtf8(contentType) {
+  if (contentType === undefined || contentType === null) return true;
+  if (typeof contentType !== "string") return false;
+  const charset = /;\s*charset\s*=\s*["']?([^"';\s]+)/iu.exec(contentType);
+  return !charset || ["utf-8", "utf8"].includes(charset[1].toLowerCase());
 }
 
 /** Verify one candidate finding against the exact reviewed policy and the verified capture. */
@@ -152,7 +152,7 @@ export function verifyReviewedRealPageFinding({ packet, source, finding, citatio
     || !equal(receipt.allowedHosts, reviewed.allowedHosts)
     || !equal(receipt.redirectHosts, reviewed.allowedRedirectHosts)
     || receipt.contentHash !== sha256(bytes) || receipt.byteLength !== bytes.length
-    || !reviewedPageMatches(reviewedBytePolicy(reviewed), bytes)
+    || !reviewedPageMatches(reviewed, reviewedBytePolicy(reviewed), bytes)
     || (receipt.receiptType === "TEST_RETAINED_PACKAGE_REPLAY"
       && (receipt.contentHash !== reviewed.historicalExample.rawSha256
         || receipt.retrievedAt !== reviewed.historicalExample.retrievedAt
@@ -163,9 +163,10 @@ export function verifyReviewedRealPageFinding({ packet, source, finding, citatio
     requiredAssertions: reviewed.requiredAssertions,
     sourceSiblingRosters: [{ url: reviewed.sourceUrl, siblings: [] }] };
   assertPilotProofSpecCovers(reviewed.proofSpec, record, reviewed.sourceUrl);
-  productHeading(bytes, reviewed.requiredAssertions.find((row) => row.fieldPath === "/cardKey")?.value);
-  const extractText = deriveCatalogRecordHtmlProofExtract({ captureBytes: bytes }).toString("utf8");
-  const scoped = renderedCatalogRecordHtmlProofScope({ extractText,
+  const document = interpretCatalogRecordHtmlDocument({ captureBytes: bytes });
+  productHeading(document, reviewed.requiredAssertions.find((row) => row.fieldPath === "/cardKey")?.value);
+  const extractText = document.extract.toString("utf8");
+  const scoped = renderedCatalogRecordHtmlProofScope({ extractText, captureBytes: bytes,
     recordIdentity: reviewed.recordIdentity, siblingRecordIdentities: [],
     competingRecordIdentities: reviewed.competingRecordIdentities });
   if (scoped.errors.length !== 0) fail("REGISTRATION_PRODUCT_IDENTITY_UNPROVEN");

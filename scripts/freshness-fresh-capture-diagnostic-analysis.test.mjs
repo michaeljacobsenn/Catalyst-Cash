@@ -15,6 +15,7 @@ import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
@@ -60,6 +61,7 @@ describe("measured records on the authentic retained pages", () => {
       fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
     }
     applyRecordProofRenderedPatch(runtime);
+    await applySourceVisibleHtmlLayer(runtime);
     html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const { hashJson } = await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href);
     const generatedAt = "2026-09-12T02:08:15.601Z";

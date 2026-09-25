@@ -19,6 +19,7 @@ import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
@@ -295,6 +296,7 @@ describe("offline analysis on the authentic retained pages", () => {
       fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
     }
     applyRecordProofRenderedPatch(runtime);
+    await applySourceVisibleHtmlLayer(runtime);
     html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const { hashJson } = await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href);
     const generatedAt = "2026-09-12T02:08:15.601Z";
@@ -357,9 +359,12 @@ describe("offline analysis on the authentic retained pages", () => {
     expect(costcoHolds.stillRequired[0]).toMatch(/signed transport receipt/u);
   });
 
-  it("PayPal: hiding the page's blocks leaves the extract but not the V5 view, so the SCOPED comparison refuses (labelled mutation)", () => {
+  it("PayPal: a closed dialog leaves the extract but not the V5 view, so the SCOPED comparison refuses (labelled mutation)", () => {
     const bytes = retained("paypal-cashback-capture-11.json");
-    const hidden = Buffer.from(bytes.toString("utf8").replaceAll("<div", "<div hidden"));
+    // A closed <dialog> is not rendered, so the shared interpretation does not read it; the V5 view is not
+    // the reader's and does. (Hiding the page's blocks, this case's earlier mutation, now changes the
+    // extract too: hidden text is not read.)
+    const hidden = Buffer.from(bytes.toString("utf8").replace("</body>", "<dialog><p>You now earn 1% cash back on all purchases.</p></dialog></body>"));
     expect(hidden.equals(bytes)).toBe(false);
     const report = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:paypal-cashback-mastercard",
       cardName: "PayPal Cashback Mastercard", sourceUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",

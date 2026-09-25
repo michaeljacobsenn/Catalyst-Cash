@@ -53,6 +53,7 @@
 // one** — nothing here instruments a browser, so a recorded zero means no
 // caller reported any, never that no browser ran.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -74,6 +75,12 @@ const BROWSER = "BROWSER";
 // single request would append two starts — over-reporting, which is safer than
 // the reverse but still a false count. Refusing keeps the number exact.
 let activeInstallation = null;
+// Accounted request schedulers that are open in this process. Process-wide accounting and a
+// scheduler never run together, in either order, so no start is counted twice.
+const liveSchedulers = new Set();
+// The admission a transport start is running under, bound to the admitted attempt's own async
+// context: a slot is visible only inside the attempt it was admitted for.
+const admissionSlots = new AsyncLocalStorage();
 
 function fail(code, message) {
   const error = new Error(message);
@@ -411,6 +418,10 @@ export function installAcquisitionAccounting({
     throw fail("ACQUISITION_ACCOUNTING_ALREADY_INSTALLED",
       `accounting is already installed for ${activeInstallation}; restore it before installing again`);
   }
+  if (liveSchedulers.size > 0) {
+    throw fail("ACQUISITION_SCHEDULER_ACTIVE",
+      "an accounted request scheduler is open in this process; close it before installing process-wide accounting");
+  }
   let resolved;
   try {
     resolved = canonicalLedgerPath(ledgerPath);
@@ -623,6 +634,186 @@ export function installAcquisitionAccounting({
       globalThis.fetch = realFetch;
     },
   });
+}
+
+const ATTEMPT_ID = /^[a-f0-9]{32}$/u;
+const ATTRIBUTION_PREFIX = "accounted:";
+const normalizedHostname = (value) => String(value || "").trim().toLowerCase().replace(/\.$/u, "");
+
+/** The attribution a START admitted for `attemptId` carries in its `transport` field. */
+export function accountedStartAttribution(attemptId, index) {
+  return ATTRIBUTION_PREFIX + attemptId + ":" + index;
+}
+
+/** The admission the calling code runs under (inside an admitted attempt), or null. */
+export function currentAccountedAdmission() {
+  return admissionSlots.getStore() ?? null;
+}
+
+/**
+ * Accounted admission for one bounded capture (P3b): a request scheduler, in the transport's
+ * `requestScheduler` shape, that admits every attempt of every hop against this ledger before the
+ * attempt runs.
+ *
+ * Each admission takes the same lock, re-reads the same ledger and appends the same START record
+ * as process-wide accounting, fsync'd before the attempt starts. The START is attributable
+ * without any new record key (an unknown key would make the ledger unreadable for every reader):
+ * `campaign` names the capture and `transport` is `accounted:<attemptId>:<n>`. The attempt then
+ * runs inside an admission slot bound to its own async context (AsyncLocalStorage), naming the
+ * admitted host; a transport guard consumes the slot exactly once, so an unrelated concurrent call
+ * can never spend it.
+ *
+ * Before anything is admitted, the whole allowance must fit under the grant as it stands, so the
+ * last starts are never spent on a redirect chain that cannot finish. That preflight is not a
+ * reservation: another process may spend the grant meanwhile, and each start is still checked
+ * against the ceiling under the lock. Admissions are paced like the host scheduler: at least 5 s
+ * between starts to one host and 2 s between any two.
+ */
+export function createAccountedRequestScheduler({
+  ledgerPath, campaign, attemptId, maximumStarts,
+  clock = () => Date.now(), wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  sameHostDelayMs = 5_000, anyHostDelayMs = 2_000,
+} = {}) {
+  if (typeof campaign !== "string" || campaign.length === 0 || !ATTEMPT_ID.test(attemptId || "")
+    || !Number.isSafeInteger(maximumStarts) || maximumStarts < 1
+    || typeof clock !== "function" || typeof wait !== "function"
+    || !Number.isSafeInteger(sameHostDelayMs) || sameHostDelayMs < 0
+    || !Number.isSafeInteger(anyHostDelayMs) || anyHostDelayMs < 0) {
+    throw fail("ACQUISITION_SCHEDULER_INVALID", "campaign, a 32-hex attempt id and a positive allowance are required");
+  }
+  if (activeInstallation !== null) {
+    throw fail("ACQUISITION_ACCOUNTING_ALREADY_INSTALLED",
+      "process-wide accounting is installed; an accounted scheduler would count its starts twice");
+  }
+  let resolved;
+  try {
+    resolved = canonicalLedgerPath(ledgerPath);
+  } catch (error) {
+    throw normalizeAccountingFailure(error, "accounting ledger identity resolution");
+  }
+  let baselineBytes;
+  try {
+    baselineBytes = fs.existsSync(resolved) ? fs.readFileSync(resolved) : Buffer.alloc(0);
+  } catch (error) {
+    throw normalizeAccountingFailure(error, "accounting ledger read");
+  }
+  const opening = readAcquisitionLedger(resolved);
+  if (opening.malformed > 0) {
+    throw fail("ACQUISITION_ACCOUNTING_UNREADABLE", `${resolved} carries ${opening.malformed} unreadable lines; acquisition is refused`);
+  }
+  const ceilings = acquisitionCeilingsForLedger(resolved);
+  if (opening.starts + maximumStarts > ceilings.requestStarts) {
+    throw fail("ACQUISITION_ALLOWANCE_UNAVAILABLE",
+      `this capture's allowance of ${maximumStarts} starts does not fit the ${ceilings.requestStarts - opening.starts} remaining`);
+  }
+  const baseline = Object.freeze({ starts: opening.starts, byteLength: baselineBytes.length,
+    prefixSha256: crypto.createHash("sha256").update(baselineBytes).digest("hex") });
+  const token = Symbol(attemptId);
+  liveSchedulers.add(token);
+  let admitted = 0;
+  let refusal = null;
+  let closed = false;
+  let last = null;
+  const refuse = (error) => {
+    refusal ??= error.code;
+    throw error;
+  };
+  const admit = (hostname) => {
+    try {
+      withLedgerLock(resolved, () => {
+        const committed = readAcquisitionLedger(resolved);
+        const current = acquisitionCeilingsForLedger(resolved);
+        if (committed.malformed > 0) {
+          throw fail("ACQUISITION_ACCOUNTING_UNREADABLE", `${resolved} became unreadable mid-capture; acquisition is refused`);
+        }
+        if (committed.starts >= current.requestStarts) {
+          throw fail("ACQUISITION_CEILING_REACHED", `grant ceiling of ${current.requestStarts} request starts is exhausted`);
+        }
+        appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, host: hostname,
+          transport: accountedStartAttribution(attemptId, admitted + 1) });
+      });
+    } catch (error) {
+      refuse(normalizeAccountingFailure(error, "accounted request-start admission"));
+    }
+    admitted += 1;
+  };
+  const scheduler = async function accountedRequestScheduler(hostname, runAttempt) {
+    if (closed) refuse(fail("ACQUISITION_SCHEDULER_CLOSED", "this capture's scheduler is closed"));
+    if (typeof hostname !== "string" || !hostname || typeof runAttempt !== "function") {
+      refuse(fail("ACQUISITION_SCHEDULER_INVALID", "a hostname and an attempt are required"));
+    }
+    if (admitted >= maximumStarts) {
+      refuse(fail("ACQUISITION_START_ALLOWANCE_EXHAUSTED", `this capture's allowance of ${maximumStarts} starts is spent`));
+    }
+    const host = normalizedHostname(hostname);
+    if (last !== null) {
+      const gap = (last.host === host ? sameHostDelayMs : anyHostDelayMs) - (Number(clock()) - last.at);
+      if (gap > 0) await wait(gap);
+    }
+    // Re-checked after the pacing wait: the scheduler may have closed, or a concurrent call spent the allowance.
+    if (closed) refuse(fail("ACQUISITION_SCHEDULER_CLOSED", "this capture's scheduler is closed"));
+    if (admitted >= maximumStarts) {
+      refuse(fail("ACQUISITION_START_ALLOWANCE_EXHAUSTED", `this capture's allowance of ${maximumStarts} starts is spent`));
+    }
+    admit(host);
+    last = { host, at: Number(clock()) };
+    // The slot lives exactly as long as its attempt: work the attempt scheduled for later (a timer,
+    // a promise continuation) still sees it, but finds it closed.
+    const slot = { attemptId, index: admitted, hostname: host, consumed: false, closed: false };
+    try {
+      return await admissionSlots.run(slot, runAttempt);
+    } finally {
+      slot.closed = true;
+    }
+  };
+  return Object.assign(scheduler, {
+    ledgerPath: resolved,
+    baseline: () => baseline,
+    startsAdmitted: () => admitted,
+    refusal: () => refusal,
+    close() {
+      closed = true;
+      liveSchedulers.delete(token);
+    },
+  });
+}
+
+/**
+ * Reconcile accounted captures against the ledger, read-only: the ledger still begins with each
+ * attempt's recorded baseline bytes; each attempt's attributed STARTs (after its baseline) number
+ * exactly what its outcome recorded, or at most its allowance while it has no outcome; and no
+ * START carries an accounted attribution that names no known attempt.
+ */
+export function reconcileAccountedCaptures({ ledgerPath, attempts }) {
+  const resolved = canonicalLedgerPath(ledgerPath);
+  const bytes = fs.existsSync(resolved) ? fs.readFileSync(resolved) : Buffer.alloc(0);
+  const ledger = readAcquisitionLedger(resolved);
+  const violations = [];
+  if (ledger.malformed > 0) violations.push("LEDGER_UNREADABLE");
+  const known = new Map(attempts.map((attempt) => [attempt.attemptId, attempt]));
+  const attributed = new Map();
+  for (const record of ledger.records) {
+    if (record.type !== START || typeof record.transport !== "string" || !record.transport.startsWith(ATTRIBUTION_PREFIX)) continue;
+    const attemptId = record.transport.slice(ATTRIBUTION_PREFIX.length).split(":")[0];
+    if (!known.has(attemptId)) { violations.push("UNATTRIBUTED_START:" + record.transport); continue; }
+    if (record.campaign !== known.get(attemptId).campaign) violations.push("CAMPAIGN_MISMATCH:" + attemptId);
+    attributed.set(attemptId, (attributed.get(attemptId) || 0) + 1);
+  }
+  const results = attempts.map((attempt) => {
+    const starts = attributed.get(attempt.attemptId) || 0;
+    const prefix = bytes.subarray(0, attempt.baseline.byteLength);
+    if (prefix.length !== attempt.baseline.byteLength
+      || crypto.createHash("sha256").update(prefix).digest("hex") !== attempt.baseline.prefixSha256) {
+      violations.push("BASELINE_REWRITTEN:" + attempt.attemptId);
+    }
+    if (attempt.startsAdmitted === null) {
+      if (starts > attempt.maximumStarts) violations.push("ALLOWANCE_EXCEEDED:" + attempt.attemptId);
+    } else if (starts !== attempt.startsAdmitted) {
+      violations.push("OUTCOME_MISMATCH:" + attempt.attemptId);
+    }
+    return { attemptId: attempt.attemptId, attributedStarts: starts };
+  });
+  return { ledgerPath: resolved, totalStarts: ledger.starts, attempts: results, violations };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

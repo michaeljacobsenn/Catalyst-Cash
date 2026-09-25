@@ -3,13 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
 import { verifyAcceptedNativeRuntimeRoot } from "./rewards-native-record-consumer-compiler.mjs";
 import { PRIOR_ROOT, RUNTIME_MANIFEST, verifyRuntime } from "./option-b-installation-contract.mjs";
 
 // Derived from the pinned v19 package plus record-proof-rendered.patch and the reviewed
 // real-page registration package (registration byte policy v2, S3a).
-export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "d593fcb6e7bd20503f2602b8942c1bf4392a3c9567c960504f734140abc4f741";
+export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "382371794af440f184f9e1522e0d711ec1ad5f84f02eef4fc9da42a56605a619";
 
 export async function verifyRecordProofNativeVerifier(root) {
   const verified = await verifyRuntime(root, QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);
@@ -29,6 +30,7 @@ export async function prepareRecordProofNativeVerifier({ priorRuntime, output })
   }
   fs.copyFileSync(path.join(prior.root, RUNTIME_MANIFEST), path.join(output, RUNTIME_MANIFEST));
   applyRecordProofRenderedPatch(output);
+  await applySourceVisibleHtmlLayer(output);
   await applyPilotRealPageRegistrationPatch(output);
   // The runtime verifier requires read-only files. Stage sealing also makes all
   // directories read-only before the selection becomes visible.

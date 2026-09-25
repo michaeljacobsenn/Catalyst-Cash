@@ -9,6 +9,7 @@ import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anch
 import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
 import { validatePilotProofSpec } from "../freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "../runtime-patches/record-proof-rendered.mjs";
+import { applySourceVisibleHtmlLayer } from "../runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotRealPageRegistrationPatch } from "../runtime-patches/pilot-real-page-registration-package.mjs";
 import { applyPilotRealPageTestReplayPatch } from "../runtime-patches/pilot-real-page-test-replay-package.mjs";
 
@@ -143,6 +144,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // The accepted verifier as production prepares it: the archive plus the pinned rendered
   // record-proof patch.
   applyRecordProofRenderedPatch(runtimeRoot);
+  await applySourceVisibleHtmlLayer(runtimeRoot);
   await applyPilotRealPageRegistrationPatch(runtimeRoot);
   // `testReplayVerifier: false` keeps the production registration variant (no TEST replay
   // adapter), so registration can go through the production candidate ingress itself.
@@ -297,7 +299,7 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     const reviewedRealPage = records.length === 1 && f.registrationPages[records[0].recordId];
     const candidateBytes = reviewedRealPage
       ? f.registrationPages[records[0].recordId] : Buffer.from(candidateBody(records, f.rawById));
-    const policyHash = "cab42a132a0e71754d170aaae8f06d8679244296930f692c3354b6871ffb6f2b";
+    const policyHash = "ecf212ee7754241db38ee49b895f03e8b5cb9fdb9cb47b5e3c8836134f228623";
     let citation;
     if (reviewedRealPage && registrationIngress) {
       // The caller's ingress (e.g. the production candidate capture) records the capture and its receipt.

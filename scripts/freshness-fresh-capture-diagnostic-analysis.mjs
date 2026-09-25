@@ -190,6 +190,7 @@ async function main(args) {
   const { buildCatalogRecordWatchPlan } = await import("./catalog-record-watch-plan.mjs");
   const { pilotCohortFromManifest, projectPilotRecordWatchPlan } = await import("./freshness-pilot-plan-projection.mjs");
   const { applyRecordProofRenderedPatch } = await import("./runtime-patches/record-proof-rendered.mjs");
+  const { applySourceVisibleHtmlLayer } = await import("./runtime-patches/source-visible-html-layer.mjs");
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "fresh-capture-analysis-"));
   try {
     for (const [name, encoded] of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))))) {
@@ -197,6 +198,7 @@ async function main(args) {
       fs.writeFileSync(path.join(runtime, name), Buffer.from(encoded, "base64"));
     }
     applyRecordProofRenderedPatch(runtime);
+    await applySourceVisibleHtmlLayer(runtime);
     const html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const { hashJson } = await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href);
     const pilotManifest = readJson("catalog/option-b-pilot-manifest.json");

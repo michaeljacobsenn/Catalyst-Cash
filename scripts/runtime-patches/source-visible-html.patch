@@ -1,0 +1,345 @@
+diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
+--- a/lib/catalog-record-html-proof.mjs
++++ b/lib/catalog-record-html-proof.mjs
+@@ -1,6 +1,13 @@
+ import crypto from "node:crypto";
++import fs from "node:fs";
++import { fileURLToPath } from "node:url";
+ 
+ import { parseStrictJson } from "./strict-json.mjs";
++import {
++  SOURCE_VISIBLE_HTML_INTERPRETATION,
++  interpretSourceVisibleHtml,
++  sourceVisibleHtmlPolicyDescriptor,
++} from "./source-visible-html.mjs";
+ 
+ export const CATALOG_RECORD_HTML_PROOF_MODES = Object.freeze({
+   SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2: "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
+@@ -15,7 +22,15 @@
+ // identity that dominates rather than appears once, grouped numbers, and declared terms.
+ // Version 3 locators keep their exact meaning.
+ export const CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION = 4;
+-export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 2;
++// Version 3 reads every page through the one shared HTML5 interpretation (source-visible-html.mjs),
++// and a dedicated page's rival names are counted in the interpretation's competition views.
++// Version 2 (regular-expression canonicalization) is kept below as the historical interpreter,
++// selected by its contract hash only.
++export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 3;
++export const CATALOG_RECORD_HTML_PROOF_V2_CONTRACT_HASH =
++  "32e00abc24f96ceccb8d326b6cba90d9a7e991059b2e19cb48844ec31ea8c4bd";
++const CATALOG_RECORD_HTML_PROOF_READER_SHA256 = crypto.createHash("sha256")
++  .update(fs.readFileSync(fileURLToPath(import.meta.url))).digest("hex");
+ export const CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM =
+   "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
+ export const CATALOG_RECORD_HTML_PROOF_WATCHER_EXTRACTION_ALGORITHM =
+@@ -228,10 +243,25 @@
+   return text.replace(/\s+/gu, " ").trim();
+ }
+ 
++/**
++ * The proof extract of one captured page: the shared HTML5 interpretation's text and structure
++ * tokens. Registration, the daily record release and every independent re-derivation call this.
++ */
+ export function deriveCatalogRecordHtmlProofExtract({
+   captureBytes,
+   recipe = CATALOG_RECORD_HTML_PROOF_DERIVED_RECIPE,
+ } = {}) {
++  assertCatalogRecordHtmlProofCapture(captureBytes, recipe);
++  return interpretSourceVisibleHtml(captureBytes).extract;
++}
++
++/** The whole interpretation (extract, title, rendered h1 headings) for callers that bind identity. */
++export function interpretCatalogRecordHtmlDocument({ captureBytes } = {}) {
++  assertCatalogRecordHtmlProofCapture(captureBytes, CATALOG_RECORD_HTML_PROOF_DERIVED_RECIPE);
++  return interpretSourceVisibleHtml(captureBytes);
++}
++
++function assertCatalogRecordHtmlProofCapture(captureBytes, recipe) {
+   if ((!Buffer.isBuffer(captureBytes) && !(captureBytes instanceof Uint8Array))
+     || captureBytes.length < 1
+     || captureBytes.length > MAX_EXTRACT_BYTES
+@@ -239,6 +269,31 @@
+       !== canonicalJson(CATALOG_RECORD_HTML_PROOF_DERIVED_RECIPE)) {
+     throw new TypeError("catalog record HTML proof capture or recipe is invalid");
+   }
++}
++
++/**
++ * The interpreter a contract hash names: the current interpretation, or the historical
++ * version-2 regular-expression reader, kept only so an extract derived under version 2 can be
++ * reproduced. No accept path dispatches by algorithm name to version 2; they compare this
++ * contract's hash, which version 2 does not carry.
++ */
++export function catalogRecordHtmlProofInterpreterForContract(contractHash) {
++  if (contractHash === hashCatalogRecordHtmlProofContract()) {
++    return Object.freeze({ contractVersion: CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION, derive: deriveCatalogRecordHtmlProofExtract });
++  }
++  if (contractHash === CATALOG_RECORD_HTML_PROOF_V2_CONTRACT_HASH
++    && hashCatalogRecordHtmlProofContractV2() === CATALOG_RECORD_HTML_PROOF_V2_CONTRACT_HASH) {
++    return Object.freeze({ contractVersion: 2, derive: deriveCatalogRecordHtmlProofExtractV2 });
++  }
++  return null;
++}
++
++/** Historical interpreter (contract version 2, regular-expression canonicalization). */
++export function deriveCatalogRecordHtmlProofExtractV2({
++  captureBytes,
++  recipe = CATALOG_RECORD_HTML_PROOF_DERIVED_RECIPE,
++} = {}) {
++  assertCatalogRecordHtmlProofCapture(captureBytes, recipe);
+   let html;
+   try {
+     html = new TextDecoder("utf-8", { fatal: true }).decode(captureBytes);
+@@ -623,6 +678,7 @@
+ 
+ export function resolveCatalogRecordHtmlProof({
+   extractText,
++  captureBytes = null,
+   locator: locatorText,
+   fieldPath,
+   expectedRecordIdentity,
+@@ -635,9 +691,16 @@
+     return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
+   }
+   const locator = parseCanonicalLocator(locatorText);
++  // Version-3 locators resolve their scope in the read text alone, with no capture and no
++  // competition views; under the shared interpretation hidden siblings would drop out of the
++  // count. Contract 3 accepts rendered (version-4) locators only.
++  if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION) {
++    return { errors: ["SOURCE_LOCATOR_VERSION_SUPERSEDED"] };
++  }
+   if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION) {
+     return resolveRenderedCatalogRecordHtmlProof({
+       extractText,
++      captureBytes,
+       locator,
+       fieldPath,
+       expectedRecordIdentity,
+@@ -804,10 +867,42 @@
+   return locator;
+ }
+ 
++// The version-2 descriptor, unchanged, so its hash can be recomputed and compared.
++function catalogRecordHtmlProofContractDescriptorV2() {
++  return catalogRecordHtmlProofContractDescriptorBodyV2();
++}
++
+ function catalogRecordHtmlProofContractDescriptor() {
++  const body = catalogRecordHtmlProofContractDescriptorBodyV2();
+   return {
+-    canonicalization: "CATALYST_CANONICAL_JSON_V1",
++    ...body,
+     contractVersion: CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION,
++    htmlCanonicalization: SOURCE_VISIBLE_HTML_INTERPRETATION,
++    htmlInterpretation: sourceVisibleHtmlPolicyDescriptor(),
++    // This reader's own bytes: its scope, competition and locator rules are behaviour too.
++    readerSha256: CATALOG_RECORD_HTML_PROOF_READER_SHA256,
++    acceptedLocatorVersions: [CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION],
++    renderedLocatorPolicy: {
++      ...body.renderedLocatorPolicy,
++      dedicatedSourceIdentity:
++        "EVERY_TARGET_ANCHOR_PRESENT_IN_ITS_OWN_CASE_IN_THE_READ_TEXT; OWN_COUNT_THE_MINIMUM_OVER_THE_READ_AND_BLOCK_JOINED_READ_VIEWS; EVERY_COMPETING_PLAN_IDENTITY_COUNTED_AS_THE_MAXIMUM_OVER_THE_SUPERSET_AND_BLOCK_JOINED_SUPERSET_VIEWS; OWN_STRICTLY_GREATER_CASE_INSENSITIVELY; LONGEST_NAME_CLAIMS_OVERLAP_PER_VIEW",
++      captureRequired: "A_RENDERED_SCOPE_IS_RESOLVED_ONLY_WITH_THE_CAPTURE_WHOSE_INTERPRETATION_IS_EXACTLY_THE_EXTRACT",
++    },
++    scopePolicy: {
++      ...body.scopePolicy,
++      sharedSource:
++        "ONE_MINIMAL_STRUCTURAL_CONTAINER_WITH_EXACT_UNIQUE_TARGET_ANCHORS_IN_BOTH_READ_JOINS_AND_NO_SIBLING_ANCHOR_SET_IN_EITHER_SUPERSET_JOIN_OF_THAT_CONTAINER",
++    },
++    structureTokenPolicy:
++      "TOKENS_FROM_TREE_ELEMENT_BOUNDARIES; RESERVED_DELIMITERS_IN_ANY_DECODED_TEXT_REJECTED; EXACT_TOP_OF_STACK_CONTAINER_CLOSURE_REQUIRED",
++    uncheckedEmbedPolicy: "EMBED_IFRAME_OBJECT_MARKED_AND_UNREAD; REJECT_ENTIRE_EXTRACT",
++  };
++}
++
++function catalogRecordHtmlProofContractDescriptorBodyV2() {
++  return {
++    canonicalization: "CATALYST_CANONICAL_JSON_V1",
++    contractVersion: 2,
+     htmlCanonicalization: "SOURCE_VISIBLE_HTML_RESERVED_STRUCTURE_TOKENS_V2",
+     identityAnchorPolicy:
+       "TYPED_SOURCE_VISIBLE_SAFE_JSON_SCALAR_EXACT_UNIQUE_WITH_UNICODE_ALPHANUMERIC_BOUNDARIES",
+@@ -844,6 +939,11 @@
+   return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
+ }
+ 
++/** Recomputes the historical version-2 contract hash from its retained descriptor. */
++export function hashCatalogRecordHtmlProofContractV2() {
++  return sha256Canonical(catalogRecordHtmlProofContractDescriptorV2());
++}
++
+ // ---- Rendered locators (version 4) ------------------------------------------------------
+ 
+ /** The text a rendered locator's context and value are read from: one definition for both sides. */
+@@ -909,25 +1009,68 @@
+   });
+ }
+ 
+-function resolveRenderedScope(text, identityAnchorFields, siblingAnchorSets, competingTexts) {
++// The interpretation's competition views of the capture this extract was derived from. The
++// extract must be exactly that capture's extract; without the capture, a rendered scope cannot be
++// resolved, so no caller can count rivals in the read text alone.
++function renderedCompetitionViews(extractText, captureBytes) {
++  if (!Buffer.isBuffer(captureBytes) && !(captureBytes instanceof Uint8Array)) {
++    return { errors: ["SOURCE_LOCATOR_COMPETITION_CAPTURE_REQUIRED"] };
++  }
++  let interpretation;
++  try {
++    interpretation = interpretSourceVisibleHtml(captureBytes);
++  } catch {
++    return { errors: ["SOURCE_EXTRACT_CAPTURE_MISMATCH"] };
++  }
++  if (interpretation.extract.toString("utf8") !== extractText) {
++    return { errors: ["SOURCE_EXTRACT_CAPTURE_MISMATCH"] };
++  }
++  const { readJoined, superset, supersetJoined } = interpretation.competition;
++  return { errors: [], readJoined: presentationNormalized(readJoined),
++    superset: presentationNormalized(superset), supersetJoined: presentationNormalized(supersetJoined) };
++}
++
++// Every view must carry the read view's container sequence, so node i is the same container in each.
++function competitionTrees(tree, competition) {
++  const shape = (roots) => allScopeNodes(roots).map((node) => node.tag).join(",");
++  const expected = shape(tree.roots);
++  const trees = {};
++  for (const name of ["readJoined", "superset", "supersetJoined"]) {
++    const other = sourceVisibleScopeTree(competition[name]);
++    if (!other.valid || shape(other.roots) !== expected) return null;
++    trees[name] = other;
++  }
++  return trees;
++}
++
++function resolveRenderedScope(text, identityAnchorFields, siblingAnchorSets, competingTexts, competition) {
+   const tree = sourceVisibleScopeTree(text);
+   if (!tree.valid) return { errors: ["SOURCE_LOCATOR_STRUCTURE_INVALID"] };
+   if (text.includes(V2_STRUCTURE_UNCHECKED)) {
+     return { errors: ["SOURCE_LOCATOR_SCOPE_UNCHECKED_EMBED"] };
+   }
++  const trees = competitionTrees(tree, competition);
++  if (!trees) return { errors: ["SOURCE_LOCATOR_COMPETITION_STRUCTURE_MISMATCH"] };
+   if (siblingAnchorSets.length === 0) {
+     // Names are counted without regard to case, so a rival printed in capitals still competes.
+-    const folded = text.toLowerCase();
++    // The record's own names count only where they are read, and the lower of the two joins;
++    // a rival counts in every view, the highest count of the four: wherever it is text at all
++    // (hidden, disclosed, shadow) and however its rendering is split (an inline boundary, or a
++    // hidden element inside the word). Excluding text never helps a page dominate.
++    const ownViews = [text, competition.readJoined].map((view) => view.toLowerCase());
++    const rivalViews = [text, competition.readJoined, competition.superset, competition.supersetJoined]
++      .map((view) => view.toLowerCase());
+     for (const anchor of identityAnchorFields) {
+       const own = renderedAnchorText(anchor).toLowerCase();
+       const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
+         .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
+-      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
++      const ownCount = Math.min(...ownViews.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]).get(own)));
++      const rivalCounts = rivalViews.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]));
+       // Presence needs the name as the record states it; only the rival comparison folds case.
+-      if (counts.get(own) === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
++      if (ownCount === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
+         return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
+       }
+-      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
++      if (rivals.some((rival) => Math.max(...rivalCounts.map((counts) => counts.get(rival))) >= ownCount)) {
+         return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
+       }
+     }
+@@ -937,11 +1080,20 @@
+       scopeMode: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY,
+     };
+   }
+-  const eligibleNodes = allScopeNodes(tree.roots).filter((node) => {
++  // A shared source: the container must state the record uniquely where it is read (in both
++  // joins), and no sibling may appear in any of its four views.
++  const nodes = allScopeNodes(tree.roots);
++  const joinedNodes = allScopeNodes(trees.readJoined.roots);
++  const supersetNodes = allScopeNodes(trees.superset.roots);
++  const supersetJoinedNodes = allScopeNodes(trees.supersetJoined.roots);
++  const eligibleNodes = nodes.filter((node, index) => {
+     const candidate = scopeNodeText(tree, node);
++    const competingTexts = [candidate, scopeNodeText(trees.readJoined, joinedNodes[index]),
++      scopeNodeText(trees.superset, supersetNodes[index]), scopeNodeText(trees.supersetJoined, supersetJoinedNodes[index])];
+     return renderedAnchorSetAppears(candidate, identityAnchorFields, { requireUnique: true })
+-      && !siblingAnchorSets.some((sibling) =>
+-        renderedAnchorSetAppears(candidate, sibling.anchorFields));
++      && renderedAnchorSetAppears(scopeNodeText(trees.readJoined, joinedNodes[index]), identityAnchorFields, { requireUnique: true })
++      && !siblingAnchorSets.some((sibling) => competingTexts.some((competing) =>
++        renderedAnchorSetAppears(competing, sibling.anchorFields)));
+   });
+   const eligible = new Set(eligibleNodes);
+   const minimal = eligibleNodes.filter((node) => !hasEligibleDescendant(node, eligible));
+@@ -1057,7 +1209,7 @@
+ }
+ 
+ function resolveRenderedCatalogRecordHtmlProof({
+-  extractText, locator, fieldPath, expectedRecordIdentity, expectedSiblingRecordIdentities,
++  extractText, captureBytes, locator, fieldPath, expectedRecordIdentity, expectedSiblingRecordIdentities,
+   expectedCanonicalEntityId, expectedCompetingRecordIdentities,
+ }) {
+   if (!exactKeys(locator, RENDERED_LOCATOR_KEYS)
+@@ -1131,7 +1283,9 @@
+   if (textsHash !== locator.competingIdentityTextsHash) {
+     return { errors: ["SOURCE_LOCATOR_COMPETING_IDENTITIES_MISMATCH"] };
+   }
+-  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts);
++  const competition = renderedCompetitionViews(extractText, captureBytes);
++  if (competition.errors.length > 0) return competition;
++  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts, competition);
+   if (scope.errors.length > 0) return scope;
+   if (scope.scopeMode !== locator.scopeMode) return { errors: ["SOURCE_LOCATOR_SCOPE_MODE_MISMATCH"] };
+   const contextIndex = exactOccurrences(scope.scope, context)[locator.contextOccurrence];
+@@ -1150,13 +1304,15 @@
+  * container of a shared source. Lets a builder read a fact from the text the reader will use.
+  */
+ export function renderedCatalogRecordHtmlProofScope({
+-  extractText, recordIdentity, siblingRecordIdentities = [], competingRecordIdentities,
++  extractText, captureBytes = null, recordIdentity, siblingRecordIdentities = [], competingRecordIdentities,
+ } = {}) {
+   if (typeof extractText !== "string" || Buffer.byteLength(extractText, "utf8") > MAX_EXTRACT_BYTES) {
+     return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
+   }
+   const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
+   if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
++  const competition = renderedCompetitionViews(extractText, captureBytes);
++  if (competition.errors.length > 0) return competition;
+   return resolveRenderedScope(
+-    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts);
++    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts, competition);
+ }
+diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
+--- a/lib/record-control.mjs
++++ b/lib/record-control.mjs
+@@ -1794,7 +1794,7 @@
+   assertion,
+   source,
+   extractBytes,
+-  { record, plan },
++  { record, plan, captureBytes = null },
+ ) {
+   let locator;
+   try {
+@@ -1844,6 +1844,7 @@
+       && (!rendered || competingIdentities)
+       ? resolveCatalogRecordHtmlProof({
+           extractText: extractBytes.toString("utf8"),
++          captureBytes,
+           locator: assertion.locator,
+           fieldPath: assertion.fieldPath,
+           expectedRecordIdentity: record.recordIdentity,
+@@ -2048,11 +2049,14 @@
+       || assertion.locatorHash !== hashJson(locatorBase)) {
+       fail("RECORD_RELEASE_INVALID", "record receipt assertion closure is invalid");
+     }
++    // The capture was bound to this source's hash above; a rendered locator's rival names are
++    // counted in its interpretation, so the reader is given it.
++    const capture = source ? bridge.embedded.get("captures/" + source.captureHash + ".bin") : null;
+     const assertionProof = validateReceiptAssertionValue(
+       assertion,
+       source,
+       extract?.bytes,
+-      { record, plan },
++      { record, plan, captureBytes: capture?.kind === "SOURCE_CAPTURE" ? capture.bytes : null },
+     );
+     structuralIdentityProven ||= assertionProof.structuralIdentityProven;
+     proofUnits.push(assertion.proofUnit);
