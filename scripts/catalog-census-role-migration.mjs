@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
+import { EVIDENCED_FACT_ADMISSION_REASON, evidencedFactAdmissionsFor, validateEvidencedFactAdmission } from "./catalog-evidenced-fact-admission.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v33.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v34.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -60,6 +61,11 @@ const ADDITION_REASONS = new Set([
   // units the caller names as superseding records, and validation ties every
   // such addition to a RECORD_TOMBSTONE mapping in the same table.
   "NEW_SUPERSEDING_RECORD",
+  // A new canonical fact unit stated by retained official bytes. Never assigned
+  // automatically: the builder assigns it only to the exact endpoints that
+  // catalog-evidenced-fact-admission.mjs authorizes for the artifact's own
+  // migrationId, and validation requires exactly that endpoint set.
+  EVIDENCED_FACT_ADMISSION_REASON,
 ]);
 // Offer supersession is expressed with existing unit identities only:
 //   retired record fact unit  $/@id=<id>   --identity (RECORD_TOMBSTONE)-->  tombstone fact unit  $/@value=<id>
@@ -201,6 +207,19 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v34.1 (restricted-reward programs: two evidence-bound canonical facts, the interim
+  // card-to-program policy table, and the derived copy and module units that use them)
+  // chains to the immutable v33.1 head, with its source reproduced at 8472e7d9, the
+  // parent of the restricted-reward package, whose census equals the v33.1 target.
+  "catalog-census-role-migration-v34.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v33.1.json",
+    rawSha256: "153e276d2daac64388a7c15826a1dcbda2bd9e55bcc5d0e73bb55c7f52b2f20b",
+    artifactCanonicalHash: "8c4b956bf87ac8a3a61e6b61d0328fbd8b9ff12a238f0f3602cae926d514ee8c",
+    retainedAtCommit: "5b20d141dd7fecc5687553e2af1d8d4f7f696b74",
+    sourceCommit: "8472e7d9c28d4fc9990814644fa59a400f4d1062",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+  }),
   // v33.1 (A6 authority and standing-policy keys; deterministic units only)
   // chains to the immutable v32.1 head reproduced from the M2 base.
   "catalog-census-role-migration-v33.1": Object.freeze({
@@ -543,10 +562,13 @@ function mappingReasons(source, target) {
   return [...new Set(reasons)].sort();
 }
 
-function additionReason(target, supersedingRecordIdentities = new Set()) {
+function additionReason(target, supersedingRecordIdentities = new Set(), evidencedFactTargets = new Set()) {
   if (supersedingRecordIdentities.has(endpointIdentity(target))
     && target.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
     return "NEW_SUPERSEDING_RECORD";
+  }
+  if (target.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT && evidencedFactTargets.has(stableJson(target))) {
+    return EVIDENCED_FACT_ADMISSION_REASON;
   }
   if (target.signal.startsWith("semantic-registry:")) return "NEW_SEMANTIC_SENTINEL";
   if (target.signal.startsWith("table:src/modules/nearbyMerchants.ts#TRUSTED_")) {
@@ -799,8 +821,9 @@ export function buildCatalogCensusRoleMigrationArtifact({
     const [identity] = selectUniqueEndpoint(unmatchedTarget, selector, "SUPERSEDING_RECORD");
     return identity;
   }));
+  const evidencedFactTargets = new Set(evidencedFactAdmissionsFor(migrationId).map((entry) => stableJson(entry.target)));
   const additions = [...unmatchedTarget.values()]
-    .map((target) => ({ target, reason: additionReason(target, supersedingRecordIdentities) }))
+    .map((target) => ({ target, reason: additionReason(target, supersedingRecordIdentities, evidencedFactTargets) }))
     .sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
   identityMappings.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
   collapseMappings.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
@@ -1522,6 +1545,7 @@ export function validateCatalogCensusRoleMigration({
   const topKeys = schemaVersion === 6 ? V6_TOP_KEYS : schemaVersion === 5 ? V5_TOP_KEYS : schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
   if (!exactKeys(artifact, topKeys)) return ["artifact:EXACT_KEYS_REQUIRED"];
   errors.push(...validateCensusSupersessionAuthorization(artifact));
+  errors.push(...validateEvidencedFactAdmission(artifact));
   if (![3, 4, 5, 6].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_4_5_OR_6");
   if (artifact.type !== "catalog-census-role-migration") errors.push("artifact.type:INVALID");
   if (typeof artifact.migrationId !== "string" || artifact.migrationId.length === 0) errors.push("artifact.migrationId:INVALID");
@@ -1632,6 +1656,12 @@ export function validateCatalogCensusRoleMigration({
       continue;
     }
     validateEndpoint(addition.target, `additions[${index}].target`, errors);
+    // A new canonical fact carries an explicit disposition: a superseding record or
+    // an evidence-bound admission. No other reason may introduce one.
+    if (addition.target?.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT
+      && !["NEW_SUPERSEDING_RECORD", EVIDENCED_FACT_ADMISSION_REASON].includes(addition.reason)) {
+      errors.push(`additions[${index}]:CANONICAL_FACT_ADDITION_DISPOSITION_REQUIRED`);
+    }
     additions.push(addition);
   }
   validateSupersessionPairing(mappings, additions, errors);

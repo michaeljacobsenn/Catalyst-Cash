@@ -10,7 +10,7 @@ import {
   validateRewardsEvidenceReceipt,
 } from "./rewardsCatalog.js";
 import {
-  RESTRICTED_REWARD_CARD_PROGRAMS,
+  RESTRICTED_REWARD_CURRENCIES,
   formatRestrictedRewardRate,
   isRestrictedRewardCurrency,
   restrictedRewardCurrencyForCard,
@@ -39,8 +39,13 @@ describe("restricted reward programs", () => {
     for (const name of ["L.L.Bean Visa", "Capital One Quicksilver", "T-Mobile", "Costco Anywhere Visa Card by Citi"]) {
       expect(restrictedRewardCurrencyForCard(name, "CASH")).toBeNull();
     }
-    // The interim mapping names real catalog rows that still carry CASH (their receipt binds it).
-    for (const [key, program] of Object.entries(RESTRICTED_REWARD_CARD_PROGRAMS)) {
+    // Each program names real catalog rows that still carry CASH (their receipt binds it).
+    const named = Object.entries(RESTRICTED_REWARD_CURRENCIES).flatMap(([program, { cardKeys }]) => cardKeys.map((key) => [key, program]));
+    expect(named).toEqual([[LLBEAN, "LLBEAN_BEAN_BUCKS"], [TMOBILE, "TMOBILE_REWARDS"]]);
+    // Every program names at least one card, and no card is named by two programs.
+    for (const { cardKeys } of Object.values(RESTRICTED_REWARD_CURRENCIES)) expect(cardKeys.length).toBeGreaterThan(0);
+    expect(new Set(named.map(([key]) => key)).size).toBe(named.length);
+    for (const [key, program] of named) {
       expect(REWARDS_CATALOG[key].currency).toBe("CASH");
       expect(isRestrictedRewardCurrency(program)).toBe(true);
       expect(getResolvedCatalogCard(key).rules.currency).toBe(program);

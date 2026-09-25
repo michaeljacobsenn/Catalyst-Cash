@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
   preflightExactCatalogCensusSourcePolicy,
@@ -16,7 +15,7 @@ import {
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
-import { buildCatalogFloorMigrationAuthorization, runSurfaceInventoryFloorCheck } from "./catalog-surface-floors.mjs";
+import { buildCatalogFloorMigrationAuthorization } from "./catalog-surface-floors.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V33_PATH = "catalog/census-role-migration-v33.1.json";
@@ -57,8 +56,9 @@ function sourcePolicyMismatch(commit = "742bf2a00aac47b1f137835f8673ae155dc4294a
 }
 
 describe("v33.1 chained migration for A6 authority standing policy", () => {
-  it("is the chain head and pins the byte-identical v32.1 predecessor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V33_PATH);
+  // v34.1 is now the chain head; the current-census authorization assertions moved
+  // to catalog-census-v34-restricted-rewards.test.mjs with the head.
+  it("pins the byte-identical v32.1 predecessor", () => {
     expect(V33.schemaVersion).toBe(6);
     expect(chainPolicyFor(V33.migrationId)).toEqual({ artifactPath: V32_PATH, rawSha256: crypto.createHash("sha256").update(V32_RAW).digest("hex"), artifactCanonicalHash: V32.artifactCanonicalHash, retainedAtCommit: "742bf2a00aac47b1f137835f8673ae155dc4294a", sourceCommit: "0ab74cc64b9ea2498c64d9b4bff2b1cdcd61cdb7", surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb", surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04" });
     expect(V33.predecessorAttestation.reproducedTargetSnapshotHash).toBe(catalogCensusRoleMigrationValueHash(V32.targetSnapshot));
@@ -134,12 +134,10 @@ describe("v33.1 chained migration for A6 authority standing policy", () => {
     expect(warmCalls).toEqual([]);
   });
 
-  it("requires the exact source at migration and floor authorization gates", () => {
+  it("requires the exact source at the floor authorization gate and refuses a substituted source", () => {
     const source = reproduceExactSourceSummary();
-    const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath: V33_PATH });
-    expect(result.ok).toBe(true); expect(validate(V33, result.summary, { sourceSummary: source.summary, sourceSummaryRawBytes: source.rawBytes, sourceInputs: source.inputs })).toEqual([]);
+    expect(validate(V33, null, { sourceSummary: source.summary, sourceSummaryRawBytes: source.rawBytes, sourceInputs: source.inputs })).toEqual([]);
     expect(buildCatalogFloorMigrationAuthorization({ artifact: V33, predecessorArtifact: V32, predecessorRawBytes: V32_RAW, resolveChainedArtifact, root: ROOT })).toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
-    expect(runSurfaceInventoryFloorCheck({ root: ROOT, migrationArtifactPath: V33_PATH }).migrationAuthorization).toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
     const substituted = structuredClone(V33);
     const substitutedSummary = structuredClone(source.summary);
     substitutedSummary.inventoryHash = "0".repeat(64);

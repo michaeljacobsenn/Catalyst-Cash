@@ -7,14 +7,11 @@ import { RESTRICTED_REWARD_CURRENCIES } from "../../shared/restrictedRewardProgr
 
 export { RESTRICTED_REWARD_CURRENCIES };
 
-// Interim, reviewed: these two catalog rows still carry `currency: "CASH"`, which their current
-// evidence receipt binds byte-for-byte. Rewriting the rows would invalidate that receipt for every
-// card, so the program applies where rules are resolved until the catalog/receipt cascade re-issues
-// the rows with the program token. Keyed by exact catalog key: no issuer-wide or fuzzy matching.
-export const RESTRICTED_REWARD_CARD_PROGRAMS = Object.freeze({
-  "L.L.Bean Mastercard": "LLBEAN_BEAN_BUCKS",
-  "T-Mobile Visa": "TMOBILE_REWARDS",
-});
+// Each program names the exact catalog keys of the cards that earn it (an evidence-bound fact). Their
+// catalog rows still carry `currency: "CASH"`, which the bundled evidence receipt binds byte-for-byte:
+// rewriting the rows would invalidate that receipt for every card, and it cannot be re-issued without a
+// parser version decision and fresh governed evidence. So the program applies where rules are resolved.
+// Exact catalog keys only: no issuer-wide or fuzzy matching.
 
 export function isRestrictedRewardCurrency(currency) {
   return typeof currency === "string" && Object.hasOwn(RESTRICTED_REWARD_CURRENCIES, currency);
@@ -24,11 +21,14 @@ export function restrictedRewardProgram(currency) {
   return isRestrictedRewardCurrency(currency) ? RESTRICTED_REWARD_CURRENCIES[currency] : null;
 }
 
-/** The program a catalog card's rewards are restricted to, if any: by its own token, else the interim mapping. */
+/** The program a catalog card's rewards are restricted to, if any: by its own token, else the program that names the card. */
 export function restrictedRewardCurrencyForCard(catalogKey, currency) {
   if (isRestrictedRewardCurrency(currency)) return currency;
-  return typeof catalogKey === "string" && Object.hasOwn(RESTRICTED_REWARD_CARD_PROGRAMS, catalogKey)
-    ? RESTRICTED_REWARD_CARD_PROGRAMS[catalogKey] : null;
+  if (typeof catalogKey !== "string") return null;
+  for (const [program, { cardKeys }] of Object.entries(RESTRICTED_REWARD_CURRENCIES)) {
+    if (cardKeys.includes(catalogKey)) return program;
+  }
+  return null;
 }
 
 /**

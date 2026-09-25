@@ -8390,17 +8390,6 @@
       "reviewedAt": "2026-09-24"
     },
     {
-      "path": "src/modules/restrictedRewardCurrencies.js",
-      "binding": "RESTRICTED_REWARD_CARD_PROGRAMS",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "REWARDS_CATALOG",
-      "coverageRole": "CANONICAL_DETERMINISTIC",
-      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-09-24"
-    },
-    {
       "path": "src/modules/revenuecat.js",
       "binding": "NESTED_CLAIM_C61C2EBA375441A23A7C",
       "kind": "claim",

@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "480917211639c0abc22232fde4e0c32b925107a5ba4c889b89d3872ce90c9835",
-  "acceptedCoverageUnitCount": 15616,
-  "acceptedCoverageUnitHash": "68b9d854d4a418a1c67807d3f855e998529a56365899861a2328190a2d9c7fc6",
-  "acceptedFactUnitCount": 2521,
-  "acceptedFactUnitHash": "aa495143dbe72ecac95819031e74ccd8424eed5f2026e5a9af230aedd2373a5f",
-  "acceptedRoleBindingHash": "f08ac314b4a117653553326c1ab7c908bb8c430c465dd262004fe6053b3e793e",
+  "acceptedInventoryHash": "f49434a9996c62fc44975d039e908b447297a78944e893ef4d6b109e50fa2147",
+  "acceptedCoverageUnitCount": 15624,
+  "acceptedCoverageUnitHash": "7b8c5787f0f86604ae03bdc7b03f40b0f55f4b1c03632e3d6a5fb8cad8e97d0f",
+  "acceptedFactUnitCount": 2523,
+  "acceptedFactUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
+  "acceptedRoleBindingHash": "4033aa50ad204f9f0d78f3b1cb45797086dc1eaf0121f139545ec89c3578998b",
   "acceptedRoleCounts": {
     "ASSET": 786,
     "CANONICAL_DETERMINISTIC": 3668,
-    "CANONICAL_FACT": 2521,
-    "DERIVED": 6549,
+    "CANONICAL_FACT": 2523,
+    "DERIVED": 6555,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "c25a28b748d0876789867fac5a6b45a414e2d047d036a18ed4f5645829d870c5",
+    "acceptedPathHash": "bb91a29aa9c06c0fe605b05d41ea2e9b547609a5e6620b1478777dac0cfd1fbc",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -341,6 +341,7 @@
       "shared/recordCurrentness.js",
       "shared/recordCurrentnessRuntime.js",
       "shared/recurringDetection/index.js",
+      "shared/restrictedRewardPrograms.js",
       "shared/retirementPublicBenefitPolicy.js",
       "shared/rewardsRecordCapability.js",
       "shared/rewardsRecordIdentity.js",
@@ -1253,6 +1254,7 @@
       "src/modules/renewalSchedule.ts",
       "src/modules/renewalTombstoneReconciliation.js",
       "src/modules/renewalTombstones.js",
+      "src/modules/restrictedRewardCurrencies.js",
       "src/modules/revenuecat.js",
       "src/modules/RewardCardVisual.tsx",
       "src/modules/rewardOfferGate.ts",
@@ -1369,6 +1371,7 @@
       "src/modules/tabs/cardWizard/RecentMerchantChips.tsx",
       "src/modules/tabs/cardWizard/resultSurface.tsx",
       "src/modules/tabs/cardWizard/RewardsWalletEmptyState.tsx",
+      "src/modules/tabs/cardWizard/RewardValueBadge.tsx",
       "src/modules/tabs/cardWizard/signupBonusGuidance.ts",
       "src/modules/tabs/cardWizard/styles.ts",
       "src/modules/tabs/cardWizard/useLearnedMerchantPreferences.ts",
@@ -22862,7 +22865,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "9a45b09a8973a021ad7cc744248875a1aff15de0758d0b4b48b0d8bd1f18d479"
+              "acceptedValueHash": "2e00641c7ef61ec45a3fcf55fb6eeab05521ff191b584045d04222fd1fceff45"
             }
           ]
         },
@@ -26866,9 +26869,9 @@
     },
     {
       "id": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "minimumEntityCount": 1281,
-      "minimumSignalCount": 1173,
-      "minimumCoverageUnitCount": 1199,
+      "minimumEntityCount": 1285,
+      "minimumSignalCount": 1177,
+      "minimumCoverageUnitCount": 1203,
       "requiredCoverageUnitIds": [
         "_2Q3h4BeyovsXOlF",
         "_5hhDysoUV6JJb5o",
@@ -27157,6 +27160,7 @@
         "bon41ZKOn8pybocf",
         "BpyDhXn6rXhduk8R",
         "Bq-bnjQAjdQGlFWs",
+        "BQdFxqB_ltXrL8nA",
         "bR0vO5VnvKLqj12m",
         "brfCAncQJ1yly6-U",
         "BRrUeYx_9gpxTIUu",
@@ -27332,6 +27336,7 @@
         "GhqHbUARXXFuf-d9",
         "gkULIZnVkljuKio-",
         "GMIYWqVmDYdi6w8w",
+        "GmXKOjd5pE3bqBzy",
         "gN-kLnnipYcBEdNF",
         "GN5offqCWY1Uhy57",
         "GpWm0bELpAk9TKBt",
@@ -27684,6 +27689,7 @@
         "PepEntU-gqGn_O2c",
         "PGfkNenuc-Zb8e_Q",
         "pIil7gYPqTXejUhU",
+        "pJgSbLrbbMckO0l4",
         "pJmjDDEGbeoJ3Gb4",
         "pjVjD_vqXOXVybke",
         "Pk0doJU-qsIXWGP0",
@@ -27752,6 +27758,7 @@
         "QUPvcXFYuDQCnxjP",
         "qvG41vENsi0JsM0d",
         "qVjXbHNq0CdLY0F9",
+        "qwCk9NwrenLB_3TA",
         "qwnrTEE_DWVsrjLH",
         "qXAiHsaBZMIMWWaF",
         "qY2hFxJtwv2PaU6y",
@@ -28072,12 +28079,12 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "aaee9fbe811f49e6c736174c4468b6b230ed5b54d684b19364f1544a891faf70",
+      "acceptedRoleBindingHash": "a1c02d660d9eafc6617518a6c3c69c374e372215ce1c06cfae96fcb2b1525aea",
       "acceptedRoleCounts": {
         "ASSET": 0,
         "CANONICAL_DETERMINISTIC": 0,
         "CANONICAL_FACT": 0,
-        "DERIVED": 1199,
+        "DERIVED": 1203,
         "REPLICA": 0
       },
       "signals": [
@@ -33977,6 +33984,21 @@
           ]
         },
         {
+          "signal": "claim:src/modules/restrictedRewardCurrencies.js#NESTED_CLAIM_C603EEAC8E458ACB03F3",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/restrictedRewardCurrencies.js",
+              "path": "src/modules/restrictedRewardCurrencies.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "q8hc3YtlyuywT0hm"
+              ],
+              "acceptedValueHash": "109689edba94f55f60bcb8509f81346ecc2bc667fff63d92bafec26fdf601630"
+            }
+          ]
+        },
+        {
           "signal": "claim:src/modules/revenuecat.js#NESTED_CLAIM_C61C2EBA375441A23A7C",
           "minimumEntityCount": 1,
           "origins": [
@@ -34168,6 +34190,21 @@
                 "IVxRqu-vF4EC-Yi2"
               ],
               "acceptedValueHash": "e4528d05209454f7ae0f6cdb4386e813724a260231c5999f81d084d4913e7270"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/rewardsCatalog.js#NESTED_CLAIM_4BF4C12E68015500214F",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsCatalog.js",
+              "path": "src/modules/rewardsCatalog.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "lKHQOFoJU9b7sVaO"
+              ],
+              "acceptedValueHash": "c5c830af640b32a193999304b316c8acefb2ad6116117bb8858fd3160c8ad747"
             }
           ]
         },
@@ -36748,6 +36785,21 @@
                 "9VtaIY2Ve1Y-SSPU"
               ],
               "acceptedValueHash": "aae979108cfa9ff8fa7a6e36db2adea771c940f72e1236a8ae2a0d009e710a2d"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/tabs/cardWizard/resultSurface.tsx#NESTED_CLAIM_53F1A4BB2AF32F127686",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/tabs/cardWizard/resultSurface.tsx",
+              "path": "src/modules/tabs/cardWizard/resultSurface.tsx",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "n7FkVhOHxx0PGcFJ"
+              ],
+              "acceptedValueHash": "019a894dc63c628a27d04c8a32e1cccb6bfb863d9b2a2d2b65f3ed59150caef7"
             }
           ]
         },
@@ -43892,6 +43944,21 @@
           ]
         },
         {
+          "signal": "claim:worker/src/lib/rewardsComparisonGuardrail.js#NESTED_CLAIM_25D8925283A3B290FDF4",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/src/lib/rewardsComparisonGuardrail.js",
+              "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "jDHvbF6d3XRZLV90"
+              ],
+              "acceptedValueHash": "848f97ab8022beb0b02dc049b5d5992bc6442652a54622e0b89023d8fb30bdde"
+            }
+          ]
+        },
+        {
           "signal": "claim:worker/src/lib/rewardsComparisonGuardrail.js#NESTED_CLAIM_2FA4CB0CDF6E252747C2",
           "minimumEntityCount": 1,
           "origins": [
@@ -45582,7 +45649,7 @@
               "requiredEntityIds": [
                 "Utww_xAlkCQDcO5Z"
               ],
-              "acceptedValueHash": "a3ce431d1e9bb6f2add194cc3c5edab16e148166782aac3d11cf7870b327d64d"
+              "acceptedValueHash": "6ae1b35b9d8dfa0ee4abbff088b012129bcfe58e44d4381d6230ac24ac802884"
             }
           ]
         },
@@ -73450,9 +73517,9 @@
     },
     {
       "id": "REWARDS_CATALOG",
-      "minimumEntityCount": 2683,
-      "minimumSignalCount": 50,
-      "minimumCoverageUnitCount": 1572,
+      "minimumEntityCount": 2688,
+      "minimumSignalCount": 51,
+      "minimumCoverageUnitCount": 1576,
       "requiredCoverageUnitIds": [
         "__AqAL4ooB2e9o43",
         "_-wWlMh68TuVHBT2",
@@ -73600,6 +73667,7 @@
         "3ilGOX2gLeN9xQle",
         "3JS96AJznP64ESBZ",
         "3maRqXywJ7X0UwRZ",
+        "3PIV1cJqFisCFTih",
         "3s3kbTW8l0YPVYx6",
         "3TvCVKftmTO09ohC",
         "3U1HdE7hn9xb8q5R",
@@ -73765,6 +73833,7 @@
         "9ZT_6RPuXV7Lf7G_",
         "9zwOlfyuZ_auhC7Z",
         "A2FUK-gVsWb59-QY",
+        "A4AbiFIDUzOc5JGc",
         "a4UJMRGgqXZfWMdY",
         "A8iVyQ7yQSVTfNgY",
         "A8rBJkT46CzO2U7G",
@@ -74881,6 +74950,7 @@
         "x2G1gXyEBTHGzR79",
         "X2K8-AZ4ie-tDWnC",
         "x4NtptA-74sg2bk3",
+        "x5naAK1qvvpiqNwO",
         "x7VKUcopRCAOv6kF",
         "x8-vpDJLCHTCj57c",
         "X9791sO8bKPgVxzY",
@@ -74893,6 +74963,7 @@
         "xBZRGEwmGPuY-Rrl",
         "xC1DkFRBijhuAonR",
         "xcO5CTeBNJA6TSH2",
+        "xEmNRvgs6aWeEWLZ",
         "XeUPd7loFt5KRWpG",
         "XfeG1A3DikA_vR5h",
         "XG1Yb8-72Tb5HZgh",
@@ -75027,7 +75098,7 @@
         "ZzMGa9nFpErbflhy",
         "zZSA2nWJQdhuKuT-"
       ],
-      "minimumFactUnitCount": 350,
+      "minimumFactUnitCount": 352,
       "requiredFactUnitIds": [
         "_0NLOTU17_KiwYs7",
         "_As0na4Pl_1PtHny",
@@ -75060,6 +75131,7 @@
         "2tHe2MJdEAGQKsW2",
         "32wu5Njb02Q6XZ8K",
         "3ilGOX2gLeN9xQle",
+        "3PIV1cJqFisCFTih",
         "3U1HdE7hn9xb8q5R",
         "4h2b-nj-QuGJffXR",
         "4QJGsa_AOPiWLgxR",
@@ -75100,6 +75172,7 @@
         "9j9POKDjYYOmDn1E",
         "9um4rJJ1u8ZY1O5h",
         "9zwOlfyuZ_auhC7Z",
+        "A4AbiFIDUzOc5JGc",
         "aaNmveyfTDdvZcr7",
         "aC75dhEb6Nr7Jea5",
         "apF3kaP2hDUfmWFo",
@@ -75380,12 +75453,12 @@
         "ZVzy8mozIEfEPZ3V",
         "ZzMGa9nFpErbflhy"
       ],
-      "acceptedRoleBindingHash": "621f45f9afe640dfba830e9fb8c8aeb5e1698ee6a9cbb24ba8b132a4fb3046c4",
+      "acceptedRoleBindingHash": "90cba78b01f313fd5fc51a265b70367f5a678e229def0739a4cbee1503475df2",
       "acceptedRoleCounts": {
         "ASSET": 0,
         "CANONICAL_DETERMINISTIC": 74,
-        "CANONICAL_FACT": 350,
-        "DERIVED": 780,
+        "CANONICAL_FACT": 352,
+        "DERIVED": 782,
         "REPLICA": 368
       },
       "signals": [
@@ -76289,12 +76362,12 @@
         },
         {
           "signal": "module:src/modules/rewardsCatalog.js",
-          "minimumEntityCount": 557,
+          "minimumEntityCount": 559,
           "origins": [
             {
               "origin": "src/modules/rewardsCatalog.js",
               "path": "src/modules/rewardsCatalog.js",
-              "minimumEntityCount": 557,
+              "minimumEntityCount": 559,
               "requiredEntityIds": [
                 "_5wUoSUeTRp6pwPR",
                 "_8hOyLTWRYAFydTE",
@@ -76610,6 +76683,7 @@
                 "m3j5oVFy-pty94Db",
                 "m4mOqhFCC-uFMrv9",
                 "m4T4PSPMwbavbdl-",
+                "MbTkD6Ajd0gVArz_",
                 "mCJf66mwW3vE4sJK",
                 "MD1H7hPZbHync6XS",
                 "ME3MN5YR6MuhShjm",
@@ -76804,6 +76878,7 @@
                 "XHDXhppC5V35zYot",
                 "xM3tlcSlru4clbzC",
                 "XmXOE2rNWYUS5GCL",
+                "Xn37WJzDtYDH_icY",
                 "xpY3y5Dxts10azhQ",
                 "Xswp7QKgGbf3BmL_",
                 "xUplBvQNBqK4Jspq",
@@ -76854,7 +76929,7 @@
                 "ZxGgdTDlUjn-_lmI",
                 "ZxW7hsI2a7k54Cj2"
               ],
-              "acceptedValueHash": "8604c7b4b9dddd53524be7e2c757863bc2937bc23830447543d771d3d33e14a5"
+              "acceptedValueHash": "125891558971602b706849342e2b2669340d7877393887a4cdad601fef80c4e6"
             }
           ]
         },
@@ -77993,7 +78068,24 @@
               "requiredEntityIds": [
                 "g1NUW6rUD9tOz-TO"
               ],
-              "acceptedValueHash": "c8791cd298bb5c1094f59d81348d23ad6860dc36284b5db92155b4552ae86e51"
+              "acceptedValueHash": "0f0d04be1daf61e1804defd20d872436f26fb9cf1e9a1411758430f448dc053d"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/restrictedRewardPrograms.js#RESTRICTED_REWARD_CURRENCIES",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "shared/restrictedRewardPrograms.js",
+              "path": "shared/restrictedRewardPrograms.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S",
+                "npP13TAJz5mhjInq",
+                "u4ge1CkIZgRDwaVG"
+              ],
+              "acceptedValueHash": "40b75d96fa390ef791b855d9960766cc0d3cd46bf90e93cdc36b4d27f27c9b85"
             }
           ]
         },

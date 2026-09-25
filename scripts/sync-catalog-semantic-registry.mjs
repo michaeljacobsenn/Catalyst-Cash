@@ -37,7 +37,6 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/ota/rewardsCatalogPackage.js", binding: "OTA_REWARDS_PACKAGE_KEY", surface: "REWARDS_CATALOG" },
   { path: "shared/recordCurrentness.js", binding: "DECISION_SECTION_SURFACES", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/restrictedRewardPrograms.js", binding: "RESTRICTED_REWARD_CURRENCIES", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_FACT" },
-  { path: "src/modules/restrictedRewardCurrencies.js", binding: "RESTRICTED_REWARD_CARD_PROGRAMS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/restrictedRewardCurrencies.js", binding: "NESTED_CLAIM_C603EEAC8E458ACB03F3", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/rewardsCatalog.js", binding: "NESTED_CLAIM_4BF4C12E68015500214F", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/tabs/cardWizard/resultSurface.tsx", binding: "NESTED_CLAIM_53F1A4BB2AF32F127686", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
