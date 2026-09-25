@@ -9426,7 +9426,7 @@
       "registrationBytePolicy": {
         "mode": "REVIEWED_PROOF_EXTRACT_EXACT_V1",
         "proofReaderPath": "lib/catalog-record-html-proof.mjs",
-        "proofReaderSha256": "e8a48eac67a3e73d050fd4385c3d55cc2be0dc684d6f2885690853827b711180",
+        "proofReaderSha256": "de967a94f38c6f80c4c35e9a815b56518eebd8765f30e411bde09436559c90f0",
         "interpreterPath": "lib/source-visible-html.mjs",
         "interpreterSha256": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
         "documentInterpretation": "SOURCE_VISIBLE_HTML5_DOM_V3",

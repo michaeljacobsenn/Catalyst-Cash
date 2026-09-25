@@ -171,7 +171,54 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
  // ---- Rendered locators (version 4) ------------------------------------------------------
  
  /** The text a rendered locator's context and value are read from: one definition for both sides. */
-@@ -909,25 +1009,68 @@
+@@ -889,19 +989,41 @@
+ 
+ // An occurrence of a name inside an occurrence of a longer name belongs to the longer name,
+ // so "Visa Card" cannot borrow the mentions of "Visa Business Card" or the reverse.
++// A name absent from the text has no occurrences to count or to claim with, so it is not searched.
+ function claimedOccurrenceCounts(text, names) {
+   const unique = [...new Set(names)];
+-  const spans = new Map(unique.map((name) => [name,
+-    exactTypedOccurrences(text, name).map((start) => [start, start + name.length])]));
++  const spans = new Map(unique.map((name) => [name, text.includes(name)
++    ? exactTypedOccurrences(text, name).map((start) => [start, start + name.length])
++    : []]));
++  const present = unique.filter((name) => spans.get(name).length > 0);
+   const counts = new Map();
+   for (const name of unique) {
+-    const longer = unique.filter((other) => other.length > name.length && other.includes(name));
+-    counts.set(name, spans.get(name).filter(([start, end]) => !longer.some((other) =>
+-      spans.get(other).some(([otherStart, otherEnd]) => otherStart <= start && end <= otherEnd))).length);
++    const claiming = present.filter((other) => other.length > name.length && other.includes(name))
++      .flatMap((other) => spans.get(other));
++    counts.set(name, unclaimedSpanCount(spans.get(name), claiming));
+   }
+   return counts;
+ }
+ 
++// The spans that lie inside no claiming span. A span [start, end] lies inside one exactly when,
++// of the claiming spans starting at or before `start`, the furthest end reaches `end`; one sweep
++// over both in start order settles every span.
++function unclaimedSpanCount(spans, claiming) {
++  const byStart = (left, right) => left[0] - right[0];
++  const ordered = [...claiming].sort(byStart);
++  let next = 0;
++  let furthestEnd = -Infinity;
++  let count = 0;
++  for (const [start, end] of [...spans].sort(byStart)) {
++    while (next < ordered.length && ordered[next][0] <= start) {
++      furthestEnd = Math.max(furthestEnd, ordered[next][1]);
++      next += 1;
++    }
++    if (furthestEnd < end) count += 1;
++  }
++  return count;
++}
++
+ function renderedAnchorSetAppears(candidate, anchorFields, { requireUnique = false } = {}) {
+   return anchorFields.every((anchor) => {
+     const occurrences = exactTypedOccurrences(candidate, renderedAnchorText(anchor));
+@@ -909,25 +1031,68 @@
    });
  }
  
@@ -225,27 +272,27 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
 +    // a rival counts in every view, the highest count of the four: wherever it is text at all
 +    // (hidden, disclosed, shadow) and however its rendering is split (an inline boundary, or a
 +    // hidden element inside the word). Excluding text never helps a page dominate.
-+    const ownViews = [text, competition.readJoined].map((view) => view.toLowerCase());
-+    const rivalViews = [text, competition.readJoined, competition.superset, competition.supersetJoined]
++    // Each view is counted once: the first two are the read views, where the record's own count is taken.
++    const views = [text, competition.readJoined, competition.superset, competition.supersetJoined]
 +      .map((view) => view.toLowerCase());
      for (const anchor of identityAnchorFields) {
        const own = renderedAnchorText(anchor).toLowerCase();
        const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
          .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
 -      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
-+      const ownCount = Math.min(...ownViews.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]).get(own)));
-+      const rivalCounts = rivalViews.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]));
++      const viewCounts = views.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]));
++      const ownCount = Math.min(...viewCounts.slice(0, 2).map((counts) => counts.get(own)));
        // Presence needs the name as the record states it; only the rival comparison folds case.
 -      if (counts.get(own) === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
 +      if (ownCount === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
          return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
        }
 -      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
-+      if (rivals.some((rival) => Math.max(...rivalCounts.map((counts) => counts.get(rival))) >= ownCount)) {
++      if (rivals.some((rival) => Math.max(...viewCounts.map((counts) => counts.get(rival))) >= ownCount)) {
          return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
        }
      }
-@@ -937,11 +1080,20 @@
+@@ -937,11 +1102,20 @@
        scopeMode: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY,
      };
    }
@@ -269,7 +316,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    });
    const eligible = new Set(eligibleNodes);
    const minimal = eligibleNodes.filter((node) => !hasEligibleDescendant(node, eligible));
-@@ -1057,7 +1209,7 @@
+@@ -1057,7 +1231,7 @@
  }
  
  function resolveRenderedCatalogRecordHtmlProof({
@@ -278,7 +325,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    expectedCanonicalEntityId, expectedCompetingRecordIdentities,
  }) {
    if (!exactKeys(locator, RENDERED_LOCATOR_KEYS)
-@@ -1131,7 +1283,9 @@
+@@ -1131,7 +1305,9 @@
    if (textsHash !== locator.competingIdentityTextsHash) {
      return { errors: ["SOURCE_LOCATOR_COMPETING_IDENTITIES_MISMATCH"] };
    }
@@ -289,7 +336,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    if (scope.errors.length > 0) return scope;
    if (scope.scopeMode !== locator.scopeMode) return { errors: ["SOURCE_LOCATOR_SCOPE_MODE_MISMATCH"] };
    const contextIndex = exactOccurrences(scope.scope, context)[locator.contextOccurrence];
-@@ -1150,13 +1304,15 @@
+@@ -1150,13 +1326,15 @@
   * container of a shared source. Lets a builder read a fact from the text the reader will use.
   */
  export function renderedCatalogRecordHtmlProofScope({

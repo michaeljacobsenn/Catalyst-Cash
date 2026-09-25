@@ -11,7 +11,7 @@ import {
   assertPilotProofSpecCovers, readPilotPageFact, validatePilotProofSpec,
 } from "./pilot-proof-spec.mjs";
 
-const POLICY_SHA256 = "ecf212ee7754241db38ee49b895f03e8b5cb9fdb9cb47b5e3c8836134f228623";
+const POLICY_SHA256 = "f22fc599d8c351076200b63e80d05dd802d72a421301b3fe424b3a2ce8d80994";
 const HASH = /^[a-f0-9]{64}$/u;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => { throw Object.assign(new TypeError("real-page registration: " + code), { code }); };

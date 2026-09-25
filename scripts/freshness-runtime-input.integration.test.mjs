@@ -36,7 +36,10 @@ it("prepares through the real CLI without personal paths and exports identical i
     // scripts/runtime-patches/source-visible-html.pins.json), lib/acquisition-grant-ledger.mjs (the
     // committed accounted-admission script), the 119 files of the pinned parse5/entities closure,
     // and the package manifest and candidate record of those bytes.
-    outputRootHash: "03e9cfecb189a30737eb3e802a456402cda5837e1d8456947f3b93f6f14d83e8",
+    // Re-pinned for the reader's occurrence-counting optimization (S3b, 2026-09-25): reproduced twice,
+    // the tree differs from 03e9cfec… (29d15a06) only in lib/catalog-record-html-proof.mjs (equal to
+    // its layer pin) and the package manifest and candidate record of its hash.
+    outputRootHash: "9370f107721c38aa72bbb179023933fc778433a32b30bac64d0f67bbb65b0303",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

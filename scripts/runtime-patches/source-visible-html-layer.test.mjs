@@ -229,3 +229,151 @@ describe("M5: the contract hash carries the behaviour; version 2 is preserved an
     expect(resolve(current.deriveCatalogRecordHtmlProofExtract({ captureBytes: paypal }).toString("utf8"), paypal)).toEqual([]);
   });
 });
+
+// The dedicated-page occurrence counter was rewritten from a nested containment search (quadratic in
+// the occurrences of each name and the longer names containing it) to one sweep in start order, and
+// absent names are no longer searched. Its counts must be exactly the original's. The original counter
+// is kept here verbatim as the oracle; the layered reader's private counter is reached through a copy
+// of the runtime whose reader only appends an export.
+describe("the occurrence counter is the original counter, only cheaper", () => {
+  function originalClaimedOccurrenceCounts(text, names, exactTypedOccurrences) {
+    const unique = [...new Set(names)];
+    const spans = new Map(unique.map((name) => [name,
+      exactTypedOccurrences(text, name).map((start) => [start, start + name.length])]));
+    const counts = new Map();
+    for (const name of unique) {
+      const longer = unique.filter((other) => other.length > name.length && other.includes(name));
+      counts.set(name, spans.get(name).filter(([start, end]) => !longer.some((other) =>
+        spans.get(other).some(([otherStart, otherEnd]) => otherStart <= start && end <= otherEnd))).length);
+    }
+    return counts;
+  }
+  // mulberry32: a fixed seed, so every run checks the same cases.
+  const generator = (seed) => () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  let probe, interpretation;
+  beforeAll(async () => {
+    const root = path.join(tmp, "occurrence-probe");
+    fs.cpSync(layered, root, { recursive: true });
+    const file = path.join(root, "lib/catalog-record-html-proof.mjs");
+    fs.chmodSync(file, 0o600);
+    fs.appendFileSync(file, "\nexport { claimedOccurrenceCounts, unclaimedSpanCount, exactTypedOccurrences };\n");
+    probe = await reader(root);
+    interpretation = await import(pathToFileURL(path.join(root, "lib/source-visible-html.mjs")).href);
+  }, 120_000);
+  const compare = (text, names) => {
+    const expected = [...originalClaimedOccurrenceCounts(text, names, probe.exactTypedOccurrences)];
+    expect([...probe.claimedOccurrenceCounts(text, names)]).toEqual(expected);
+    return expected;
+  };
+
+  it("counts a name only where no longer name containing it is printed around it", () => {
+    const names = ["visa", "visa card", "visa business card"];
+    expect(compare("visa business card and visa card; visa card", names))
+      .toEqual([["visa", 0], ["visa card", 2], ["visa business card", 1]]);
+  });
+
+  it("matches on the retained pages' four views with the real plan's names and page phrases", () => {
+    const random = generator(0x5eed1234);
+    const plan = JSON.parse(fs.readFileSync("catalog/pilot-real-page-registration.json", "utf8")).records[0];
+    const planNames = [...new Set([plan.recordIdentity, ...plan.competingRecordIdentities]
+      .flatMap((identity) => identity.scopeAnchorFields.map((anchor) => probe.presentationNormalizedCatalogRecordHtmlProofText(String(anchor.value)).toLowerCase())))];
+    let present = 0;
+    let claimed = 0;
+    for (const page of ["paypal-cashback-capture-11.json", "llbean-capture-9.json", "costco-anywhere-visa-capture-7.json", "t-mobile-visa-capture-14.json"]) {
+      const { extract, competition } = interpretation.interpretSourceVisibleHtml(retained(page));
+      for (const view of [extract.toString("utf8"), competition.readJoined, competition.superset, competition.supersetJoined]) {
+        const text = probe.presentationNormalizedCatalogRecordHtmlProofText(view).toLowerCase();
+        const words = text.split(" ");
+        const phrase = () => {
+          const start = Math.floor(random() * words.length);
+          return words.slice(start, start + 1 + Math.floor(random() * 5)).join(" ");
+        };
+        for (const names of [planNames, [...planNames, ...Array.from({ length: 80 }, phrase)], Array.from({ length: 60 }, phrase)]) {
+          for (const [name, count] of compare(text, names)) {
+            const printed = probe.exactTypedOccurrences(text, name).length;
+            if (count > 0) present += 1;
+            if (count < printed) claimed += 1;
+          }
+        }
+      }
+    }
+    // The pages exercise both outcomes: names that count, and occurrences claimed by longer names.
+    expect(present).toBeGreaterThan(500);
+    expect(claimed).toBeGreaterThan(100);
+  }, 30_000);
+
+  it("matches on random texts and names: nesting, overlap, duplicates, empty names, case, astral and combining characters", () => {
+    const random = generator(0xc0ffee);
+    const alphabet = ["a", "b", "c", "A", "B", " ", "-", "é", "1", "İ", "ß", "😀", "\u0301", "."];
+    const text = (max) => Array.from({ length: Math.floor(random() * (max + 1)) }, () => alphabet[Math.floor(random() * alphabet.length)]).join("");
+    for (let index = 0; index < 3000; index += 1) {
+      const page = text(90);
+      const slice = () => {
+        const start = Math.floor(random() * (page.length + 1));
+        return page.slice(start, start + Math.floor(random() * 9));
+      };
+      const names = Array.from({ length: 1 + Math.floor(random() * 12) }, () => {
+        const pick = random();
+        return pick < 0.55 ? slice() : pick < 0.8 ? slice() + slice() : pick < 0.95 ? text(5) : "";
+      });
+      if (random() < 0.3) names.push(names[Math.floor(random() * names.length)]);
+      compare(page, names);
+    }
+    // The oracle compiles a Unicode-property expression for every name; it takes most of this test's time.
+  }, 30_000);
+
+  it("the sweep counts exactly the spans inside no claiming span, for any span sets in any order", () => {
+    const random = generator(0xfeed);
+    const span = () => {
+      const start = Math.floor(random() * 30);
+      return [start, start + Math.floor(random() * (random() < 0.2 ? 1 : 12))];
+    };
+    for (let index = 0; index < 20000; index += 1) {
+      const spans = Array.from({ length: Math.floor(random() * 15) }, span);
+      const claiming = Array.from({ length: Math.floor(random() * 15) }, span);
+      if (spans.length > 0 && random() < 0.2) claiming.push([...spans[Math.floor(random() * spans.length)]]);
+      const inside = ([start, end]) => claiming.some(([claimStart, claimEnd]) => claimStart <= start && end <= claimEnd);
+      expect(probe.unclaimedSpanCount(spans, claiming)).toBe(spans.filter((candidate) => !inside(candidate)).length);
+    }
+  });
+});
+
+// Each view is counted once and the counts are shared: the record's own count must stay the lower of
+// the two read views (the read text and its block join), never one of them alone and never a superset
+// view, where hidden text may lengthen its name into a rival's. Expected values are written by hand.
+describe("a dedicated page's own name counts in the two read views only, and the lower of them", () => {
+  it("is the lower read count, and hidden text never lowers it", async () => {
+    const current = await reader(layered);
+    const canonical = (value) => value === null || typeof value !== "object" ? JSON.stringify(value)
+      : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+        : "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}";
+    const identity = (id, name) => ({ mode: "STRUCTURAL_SCOPE_V1", canonicalEntityId: id, identityProofUnit: "identity:canonicalEntityId",
+      runtimeAssertion: { field: "canonicalEntityId", operator: "IDENTITY", value: id, unit: null, scope: id },
+      scopeAnchorFields: [{ proofUnit: "record:/cardName", fieldPath: "/cardName", fieldPattern: "/cardName", type: "string", value: name,
+        valueHash: sha256(canonical(name)) }],
+      datasetRowIdentity: null, htmlStructuralScopeRequired: true, deterministicDatasetRowIdentity: false, identityPolicyHash: "a".repeat(64), errors: [] });
+    const [alpha, beta, plus] = [identity("card:a", "Alpha Card"), identity("card:b", "Beta Card"), identity("card:p", "Alpha Card Plus")];
+    const scope = (body) => {
+      const page = Buffer.from('<!doctype html><html><head><meta charset="utf-8"><title>T</title></head><body><main>' + body + "</main></body></html>");
+      return current.renderedCatalogRecordHtmlProofScope({ extractText: current.deriveCatalogRecordHtmlProofExtract({ captureBytes: page }).toString("utf8"),
+        captureBytes: page, recordIdentity: alpha, competingRecordIdentities: [beta, plus] }).errors;
+    };
+    const p = (text) => "<p>" + text + "</p>";
+    // Three against two: dominant.
+    expect(scope(p("Alpha Card").repeat(3) + p("Beta Card").repeat(2))).toEqual([]);
+    // Read 3, joined 1 ("Alpha Cards" twice): the joined count decides, and two rivals are not fewer.
+    expect(scope(p("<span>Alpha Card</span><span>s</span>").repeat(2) + p("Alpha Card") + p("Beta Card").repeat(2)))
+      .toEqual(["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"]);
+    // Read 1 ("Alph a Card" twice), joined 3: the read count decides.
+    expect(scope(p("Alph<span>a Card</span>").repeat(2) + p("Alpha Card") + p("Beta Card").repeat(2)))
+      .toEqual(["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"]);
+    // Read and joined 3; in both superset views two of them become "Alpha Card Plus". The rival counts 2
+    // there, but the own count is still 3, so the page stays dominant.
+    expect(scope(p("Alpha Card<span hidden> Plus</span>").repeat(2) + p("Alpha Card"))).toEqual([]);
+  });
+});
