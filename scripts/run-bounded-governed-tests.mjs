@@ -158,7 +158,10 @@ try {
     exactTuple = createExactTuple({ applicationRoot: frozenApp, implementationRoot: implementation, applicationCommit: snapshot, implementationCommit: sourceCommit });
     const builder = await import(pathToFileURL(path.join(implementation, "scripts/prepare-freshness-runtime.mjs")).href);
     verifyExactLauncher(ROOT, sourceCommit);
-    const prepared = await builder.prepareFreshnessRuntime({ source: priorRuntime, output: path.join(temporary, "candidate"), exactTuple, applicationRoot: frozenApp });
+    // The implementation checkout has no dependencies until they are linked below; the parser
+    // closure is copied from this launcher's lockfile install and checked file by file.
+    const prepared = await builder.prepareFreshnessRuntime({ source: priorRuntime, output: path.join(temporary, "candidate"), exactTuple,
+      applicationRoot: frozenApp, nodeModules: path.join(ROOT, "node_modules") });
     candidateRoot = prepared.candidateRoot;
     linkExistingTestDependencies(ROOT, implementation);
     run("candidate post-write scan", "trestle", ["scan", path.dirname(candidateRoot)], process.env);

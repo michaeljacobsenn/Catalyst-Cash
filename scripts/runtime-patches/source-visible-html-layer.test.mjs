@@ -62,6 +62,38 @@ describe("the layer: pinned inputs, a pinned starting point, plain files", () =>
   });
 });
 
+describe("the parser closure comes from the install the caller names", () => {
+  // An exact run prepares the runtime inside a fresh checkout with no node_modules, and names the
+  // launcher's install instead (found by the exact lane on 945e7b78).
+  it("copies the closure from a named install, and refuses by name when a closure file is missing", async () => {
+    const { closure } = readSourceVisibleHtmlLayer();
+    const install = path.join(tmp, "named-install");
+    for (const file of closure.files) {
+      fs.mkdirSync(path.dirname(path.join(install, file.path)), { recursive: true });
+      fs.copyFileSync(path.join("node_modules", file.path), path.join(install, file.path));
+    }
+    const fresh = (name) => {
+      const root = path.join(tmp, name);
+      fs.cpSync(historical, root, { recursive: true });
+      return root;
+    };
+    const named = fresh("layered-from-named-install");
+    await applySourceVisibleHtmlLayer(named, { nodeModules: install });
+    for (const file of closure.files) {
+      expect(sha256(fs.readFileSync(path.join(named, "node_modules", file.path)))).toBe(file.sha256);
+    }
+    const empty = path.join(tmp, "empty-install");
+    fs.mkdirSync(empty);
+    await expect(applySourceVisibleHtmlLayer(fresh("layered-from-empty-install"), { nodeModules: empty }))
+      .rejects.toThrow(/CLOSURE_SOURCE_MISSING/u);
+    const tampered = path.join(tmp, "tampered-install");
+    fs.cpSync(install, tampered, { recursive: true });
+    fs.appendFileSync(path.join(tampered, closure.files[0].path), "\n");
+    await expect(applySourceVisibleHtmlLayer(fresh("layered-from-tampered-install"), { nodeModules: tampered }))
+      .rejects.toThrow(/CLOSURE_SOURCE_MISMATCH/u);
+  });
+});
+
 describe("M5: the contract hash carries the behaviour; version 2 is preserved and reachable by hash only", () => {
   it("the preserved version-2 descriptor reproduces the version-2 contract hash, which the historical reader still computes", async () => {
     const current = await reader(layered);

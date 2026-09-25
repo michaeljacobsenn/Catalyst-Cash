@@ -97,11 +97,28 @@ export function verifyExactTuple({ tuple, applicationRoot, implementationRoot, r
   return { digest, applicationCommit: body.application.commit, implementationCommit: body.implementation.commit, enabled: false, authority: "NONE" };
 }
 
-// Reuse installed test dependencies without installation or an untracked root symlink.
+// Reuse installed test dependencies without installation or an untracked root symlink. The pinned
+// HTML parser closure (S3b), when the implementation carries one, is written as real files, each
+// checked against its pin, instead of linked: the interpreter loads its parser only from the
+// nearest node_modules by real path, which a link into another install would leave.
+const PARSER_CLOSURE = "scripts/runtime-patches/source-visible-html.closure.json";
 export function linkExistingTestDependencies(sourceRoot, implementationRoot) {
   const source = path.join(sourceRoot, "node_modules");
   const destination = path.join(implementationRoot, "node_modules");
   if (!fs.statSync(source).isDirectory() || fs.existsSync(destination)) fail("TEST_DEPENDENCY_DIRECTORY_REQUIRED");
+  const closureFile = path.join(implementationRoot, PARSER_CLOSURE);
+  const closure = fs.existsSync(closureFile) ? JSON.parse(fs.readFileSync(closureFile, "utf8")) : { packages: [], files: [] };
+  const copied = new Set(closure.packages.map(({ name }) => name));
   fs.mkdirSync(destination, { mode: 0o700 });
-  for (const name of fs.readdirSync(source)) fs.symlinkSync(path.join(source, name), path.join(destination, name));
+  for (const name of fs.readdirSync(source)) {
+    if (!copied.has(name)) fs.symlinkSync(path.join(source, name), path.join(destination, name));
+  }
+  for (const file of closure.files) {
+    const from = path.join(source, file.path);
+    if (!fs.existsSync(from)) fail("TEST_DEPENDENCY_CLOSURE_MISSING");
+    const bytes = fs.readFileSync(from);
+    if (crypto.createHash("sha256").update(bytes).digest("hex") !== file.sha256) fail("TEST_DEPENDENCY_CLOSURE_MISMATCH");
+    fs.mkdirSync(path.dirname(path.join(destination, file.path)), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(destination, file.path), bytes, { flag: "wx", mode: 0o600 });
+  }
 }

@@ -31,7 +31,10 @@ function canonicalDirectory(directory) {
 }
 
 /** Builds an inactive artifact only; never installs dependencies or changes the installed runtime. */
-export async function prepareFreshnessRuntime({ source, output, exactTuple = null, applicationRoot = null }) {
+// `nodeModules` is the lockfile install the parser closure is copied from (each file is checked
+// against the pinned closure). An exact run passes its launcher's install: the disposable
+// implementation checkout it imports this module from has none while the runtime is prepared.
+export async function prepareFreshnessRuntime({ source, output, exactTuple = null, applicationRoot = null, nodeModules = null }) {
   if (exactTuple) verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
   const sourceRoot = canonicalDirectory(source);
   const outputRoot = path.resolve(output);
@@ -101,7 +104,7 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
   // Rendered record-proof locators: the reader reads issuer pages as issued (pinned both sides).
   const recordProof = applyRecordProofRenderedPatch(candidateRoot);
   // Every daily capture is then read through the one shared HTML5 interpretation (S3b).
-  const sourceVisibleHtml = await applySourceVisibleHtmlLayer(candidateRoot);
+  const sourceVisibleHtml = await applySourceVisibleHtmlLayer(candidateRoot, nodeModules === null ? undefined : { nodeModules });
   if (exactTuple) {
     verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
     const content = JSON.stringify(exactTuple, null, 2) + "\n";

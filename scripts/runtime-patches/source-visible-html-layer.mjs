@@ -66,6 +66,7 @@ export async function applySourceVisibleHtmlLayer(runtimeRoot, { nodeModules = p
     if (fs.existsSync(path.join(runtimeRoot, "node_modules", name))) fail("CLOSURE_TARGET_EXISTS", name);
   }
   for (const file of closure.files) {
+    if (!fs.existsSync(path.join(nodeModules, file.path))) fail("CLOSURE_SOURCE_MISSING", file.path);
     const content = fs.readFileSync(path.join(nodeModules, file.path));
     if (sha256(content) !== file.sha256) fail("CLOSURE_SOURCE_MISMATCH", file.path);
     const target = path.join(runtimeRoot, "node_modules", file.path);

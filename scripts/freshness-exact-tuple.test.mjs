@@ -1,4 +1,5 @@
 // Synthetic git fixtures exercise real input admission, never operational authority.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -146,4 +147,51 @@ it("existing dependency directory links preserve exact inputs; a root symlink re
   expect(fs.readFileSync(path.join(destination, "example/index.js"), "utf8")).toBe("synthetic dependency bytes");
   expect(f.verify()).toMatchObject({ authority: "NONE", enabled: false });
   expect(captureExactInputs(f.root, f.commit)).toEqual(f.tuple.implementation);
+});
+
+// Found by the exact lane on 945e7b78 (review r7): with every package linked into the launcher's
+// install, the interpreter refused to load parse5 from the implementation checkout.
+it("the pinned parser closure is written as checked real files, and the interpreter loads from a linked checkout", () => {
+  const implementation = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "linked-implementation-")));
+  roots.push(implementation);
+  const patches = path.join(implementation, "scripts/runtime-patches");
+  fs.mkdirSync(patches, { recursive: true });
+  for (const name of ["source-visible-html.mjs", "source-visible-html.closure.json"]) {
+    fs.copyFileSync(path.join("scripts/runtime-patches", name), path.join(patches, name));
+  }
+  const closure = JSON.parse(fs.readFileSync(path.join(patches, "source-visible-html.closure.json"), "utf8"));
+  linkExistingTestDependencies(process.cwd(), implementation);
+  const installed = path.join(implementation, "node_modules");
+  for (const file of closure.files) {
+    expect(fs.lstatSync(path.join(installed, file.path)).isFile(), file.path).toBe(true);
+    expect(fs.lstatSync(path.join(installed, file.path.split("/")[0])).isSymbolicLink()).toBe(false);
+  }
+  expect(fs.lstatSync(path.join(installed, "vitest")).isSymbolicLink()).toBe(true);
+  // The interpreter, loaded from the linked checkout in its own process, reads a page.
+  const load = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    const { interpretSourceVisibleHtml } = await import(${JSON.stringify(path.join(patches, "source-visible-html.mjs"))});
+    process.stdout.write(interpretSourceVisibleHtml(Buffer.from('<!doctype html><html><head><meta charset="utf-8"><title>T</title></head><body><p>Linked read</p></body></html>')).extract.toString("utf8"));
+  `], { encoding: "utf8" });
+  expect(load.stderr).not.toContain("SOURCE_HTML_PARSER_CLOSURE_INVALID");
+  expect(load.status).toBe(0);
+  expect(load.stdout).toContain("Linked read");
+});
+
+it("a parser closure file that is missing from, or differs in, the source install is refused", () => {
+  const make = (mutate) => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closure-source-")));
+    roots.push(root);
+    const bytes = Buffer.from("parser bytes");
+    fs.mkdirSync(path.join(root, "source/node_modules/parserx"), { recursive: true });
+    fs.mkdirSync(path.join(root, "implementation/scripts/runtime-patches"), { recursive: true });
+    fs.writeFileSync(path.join(root, "source/node_modules/parserx/index.js"), bytes);
+    fs.writeFileSync(path.join(root, "implementation/scripts/runtime-patches/source-visible-html.closure.json"), JSON.stringify({
+      packages: [{ name: "parserx" }],
+      files: [{ path: "parserx/index.js", sha256: crypto.createHash("sha256").update(bytes).digest("hex") }] }));
+    mutate(path.join(root, "source/node_modules/parserx/index.js"));
+    return () => linkExistingTestDependencies(path.join(root, "source"), path.join(root, "implementation"));
+  };
+  expect(make(() => {})).not.toThrow();
+  expect(make((file) => fs.writeFileSync(file, "tampered bytes"))).toThrow("TEST_DEPENDENCY_CLOSURE_MISMATCH");
+  expect(make((file) => fs.rmSync(file))).toThrow("TEST_DEPENDENCY_CLOSURE_MISSING");
 });
