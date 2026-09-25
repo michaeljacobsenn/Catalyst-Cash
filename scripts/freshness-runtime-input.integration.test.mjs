@@ -30,7 +30,13 @@ it("prepares through the real CLI without personal paths and exports identical i
     // previous pin (7a0f92c8…, reproduced exactly from e15731be) only in lib/catalog-record-html-proof.mjs,
     // lib/record-control.mjs and the package manifest's records of their hashes — the pinned
     // scripts/runtime-patches/record-proof-rendered.patch.
-    outputRootHash: "7ea959f88aec4ba32f0be10a50d6e93194f77b2473b0d3aae41308a9327d8359",
+    // Re-pinned for the shared HTML5 interpretation (S3b, 2026-09-25): reproduced twice from each
+    // commit, the tree differs from 7ea959f8… (2fb4f58b) only in lib/catalog-record-html-proof.mjs,
+    // lib/record-control.mjs and the new lib/source-visible-html.mjs (each equal to its pin in
+    // scripts/runtime-patches/source-visible-html.pins.json), lib/acquisition-grant-ledger.mjs (the
+    // committed accounted-admission script), the 119 files of the pinned parse5/entities closure,
+    // and the package manifest and candidate record of those bytes.
+    outputRootHash: "03e9cfecb189a30737eb3e802a456402cda5837e1d8456947f3b93f6f14d83e8",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
