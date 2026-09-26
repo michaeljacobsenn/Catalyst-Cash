@@ -49,7 +49,15 @@ export const V6_EVALUATOR_ROOTS = Object.freeze([
 ]);
 // Files that joined the evaluator's import closure after the v6 freeze, each with the
 // reviewed reason it cannot change evaluation. Empty at the freeze.
-export const V6_CLOSURE_ADDITIONS = Object.freeze({});
+export const V6_CLOSURE_ADDITIONS = Object.freeze({
+  "scripts/acquisition-accounted-consumers.mjs":
+    "S3e (D-C7-1): accounted-consumer namespaces and the admitted-transport guard, moved from the registration capture; "
+    + "the guard wraps transport entry points during an accounted fetch and is restored before any evaluation, so it "
+    + "cannot change a reading",
+  "scripts/rewards-evidence-accounted-acquisition.mjs":
+    "S3e (D-C7-1): accounted-acquisition provenance (ledger attribution, promotion authority, block checks); it decides "
+    + "whether a fetched observation may become current, never how a capture is read",
+});
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");

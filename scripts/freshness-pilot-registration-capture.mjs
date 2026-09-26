@@ -58,26 +58,18 @@
 //
 // Nothing here is an authorization. A capture runs only against a written grant naming this exact
 // source URL, registration policy and start allowance; none is recorded in this repository.
-import childProcess from "node:child_process";
 import crypto from "node:crypto";
-import dns from "node:dns";
 import fs from "node:fs";
-import http from "node:http";
-import http2 from "node:http2";
-import https from "node:https";
-import { syncBuiltinESMExports } from "node:module";
-import net from "node:net";
 import path from "node:path";
-import tls from "node:tls";
 import { pathToFileURL } from "node:url";
 import {
-  accountedStartAttribution, createAccountedRequestScheduler, currentAccountedAdmission, readAcquisitionLedger,
-  reconcileAccountedCaptures,
-} from "./acquisition-grant-ledger.mjs";
+  ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES, installSharedAdmittedTransportGuard, reconcileAccountedCapturesForConsumer,
+} from "./acquisition-accounted-consumers.mjs";
+import { accountedStartAttribution, createAccountedRequestScheduler, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 
 // Written grants for registration captures. Empty: no registration fetch is authorized.
 export const REGISTRATION_CAPTURE_AUTHORIZATIONS = Object.freeze([]);
-export const REGISTRATION_CAPTURE_CAMPAIGN_PREFIX = "pilot-real-page-registration-";
+export const REGISTRATION_CAPTURE_CAMPAIGN_PREFIX = ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES.registration;
 // The ingress makes one attempt per hop and follows at most five redirects: six starts at most.
 export const REGISTRATION_CAPTURE_MAXIMUM_STARTS = 6;
 const GENESIS = "JOURNAL.json";
@@ -297,7 +289,7 @@ export function openRegistrationJournal({ journalDirectory, acquisitionLedgerPat
 export function reconcileRegistrationJournal({ journalDirectory, acquisitionLedgerPath, runtimeLedger }) {
   const genesis = openRegistrationJournal({ journalDirectory, acquisitionLedgerPath, runtimeLedger });
   const attempts = journalAttempts(journalDirectory);
-  const report = reconcileAccountedCaptures({ ledgerPath: acquisitionLedgerPath, attempts: attempts.map(({ intent, outcome }) => ({
+  const report = reconcileAccountedCapturesForConsumer({ ledgerPath: acquisitionLedgerPath, consumer: "registration", attempts: attempts.map(({ intent, outcome }) => ({
     attemptId: intent.attemptId, campaign: intent.campaign, baseline: intent.ledgerBaseline,
     maximumStarts: intent.maximumStarts, startsAdmitted: outcome ? outcome.startsAdmitted : null })) });
   const receipts = receiptsSince(runtimeLedger, genesis.runtimeReceiptBaselineRow);
@@ -333,102 +325,17 @@ export function reconcileRegistrationJournal({ journalDirectory, acquisitionLedg
   return { violations: report.violations, attempts: statuses, stopsInForce: inForce, explainedReceipts: [...explained] };
 }
 
-let guardInstalled = false;
-
 /**
  * While a capture runs, this process can reach the network only through an admitted attempt:
  * https.request consumes the open slot of the attempt it runs in (and must name its host); the one
  * TLS connection that request opens, synchronously inside it, must name the same host; a socket
  * connects only from inside that TLS connection; every other entry point is refused before it
- * leaves the process.
- * Exported for its tests.
+ * leaves the process. The guard is shared with the other accounted consumers; this capture keeps
+ * its own codes. Exported for its tests.
  */
 export function installAdmittedTransportGuard() {
-  if (guardInstalled) fail("REGISTRATION_CAPTURE_CONCURRENT", "one registration capture runs per process");
-  guardInstalled = true;
-  const refuse = (entry) => () => fail("REGISTRATION_TRANSPORT_UNADMITTED", entry + " is not an admitted transport");
-  const originals = [];
-  const replace = (target, name, replacement) => {
-    originals.push([target, name, target[name]]);
-    target[name] = replacement;
-  };
-  const realRequest = https.request;
-  const realTlsConnect = tls.connect;
-  const realSocketConnect = net.Socket.prototype.connect;
-  const openSlot = () => {
-    const slot = currentAccountedAdmission();
-    return slot && !slot.closed ? slot : null;
-  };
-  // Name resolution for the admitted host, inside its open attempt, only.
-  const admittedLookup = (real, owner) => function admittedLookup(hostname, ...rest) {
-    const slot = openSlot();
-    if (!slot || slot.hostname !== String(hostname).toLowerCase()) refuse("DNS outside an admitted attempt")();
-    return real.call(owner, hostname, ...rest);
-  };
-  replace(dns.promises, "lookup", admittedLookup(dns.promises.lookup, dns.promises));
-  replace(dns, "lookup", admittedLookup(dns.lookup, dns));
-  for (const owner of [dns, dns.promises]) {
-    for (const name of Object.keys(owner).filter((key) => /^(resolve|reverse)/u.test(key) && typeof owner[key] === "function")) {
-      replace(owner, name, refuse("dns." + name));
-    }
-  }
-  replace(https, "request", function admittedRequest(input, options, callback) {
-    const slot = openSlot();
-    const hostname = String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
-      ?? (typeof input === "string" || input instanceof URL ? new URL(String(input)).hostname : "")).toLowerCase();
-    if (!slot || slot.consumed || slot.hostname !== hostname) refuse("https.request without its own admission")();
-    slot.consumed = true;
-    slot.connections = 0;
-    requesting += 1;
-    try {
-      return realRequest.call(https, input, options, callback);
-    } finally {
-      requesting -= 1;
-    }
-  });
-  // The request's own connection is opened synchronously inside https.request; a pooled socket
-  // opens none. No other TLS connection is allowed, whatever host it names.
-  let requesting = 0;
-  let connecting = 0;
-  replace(tls, "connect", function admittedTlsConnect(...args) {
-    const slot = openSlot();
-    const options = args.find((argument) => argument && typeof argument === "object") ?? {};
-    const host = String(options.servername ?? options.host ?? (typeof args[1] === "string" ? args[1] : "")).toLowerCase();
-    if (requesting < 1 || !slot?.consumed || slot.connections !== 0 || host !== slot.hostname) {
-      refuse("tls.connect outside its admitted request")();
-    }
-    slot.connections += 1;
-    connecting += 1;
-    try {
-      return realTlsConnect.apply(tls, args);
-    } finally {
-      connecting -= 1;
-    }
-  });
-  // A raw socket connects only as part of the admitted TLS connection above.
-  replace(net.Socket.prototype, "connect", function admittedSocketConnect(...args) {
-    if (connecting < 1) refuse("net.Socket#connect outside an admitted TLS connection")();
-    return realSocketConnect.apply(this, args);
-  });
-  replace(https, "get", refuse("https.get"));
-  replace(http, "request", refuse("http.request"));
-  replace(http, "get", refuse("http.get"));
-  replace(http2, "connect", refuse("http2.connect"));
-  replace(net, "connect", refuse("net.connect"));
-  replace(net, "createConnection", refuse("net.createConnection"));
-  replace(globalThis, "fetch", async () => refuse("fetch")());
-  for (const name of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) {
-    replace(childProcess, name, refuse("child_process." + name));
-  }
-  // Named ESM imports of built-in modules see the replacements too.
-  syncBuiltinESMExports();
-  return {
-    restore() {
-      for (const [target, name, original] of originals.reverse()) target[name] = original;
-      syncBuiltinESMExports();
-      guardInstalled = false;
-    },
-  };
+  return installSharedAdmittedTransportGuard({ label: "registration capture",
+    codes: { unadmitted: "REGISTRATION_TRANSPORT_UNADMITTED", concurrent: "REGISTRATION_CAPTURE_CONCURRENT" } });
 }
 
 // Every hop that returns a response is journalled durably before the ingress sees it, so before the

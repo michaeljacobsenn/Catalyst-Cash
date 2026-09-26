@@ -1,8 +1,15 @@
 import crypto from "node:crypto";
 
 import {
+  rewardsAcquisitionBlockErrors,
+  rewardsAcquisitionLineageErrors,
+  rewardsAcquisitionStartsSha256,
+  verifyRewardsAcquisitionAgainstLedger,
+} from "./rewards-evidence-accounted-acquisition.mjs";
+import {
   canonicalRewardsEvidenceHistoryHash,
   reconciliationPolicyDisposition,
+  rewardsPromotionPairRefusal,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
@@ -85,7 +92,7 @@ function expectedDisposition(cardName, disposition, retained, policyDisposition 
 
 const MAX_RECONCILIATION_PREDECESSOR_DEPTH = 32;
 
-function predecessorEligibilityErrors({ parentArtifact, targets, depth }) {
+function predecessorEligibilityErrors({ parentArtifact, targets, depth, acceptTestAcquisition }) {
   if (classifyRewardsEvidenceArtifact(parentArtifact).kind === "LEGACY_ROOT") return [];
   if (depth >= MAX_RECONCILIATION_PREDECESSOR_DEPTH) {
     return ["RECONCILIATION_PREDECESSOR_CHAIN_TOO_DEEP"];
@@ -93,20 +100,44 @@ function predecessorEligibilityErrors({ parentArtifact, targets, depth }) {
   const parentValidation = validateReconciledRewardsEvidenceHistory({
     artifact: parentArtifact,
     targets,
+    acceptTestAcquisition,
     _predecessorDepth: depth + 1,
   });
   return parentValidation.errors.map((error) => "RECONCILIATION_PREDECESSOR_INELIGIBLE:" + error);
 }
 
 /**
+ * The D-C7-1 promotion of `current` over `parent`, as recorded: the parent's retained entry is
+ * REPLACED_BY_NEW_OBSERVATION and names exactly this acquisition, and the pair predicates hold
+ * again now. The block itself is checked with every other block.
+ */
+function promotionHolds({ parent, current, target, retained, policy }) {
+  return Boolean(retained && retained.disposition === "REPLACED_BY_NEW_OBSERVATION"
+    && retained.promotion && typeof retained.promotion === "object"
+    && Object.keys(retained.promotion).sort().join(",") === "attemptId,startsSha256"
+    && typeof current?.acquisition?.attemptId === "string"
+    && retained.promotion.attemptId === current.acquisition.attemptId
+    && Array.isArray(current.acquisition.starts)
+    && retained.promotion.startsSha256 === rewardsAcquisitionStartsSha256(current.acquisition.starts)
+    && rewardsPromotionPairRefusal({ parent, replacement: current, target, policy }) === null);
+}
+
+/**
  * Validates an inactive reconciled artifact. It does not authorize a receipt,
  * runtime, or canonical write.
+ *
+ * Acquisition blocks are checked structurally everywhere. With `acquisitionLedger: { path }` the
+ * top-level artifact's blocks are also re-verified against that ledger, read now, and the result
+ * reports `acquisitionLedgerVerified` (never read from the artifact). Predecessors are validated
+ * structurally only: every block of the lineage is carried into the top-level artifact.
  */
 export function validateReconciledRewardsEvidenceHistory({
   artifact,
   parentArtifact = null,
   parentArtifactHash = null,
   targets,
+  acquisitionLedger = null,
+  acceptTestAcquisition = false,
   _predecessorDepth = 0,
 }) {
   const errors = [];
@@ -125,7 +156,7 @@ export function validateReconciledRewardsEvidenceHistory({
     || !parentArtifact || !Array.isArray(parentArtifact.observations)) {
     return { valid: false, errors: ["RECONCILIATION_PARENT_OR_TARGETS_INVALID"] };
   }
-  errors.push(...predecessorEligibilityErrors({ parentArtifact, targets, depth: _predecessorDepth }));
+  errors.push(...predecessorEligibilityErrors({ parentArtifact, targets, depth: _predecessorDepth, acceptTestAcquisition }));
   if (artifact.retainedHistoryHash !== canonicalRewardsEvidenceHistoryHash(artifact.retainedHistory)) {
     errors.push("RETAINED_HISTORY_HASH_MISMATCH");
   }
@@ -267,7 +298,11 @@ export function validateReconciledRewardsEvidenceHistory({
     const retained = historyByImmediateParentHash.get(parentHash);
     let expected = null;
     if (!target) expected = expectedDisposition(cardName, "TARGET_REMOVED", true);
-    else if (current && !equal(current, parent)) expected = null;
+    else if (current && !equal(current, parent)) {
+      expected = promotionHolds({ parent, current, target, retained, policy: artifact.reconciliationPolicy })
+        ? expectedDisposition(cardName, "REPLACED_BY_NEW_OBSERVATION", true)
+        : null;
+    }
     else if (current && target.algorithmVersion === REWARDS_EVIDENCE_ALGORITHM_VERSION && equal(current, parent)
       && equal(observationIdentity(parent), observationIdentity(target))) {
       expected = expectedDisposition(cardName, "CURRENT", false);
@@ -311,5 +346,44 @@ export function validateReconciledRewardsEvidenceHistory({
   for (const [key, value] of Object.entries(expectedAccounting)) {
     if (!equal(artifact.accounting[key], value)) errors.push("RECONCILIATION_ACCOUNTING_MISMATCH:" + key);
   }
-  return { valid: errors.length === 0, errors: [...new Set(errors)].sort(compareCodePoints) };
+  // Every acquisition block in the artifact (current, retained, policy debt), and each promotion
+  // record exactly once.
+  const lineage = [
+    ...artifact.observations,
+    ...artifact.retainedHistory.map((entry) => entry?.observation),
+    ...artifact.policyDebt.map((entry) => entry?.observation),
+  ].filter(Boolean);
+  const blocks = lineage.filter((observation) => Object.hasOwn(observation, "acquisition"));
+  for (const observation of blocks) {
+    for (const error of rewardsAcquisitionBlockErrors(observation, { acceptTestAcquisition })) {
+      errors.push(error + ":" + recordKey(observation));
+    }
+  }
+  errors.push(...rewardsAcquisitionLineageErrors(lineage));
+  const promotions = new Set();
+  for (const entry of artifact.retainedHistory) {
+    const attemptId = entry?.promotion?.attemptId;
+    if (attemptId === undefined) continue;
+    if (entry.disposition !== "REPLACED_BY_NEW_OBSERVATION" || typeof attemptId !== "string" || promotions.has(attemptId)) {
+      errors.push("ACQUISITION_PROMOTION_RECORD_INVALID");
+    }
+    promotions.add(attemptId);
+  }
+  let acquisitionLedgerVerified = blocks.length === 0 ? null : false;
+  const acquisitionTest = blocks.some((observation) => observation.acquisition?.test === true);
+  let acquisitionLedgerChecked = false;
+  if (blocks.length > 0 && acquisitionLedger && typeof acquisitionLedger.path === "string") {
+    const ledgerErrors = [...new Set(blocks.flatMap((observation) =>
+      verifyRewardsAcquisitionAgainstLedger(observation.acquisition, { ledgerPath: acquisitionLedger.path, acceptTestAcquisition })
+        .map((error) => error + ":" + recordKey(observation))))];
+    errors.push(...ledgerErrors);
+    acquisitionLedgerVerified = ledgerErrors.length === 0 && !acquisitionTest;
+    acquisitionLedgerChecked = true;
+  }
+  // Unchanged shape for an artifact with no acquisition block.
+  return {
+    valid: errors.length === 0,
+    errors: [...new Set(errors)].sort(compareCodePoints),
+    ...(blocks.length > 0 ? { acquisitionLedgerVerified, acquisitionLedgerChecked, acquisitionTest } : {}),
+  };
 }

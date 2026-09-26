@@ -8,6 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { isAcquisitionAccountingError } from "./acquisition-grant-ledger.mjs";
 import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
@@ -276,7 +277,9 @@ function usageError(message) {
     `${message}\nUsage: node scripts/catalog-rewards-evidence-audit.mjs `
     + "[--check | --status | --write | --replay] [--limit N] [--only TEXT] "
     + "[--cohort promoted|candidate] [--missing-only] "
-    + "[--concurrency N] [--timeout-ms N]",
+    + "[--concurrency N] [--timeout-ms N]\n"
+    + "       node scripts/catalog-rewards-evidence-audit.mjs --write --accounted-acquisition "
+    + "--card EXACT_NAME [--card EXACT_NAME ...] --max-starts N [--timeout-ms N]",
   );
 }
 
@@ -292,10 +295,13 @@ export function parseRewardsEvidenceAuditArgs(args) {
   };
   const seen = new Set();
   const modes = new Set();
+  const cards = [];
   for (let index = 0; index < args.length; index += 1) {
     const flag = args[index];
-    if (seen.has(flag)) usageError(`${flag} may only be provided once`);
+    // Only an accounted run's exact card allowlist repeats.
+    if (seen.has(flag) && flag !== "--card") usageError(`${flag} may only be provided once`);
     seen.add(flag);
+    if (flag === "--accounted-acquisition") continue;
     if (flag === "--check" || flag === "--status" || flag === "--write" || flag === "--replay") {
       modes.add(flag);
       if (modes.size > 1) usageError("--check, --status, --write, and --replay are mutually exclusive");
@@ -314,7 +320,26 @@ export function parseRewardsEvidenceAuditArgs(args) {
     else if (flag === "--cohort") options.cohort = value.trim().toLowerCase();
     else if (flag === "--concurrency") options.concurrency = Number(value);
     else if (flag === "--timeout-ms") options.timeoutMs = Number(value);
+    else if (flag === "--card") cards.push(value);
+    else if (flag === "--max-starts") options.maxStarts = Number(value);
     else usageError(`Unknown argument: ${flag}`);
+  }
+  if (seen.has("--accounted-acquisition")) {
+    // D-C7-1: an exact card allowlist and an explicit start budget, one card at a time, write mode only.
+    if (options.mode !== "write") usageError("--accounted-acquisition requires --write");
+    for (const flag of ["--limit", "--only", "--cohort", "--missing-only"]) {
+      if (seen.has(flag)) usageError(`${flag} is not accepted with --accounted-acquisition; name each --card exactly`);
+    }
+    if (seen.has("--concurrency") && options.concurrency !== 1) usageError("--accounted-acquisition fetches one card at a time");
+    if (cards.length === 0 || new Set(cards).size !== cards.length || cards.some((card) => card.length === 0)) {
+      usageError("--accounted-acquisition needs one or more distinct --card names");
+    }
+    if (!Number.isSafeInteger(options.maxStarts) || options.maxStarts < 1) usageError("--accounted-acquisition needs --max-starts");
+    options.concurrency = 1;
+    options.accountedAcquisition = { cards, maxStarts: options.maxStarts };
+    delete options.maxStarts;
+  } else if (cards.length > 0 || seen.has("--max-starts")) {
+    usageError("--card and --max-starts belong to --accounted-acquisition");
   }
   if (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > MAX_LIMIT) {
     usageError(`--limit must be an integer from 1 to ${MAX_LIMIT}`);
@@ -1040,6 +1065,42 @@ async function requestEvidenceWithReviewedRedirects(initialUrl, options = {}) {
   throw new Error("REDIRECT_LIMIT: redirect bound exceeded");
 }
 
+// Accounted acquisition (D-C7-1): each hop, its DNS included, runs inside its own admission. The
+// admitted-host check happens before admission, so a disallowed redirect spends nothing; the hop's
+// deadline was fixed before its START was appended, so the final response is observed no later
+// than that START plus the timeout, and no pacing wait is ever inside a hop's timeout.
+async function requestEvidenceThroughAccountedHops(initialUrl, options) {
+  let url = assertAllowedRewardsEvidenceUrl(initialUrl, options.allowedHosts);
+  const redirectHosts = [];
+  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
+    redirectHosts.push(url.hostname);
+    const hopUrl = url;
+    const { response, receivedAt } = await options.accounted.hop(hopUrl.hostname, async (deadline) => {
+      const resolution = await resolveAllowedUrl(hopUrl, { allowedHosts: options.allowedHosts });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - Date.now()));
+      try {
+        const hopResponse = await requestPinnedEvidence(resolution, { signal: controller.signal, maxBytes: options.maxBytes });
+        const receivedAtMs = Date.now();
+        if (receivedAtMs > deadline) throw Object.assign(new Error("hop deadline passed"), { name: "AbortError" });
+        return { response: hopResponse, receivedAt: new Date(receivedAtMs).toISOString() };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+    if (response.status === 304 || response.status < 300 || response.status >= 400) {
+      return { response, finalUrl: url.toString(), redirectCount, redirectHosts, receivedAt };
+    }
+    const location = response.headers?.location;
+    if (!location) throw new Error("HTTP_ERROR: redirect response omitted Location");
+    if (redirectCount === MAX_REDIRECTS) {
+      throw new Error(`REDIRECT_LIMIT: more than ${MAX_REDIRECTS} redirects`);
+    }
+    url = assertAllowedRewardsEvidenceUrl(new URL(location, url), options.allowedHosts);
+  }
+  throw new Error("REDIRECT_LIMIT: redirect bound exceeded");
+}
+
 function tokenOccurrenceIndexes(text, token) {
   const indexes = [];
   if (!token) return indexes;
@@ -1729,6 +1790,12 @@ function observationMatchesTarget(observation, target) {
 }
 
 export function replayRewardsEvidenceObservation(target, observation) {
+  // A replay is never an acquisition: the re-read record's acquisition block is not carried.
+  if (observation && Object.hasOwn(observation, "acquisition")) {
+    const { acquisition: _acquisition, ...unaccounted } = observation;
+    const replay = replayRewardsEvidenceObservation(target, unaccounted);
+    return { ...replay, replayedFromObservationHash: observation == null ? null : stableHash(observation) };
+  }
   const base = {
     cardName: target.cardName,
     cohort: target.cohort,
@@ -1856,10 +1923,18 @@ function classifyHttpFailure(status) {
 }
 
 export async function fetchRewardsEvidenceObservation(target, timeoutMs, options = {}) {
+  const accounted = options.accounted ?? null;
+  if (accounted !== null && (typeof accounted.hop !== "function" || typeof accounted.transportScope !== "function"
+    || ["requestImpl", "resolver", "now", "pdfExtractor", "pdfOptions", "maxBytes", "allowedHosts"]
+      .some((name) => options[name] !== undefined) || options.previousObservation != null)) {
+    throw Object.assign(new Error("ACQUISITION_FETCH_INJECTION_REFUSED: an accounted fetch takes no injected transport, "
+      + "clock, extractor, bound or conditional parent"), { code: "ACQUISITION_FETCH_INJECTION_REFUSED" });
+  }
   const now = options.now || (() => new Date());
   const observedAt = now().toISOString();
+  // An accounted fetch times each hop from its own admission instead.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = accounted === null ? setTimeout(() => controller.abort(), timeoutMs) : null;
   const base = {
     cardName: target.cardName,
     cohort: target.cohort,
@@ -1872,20 +1947,29 @@ export async function fetchRewardsEvidenceObservation(target, timeoutMs, options
     observedAt,
   };
   try {
-    const result = await requestEvidenceWithReviewedRedirects(target.sourceUrl, {
-      resolver: options.resolver,
-      requestImpl: options.requestImpl,
-      allowedHosts: options.allowedHosts || new Set(target.allowedHosts || []),
-      maxBytes: options.maxBytes || MAX_RESPONSE_BYTES,
-      requestHeaders: conditionalRequestHeaders(options.previousObservation),
-      signal: controller.signal,
-    });
+    // Only the transport runs inside an accounted run's guard; evaluation (a PDF's extractor
+    // process included) runs after it is restored.
+    const result = accounted !== null
+      ? await accounted.transportScope(() => requestEvidenceThroughAccountedHops(target.sourceUrl, {
+        accounted, allowedHosts: new Set(target.allowedHosts || []), maxBytes: MAX_RESPONSE_BYTES,
+      }))
+      : await requestEvidenceWithReviewedRedirects(target.sourceUrl, {
+        resolver: options.resolver,
+        requestImpl: options.requestImpl,
+        allowedHosts: options.allowedHosts || new Set(target.allowedHosts || []),
+        maxBytes: options.maxBytes || MAX_RESPONSE_BYTES,
+        requestHeaders: conditionalRequestHeaders(options.previousObservation),
+        signal: controller.signal,
+      });
     const { response } = result;
+    // An accounted observation is the instant its final response completed, inside its admission.
+    if (accounted !== null) base.observedAt = result.receivedAt;
     if (response.status === 304
       && options.previousObservation
       && observationMatchesTarget(options.previousObservation, target)
       && options.previousObservation.evidenceCapture) {
-      const replayed = replayRewardsEvidenceObservation(target, options.previousObservation);
+      // A revalidation is not an acquisition: it never carries the parent's acquisition block.
+      const { acquisition: _revalidatedAcquisition, ...replayed } = replayRewardsEvidenceObservation(target, options.previousObservation);
       return {
         ...replayed,
         ...base,
@@ -1975,7 +2059,7 @@ export async function fetchRewardsEvidenceObservation(target, timeoutMs, options
       })),
     };
   } finally {
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
   }
 }
 
@@ -2204,6 +2288,8 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
       requiredPromotedCardNames = new Set(normalized);
     }
   }
+  let acquisitionLedgerVerified = null;
+  let acquisitionTest = false;
   const currentCatalogHash = stableHash(catalog.REWARDS_CATALOG);
   const surfaceContractHash = getRewardsSurfaceContractHash();
   const sourceRegistryHash = stableHash(targets.map((target) => ({
@@ -2247,8 +2333,20 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
         targets: options.historyTargets || targets.map((target) => ({
           ...target, algorithmVersion: artifact.algorithmVersion,
         })),
+        acquisitionLedger: options.acquisitionLedger || null,
+        acceptTestAcquisition: options.acceptTestAcquisition === true,
       });
       structuralErrors.push(...history.errors.map((error) => "reconciled history: " + error));
+      acquisitionLedgerVerified = history.acquisitionLedgerVerified ?? null;
+      acquisitionTest = history.acquisitionTest ?? false;
+      // A write proves its own acquisitions against the ledger before anything is written.
+      if (options.requireAcquisitionLedgerVerification === true && acquisitionLedgerVerified !== null
+        && !(history.acquisitionLedgerChecked && (history.acquisitionLedgerVerified === true
+          || (history.acquisitionTest && options.acceptTestAcquisition === true)))) {
+        structuralErrors.push("acquisition ledger verification is required and did not pass");
+      }
+    } else if ((artifact.observations || []).some((observation) => observation && Object.hasOwn(observation, "acquisition"))) {
+      structuralErrors.push("acquisition blocks are carried only by a reconciled artifact");
     }
   }
 
@@ -2421,6 +2519,11 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     remainingPromotedObservationCount: promotedTargets.filter((target) => !observationByName.has(target.cardName)).length,
     promotedDebt,
     catalogDebt,
+    // Recomputed on this call, never read from the artifact: true only when every acquisition block
+    // verified against the approved ledger now; false when not verified (CI has no ledger); null
+    // when the artifact carries none. Structural validation alone is never promotion proof.
+    acquisitionLedgerVerified,
+    acquisitionTest,
   };
 }
 
@@ -2450,7 +2553,50 @@ function buildCatalogDebt(targets, observationByName) {
     }));
 }
 
+/**
+ * The audit's real operations. The canonical entry writes the canonical observations file; a
+ * caller of the construction (the offline TEST acquisition) supplies its own writer and logs.
+ */
+export function rewardsEvidenceAuditOperations({
+  writeArtifact,
+  log = (message) => console.log(message),
+  logError = (message) => console.error(message),
+  setExitCode = (code) => { process.exitCode = code; },
+}) {
+  if (typeof writeArtifact !== "function") throw new TypeError("the audit operations need an artifact writer");
+  return {
+    algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+    allowedHosts: REWARDS_EVIDENCE_ALLOWED_HOSTS,
+    hostAttestationOwners: OFFICIAL_HOST_ATTESTATION_OWNERS,
+    defaultLimit: DEFAULT_LIMIT,
+    maxRedirects: MAX_REDIRECTS,
+    maxResponseBytes: MAX_RESPONSE_BYTES,
+    maxResponseHeaderBytes: MAX_RESPONSE_HEADER_BYTES,
+    stableHash,
+    surfaceContractHash: getRewardsSurfaceContractHash,
+    validateArtifact: validateRewardsEvidenceArtifact,
+    observationFactSourceMatchesTarget,
+    observationMatchesTarget,
+    replayObservation: replayRewardsEvidenceObservation,
+    selectCandidates: selectRewardsEvidenceAuditCandidates,
+    fetchObservation: fetchRewardsEvidenceObservation,
+    mapWithConcurrency,
+    sanitizeObservation: sanitizeRewardsObservationForStorage,
+    buildCatalogDebt,
+    writeArtifact,
+    log,
+    logError,
+    setExitCode,
+  };
+}
+
 export async function runRewardsEvidenceAudit(options) {
+  // TEST acquisition is reachable only through the construction, never through the entry that
+  // writes the canonical observations file.
+  if (options.accountedAcquisition?.test !== undefined || options.acceptTestAcquisition !== undefined
+    || options.acquisitionLedger !== undefined) {
+    throw new TypeError("TEST acquisition and ledger selection are not accepted by the canonical audit entry");
+  }
   const preparationInputs = options.preparationInputs || null;
   if (preparationInputs && options.mode !== "prepare") {
     throw new TypeError("injected audit inputs are limited to non-writing prepare mode");
@@ -2469,7 +2615,10 @@ export async function runRewardsEvidenceAudit(options) {
       || options.reconciliation?.parentArtifactBytes || (
         options.mode === "write" || options.mode === "replay" ? readExistingArtifactBytes() : null
       );
-    const constructionOptions = { ...options, generatedAt: options.generatedAt || new Date().toISOString() };
+    const constructionOptions = { ...options, generatedAt: options.generatedAt || new Date().toISOString(),
+      // The approved ledger, read-only, when this machine has it: acquisition blocks are then
+      // re-verified against it. Without it (CI) validation is structural and never promotion proof.
+      acquisitionLedger: fs.existsSync(APPROVED_ACQUISITION_LEDGER) ? { path: APPROVED_ACQUISITION_LEDGER } : null };
     if (parentArtifactBytes) {
       const parserExecution = currentRewardsParserExecution();
       constructionOptions.reconciliation = {
@@ -2488,30 +2637,9 @@ export async function runRewardsEvidenceAudit(options) {
       freshnessSlaDays,
       targets: targets.map((target) => ({ ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION })),
       existing,
-      operations: preparationInputs?.operations || {
-        algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
-        allowedHosts: REWARDS_EVIDENCE_ALLOWED_HOSTS,
-        hostAttestationOwners: OFFICIAL_HOST_ATTESTATION_OWNERS,
-        defaultLimit: DEFAULT_LIMIT,
-        maxRedirects: MAX_REDIRECTS,
-        maxResponseBytes: MAX_RESPONSE_BYTES,
-        maxResponseHeaderBytes: MAX_RESPONSE_HEADER_BYTES,
-        stableHash,
-        surfaceContractHash: getRewardsSurfaceContractHash,
-        validateArtifact: validateRewardsEvidenceArtifact,
-        observationFactSourceMatchesTarget,
-        observationMatchesTarget,
-        replayObservation: replayRewardsEvidenceObservation,
-        selectCandidates: selectRewardsEvidenceAuditCandidates,
-        fetchObservation: fetchRewardsEvidenceObservation,
-        mapWithConcurrency,
-        sanitizeObservation: sanitizeRewardsObservationForStorage,
-        buildCatalogDebt,
+      operations: preparationInputs?.operations || rewardsEvidenceAuditOperations({
         writeArtifact: (artifact) => writeRewardsEvidenceArtifactAtomically(OBSERVATIONS_PATH, artifact),
-        log: (message) => console.log(message),
-        logError: (message) => console.error(message),
-        setExitCode: (code) => { process.exitCode = code; },
-      },
+      }),
     });
   } finally {
     if (releaseLock) releaseLock();
