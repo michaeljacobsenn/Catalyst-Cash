@@ -31,8 +31,9 @@ import {
 /** The anchor's own acquisition campaign, distinct from the scoped cycle's group campaigns. */
 export const PILOT_ANCHOR_CAMPAIGN = "pilot-record-anchor-capture";
 const HTML_EXTRACTION_ALGORITHM = "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
-// Rendered locators: the accepted proof's version that reads an issuer page as issued.
-const RENDERED_LOCATOR_VERSION = 4;
+// Rendered locators: the accepted proof's version that reads an issuer page as issued, and binds
+// the reviewed identity aliases it was built under to the source they were reviewed on.
+const RENDERED_LOCATOR_VERSION = 5;
 const DAY_MS = 86_400_000;
 
 const fail = (code, detail) => {
@@ -216,8 +217,12 @@ export function buildPilotAnchorReceiptBindings({
     // Facts are read from the scope the reader itself will resolve: the whole page when the
     // record's identity dominates a dedicated source, the one container of a shared source.
     // An identity the page does not establish refuses here, before any fact is read.
+    // A reviewed identity alias applies only to a capture requested from, and finally served from, the
+    // source it was reviewed on: the receipt's URL, which the accepted reader is given again at
+    // verification under the same rule. A redirected capture applies no alias.
+    const aliasSourceUrl = receipt.finalUrl === receipt.requestedUrl ? receipt.requestedUrl : null;
     const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText, captureBytes, recordIdentity: record.recordIdentity,
-      siblingRecordIdentities: siblings, competingRecordIdentities: competing });
+      siblingRecordIdentities: siblings, competingRecordIdentities: competing, sourceUrl: aliasSourceUrl });
     if (scoped.errors.length) {
       throw Object.assign(new TypeError(`pilot anchor build: ANCHOR_RECORD_IDENTITY_UNRESOLVED:${record.recordId}:${scoped.errors.join(",")}`),
         { code: "ANCHOR_RECORD_IDENTITY_UNRESOLVED", recordId: record.recordId, errors: scoped.errors });
@@ -240,11 +245,13 @@ export function buildPilotAnchorReceiptBindings({
         locator = html.buildCatalogRecordHtmlProofLocator({
           locatorVersion: RENDERED_LOCATOR_VERSION, sourcePointer: assertion.fieldPath, ...fact.locatorInputs,
           recordIdentity: record.recordIdentity, siblingRecordIdentities: siblings, competingRecordIdentities: competing,
+          sourceUrl: aliasSourceUrl,
         });
         const resolved = html.resolveCatalogRecordHtmlProof({
           extractText, captureBytes, locator, fieldPath: assertion.fieldPath,
           expectedRecordIdentity: record.recordIdentity, expectedSiblingRecordIdentities: siblings,
           expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId, expectedCompetingRecordIdentities: competing,
+          sourceUrl: aliasSourceUrl,
         });
         resolutionErrors.push(...resolved.errors);
         if (!resolved.errors.length && hashJson(resolved.value) !== assertion.valueHash) {

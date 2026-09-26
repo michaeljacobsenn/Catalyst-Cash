@@ -15,11 +15,20 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
  
  export const CATALOG_RECORD_HTML_PROOF_MODES = Object.freeze({
    SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2: "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
-@@ -15,7 +22,15 @@
- // identity that dominates rather than appears once, grouped numbers, and declared terms.
- // Version 3 locators keep their exact meaning.
- export const CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION = 4;
+@@ -11,11 +18,20 @@
+   DEDICATED_SOURCE_DOMINANT_IDENTITY: "DEDICATED_SOURCE_DOMINANT_IDENTITY",
+ });
+ export const CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION = 3;
+-// Rendered locators (version 4) read issuer pages as issued: presentation marks removed, an
+-// identity that dominates rather than appears once, grouped numbers, and declared terms.
+-// Version 3 locators keep their exact meaning.
+-export const CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION = 4;
 -export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 2;
++// Rendered locators read issuer pages as issued: presentation marks removed, an identity that
++// dominates rather than appears once, grouped numbers, and declared terms. Version 5 adds the
++// reviewed identity aliases the locator was built under and the source they are bound to; version-4
++// and version-3 locators are superseded under this contract.
++export const CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION = 5;
 +// Version 3 reads every page through the one shared HTML5 interpretation (source-visible-html.mjs),
 +// and a dedicated page's rival names are counted in the interpretation's competition views.
 +// Version 2 (regular-expression canonicalization) is kept below as the historical interpreter,
@@ -32,7 +41,69 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
  export const CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM =
    "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
  export const CATALOG_RECORD_HTML_PROOF_WATCHER_EXTRACTION_ALGORITHM =
-@@ -228,10 +243,25 @@
+@@ -92,11 +108,13 @@
+   "valueHash",
+ ]);
+ const VALUE_ENCODINGS = new Set(["CANONICAL_JSON_SCALAR", "EXACT_STRING"]);
+-const RENDERED_VALUE_ENCODINGS = new Set([
++// The version-2 contract's rendered encodings, frozen: its descriptor must keep hashing the same.
++const V2_RENDERED_VALUE_ENCODINGS = Object.freeze([
+   "CANONICAL_JSON_SCALAR", "DECLARED_TERM", "EXACT_STRING", "GROUPED_DECIMAL_NUMBER",
+ ]);
++const RENDERED_VALUE_ENCODINGS = new Set([...V2_RENDERED_VALUE_ENCODINGS, "REVIEWED_IDENTITY_ALIAS"]);
+ const RENDERED_LOCATOR_KEYS = Object.freeze([
+-  ...LOCATOR_KEYS, "competingIdentityTextsHash", "declaredValue",
++  ...LOCATOR_KEYS, "competingIdentityTextsHash", "declaredValue", "identityAliasBindings",
+ ].sort());
+ const GROUPED_DECIMAL_RE = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u;
+ const DECLARED_TERM_VALUE_RE = /^[A-Za-z0-9_]{1,64}$/u;
+@@ -104,9 +122,45 @@
+ // The only issuer wordings a rendered locator may read as one of our string tokens, by field
+ // pattern. A wording outside this reviewed table is refused by the reader, whatever a signer says.
+ const DECLARED_TERM_VOCABULARY = Object.freeze({
++  "/bonusRules/*/merchantBrands/*": Object.freeze({ Costco: "costco", "L.L.Bean": "llbean", Walmart: "walmart" }),
++  "/currency": Object.freeze({ "Bean Bucks": "LLBEAN_BEAN_BUCKS", "cash back": "CASH" }),
++});
++// The version-2 contract's vocabulary, frozen for the same reason.
++const V2_DECLARED_TERM_VOCABULARY = Object.freeze({
+   "/bonusRules/*/merchantBrands/*": Object.freeze({ Costco: "costco" }),
+   "/currency": Object.freeze({ "cash back": "CASH" }),
+ });
++const V2_RENDERED_LOCATOR_VERSION = 4;
++// Reviewed identity aliases (R-1). An issuer that never prints the catalog's product name may still
++// name the same product on the record's own registered source. Each entry is bound to one record,
++// one identity field and one source URL, and carries the sha256 of its recorded human basis
++// (`catalog/reviewed-identity-alias-basis.json`). An alias is a full product name: it may stand in
++// for the catalog value only in that record's dedicated-source identity and its own identity
++// assertion, only for a capture requested from that URL, and it is always a rival's name when
++// another record is resolved. `competingProducts` are the other products the page names, each at
++// every specificity the page prints it; a product's names are counted together.
++const IDENTITY_ALIAS_FIELD_PATHS = new Set(["/cardKey"]);
++const IDENTITY_ALIAS_PRODUCT_NOUNS = new Set(["Card", "Mastercard", "Visa"]);
++const REVIEWED_IDENTITY_ALIAS_KEYS = Object.freeze([
++  "aliases", "basisSha256", "canonicalEntityId", "competingProducts", "fieldPath", "sourceUrl", "value",
++]);
++const IDENTITY_ALIAS_BINDING_KEYS = Object.freeze(["aliasEntryHash", "fieldPath", "sourceUrl"]);
++const REVIEWED_IDENTITY_ALIASES = deepFreeze([
++  {
++    canonicalEntityId: "REWARDS_CATALOG:rewards-card:onepay-cashrewards-world-mastercard",
++    fieldPath: "/cardKey",
++    value: "OnePay CashRewards World Mastercard",
++    sourceUrl: "https://www.onepay.com/credit-card",
++    aliases: ["OnePay CashRewards Card", "OnePay CashRewards Mastercard"],
++    competingProducts: [
++      ["Builder Card"],
++      ["OnePay Card"],
++      ["OnePay Debit Card", "Debit Card"],
++      ["OnePay Walmart Spend Card", "Walmart Spend Card", "Walmart Spend"],
++    ],
++    basisSha256: "8780ae2cdf77c02e48f1b9395b4f2d221b87d146af4aa0d5635e0e36508b7cdd",
++  },
++]);
+ const SCOPE_CONTAINER_TAGS = Object.freeze([
+   "article", "catalog-scope", "div", "li", "main", "section", "tr",
+ ]);
+@@ -228,10 +282,25 @@
    return text.replace(/\s+/gu, " ").trim();
  }
  
@@ -58,7 +129,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    if ((!Buffer.isBuffer(captureBytes) && !(captureBytes instanceof Uint8Array))
      || captureBytes.length < 1
      || captureBytes.length > MAX_EXTRACT_BYTES
-@@ -239,6 +269,31 @@
+@@ -239,6 +308,31 @@
        !== canonicalJson(CATALOG_RECORD_HTML_PROOF_DERIVED_RECIPE)) {
      throw new TypeError("catalog record HTML proof capture or recipe is invalid");
    }
@@ -90,7 +161,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    let html;
    try {
      html = new TextDecoder("utf-8", { fatal: true }).decode(captureBytes);
-@@ -623,6 +678,7 @@
+@@ -623,27 +717,39 @@
  
  export function resolveCatalogRecordHtmlProof({
    extractText,
@@ -98,14 +169,22 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    locator: locatorText,
    fieldPath,
    expectedRecordIdentity,
-@@ -635,9 +691,16 @@
+   expectedSiblingRecordIdentities,
+   expectedCanonicalEntityId = null,
+   expectedCompetingRecordIdentities = null,
++  sourceUrl = null,
+ } = {}) {
+   if (typeof extractText !== "string"
+     || Buffer.byteLength(extractText, "utf8") > MAX_EXTRACT_BYTES) {
      return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
    }
    const locator = parseCanonicalLocator(locatorText);
 +  // Version-3 locators resolve their scope in the read text alone, with no capture and no
 +  // competition views; under the shared interpretation hidden siblings would drop out of the
-+  // count. Contract 3 accepts rendered (version-4) locators only.
-+  if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION) {
++  // count. Version-4 locators carry no identity-alias binding, so the source an alias was
++  // applied for could not be checked. Contract 3 accepts version-5 rendered locators only.
++  if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION
++    || locator?.locatorVersion === V2_RENDERED_LOCATOR_VERSION) {
 +    return { errors: ["SOURCE_LOCATOR_VERSION_SUPERSEDED"] };
 +  }
    if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION) {
@@ -115,7 +194,28 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
        locator,
        fieldPath,
        expectedRecordIdentity,
-@@ -804,10 +867,42 @@
+       expectedSiblingRecordIdentities,
+       expectedCanonicalEntityId,
+       expectedCompetingRecordIdentities,
++      sourceUrl,
+     });
+   }
+   if (!exactKeys(locator, LOCATOR_KEYS)
+@@ -741,11 +847,12 @@
+   locatorVersion = CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION,
+   competingRecordIdentities = null,
+   declaredValue = null,
++  sourceUrl = null,
+ } = {}) {
+   if (locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION) {
+     return buildRenderedCatalogRecordHtmlProofLocator({
+       sourcePointer, context, contextOccurrence, valueText, valueOccurrence, valueEncoding,
+-      recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue,
++      recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue, sourceUrl,
+     });
+   }
+   if (locatorVersion !== CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION) {
+@@ -804,10 +911,48 @@
    return locator;
  }
  
@@ -137,9 +237,15 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
 +    acceptedLocatorVersions: [CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION],
 +    renderedLocatorPolicy: {
 +      ...body.renderedLocatorPolicy,
++      declaredTermVocabulary: DECLARED_TERM_VOCABULARY,
++      locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
++      valueEncodings: [...RENDERED_VALUE_ENCODINGS].sort(),
 +      dedicatedSourceIdentity:
-+        "EVERY_TARGET_ANCHOR_PRESENT_IN_ITS_OWN_CASE_IN_THE_READ_TEXT; OWN_COUNT_THE_MINIMUM_OVER_THE_READ_AND_BLOCK_JOINED_READ_VIEWS; EVERY_COMPETING_PLAN_IDENTITY_COUNTED_AS_THE_MAXIMUM_OVER_THE_SUPERSET_AND_BLOCK_JOINED_SUPERSET_VIEWS; OWN_STRICTLY_GREATER_CASE_INSENSITIVELY; LONGEST_NAME_CLAIMS_OVERLAP_PER_VIEW",
++        "FOR_EVERY_TARGET_ANCHOR_ONE_OWN_NAME_PRESENT_IN_ITS_OWN_CASE_IN_THE_READ_TEXT; OWN_NAMES_THE_CATALOG_VALUE_AND_ONLY_WHEN_THE_REQUESTED_SOURCE_IS_THE_ENTRY_SOURCE_ITS_REVIEWED_ALIASES; OWN_COUNT_THE_LARGEST_SINGLE_OWN_NAME_NEVER_A_SUM, EACH_NAME_THE_MINIMUM_OVER_THE_READ_AND_BLOCK_JOINED_READ_VIEWS; RIVALS_EVERY_COMPETING_PLAN_IDENTITY_WITH_ITS_REVIEWED_ALIASES_AND_EVERY_REVIEWED_COMPETING_PRODUCT, EACH_COUNTED_AS_THE_SUM_OF_ITS_NAMES_IN_A_VIEW_AND_THE_MAXIMUM_OVER_ALL_FOUR_VIEWS; OWN_STRICTLY_GREATER_CASE_INSENSITIVELY; LONGEST_NAME_CLAIMS_OVERLAP_PER_VIEW; AN_ALIAS_CONTAINING_OR_INSIDE_A_RIVAL_NAME_REFUSES; A_REVIEWED_NAME_OF_ONE_RIVAL_CONTAINING_OR_INSIDE_ANOTHER_RIVAL_NAME_REFUSES",
 +      captureRequired: "A_RENDERED_SCOPE_IS_RESOLVED_ONLY_WITH_THE_CAPTURE_WHOSE_INTERPRETATION_IS_EXACTLY_THE_EXTRACT",
++      identityAlias:
++        "REVIEWED_ALIAS_TABLE_PINNED_HERE; ONE_ENTRY_PER_RECORD_AND_IDENTITY_FIELD_BOUND_TO_ONE_SOURCE_URL_AND_A_RECORDED_BASIS_HASH; THE_CALLER_GIVES_THE_SOURCE_URL_ONLY_WHEN_THE_CAPTURE_WAS_BOTH_REQUESTED_FROM_AND_FINALLY_SERVED_FROM_IT; APPLIES_ONLY_TO_A_DEDICATED_SOURCE; THE_LOCATOR_BINDS_EVERY_APPLIED_ENTRY_AND_ITS_SOURCE; REVIEWED_IDENTITY_ALIAS_ENCODING_PROVES_ONLY_THAT_RECORD_S_OWN_IDENTITY_FIELD_AS_ITS_CATALOG_VALUE; EVERY_OTHER_IDENTITY_ANCHOR_STILL_PRESENT_IN_ITS_OWN_CASE; COMPETITION_AS_STATED_IN_DEDICATED_SOURCE_IDENTITY",
++      reviewedIdentityAliases: REVIEWED_IDENTITY_ALIASES,
 +    },
 +    scopePolicy: {
 +      ...body.scopePolicy,
@@ -159,19 +265,198 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
      htmlCanonicalization: "SOURCE_VISIBLE_HTML_RESERVED_STRUCTURE_TOKENS_V2",
      identityAnchorPolicy:
        "TYPED_SOURCE_VISIBLE_SAFE_JSON_SCALAR_EXACT_UNIQUE_WITH_UNICODE_ALPHANUMERIC_BOUNDARIES",
-@@ -844,6 +939,11 @@
+@@ -815,14 +960,14 @@
+     proofMode: CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2,
+     renderedLocatorPolicy: {
+       declaredTerm: "STRING_TOKEN_FROM_THE_PINNED_VOCABULARY_FOR_AN_EXACT_ISSUER_RENDERING_IN_CONTEXT",
+-      declaredTermVocabulary: DECLARED_TERM_VOCABULARY,
++      declaredTermVocabulary: V2_DECLARED_TERM_VOCABULARY,
+       valueToken: "VALUE_IS_A_WHOLE_TOKEN_OF_THE_PAGE_AND_A_NUMBER_IS_NOT_PART_OF_A_LONGER_NUMBER",
+       dedicatedSourceIdentity:
+         "EVERY_TARGET_ANCHOR_PRESENT_IN_ITS_OWN_CASE_AND_STRICTLY_MORE_FREQUENT_CASE_INSENSITIVELY_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
+       groupedDecimal: "COMMA_GROUPED_THOUSANDS_DECIMAL_PARSED_TO_JSON_NUMBER",
+-      locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
++      locatorVersion: V2_RENDERED_LOCATOR_VERSION,
+       presentationNormalization: "REMOVE_REGISTERED_SERVICE_TRADE_MARK_SIGNS_COLLAPSE_WHITESPACE_V1",
+-      valueEncodings: [...RENDERED_VALUE_ENCODINGS].sort(),
++      valueEncodings: [...V2_RENDERED_VALUE_ENCODINGS].sort(),
+     },
+     scopeModes: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES,
+     scopePolicy: {
+@@ -844,8 +989,13 @@
    return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
  }
  
+-// ---- Rendered locators (version 4) ------------------------------------------------------
 +/** Recomputes the historical version-2 contract hash from its retained descriptor. */
 +export function hashCatalogRecordHtmlProofContractV2() {
 +  return sha256Canonical(catalogRecordHtmlProofContractDescriptorV2());
 +}
-+
- // ---- Rendered locators (version 4) ------------------------------------------------------
  
++// ---- Rendered locators (version 5) ------------------------------------------------------
++
  /** The text a rendered locator's context and value are read from: one definition for both sides. */
-@@ -889,19 +989,41 @@
+ export function presentationNormalizedCatalogRecordHtmlProofText(text) {
+   return presentationNormalized(text);
+@@ -872,36 +1022,193 @@
+   return presentationNormalized(typedIdentityAnchorValueText(anchor));
+ }
+ 
+-function competingIdentityTexts(anchorFields, competingDescriptors) {
++// ---- Reviewed identity aliases ------------------------------------------------------------
++
++function deepFreeze(value) {
++  if (value && typeof value === "object") {
++    Object.values(value).forEach(deepFreeze);
++    Object.freeze(value);
++  }
++  return value;
++}
++
++const byCodeUnits = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
++// One name lies inside the other as whole words, without regard to case: the same containment the
++// occurrence counts use ("Walmart Spend" lies inside "OnePay Walmart Spend Card").
++const namesOverlap = (left, right) => {
++  const one = left.toLowerCase();
++  const other = right.toLowerCase();
++  if (!one.includes(other) && !other.includes(one)) return false;
++  return exactTypedOccurrences(one, other).length > 0 || exactTypedOccurrences(other, one).length > 0;
++};
++
++function reviewedProductName(value) {
++  return normalizedAuditedText(value, MAX_TYPED_IDENTITY_ANCHOR_TEXT_LENGTH) !== null
++    && presentationNormalized(value) === value;
++}
++
++// A full product name: at least three words, ending in the product's noun. An issuer or brand name
++// alone ("OnePay"), or a family phrase ("OnePay Card"), is not a product name.
++function reviewedAliasName(value) {
++  if (!reviewedProductName(value)) return false;
++  const words = value.split(" ");
++  return words.length >= 3 && IDENTITY_ALIAS_PRODUCT_NOUNS.has(words.at(-1));
++}
++
++function reviewedSourceUrl(value) {
++  if (typeof value !== "string") return false;
++  let url;
++  try {
++    url = new URL(value);
++  } catch {
++    return false;
++  }
++  return url.protocol === "https:" && url.href === value && url.search === "" && url.hash === ""
++    && url.username === "" && url.password === "";
++}
++
++// The pinned table, checked once. An invalid table makes every rendered resolution refuse.
++function validReviewedIdentityAliases(entries) {
++  if (!Array.isArray(entries)) return false;
++  const keys = new Set();
++  const aliases = [];
++  for (const entry of entries) {
++    if (!exactKeys(entry, REVIEWED_IDENTITY_ALIAS_KEYS)
++      || canonicalEntityIdentity(entry.canonicalEntityId) !== entry.canonicalEntityId
++      || !IDENTITY_ALIAS_FIELD_PATHS.has(entry.fieldPath)
++      || !reviewedProductName(entry.value)
++      || !reviewedSourceUrl(entry.sourceUrl)
++      || !isHash(entry.basisSha256)
++      || !Array.isArray(entry.aliases) || entry.aliases.length < 1 || entry.aliases.length > 4
++      || !entry.aliases.every(reviewedAliasName)
++      || !Array.isArray(entry.competingProducts) || entry.competingProducts.length > 16
++      || !entry.competingProducts.every((names) => Array.isArray(names) && names.length >= 1
++        && names.length <= 4 && names.every(reviewedProductName))) {
++      return false;
++    }
++    const key = entry.canonicalEntityId + "\u0000" + entry.fieldPath;
++    if (keys.has(key)) return false;
++    keys.add(key);
++    const own = [entry.value, ...entry.aliases];
++    const rivals = entry.competingProducts.flat();
++    // Own names are distinct and none lies inside another; no competing name lies inside, or
++    // contains, an own name; competing names are distinct.
++    if (own.some((name, index) => own.some((other, position) => position !== index && namesOverlap(name, other)))
++      || rivals.some((rival) => own.some((name) => namesOverlap(rival, name)))
++      || new Set(rivals.map((rival) => rival.toLowerCase())).size !== rivals.length) {
++      return false;
++    }
++    aliases.push(...entry.aliases.map((alias) => ({ key, alias })));
++  }
++  // An alias names one record's product: no alias lies inside, or contains, another record's alias.
++  return !aliases.some((left) => aliases.some((right) => left.key !== right.key && namesOverlap(left.alias, right.alias)));
++}
++
++const REVIEWED_IDENTITY_ALIASES_VALID = validReviewedIdentityAliases(REVIEWED_IDENTITY_ALIASES);
++// Every name the table adds to a competition (aliases and competing products), case-folded.
++const REVIEWED_IDENTITY_TABLE_NAMES = new Set(REVIEWED_IDENTITY_ALIASES
++  .flatMap((entry) => [...entry.aliases, ...entry.competingProducts.flat()]).map((name) => name.toLowerCase()));
++
++/** The reviewed identity alias table this contract pins (frozen), or null when it is invalid. */
++export function catalogRecordHtmlProofReviewedIdentityAliases() {
++  return REVIEWED_IDENTITY_ALIASES_VALID ? REVIEWED_IDENTITY_ALIASES : null;
++}
++
++function reviewedIdentityAliasEntry(canonicalEntityId, fieldPath) {
++  return REVIEWED_IDENTITY_ALIASES.find((entry) =>
++    entry.canonicalEntityId === canonicalEntityId && entry.fieldPath === fieldPath) || null;
++}
++
++// The entries a resolution applies to this record's own names: its identity fields' entries, on a
++// dedicated source, for a capture requested from the entry's own source URL. An entry whose value
++// is not the record's catalog value refuses (null): the review was of another name.
++function appliedIdentityAliases(identity, siblings, sourceUrl) {
++  const applied = [];
++  for (const anchor of identity.anchorFields) {
++    const entry = reviewedIdentityAliasEntry(identity.canonicalEntityId, anchor.fieldPath);
++    if (!entry) continue;
++    if (anchor.type !== "string" || anchor.value !== entry.value) return null;
++    if (siblings.length === 0 && sourceUrl === entry.sourceUrl) applied.push(entry);
++  }
++  return applied;
++}
++
++function identityAliasBindingsFor(applied) {
++  return applied.map((entry) => ({
++    aliasEntryHash: sha256Canonical(entry), fieldPath: entry.fieldPath, sourceUrl: entry.sourceUrl,
++  })).sort((left, right) => byCodeUnits(left.fieldPath, right.fieldPath));
++}
++
++// A reviewed alias proves one thing: the record's own identity field, as its catalog value, from an
++// entry applied for this record and this source.
++function identityAliasPermitted(sourcePointer, valueText, declaredValue, anchorFields, applied) {
++  const entry = applied.find((candidate) => candidate.fieldPath === sourcePointer);
++  const anchor = anchorFields.find((candidate) => candidate.fieldPath === sourcePointer);
++  return Boolean(entry && anchor) && entry.aliases.includes(valueText)
++    && declaredValue === entry.value && anchor.value === entry.value;
++}
++
++// Every rival a dedicated page's own names must out-number, by identity field: each competing plan
++// identity together with its reviewed aliases (a rival's alias is its name wherever it is printed),
++// and each product the record's own alias entry names as competing. A rival's names count together.
++function competingIdentityTexts(anchorFields, competingDescriptors, canonicalEntityId) {
+   return anchorFields.map((anchor) => {
+     const own = renderedAnchorText(anchor);
+-    const texts = new Set();
++    const groups = new Map();
++    const add = (names) => {
++      const group = [...new Set(names.map(presentationNormalized))].filter((name) => name && name !== own).sort(byCodeUnits);
++      if (group.length > 0) groups.set(canonicalJson(group), group);
++    };
+     for (const descriptor of competingDescriptors) {
+       for (const rival of descriptor.anchorFields) {
+         if (rival.fieldPath !== anchor.fieldPath) continue;
+-        const text = renderedAnchorText(rival);
+-        if (text && text !== own) texts.add(text);
++        const entry = reviewedIdentityAliasEntry(descriptor.canonicalEntityId, rival.fieldPath);
++        add([renderedAnchorText(rival), ...(entry ? entry.aliases : [])]);
+       }
+     }
+-    return { fieldPath: anchor.fieldPath, texts: [...texts].sort() };
+-  }).sort((left, right) => left.fieldPath.localeCompare(right.fieldPath));
++    const ownEntry = reviewedIdentityAliasEntry(canonicalEntityId, anchor.fieldPath);
++    for (const names of ownEntry ? ownEntry.competingProducts : []) add(names);
++    return { fieldPath: anchor.fieldPath, groups: [...groups.keys()].sort(byCodeUnits).map((key) => groups.get(key)) };
++  }).sort((left, right) => byCodeUnits(left.fieldPath, right.fieldPath));
+ }
  
  // An occurrence of a name inside an occurrence of a longer name belongs to the longer name,
  // so "Visa Card" cannot borrow the mentions of "Visa Business Card" or the reverse.
@@ -218,7 +503,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
  function renderedAnchorSetAppears(candidate, anchorFields, { requireUnique = false } = {}) {
    return anchorFields.every((anchor) => {
      const occurrences = exactTypedOccurrences(candidate, renderedAnchorText(anchor));
-@@ -909,25 +1031,68 @@
+@@ -909,25 +1216,87 @@
    });
  }
  
@@ -257,7 +542,7 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
 +  return trees;
 +}
 +
-+function resolveRenderedScope(text, identityAnchorFields, siblingAnchorSets, competingTexts, competition) {
++function resolveRenderedScope(text, identityAnchorFields, siblingAnchorSets, competingTexts, competition, appliedAliases) {
    const tree = sourceVisibleScopeTree(text);
    if (!tree.valid) return { errors: ["SOURCE_LOCATOR_STRUCTURE_INVALID"] };
    if (text.includes(V2_STRUCTURE_UNCHECKED)) {
@@ -273,26 +558,50 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
 +    // (hidden, disclosed, shadow) and however its rendering is split (an inline boundary, or a
 +    // hidden element inside the word). Excluding text never helps a page dominate.
 +    // Each view is counted once: the first two are the read views, where the record's own count is taken.
++    // A rival's names are counted together (the sum of their claimed counts in a view is how often
++    // the page names that product at any specificity); the record's own names never are.
 +    const views = [text, competition.readJoined, competition.superset, competition.supersetJoined]
 +      .map((view) => view.toLowerCase());
      for (const anchor of identityAnchorFields) {
-       const own = renderedAnchorText(anchor).toLowerCase();
-       const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
-         .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
+-      const own = renderedAnchorText(anchor).toLowerCase();
+-      const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
+-        .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
 -      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
-+      const viewCounts = views.map((view) => claimedOccurrenceCounts(view, [own, ...rivals]));
-+      const ownCount = Math.min(...viewCounts.slice(0, 2).map((counts) => counts.get(own)));
-       // Presence needs the name as the record states it; only the rival comparison folds case.
+-      // Presence needs the name as the record states it; only the rival comparison folds case.
 -      if (counts.get(own) === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
-+      if (ownCount === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
-         return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
+-        return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
++      const entry = appliedAliases.find((candidate) => candidate.fieldPath === anchor.fieldPath);
++      const ownNames = [renderedAnchorText(anchor), ...(entry ? entry.aliases : [])];
++      const own = ownNames.map((name) => name.toLowerCase());
++      const rivals = (competingTexts.find((candidate) => candidate.fieldPath === anchor.fieldPath)?.groups || [])
++        .map((group) => [...new Set(group.map((name) => name.toLowerCase()))].filter((name) => name !== own[0]))
++        .filter((group) => group.length > 0);
++      // An alias that lies inside, or contains, a rival's name cannot be told apart from it.
++      if (own.slice(1).some((alias) => rivals.some((group) => group.some((name) => namesOverlap(name, alias))))) {
++        return { errors: ["SOURCE_LOCATOR_IDENTITY_ALIAS_RIVAL_OVERLAP"] };
        }
 -      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
-+      if (rivals.some((rival) => Math.max(...viewCounts.map((counts) => counts.get(rival))) >= ownCount)) {
++      // Nor may a reviewed name of one rival lie inside, or contain, another rival's name: the longer
++      // would claim the shorter's mentions and lower that rival's count.
++      if (rivals.some((group, index) => group.some((name) => REVIEWED_IDENTITY_TABLE_NAMES.has(name)
++        && rivals.some((other, position) => position !== index && other.some((candidate) => namesOverlap(candidate, name)))))) {
++        return { errors: ["SOURCE_LOCATOR_IDENTITY_ALIAS_RIVAL_OVERLAP"] };
++      }
++      const viewCounts = views.map((view) => claimedOccurrenceCounts(view, [...own, ...rivals.flat()]));
++      // Presence needs a name as the record states it; only the rival comparison folds case. The own
++      // count is the best single own name, so a longer alias list cannot out-count a rival.
++      let ownCount = 0;
++      ownNames.forEach((name, index) => {
++        if (exactTypedOccurrences(text, name).length === 0) return;
++        ownCount = Math.max(ownCount, Math.min(...viewCounts.slice(0, 2).map((counts) => counts.get(own[index]))));
++      });
++      if (ownCount === 0) return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
++      if (rivals.some((group) => Math.max(...viewCounts.map((counts) =>
++        group.reduce((sum, name) => sum + counts.get(name), 0))) >= ownCount)) {
          return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
        }
      }
-@@ -937,11 +1102,20 @@
+@@ -937,11 +1306,20 @@
        scopeMode: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY,
      };
    }
@@ -316,43 +625,153 @@ diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mj
    });
    const eligible = new Set(eligibleNodes);
    const minimal = eligibleNodes.filter((node) => !hasEligibleDescendant(node, eligible));
-@@ -1057,7 +1231,7 @@
+@@ -955,8 +1333,15 @@
+ }
+ 
+ function renderedValue(valueEncoding, valueText, declaredValue) {
+-  if (valueEncoding !== "DECLARED_TERM" && declaredValue !== null) return { valid: false };
++  if (valueEncoding !== "DECLARED_TERM" && valueEncoding !== "REVIEWED_IDENTITY_ALIAS" && declaredValue !== null) {
++    return { valid: false };
++  }
+   if (valueEncoding === "EXACT_STRING") return { valid: true, value: valueText };
++  if (valueEncoding === "REVIEWED_IDENTITY_ALIAS") {
++    return normalizedAuditedText(declaredValue, MAX_LOCATOR_VALUE_LENGTH) !== null
++      ? { valid: true, value: declaredValue }
++      : { valid: false };
++  }
+   if (valueEncoding === "DECLARED_TERM") {
+     return typeof declaredValue === "string" && DECLARED_TERM_VALUE_RE.test(declaredValue)
+       ? { valid: true, value: declaredValue }
+@@ -984,7 +1369,8 @@
+   return { valid: false };
+ }
+ 
+-function renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities) {
++function renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities, sourceUrl) {
++  if (!REVIEWED_IDENTITY_ALIASES_VALID || (sourceUrl !== null && typeof sourceUrl !== "string")) return null;
+   const identity = structuralIdentityDescriptor(recordIdentity);
+   if (!identity) return null;
+   const siblings = siblingAnchorSetsFromRecordIdentities(siblingRecordIdentities, identity.canonicalEntityId);
+@@ -996,15 +1382,18 @@
+     competing.push(descriptor);
+   }
+   if (new Set(competing.map((entry) => entry.canonicalEntityId)).size !== competing.length) return null;
+-  const texts = competingIdentityTexts(identity.anchorFields, competing);
+-  return { identity, siblings, texts, textsHash: sha256Canonical(texts) };
++  const texts = competingIdentityTexts(identity.anchorFields, competing, identity.canonicalEntityId);
++  const applied = appliedIdentityAliases(identity, siblings, sourceUrl);
++  if (!applied) return null;
++  return { identity, siblings, texts, textsHash: sha256Canonical(texts), applied,
++    aliasBindings: identityAliasBindingsFor(applied) };
+ }
+ 
+ function buildRenderedCatalogRecordHtmlProofLocator({
+   sourcePointer, context, contextOccurrence, valueText, valueOccurrence, valueEncoding,
+-  recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue,
++  recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue, sourceUrl,
+ }) {
+-  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
++  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities, sourceUrl);
+   const normalizedContext = normalizedAuditedText(context, MAX_LOCATOR_CONTEXT_LENGTH);
+   const normalizedValueText = normalizedAuditedText(valueText, MAX_LOCATOR_VALUE_LENGTH);
+   if (!inputs
+@@ -1021,10 +1410,12 @@
+     || !renderedValue(valueEncoding, normalizedValueText, declaredValue).valid
+     || (valueEncoding === "DECLARED_TERM"
+       && !declaredTermPermitted(sourcePointer, normalizedValueText, declaredValue))
++    || (valueEncoding === "REVIEWED_IDENTITY_ALIAS" && !identityAliasPermitted(sourcePointer,
++      normalizedValueText, declaredValue, inputs.identity.anchorFields, inputs.applied))
+     || exactTypedOccurrences(normalizedContext, normalizedValueText)[valueOccurrence] === undefined) {
+     throw new TypeError("catalog record HTML proof rendered locator is invalid");
+   }
+-  const { identity, siblings, textsHash } = inputs;
++  const { identity, siblings, textsHash, aliasBindings } = inputs;
+   const locator = canonicalJson({
+     canonicalEntityId: identity.canonicalEntityId,
+     competingIdentityTextsHash: textsHash,
+@@ -1033,6 +1424,7 @@
+     contextOccurrence,
+     declaredValue,
+     identityAnchorFields: identity.anchorFields,
++    identityAliasBindings: aliasBindings,
+     identityAnchorFieldsHash: identity.anchorFieldsHash,
+     identityContractHash: identity.identityContractHash,
+     kind: "SOURCE_VISIBLE_STRUCTURAL_SCOPE",
+@@ -1057,8 +1449,8 @@
  }
  
  function resolveRenderedCatalogRecordHtmlProof({
 -  extractText, locator, fieldPath, expectedRecordIdentity, expectedSiblingRecordIdentities,
+-  expectedCanonicalEntityId, expectedCompetingRecordIdentities,
 +  extractText, captureBytes, locator, fieldPath, expectedRecordIdentity, expectedSiblingRecordIdentities,
-   expectedCanonicalEntityId, expectedCompetingRecordIdentities,
++  expectedCanonicalEntityId, expectedCompetingRecordIdentities, sourceUrl,
  }) {
    if (!exactKeys(locator, RENDERED_LOCATOR_KEYS)
-@@ -1131,7 +1305,9 @@
+     || locator.kind !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE"
+@@ -1104,7 +1496,9 @@
+     || locator.contextOccurrence < 0
+     || !Number.isSafeInteger(locator.valueOccurrence)
+     || locator.valueOccurrence < 0
+-    || !RENDERED_VALUE_ENCODINGS.has(locator.valueEncoding)) {
++    || !RENDERED_VALUE_ENCODINGS.has(locator.valueEncoding)
++    || !Array.isArray(locator.identityAliasBindings)
++    || !locator.identityAliasBindings.every((binding) => exactKeys(binding, IDENTITY_ALIAS_BINDING_KEYS))) {
+     return { errors: ["SOURCE_LOCATOR_SOURCE_VISIBLE_STRUCTURAL_INVALID"] };
+   }
+   const decoded = renderedValue(locator.valueEncoding, valueText, locator.declaredValue);
+@@ -1114,9 +1508,9 @@
+     return { errors: ["SOURCE_LOCATOR_DECLARED_TERM_UNDECLARED"] };
+   }
+   const inputs = renderedIdentityInputs(
+-    expectedRecordIdentity, expectedSiblingRecordIdentities, expectedCompetingRecordIdentities);
++    expectedRecordIdentity, expectedSiblingRecordIdentities, expectedCompetingRecordIdentities, sourceUrl);
+   if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
+-  const { identity: expectedIdentity, siblings: expectedSiblings, texts, textsHash } = inputs;
++  const { identity: expectedIdentity, siblings: expectedSiblings, texts, textsHash, applied, aliasBindings } = inputs;
+   if ((expectedCanonicalEntityId !== null && expectedCanonicalEntityId !== canonicalEntityId)
+     || expectedIdentity.canonicalEntityId !== canonicalEntityId
+     || expectedIdentity.identityContractHash !== locator.identityContractHash
+@@ -1131,7 +1525,18 @@
    if (textsHash !== locator.competingIdentityTextsHash) {
      return { errors: ["SOURCE_LOCATOR_COMPETING_IDENTITIES_MISMATCH"] };
    }
 -  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts);
++  // The aliases the locator was built under, and the source they were applied for, are the ones
++  // this record and this capture's requested source apply now.
++  if (canonicalJson(aliasBindings) !== canonicalJson(locator.identityAliasBindings)) {
++    return { errors: ["SOURCE_LOCATOR_IDENTITY_ALIAS_BINDING_MISMATCH"] };
++  }
++  if (locator.valueEncoding === "REVIEWED_IDENTITY_ALIAS"
++    && !identityAliasPermitted(locator.sourcePointer, valueText, locator.declaredValue, anchorFields, applied)) {
++    return { errors: ["SOURCE_LOCATOR_IDENTITY_ALIAS_UNDECLARED"] };
++  }
 +  const competition = renderedCompetitionViews(extractText, captureBytes);
 +  if (competition.errors.length > 0) return competition;
-+  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts, competition);
++  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts, competition, applied);
    if (scope.errors.length > 0) return scope;
    if (scope.scopeMode !== locator.scopeMode) return { errors: ["SOURCE_LOCATOR_SCOPE_MODE_MISMATCH"] };
    const contextIndex = exactOccurrences(scope.scope, context)[locator.contextOccurrence];
-@@ -1150,13 +1326,15 @@
+@@ -1150,13 +1555,17 @@
   * container of a shared source. Lets a builder read a fact from the text the reader will use.
   */
  export function renderedCatalogRecordHtmlProofScope({
 -  extractText, recordIdentity, siblingRecordIdentities = [], competingRecordIdentities,
 +  extractText, captureBytes = null, recordIdentity, siblingRecordIdentities = [], competingRecordIdentities,
++  sourceUrl = null,
  } = {}) {
    if (typeof extractText !== "string" || Buffer.byteLength(extractText, "utf8") > MAX_EXTRACT_BYTES) {
      return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
    }
-   const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
+-  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
++  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities, sourceUrl);
    if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
+-  return resolveRenderedScope(
+-    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts);
 +  const competition = renderedCompetitionViews(extractText, captureBytes);
 +  if (competition.errors.length > 0) return competition;
-   return resolveRenderedScope(
--    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts);
-+    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts, competition);
++  const scope = resolveRenderedScope(presentationNormalized(extractText), inputs.identity.anchorFields,
++    inputs.siblings, inputs.texts, competition, inputs.applied);
++  return scope.errors.length > 0 ? scope : { ...scope, identityAliasBindings: inputs.aliasBindings };
  }
 diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
 --- a/lib/record-control.mjs
@@ -366,7 +785,21 @@ diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
  ) {
    let locator;
    try {
-@@ -1844,6 +1844,7 @@
+@@ -1833,9 +1833,10 @@
+           record.recordIdentity.canonicalEntityId,
+         )
+       : null;
+-    // A declared term names an issuer's wording for one of our string tokens. It may never
+-    // stand in for a number, a boolean or a monetary fact, which must be read as printed.
+-    if (rendered && locator.valueEncoding === "DECLARED_TERM"
++    // A declared term names an issuer's wording for one of our string tokens, and a reviewed
++    // identity alias the issuer's own name for the record's product. Neither may ever stand in for
++    // a number, a boolean or a monetary fact, which must be read as printed.
++    if (rendered && (locator.valueEncoding === "DECLARED_TERM" || locator.valueEncoding === "REVIEWED_IDENTITY_ALIAS")
+       && (assertion.role !== "SOURCE_FACT" || assertion.type !== "string")) {
+       fail("RECORD_RELEASE_INVALID", "record receipt declared term is not permitted for this assertion");
+     }
+@@ -1844,12 +1845,17 @@
        && (!rendered || competingIdentities)
        ? resolveCatalogRecordHtmlProof({
            extractText: extractBytes.toString("utf8"),
@@ -374,7 +807,17 @@ diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
            locator: assertion.locator,
            fieldPath: assertion.fieldPath,
            expectedRecordIdentity: record.recordIdentity,
-@@ -2048,11 +2049,14 @@
+           expectedSiblingRecordIdentities: siblingIdentities,
+           expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
+           expectedCompetingRecordIdentities: competingIdentities,
++          // A reviewed identity alias is bound to the source it was reviewed on: the reader applies
++          // it only for a capture this receipt both requested from that URL and was finally served
++          // from it (a redirect elsewhere, even on the same host, applies no alias).
++          sourceUrl: source.finalUrl === source.url ? source.url : null,
+         })
+       : { errors: ["SOURCE_LOCATOR_RUNTIME_INPUT_INVALID"] };
+     if (result.errors.length > 0) {
+@@ -2048,11 +2054,14 @@
        || assertion.locatorHash !== hashJson(locatorBase)) {
        fail("RECORD_RELEASE_INVALID", "record receipt assertion closure is invalid");
      }

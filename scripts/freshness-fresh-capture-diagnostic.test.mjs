@@ -378,10 +378,12 @@ describe("offline analysis on the authentic retained pages", () => {
     const bytes = retained("onepay-cashrewards-capture-10.json");
     const report = analyzeDiagnosticRecord({ html, plan, spec: SPEC, recordId: "rewards-card:onepay-cashrewards-world-mastercard",
       cardName: "OnePay CashRewards World Mastercard", sourceUrl: "https://www.onepay.com/credit-card", retainedBytes: bytes, rounds: [bytes, null] });
+    // The diagnostic is not an admission path and passes no source, so no reviewed alias applies: the
+    // identity stays unresolved here even though the spec now covers /cardKey (S3c, reviewed alias).
     expect(report.rounds[0].scopeErrors).toEqual(["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]);
     expect(report.rounds[0].factsScope).toBe("WHOLE_PAGE_UNSCOPED");
     expect(report.rounds[1]).toEqual({ available: false });
-    expect(report.specCoverage).toEqual({ state: "PARTIAL", unspecified: ["/cardKey"] });
+    expect(report.specCoverage).toEqual({ state: "COMPLETE" });
     expect(report.consequences.scopedComparison).toBe("UNDETERMINED");
   });
 

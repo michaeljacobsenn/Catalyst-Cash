@@ -33,13 +33,13 @@ const RECORD_PROOF_PINS_HASH = "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7
 // interpretation's competition views. A patched verifier must carry the whole layer (both patched
 // files, the interpreter and the parser closure); the rendered files it supersedes are refused,
 // so no path accepted here reads a capture with the regular-expression reader.
-const SOURCE_VISIBLE_HTML_PINS_HASH = "5715c38c8c3802b310bd9528ff7eb56930254a1479bb2d146b2053749b8cf35b";
+const SOURCE_VISIBLE_HTML_PINS_HASH = "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8";
 const LAYER_FILES = Object.freeze({ "lib/catalog-record-html-proof.mjs": "reader", "lib/record-control.mjs": "recordControl" });
 const REVIEWED_REGISTRATION_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
-const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "06f73fe31ccf6803c12829d61381d257074334a1b241694c8210e82831d0c9db";
-const TEST_REPLAY_MANIFEST_SHA256 = "041650951a2418c45697edece9fb133b219e090cbfccc678586521802740e905";
-const REVIEWED_REGISTRATION_ROOT_SHA256 = "b420891a939da8241efd9e63b15e06c211537526b5781999b97a2a3bb678d970";
-const TEST_REPLAY_ROOT_SHA256 = "5fa82756331fcaa8c64444c7f54ee7c7479813d0bbedfb7fd43a8ae19a41fc4f";
+const REVIEWED_REGISTRATION_MANIFEST_SHA256 = "202ed35eb6d7edaaa35664d91b19eab7f79c6d124ec24b18b7e15ab85a30ed7e";
+const TEST_REPLAY_MANIFEST_SHA256 = "5a7b9c7aab553fb80c032398cc0f06682d7b196688dd676ad535aade4a3cc18b";
+const REVIEWED_REGISTRATION_ROOT_SHA256 = "155c326480bba36cdf44d42aa7e8ea47d6671749996c6fe24ddc76581df68522";
+const TEST_REPLAY_ROOT_SHA256 = "97898cccc07405aafad2f219527e5f84e46b2686dbdbe729b9405898c2139f36";
 const REVIEWED_CANDIDATE_SHA256 = "8ea69809a6b561f6586b27d0d6754d4e463af4c8c482d8bab7a61bb6ebf32437";
 const TEST_CANDIDATE_SHA256 = "4267380d30bc463aeac7c5cdb0a4b9a01b78382030da51810fb6de89ca67a054";
 const AUTHENTICATED_RELEASES = new WeakMap();

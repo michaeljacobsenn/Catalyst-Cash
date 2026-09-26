@@ -409,6 +409,17 @@
           ]
         },
         {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "Earn {value} everywhere you shop"
+          ],
+          "renderings": {
+            "Bean Bucks": "LLBEAN_BEAN_BUCKS"
+          }
+        },
+        {
           "fieldPath": "/dining",
           "basis": "ISSUER_STATED",
           "encoding": "CANONICAL_JSON_SCALAR",
@@ -458,6 +469,17 @@
             "Walmart+ members earn unlimited 5% cash back at Walmart, non-members earn {value}% cash back.",
             "earns unlimited {value}% cash back at Walmart (and 5% cash back for Walmart+ members)"
           ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED_REVIEWED_ALIAS",
+          "encoding": "REVIEWED_IDENTITY_ALIAS",
+          "templates": [
+            "The {value} is issued by Synchrony Bank pursuant to a license by Mastercard International Incorporated."
+          ],
+          "aliases": {
+            "OnePay CashRewards Mastercard": "OnePay CashRewards World Mastercard"
+          }
         },
         {
           "fieldPath": "/catch-all",

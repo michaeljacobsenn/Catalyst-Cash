@@ -11,7 +11,7 @@ import { PRIOR_ROOT, RUNTIME_MANIFEST, verifyRuntime } from "./option-b-installa
 // Derived from the pinned v19 package plus record-proof-rendered.patch, the shared HTML5
 // interpretation layer (source-visible-html.patch) and the reviewed real-page registration
 // package (registration byte policy v3, S3b).
-export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "b420891a939da8241efd9e63b15e06c211537526b5781999b97a2a3bb678d970";
+export const QUALIFIED_RECORD_PROOF_VERIFIER_ROOT = "155c326480bba36cdf44d42aa7e8ea47d6671749996c6fe24ddc76581df68522";
 
 export async function verifyRecordProofNativeVerifier(root) {
   const verified = await verifyRuntime(root, QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);

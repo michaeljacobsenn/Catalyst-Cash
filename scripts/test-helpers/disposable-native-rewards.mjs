@@ -299,7 +299,7 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     const reviewedRealPage = records.length === 1 && f.registrationPages[records[0].recordId];
     const candidateBytes = reviewedRealPage
       ? f.registrationPages[records[0].recordId] : Buffer.from(candidateBody(records, f.rawById));
-    const policyHash = "f22fc599d8c351076200b63e80d05dd802d72a421301b3fe424b3a2ce8d80994";
+    const policyHash = "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf";
     let citation;
     if (reviewedRealPage && registrationIngress) {
       // The caller's ingress (e.g. the production candidate capture) records the capture and its receipt.

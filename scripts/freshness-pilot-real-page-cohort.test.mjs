@@ -11,9 +11,14 @@
 //   * Costco Anywhere Visa Business Card by Citi: the reviewed spec binds all fifteen required
 //     fields through the production builder and the accepted reader, and the compiler still
 //     withholds it under the existing Costco policy debt.
-//   * AA MileUp, L.L.Bean, OnePay, T-Mobile: every fact the page supports is authored and read, and
-//     the record refuses on exactly the fields a named decision still owns (a boolean basis, the
-//     rewards currency, the product name) — never on a guess.
+//   * OnePay CashRewards World Mastercard: the page never prints the catalog's product name, only the
+//     issuer's own ("OnePay CashRewards Mastercard", "OnePay CashRewards Card"); with the reader's
+//     reviewed, source-bound alias (S3c) every required field binds through the production builder,
+//     and the accepted reader verifies the signed anchor.
+//   * AA MileUp, L.L.Bean, T-Mobile: every fact the page supports is authored and read, and the
+//     record refuses on exactly the fields a named decision still owns (a boolean basis, the rewards
+//     currency) — never on a guess. L.L.Bean's currency is read as Bean Bucks and refused as CHANGED
+//     against the plan's CASH.
 //   * BECU, FNBO, Synchrony: no spec; the accepted reader refuses the page's structure or identity
 //     before any fact could be read.
 import crypto from "node:crypto";
@@ -96,14 +101,14 @@ beforeAll(async () => {
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
 /** The production builder over one retained capture, filed under the target record's own source. */
-function bind(bytes, { target, spec = SPEC, page = pages[target], reader = html }) {
+function bind(bytes, { target, spec = SPEC, page = pages[target], reader = html, finalUrl = page.retained.captures.at(-1).sourceUrl }) {
   const contentHash = sha256(bytes);
   const record = recordFor(target);
   return buildPilotAnchorReceiptBindings({
     html: reader, hashJson, plan, records: [record], proofSpec: spec,
     exported: { artifacts: [{ name: "captures/" + contentHash + ".bin", bytes }] },
     receipts: [{ sourceId: "cohort-source", sourceRole: "PRIMARY", sourceRegistryEntryHash: "a".repeat(64),
-      requestedUrl: selectedFor(target).sourceUrl, finalUrl: page.retained.captures.at(-1).sourceUrl,
+      requestedUrl: selectedFor(target).sourceUrl, finalUrl,
       capture: { contentHash, kind: "WATCHER_RAW_RESPONSE_BYTES" }, mediaTypeEssence: "text/html",
       receiptCanonicalHash: "b".repeat(64), retrievedAt: page.response.observedAt,
       redirectHosts: [new URL(selectedFor(target).sourceUrl).hostname.replace(/^www\./u, "")] }],
@@ -119,10 +124,11 @@ const edited = (recordId, edit) => Buffer.from(edit(pages[recordId].bytes.toStri
 const count = (text, needle) => text.split(needle).length - 1;
 
 /** Every page-read fact a spec authors for a record, read against the page with the plan's values. */
-function authoredFacts(recordId, scopeText) {
+function authoredFacts(recordId, scopeText, { except = [] } = {}) {
   const record = recordFor(recordId);
   return Object.fromEntries(specFor(recordId).assertions
-    .filter((entry) => entry.basis === "ISSUER_STATED" || entry.basis === "DERIVED_FROM_ISSUER_TEXT")
+    .filter((entry) => ["ISSUER_STATED", "DERIVED_FROM_ISSUER_TEXT", "ISSUER_STATED_REVIEWED_ALIAS"].includes(entry.basis))
+    .filter((entry) => !except.includes(entry.fieldPath))
     .map((entry) => {
       const assertion = record.requiredAssertions.find((candidate) => candidate.fieldPath === entry.fieldPath);
       const fact = readPilotPageFact({ entry, assertion, scopeText, recordId });
@@ -249,6 +255,52 @@ describe("the business record through the production anchor, the accepted reader
   });
 });
 
+describe("OnePay through the production anchor, the accepted reader and the compiler (TEST keys, historical instant)", () => {
+  const RETRIEVED_AT = pages[ONEPAY].response.observedAt;
+  let f, anchor;
+
+  beforeAll(async () => {
+    f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [ONEPAY],
+      realPages: { [ONEPAY]: pages[ONEPAY].bytes }, proofSpecRecords: SPEC.records,
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      recordExpiryOffsetsMs: { [ONEPAY]: 86_400_000 } });
+    const published = await publishDisposableFullAttempt(f, { now: RETRIEVED_AT, retrievedAtFor: () => RETRIEVED_AT });
+    const inputs = await disposableAnchorAssemblyInputs(f, { now: RETRIEVED_AT, published });
+    anchor = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: SNAPSHOT,
+      signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: published.attempt.attemptId }) });
+    if (!f.ledger.getMeta("governed_release_id")) f.ledger.setMeta("governed_release_id", inputs.releaseId);
+  }, 300_000);
+
+  afterAll(() => f?.cleanup());
+
+  it("the accepted reader (record control, given the receipt's requested URL) verifies the alias-bound anchor", () => {
+    const [binding] = anchor.bindings;
+    expect(binding.recordId).toBe(ONEPAY);
+    expect(binding.sources[0].url).toBe(selectedFor(ONEPAY).sourceUrl);
+    expect(binding.sources[0].captureHash).toBe(sha256(pages[ONEPAY].bytes));
+    expect(binding.assertions).toHaveLength(7);
+    expect(JSON.parse(binding.assertions.find((assertion) => assertion.fieldPath === "/cardKey").locator).valueEncoding)
+      .toBe("REVIEWED_IDENTITY_ALIAS");
+    expect(anchor.verified.receiptProof.rawEvidenceNumerator).toBe(1);
+  });
+
+  it("the compiler prepares the record's binding, and the frozen v6 replay independently proves its consumer row", async () => {
+    const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot,
+      releaseDirectory: anchor.directory, ledger: f.ledger, appSnapshotCommit: SNAPSHOT, asOf: RETRIEVED_AT });
+    const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: RETRIEVED_AT });
+    const outcome = compiled.outcomes.find((candidate) => candidate.recordId === ONEPAY);
+    expect(outcome).toEqual({ cardName: "OnePay CashRewards World Mastercard", reasonCodes: [], recordId: ONEPAY, runtimeBindingPrepared: true });
+    // The consumer row rests on v6's own reading of the page (its claim set and identity proof), never on
+    // the reader's alias: the alias only lets the record-proof path prove what the plan requires.
+    const row = compiled.receipt.rows["OnePay CashRewards World Mastercard"];
+    expect(Object.keys(compiled.receipt.rows)).toEqual(["OnePay CashRewards World Mastercard"]);
+    expect(row).toMatchObject({ observedAt: RETRIEVED_AT, provedClaimIds: ["bonus:0:merchantBrand:0:walmart", "rate:catch-all"] });
+    expect(row.recordEvidenceBinding.sources.map((source) => source.url)).toEqual([selectedFor(ONEPAY).sourceUrl]);
+  });
+});
+
 describe("records held by a named decision: every supported fact authored, the rest refused", () => {
   it("T-Mobile Visa: only the rate binds; the name's one statement is on a display:none FAQ page, which is not read; the currency is never cash back", () => {
     const text = dedicatedText(TMOBILE);
@@ -299,24 +351,33 @@ describe("records held by a named decision: every supported fact authored, the r
     expect([error.code, error.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_EXTRACT_CAPTURE_MISMATCH"]]);
   });
 
-  it("L.L.Bean Mastercard: name and rates bind; Bean Bucks are not cash, and the brand token awaits the reader's vocabulary", () => {
+  it("L.L.Bean Mastercard: name, brand and rates bind; the currency is read as Bean Bucks and refused as CHANGED against CASH", () => {
     const text = dedicatedText(LLBEAN);
-    expect(authoredFacts(LLBEAN, text)).toEqual({
+    expect(authoredFacts(LLBEAN, text, { except: ["/currency"] })).toEqual({
       "/bonusRules/0/merchantBrands/0": ["L.L.Bean", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
       "/bonusRules/0/multiplier": ["5", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
       "/cardKey": ["L.L.Bean Mastercard", "At L.L.Bean upon approval with the L.L.Bean Mastercard ."],
       "/catch-all": ["1", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
       "/dining": ["2", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
     });
+    // The page's currency is its own restricted program, never cash: the record refuses as a material
+    // change until the catalog row carries the program's token (a catalog decision, not a reader one).
     const error = refusal(() => bind(pages[LLBEAN].bytes, { target: LLBEAN }));
-    expect([error.code, missingFields(error)]).toEqual(["PILOT_PROOF_SPEC_INCOMPLETE", "/currency"]);
+    expect([error.code, error.fieldPath, error.observed, error.expected])
+      .toEqual(["PILOT_PROOF_FACT_CHANGED", "/currency", JSON.stringify("LLBEAN_BEAN_BUCKS"), JSON.stringify("CASH")]);
     expect(count(text.toLowerCase(), "cash back")).toBe(0);
+    expect(count(text, "Earn Bean Bucks everywhere you shop")).toBe(3);
     expect(text).toContain("Earn Bean Bucks at L.L.Bean and everywhere Mastercard is accepted");
     expect(text).toContain("1 Bean Buck = $1 savings on your future L.L.Bean purchases");
-    // The reader, not the spec, decides which issuer wording may stand for one of our tokens: the same
-    // construction builds for Costco's reviewed "Costco" and refuses L.L.Bean's unreviewed "L.L.Bean".
+    // The reader, not the spec, decides which issuer wording may stand for one of our tokens: "L.L.Bean"
+    // is now reviewed for merchant brands (as "Costco" is), and "Bean Bucks" is never CASH.
     expect(typeof declaredLocator(BUSINESS, "/bonusRules/0/merchantBrands/0", dedicatedText(BUSINESS))).toBe("string");
-    expect(declaredLocatorRefusal(LLBEAN, "/bonusRules/0/merchantBrands/0", text)).toMatch(/rendered locator is invalid/u);
+    expect(typeof declaredLocator(LLBEAN, "/bonusRules/0/merchantBrands/0", text)).toBe("string");
+    const spec = structuredClone(SPEC);
+    specFor(LLBEAN, spec).assertions.find((entry) => entry.fieldPath === "/currency").renderings = { "Bean Bucks": "CASH" };
+    // A spec that mapped Bean Bucks to CASH would read, and the reader still refuses to build it.
+    const cash = refusal(() => bind(pages[LLBEAN].bytes, { target: LLBEAN, spec: validatePilotProofSpec(spec) }));
+    expect(cash.message).toMatch(/rendered locator is invalid/u);
   });
 
   it("AA MileUp: rates, name, miles and brand are printed; the direct-only rule shape is not", () => {
@@ -338,30 +399,79 @@ describe("records held by a named decision: every supported fact authored, the r
     expect(declaredLocatorRefusal(AA, "/bonusRules/0/merchantBrands/0", text)).toMatch(/rendered locator is invalid/u);
   });
 
-  it("OnePay: rates, brand and currency bind; the page never prints the catalog's product name", () => {
+  it("OnePay: the page never prints the catalog's product name; the reviewed, source-bound alias binds every field", () => {
     const text = dedicatedText(ONEPAY);
     expect(authoredFacts(ONEPAY, text)).toEqual({
       "/bonusRules/0/merchantBrands/0": ["Walmart", "earns unlimited 3% cash back at Walmart (and 5% cash back for Walmart+ members)"],
       "/bonusRules/0/multiplier": ["3", "Walmart+ members earn unlimited 5% cash back at Walmart, non-members earn 3% cash back."],
+      "/cardKey": ["OnePay CashRewards Mastercard",
+        "The OnePay CashRewards Mastercard is issued by Synchrony Bank pursuant to a license by Mastercard International Incorporated."],
       "/catch-all": ["1.5", "After your first 90 days, earn 1.5% cash back everywhere else."],
       "/currency": ["cash back", "It also earns 1.5% cash back on all other purchases, everywhere Mastercard is accepted."],
     });
-    const error = refusal(() => bind(pages[ONEPAY].bytes, { target: ONEPAY }));
-    expect([error.code, missingFields(error)]).toEqual(["PILOT_PROOF_SPEC_INCOMPLETE", "/cardKey"]);
     expect(count(text, "OnePay CashRewards World Mastercard")).toBe(0);
     expect(count(text, "OnePay CashRewards Card")).toBeGreaterThan(5);
-    expect(text).toContain("The OnePay CashRewards Mastercard is issued by Synchrony Bank");
-    // A spec that named the page's own wording would not establish the plan's identity, and the page
-    // names a second, distinct OnePay credit product in the same form: both refuse.
+    const { bindings, resolutions } = bind(pages[ONEPAY].bytes, { target: ONEPAY });
+    expect(bindings[0].assertions.map((assertion) => assertion.fieldPath))
+      .toEqual(recordFor(ONEPAY).requiredAssertions.map((assertion) => assertion.fieldPath));
+    const cardKey = bindings[0].assertions.find((assertion) => assertion.fieldPath === "/cardKey");
+    expect(JSON.parse(cardKey.locator)).toMatchObject({ locatorVersion: 5, valueEncoding: "REVIEWED_IDENTITY_ALIAS",
+      valueText: "OnePay CashRewards Mastercard", declaredValue: "OnePay CashRewards World Mastercard",
+      identityAliasBindings: [{ fieldPath: "/cardKey", sourceUrl: selectedFor(ONEPAY).sourceUrl }] });
+    // Every locator of the record carries the binding, not only the name's.
+    expect(bindings[0].assertions.filter((assertion) => JSON.parse(assertion.locator).kind === "SOURCE_VISIBLE_STRUCTURAL_SCOPE")
+      .every((assertion) => JSON.parse(assertion.locator).identityAliasBindings.length === 1)).toBe(true);
+    expect(resolutions[0].facts.find((fact) => fact.fieldPath === "/cardKey").basis).toBe("ISSUER_STATED_REVIEWED_ALIAS");
+    // Printed wording read as an exact string never proves the catalog name: the issuer's formal name is
+    // a different string, and the question form names a second OnePay credit product too.
     const spec = structuredClone(SPEC);
-    specFor(ONEPAY, spec).assertions.push({ fieldPath: "/cardKey", basis: "ISSUER_STATED", encoding: "EXACT_STRING",
-      templates: ["What is the {value}?"] });
-    const identity = refusal(() => bind(pages[ONEPAY].bytes, { target: ONEPAY, spec: validatePilotProofSpec(spec) }));
-    expect([identity.code, identity.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]]);
-    const fact = refusal(() => readPilotPageFact({ entry: specFor(ONEPAY, spec).assertions.at(-1),
+    Object.assign(specFor(ONEPAY, spec).assertions.find((entry) => entry.fieldPath === "/cardKey"), { basis: "ISSUER_STATED", encoding: "EXACT_STRING" });
+    delete specFor(ONEPAY, spec).assertions.find((entry) => entry.fieldPath === "/cardKey").aliases;
+    const exact = refusal(() => bind(pages[ONEPAY].bytes, { target: ONEPAY, spec: validatePilotProofSpec(spec) }));
+    expect([exact.code, exact.fieldPath]).toEqual(["PILOT_PROOF_FACT_CHANGED", "/cardKey"]);
+    expect(exact.observed).not.toBe(JSON.stringify("OnePay CashRewards World Mastercard"));
+    const question = { fieldPath: "/cardKey", basis: "ISSUER_STATED", encoding: "EXACT_STRING", templates: ["What is the {value}?"] };
+    const fact = refusal(() => readPilotPageFact({ entry: question,
       assertion: recordFor(ONEPAY).requiredAssertions.find((candidate) => candidate.fieldPath === "/cardKey"), scopeText: text, recordId: ONEPAY }));
     expect([fact.code, fact.observed]).toEqual(["PILOT_PROOF_FACT_CONTRADICTORY",
       [JSON.stringify("OnePay CashRewards Card"), JSON.stringify("OnePay Walmart Spend Card")]]);
+    // A spec alias the reader has not reviewed for this record is refused by the reader, not trusted from the spec.
+    const unreviewed = structuredClone(SPEC);
+    specFor(ONEPAY, unreviewed).assertions.find((entry) => entry.fieldPath === "/cardKey").aliases = { "OnePay Card": "OnePay CashRewards World Mastercard" };
+    specFor(ONEPAY, unreviewed).assertions.find((entry) => entry.fieldPath === "/cardKey").templates = ["When you apply for a {value}, you will first be considered"];
+    expect(text).toContain("When you apply for a OnePay Card, you will first be considered");
+    const notReviewed = refusal(() => bind(pages[ONEPAY].bytes, { target: ONEPAY, spec: validatePilotProofSpec(unreviewed) }));
+    expect(notReviewed.message).toMatch(/rendered locator is invalid/u);
+  });
+
+  it("no plan identity's name overlaps a reviewed alias or competing product (a new catalog card that did would refuse every page)", () => {
+    // Review s3c-r2 N2: the reader refuses when a reviewed name overlaps another rival's name, whatever the page says.
+    // This keeps the catalog from reaching that state unnoticed.
+    const table = html.catalogRecordHtmlProofReviewedIdentityAliases();
+    expect(table).not.toBeNull();
+    const words = (value) => ` ${value.toLowerCase()} `;
+    for (const entry of table) {
+      for (const name of [...entry.aliases, ...entry.competingProducts.flat()]) {
+        const overlapping = plan.records.filter((record) => record.recordIdentity?.canonicalEntityId !== entry.canonicalEntityId)
+          .flatMap((record) => (record.recordIdentity?.scopeAnchorFields || []).map((anchor) => String(anchor.value)))
+          .filter((value) => words(value).includes(words(name)) || words(name).includes(words(value)));
+        expect(overlapping, name).toEqual([]);
+      }
+    }
+  });
+
+  it("OnePay: a capture redirected away from the reviewed source applies no alias, even on the same host", () => {
+    const error = refusal(() => bind(pages[ONEPAY].bytes, { target: ONEPAY, finalUrl: "https://www.onepay.com/walmart-spend-card" }));
+    expect([error.code, error.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]]);
+  });
+
+  it("OnePay: a capture filed under any other source applies no alias and refuses", () => {
+    const record = recordFor(ONEPAY);
+    const scoped = html.renderedCatalogRecordHtmlProofScope({ extractText: html.deriveCatalogRecordHtmlProofExtract({ captureBytes: pages[ONEPAY].bytes }).toString("utf8"),
+      captureBytes: pages[ONEPAY].bytes, recordIdentity: record.recordIdentity, siblingRecordIdentities: [],
+      competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(plan.records.map((candidate) => candidate.recordIdentity), record.recordIdentity.canonicalEntityId),
+      sourceUrl: "https://www.onepay.com/" });
+    expect(scoped.errors).toEqual(["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"]);
   });
 });
 
@@ -396,7 +506,7 @@ function declaredLocator(recordId, fieldPath, scopeText) {
   const assertion = record.requiredAssertions.find((candidate) => candidate.fieldPath === fieldPath);
   const fact = readPilotPageFact({ entry, assertion, scopeText, recordId });
   return html.buildCatalogRecordHtmlProofLocator({
-    locatorVersion: 4, sourcePointer: fieldPath, ...fact.locatorInputs, recordIdentity: record.recordIdentity,
+    locatorVersion: 5, sourcePointer: fieldPath, ...fact.locatorInputs, recordIdentity: record.recordIdentity,
     siblingRecordIdentities: [], competingRecordIdentities: html.catalogRecordHtmlProofCompetingIdentities(
       plan.records.map((candidate) => candidate.recordIdentity), record.recordIdentity.canonicalEntityId),
   });

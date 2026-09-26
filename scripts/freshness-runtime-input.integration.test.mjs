@@ -39,7 +39,10 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Re-pinned for the reader's occurrence-counting optimization (S3b, 2026-09-25): reproduced twice,
     // the tree differs from 03e9cfec… (29d15a06) only in lib/catalog-record-html-proof.mjs (equal to
     // its layer pin) and the package manifest and candidate record of its hash.
-    outputRootHash: "9370f107721c38aa72bbb179023933fc778433a32b30bac64d0f67bbb65b0303",
+    // Re-pinned for reviewed identity aliases (S3c, 2026-09-25): reproduced twice, and 9370f107… reproduced
+    // from 7213fa3f; the tree differs only in lib/catalog-record-html-proof.mjs and lib/record-control.mjs
+    // (each equal to its layer pin) and the package manifest and candidate record of their hashes.
+    outputRootHash: "c5a38066ef8185902f8133dc0c1c79d3731c1e9e379fa67d831cbb65a59a2f38",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

@@ -14,13 +14,13 @@ export const REVIEWED_CANDIDATE_SHA256 = "8ea69809a6b561f6586b27d0d6754d4e463af4
 export const REVIEWED_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
 const INPUTS = Object.freeze([
   ["scripts/runtime-patches/pilot-real-page-registration.mjs", "lib/pilot-real-page-registration.mjs",
-    "3f2200a2864312d4e925be36fa15a77a7cbda0d6357c8e0ded11a15e8ea0cc09"],
+    "8134cbfd3614802e8c553ff764059555e1e5da1e3873af3ac6ecb98a597b7896"],
   ["scripts/freshness-pilot-proof-spec.mjs", "lib/pilot-proof-spec.mjs",
-    "1b5bf3ca5032eb04376000d11b32b0ab89adf68d90bb63d3ba64e88bdc89ecf3"],
+    "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86"],
   ["catalog/pilot-real-page-registration.json", "lib/pilot-registration-policy.json",
-    "f22fc599d8c351076200b63e80d05dd802d72a421301b3fe424b3a2ce8d80994"],
+    "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf"],
   ["catalog/pilot-record-proof-spec.json", "lib/pilot-record-proof-spec.json",
-    "7c6add4f4ec4a9185f1d9db94aab35177af39707a786154a7c26136ff8edff2b"],
+    "95fb85bc4253ddd1b037111341e138cbf9a7279f751a89c2068d3d0b9d6bf5e2"],
   ["catalog/option-b-pilot-manifest.json", "lib/pilot-manifest.json",
     "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a"],
 ]);

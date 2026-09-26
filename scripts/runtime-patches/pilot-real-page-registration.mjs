@@ -5,13 +5,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { canonicalJson } from "./control-plane.mjs";
 import {
-  interpretCatalogRecordHtmlDocument, renderedCatalogRecordHtmlProofScope,
+  catalogRecordHtmlProofReviewedIdentityAliases, interpretCatalogRecordHtmlDocument, renderedCatalogRecordHtmlProofScope,
 } from "./catalog-record-html-proof.mjs";
 import {
   assertPilotProofSpecCovers, readPilotPageFact, validatePilotProofSpec,
 } from "./pilot-proof-spec.mjs";
 
-const POLICY_SHA256 = "f22fc599d8c351076200b63e80d05dd802d72a421301b3fe424b3a2ce8d80994";
+const POLICY_SHA256 = "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf";
 const HASH = /^[a-f0-9]{64}$/u;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => { throw Object.assign(new TypeError("real-page registration: " + code), { code }); };
@@ -23,26 +23,37 @@ function readPinnedJson(name, expectedHash) {
   return JSON.parse(bytes);
 }
 
-function reviewedPolicy(packet) {
+// The reviewed record for one requested source URL. Every record in the pinned policy is checked
+// against the pinned manifest and spec before any is used; a URL no record names is refused with the
+// caller's code. A record is registered only for its own source, on its own host.
+function reviewedPolicy(packet, requestedUrl, unmatchedCode) {
   if (packet.schemaVersion !== 2 || packet.registrationPolicyHash !== POLICY_SHA256
     || packet.kind !== "EXPANSION_CANDIDATE" || packet.mutation?.operation !== "ADD_SOURCE") {
     fail("REGISTRATION_POLICY_MISMATCH");
   }
   const policy = readPinnedJson("./pilot-registration-policy.json", POLICY_SHA256);
   if (policy.schemaVersion !== 3 || policy.type !== "reviewed-real-page-source-registration"
-    || policy.records.length !== 1) fail("REGISTRATION_POLICY_INVALID");
-  const manifest = readPinnedJson("./pilot-manifest.json", policy.reviewedPilotManifestSha256);
-  const spec = validatePilotProofSpec(readPinnedJson("./pilot-record-proof-spec.json", policy.reviewedProofSpecSha256));
-  const reviewed = policy.records[0];
-  const selected = manifest.selectedRecords.find((row) => row.surfaceId === reviewed.surfaceId && row.recordId === reviewed.recordId);
-  const specEntry = spec.records.find((row) => row.surfaceId === reviewed.surfaceId && row.recordId === reviewed.recordId);
-  if (!selected || !specEntry || !equal(specEntry, reviewed.proofSpec)
-    || selected.sourceUrl !== reviewed.sourceUrl || selected.recordValueHash !== reviewed.recordValueHash
-    || selected.proofTargetHash !== reviewed.proofTargetHash || selected.sourceHost !== "www.paypal.com"
-    || !equal(selected.allowedHosts, ["www.paypal.com"]) || reviewed.pageShape !== "SINGLE_PRODUCT") {
+    || !Array.isArray(policy.records) || policy.records.length < 1
+    || new Set(policy.records.map((row) => row.sourceUrl)).size !== policy.records.length
+    || new Set(policy.records.map((row) => row.surfaceId + "\u0000" + row.recordId)).size !== policy.records.length) {
     fail("REGISTRATION_POLICY_INVALID");
   }
-  reviewedBytePolicy(reviewed);
+  const manifest = readPinnedJson("./pilot-manifest.json", policy.reviewedPilotManifestSha256);
+  const spec = validatePilotProofSpec(readPinnedJson("./pilot-record-proof-spec.json", policy.reviewedProofSpecSha256));
+  for (const reviewed of policy.records) {
+    const selected = manifest.selectedRecords.find((row) => row.surfaceId === reviewed.surfaceId && row.recordId === reviewed.recordId);
+    const specEntry = spec.records.find((row) => row.surfaceId === reviewed.surfaceId && row.recordId === reviewed.recordId);
+    if (!selected || !specEntry || !equal(specEntry, reviewed.proofSpec)
+      || selected.sourceUrl !== reviewed.sourceUrl || selected.recordValueHash !== reviewed.recordValueHash
+      || selected.proofTargetHash !== reviewed.proofTargetHash
+      || selected.sourceHost !== new URL(reviewed.sourceUrl).hostname
+      || !equal(selected.allowedHosts, [selected.sourceHost]) || reviewed.pageShape !== "SINGLE_PRODUCT") {
+      fail("REGISTRATION_POLICY_INVALID");
+    }
+    reviewedBytePolicy(reviewed);
+  }
+  const reviewed = policy.records.find((row) => row.sourceUrl === requestedUrl);
+  if (!reviewed) fail(unmatchedCode);
   return reviewed;
 }
 
@@ -65,7 +76,7 @@ function reviewedBytePolicy(reviewed) {
     || !Array.isArray(bytePolicy.reviewedDisclosedIds)
     || !bytePolicy.reviewedDisclosedIds.every((id) => typeof id === "string" && id.length > 0)
     || !HASH.test(bytePolicy.proofReaderSha256) || !HASH.test(bytePolicy.interpreterSha256)
-    || !HASH.test(bytePolicy.proofExtractSha256)) {
+    || !HASH.test(bytePolicy.proofExtractSha256) || !reviewedProductHeading(reviewed, bytePolicy.productHeading)) {
     fail("REGISTRATION_POLICY_INVALID");
   }
   if (sha256(fs.readFileSync(new URL("./catalog-record-html-proof.mjs", import.meta.url))) !== bytePolicy.proofReaderSha256
@@ -73,6 +84,23 @@ function reviewedBytePolicy(reviewed) {
     fail("REGISTRATION_POLICY_READER_MISMATCH");
   }
   return bytePolicy;
+}
+
+// Where the page names its product: the one document title starts with the name and its reviewed
+// separator, and the one rendered h1 either is that name ("NAME") or, as reviewed, names no product
+// ("UNNAMED"). The name is the record's catalog value, or a reviewed alias the accepted reader applies
+// to this record for this very source; nothing else may name the product.
+function reviewedProductHeading(reviewed, heading) {
+  if (!heading || typeof heading !== "object" || Array.isArray(heading)
+    || JSON.stringify(Object.keys(heading).sort()) !== JSON.stringify(["h1", "name", "titleSeparator"])
+    || typeof heading.name !== "string" || ![":", " |"].includes(heading.titleSeparator)
+    || !["NAME", "UNNAMED"].includes(heading.h1)) return false;
+  const catalogName = reviewed.requiredAssertions?.find((row) => row.fieldPath === "/cardKey")?.value;
+  if (heading.name === catalogName) return true;
+  const entry = (catalogRecordHtmlProofReviewedIdentityAliases() || []).find((candidate) =>
+    candidate.canonicalEntityId === reviewed.recordIdentity?.canonicalEntityId && candidate.fieldPath === "/cardKey");
+  return Boolean(entry) && entry.value === catalogName && entry.sourceUrl === reviewed.sourceUrl
+    && entry.aliases.includes(heading.name);
 }
 
 // The reviewed page, and nothing more: the same extract, the one title, the same disclosure panels,
@@ -89,7 +117,8 @@ function reviewedPageMatches(reviewed, bytePolicy, bytes) {
     && equal(document.report.disclosedIds, bytePolicy.reviewedDisclosedIds)
     && sha256(document.extract) === bytePolicy.proofExtractSha256)) return false;
   const scoped = renderedCatalogRecordHtmlProofScope({ extractText: document.extract.toString("utf8"), captureBytes: bytes,
-    recordIdentity: reviewed.recordIdentity, siblingRecordIdentities: [], competingRecordIdentities: reviewed.competingRecordIdentities });
+    recordIdentity: reviewed.recordIdentity, siblingRecordIdentities: [], competingRecordIdentities: reviewed.competingRecordIdentities,
+    sourceUrl: reviewed.sourceUrl });
   return scoped.errors.length === 0 && scoped.scopeMode === bytePolicy.reviewedScopeMode;
 }
 
@@ -97,7 +126,7 @@ function reviewedPageMatches(reviewed, bytePolicy, bytes) {
  * and only when its server-rendered source-visible text is the reviewed one. */
 export function assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash }) {
   const reviewed = reviewedPolicy({ schemaVersion: 2, registrationPolicyHash,
-    kind: "EXPANSION_CANDIDATE", mutation: { operation: "ADD_SOURCE" } });
+    kind: "EXPANSION_CANDIDATE", mutation: { operation: "ADD_SOURCE" } }, sourceUrl?.url, "REGISTRATION_RAW_CAPTURE_UNAUTHORIZED");
   if (source.fetchMode !== "HTTP" || source.urls.length !== 1 || source.facts.length !== 1
     || !equal(source.facts[0], reviewed.sourceFact) || sourceUrl.url !== reviewed.sourceUrl
     || sourceUrl.role !== "PRIMARY" || sourceUrl.contentType !== "HTML" || sourceUrl.selector !== null
@@ -112,13 +141,22 @@ export function assertReviewedRawCaptureRequest({ source, sourceUrl, registratio
   });
 }
 
+function specAliasesApplied(entry, reviewed, scoped) {
+  const table = (catalogRecordHtmlProofReviewedIdentityAliases() || []).find((candidate) =>
+    candidate.canonicalEntityId === reviewed.recordIdentity.canonicalEntityId && candidate.fieldPath === entry.fieldPath);
+  return Boolean(table) && table.sourceUrl === reviewed.sourceUrl
+    && (scoped.identityAliasBindings || []).some((binding) => binding.fieldPath === entry.fieldPath && binding.sourceUrl === reviewed.sourceUrl)
+    && Object.entries(entry.aliases).every(([alias, value]) => table.aliases.includes(alias) && value === table.value);
+}
+
 // The product is the page's one document title and its one rendered h1, as the interpretation
 // reads them from the tree (a heading's markup, hidden headings and template titles are not read).
-function productHeading(document, expectedName) {
+function productHeading(document, heading) {
   const normalized = (value) => value.replace(/[®™℠]/gu, "").replace(/\s+/gu, " ").trim();
-  const name = normalized(expectedName);
+  const name = normalized(heading.name);
   if (document.titleElementCount !== 1 || typeof document.title !== "string" || document.h1.length !== 1
-    || normalized(document.h1[0]) !== name || !normalized(document.title).startsWith(name + ":")) {
+    || (heading.h1 === "NAME" && normalized(document.h1[0]) !== name)
+    || !normalized(document.title).startsWith(name + heading.titleSeparator)) {
     fail("REGISTRATION_PRODUCT_IDENTITY_UNPROVEN");
   }
 }
@@ -134,7 +172,7 @@ function responseCharsetIsUtf8(contentType) {
 
 /** Verify one candidate finding against the exact reviewed policy and the verified capture. */
 export function verifyReviewedRealPageFinding({ packet, source, finding, citation, capture }) {
-  const reviewed = reviewedPolicy(packet);
+  const reviewed = reviewedPolicy(packet, source.urls?.[0]?.url, "REGISTRATION_BINDING_MISMATCH");
   const { receipt, bytes } = capture;
   const [sourceUrl] = source.urls;
   if (source.facts.length !== 1 || !equal(source.facts[0], reviewed.sourceFact)
@@ -164,11 +202,11 @@ export function verifyReviewedRealPageFinding({ packet, source, finding, citatio
     sourceSiblingRosters: [{ url: reviewed.sourceUrl, siblings: [] }] };
   assertPilotProofSpecCovers(reviewed.proofSpec, record, reviewed.sourceUrl);
   const document = interpretCatalogRecordHtmlDocument({ captureBytes: bytes });
-  productHeading(document, reviewed.requiredAssertions.find((row) => row.fieldPath === "/cardKey")?.value);
+  productHeading(document, reviewed.registrationBytePolicy.productHeading);
   const extractText = document.extract.toString("utf8");
   const scoped = renderedCatalogRecordHtmlProofScope({ extractText, captureBytes: bytes,
     recordIdentity: reviewed.recordIdentity, siblingRecordIdentities: [],
-    competingRecordIdentities: reviewed.competingRecordIdentities });
+    competingRecordIdentities: reviewed.competingRecordIdentities, sourceUrl: reviewed.sourceUrl });
   if (scoped.errors.length !== 0) fail("REGISTRATION_PRODUCT_IDENTITY_UNPROVEN");
   for (const assertion of reviewed.requiredAssertions) {
     const entry = reviewed.proofSpec.assertions.find((row) => row.fieldPath === assertion.fieldPath);
@@ -177,6 +215,11 @@ export function verifyReviewedRealPageFinding({ packet, source, finding, citatio
     } else if (entry.basis === "INTERNAL_REVIEW_METADATA") {
       if (assertion.fieldPath !== "/lastReviewed") fail("REGISTRATION_METADATA_BASIS_INVALID");
     } else {
+      // A spec may read the product name only through aliases the accepted reader itself applied to
+      // this record for this source (the same entry the daily locator will bind).
+      if (entry.basis === "ISSUER_STATED_REVIEWED_ALIAS" && !specAliasesApplied(entry, reviewed, scoped)) {
+        fail("REGISTRATION_IDENTITY_ALIAS_UNREVIEWED");
+      }
       readPilotPageFact({ entry, assertion, scopeText: scoped.scope, recordId: reviewed.recordId });
     }
   }

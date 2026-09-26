@@ -26,7 +26,7 @@ describe("qualified native record-proof verifier", () => {
     const prepared = await prepareRecordProofNativeVerifier({ priorRuntime, output: root });
     expect(prepared.rootHash).toBe(QUALIFIED_RECORD_PROOF_VERIFIER_ROOT);
     const reader = await import(pathToFileURL(path.join(root, "lib/catalog-record-html-proof.mjs")).href);
-    expect(reader.CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION).toBe(4);
+    expect(reader.CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION).toBe(5);
     expect(verifyAcceptedNativeRuntimeRoot(root)).toBe(root);
     const registration = path.join(root, "lib/pilot-real-page-registration.mjs");
     const reviewedBytes = fs.readFileSync(registration);

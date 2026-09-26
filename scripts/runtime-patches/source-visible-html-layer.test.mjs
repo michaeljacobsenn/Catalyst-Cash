@@ -164,7 +164,8 @@ describe("M5: the contract hash carries the behaviour; version 2 is preserved an
   // Replacement coverage for the runtime's four superseded V2 reader tests (test/catalog-record-html-proof.test.mjs:
   // raw-HTML reduction, single-record whole document, shared-page minimal container, donor and malformed locators).
   // They assert V2 extract bytes and version-3 locators, which contract 3 refuses; the behaviour they protect is
-  // asserted here for version-4 locators on the layered reader, with the capture. Expected values are written by hand.
+  // asserted here for rendered (version-5) locators on the layered reader, with the capture. Expected values are
+  // written by hand.
   it("replaces the superseded V2 reader tests: own container, whole single-record page, donor and malformed locators", async () => {
     const current = await reader(layered);
     const canonical = (value) => value === null || typeof value !== "object" ? JSON.stringify(value)
@@ -178,7 +179,7 @@ describe("M5: the contract hash carries the behaviour; version 2 is preserved an
     const [alpha, beta, gamma] = [identity("card:a", "Alpha Card"), identity("card:b", "Beta Card"), identity("card:c", "Gamma Card")];
     const doc = (body) => Buffer.from('<!doctype html><html><head><meta charset="utf-8"><title>T</title></head><body><main>' + body + "</main></body></html>");
     const section = (name, rate, attributes = "") => `<section${attributes}><h2>${name}</h2><p>Earn ${rate}% cash back</p></section>`;
-    const locator = (target, siblings, context, valueText) => current.buildCatalogRecordHtmlProofLocator({ locatorVersion: 4, recordIdentity: target,
+    const locator = (target, siblings, context, valueText) => current.buildCatalogRecordHtmlProofLocator({ locatorVersion: 5, recordIdentity: target,
       siblingRecordIdentities: siblings, competingRecordIdentities: siblings, sourcePointer: "/rate", context, valueText,
       valueEncoding: "CANONICAL_JSON_SCALAR" });
     const read = (page, text, siblings = [beta], overrides = {}) => current.resolveCatalogRecordHtmlProof({
@@ -187,7 +188,11 @@ describe("M5: the contract hash carries the behaviour; version 2 is preserved an
       expectedCompetingRecordIdentities: siblings, ...overrides });
     const shared = doc(section("Alpha Card", 3) + section("Beta Card", 5));
     const own = locator(alpha, [beta], "Earn 3% cash back", "3");
-    expect(JSON.parse(own).locatorVersion).toBe(4);
+    expect(JSON.parse(own).locatorVersion).toBe(5);
+    // A version-4 locator (no identity-alias binding) is superseded under this contract.
+    const v4 = JSON.parse(own);
+    delete v4.identityAliasBindings;
+    expect(read(shared, canonical({ ...v4, locatorVersion: 4 }))).toEqual({ errors: ["SOURCE_LOCATOR_VERSION_SUPERSEDED"] });
     // Shared page: the record's own container, never its sibling's.
     expect(read(shared, own)).toEqual({ errors: [], value: 3 });
     expect(read(shared, locator(alpha, [beta], "Earn 5% cash back", "5"))).toEqual({ errors: ["SOURCE_LOCATOR_CONTEXT_UNRESOLVED"] });
@@ -198,7 +203,7 @@ describe("M5: the contract hash carries the behaviour; version 2 is preserved an
     // A self-consistent proof built for another record, and malformed locator inputs, fail closed.
     expect(read(doc(section("Gamma Card", 3) + section("Beta Card", 5)), locator(gamma, [beta], "Earn 3% cash back", "3")))
       .toEqual({ errors: ["SOURCE_LOCATOR_RECORD_IDENTITY_MISMATCH"] });
-    expect(read(shared, own.replace('"locatorVersion":4', '"locatorVersion":4,"locatorVersion":4')))
+    expect(read(shared, own.replace('"locatorVersion":5', '"locatorVersion":5,"locatorVersion":5')))
       .toEqual({ errors: ["SOURCE_LOCATOR_CANONICAL_JSON_REQUIRED"] });
     expect(read(shared, own, [beta], { expectedSiblingRecordIdentities: null })).toEqual({ errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] });
     expect(read(shared, own, [beta], { expectedSiblingRecordIdentities: [gamma] })).toEqual({ errors: ["SOURCE_LOCATOR_SIBLING_ROSTER_MISMATCH"] });

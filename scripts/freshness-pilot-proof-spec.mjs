@@ -12,6 +12,10 @@
 //   * DERIVED_FROM_ISSUER_TEXT — one of our string tokens (`CASH`, `costco`) derived from an
 //                                exact issuer wording the spec declares ("cash back", "Costco");
 //                                never a number, never a monetary fact;
+//   * ISSUER_STATED_REVIEWED_ALIAS — the record's product name, where the issuer prints its own
+//                                name for the product and never the catalog's: the printed name
+//                                must be one of the reader's reviewed aliases for this record and
+//                                source, and it proves only the catalog name (`/cardKey`);
 //   * TRANSPORT_RECEIPT        — the URL we requested, proven by the signed transport receipt;
 //   * INTERNAL_REVIEW_METADATA — our own review date, carried and labelled as ours, never
 //                                presented as something the issuer said.
@@ -26,11 +30,14 @@ export const PILOT_PROOF_SPEC_TYPE = "catalog-record-pilot-proof-spec";
 export const PILOT_PROOF_BASES = Object.freeze({
   ISSUER_STATED: "ISSUER_STATED",
   DERIVED_FROM_ISSUER_TEXT: "DERIVED_FROM_ISSUER_TEXT",
+  ISSUER_STATED_REVIEWED_ALIAS: "ISSUER_STATED_REVIEWED_ALIAS",
   TRANSPORT_RECEIPT: "TRANSPORT_RECEIPT",
   INTERNAL_REVIEW_METADATA: "INTERNAL_REVIEW_METADATA",
 });
 const ISSUER_ENCODINGS = new Set(["CANONICAL_JSON_SCALAR", "EXACT_STRING", "GROUPED_DECIMAL_NUMBER"]);
 const INTERNAL_REVIEW_FIELDS = new Set(["/lastReviewed", "/verifiedAt"]);
+// The identity fields a reviewed alias may prove; the reader's own table decides which names.
+const IDENTITY_ALIAS_FIELDS = new Set(["/cardKey"]);
 const PLACEHOLDER = "{value}";
 const HASH = /^[a-f0-9]{64}$/u;
 const TERM_VALUE = /^[A-Za-z0-9_]{1,64}$/u;
@@ -90,6 +97,16 @@ function validateAssertionEntry(entry, where) {
         || !plain(entry.renderings) || Object.keys(entry.renderings).length < 1
         || Object.entries(entry.renderings).some(([rendering, value]) => !auditedText(rendering) || rendering.includes(PLACEHOLDER)
           || typeof value !== "string" || !TERM_VALUE.test(value))) fail("PILOT_PROOF_SPEC_INVALID", where);
+      validateTemplates(entry, where);
+      return;
+    }
+    case PILOT_PROOF_BASES.ISSUER_STATED_REVIEWED_ALIAS: {
+      if (!exactKeys(entry, ["aliases", "basis", "encoding", "fieldPath", "templates"])
+        || entry.encoding !== "REVIEWED_IDENTITY_ALIAS" || !IDENTITY_ALIAS_FIELDS.has(entry.fieldPath)
+        || !plain(entry.aliases) || Object.keys(entry.aliases).length < 1
+        || Object.entries(entry.aliases).some(([alias, value]) => !auditedText(alias) || alias.includes(PLACEHOLDER)
+          || !auditedText(value) || value === alias)
+        || new Set(Object.values(entry.aliases)).size !== 1) fail("PILOT_PROOF_SPEC_INVALID", where);
       validateTemplates(entry, where);
       return;
     }
@@ -169,19 +186,24 @@ function valuePattern(entry) {
     case "GROUPED_DECIMAL_NUMBER": return "(?<![\\p{L}\\p{N}.,])([1-9]\\d{0,2}(?:,\\d{3})+(?:\\.\\d+)?)(?![\\p{N}])";
     case "EXACT_STRING": return "(.+?)";
     case "DECLARED_TERM":
+    case "REVIEWED_IDENTITY_ALIAS":
       // Each wording is a whole token: "cash back" does not match inside "nocash back".
-      return "(" + Object.keys(entry.renderings).sort((left, right) => right.length - left.length || (left < right ? -1 : 1))
+      return "(" + Object.keys(entryWordings(entry)).sort((left, right) => right.length - left.length || (left < right ? -1 : 1))
         .map((rendering) => (/^[\p{L}\p{N}]/u.test(rendering) ? "(?<![\\p{L}\\p{N}])" : "") + escapeRegExp(rendering)
           + (/[\p{L}\p{N}]$/u.test(rendering) ? "(?![\\p{L}\\p{N}])" : "")).join("|") + ")";
     default: return fail("PILOT_PROOF_SPEC_INVALID", entry.encoding);
   }
 }
 
+// A declared term's renderings, or a reviewed alias's names: exact issuer wordings, each standing for one value.
+const entryWordings = (entry) => entry.encoding === "REVIEWED_IDENTITY_ALIAS" ? entry.aliases : entry.renderings;
+
 function decode(entry, valueText) {
   switch (entry.encoding) {
     case "EXACT_STRING": return { ok: true, value: valueText };
-    case "DECLARED_TERM": return Object.hasOwn(entry.renderings, valueText)
-      ? { ok: true, value: entry.renderings[valueText] } : { ok: false };
+    case "DECLARED_TERM":
+    case "REVIEWED_IDENTITY_ALIAS": return Object.hasOwn(entryWordings(entry), valueText)
+      ? { ok: true, value: entryWordings(entry)[valueText] } : { ok: false };
     case "GROUPED_DECIMAL_NUMBER": {
       if (!GROUPED_DECIMAL.test(valueText)) return { ok: false };
       const value = Number(valueText.replaceAll(",", ""));
@@ -251,7 +273,8 @@ export function readPilotPageFact({ entry, assertion, scopeText, recordId }) {
   return {
     locatorInputs: {
       context: chosen.context, contextOccurrence, valueText: chosen.valueText, valueOccurrence,
-      valueEncoding: entry.encoding, declaredValue: entry.encoding === "DECLARED_TERM" ? chosen.decoded.value : null,
+      valueEncoding: entry.encoding,
+      declaredValue: entry.encoding === "DECLARED_TERM" || entry.encoding === "REVIEWED_IDENTITY_ALIAS" ? chosen.decoded.value : null,
     },
     evidence: Object.freeze({
       fieldPath: assertion.fieldPath, basis: entry.basis, encoding: entry.encoding, context: chosen.context,
@@ -288,6 +311,8 @@ export function assertPilotProofSpecCovers(entry, record, sourceUrl) {
       : spec.basis === PILOT_PROOF_BASES.INTERNAL_REVIEW_METADATA ? assertion.role === "LIFECYCLE_SOURCE"
         : spec.basis === PILOT_PROOF_BASES.DERIVED_FROM_ISSUER_TEXT
           ? assertion.role === "SOURCE_FACT" && assertion.type === "string"
+        : spec.basis === PILOT_PROOF_BASES.ISSUER_STATED_REVIEWED_ALIAS
+          ? assertion.role === "SOURCE_FACT" && assertion.type === "string" && IDENTITY_ALIAS_FIELDS.has(assertion.fieldPattern)
           // A page may print a URL (a terms link); the transport receipt proves only the one fetched.
           : true;
     if (!allowed) fail("PILOT_PROOF_SPEC_BASIS_NOT_ALLOWED", `${where}${assertion.fieldPath}: ${spec.basis} for a ${assertion.role}`);
