@@ -301,6 +301,76 @@ describe("OnePay through the production anchor, the accepted reader and the comp
   });
 });
 
+// Review s3c-r2 N1: record control applies OnePay's alias only when the signed receipt was both requested from
+// and finally served from the alias's source. The production builder applies the same rule and so refuses a
+// redirected capture first; here a deliberately defective builder (labelled: it applies the alias whatever the
+// receipt says) builds and signs the anchor, so only record control's own rule stands between it and acceptance.
+describe("record control's own redirect rule, reached past a defective builder (TEST keys, historical instant)", () => {
+  const RETRIEVED_AT = pages[ONEPAY].response.observedAt;
+  const ONEPAY_URL = selectedFor(ONEPAY).sourceUrl;
+  const defectiveBuilder = (reader) => ({ ...reader,
+    renderedCatalogRecordHtmlProofScope: (input) => reader.renderedCatalogRecordHtmlProofScope({ ...input, sourceUrl: ONEPAY_URL }),
+    buildCatalogRecordHtmlProofLocator: (input) => reader.buildCatalogRecordHtmlProofLocator({ ...input, sourceUrl: ONEPAY_URL }),
+    resolveCatalogRecordHtmlProof: (input) => reader.resolveCatalogRecordHtmlProof({ ...input, sourceUrl: ONEPAY_URL }) });
+  // The fixture's TEST transport, except that the signed receipt records the given final URL (same host).
+  const redirectingTransport = (f, provenance, finalUrl) => ({ ...f.transport,
+    documents: ({ source, sourceRegistryHash, attemptId, phase, retrievedAt, valuesByRole = {} }) => source.urls.map((sourceUrl) => {
+      const captureBytes = Buffer.from(String(valuesByRole[sourceUrl.role]), "utf8");
+      const mediaType = "text/html; charset=utf-8";
+      const extraction = provenance.deriveWatcherTransportExtract({ captureBytes, captureKind: provenance.WATCHER_CAPTURE_KINDS.RAW_RESPONSE,
+        mediaType, expectedContentType: sourceUrl.contentType, recipe: source.recipe });
+      const persisted = provenance.persistWatcherTransportReceipt({ context: f.transport.context, stateRoot: f.stateRoot, source,
+        sourceRegistryHash, sourceUrl, attemptId, phase, retrievedAt, requestedUrl: sourceUrl.url, finalUrl,
+        redirectHosts: [new URL(finalUrl).hostname], transportMode: "http", httpStatus: 200, mediaType,
+        transportMetadata: { cacheOutcome: "MISS_STORED", conditionalRequest: false, revalidationStatus: null, attempts: 1, retryCount: 0,
+          retryDelayMs: 0, retryEvents: [] },
+        captureKind: provenance.WATCHER_CAPTURE_KINDS.RAW_RESPONSE, captureBytes, extraction, selectorRef: null, selectorSet: [] });
+      if (!persisted.available) throw new Error(persisted.reasonCode || "TEST_TRANSPORT_PROVENANCE_FAILED");
+      return { role: sourceUrl.role, phase, contentHash: persisted.extractReference.contentHash, objectHash: persisted.extractReference.objectHash,
+        byteLength: persisted.extractReference.byteLength, retrievedAt, selectorRef: null, captureKind: provenance.WATCHER_CAPTURE_KINDS.RAW_RESPONSE,
+        rawContentHash: persisted.rawReference.contentHash, rawObjectHash: persisted.rawReference.objectHash,
+        rawByteLength: persisted.rawReference.byteLength, extractAlgorithm: extraction.algorithm, extractContractHash: extraction.contractHash,
+        automaticBindingEligible: persisted.automaticBindingEligible, provenanceDebtReason: persisted.reasonCode,
+        receiptContentHash: persisted.receiptReference.contentHash, receiptObjectHash: persisted.receiptReference.objectHash,
+        receiptByteLength: persisted.receiptReference.byteLength, receiptCanonicalHash: persisted.receipt.receiptCanonicalHash,
+        receiptSchemaHash: persisted.receipt.schemaHash, signerFingerprint: persisted.receipt.signer.keyFingerprint,
+        trustStoreCanonicalHash: persisted.receipt.signer.trustStoreCanonicalHash };
+    }) });
+  async function anchorThroughDefectiveBuilder(finalUrl) {
+    const f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [ONEPAY],
+      realPages: { [ONEPAY]: pages[ONEPAY].bytes }, proofSpecRecords: SPEC.records,
+      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
+        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
+        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      recordExpiryOffsetsMs: { [ONEPAY]: 86_400_000 } });
+    try {
+      const provenance = await f.native("lib/watcher-transport-provenance.mjs");
+      const published = await publishDisposableFullAttempt({ ...f, transport: redirectingTransport(f, provenance, finalUrl) },
+        { now: RETRIEVED_AT, retrievedAtFor: () => RETRIEVED_AT });
+      const inputs = await disposableAnchorAssemblyInputs(f, { now: RETRIEVED_AT, published });
+      const anchor = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, html: defectiveBuilder(inputs.html), appSnapshotCommit: SNAPSHOT,
+        signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: published.attempt.attemptId }) });
+      return { anchor };
+    } catch (error) {
+      return { error };
+    } finally { f.cleanup(); }
+  }
+
+  it("positive control: the same defective builder over an unredirected capture is accepted (the wrapper alone changes nothing)", async () => {
+    const { anchor, error } = await anchorThroughDefectiveBuilder(ONEPAY_URL);
+    expect(error).toBeUndefined();
+    expect(anchor.bindings[0].sources[0]).toMatchObject({ url: ONEPAY_URL, finalUrl: ONEPAY_URL });
+    expect(anchor.verified.receiptProof.rawEvidenceNumerator).toBe(1);
+  }, 300_000);
+
+  it("a signed receipt redirected on the same host is refused by record control itself, not by the builder", async () => {
+    const redirected = "https://www.onepay.com/walmart-spend-card";
+    const { anchor, error } = await anchorThroughDefectiveBuilder(redirected);
+    expect(anchor).toBeUndefined();
+    expect(String(error?.message)).toContain("record receipt HTML locator proof is invalid: SOURCE_LOCATOR_IDENTITY_ALIAS_BINDING_MISMATCH");
+  }, 300_000);
+});
+
 describe("records held by a named decision: every supported fact authored, the rest refused", () => {
   it("T-Mobile Visa: only the rate binds; the name's one statement is on a display:none FAQ page, which is not read; the currency is never cash back", () => {
     const text = dedicatedText(TMOBILE);
