@@ -12,12 +12,10 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import dnsModule from "node:dns";
 import dnsPromises from "node:dns/promises";
-import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
-import { Readable } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 
@@ -26,13 +24,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES, reconcileAccountedCapturesForConsumer } from "./acquisition-accounted-consumers.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import {
-  accountedStartAttribution, createAccountedRequestScheduler, currentAccountedAdmission, readAcquisitionLedger, reconcileAccountedCaptures,
+  accountedStartAttribution, createAccountedRequestScheduler, readAcquisitionLedger, reconcileAccountedCaptures,
 } from "./acquisition-grant-ledger.mjs";
 import {
   buildRewardsEvidenceTargets, parseRewardsEvidenceAuditArgs, replayRewardsEvidenceObservation, rewardsEvidenceAuditOperations,
   runRewardsEvidenceAudit, stableHash, validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
-import { decodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
 import { reconcileRegistrationJournal } from "./freshness-pilot-registration-capture.mjs";
 import {
   accountedDryRuns, deriveRewardsAcquisitionAttemptId, preflightAccountedRewardsAcquisition,
@@ -40,8 +37,9 @@ import {
   rewardsAcquisitionIdentityHash, runAccountedRewardsAcquisition, verifyRewardsAcquisitionAgainstLedger,
 } from "./rewards-evidence-accounted-acquisition.mjs";
 import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { installTransport, RESPONSES } from "./test-fixtures/rewards-accounted-transport.mjs";
 import {
-  currentRewardsParserExecution, reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy,
+  accountedEligibility, currentRewardsParserExecution, reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy,
 } from "./rewards-evidence-reconciliation.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
 
@@ -68,101 +66,6 @@ const SYNCHRONY = "Synchrony Premier World Mastercard";
 const PDFTOTEXT = !spawnSync("pdftotext", ["-v"]).error;
 // CI images carry no poppler; locally (the exact and verify gates) the real extractor is required.
 const PDF_REQUIRED = !(process.env.CI && !PDFTOTEXT);
-
-// Retained issuer responses, by URL. A retained redirect kept no Location header (redacted), so it
-// is rebuilt from the next retained hop's URL.
-function retainedResponses(fixture) {
-  const bytes = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/retained-evidence", fixture));
-  const captures = JSON.parse(bytes).captures;
-  return captures.map((capture, index) => [capture.sourceUrl, {
-    status: capture.status,
-    headers: { "content-type": capture.headers?.["content-type"] || "text/html",
-      ...(capture.status >= 300 && capture.status < 400 ? { location: captures[index + 1].sourceUrl } : {}) },
-    body: Buffer.from(capture.bodyBase64 || "", "base64"),
-  }]);
-}
-
-// A PDF carrying Alliant's retained normalized capture text: synthetic bytes, real extractor.
-function alliantPdf() {
-  const capture = decodeNormalizedEvidenceCapture(PARENT.observations.find((observation) => observation.cardName === ALLIANT).evidenceCapture);
-  const lines = [];
-  for (const block of capture.blocks) {
-    let line = "";
-    for (const word of block.text.split(/\s+/u)) {
-      if ((line + " " + word).length > 95) { lines.push(line); line = word; } else line = line ? line + " " + word : word;
-    }
-    if (line) lines.push(line);
-    lines.push("");
-  }
-  const objects = [];
-  const add = (body) => { objects.push(body); return objects.length; };
-  const catalogId = add(null);
-  const pagesId = add(null);
-  const fontId = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  const pageIds = [];
-  for (let index = 0; index < lines.length; index += 60) {
-    const escape = (text) => text.replace(/[^\x20-\x7e]/gu, " ").replace(/([\\()])/gu, "\\$1");
-    const content = "BT /F1 9 Tf 12 TL 36 756 Td " + lines.slice(index, index + 60).map((line) => "(" + escape(line) + ") Tj T*").join(" ") + " ET";
-    const contentId = add(`<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`);
-    pageIds.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`));
-  }
-  objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + " 0 R").join(" ")}] /Count ${pageIds.length} >>`;
-  let out = "%PDF-1.4\n";
-  const offsets = [];
-  objects.forEach((body, index) => { offsets.push(Buffer.byteLength(out)); out += `${index + 1} 0 obj\n${body}\nendobj\n`; });
-  const xref = Buffer.byteLength(out);
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` + offsets.map((offset) => String(offset).padStart(10, "0") + " 00000 n \n").join("");
-  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(out, "latin1");
-}
-
-const RESPONSES = new Map([
-  ...retainedResponses("costco-anywhere-visa-capture-7.json"),
-  ...retainedResponses("aadvantage-mileup-capture-1.json"),
-  ...retainedResponses("becu-cash-back-capture-5.json"),
-  ...retainedResponses("paypal-cashback-capture-11.json"),
-  ...retainedResponses("synchrony-mastercards-capture-13.json"),
-  [targetByName.get(ALLIANT).sourceUrl, { status: 200, headers: { "content-type": "application/pdf" }, body: alliantPdf() }],
-]);
-
-// The in-process transport substitute, installed before the guard (which then wraps it). It records,
-// at call time, whether the ledger already held this hop's START.
-function installTransport({ ledgerPath, behaviours = {} }) {
-  const calls = [];
-  const realRequest = https.request;
-  const realLookup = dnsModule.promises.lookup;
-  https.request = function retainedIssuer(url, options, callback) {
-    const key = String(url);
-    const slot = currentAccountedAdmission();
-    calls.push({ url: key, at: Date.now(), startedBeforeRequest: Boolean(slot) && readAcquisitionLedger(ledgerPath).records
-      .some((record) => record.type === "START" && record.transport === accountedStartAttribution(slot.attemptId, slot.index)) });
-    const request = new EventEmitter();
-    // Run synchronously inside the admitted request, where a TLS connection of its own is possible.
-    behaviours[key]?.duringRequest?.();
-    let settled = false;
-    const fail = (error) => { if (!settled) { settled = true; request.emit("error", error); } };
-    options?.signal?.addEventListener("abort", () => fail(Object.assign(new Error("aborted"), { name: "AbortError" })));
-    request.end = () => {
-      const behaviour = behaviours[key] || {};
-      setTimeout(() => {
-        try { behaviour.before?.(); } catch (error) { fail(error); return; }
-        if (settled) return;
-        const fixture = behaviour.response || RESPONSES.get(key);
-        if (!fixture) { fail(new Error("no retained response for " + key)); return; }
-        settled = true;
-        const response = Readable.from([fixture.body]);
-        response.statusCode = fixture.status;
-        response.headers = { ...fixture.headers };
-        callback(response);
-      }, behaviour.delayMs ?? 0);
-      return request;
-    };
-    return request;
-  };
-  dnsModule.promises.lookup = async () => [{ address: "93.184.216.34", family: 4 }];
-  return { calls, restore() { https.request = realRequest; dnsModule.promises.lookup = realLookup; } };
-}
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "s3e-accounted-"));
 const freshLedger = (name, seed = "") => {
@@ -199,10 +102,9 @@ async function accountedRun({ cards, maxStarts = 5 * cards.length, ledgerPath, p
 }
 
 async function directRun({ cards, ledgerPath, behaviours, timeoutMs = 8_000, maxStarts = 5 * cards.length }) {
-  const parentsByName = new Map(PARENT.observations.map((observation) => [observation.cardName, observation]));
   const selected = cards.map((cardName) => targetByName.get(cardName));
   const test = { ledgerPath, label: "direct" };
-  const preflight = preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts, timeoutMs, test });
+  const preflight = preflightAccountedRewardsAcquisition({ selected, eligibility: eligibilityFor(PARENT, selected), maxStarts, timeoutMs, test });
   const transport = installTransport({ ledgerPath, behaviours });
   try {
     return { ...await runAccountedRewardsAcquisition({ preflight, selected, maxStarts, timeoutMs, freshnessSlaDays: SLA }),
@@ -210,6 +112,10 @@ async function directRun({ cards, ledgerPath, behaviours, timeoutMs = 8_000, max
   } finally {
     transport.restore();
   }
+}
+
+function eligibilityFor(parentArtifact, selected) {
+  return new Map(selected.map((target) => [target.cardName, accountedEligibility({ parentArtifact, target })]));
 }
 
 function reconcileWith({ newObservations, promotionAuthority, parent = PARENT, policy }) {
@@ -337,7 +243,7 @@ describe("S3e clean promotion through the real construction (T1–T4)", () => {
           only: "costco anywhere visa card by citi", acceptTestAcquisition: true,
           reconciliation: { parentArtifactBytes: bytes, policy: policyFor(existing) } },
         catalog, freshnessSlaDays: SLA, targets, existing, operations: testOperations([], []) }))
-        .rejects.toThrow(/promoted current evidence.*D-C7-1b/u);
+        .rejects.toThrow(/promoted current evidence; only an accounted run refreshes it/u);
     } finally {
       transport.restore();
     }
@@ -488,7 +394,7 @@ describe("S3e promotion predicates, one refusal each (T6–T15)", () => {
     const [observation] = becu.fetched;
     const forged = { decide: () => ({ promote: true, promotion: { attemptId: observation.acquisition.attemptId, startsSha256: "0".repeat(64) } }) };
     expect(decisionFor(reconcileWith({ newObservations: becu.fetched, promotionAuthority: forged }), BECU))
-      .toEqual({ cardName: BECU, decision: "REFUSED", reason: "PROMOTION_AUTHORITY_UNRECOGNIZED" });
+      .toEqual({ cardName: BECU, decision: "REFUSED", kind: "PROMOTE_OVER_V5", reason: "PROMOTION_AUTHORITY_UNRECOGNIZED" });
   });
 
   it("T8: a copy of this run's observation is not this run's observation", () => {
@@ -652,31 +558,27 @@ describe("S3e refusals before any START (T18, T19, C2, M12)", () => {
     const v6Parent = structuredClone(PARENT);
     v6Parent.observations.find((observation) => observation.cardName === BECU).algorithmVersion = V6;
     delete v6Parent.observationsHash;
-    await refusedWithNothingSpent({ cards: [BECU], parentBytes: Buffer.from(JSON.stringify(v6Parent)) }, /ACQUISITION_PARENT_NOT_V5/u);
+    await refusedWithNothingSpent({ cards: [BECU], parentBytes: Buffer.from(JSON.stringify(v6Parent)) }, /ACQUISITION_CARD_INELIGIBLE: .*CURRENT_NOT_PROMOTABLE/u);
     const missing = structuredClone(PARENT);
     missing.observations = missing.observations.filter((observation) => observation.cardName !== BECU);
     delete missing.observationsHash;
-    await refusedWithNothingSpent({ cards: [BECU], parentBytes: Buffer.from(JSON.stringify(missing)) }, /ACQUISITION_PARENT_MISSING/u);
+    await refusedWithNothingSpent({ cards: [BECU], parentBytes: Buffer.from(JSON.stringify(missing)) }, /ACQUISITION_CARD_INELIGIBLE: .*NO_UNRESOLVED_HISTORY/u);
     await refusedWithNothingSpent({ cards: [BECU], maxStarts: 4 }, /ACQUISITION_RUN_BUDGET_INVALID/u);
     await refusedWithNothingSpent({ cards: [BECU], maxStarts: 400 }, /ACQUISITION_RUN_BUDGET_INVALID/u);
     await refusedWithNothingSpent({ cards: [BECU, BECU.replace("BECU", "Nope")] }, /not an allowed target/u);
 
-    const debtLedger = freshLedger("debt-parent");
-    const becu = targetByName.get(BECU).sourceUrl;
-    const withDebt = await accountedRun({ cards: [BECU], ledgerPath: debtLedger,
-      behaviours: { [becu]: { response: { status: 203, headers: { "content-type": "text/html" }, body: RESPONSES.get(becu).body } } } });
-    expect(debtFor(withDebt.artifact, BECU)).toBeDefined();
-    const withDebtBytes = Buffer.from(JSON.stringify(withDebt.artifact, null, 2) + "\n");
-    await refusedWithNothingSpent({ cards: [BECU], parentBytes: withDebtBytes }, /already carries policy debt/u);
+    // Inherited policy debt now arises only from a non-accounted replacement (S3f: accounted refusals
+    // are attempts), so the debt parent is built by the non-writing prepare construction.
+    const fetched = (await directRun({ cards: [BECU], ledgerPath: freshLedger("debt-source") })).fetched[0];
+    const { acquisition: _acquisition, ...unaccounted } = fetched;
+    const prepared = await runRewardsEvidenceAuditConstruction({
+      options: { mode: "prepare", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs: 8_000,
+        reconciliation: { parentArtifactBytes: PARENT_BYTES, policy: policyFor(PARENT), newObservations: [unaccounted] } },
+      catalog, freshnessSlaDays: SLA, targets, existing: PARENT, operations: testOperations([], []) });
+    expect(debtFor(prepared.artifact, BECU)).toBeDefined();
+    const withDebtBytes = Buffer.from(JSON.stringify(prepared.artifact, null, 2) + "\n");
+    await refusedWithNothingSpent({ cards: [BECU], parentBytes: withDebtBytes }, /ACQUISITION_CARD_INELIGIBLE: .*INHERITED_POLICY_DEBT/u);
   }, 90_000);
-
-  it("T18/H7: a promoted parent is refused by accounted mode (D-C7-1b)", async () => {
-    const ledgerPath = freshLedger("promoted-parent");
-    const first = await accountedRun({ cards: [BECU], ledgerPath });
-    const bytes = Buffer.from(JSON.stringify(first.artifact, null, 2) + "\n");
-    await refusedWithNothingSpent({ cards: [BECU], parentBytes: bytes, ledgerPath: freshLedger("promoted-parent-2") },
-      /ACQUISITION_PARENT_NOT_V5.*D-C7-1b/u);
-  }, 60_000);
 
   it("C2: an accounted run refuses a construction handed a substitute fetch or validator", async () => {
     for (const substitute of [{ fetchObservation: async () => ({}) }, { validateArtifact: () => ({ structuralErrors: [] }) }]) {
@@ -687,12 +589,12 @@ describe("S3e refusals before any START (T18, T19, C2, M12)", () => {
 
   it("M12: a TEST ledger at the approved path or outside the temporary directory is refused; production never runs under the test runner", () => {
     const selected = [targetByName.get(BECU)];
-    const parentsByName = new Map(PARENT.observations.map((observation) => [observation.cardName, observation]));
+    const eligibility = eligibilityFor(PARENT, selected);
     for (const ledgerPath of [APPROVED_ACQUISITION_LEDGER, path.join(ROOT, "scripts", "s3e-refused.jsonl")]) {
-      expect(() => preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts: 5, timeoutMs: 8_000, test: { ledgerPath, label: "x" } }))
+      expect(() => preflightAccountedRewardsAcquisition({ selected, eligibility, maxStarts: 5, timeoutMs: 8_000, test: { ledgerPath, label: "x" } }))
         .toThrow(expect.objectContaining({ code: "ACQUISITION_TEST_LEDGER_REFUSED" }));
     }
-    expect(() => preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts: 5, timeoutMs: 8_000 }))
+    expect(() => preflightAccountedRewardsAcquisition({ selected, eligibility, maxStarts: 5, timeoutMs: 8_000 }))
       .toThrow(expect.objectContaining({ code: "ACQUISITION_PRODUCTION_UNDER_TEST_RUNNER" }));
   });
 
@@ -723,7 +625,8 @@ describe("S3e refusals before any START (T18, T19, C2, M12)", () => {
 
   it("C7/R3-3: the dry-run authority promotes only the synthetic TEST observations it built, which production validation refuses", () => {
     const [failed, promoted] = accountedDryRuns([targetByName.get(BECU)], { timeoutMs: 8_000 });
-    expect(failed.authority).toBeNull();
+    // The failed outcome runs under an authority that promotes nothing (S3f: accounted refusals are attempts).
+    expect(failed.authority.decide(failed.observations[0])).toMatchObject({ promote: false });
     expect(promoted.observations[0].acquisition).toMatchObject({ test: true, grantId: "TEST:dry-run" });
     expect(decisionFor(reconcileWith({ newObservations: promoted.observations, promotionAuthority: promoted.authority }), BECU))
       .toMatchObject({ decision: "PROMOTED" });
@@ -754,9 +657,8 @@ describe("S3e refusals before any START (T18, T19, C2, M12)", () => {
 
   it("N2: a preflight is single-use; a second run from it spends nothing and leaves the first run's promotions intact", async () => {
     const ledgerPath = freshLedger("reused");
-    const parentsByName = new Map(PARENT.observations.map((observation) => [observation.cardName, observation]));
     const selected = [targetByName.get(BECU)];
-    const preflight = preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts: 5, timeoutMs: 8_000,
+    const preflight = preflightAccountedRewardsAcquisition({ selected, eligibility: eligibilityFor(PARENT, selected), maxStarts: 5, timeoutMs: 8_000,
       test: { ledgerPath, label: "reused" } });
     const transport = installTransport({ ledgerPath });
     try {

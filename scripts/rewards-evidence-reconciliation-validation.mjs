@@ -9,6 +9,7 @@ import {
 import {
   canonicalRewardsEvidenceHistoryHash,
   reconciliationPolicyDisposition,
+  retryPredecessorFor,
   rewardsPromotionPairRefusal,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
@@ -201,12 +202,16 @@ export function validateReconciledRewardsEvidenceHistory({
     const expected = reconciliationPolicyDisposition(artifact.reconciliationPolicy, parent || null, target);
     const association = policyDebtAssociation(entry);
     const cardName = recordKey(entry?.observation);
+    // A carried entry was judged in its own generation (the predecessor recursion); it is never
+    // re-judged against a parent or target that has since moved on (it must stay byte-equal).
+    const carried = parentPolicyDebt.has(association) && equal(parentPolicyDebt.get(association), entry);
     if (!entry || entry.schemaVersion !== 1 || typeof entry.disposition !== "string"
       || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(entry.archivedAt || "")
       || !/^[a-f0-9]{64}$/.test(entry.targetHash || "") || !entry.observation
-      || !target || !equal(observationIdentity(entry.observation), observationIdentity(target))
-      || entry.targetHash !== canonicalRewardsEvidenceHistoryHash(observationIdentity(target))
-      || entry.disposition !== expected || policyDebtByAssociation.has(association)
+      || (!carried && (!target || !equal(observationIdentity(entry.observation), observationIdentity(target))
+        || entry.targetHash !== canonicalRewardsEvidenceHistoryHash(observationIdentity(target))
+        || entry.disposition !== expected))
+      || policyDebtByAssociation.has(association)
       || policyDebtByCardName.has(cardName)) {
       errors.push("POLICY_DEBT_ASSOCIATION_INVALID");
     }
@@ -265,6 +270,72 @@ export function validateReconciledRewardsEvidenceHistory({
   for (const [association, entry] of parentRetained) {
     if (!equal(historyByAssociation.get(association), entry)) errors.push("RETAINED_HISTORY_PREDECESSOR_MISMATCH");
   }
+  // Carried logs (P3): each child keeps its parent's entries byte-equal; only new entries are judged.
+  const carriedLog = (field, label) => {
+    const entries = artifact[field] === undefined ? [] : artifact[field];
+    const parentEntries = parentArtifact[field] === undefined ? [] : parentArtifact[field];
+    if (!Array.isArray(entries) || !Array.isArray(parentEntries)) {
+      errors.push(label + "_SHAPE_INVALID");
+      return { fresh: [], all: [] };
+    }
+    const hashField = field + "Hash";
+    if (entries.length === 0 ? artifact[hashField] !== undefined || artifact[field] !== undefined
+      : artifact[hashField] !== canonicalRewardsEvidenceHistoryHash(entries)) {
+      errors.push(label + "_HASH_MISMATCH");
+    }
+    const childHashes = new Set(entries.map((entry) => canonicalRewardsEvidenceHistoryHash(entry)));
+    const parentHashes = new Set(parentEntries.map((entry) => canonicalRewardsEvidenceHistoryHash(entry)));
+    if ([...parentHashes].some((hash) => !childHashes.has(hash))) errors.push(label + "_PREDECESSOR_MISMATCH");
+    return { fresh: entries.filter((entry) => !parentHashes.has(canonicalRewardsEvidenceHistoryHash(entry))), all: entries };
+  };
+  const resolutions = carriedLog("retainedResolutions", "ACQUISITION_RESOLUTIONS");
+  const attempts = carriedLog("acquisitionAttempts", "ACQUISITION_ATTEMPTS");
+  const currentsByName = new Map((artifact.observations || []).map((observation) => [recordKey(observation), observation]));
+  const consumedHistory = new Set();
+  for (const resolution of resolutions.all) {
+    const key = historyAssociation(resolution?.history || {});
+    if (consumedHistory.has(key)) errors.push("ACQUISITION_RESOLUTION_INVALID");
+    consumedHistory.add(key);
+  }
+  // A new resolution (P3) holds when this card had no current in the parent, and its one unconsumed
+  // v5 retained history entry (inherited, as the parent consumed it) is the predecessor of this
+  // run's own current, under every pair predicate.
+  const resolvedNow = new Map();
+  for (const resolution of resolutions.fresh) {
+    const cardName = resolution?.cardName;
+    const current = currentsByName.get(cardName);
+    const target = targetByName.get(cardName);
+    const { entry } = retryPredecessorFor({ retainedHistory: parentArtifact.retainedHistory || [],
+      retainedResolutions: parentArtifact.retainedResolutions || [], cardName });
+    const holds = Boolean(resolution && Object.keys(resolution).sort().join(",") === "attemptId,cardName,history,resolvedAt,schemaVersion,startsSha256"
+      && resolution.schemaVersion === 1 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(resolution.resolvedAt || "")
+      && resolution.history && Object.keys(resolution.history).sort().join(",") === "parentArtifactHash,parentObservationHash"
+      && typeof cardName === "string" && !parentByName.has(cardName) && !resolvedNow.has(cardName)
+      && current && target && entry && historyAssociation(entry) === historyAssociation(resolution.history)
+      && equal(historyByAssociation.get(historyAssociation(entry)), entry)
+      && current.acquisition?.attemptId === resolution.attemptId && Array.isArray(current.acquisition?.starts)
+      && resolution.startsSha256 === rewardsAcquisitionStartsSha256(current.acquisition.starts)
+      && rewardsPromotionPairRefusal({ parent: entry.observation, replacement: current, target,
+        policy: artifact.reconciliationPolicy }) === null);
+    if (!holds) {
+      errors.push("ACQUISITION_RESOLUTION_INVALID");
+      continue;
+    }
+    resolvedNow.set(cardName, resolution);
+  }
+  for (const attempt of attempts.fresh) {
+    const target = targetByName.get(attempt?.cardName);
+    const observation = attempt?.observation;
+    if (!attempt || Object.keys(attempt).sort().join(",") !== "archivedAt,cardName,observation,reason,schemaVersion"
+      || attempt.schemaVersion !== 1 || typeof attempt.reason !== "string" || attempt.reason.length === 0
+      || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(attempt.archivedAt || "")
+      || !observation || observation.cardName !== attempt.cardName || !target
+      || !equal(observationIdentity(observation), observationIdentity(target))
+      // A refusal before admission has no START and no block; it can never be a successful fetch.
+      || (!Object.hasOwn(observation, "acquisition") && observation.fetchStatus === "OK")) {
+      errors.push("ACQUISITION_ATTEMPT_INVALID");
+    }
+  }
   const currentByName = new Map();
   for (const observation of artifact.observations) {
     const key = recordKey(observation);
@@ -278,11 +349,13 @@ export function validateReconciledRewardsEvidenceHistory({
       errors.push("CURRENT_OBSERVATION_TARGET_MISMATCH");
     }
     const parent = parentByName.get(key);
-    if (!parent) {
+    if (!parent && !resolvedNow.has(key)) {
       errors.push("CURRENT_OBSERVATION_PARENT_REQUIRED");
     }
+    // A refresh (P2) keeps the identity and changes the observation; it is accounted by its promotion.
     if (parent && equal(observationIdentity(observation), observationIdentity(parent))
-      && !equal(observation, parent)) {
+      && !equal(observation, parent) && !promotionHolds({ parent, current: observation, target,
+        retained: historyByImmediateParentHash.get(canonicalRewardsEvidenceHistoryHash(parent)), policy: artifact.reconciliationPolicy })) {
       errors.push("CURRENT_OBSERVATION_PARENT_MISMATCH");
     }
   }
@@ -321,11 +394,15 @@ export function validateReconciledRewardsEvidenceHistory({
     expectedDispositions.push({ cardName, ...expected });
   }
   for (const [cardName] of currentByName) {
-    if (!parentByName.has(cardName)) errors.push("CURRENT_OBSERVATION_NOT_ELIGIBLE");
+    if (!parentByName.has(cardName) && !resolvedNow.has(cardName)) errors.push("CURRENT_OBSERVATION_NOT_ELIGIBLE");
   }
   for (const [cardName, debt] of policyDebtByCardName) {
     if (parentByName.has(cardName)) continue;
     expectedDispositions.push(expectedDisposition(cardName, debt.disposition, false));
+  }
+  for (const [cardName] of resolvedNow) {
+    if (policyDebtByCardName.has(cardName)) continue;
+    expectedDispositions.push(expectedDisposition(cardName, "RESOLVED_FROM_RETAINED_HISTORY", false));
   }
   expectedDispositions.sort((left, right) => compareCodePoints(left.cardName, right.cardName));
   if (!Array.isArray(artifact.dispositions) || !equal(artifact.dispositions, expectedDispositions)) {
@@ -346,12 +423,19 @@ export function validateReconciledRewardsEvidenceHistory({
   for (const [key, value] of Object.entries(expectedAccounting)) {
     if (!equal(artifact.accounting[key], value)) errors.push("RECONCILIATION_ACCOUNTING_MISMATCH:" + key);
   }
+  // Present exactly when the lineage has them.
+  for (const [key, entries] of [["retainedResolutionCount", resolutions.all], ["acquisitionAttemptCount", attempts.all]]) {
+    if (entries.length === 0 ? Object.hasOwn(artifact.accounting, key) : artifact.accounting[key] !== entries.length) {
+      errors.push("RECONCILIATION_ACCOUNTING_MISMATCH:" + key);
+    }
+  }
   // Every acquisition block in the artifact (current, retained, policy debt), and each promotion
   // record exactly once.
   const lineage = [
     ...artifact.observations,
     ...artifact.retainedHistory.map((entry) => entry?.observation),
     ...artifact.policyDebt.map((entry) => entry?.observation),
+    ...attempts.all.map((entry) => entry?.observation),
   ].filter(Boolean);
   const blocks = lineage.filter((observation) => Object.hasOwn(observation, "acquisition"));
   for (const observation of blocks) {
@@ -368,6 +452,11 @@ export function validateReconciledRewardsEvidenceHistory({
       errors.push("ACQUISITION_PROMOTION_RECORD_INVALID");
     }
     promotions.add(attemptId);
+  }
+  // An attempt id has one promotion record or one resolution, never both, never twice.
+  for (const resolution of resolutions.all) {
+    if (typeof resolution?.attemptId !== "string" || promotions.has(resolution.attemptId)) errors.push("ACQUISITION_RESOLUTION_INVALID");
+    promotions.add(resolution?.attemptId);
   }
   let acquisitionLedgerVerified = blocks.length === 0 ? null : false;
   const acquisitionTest = blocks.some((observation) => observation.acquisition?.test === true);

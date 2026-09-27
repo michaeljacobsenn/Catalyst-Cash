@@ -129,12 +129,16 @@ export function isValidReconciliationPolicy(policy) {
 }
 
 /**
- * The D-C7-1 predicates on the pair itself (no ledger): a v5 parent with no acquisition, a current
- * v6 target, a valid policy, and a replacement fetched fresh (not replayed, not revalidated) that
- * returned exactly 200 and reads VERIFIED under v6. Returns null when they hold, else the reason.
+ * The D-C7-1 predicates on the pair itself (no ledger): a current v6 target, a valid policy, and a
+ * replacement fetched fresh (not replayed, not revalidated) that returned exactly 200 and reads
+ * VERIFIED under v6. Its predecessor is either v5 with no acquisition, or (a refresh, P2) a
+ * promoted v6 observation for the same target that the replacement is strictly newer than.
+ * Returns null when they hold, else the reason.
  */
 export function rewardsPromotionPairRefusal({ parent, replacement, target, policy }) {
-  if (parent?.algorithmVersion !== V5 || Object.hasOwn(parent || {}, "acquisition")) return "PROMOTION_PARENT_NOT_V5";
+  const v5Predecessor = parent?.algorithmVersion === V5 && !Object.hasOwn(parent || {}, "acquisition");
+  const promotedPredecessor = parent?.algorithmVersion === V6 && Boolean(parent?.acquisition) && typeof parent.acquisition === "object";
+  if (!v5Predecessor && !promotedPredecessor) return "PROMOTION_PARENT_NOT_V5";
   if (CURRENT_IDENTITY !== V6 || target?.algorithmVersion !== CURRENT_IDENTITY) return "PROMOTION_TARGET_NOT_CURRENT";
   if (!validatePolicy(policy)) return "PROMOTION_POLICY_INVALID";
   if (replacement?.replayedFromAlgorithmVersion != null || replacement?.replayedFromObservationHash != null) return "PROMOTION_REPLAYED";
@@ -144,7 +148,68 @@ export function rewardsPromotionPairRefusal({ parent, replacement, target, polic
   if (replacement?.httpStatus !== 200) return "PROMOTION_HTTP_NOT_200";
   if (replacement?.semanticStatus !== "VERIFIED") return "PROMOTION_NOT_VERIFIED";
   if (!replacement?.acquisition || typeof replacement.acquisition !== "object") return "PROMOTION_UNACCOUNTED";
+  if (promotedPredecessor) {
+    if (!identitiesEqual(observationIdentity(parent), observationIdentity(target))) return "PROMOTION_PARENT_TARGET_CHANGED";
+    if (!(Date.parse(replacement.observedAt) > Date.parse(parent.observedAt))) return "PROMOTION_NOT_NEWER";
+  }
   return null;
+}
+
+const RETRY_DISPOSITIONS = new Set(["SEMANTIC_SUCCESSOR_REQUIRED", "EXACT_DERIVATIVE"]);
+const historyKey = (value) => value.parentArtifactHash + "\u0000" + value.parentObservationHash;
+
+/**
+ * The retry predecessor (P3) of a card with no current observation: its one retained entry that is
+ * unresolved (successor required, or the Costco derivative), unconsumed (no resolution names it),
+ * and a v5 observation with no acquisition. Anything else is ineligible, with the reason.
+ */
+export function retryPredecessorFor({ retainedHistory = [], retainedResolutions = [], cardName }) {
+  const consumed = new Set(retainedResolutions.map((resolution) => historyKey(resolution?.history || {})));
+  const candidates = retainedHistory.filter((entry) => entry?.observation?.cardName === cardName
+    && RETRY_DISPOSITIONS.has(entry.disposition) && !consumed.has(historyKey(entry)));
+  if (candidates.length !== 1) return { entry: null, reason: candidates.length === 0 ? "NO_UNRESOLVED_HISTORY" : "AMBIGUOUS_HISTORY" };
+  const [entry] = candidates;
+  if (entry.observation.algorithmVersion !== V5 || Object.hasOwn(entry.observation, "acquisition")) return { entry: null, reason: "HISTORY_NOT_V5" };
+  return { entry, reason: null };
+}
+
+/**
+ * The evaluator sources a reconciled parent was produced under, against the ones running now.
+ * Returns null when they are the same (or the parent is not reconciled), else the changed paths. A
+ * change is diagnosed, never blessed: that lineage cannot be extended by this evaluator.
+ */
+export function evaluatorSourceChange(parentArtifact) {
+  const recorded = parentArtifact?.reconciliationPolicy?.parserSourceIdentity;
+  if (!recorded) return null;
+  const running = currentRewardsParserExecution();
+  if (running && hasCurrentRewardsParserExecution(recorded)) return null;
+  const hashes = (identity) => new Map((identity?.sourceFiles || []).map((file) => [file.dependencyPath, file.dependencyHash]));
+  const before = hashes(recorded);
+  const after = hashes(running);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file) !== after.get(file)).sort(compareCodePoints);
+  return changed.length > 0 ? changed : ["(evaluator identity record)"];
+}
+
+/**
+ * How an accounted run may treat one selected card, decided before any START: promote over its v5
+ * current, refresh its promoted v6 current, retry it from its retained v5 history, or not at all.
+ */
+export function accountedEligibility({ parentArtifact, target }) {
+  const cardName = target?.cardName;
+  if ((parentArtifact?.policyDebt || []).some((entry) => entry?.observation?.cardName === cardName)) {
+    return { kind: "INELIGIBLE", reason: "INHERITED_POLICY_DEBT" };
+  }
+  const parent = (parentArtifact?.observations || []).find((observation) => observation?.cardName === cardName);
+  if (parent) {
+    if (parent.algorithmVersion === V5 && !Object.hasOwn(parent, "acquisition")) return { kind: "PROMOTE_OVER_V5", reason: null };
+    if (parent.algorithmVersion === V6 && parent.acquisition && identitiesEqual(observationIdentity(parent), observationIdentity(target))) {
+      return { kind: "REFRESH", reason: null };
+    }
+    return { kind: "INELIGIBLE", reason: "CURRENT_NOT_PROMOTABLE" };
+  }
+  const { entry, reason } = retryPredecessorFor({ retainedHistory: parentArtifact?.retainedHistory || [],
+    retainedResolutions: parentArtifact?.retainedResolutions || [], cardName });
+  return entry ? { kind: "RETRY_FROM_RETAINED", reason: null } : { kind: "INELIGIBLE", reason };
 }
 
 /** Source identity is observational; only a named semantic profile can classify a transition. */
@@ -263,6 +328,11 @@ export function validateRewardsEvidenceReconciliationInput({ parentArtifact, par
   uniqueObservations(targets, "reconciliation targets");
   validateRetainedHistory(parentArtifact.retainedHistory || []);
   validatePolicyDebt(parentArtifact.policyDebt || [], "reconciliation parent policy debt");
+  for (const field of ["retainedResolutions", "acquisitionAttempts"]) {
+    if (parentArtifact[field] !== undefined && !Array.isArray(parentArtifact[field])) {
+      throw new TypeError("reconciliation parent " + field + " must be an array");
+    }
+  }
 }
 
 function disposition(cardName, currentDisposition, retained, policyDisposition = null) {
@@ -288,6 +358,13 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
   const newByName = uniqueObservations(newObservations, "reconciliation new observations");
   const retained = structuredClone(parentArtifact.retainedHistory || []);
   const policyDebt = structuredClone(parentArtifact.policyDebt || []);
+  // Carried as they are; only this run appends (P3).
+  const resolutions = structuredClone(parentArtifact.retainedResolutions || []);
+  const attempts = structuredClone(parentArtifact.acquisitionAttempts || []);
+  const recordAttempt = (observation, reason) => {
+    attempts.push({ schemaVersion: 1, cardName: observation.cardName, reason: String(reason), archivedAt: asOf,
+      observation: structuredClone(observation) });
+  };
   validateRetainedHistory(retained);
   validatePolicyDebt(policyDebt, "reconciliation parent policy debt");
   const retainedKeys = new Set(retained.map((entry) => entry.parentArtifactHash + "\u0000" + entry.parentObservationHash));
@@ -329,16 +406,18 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
 
   const promotionDecisions = [];
   // Decided on the caller's own replacement object, before any clone: the authority associates by identity.
-  const promotionFor = (parent, replacement, target) => {
-    if (promotionAuthority === null) return null;
+  const promotionFor = (predecessor, replacement, target, kind) => {
+    if (promotionAuthority === null) return { promotion: null, reason: null };
     const refusal = !isRewardsPromotionAuthority(promotionAuthority) ? "PROMOTION_AUTHORITY_UNRECOGNIZED"
-      : rewardsPromotionPairRefusal({ parent, replacement, target, policy });
+      : rewardsPromotionPairRefusal({ parent: predecessor, replacement, target, policy });
     const decision = refusal ? { promote: false, reason: refusal } : promotionAuthority.decide(replacement);
     promotionDecisions.push(decision.promote
-      ? { cardName: parent.cardName, decision: "PROMOTED", attemptId: decision.promotion.attemptId }
-      : { cardName: parent.cardName, decision: "REFUSED", reason: decision.reason });
-    return decision.promote ? decision.promotion : null;
+      ? { cardName: replacement.cardName, decision: "PROMOTED", kind, attemptId: decision.promotion.attemptId }
+      : { cardName: replacement.cardName, decision: "REFUSED", kind, reason: decision.reason });
+    return decision.promote ? { promotion: decision.promotion, reason: null } : { promotion: null, reason: decision.reason };
   };
+  const keepsCurrent = (parent, target) => target.algorithmVersion === CURRENT_IDENTITY
+    && identitiesEqual(observationIdentity(parent), observationIdentity(target));
 
   for (const parent of parentArtifact.observations) {
     const target = targetsByName.get(parent.cardName);
@@ -355,10 +434,19 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
       current.push(structuredClone(parent));
       retainDisposition(disposition(parent.cardName, "CURRENT", false));
     } else {
-      const promotion = promotionFor(parent, replacement, target);
+      const { promotion, reason } = promotionFor(parent, replacement, target,
+        parent.algorithmVersion === V5 ? "PROMOTE_OVER_V5" : "REFRESH");
       if (promotion) {
         current.push(structuredClone(replacement));
         retain("REPLACED_BY_NEW_OBSERVATION", parent, target, null, promotion);
+      } else if (promotionAuthority !== null) {
+        // An accounted refusal is an attempt, never debt; the parent is kept exactly as it would be
+        // with no replacement (a promoted current stays CURRENT, byte-identical, with its own instant).
+        recordAttempt(replacement, reason);
+        if (keepsCurrent(parent, target)) {
+          current.push(structuredClone(parent));
+          retainDisposition(disposition(parent.cardName, "CURRENT", false));
+        } else retain(reconciliationPolicyDisposition(policy, parent, target), parent, target);
       } else {
         const policyDisposition = reconciliationPolicyDisposition(policy, parent, target);
         retain(policyDisposition, parent, target);
@@ -371,6 +459,26 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
     if (!targetsByName.has(cardName) || parentArtifact.observations.some((parent) => parent.cardName === cardName)) continue;
     const target = targetsByName.get(cardName);
     if (!identitiesEqual(observationIdentity(observation), observationIdentity(target))) throw new TypeError("reconciliation new observation does not match its current target");
+    if (promotionAuthority !== null) {
+      // Retry (P3): the card has no current; its one unconsumed v5 retained entry is the predecessor.
+      const { entry, reason: historyReason } = retryPredecessorFor({ retainedHistory: parentArtifact.retainedHistory || [],
+        retainedResolutions: parentArtifact.retainedResolutions || [], cardName });
+      if (!entry) {
+        promotionDecisions.push({ cardName, decision: "REFUSED", kind: "RETRY_FROM_RETAINED", reason: "RETRY_" + historyReason });
+        recordAttempt(observation, "RETRY_" + historyReason);
+        continue;
+      }
+      const { promotion, reason } = promotionFor(entry.observation, observation, target, "RETRY_FROM_RETAINED");
+      if (!promotion) {
+        recordAttempt(observation, reason);
+        continue;
+      }
+      current.push(structuredClone(observation));
+      resolutions.push({ schemaVersion: 1, cardName, attemptId: promotion.attemptId, startsSha256: promotion.startsSha256,
+        history: { parentArtifactHash: entry.parentArtifactHash, parentObservationHash: entry.parentObservationHash }, resolvedAt: asOf });
+      retainDisposition(disposition(cardName, "RESOLVED_FROM_RETAINED_HISTORY", false));
+      continue;
+    }
     const policyDisposition = reconciliationPolicyDisposition(policy, null, target);
     retainDisposition(disposition(cardName, policyDisposition, false));
     retainPolicyDebt(policyDisposition, observation, target);
@@ -380,6 +488,9 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
   retained.sort((left, right) => compareCodePoints(left.observation.cardName, right.observation.cardName) || compareCodePoints(left.parentObservationHash, right.parentObservationHash));
   policyDebt.sort((left, right) => compareCodePoints(left.observation.cardName, right.observation.cardName) || compareCodePoints(left.archivedAt, right.archivedAt));
   validatePolicyDebt(policyDebt, "reconciliation policy debt");
+  resolutions.sort((left, right) => compareCodePoints(left.cardName, right.cardName) || compareCodePoints(left.attemptId, right.attemptId));
+  attempts.sort((left, right) => compareCodePoints(left.cardName, right.cardName) || compareCodePoints(left.archivedAt, right.archivedAt)
+    || compareCodePoints(canonicalRewardsEvidenceHistoryHash(left), canonicalRewardsEvidenceHistoryHash(right)));
   dispositions.sort((left, right) => compareCodePoints(left.cardName, right.cardName));
   const missingCurrentTargetCardNames = [...targetsByName.keys()].filter((cardName) => !current.some((observation) => observation.cardName === cardName)).sort(compareCodePoints);
   const retainedCatalogDebt = structuredClone(parentArtifact.catalogDebt || []);
@@ -391,6 +502,9 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
     missingCurrentTargetCount: missingCurrentTargetCardNames.length,
     missingCurrentTargetCardNames,
     dispositionCount: dispositions.length,
+    // Present only when the lineage has them, so an artifact without them keeps its shape.
+    ...(resolutions.length > 0 ? { retainedResolutionCount: resolutions.length } : {}),
+    ...(attempts.length > 0 ? { acquisitionAttemptCount: attempts.length } : {}),
   };
   return {
     reconciliationPolicy: policy == null ? null : structuredClone(policy),
@@ -402,6 +516,8 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
     retainedHistoryHash: canonicalRewardsEvidenceHistoryHash(retained),
     policyDebt,
     policyDebtHash: canonicalRewardsEvidenceHistoryHash(policyDebt),
+    ...(resolutions.length > 0 ? { retainedResolutions: resolutions, retainedResolutionsHash: canonicalRewardsEvidenceHistoryHash(resolutions) } : {}),
+    ...(attempts.length > 0 ? { acquisitionAttempts: attempts, acquisitionAttemptsHash: canonicalRewardsEvidenceHistoryHash(attempts) } : {}),
     accounting,
     dispositions,
     promotionDecisions,

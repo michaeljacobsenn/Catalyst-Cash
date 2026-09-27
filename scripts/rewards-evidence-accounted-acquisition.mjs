@@ -40,7 +40,6 @@ export const REWARDS_ACQUISITION_SAME_HOST_DELAY_MS = 5_000;
 export const REWARDS_ACQUISITION_ANY_HOST_DELAY_MS = 2_000;
 export const REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY = sha256(APPROVED_ACQUISITION_LEDGER);
 
-const V5 = "rewards-semantic-evidence-v5";
 const V6 = "rewards-semantic-evidence-v6";
 const HEX32 = /^[a-f0-9]{32}$/u;
 const HEX64 = /^[a-f0-9]{64}$/u;
@@ -317,7 +316,7 @@ export function assertRealAuditOperationsForAccountedRun(operations) {
  * Check, before any START, that the selected cards can be acquired and reconciled. Returns the
  * ledger path, remaining allowance and campaign. Refuses with nothing spent.
  */
-export function preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts, timeoutMs, test = null }) {
+export function preflightAccountedRewardsAcquisition({ selected, eligibility, maxStarts, timeoutMs, test = null }) {
   const ledgerPath = test ? testLedgerPath(test) : APPROVED_ACQUISITION_LEDGER;
   if (!test && process.env.VITEST) {
     throw fail("ACQUISITION_PRODUCTION_UNDER_TEST_RUNNER", "production accounted acquisition never runs under a test runner");
@@ -326,11 +325,12 @@ export function preflightAccountedRewardsAcquisition({ selected, parentsByName, 
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < REWARDS_ACQUISITION_MIN_TIMEOUT_MS || timeoutMs > REWARDS_ACQUISITION_MAX_TIMEOUT_MS) {
     throw fail("ACQUISITION_TIMEOUT_INVALID");
   }
+  // Each card's lifecycle kind (promote over v5, refresh, retry from retained history) was decided
+  // from the parent before this point; an ineligible card refuses the whole run.
   for (const target of selected) {
-    const parent = parentsByName.get(target.cardName);
-    if (!parent) throw fail("ACQUISITION_PARENT_MISSING", target.cardName);
-    if (parent.algorithmVersion !== V5 || Object.hasOwn(parent, "acquisition")) {
-      throw fail("ACQUISITION_PARENT_NOT_V5", target.cardName + " (promotion over a v6 parent is decision D-C7-1b)");
+    const decision = eligibility?.get(target.cardName);
+    if (!decision || decision.kind === "INELIGIBLE") {
+      throw fail("ACQUISITION_CARD_INELIGIBLE", target.cardName + ": " + (decision?.reason ?? "UNCLASSIFIED"));
     }
   }
   const state = acquisitionState(realpathOrNull(ledgerPath) ?? ledgerPath);
@@ -529,7 +529,9 @@ export function accountedDryRuns(selected, { timeoutMs }) {
   const failed = syntheticDryRunObservations(selected, { outcome: "FAILED", timeoutMs }).map(deepFreeze);
   const promoted = syntheticDryRunObservations(selected, { outcome: "PROMOTED", timeoutMs }).map(deepFreeze);
   return [
-    Object.freeze({ outcome: "FAILED", observations: failed, authority: null }),
+    // The failed outcome runs under an authority too (one that promotes nothing), so the dry run
+    // takes the accounted refusal path: attempts, never debt.
+    Object.freeze({ outcome: "FAILED", observations: failed, authority: createDryRunPromotionAuthority([]) }),
     Object.freeze({ outcome: "PROMOTED", observations: promoted, authority: createDryRunPromotionAuthority(promoted) }),
   ];
 }

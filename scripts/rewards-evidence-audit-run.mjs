@@ -7,8 +7,11 @@ import {
   runAccountedRewardsAcquisition,
 } from "./rewards-evidence-accounted-acquisition.mjs";
 import {
+  accountedEligibility,
+  evaluatorSourceChange,
   isValidReconciliationPolicy,
   reconcileRewardsEvidenceHistory,
+  retryPredecessorFor,
   validateRewardsEvidenceReconciliationInput,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
@@ -81,13 +84,20 @@ export async function runRewardsEvidenceAuditConstruction({
     ...reconciliationInput, targets, asOf: options.generatedAt,
   });
   if (classifyRewardsEvidenceArtifact(reconciliationInput.parentArtifact).kind === "RECONCILED") {
+    // Diagnosed separately, never blessed: a lineage produced under other evaluator sources.
+    const sourceChange = evaluatorSourceChange(reconciliationInput.parentArtifact);
+    if (accounted !== null && sourceChange !== null) {
+      throw Object.assign(new TypeError("ACQUISITION_EVALUATOR_SOURCE_CHANGED: this lineage was produced under other evaluator "
+        + "sources (" + sourceChange.join(", ") + "); it cannot be extended by this evaluator"), { code: "ACQUISITION_EVALUATOR_SOURCE_CHANGED" });
+    }
     const parentHistory = validateReconciledRewardsEvidenceHistory({
       artifact: reconciliationInput.parentArtifact,
       targets,
       acceptTestAcquisition,
     });
     if (!parentHistory.valid) {
-      throw new TypeError(`${mode} reconciliation parent history is ineligible: ${parentHistory.errors.join("; ")}`);
+      throw new TypeError(`${mode} reconciliation parent history is ineligible: ${parentHistory.errors.join("; ")}`
+        + (sourceChange ? `; EVALUATOR_SOURCE_CHANGED: ${sourceChange.join(", ")}` : ""));
     }
   }
   // One reconciliation, artifact and provisional validation; used by the run and by its dry runs.
@@ -141,6 +151,10 @@ export async function runRewardsEvidenceAuditConstruction({
       retainedHistoryHash: reconciliation.retainedHistoryHash,
       policyDebt: reconciliation.policyDebt,
       policyDebtHash: reconciliation.policyDebtHash,
+      ...(reconciliation.retainedResolutions ? { retainedResolutions: reconciliation.retainedResolutions,
+        retainedResolutionsHash: reconciliation.retainedResolutionsHash } : {}),
+      ...(reconciliation.acquisitionAttempts ? { acquisitionAttempts: reconciliation.acquisitionAttempts,
+        acquisitionAttemptsHash: reconciliation.acquisitionAttemptsHash } : {}),
       accounting: reconciliation.accounting,
       dispositions: reconciliation.dispositions,
     };
@@ -170,6 +184,11 @@ export async function runRewardsEvidenceAuditConstruction({
     .filter((observation) => observation && Object.hasOwn(observation, "acquisition"))
     .map((observation) => observation.cardName));
   const excludedPromotedCurrent = [];
+  // Whether the parent lineage already carries accounted acquisitions (checked against the run's ledger).
+  const parent = reconciliationInput.parentArtifact;
+  const accountedLineage = (parent.retainedResolutions || []).length > 0 || (parent.acquisitionAttempts || []).length > 0
+    || [...(parent.observations || []), ...(parent.retainedHistory || []).map((entry) => entry?.observation),
+      ...(parent.policyDebt || []).map((entry) => entry?.observation)].some((observation) => observation && Object.hasOwn(observation, "acquisition"));
   if (mode === "replay") {
     for (const target of targets) {
       const observation = existingByName.get(target.cardName);
@@ -197,16 +216,23 @@ export async function runRewardsEvidenceAuditConstruction({
       }
       return target;
     });
-    const parentsByName = new Map(reconciliationInput.parentArtifact.observations.map((observation) => [observation.cardName, observation]));
-    const inheritedDebt = new Set((reconciliationInput.parentArtifact.policyDebt || []).map((entry) => entry?.observation?.cardName));
-    for (const target of selected) {
-      if (inheritedDebt.has(target.cardName)) throw new TypeError(`accounted acquisition card already carries policy debt: ${target.cardName}`);
-    }
+    const eligibility = new Map(selected.map((target) => [target.cardName,
+      accountedEligibility({ parentArtifact: reconciliationInput.parentArtifact, target })]));
     if (!isValidReconciliationPolicy(reconciliationInput.policy)) {
       throw new TypeError("accounted acquisition needs a valid reconciliation policy for the evaluator running now; nothing could promote");
     }
-    const preflight = preflightAccountedRewardsAcquisition({ selected, parentsByName, maxStarts: accounted.maxStarts,
+    const preflight = preflightAccountedRewardsAcquisition({ selected, eligibility, maxStarts: accounted.maxStarts,
       timeoutMs: options.timeoutMs, test: accounted.test ?? null });
+    // Every block the lineage already carries must verify against this run's ledger before anything
+    // is spent: the write would otherwise fail on it after its STARTs (S3f review M1).
+    if (accountedLineage) {
+      const lineage = validateReconciledRewardsEvidenceHistory({ artifact: parent, targets, acceptTestAcquisition,
+        acquisitionLedger: { path: preflight.ledgerPath } });
+      if (!lineage.valid) {
+        throw Object.assign(new TypeError("ACQUISITION_LINEAGE_UNVERIFIED: the parent's acquisitions do not verify against this run's "
+          + "ledger: " + lineage.errors.join("; ")), { code: "ACQUISITION_LINEAGE_UNVERIFIED" });
+      }
+    }
     // Both outcomes are reconciled and validated before the first START: every card failing, and
     // every card promoting. Neither is written; a failure refuses with nothing spent.
     for (const { outcome, observations: synthetic, authority } of accountedDryRuns(selected, { timeoutMs: options.timeoutMs })) {
@@ -235,8 +261,17 @@ export async function runRewardsEvidenceAuditConstruction({
     if (selected.length === 0) throw new Error("No fetchable rewards evidence targets matched this bounded run");
     const promotedSelected = selected.filter((target) => promotedParents.has(target.cardName)).map((target) => target.cardName);
     if (promotedSelected.length > 0) {
-      throw new TypeError("refusing to fetch over promoted current evidence (decision D-C7-1b is undecided): "
+      throw new TypeError("refusing to fetch over promoted current evidence; only an accounted run refreshes it: "
         + promotedSelected.join(", "));
+    }
+    // A card awaiting retry from its retained history is the accounted runs' to fetch: a plain
+    // write would turn it into policy debt and make it ineligible for good.
+    const retryEligible = selected.filter((target) => !existingByName.has(target.cardName)
+      && retryPredecessorFor({ retainedHistory: reconciliationInput.parentArtifact.retainedHistory || [],
+        retainedResolutions: reconciliationInput.parentArtifact.retainedResolutions || [], cardName: target.cardName }).entry)
+      .map((target) => target.cardName);
+    if (retryEligible.length > 0) {
+      throw new TypeError("refusing to fetch cards awaiting an accounted retry: " + retryEligible.join(", "));
     }
     fetched = await operations.mapWithConcurrency(selected, options.concurrency, (target) =>
       operations.fetchObservation(target, options.timeoutMs, {
