@@ -33,7 +33,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = path.join(ROOT, "scripts/test-fixtures/rewards-accounted-run-driver.mjs");
 const V6 = "rewards-semantic-evidence-v6";
 const SLA = 1;
-const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
+const CATALOG_BYTES = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+const catalog = JSON.parse(CATALOG_BYTES.toString("utf8"));
 const PARENT_BYTES = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
 const PARENT = JSON.parse(PARENT_BYTES);
 const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({ ...target, algorithmVersion: V6 }));
@@ -258,7 +259,7 @@ describe("S3f lifecycle across fresh processes (scenario A → B → C → D)", 
       await expect(runRewardsEvidenceAuditConstruction({
         options: { mode: "write", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs: 8_000,
           reconciliation: { parentArtifactBytes: bytes, policy: policyFor(existing) },
-          accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath: otherLedger, label: "other" } } },
+          accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath: otherLedger, label: "other" }  }, catalogBytes: CATALOG_BYTES },
         catalog, freshnessSlaDays: SLA, targets, existing,
         operations: rewardsEvidenceAuditOperations({ writeArtifact: () => {}, log: () => {}, logError: () => {}, setExitCode: () => {} }) }))
         .rejects.toMatchObject({ code: "ACQUISITION_LINEAGE_UNVERIFIED" });
@@ -305,7 +306,7 @@ describe("S3f lifecycle across fresh processes (scenario A → B → C → D)", 
     await expect(runRewardsEvidenceAuditConstruction({
       options: { mode: "write", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs: 8_000,
         reconciliation: { parentArtifactBytes: bytes, policy: policyFor(drifted) },
-        accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath, label: "drift" } } },
+        accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath, label: "drift" }  }, catalogBytes: CATALOG_BYTES },
       catalog, freshnessSlaDays: SLA, targets, existing: drifted,
       operations: rewardsEvidenceAuditOperations({ writeArtifact: () => {}, log: () => {}, logError: () => {}, setExitCode: () => {} }) }))
       .rejects.toThrow(/ACQUISITION_EVALUATOR_SOURCE_CHANGED: .*scripts\/catalog-rewards-evidence-audit\.mjs/u);
@@ -331,8 +332,17 @@ describe("S3f eligibility and log rules (unit level)", () => {
     expect(kind({ observations: [], retainedHistory: [] })).toEqual({ kind: "INELIGIBLE", reason: "NO_UNRESOLVED_HISTORY" });
     expect(kind({ observations: [], retainedHistory: [entry(v5), entry(v5, "EXACT_DERIVATIVE", "b".repeat(64))] }))
       .toEqual({ kind: "INELIGIBLE", reason: "AMBIGUOUS_HISTORY" });
-    expect(kind({ observations: [], retainedHistory: [entry({ ...v5, algorithmVersion: V6, acquisition: {} })] }))
-      .toEqual({ kind: "INELIGIBLE", reason: "HISTORY_NOT_V5" });
+    // S3g: a promoted v6 predecessor is re-acquired (retargeted when its target changed, re-acquired after a
+    // reverted catalog change); a v6 predecessor with no acquisition is never promotable.
+    const promotedFor = (identity) => ({ ...v5, ...identity, algorithmVersion: V6, acquisition: {} });
+    expect(kind({ observations: [], retainedHistory: [entry(promotedFor({ rowFactHash: "moved" }))] }))
+      .toEqual({ kind: "RETARGET_FROM_RETAINED", reason: null });
+    const sameTarget = promotedFor({ cardName: target.cardName, sourceUrl: target.sourceUrl, claimSetHash: target.claimSetHash,
+      rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash });
+    // S3g review C-1: a catalog change that was reverted leaves a same-target promoted predecessor; it is re-acquired.
+    expect(kind({ observations: [], retainedHistory: [entry(sameTarget)] })).toEqual({ kind: "REACQUIRE_FROM_RETAINED", reason: null });
+    expect(kind({ observations: [], retainedHistory: [entry({ ...v5, algorithmVersion: V6 })] }))
+      .toEqual({ kind: "INELIGIBLE", reason: "HISTORY_NOT_PROMOTABLE" });
     expect(kind({ observations: [], retainedHistory: [entry(v5)] })).toEqual({ kind: "RETRY_FROM_RETAINED", reason: null });
     expect(kind({ observations: [], retainedHistory: [entry(v5, "REPLACED_BY_NEW_OBSERVATION")] }))
       .toEqual({ kind: "INELIGIBLE", reason: "NO_UNRESOLVED_HISTORY" });
@@ -369,15 +379,17 @@ describe("S3f eligibility and log rules (unit level)", () => {
 });
 
 describe("S3f refresh predicate (unit level)", () => {
-  it("a refresh predecessor must still be for the current target, and older than the replacement", () => {
+  it("a promoted predecessor (same target: refresh; changed target: retarget) must be older than the replacement", () => {
     const target = targetByName.get(BECU);
     const promoted = { ...target, observedAt: "2026-09-26T00:00:00.000Z", acquisition: {} };
     const replacement = { ...target, fetchStatus: "OK", httpStatus: 200, semanticStatus: "VERIFIED", acquisition: {},
       observedAt: "2026-09-26T00:00:01.000Z" };
     const policy = policyFor(PARENT);
     expect(rewardsPromotionPairRefusal({ parent: promoted, replacement, target, policy })).toBeNull();
-    expect(rewardsPromotionPairRefusal({ parent: { ...promoted, rowFactHash: "moved" }, replacement, target, policy }))
-      .toBe("PROMOTION_PARENT_TARGET_CHANGED");
+    // S3g: a changed target no longer refuses the pair; the replacement is fresh evidence for today's target.
+    expect(rewardsPromotionPairRefusal({ parent: { ...promoted, rowFactHash: "moved" }, replacement, target, policy })).toBeNull();
+    expect(rewardsPromotionPairRefusal({ parent: { ...promoted, rowFactHash: "moved" },
+      replacement: { ...replacement, observedAt: promoted.observedAt }, target, policy })).toBe("PROMOTION_NOT_NEWER");
     expect(rewardsPromotionPairRefusal({ parent: promoted, replacement: { ...replacement, observedAt: promoted.observedAt }, target, policy }))
       .toBe("PROMOTION_NOT_NEWER");
   });

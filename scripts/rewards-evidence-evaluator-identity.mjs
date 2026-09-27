@@ -54,6 +54,10 @@ export const V6_CLOSURE_ADDITIONS = Object.freeze({
     "S3e (D-C7-1): accounted-consumer namespaces and the admitted-transport guard, moved from the registration capture; "
     + "the guard wraps transport entry points during an accounted fetch and is restored before any evaluation, so it "
     + "cannot change a reading",
+  "scripts/rewards-evidence-target-context.mjs":
+    "S3g (H1): resolves the exact catalog bytes a reconciled generation was written against (content-addressed) and "
+    + "derives its targets with the audit's own builder; it selects which targets history is judged against, never how "
+    + "a capture is read",
   "scripts/rewards-evidence-accounted-acquisition.mjs":
     "S3e (D-C7-1): accounted-acquisition provenance (ledger attribution, promotion authority, block checks); it decides "
     + "whether a fetched observation may become current, never how a capture is read",

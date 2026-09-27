@@ -79,6 +79,7 @@ export const RESPONSES = new Map([
   ...retainedResponses("becu-cash-back-capture-5.json"),
   ...retainedResponses("paypal-cashback-capture-11.json"),
   ...retainedResponses("synchrony-mastercards-capture-13.json"),
+  ...retainedResponses("llbean-capture-9.json"),
   [ALLIANT_URL, { status: 200, headers: { "content-type": "application/pdf" }, body: alliantPdf() }],
 ]);
 

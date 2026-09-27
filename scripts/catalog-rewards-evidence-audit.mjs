@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { isAcquisitionAccountingError } from "./acquisition-grant-ledger.mjs";
 import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { historicalTargetContext } from "./rewards-evidence-target-context.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
 import {
@@ -2129,10 +2130,6 @@ async function mapWithConcurrency(values, concurrency, callback) {
   return results;
 }
 
-function readCatalog() {
-  return JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
-}
-
 function readRewardsSurfaceContract() {
   const contract = JSON.parse(fs.readFileSync(CONTRACT_PATH, "utf8"));
   const surface = contract?.surfaces?.find((candidate) => candidate.id === "REWARDS_CATALOG");
@@ -2265,8 +2262,8 @@ function validateVerifiedObservation(observation, target, errors) {
 }
 
 export function validateRewardsEvidenceArtifact(artifact, catalog, options = {}) {
+  // `catalog` is always today's catalog: qualification is judged against it.
   const targets = buildRewardsEvidenceTargets(catalog);
-  const targetByName = new Map(targets.map((target) => [target.cardName, target]));
   const errors = [];
   const structuralErrors = [];
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
@@ -2296,6 +2293,29 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     cardName: target.cardName,
     sourcePolicyHash: target.sourcePolicyHash,
   })));
+  // S3g (H1): an artifact that records the catalog it was written against is judged structurally
+  // against that catalog (resolved content-addressed, fail closed); qualification stays against
+  // today's catalog, so a changed row stops qualifying while the artifact stays valid.
+  let structuralTargets = targets;
+  let structuralCatalogHash = currentCatalogHash;
+  let structuralRegistryHash = sourceRegistryHash;
+  let targetContextVerified = null;
+  let catalogChangedSinceGeneration = null;
+  if (artifact && artifact.targetContext !== undefined) {
+    const context = historicalTargetContext(artifact.targetContext, { algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      currentCatalogBytes: options.currentCatalogBytes ?? null, catalogBytesBySha256: options.catalogBytesBySha256 ?? null });
+    if (!context) {
+      structuralErrors.push("targetContext cannot be resolved to the exact catalog bytes it names");
+      targetContextVerified = false;
+    } else {
+      structuralTargets = context.targets;
+      structuralCatalogHash = context.rewardsCatalogHash;
+      structuralRegistryHash = context.sourceRegistryHash;
+      targetContextVerified = true;
+      catalogChangedSinceGeneration = context.rewardsCatalogHash !== currentCatalogHash || context.sourceRegistryHash !== sourceRegistryHash;
+    }
+  }
+  const structuralTargetByName = new Map(structuralTargets.map((target) => [target.cardName, target]));
   if (!artifact) {
     structuralErrors.push("No rewards evidence artifact exists; run a bounded --write first");
   } else {
@@ -2311,11 +2331,13 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     if (artifact.surfaceContractHash !== surfaceContractHash) {
       structuralErrors.push("surfaceContractHash does not match the current REWARDS_CATALOG contract");
     }
-    if (artifact.sourceRegistryHash !== sourceRegistryHash) {
-      structuralErrors.push("sourceRegistryHash does not match the current governed source policy");
+    if (artifact.sourceRegistryHash !== structuralRegistryHash) {
+      structuralErrors.push(artifact.targetContext !== undefined ? "sourceRegistryHash does not match the artifact's target context"
+        : "sourceRegistryHash does not match the current governed source policy");
     }
-    if (artifact.rewardsCatalogHash !== currentCatalogHash) {
-      structuralErrors.push("rewardsCatalogHash does not match the current public catalog");
+    if (artifact.rewardsCatalogHash !== structuralCatalogHash) {
+      structuralErrors.push(artifact.targetContext !== undefined ? "rewardsCatalogHash does not match the artifact's target context"
+        : "rewardsCatalogHash does not match the current public catalog");
     }
     if (!Array.isArray(artifact.observations)) structuralErrors.push("observations must be an array");
     if (artifact.observationsHash !== stableHash(artifact.observations || [])) {
@@ -2330,11 +2352,13 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
         artifact,
         parentArtifact: options.historyParentArtifact,
         parentArtifactHash: options.historyParentArtifactHash,
-        targets: options.historyTargets || targets.map((target) => ({
+        targets: options.historyTargets || structuralTargets.map((target) => ({
           ...target, algorithmVersion: artifact.algorithmVersion,
         })),
         acquisitionLedger: options.acquisitionLedger || null,
         acceptTestAcquisition: options.acceptTestAcquisition === true,
+        currentCatalogBytes: options.currentCatalogBytes ?? null,
+        catalogBytesBySha256: options.catalogBytesBySha256 ?? null,
       });
       structuralErrors.push(...history.errors.map((error) => "reconciled history: " + error));
       acquisitionLedgerVerified = history.acquisitionLedgerVerified ?? null;
@@ -2354,7 +2378,7 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
   const observationByName = new Map();
   for (const observation of observations) {
     const cardName = String(observation?.cardName || "");
-    const target = targetByName.get(cardName);
+    const target = structuralTargetByName.get(cardName);
     if (!target) {
       structuralErrors.push(`observation card is not in the current catalog: ${cardName}`);
       continue;
@@ -2400,7 +2424,7 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
   const promotedTargets = targets.filter((target) => target.cohort === PROMOTED);
   const candidateTargets = targets.filter((target) => target.cohort === CANDIDATE);
   const unmatchedTargets = targets.filter((target) => target.cohort === UNMATCHED);
-  const expectedCatalogDebt = buildCatalogDebt(targets, observationByName);
+  const expectedCatalogDebt = buildCatalogDebt(structuralTargets, observationByName);
   if (artifact && canonicalJson(artifact.catalogDebt || []) !== canonicalJson(expectedCatalogDebt)) {
     structuralErrors.push("catalogDebt does not enumerate the current candidate and unmatched debt exactly");
   }
@@ -2524,6 +2548,8 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
     // when the artifact carries none. Structural validation alone is never promotion proof.
     acquisitionLedgerVerified,
     acquisitionTest,
+    // Present only for an artifact that records its target context.
+    ...(targetContextVerified !== null ? { targetContextVerified, catalogChangedSinceGeneration } : {}),
   };
 }
 
@@ -2594,14 +2620,16 @@ export async function runRewardsEvidenceAudit(options) {
   // TEST acquisition is reachable only through the construction, never through the entry that
   // writes the canonical observations file.
   if (options.accountedAcquisition?.test !== undefined || options.acceptTestAcquisition !== undefined
-    || options.acquisitionLedger !== undefined) {
-    throw new TypeError("TEST acquisition and ledger selection are not accepted by the canonical audit entry");
+    || options.acquisitionLedger !== undefined || options.catalogBytes !== undefined || options.catalogBytesBySha256 !== undefined) {
+    throw new TypeError("TEST acquisition, ledger selection and catalog sources are not accepted by the canonical audit entry");
   }
   const preparationInputs = options.preparationInputs || null;
   if (preparationInputs && options.mode !== "prepare") {
     throw new TypeError("injected audit inputs are limited to non-writing prepare mode");
   }
-  const catalog = preparationInputs?.catalog || readCatalog();
+  // The exact bytes of today's catalog: a reconciled generation records them as its target context.
+  const catalogBytes = preparationInputs?.catalog ? null : fs.readFileSync(CATALOG_PATH);
+  const catalog = preparationInputs?.catalog || JSON.parse(catalogBytes.toString("utf8"));
   const freshnessSlaDays = preparationInputs?.freshnessSlaDays || readFreshnessSlaDays();
   const targets = preparationInputs?.targets || buildRewardsEvidenceTargets(catalog);
   const releaseLock = options.mode === "write" || options.mode === "replay"
@@ -2616,6 +2644,7 @@ export async function runRewardsEvidenceAudit(options) {
         options.mode === "write" || options.mode === "replay" ? readExistingArtifactBytes() : null
       );
     const constructionOptions = { ...options, generatedAt: options.generatedAt || new Date().toISOString(),
+      ...(catalogBytes ? { catalogBytes } : {}),
       // The approved ledger, read-only, when this machine has it: acquisition blocks are then
       // re-verified against it. Without it (CI) validation is structural and never promotion proof.
       acquisitionLedger: fs.existsSync(APPROVED_ACQUISITION_LEDGER) ? { path: APPROVED_ACQUISITION_LEDGER } : null };

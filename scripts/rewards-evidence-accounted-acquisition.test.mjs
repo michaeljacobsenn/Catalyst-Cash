@@ -46,7 +46,8 @@ import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-rec
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V6 = "rewards-semantic-evidence-v6";
 const SLA = 1;
-const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
+const CATALOG_BYTES = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+const catalog = JSON.parse(CATALOG_BYTES.toString("utf8"));
 const PARENT_BYTES = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
 const PARENT = JSON.parse(PARENT_BYTES);
 const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({ ...target, algorithmVersion: V6 }));
@@ -92,7 +93,7 @@ async function accountedRun({ cards, maxStarts = 5 * cards.length, ledgerPath, p
     const result = await runRewardsEvidenceAuditConstruction({
       options: { mode: "write", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs,
         reconciliation: { parentArtifactBytes: parentBytes, policy: policyFor(existing) },
-        accountedAcquisition: { cards, maxStarts, test: { ledgerPath, label } } },
+        accountedAcquisition: { cards, maxStarts, test: { ledgerPath, label } }, catalogBytes: CATALOG_BYTES },
       catalog, freshnessSlaDays: SLA, targets: runTargets, existing, operations: operations || testOperations(written, logs) });
     return { result, artifact: written.at(-1) ?? null, written, calls: transport.calls,
       run: JSON.parse(logs.at(-1)).accountedAcquisition };

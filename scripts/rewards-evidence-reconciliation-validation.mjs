@@ -13,6 +13,7 @@ import {
   rewardsPromotionPairRefusal,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
+import { historicalTargetContext } from "./rewards-evidence-target-context.mjs";
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 
 function compareCodePoints(left, right) {
@@ -93,7 +94,7 @@ function expectedDisposition(cardName, disposition, retained, policyDisposition 
 
 const MAX_RECONCILIATION_PREDECESSOR_DEPTH = 32;
 
-function predecessorEligibilityErrors({ parentArtifact, targets, depth, acceptTestAcquisition }) {
+function predecessorEligibilityErrors({ parentArtifact, targets, depth, acceptTestAcquisition, currentCatalogBytes, catalogBytesBySha256 }) {
   if (classifyRewardsEvidenceArtifact(parentArtifact).kind === "LEGACY_ROOT") return [];
   if (depth >= MAX_RECONCILIATION_PREDECESSOR_DEPTH) {
     return ["RECONCILIATION_PREDECESSOR_CHAIN_TOO_DEEP"];
@@ -102,6 +103,8 @@ function predecessorEligibilityErrors({ parentArtifact, targets, depth, acceptTe
     artifact: parentArtifact,
     targets,
     acceptTestAcquisition,
+    currentCatalogBytes,
+    catalogBytesBySha256,
     _predecessorDepth: depth + 1,
   });
   return parentValidation.errors.map((error) => "RECONCILIATION_PREDECESSOR_INELIGIBLE:" + error);
@@ -139,6 +142,8 @@ export function validateReconciledRewardsEvidenceHistory({
   targets,
   acquisitionLedger = null,
   acceptTestAcquisition = false,
+  currentCatalogBytes = null,
+  catalogBytesBySha256 = null,
   _predecessorDepth = 0,
 }) {
   const errors = [];
@@ -149,6 +154,18 @@ export function validateReconciledRewardsEvidenceHistory({
     || !Array.isArray(artifact.policyDebt) || !artifact.accounting || !Array.isArray(targets)) {
     return { valid: false, errors: ["RECONCILIATION_ARTIFACT_SHAPE_INVALID"] };
   }
+  // S3g (H1): a generation that records the catalog it was written against is judged against the
+  // targets of exactly those bytes (content-addressed, fail closed), never against a later catalog.
+  if (artifact.targetContext !== undefined) {
+    const context = historicalTargetContext(artifact.targetContext, { algorithmVersion: artifact.algorithmVersion,
+      currentCatalogBytes, catalogBytesBySha256 });
+    if (!context) return { valid: false, errors: ["RECONCILIATION_TARGET_CONTEXT_UNAVAILABLE"] };
+    // The context must be the one the rest of the generation was built from.
+    if (artifact.rewardsCatalogHash !== context.rewardsCatalogHash || artifact.sourceRegistryHash !== context.sourceRegistryHash) {
+      return { valid: false, errors: ["RECONCILIATION_TARGET_CONTEXT_MISMATCH"] };
+    }
+    targets = context.targets;
+  }
   const predecessor = resolvedPredecessor(artifact, parentArtifact, parentArtifactHash);
   if (predecessor.error) return { valid: false, errors: [predecessor.error] };
   parentArtifact = predecessor.parentArtifact;
@@ -157,7 +174,8 @@ export function validateReconciledRewardsEvidenceHistory({
     || !parentArtifact || !Array.isArray(parentArtifact.observations)) {
     return { valid: false, errors: ["RECONCILIATION_PARENT_OR_TARGETS_INVALID"] };
   }
-  errors.push(...predecessorEligibilityErrors({ parentArtifact, targets, depth: _predecessorDepth, acceptTestAcquisition }));
+  errors.push(...predecessorEligibilityErrors({ parentArtifact, targets, depth: _predecessorDepth, acceptTestAcquisition,
+    currentCatalogBytes, catalogBytesBySha256 }));
   if (artifact.retainedHistoryHash !== canonicalRewardsEvidenceHistoryHash(artifact.retainedHistory)) {
     errors.push("RETAINED_HISTORY_HASH_MISMATCH");
   }
@@ -306,7 +324,7 @@ export function validateReconciledRewardsEvidenceHistory({
     const current = currentsByName.get(cardName);
     const target = targetByName.get(cardName);
     const { entry } = retryPredecessorFor({ retainedHistory: parentArtifact.retainedHistory || [],
-      retainedResolutions: parentArtifact.retainedResolutions || [], cardName });
+      retainedResolutions: parentArtifact.retainedResolutions || [], cardName, target });
     const holds = Boolean(resolution && Object.keys(resolution).sort().join(",") === "attemptId,cardName,history,resolvedAt,schemaVersion,startsSha256"
       && resolution.schemaVersion === 1 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(resolution.resolvedAt || "")
       && resolution.history && Object.keys(resolution.history).sort().join(",") === "parentArtifactHash,parentObservationHash"

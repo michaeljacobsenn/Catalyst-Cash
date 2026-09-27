@@ -14,6 +14,7 @@ import {
   retryPredecessorFor,
   validateRewardsEvidenceReconciliationInput,
 } from "./rewards-evidence-reconciliation.mjs";
+import { isCommittedHeadCatalog, targetContextFor } from "./rewards-evidence-target-context.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
 
@@ -58,8 +59,27 @@ export async function runRewardsEvidenceAuditConstruction({
   const acceptTestAcquisition = options.acceptTestAcquisition === true || Boolean(accounted?.test);
   if (accounted !== null && mode !== "write") throw new TypeError("accounted acquisition runs only in write mode");
   if (accounted !== null) assertRealAuditOperationsForAccountedRun(operations);
+  // S3g: the exact catalog bytes behind `catalog` (today's catalog), and any earlier catalogs a caller
+  // can supply. Both are only ever used content-addressed (sha256-checked on resolution).
+  const catalogBytes = options.catalogBytes == null ? null
+    : Buffer.isBuffer(options.catalogBytes) ? options.catalogBytes : Buffer.from(options.catalogBytes);
+  if (catalogBytes !== null && operations.stableHash(JSON.parse(catalogBytes.toString("utf8"))) !== operations.stableHash(catalog)) {
+    throw new TypeError("the catalog bytes are not the catalog this run uses");
+  }
+  const contextSources = { currentCatalogBytes: catalogBytes, catalogBytesBySha256: options.catalogBytesBySha256 ?? null };
+  const targetContext = catalogBytes === null ? null : targetContextFor(catalogBytes);
+  // An accounted write records its catalog, and a production one records only a committed catalog,
+  // so every later validator can resolve it from git. Checked before anything else is read.
+  if (accounted !== null) {
+    if (catalogBytes === null) throw new TypeError("an accounted run records the exact catalog bytes it uses");
+    if (!accounted.test && !isCommittedHeadCatalog(catalogBytes)) {
+      throw Object.assign(new TypeError("ACQUISITION_CATALOG_UNCOMMITTED: a production accounted run uses the committed HEAD catalog"),
+        { code: "ACQUISITION_CATALOG_UNCOMMITTED" });
+    }
+  }
   if (mode === "status" || mode === "check") {
     const result = operations.validateArtifact(existing, catalog, {
+      ...contextSources,
       freshnessSlaDays,
       acquisitionLedger: options.acquisitionLedger || null,
       acceptTestAcquisition,
@@ -94,6 +114,7 @@ export async function runRewardsEvidenceAuditConstruction({
       artifact: reconciliationInput.parentArtifact,
       targets,
       acceptTestAcquisition,
+      ...contextSources,
     });
     if (!parentHistory.valid) {
       throw new TypeError(`${mode} reconciliation parent history is ineligible: ${parentHistory.errors.join("; ")}`
@@ -108,6 +129,7 @@ export async function runRewardsEvidenceAuditConstruction({
       asOf: options.generatedAt,
       newObservations,
       promotionAuthority,
+      targetContext,
     });
     const observations = reconciliation.observations;
     const observationByName = new Map(observations.map((observation) => [observation.cardName, observation]));
@@ -118,6 +140,7 @@ export async function runRewardsEvidenceAuditConstruction({
       catalogVersion: String(catalog.version || "unknown"),
       generatedAt: options.generatedAt,
       rewardsCatalogHash: operations.stableHash(catalog.REWARDS_CATALOG),
+      ...(reconciliation.targetContext ? { targetContext: reconciliation.targetContext } : {}),
       surfaceContractHash: operations.surfaceContractHash(),
       sourceRegistryHash: operations.stableHash(targets.map((target) => ({
         cardName: target.cardName,
@@ -159,6 +182,7 @@ export async function runRewardsEvidenceAuditConstruction({
       dispositions: reconciliation.dispositions,
     };
     const provisional = operations.validateArtifact(artifact, catalog, {
+      ...contextSources,
       freshnessSlaDays,
       enforcePromotedGate: false,
       ...validation,
@@ -227,7 +251,7 @@ export async function runRewardsEvidenceAuditConstruction({
     // is spent: the write would otherwise fail on it after its STARTs (S3f review M1).
     if (accountedLineage) {
       const lineage = validateReconciledRewardsEvidenceHistory({ artifact: parent, targets, acceptTestAcquisition,
-        acquisitionLedger: { path: preflight.ledgerPath } });
+        acquisitionLedger: { path: preflight.ledgerPath }, ...contextSources });
       if (!lineage.valid) {
         throw Object.assign(new TypeError("ACQUISITION_LINEAGE_UNVERIFIED: the parent's acquisitions do not verify against this run's "
           + "ledger: " + lineage.errors.join("; ")), { code: "ACQUISITION_LINEAGE_UNVERIFIED" });
@@ -268,7 +292,7 @@ export async function runRewardsEvidenceAuditConstruction({
     // write would turn it into policy debt and make it ineligible for good.
     const retryEligible = selected.filter((target) => !existingByName.has(target.cardName)
       && retryPredecessorFor({ retainedHistory: reconciliationInput.parentArtifact.retainedHistory || [],
-        retainedResolutions: reconciliationInput.parentArtifact.retainedResolutions || [], cardName: target.cardName }).entry)
+        retainedResolutions: reconciliationInput.parentArtifact.retainedResolutions || [], cardName: target.cardName, target }).entry)
       .map((target) => target.cardName);
     if (retryEligible.length > 0) {
       throw new TypeError("refusing to fetch cards awaiting an accounted retry: " + retryEligible.join(", "));
