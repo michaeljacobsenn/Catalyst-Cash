@@ -118,7 +118,9 @@ describe.skipIf(!darwinSandbox)("the C7 candidate over the real retained evidenc
       .toEqual([...parent.observations].sort((a, b) => a.cardName < b.cardName ? -1 : 1));
     expect(artifact.observations).toEqual([]);
     expect(artifact.retainedCatalogDebt).toEqual(parent.catalogDebt);
-    expect(Buffer.from(artifact.predecessorEnvelope.parentArtifactBytesBase64, "base64").equals(parentArtifactBytes)).toBe(true);
+    // S3h: referenced by hash and length, not embedded.
+    expect(artifact.predecessorReference).toEqual({ schemaVersion: 2,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"), parentByteLength: parentArtifactBytes.length });
     const rebound = envelope.bindings.filter((row) => row.candidateObservationHash).map((row) => row.candidateObservationHash).sort();
     expect(artifact.policyDebt.map((entry) => stableHash(entry.observation)).sort()).toEqual(rebound);
     expect(new Set(artifact.policyDebt.map((entry) => entry.disposition))).toEqual(new Set(["SEMANTIC_SUCCESSOR_REQUIRED", "EXACT_DERIVATIVE"]));

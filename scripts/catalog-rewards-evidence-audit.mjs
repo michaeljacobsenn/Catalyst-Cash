@@ -15,6 +15,11 @@ import { historicalTargetContext } from "./rewards-evidence-target-context.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
 import {
+  DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE,
+  rewardsEvidenceHistoryCommitErrors,
+  rewardsEvidenceHistoryWriteDurabilityErrors,
+} from "./rewards-evidence-history-store.mjs";
+import {
   currentRewardsParserExecution,
   resolveGovernedRewardsEvidencePolicy,
 } from "./rewards-evidence-reconciliation.mjs";
@@ -2359,6 +2364,9 @@ export function validateRewardsEvidenceArtifact(artifact, catalog, options = {})
         acceptTestAcquisition: options.acceptTestAcquisition === true,
         currentCatalogBytes: options.currentCatalogBytes ?? null,
         catalogBytesBySha256: options.catalogBytesBySha256 ?? null,
+        // S3h (C-2): the history store beside the artifact's own root (default: this repository's).
+        historyBytesBySha256: options.historyBytesBySha256 ?? null,
+        historyStorePaths: options.historyStorePaths ?? [DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE],
       });
       structuralErrors.push(...history.errors.map((error) => "reconciled history: " + error));
       acquisitionLedgerVerified = history.acquisitionLedgerVerified ?? null;
@@ -2620,8 +2628,9 @@ export async function runRewardsEvidenceAudit(options) {
   // TEST acquisition is reachable only through the construction, never through the entry that
   // writes the canonical observations file.
   if (options.accountedAcquisition?.test !== undefined || options.acceptTestAcquisition !== undefined
-    || options.acquisitionLedger !== undefined || options.catalogBytes !== undefined || options.catalogBytesBySha256 !== undefined) {
-    throw new TypeError("TEST acquisition, ledger selection and catalog sources are not accepted by the canonical audit entry");
+    || options.acquisitionLedger !== undefined || options.catalogBytes !== undefined || options.catalogBytesBySha256 !== undefined
+    || options.historyStore !== undefined || options.historyStorePaths !== undefined || options.historyBytesBySha256 !== undefined) {
+    throw new TypeError("TEST acquisition, ledger selection, catalog sources and history stores are not accepted by the canonical audit entry");
   }
   const preparationInputs = options.preparationInputs || null;
   if (preparationInputs && options.mode !== "prepare") {
@@ -2643,8 +2652,23 @@ export async function runRewardsEvidenceAudit(options) {
       || options.reconciliation?.parentArtifactBytes || (
         options.mode === "write" || options.mode === "replay" ? readExistingArtifactBytes() : null
       );
+    // S3h (C-3): a write extends only a committed parent whose history is committed, so everything it
+    // leaves uncommitted (the new canonical file and the parent's put) stays recoverable from HEAD.
+    if ((options.mode === "write" || options.mode === "replay") && !preparationInputs && parentArtifactBytes) {
+      const durability = rewardsEvidenceHistoryWriteDurabilityErrors({ artifactPath: OBSERVATIONS_PATH, parentBytes: parentArtifactBytes,
+        storePath: DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE });
+      if (durability.length > 0) {
+        throw Object.assign(new TypeError("REWARDS_EVIDENCE_HISTORY_NOT_DURABLE: commit the canonical file and its history first: "
+          + durability.join("; ")), { code: "REWARDS_EVIDENCE_HISTORY_NOT_DURABLE" });
+      }
+    }
     const constructionOptions = { ...options, generatedAt: options.generatedAt || new Date().toISOString(),
       ...(catalogBytes ? { catalogBytes } : {}),
+      // The canonical entry uses only the repository's history store.
+      historyStore: DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE,
+      historyStorePaths: [DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE],
+      // Injected prepare inputs (non-writing) may supply earlier generations' exact bytes from memory.
+      ...(preparationInputs?.historyBytesBySha256 ? { historyBytesBySha256: preparationInputs.historyBytesBySha256 } : {}),
       // The approved ledger, read-only, when this machine has it: acquisition blocks are then
       // re-verified against it. Without it (CI) validation is structural and never promotion proof.
       acquisitionLedger: fs.existsSync(APPROVED_ACQUISITION_LEDGER) ? { path: APPROVED_ACQUISITION_LEDGER } : null };
@@ -2660,16 +2684,29 @@ export async function runRewardsEvidenceAudit(options) {
         }) : null,
       };
     }
-    return await runRewardsEvidenceAuditConstruction({
+    const operations = preparationInputs?.operations || rewardsEvidenceAuditOperations({
+      writeArtifact: (artifact) => writeRewardsEvidenceArtifactAtomically(OBSERVATIONS_PATH, artifact),
+    });
+    const result = await runRewardsEvidenceAuditConstruction({
       options: constructionOptions,
       catalog,
       freshnessSlaDays,
       targets: targets.map((target) => ({ ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION })),
       existing,
-      operations: preparationInputs?.operations || rewardsEvidenceAuditOperations({
-        writeArtifact: (artifact) => writeRewardsEvidenceArtifactAtomically(OBSERVATIONS_PATH, artifact),
-      }),
+      operations,
     });
+    // S3h (C-3): the adoption prerequisite. Every history file the canonical lineage uses is committed
+    // at HEAD with exactly these bytes (tracking alone is not enough).
+    if (options.mode === "check" && !preparationInputs) {
+      const bytes = fs.existsSync(OBSERVATIONS_PATH) ? readExistingArtifactBytes() : null;
+      const historyErrors = bytes ? rewardsEvidenceHistoryCommitErrors({ artifactBytes: bytes, storePath: DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE }) : [];
+      for (const error of historyErrors) operations.logError("- " + error);
+      if (historyErrors.length > 0) {
+        operations.setExitCode(1);
+        result.errors.push(...historyErrors);
+      }
+    }
+    return result;
   } finally {
     if (releaseLock) releaseLock();
   }

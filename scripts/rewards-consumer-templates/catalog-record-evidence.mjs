@@ -369,6 +369,8 @@ function buildRewardsVerification({
     now: new Date(asOf),
     freshnessSlaDays,
     enforcePromotedGate: false,
+    // S3h (C-2): earlier generations resolve from the history store beside this root's artifact.
+    historyStorePaths: [path.join(root, "catalog/evidence/history")],
   });
   const artifactErrors = [...validation.structuralErrors];
   if (artifact.policy?.hostAttestationOwners?.reviewer !== OFFICIAL_HOST_ATTESTATION_OWNERS.reviewer

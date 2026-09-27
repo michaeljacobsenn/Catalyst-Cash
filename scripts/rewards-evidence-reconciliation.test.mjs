@@ -86,7 +86,10 @@ function costcoPair() {
 describe("rewards evidence reconciliation; synthetic preparation only", () => {
   it("identifies bounded active evaluator sources, not the inactive successor helper or policy authority", () => {
     const execution = currentRewardsParserExecution();
-    expect(execution).toMatchObject({ schemaVersion: 3, algorithmVersion: "rewards-semantic-evidence-v6" });
+    // S3h: schema 4 adds the HTML parser's locked dependency closure to the identity.
+    expect(execution).toMatchObject({ schemaVersion: 4, algorithmVersion: "rewards-semantic-evidence-v6" });
+    expect(execution.dependencyClosure).toMatchObject({ lockfile: "package-lock.json", root: "jsdom" });
+    expect(execution.dependencyClosure.packages.map((entry) => entry.path)).toContain("node_modules/jsdom");
     expect(execution.sourceFiles.map((entry) => entry.dependencyPath)).toEqual([
       "scripts/catalog-rewards-evidence-audit.mjs",
       "scripts/catalog-rewards-evidence-security.mjs",

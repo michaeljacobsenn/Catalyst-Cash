@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-
 import {
   rewardsAcquisitionBlockErrors,
   rewardsAcquisitionLineageErrors,
@@ -13,6 +11,15 @@ import {
   rewardsPromotionPairRefusal,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
+import { currentRewardsParserExecution, rewardsParserExecutionUnavailable } from "./rewards-evidence-execution.mjs";
+import { parserIdentityChange } from "./rewards-evidence-reconciliation.mjs";
+import {
+  DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE,
+  MAX_REWARDS_EVIDENCE_HISTORY_GENERATIONS,
+  predecessorLinkOf,
+  resolveRewardsEvidenceHistoryBytes,
+  walkRewardsEvidenceHistory,
+} from "./rewards-evidence-history-store.mjs";
 import { historicalTargetContext } from "./rewards-evidence-target-context.mjs";
 import { REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 
@@ -39,44 +46,6 @@ function equal(left, right) {
   return canonicalRewardsEvidenceHistoryHash(left) === canonicalRewardsEvidenceHistoryHash(right);
 }
 
-function decodedEnvelope(artifact) {
-  const envelope = artifact?.predecessorEnvelope;
-  if (envelope === undefined || envelope === null) {
-    return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_MISSING" };
-  }
-  if (typeof envelope !== "object") return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_ALTERED" };
-  if (envelope.schemaVersion !== 1 || !/^[a-f0-9]{64}$/.test(envelope.parentArtifactHash || "")
-    || typeof envelope.parentArtifactBytesBase64 !== "string") {
-    return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_ALTERED" };
-  }
-  try {
-    const bytes = Buffer.from(envelope.parentArtifactBytesBase64, "base64");
-    if (bytes.toString("base64") !== envelope.parentArtifactBytesBase64
-      || crypto.createHash("sha256").update(bytes).digest("hex") !== envelope.parentArtifactHash) {
-      throw new Error("hash mismatch");
-    }
-    return {
-      parentArtifact: JSON.parse(bytes.toString("utf8")),
-      parentArtifactHash: envelope.parentArtifactHash,
-      error: null,
-    };
-  } catch {
-    return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_ALTERED" };
-  }
-}
-
-function resolvedPredecessor(artifact, explicitParent, explicitHash) {
-  const embedded = decodedEnvelope(artifact);
-  if (embedded.error) return embedded;
-  if (explicitParent && !equal(explicitParent, embedded.parentArtifact)) {
-    return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_ALTERED" };
-  }
-  if (explicitHash && explicitHash !== embedded.parentArtifactHash) {
-    return { parentArtifact: null, parentArtifactHash: null, error: "RECONCILIATION_PREDECESSOR_ALTERED" };
-  }
-  return embedded;
-}
-
 function historyAssociation(entry) {
   return entry.parentArtifactHash + "\u0000" + entry.parentObservationHash;
 }
@@ -90,24 +59,6 @@ function policyDebtAssociation(entry) {
 
 function expectedDisposition(cardName, disposition, retained, policyDisposition = null) {
   return { cardName, disposition, retained, ...(policyDisposition ? { policyDisposition } : {}) };
-}
-
-const MAX_RECONCILIATION_PREDECESSOR_DEPTH = 32;
-
-function predecessorEligibilityErrors({ parentArtifact, targets, depth, acceptTestAcquisition, currentCatalogBytes, catalogBytesBySha256 }) {
-  if (classifyRewardsEvidenceArtifact(parentArtifact).kind === "LEGACY_ROOT") return [];
-  if (depth >= MAX_RECONCILIATION_PREDECESSOR_DEPTH) {
-    return ["RECONCILIATION_PREDECESSOR_CHAIN_TOO_DEEP"];
-  }
-  const parentValidation = validateReconciledRewardsEvidenceHistory({
-    artifact: parentArtifact,
-    targets,
-    acceptTestAcquisition,
-    currentCatalogBytes,
-    catalogBytesBySha256,
-    _predecessorDepth: depth + 1,
-  });
-  return parentValidation.errors.map((error) => "RECONCILIATION_PREDECESSOR_INELIGIBLE:" + error);
 }
 
 /**
@@ -126,9 +77,47 @@ function promotionHolds({ parent, current, target, retained, policy }) {
     && rewardsPromotionPairRefusal({ parent, replacement: current, target, policy }) === null);
 }
 
+// The per-generation checks already passed in this process, keyed by everything they depend on
+// (C-4): valid results only, never a failure, never availability (every predecessor and context is
+// resolved and hash-checked again on every call), never ledger verification (top level, every call).
+const VALIDATOR_REVISION = "s3h-1";
+const MAX_MEMO_ENTRIES = 100_000;
+const validGenerations = new Set();
+
+/** Test and measurement hooks: the number of memoized valid generations, and emptying it. */
+export function rewardsEvidenceHistoryMemoSize() {
+  return validGenerations.size;
+}
+export function clearRewardsEvidenceHistoryMemo() {
+  validGenerations.clear();
+}
+
+function generationKey({ artifactHash, parentHash, targetsHash, acceptTestAcquisition, parserExecutionHash }) {
+  return canonicalRewardsEvidenceHistoryHash({ artifactHash, parentHash, effectiveTargetsHash: targetsHash,
+    acceptTestAcquisition, parserExecutionIdentityHash: parserExecutionHash, validatorRevision: VALIDATOR_REVISION });
+}
+
+/** The single diagnostic (C-5 iv) when a generation's recorded parser identity is not the running one. */
+function parserIdentityDiagnosis(artifact) {
+  const recorded = artifact?.reconciliationPolicy?.parserSourceIdentity;
+  if (!recorded) return null;
+  const unavailable = rewardsParserExecutionUnavailable();
+  if (unavailable) return unavailable;
+  const changed = parserIdentityChange(recorded);
+  return changed ? "RECONCILIATION_EVALUATOR_IDENTITY_CHANGED:" + changed.join(",") : null;
+}
+
 /**
  * Validates an inactive reconciled artifact. It does not authorize a receipt,
  * runtime, or canonical write.
+ *
+ * The lineage is walked iteratively from this generation to its legacy root (S3h: no fixed depth, a
+ * cycle guard and a resource bound). Each predecessor is resolved from its reference (the caller's
+ * `historyBytesBySha256`, then `historyStorePaths`) or its embedded envelope, and accepted only by
+ * its hash and length. Each generation is judged against its immediate parent and its effective
+ * targets (its own target context, else its child's), exactly as before; a predecessor's errors
+ * propagate as `RECONCILIATION_PREDECESSOR_INELIGIBLE:<error>`. A generation whose recorded parser
+ * identity is not the running one refuses the whole lineage with one diagnostic.
  *
  * Acquisition blocks are checked structurally everywhere. With `acquisitionLedger: { path }` the
  * top-level artifact's blocks are also re-verified against that ledger, read now, and the result
@@ -144,38 +133,95 @@ export function validateReconciledRewardsEvidenceHistory({
   acceptTestAcquisition = false,
   currentCatalogBytes = null,
   catalogBytesBySha256 = null,
-  _predecessorDepth = 0,
+  historyBytesBySha256 = null,
+  historyStorePaths = [DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE],
+  maxGenerations = MAX_REWARDS_EVIDENCE_HISTORY_GENERATIONS,
 }) {
-  const errors = [];
-  if (classifyRewardsEvidenceArtifact(artifact).kind !== "RECONCILED") {
-    return { valid: false, errors: ["RECONCILIATION_ARTIFACT_MARKERS_MISSING"] };
-  }
-  if (!artifact || !Array.isArray(artifact.observations) || !Array.isArray(artifact.retainedHistory)
-    || !Array.isArray(artifact.policyDebt) || !artifact.accounting || !Array.isArray(targets)) {
-    return { valid: false, errors: ["RECONCILIATION_ARTIFACT_SHAPE_INVALID"] };
-  }
-  // S3g (H1): a generation that records the catalog it was written against is judged against the
-  // targets of exactly those bytes (content-addressed, fail closed), never against a later catalog.
-  if (artifact.targetContext !== undefined) {
-    const context = historicalTargetContext(artifact.targetContext, { algorithmVersion: artifact.algorithmVersion,
-      currentCatalogBytes, catalogBytesBySha256 });
-    if (!context) return { valid: false, errors: ["RECONCILIATION_TARGET_CONTEXT_UNAVAILABLE"] };
-    // The context must be the one the rest of the generation was built from.
-    if (artifact.rewardsCatalogHash !== context.rewardsCatalogHash || artifact.sourceRegistryHash !== context.sourceRegistryHash) {
-      return { valid: false, errors: ["RECONCILIATION_TARGET_CONTEXT_MISMATCH"] };
+  const parserExecutionHash = currentRewardsParserExecution()?.sourceHash ?? null;
+  // The effective targets' hash, computed within this call only (review M-1): a caller's array that
+  // changes in place between calls is hashed again, never recognised by object identity.
+  const targetsHashes = new Map();
+  const targetsHashOf = (value) => {
+    if (!targetsHashes.has(value)) targetsHashes.set(value, canonicalRewardsEvidenceHistoryHash(value));
+    return targetsHashes.get(value);
+  };
+  let aborted = null;
+  const step = (state, index) => {
+    const top = index === 0;
+    const early = (error) => ({ record: { early: error }, parent: null });
+    const { artifact: generation, hash } = state;
+    let effectiveTargets = state.targets;
+    if (classifyRewardsEvidenceArtifact(generation).kind !== "RECONCILED") return early("RECONCILIATION_ARTIFACT_MARKERS_MISSING");
+    if (!generation || !Array.isArray(generation.observations) || !Array.isArray(generation.retainedHistory)
+      || !Array.isArray(generation.policyDebt) || !generation.accounting || !Array.isArray(effectiveTargets)) {
+      return early("RECONCILIATION_ARTIFACT_SHAPE_INVALID");
     }
-    targets = context.targets;
+    const diagnosis = parserIdentityDiagnosis(generation);
+    if (diagnosis) {
+      aborted = diagnosis;
+      return { record: null, parent: null };
+    }
+    // S3g (H1): a generation that records the catalog it was written against is judged against the
+    // targets of exactly those bytes (content-addressed, fail closed), never against a later catalog.
+    if (generation.targetContext !== undefined) {
+      const context = historicalTargetContext(generation.targetContext, { algorithmVersion: generation.algorithmVersion,
+        currentCatalogBytes, catalogBytesBySha256 });
+      if (!context) return early("RECONCILIATION_TARGET_CONTEXT_UNAVAILABLE");
+      // The context must be the one the rest of the generation was built from.
+      if (generation.rewardsCatalogHash !== context.rewardsCatalogHash || generation.sourceRegistryHash !== context.sourceRegistryHash) {
+        return early("RECONCILIATION_TARGET_CONTEXT_MISMATCH");
+      }
+      effectiveTargets = context.targets;
+    }
+    const link = predecessorLinkOf(generation);
+    if (link.kind === "missing") return early("RECONCILIATION_PREDECESSOR_MISSING");
+    if (link.kind === "altered") return early("RECONCILIATION_PREDECESSOR_ALTERED");
+    const resolved = link.kind === "embedded" ? { bytes: link.bytes }
+      : resolveRewardsEvidenceHistoryBytes(link, { historyBytesBySha256, historyStorePaths });
+    if (resolved.error) return early(resolved.error);
+    let parent;
+    try { parent = JSON.parse(resolved.bytes.toString("utf8")); } catch { return early("RECONCILIATION_PREDECESSOR_ALTERED"); }
+    if (top && ((parentArtifact && !equal(parentArtifact, parent)) || (parentArtifactHash && parentArtifactHash !== link.hash))) {
+      return early("RECONCILIATION_PREDECESSOR_ALTERED");
+    }
+    if (!parent || !Array.isArray(parent.observations)) return early("RECONCILIATION_PARENT_OR_TARGETS_INVALID");
+    const next = classifyRewardsEvidenceArtifact(parent).kind === "LEGACY_ROOT" ? null
+      : { hash: link.hash, value: { artifact: parent, hash: link.hash, targets: effectiveTargets } };
+    if (top) {
+      return { record: { result: judgeGeneration({ artifact: generation, parentArtifact: parent, parentArtifactHash: link.hash,
+        targets: effectiveTargets, acquisitionLedger, acceptTestAcquisition }) }, parent: next };
+    }
+    const key = generationKey({ artifactHash: hash, parentHash: link.hash, targetsHash: targetsHashOf(effectiveTargets),
+      acceptTestAcquisition, parserExecutionHash });
+    if (validGenerations.has(key)) return { record: { errors: [] }, parent: next };
+    const { errors } = judgeGeneration({ artifact: generation, parentArtifact: parent, parentArtifactHash: link.hash,
+      targets: effectiveTargets, acquisitionLedger: null, acceptTestAcquisition });
+    if (errors.length === 0) {
+      if (validGenerations.size >= MAX_MEMO_ENTRIES) validGenerations.clear();
+      validGenerations.add(key);
+    }
+    return { record: { errors }, parent: next };
+  };
+  const walked = walkRewardsEvidenceHistory({ artifact, hash: null, targets }, step, { maxGenerations });
+  if (aborted) return { valid: false, errors: [aborted] };
+  if (walked.error) return { valid: false, errors: [walked.error] };
+  // Composed from the root up: each generation's own errors, and its predecessor's, prefixed.
+  let inherited = [];
+  for (let index = walked.records.length - 1; index >= 1; index -= 1) {
+    const record = walked.records[index];
+    inherited = record.early !== undefined ? [record.early]
+      : [...new Set([...record.errors, ...inherited.map((error) => "RECONCILIATION_PREDECESSOR_INELIGIBLE:" + error)])];
   }
-  const predecessor = resolvedPredecessor(artifact, parentArtifact, parentArtifactHash);
-  if (predecessor.error) return { valid: false, errors: [predecessor.error] };
-  parentArtifact = predecessor.parentArtifact;
-  parentArtifactHash = predecessor.parentArtifactHash;
-  if (!/^[a-f0-9]{64}$/.test(parentArtifactHash || "")
-    || !parentArtifact || !Array.isArray(parentArtifact.observations)) {
-    return { valid: false, errors: ["RECONCILIATION_PARENT_OR_TARGETS_INVALID"] };
-  }
-  errors.push(...predecessorEligibilityErrors({ parentArtifact, targets, depth: _predecessorDepth, acceptTestAcquisition,
-    currentCatalogBytes, catalogBytesBySha256 }));
+  const top = walked.records[0];
+  if (top.early !== undefined) return { valid: false, errors: [top.early] };
+  const errors = [...new Set([...top.result.errors, ...inherited.map((error) => "RECONCILIATION_PREDECESSOR_INELIGIBLE:" + error)])]
+    .sort(compareCodePoints);
+  return { ...top.result, valid: errors.length === 0, errors };
+}
+
+/** One generation against its immediate parent and its effective targets (the checks of S3e–S3g). */
+function judgeGeneration({ artifact, parentArtifact, parentArtifactHash, targets, acquisitionLedger, acceptTestAcquisition }) {
+  const errors = [];
   if (artifact.retainedHistoryHash !== canonicalRewardsEvidenceHistoryHash(artifact.retainedHistory)) {
     errors.push("RETAINED_HISTORY_HASH_MISMATCH");
   }

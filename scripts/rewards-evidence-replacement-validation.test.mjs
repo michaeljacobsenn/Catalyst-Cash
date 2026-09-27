@@ -66,6 +66,8 @@ describe("reconciled replacement preservation; synthetic preparation only", () =
     expect(validateReconciledRewardsEvidenceHistory({
       artifact, parentArtifact: input.parentArtifact,
       parentArtifactHash: input.parentArtifactHash, targets: [target],
+      // S3h: the referenced parent's exact bytes, from memory (no store).
+      historyBytesBySha256: new Map([[input.parentArtifactHash, Buffer.from(input.parentArtifactBytes)]]), historyStorePaths: [],
     })).toEqual({ valid: true, errors: [] });
     expect(artifact.dispositions).toEqual([{
       cardName: parent.cardName,

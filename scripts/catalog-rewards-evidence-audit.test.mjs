@@ -1856,6 +1856,8 @@ describe("catalog rewards evidence audit reconciliation construction; synthetic 
             const history = validateReconciledRewardsEvidenceHistory({
               artifact, parentArtifact: options.historyParentArtifact,
               parentArtifactHash: options.historyParentArtifactHash, targets: options.historyTargets,
+              // S3h: prepare resolves the referenced parent from memory.
+              historyBytesBySha256: options.historyBytesBySha256, historyStorePaths: options.historyStorePaths,
             });
             return {
               errors: history.errors, structuralErrors: history.errors,

@@ -1,5 +1,6 @@
 const RECONCILIATION_ARTIFACT_MARKERS = Object.freeze([
   "predecessorEnvelope",
+  "predecessorReference",
   "reconciliationPolicy",
   "retainedCatalogDebt",
   "retainedCatalogDebtHash",

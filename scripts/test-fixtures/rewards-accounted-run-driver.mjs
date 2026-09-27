@@ -2,10 +2,13 @@
 //
 //   node rewards-accounted-run-driver.mjs '<json>'
 //
-// run:    {"mode":"run","parent":FILE,"out":FILE,"ledger":TMP_LEDGER,"label":L,"cards":[...],
+// run:    {"mode":"run","parent":FILE,"out":FILE,"ledger":TMP_LEDGER,"store":TMP_DIR,"label":L,"cards":[...],
 //          "maxStarts":N,"timeoutMs":MS,"behaviours":{URL:{"status":S,"body":"retained"|TEXT,"alias":URL,"exit":true}},
 //          "catalog":FILE?,"catalogs":[FILE...]?}
-// verify: {"mode":"verify","artifact":FILE,"ledger":TMP_LEDGER,"now":ISO?,"catalog":FILE?,"catalogs":[FILE...]?}
+// verify: {"mode":"verify","artifact":FILE,"ledger":TMP_LEDGER,"store":TMP_DIR,"now":ISO?,"catalog":FILE?,"catalogs":[FILE...]?}
+//
+// "store" is the TEST history store (S3h): the run publishes its parent there before writing, and
+// every validation resolves earlier generations from it.
 //
 // "catalog" is today's catalog (default: the repository's); "catalogs" are earlier catalogs a
 // generation may name as its target context (used content-addressed: sha256-checked on resolution).
@@ -59,7 +62,9 @@ const underTemporary = (file) => typeof file === "string" && path.resolve(fs.rea
 
 if (request.mode === "run") {
   // TEST only: the output artifact and the ledger live under the system temporary directory.
-  if (!underTemporary(request.out) || !underTemporary(request.ledger)) throw new Error("driver output and ledger must be temporary files");
+  if (!underTemporary(request.out) || !underTemporary(request.ledger) || !underTemporary(request.store)) {
+    throw new Error("driver output and ledger must be temporary files (and the history store a temporary directory)");
+  }
   const parentBytes = fs.readFileSync(request.parent);
   const existing = JSON.parse(parentBytes);
   const logs = [];
@@ -70,7 +75,7 @@ if (request.mode === "run") {
         reconciliation: { parentArtifactBytes: parentBytes, policy: resolveGovernedRewardsEvidencePolicy({
           parentObservations: existing.observations, targets, parserExecution: currentRewardsParserExecution() }) },
         accountedAcquisition: { cards: request.cards, maxStarts: request.maxStarts, test: { ledgerPath: request.ledger, label: request.label } },
-        catalogBytes, catalogBytesBySha256 },
+        catalogBytes, catalogBytesBySha256, historyStore: request.store },
       catalog, freshnessSlaDays: SLA, targets, existing,
       operations: rewardsEvidenceAuditOperations({ writeArtifact: (artifact) => writeRewardsEvidenceArtifactAtomically(request.out, artifact),
         log: (message) => logs.push(message), logError: () => {}, setExitCode: () => {} }),
@@ -84,6 +89,7 @@ if (request.mode === "run") {
   const artifact = JSON.parse(fs.readFileSync(request.artifact, "utf8"));
   const result = validateRewardsEvidenceArtifact(artifact, catalog, { freshnessSlaDays: SLA, acceptTestAcquisition: true,
     acquisitionLedger: { path: request.ledger }, currentCatalogBytes: catalogBytes, catalogBytesBySha256,
+    historyStorePaths: [request.store],
     ...(request.now ? { now: new Date(request.now) } : {}) });
   process.stdout.write(JSON.stringify({ structuralErrors: result.structuralErrors, acquisitionTest: result.acquisitionTest,
     targetContextVerified: result.targetContextVerified ?? null, catalogChangedSinceGeneration: result.catalogChangedSinceGeneration ?? null,

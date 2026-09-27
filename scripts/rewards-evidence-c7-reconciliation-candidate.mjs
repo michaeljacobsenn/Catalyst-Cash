@@ -282,8 +282,9 @@ export async function buildC7ReconciliationCandidate({
       !== canonicalJson(rebound.map((observation) => stableHash(observation)).sort())
     || artifact.observations.length !== 0
     || canonicalJson(artifact.retainedCatalogDebt) !== canonicalJson(parent.catalogDebt ?? [])
-    || sha256(Buffer.from(artifact.predecessorEnvelope.parentArtifactBytesBase64, "base64")) !== sha256(parentArtifactBytes)
-    || artifact.predecessorEnvelope.parentArtifactHash !== sha256(parentArtifactBytes)) {
+    // S3h: the candidate references the reviewed parent's exact bytes (hash and length) instead of embedding them.
+    || artifact.predecessorReference?.parentArtifactHash !== sha256(parentArtifactBytes)
+    || artifact.predecessorReference?.parentByteLength !== parentArtifactBytes.length) {
     fail("C7_ACCOUNTING_NOT_LOSSLESS");
   }
 
@@ -292,6 +293,7 @@ export async function buildC7ReconciliationCandidate({
     now: new Date(asOf), freshnessSlaDays, enforcePromotedGate: true,
     requiredPromotedCardNames: Object.keys(catalog.REWARDS_EVIDENCE?.rows || {}).sort(),
     historyParentArtifact: parent, historyParentArtifactHash: sha256(parentArtifactBytes),
+    historyBytesBySha256: new Map([[sha256(parentArtifactBytes), parentArtifactBytes]]),
     historyTargets: [...targets.values()].map((target) => ({ ...target, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION })),
   });
   const receipted = new Set(Object.keys(catalog.REWARDS_EVIDENCE?.rows || {}));

@@ -4,10 +4,22 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalRewardsEvidenceHistoryHash,
-  reconcileRewardsEvidenceHistory,
+  reconcileRewardsEvidenceHistory as reconcileWithReference,
 } from "./rewards-evidence-reconciliation.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
-import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { validateReconciledRewardsEvidenceHistory as validateWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
+
+// S3h: a reconciled generation names its parent by hash; these synthetic lineages keep every
+// parent's exact bytes in memory (no store), as prepare mode does.
+const HISTORY = new Map();
+function reconcileRewardsEvidenceHistory(input) {
+  HISTORY.set(input.parentArtifactHash, Buffer.from(input.parentArtifactBytes));
+  return reconcileWithReference(input);
+}
+function validateReconciledRewardsEvidenceHistory(input) {
+  return validateWithStores({ historyBytesBySha256: HISTORY, historyStorePaths: [], ...input });
+}
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 const AS_OF = "2026-09-16T17:00:00.000Z";
 function observation(cardName, version, value) {
@@ -79,19 +91,47 @@ describe("reconciled rewards history validation; synthetic preparation only", ()
     expect(validateReconciledRewardsEvidenceHistory(input)).toEqual({ valid: true, errors: [] });
     expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current] }))
       .toEqual({ valid: true, errors: [] });
+    // S3h (H1): the parent is referenced, not embedded.
+    expect(artifact.predecessorEnvelope).toBeUndefined();
+    expect(artifact.predecessorReference).toEqual({ schemaVersion: 2, parentArtifactHash, parentByteLength: Buffer.byteLength(parentArtifactBytes) });
     const missingPredecessor = structuredClone(artifact);
-    delete missingPredecessor.predecessorEnvelope;
+    delete missingPredecessor.predecessorReference;
     expect(validateReconciledRewardsEvidenceHistory({ artifact: missingPredecessor, targets: [current] }).errors)
       .toEqual(["RECONCILIATION_PREDECESSOR_MISSING"]);
     const nullPredecessor = structuredClone(artifact);
+    delete nullPredecessor.predecessorReference;
     nullPredecessor.predecessorEnvelope = null;
     expect(validateReconciledRewardsEvidenceHistory({ artifact: nullPredecessor, targets: [current] }).errors)
       .toEqual(["RECONCILIATION_PREDECESSOR_MISSING"]);
-    const malformedPredecessor = structuredClone(artifact);
-    malformedPredecessor.predecessorEnvelope = { schemaVersion: 1 };
-    expect(validateReconciledRewardsEvidenceHistory({ artifact: malformedPredecessor, targets: [current] }).errors)
-      .toEqual(["RECONCILIATION_PREDECESSOR_ALTERED"]);
-    const alteredPredecessor = structuredClone(artifact);
+    for (const malformed of [{ schemaVersion: 2 }, { ...artifact.predecessorReference, schemaVersion: 1 },
+      { ...artifact.predecessorReference, parentByteLength: "12" }, { ...artifact.predecessorReference, extra: true }]) {
+      const malformedPredecessor = structuredClone(artifact);
+      malformedPredecessor.predecessorReference = malformed;
+      expect(validateReconciledRewardsEvidenceHistory({ artifact: malformedPredecessor, targets: [current] }).errors)
+        .toEqual(["RECONCILIATION_PREDECESSOR_ALTERED"]);
+    }
+    const both = structuredClone(artifact);
+    both.predecessorEnvelope = { schemaVersion: 1, parentArtifactHash, parentArtifactBytesBase64: Buffer.from(parentArtifactBytes).toString("base64") };
+    expect(validateReconciledRewardsEvidenceHistory({ artifact: both, targets: [current] }).errors).toEqual(["RECONCILIATION_PREDECESSOR_ALTERED"]);
+    // H3: bytes nobody has are unavailable, never assumed.
+    const unknownPredecessor = structuredClone(artifact);
+    unknownPredecessor.predecessorReference.parentArtifactHash = sha256("altered");
+    expect(validateReconciledRewardsEvidenceHistory({ artifact: unknownPredecessor, targets: [current] }).errors)
+      .toEqual(["RECONCILIATION_PREDECESSOR_UNAVAILABLE:" + sha256("altered")]);
+    // H2: other bytes under the hash, or the right bytes at another length, are corrupt.
+    const substituted = new Map([[parentArtifactHash, Buffer.from(parentArtifactBytes + " ")]]);
+    expect(validateWithStores({ artifact, targets: [current], historyBytesBySha256: substituted, historyStorePaths: [] }).errors)
+      .toEqual(["RECONCILIATION_PREDECESSOR_CORRUPT:" + parentArtifactHash]);
+    const wrongLength = structuredClone(artifact);
+    wrongLength.predecessorReference.parentByteLength += 1;
+    expect(validateReconciledRewardsEvidenceHistory({ artifact: wrongLength, targets: [current] }).errors)
+      .toEqual(["RECONCILIATION_PREDECESSOR_CORRUPT:" + parentArtifactHash]);
+    // The S3e–S3g format stays readable, losslessly.
+    const embedded = structuredClone(artifact);
+    delete embedded.predecessorReference;
+    embedded.predecessorEnvelope = { schemaVersion: 1, parentArtifactHash, parentArtifactBytesBase64: Buffer.from(parentArtifactBytes).toString("base64") };
+    expect(validateWithStores({ artifact: embedded, targets: [current], historyStorePaths: [] })).toEqual({ valid: true, errors: [] });
+    const alteredPredecessor = structuredClone(embedded);
     alteredPredecessor.predecessorEnvelope.parentArtifactBytesBase64 = Buffer.from("altered").toString("base64");
     expect(validateReconciledRewardsEvidenceHistory({ artifact: alteredPredecessor, targets: [current] }).errors)
       .toEqual(["RECONCILIATION_PREDECESSOR_ALTERED"]);
@@ -231,15 +271,17 @@ describe("reconciled rewards history validation; synthetic preparation only", ()
     })).toEqual({ valid: true, errors: [] });
   });
 
-  it("accepts a legacy-root refusal chain and fails closed beyond the bounded embedded-predecessor depth", () => {
+  it("H4: accepts a legacy-root refusal chain beyond the old 32-generation depth; H5: the resource bound fails closed", () => {
     const legacy = observation("Chained", "rewards-semantic-evidence-v5", "old");
     const current = target("Chained", "current");
     const input = parentInput([legacy]);
     let artifact = reconcileRewardsEvidenceHistory({ ...input, targets: [current], policy: null, asOf: AS_OF });
     expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current] }))
       .toEqual({ valid: true, errors: [] });
-    for (let index = 0; index < 33; index += 1) {
-      const parentArtifactBytes = JSON.stringify(artifact);
+    const lineageHashes = [input.parentArtifactHash];
+    for (let index = 0; index < 40; index += 1) {
+      const parentArtifactBytes = JSON.stringify(artifact, null, 2) + "\n";
+      lineageHashes.push(sha256(parentArtifactBytes));
       artifact = reconcileRewardsEvidenceHistory({
         parentArtifact: artifact,
         parentArtifactBytes,
@@ -247,7 +289,23 @@ describe("reconciled rewards history validation; synthetic preparation only", ()
         targets: [current], policy: null, asOf: AS_OF,
       });
     }
-    expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current] }).errors
-      .some((error) => error.endsWith("RECONCILIATION_PREDECESSOR_CHAIN_TOO_DEEP"))).toBe(true);
+    // 41 generations: past the old cap of 32, and each generation's size does not grow with depth.
+    expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current] })).toEqual({ valid: true, errors: [] });
+    expect(JSON.stringify(artifact).length).toBeLessThan(4_000);
+    expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current], maxGenerations: 41 })).toEqual({ valid: true, errors: [] });
+    expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: [current], maxGenerations: 40 }))
+      .toEqual({ valid: false, errors: ["RECONCILIATION_PREDECESSOR_CHAIN_TOO_LONG"] });
+    // A broken generation deep in the lineage still propagates, prefixed once per level: generation
+    // 10's bytes gone, generation 11 refuses, and the top (generation 41) is 30 levels above it.
+    const deepHash = lineageHashes[10];
+    const saved = HISTORY.get(deepHash);
+    HISTORY.delete(deepHash);
+    try {
+      const errors = validateReconciledRewardsEvidenceHistory({ artifact, targets: [current] }).errors;
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toBe("RECONCILIATION_PREDECESSOR_INELIGIBLE:".repeat(30) + "RECONCILIATION_PREDECESSOR_UNAVAILABLE:" + deepHash);
+    } finally {
+      HISTORY.set(deepHash, saved);
+    }
   });
 });

@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -15,8 +17,22 @@ import {
   encodeNormalizedEvidenceCapture,
   REWARDS_EVIDENCE_ALGORITHM_VERSION,
 } from "./catalog-rewards-evidence-security.mjs";
-import { reconcileRewardsEvidenceHistory } from "./rewards-evidence-reconciliation.mjs";
+import { reconcileRewardsEvidenceHistory as reconcileWithReference } from "./rewards-evidence-reconciliation.mjs";
 import { validateHistoricalRewardsProjection } from "./rewards-record-consumer-preparation.mjs";
+import { buildRewardsEvidenceReceipt, rewardsSurfaceFromContract } from "./generate-rewards-evidence-receipt.mjs";
+import { putRewardsEvidenceHistoryGeneration, rewardsEvidenceHistoryStoreFor } from "./rewards-evidence-history-store.mjs";
+
+// S3h writes a reference to the parent. These tests forge lineages by hand, so their hand-built
+// children keep the S3e–S3g embedded envelope (still read losslessly) from the recorded bytes.
+const PARENT_BYTES = new Map();
+function reconcileRewardsEvidenceHistory(input) {
+  PARENT_BYTES.set(input.parentArtifactHash, Buffer.from(input.parentArtifactBytes));
+  return reconcileWithReference(input);
+}
+function embeddedEnvelopeFor(reference) {
+  const bytes = PARENT_BYTES.get(reference.parentArtifactHash);
+  return { schemaVersion: 1, parentArtifactHash: reference.parentArtifactHash, parentArtifactBytesBase64: bytes.toString("base64") };
+}
 
 const AS_OF = "2026-09-16T17:00:00.000Z";
 const IDENTITY_FIELDS = [
@@ -114,15 +130,17 @@ function isolatedPrepareOperations(calls, logs) {
 function artifactWithReconciliation(base, reconciliation, catalog, targets, generatedAt) {
   const observations = reconciliation.observations;
   const catalogDebt = buildCatalogDebt(targets, new Map(observations.map((entry) => [entry.cardName, entry])));
+  // The base's own link (a reference, when it came from prepare) is replaced by this child's envelope.
+  const { predecessorReference: _baseReference, ...unlinked } = base;
   return {
-    ...base,
+    ...unlinked,
     generatedAt,
     catalogDebt,
     catalogDebtHash: stableHash(catalogDebt),
     observations,
     observationsHash: stableHash(observations),
     reconciliationPolicy: reconciliation.reconciliationPolicy,
-    predecessorEnvelope: reconciliation.predecessorEnvelope,
+    predecessorEnvelope: embeddedEnvelopeFor(reconciliation.predecessorReference),
     retainedCatalogDebt: reconciliation.retainedCatalogDebt,
     retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash,
     retainedHistory: reconciliation.retainedHistory,
@@ -217,12 +235,14 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       semanticProfiles: [expect.objectContaining({ profileId: "COSTCO_V5_TO_V6_EXACT_DERIVATIVE" })],
     });
     expect(result.artifact.policyDebtHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(result.artifact.predecessorEnvelope.parentArtifactHash)
-      .toBe(crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"));
+    // S3h: the prepared child references the real parent's exact bytes (hash and length).
+    expect(result.artifact.predecessorEnvelope).toBeUndefined();
+    expect(result.artifact.predecessorReference).toEqual({ schemaVersion: 2,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"), parentByteLength: parentArtifactBytes.length });
     expect(validateHistoricalRewardsProjection({
       artifact: result.artifact, parentArtifact: existing,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
-      catalog, asOf: AS_OF,
+      parentArtifactBytes, catalog, asOf: AS_OF,
     })).toMatchObject({
       type: "validated-historical-rewards-projection", operationalAuthorization: false,
     });
@@ -231,15 +251,16 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     expect(() => validateHistoricalRewardsProjection({
       artifact: invalidObservationsHash, parentArtifact: existing,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
-      catalog, asOf: AS_OF,
+      parentArtifactBytes, catalog, asOf: AS_OF,
     })).toThrow("ARTIFACT_INVALID:observationsHash does not match observations");
     const parentHashMismatch = structuredClone(existing);
     parentHashMismatch.observationsHash = "0".repeat(64);
     const parentHashMismatchBytes = Buffer.from(JSON.stringify(parentHashMismatch));
     const parentHashMismatchHash = crypto.createHash("sha256").update(parentHashMismatchBytes).digest("hex");
     const parentHashMismatchChild = structuredClone(result.artifact);
+    delete parentHashMismatchChild.predecessorReference;
     parentHashMismatchChild.predecessorEnvelope = {
-      ...parentHashMismatchChild.predecessorEnvelope,
+      schemaVersion: 1,
       parentArtifactHash: parentHashMismatchHash,
       parentArtifactBytesBase64: parentHashMismatchBytes.toString("base64"),
     };
@@ -257,21 +278,35 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     expect(() => validateHistoricalRewardsProjection({
       artifact: substitutedTarget, parentArtifact: existing,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
-      catalog, asOf: AS_OF,
+      parentArtifactBytes, catalog, asOf: AS_OF,
     })).toThrow("ARTIFACT_INVALID:observation source, row, policy, algorithm, or claim roster drift");
     const malformedAncestry = structuredClone(result.artifact);
-    malformedAncestry.predecessorEnvelope.parentArtifactBytesBase64 = "not-canonical-base64";
+    delete malformedAncestry.predecessorReference;
+    malformedAncestry.predecessorEnvelope = { schemaVersion: 1,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"), parentArtifactBytesBase64: "not-canonical-base64" };
     expect(() => validateHistoricalRewardsProjection({
       artifact: malformedAncestry, parentArtifact: existing,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
-      catalog, asOf: AS_OF,
+      parentArtifactBytes, catalog, asOf: AS_OF,
     })).toThrow("RECONCILIATION_PREDECESSOR_ALTERED");
+    // S3h (H3): without the parent's bytes (not supplied, not in the store) the child is unavailable.
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: result.artifact, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      historyStorePaths: [], catalog, asOf: AS_OF,
+    })).toThrow("RECONCILIATION_PREDECESSOR_UNAVAILABLE");
+    // Bytes that do not hash to the named parent are refused before anything is validated.
+    expect(() => validateHistoricalRewardsProjection({
+      artifact: result.artifact, parentArtifact: existing,
+      parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
+      parentArtifactBytes: Buffer.concat([parentArtifactBytes, Buffer.from(" ")]), catalog, asOf: AS_OF,
+    })).toThrow("historical rewards projection inputs invalid");
     const accountingDrift = structuredClone(result.artifact);
     accountingDrift.accounting.retainedHistoryCount += 1;
     expect(() => validateHistoricalRewardsProjection({
       artifact: accountingDrift, parentArtifact: existing,
       parentArtifactHash: crypto.createHash("sha256").update(parentArtifactBytes).digest("hex"),
-      catalog, asOf: AS_OF,
+      parentArtifactBytes, catalog, asOf: AS_OF,
     })).toThrow("unexplained drift");
     expect(() => validateHistoricalRewardsProjection({
       artifact: result.artifact, parentArtifact: existing, parentArtifactHash: "0".repeat(64),
@@ -285,6 +320,45 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       expect(preserved.get(observation.cardName)).toEqual(observation);
     }
   });
+
+  it("S3h (C-2): the artifact validator and receipt generation resolve a referenced parent from the store beside their root", async () => {
+    const parentArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url));
+    const existing = JSON.parse(parentArtifactBytes);
+    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8"));
+    const targets = buildRewardsEvidenceTargets(catalog);
+    const calls = { fetch: 0, replay: 0, select: 0, write: 0, logError: 0, setExitCode: 0 };
+    const result = await runRewardsEvidenceAudit({
+      mode: "prepare", generatedAt: AS_OF, concurrency: 1, timeoutMs: 1,
+      reconciliation: { newObservations: [] },
+      preparationInputs: { catalog, freshnessSlaDays: 1, targets, existing, parentArtifactBytes, operations: isolatedPrepareOperations(calls, []) },
+    });
+    expect(result.structuralErrors).toEqual([]);
+    // Consumers resolve the referenced parent from the history store beside their own root.
+    const consumerRoot = fs.mkdtempSync(path.join(os.tmpdir(), "s3h-consumer-root-"));
+    const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), "s3h-consumer-empty-"));
+    putRewardsEvidenceHistoryGeneration(rewardsEvidenceHistoryStoreFor(consumerRoot), parentArtifactBytes);
+    const parentHash = crypto.createHash("sha256").update(parentArtifactBytes).digest("hex");
+    const underRoot = (root) => validateRewardsEvidenceArtifact(result.artifact, catalog, { now: new Date(AS_OF), freshnessSlaDays: 1,
+      enforcePromotedGate: false, historyStorePaths: [rewardsEvidenceHistoryStoreFor(root)] }).structuralErrors;
+    expect(underRoot(consumerRoot)).toEqual([]);
+    expect(underRoot(emptyRoot)).toEqual(["reconciled history: RECONCILIATION_PREDECESSOR_UNAVAILABLE:" + parentHash]);
+    // Receipt generation on a referenced (S3h) lineage.
+    const surface = rewardsSurfaceFromContract(JSON.parse(fs.readFileSync(new URL("../catalog/surface-contract.json", import.meta.url), "utf8")));
+    const receipt = (root) => {
+      try {
+        return { receipt: buildRewardsEvidenceReceipt({ artifact: result.artifact, catalog, surface, now: new Date(AS_OF),
+          verifiedPromotedCardNames: [], historyStorePaths: [rewardsEvidenceHistoryStoreFor(root)] }) };
+      } catch (error) {
+        return { error: error.message };
+      }
+    };
+    expect(receipt(emptyRoot).error).toContain("RECONCILIATION_PREDECESSOR_UNAVAILABLE:" + parentHash);
+    const built = receipt(consumerRoot);
+    expect(built.error).toBeUndefined();
+    expect(built.receipt).toBeTruthy();
+    fs.rmSync(consumerRoot, { recursive: true, force: true });
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
+  }, 60_000);
 
   it("rejects a qualifying parent-absent v5 insertion and preserves one policy debt across identical real prepare retries", async () => {
     const parentArtifact = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url)));
@@ -309,6 +383,8 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     });
     expect(first.structuralErrors).toEqual([]);
     expect(first.artifact.policyDebt).toEqual([expect.objectContaining({ observation: replacement })]);
+    // S3h: prepare writes nothing, so `first`'s parent bytes are supplied from memory from here on.
+    const firstHistory = new Map([[crypto.createHash("sha256").update(firstBytes).digest("hex"), firstBytes]]);
     const bypass = structuredClone(first.artifact);
     bypass.observations.push(replacement);
     bypass.observations.sort((left, right) => left.cardName.localeCompare(right.cardName));
@@ -323,7 +399,7 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       missingCurrentTargetCardNames: bypass.accounting.missingCurrentTargetCardNames.filter((name) => name !== target.cardName),
     };
     expect(validateRewardsEvidenceArtifact(bypass, catalog, {
-      now: new Date(AS_OF), freshnessSlaDays: 1, enforcePromotedGate: false,
+      now: new Date(AS_OF), freshnessSlaDays: 1, enforcePromotedGate: false, historyBytesBySha256: firstHistory,
     }).structuralErrors).toContain("reconciled history: CURRENT_OBSERVATION_PARENT_REQUIRED");
 
     const bypassBytes = Buffer.from(JSON.stringify(bypass));
@@ -331,7 +407,7 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       mode: "prepare", generatedAt: AS_OF, concurrency: 1, timeoutMs: 1,
       reconciliation: { newObservations: [] },
       preparationInputs: {
-        catalog, freshnessSlaDays: 1, targets, existing: bypass, parentArtifactBytes: bypassBytes,
+        catalog, freshnessSlaDays: 1, targets, existing: bypass, parentArtifactBytes: bypassBytes, historyBytesBySha256: firstHistory,
         operations: isolatedPrepareOperations(calls, []),
       },
     })).rejects.toThrow(/prepare reconciliation parent history is ineligible:.*CURRENT_OBSERVATION_PARENT_REQUIRED/);
@@ -348,12 +424,13 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     const launderedChild = artifactWithReconciliation(bypass, laundering, catalog, targets, AS_OF);
     expect(launderedChild.observations.some((entry) => entry.cardName === target.cardName)).toBe(true);
     expect(validateRewardsEvidenceArtifact(launderedChild, catalog, {
-      now: new Date(AS_OF), freshnessSlaDays: 1, enforcePromotedGate: false,
+      now: new Date(AS_OF), freshnessSlaDays: 1, enforcePromotedGate: false, historyBytesBySha256: firstHistory,
     }).structuralErrors).toContain(
       "reconciled history: RECONCILIATION_PREDECESSOR_INELIGIBLE:CURRENT_OBSERVATION_PARENT_REQUIRED",
     );
 
     const stripped = structuredClone(bypass);
+    delete stripped.predecessorReference;
     delete stripped.predecessorEnvelope;
     expect(validateRewardsEvidenceArtifact(stripped, catalog, {
       now: new Date(AS_OF), freshnessSlaDays: 1, enforcePromotedGate: false,
@@ -384,7 +461,7 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
       mode: "prepare", generatedAt: AS_OF, concurrency: 1, timeoutMs: 1,
       reconciliation: { newObservations: [replacement] },
       preparationInputs: {
-        catalog, freshnessSlaDays: 1, targets, existing: first.artifact, parentArtifactBytes: secondBytes,
+        catalog, freshnessSlaDays: 1, targets, existing: first.artifact, parentArtifactBytes: secondBytes, historyBytesBySha256: firstHistory,
         operations: isolatedPrepareOperations(calls, []),
       },
     });

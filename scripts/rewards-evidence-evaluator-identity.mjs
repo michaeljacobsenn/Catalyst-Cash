@@ -61,6 +61,10 @@ export const V6_CLOSURE_ADDITIONS = Object.freeze({
   "scripts/rewards-evidence-accounted-acquisition.mjs":
     "S3e (D-C7-1): accounted-acquisition provenance (ledger attribution, promotion authority, block checks); it decides "
     + "whether a fetched observation may become current, never how a capture is read",
+  "scripts/rewards-evidence-history-store.mjs":
+    "S3h (H-a): the content-addressed history store (exact-byte put, hash-and-length resolution, the iterative lineage "
+    + "walk, the committed-history check); it decides where an earlier generation's bytes come from and whether they "
+    + "are the named ones, never how a capture is read",
 });
 
 function sha256(value) {

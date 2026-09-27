@@ -180,6 +180,8 @@ export function buildRewardsEvidenceReceipt({
   surface,
   now = new Date(),
   verifiedPromotedCardNames = null,
+  // S3h (C-2): where the artifact's earlier generations are read from (default: this repository's store).
+  historyStorePaths = undefined,
 }) {
   if (!isPlainObject(catalog?.REWARDS_CATALOG)) {
     throw new Error("catalog must include REWARDS_CATALOG");
@@ -195,6 +197,7 @@ export function buildRewardsEvidenceReceipt({
   if (classifyRewardsEvidenceArtifact(artifact).kind === "RECONCILED") {
     const validation = validateRewardsEvidenceArtifact(artifact, catalog, {
       now, freshnessSlaDays, enforcePromotedGate: false,
+      ...(historyStorePaths ? { historyStorePaths } : {}),
     });
     if (validation.structuralErrors.length > 0) {
       throw new Error(`receipt generation requires a structurally valid artifact: ${validation.structuralErrors.join("; ")}`);

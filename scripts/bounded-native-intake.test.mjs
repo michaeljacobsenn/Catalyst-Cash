@@ -85,12 +85,13 @@ function canonicalHistoricalProjection(catalog, asOf) {
     ...parentArtifact, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION, generatedAt: asOf, observations: reconciliation.observations,
     observationsHash: stableHash(reconciliation.observations), catalogDebt, catalogDebtHash: stableHash(catalogDebt),
     reconciliationPolicy: reconciliation.reconciliationPolicy,
-    predecessorEnvelope: reconciliation.predecessorEnvelope, retainedCatalogDebt: reconciliation.retainedCatalogDebt,
+    predecessorReference: reconciliation.predecessorReference, retainedCatalogDebt: reconciliation.retainedCatalogDebt,
     retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash, retainedHistory: reconciliation.retainedHistory,
     retainedHistoryHash: reconciliation.retainedHistoryHash, policyDebt: reconciliation.policyDebt,
     policyDebtHash: reconciliation.policyDebtHash, accounting: reconciliation.accounting, dispositions: reconciliation.dispositions,
   };
-  return validateHistoricalRewardsProjection({ artifact, parentArtifact, parentArtifactHash, catalog, asOf });
+  // S3h: the child references the canonical parent; its exact bytes are supplied (and hash-checked).
+  return validateHistoricalRewardsProjection({ artifact, parentArtifact, parentArtifactHash, parentArtifactBytes, catalog, asOf });
 }
 
 test("ordinary processes use the OS-account custody path and reject test-loader substitution", () => {

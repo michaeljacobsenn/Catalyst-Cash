@@ -28,7 +28,7 @@ import {
 } from "./acquisition-grant-ledger.mjs";
 import {
   buildRewardsEvidenceTargets, parseRewardsEvidenceAuditArgs, replayRewardsEvidenceObservation, rewardsEvidenceAuditOperations,
-  runRewardsEvidenceAudit, stableHash, validateRewardsEvidenceArtifact,
+  runRewardsEvidenceAudit, stableHash, validateRewardsEvidenceArtifact as validateArtifactWithStores,
 } from "./catalog-rewards-evidence-audit.mjs";
 import { reconcileRegistrationJournal } from "./freshness-pilot-registration-capture.mjs";
 import {
@@ -36,12 +36,12 @@ import {
   REWARDS_ACQUISITION_CAMPAIGN_PREFIX, REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY, rewardsAcquisitionBlockErrors,
   rewardsAcquisitionIdentityHash, runAccountedRewardsAcquisition, verifyRewardsAcquisitionAgainstLedger,
 } from "./rewards-evidence-accounted-acquisition.mjs";
-import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { runRewardsEvidenceAuditConstruction as runConstructionWithStore } from "./rewards-evidence-audit-run.mjs";
 import { installTransport, RESPONSES } from "./test-fixtures/rewards-accounted-transport.mjs";
 import {
   accountedEligibility, currentRewardsParserExecution, reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy,
 } from "./rewards-evidence-reconciliation.mjs";
-import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V6 = "rewards-semantic-evidence-v6";
@@ -69,6 +69,19 @@ const PDFTOTEXT = !spawnSync("pdftotext", ["-v"]).error;
 const PDF_REQUIRED = !(process.env.CI && !PDFTOTEXT);
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "s3e-accounted-"));
+
+// S3h: every generation in this suite resolves its predecessors from one TEST history store, and
+// every write publishes its parent there first.
+const STORE = path.join(TMP, "history");
+function runRewardsEvidenceAuditConstruction(args) {
+  return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
+}
+function validateReconciledRewardsEvidenceHistory(input) {
+  return validateHistoryWithStores({ historyStorePaths: [STORE], ...input });
+}
+function validateRewardsEvidenceArtifact(artifact, catalogValue, options = {}) {
+  return validateArtifactWithStores(artifact, catalogValue, { historyStorePaths: [STORE], ...options });
+}
 const freshLedger = (name, seed = "") => {
   const file = path.join(fs.realpathSync(TMP), name + "-" + crypto.randomUUID() + ".jsonl");
   if (seed) fs.writeFileSync(file, seed);
@@ -230,7 +243,12 @@ describe("S3e clean promotion through the real construction (T1–T4)", () => {
       catalog, freshnessSlaDays: SLA, targets, existing, operations: testOperations(written, logs) });
     expect(prepared.structuralErrors).toEqual([]);
     expect(currentFor(prepared.artifact, COSTCO)).toEqual(currentFor(outcome.artifact, COSTCO));
-    expect(validateTest(prepared.artifact, ledgerPath).structuralErrors).toEqual([]);
+    // Prepare writes nothing (S3h): its parent is not in the store, so it is resolved from memory, and
+    // without those bytes the prepared generation is unavailable, never assumed valid.
+    expect(validateTest(prepared.artifact, ledgerPath).structuralErrors)
+      .toEqual(["reconciled history: RECONCILIATION_PREDECESSOR_UNAVAILABLE:" + crypto.createHash("sha256").update(bytes).digest("hex")]);
+    expect(validateTest(prepared.artifact, ledgerPath, { historyBytesBySha256: new Map([[crypto.createHash("sha256").update(bytes).digest("hex"), bytes]]) })
+      .structuralErrors).toEqual([]);
     expect(written).toEqual([]);
   });
 
@@ -601,7 +619,9 @@ describe("S3e refusals before any START (T18, T19, C2, M12)", () => {
 
   it("M12: the canonical audit entry refuses TEST acquisition and ledger selection", async () => {
     for (const extra of [{ accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath: freshLedger("entry"), label: "x" } } },
-      { acceptTestAcquisition: true }, { acquisitionLedger: { path: "/tmp/x" } }]) {
+      { acceptTestAcquisition: true }, { acquisitionLedger: { path: "/tmp/x" } },
+      // S3h: the canonical entry reads and writes only the repository's history store.
+      { historyStore: "/tmp/x" }, { historyStorePaths: ["/tmp/x"] }, { historyBytesBySha256: new Map() }]) {
       await expect(runRewardsEvidenceAudit({ mode: "write", ...extra })).rejects.toThrow(/not accepted by the canonical audit entry/u);
     }
   });

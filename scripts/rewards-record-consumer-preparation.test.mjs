@@ -62,6 +62,13 @@ import {
 } from "./rewards-native-extract-preparation.mjs";
 import { injectOTACatalog, getHomeRewardRuleEvidence, getCardAnnualFeeEvidence } from "../src/modules/rewardsCatalog.js";
 
+
+// S3h writes a reference; the embedded (S3e–S3g) envelope a reader still accepts, for hand-forged lineages.
+function embeddedEnvelope(parentArtifactBytes) {
+  const bytes = Buffer.from(parentArtifactBytes);
+  return { schemaVersion: 1, parentArtifactHash: createHash("sha256").update(bytes).digest("hex"), parentArtifactBytesBase64: bytes.toString("base64") };
+}
+
 const NOW = "2026-09-12T11:09:20.408Z";
 const OBSERVED = "2026-09-12T11:00:00.000Z";
 const EXPIRES = "2026-09-13T11:00:00.000Z";
@@ -214,7 +221,8 @@ function syntheticPreparationFixture({ mutateBinding } = {}) {
     sourceRegistryHash: stableHash([{ cardName: target.cardName, sourcePolicyHash: target.sourcePolicyHash }]),
     policy: { freshnessSlaDays: 1 }, catalogDebt: [], catalogDebtHash: stableHash([]),
     observations: reconciliation.observations, observationsHash: stableHash(reconciliation.observations),
-    predecessorEnvelope: reconciliation.predecessorEnvelope,
+    // These fixtures forge lineages by hand, so they keep the S3e–S3g embedded format (still read losslessly).
+    predecessorEnvelope: embeddedEnvelope(parentArtifactBytes),
     retainedCatalogDebt: reconciliation.retainedCatalogDebt,
     retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash,
     retainedHistory: reconciliation.retainedHistory,
@@ -265,7 +273,8 @@ function syntheticReplacementPreparationFixture() {
     observations: reconciliation.observations,
     observationsHash: stableHash(reconciliation.observations),
     reconciliationPolicy: reconciliation.reconciliationPolicy,
-    predecessorEnvelope: reconciliation.predecessorEnvelope,
+    // These fixtures forge lineages by hand, so they keep the S3e–S3g embedded format (still read losslessly).
+    predecessorEnvelope: embeddedEnvelope(parentArtifactBytes),
     retainedCatalogDebt: reconciliation.retainedCatalogDebt,
     retainedCatalogDebtHash: reconciliation.retainedCatalogDebtHash,
     retainedHistory: reconciliation.retainedHistory,

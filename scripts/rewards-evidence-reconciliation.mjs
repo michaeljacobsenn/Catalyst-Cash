@@ -6,6 +6,7 @@ import {
 } from "./rewards-evidence-execution.mjs";
 
 import { isRewardsPromotionAuthority } from "./rewards-evidence-accounted-acquisition.mjs";
+import { predecessorReferenceFor } from "./rewards-evidence-history-store.mjs";
 import {
   REWARDS_EVIDENCE_ALGORITHM_VERSION,
   REWARDS_EVIDENCE_V5_ALGORITHM_VERSION,
@@ -195,7 +196,14 @@ export function retryPredecessorFor({ retainedHistory = [], retainedResolutions 
  * change is diagnosed, never blessed: that lineage cannot be extended by this evaluator.
  */
 export function evaluatorSourceChange(parentArtifact) {
-  const recorded = parentArtifact?.reconciliationPolicy?.parserSourceIdentity;
+  return parserIdentityChange(parentArtifact?.reconciliationPolicy?.parserSourceIdentity);
+}
+
+/**
+ * The parts of a recorded parser execution identity that differ from the one running now (source
+ * files, the identity schema, locked dependency packages), or null when it is current or absent.
+ */
+export function parserIdentityChange(recorded) {
   if (!recorded) return null;
   const running = currentRewardsParserExecution();
   if (running && hasCurrentRewardsParserExecution(recorded)) return null;
@@ -203,6 +211,18 @@ export function evaluatorSourceChange(parentArtifact) {
   const before = hashes(recorded);
   const after = hashes(running);
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file) !== after.get(file)).sort(compareCodePoints);
+  // S3h: the identity schema itself, and the parser's locked dependency closure.
+  if (recorded.schemaVersion !== running?.schemaVersion) {
+    changed.unshift(`PARSER_EXECUTION_SCHEMA_${recorded.schemaVersion ?? "?"}_TO_${running?.schemaVersion ?? "?"}`);
+  }
+  const packages = (identity) => new Map((identity?.dependencyClosure?.packages || []).map((entry) => [entry.path, entry.version + " " + entry.integrity]));
+  const lockedBefore = packages(recorded);
+  const lockedAfter = packages(running);
+  if (lockedBefore.size > 0 || lockedAfter.size > 0) {
+    for (const lockPath of [...new Set([...lockedBefore.keys(), ...lockedAfter.keys()])].sort(compareCodePoints)) {
+      if (lockedBefore.get(lockPath) !== lockedAfter.get(lockPath)) changed.push("dependency:" + lockPath);
+    }
+  }
   return changed.length > 0 ? changed : ["(evaluator identity record)"];
 }
 
@@ -525,7 +545,9 @@ export function reconcileRewardsEvidenceHistory({ parentArtifact, parentArtifact
     // S3g: the catalog this generation's targets came from, when the caller bound one.
     ...(targetContext ? { targetContext: structuredClone(targetContext) } : {}),
     reconciliationPolicy: policy == null ? null : structuredClone(policy),
-    predecessorEnvelope: { schemaVersion: 1, parentArtifactHash, parentArtifactBytesBase64: Buffer.from(parentArtifactBytes).toString("base64") },
+    // S3h: the parent is named by its exact bytes' hash and length, never embedded; its bytes live in
+    // the history store (content-addressed), where a write publishes them before the child exists.
+    predecessorReference: predecessorReferenceFor(parentArtifactBytes),
     observations: current,
     retainedCatalogDebt,
     retainedCatalogDebtHash: canonicalRewardsEvidenceHistoryHash(retainedCatalogDebt),

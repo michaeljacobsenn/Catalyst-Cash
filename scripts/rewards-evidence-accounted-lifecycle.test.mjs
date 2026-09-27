@@ -21,12 +21,12 @@ import {
 import {
   preflightAccountedRewardsAcquisition, runAccountedRewardsAcquisition,
 } from "./rewards-evidence-accounted-acquisition.mjs";
-import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { runRewardsEvidenceAuditConstruction as runConstructionWithStore } from "./rewards-evidence-audit-run.mjs";
 import {
   accountedEligibility, canonicalRewardsEvidenceHistoryHash, currentRewardsParserExecution, evaluatorSourceChange,
   reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy, rewardsPromotionPairRefusal,
 } from "./rewards-evidence-reconciliation.mjs";
-import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 import { installTransport } from "./test-fixtures/rewards-accounted-transport.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,6 +50,16 @@ const COSTCO = "Costco Anywhere Visa Card by Citi";
 const url = (cardName) => targetByName.get(cardName).sourceUrl;
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "s3f-lifecycle-")));
+
+// S3h: every generation in this suite resolves its predecessors from one TEST history store, and
+// every write publishes its parent there first.
+const STORE = path.join(TMP, "history");
+function runRewardsEvidenceAuditConstruction(args) {
+  return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
+}
+function validateReconciledRewardsEvidenceHistory(input) {
+  return validateHistoryWithStores({ historyStorePaths: [STORE], ...input });
+}
 afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
 const file = (name) => path.join(TMP, name);
 const startsOn = (ledgerPath) => (fs.existsSync(ledgerPath) ? readAcquisitionLedger(ledgerPath).records.filter((record) => record.type === "START") : []);
@@ -61,7 +71,7 @@ const history = (artifact) => validateReconciledRewardsEvidenceHistory({ artifac
 
 // One accounted write in its own process (the driver), or one fresh-process verification.
 function driver(request) {
-  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify(request)], { encoding: "utf8", timeout: 120_000 });
+  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify({ store: STORE, ...request })], { encoding: "utf8", timeout: 120_000 });
   const last = result.stdout.trim().split("\n").at(-1);
   return { status: result.status, stderr: result.stderr, json: result.status === 0 && last ? JSON.parse(last) : null };
 }
@@ -268,6 +278,26 @@ describe("S3f lifecycle across fresh processes (scenario A → B → C → D)", 
     }
     expect(transport.calls).toEqual([]);
     expect(startsOn(otherLedger)).toEqual([]);
+  });
+
+  it("C-4 (S3h): a START appended to the ledger after a cached validation is refused on the next call", () => {
+    const d = read("d.json");
+    const attemptId = d.observations.find((observation) => observation.cardName === BECU).acquisition.attemptId;
+    const validate = () => validateReconciledRewardsEvidenceHistory({ artifact: d, targets, acceptTestAcquisition: true,
+      acquisitionLedger: { path: ledger } });
+    expect(validate().valid).toBe(true);
+    expect(validate().valid).toBe(true);
+    const saved = fs.readFileSync(ledger);
+    const start = saved.toString("utf8").split("\n").find((line) => line.includes('"START"') && line.includes(attemptId));
+    try {
+      fs.appendFileSync(ledger, start + "\n");
+      const refused = validate();
+      expect(refused.valid).toBe(false);
+      expect(refused.errors.some((error) => error.startsWith("ACQUISITION_LEDGER_"))).toBe(true);
+    } finally {
+      fs.writeFileSync(ledger, saved);
+    }
+    expect(validate().valid).toBe(true);
   });
 
   it("L1 (driver): a run's output and ledger must be temporary files", () => {

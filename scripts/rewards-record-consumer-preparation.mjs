@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Preparation only. No authoritative file writer, transport or signing path.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,7 @@ import {
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE, rewardsEvidenceHistoryStoreFor } from "./rewards-evidence-history-store.mjs";
 import {
   compileAuthenticatedNativeRewardsConsumerReceipt,
   resolveCompiledNativeRecordBindings,
@@ -47,18 +49,25 @@ const AUTHENTICATED_REWARDS_CONSUMER_EVIDENCE = new WeakMap();
 // failures reject the capability. This capability has no authority by itself.
 export function validateHistoricalRewardsProjection({
   artifact, parentArtifact, parentArtifactHash, catalog, asOf,
+  // S3h: the artifact names its parent by hash. Its exact bytes come from the caller (checked against
+  // the hash here) or from the history store; earlier generations come from the store.
+  parentArtifactBytes = null, historyStorePaths = [DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE],
 }) {
-  if (!isCanonicalIso(asOf) || !artifact || !parentArtifact || !isHash(parentArtifactHash)) {
+  if (!isCanonicalIso(asOf) || !artifact || !parentArtifact || !isHash(parentArtifactHash)
+    || (parentArtifactBytes !== null && (!Buffer.isBuffer(parentArtifactBytes)
+      || crypto.createHash("sha256").update(parentArtifactBytes).digest("hex") !== parentArtifactHash))) {
     throw new TypeError("historical rewards projection inputs invalid");
   }
   const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({
     ...target, algorithmVersion: artifact.algorithmVersion,
   }));
-  const validationOptions = { now: new Date(asOf), freshnessSlaDays: 1, enforcePromotedGate: false };
+  const historySources = { historyStorePaths,
+    historyBytesBySha256: parentArtifactBytes === null ? null : new Map([[parentArtifactHash, parentArtifactBytes]]) };
+  const validationOptions = { now: new Date(asOf), freshnessSlaDays: 1, enforcePromotedGate: false, ...historySources };
   const parentDiagnostics = validateRewardsEvidenceArtifact(parentArtifact, catalog, validationOptions);
   const artifactDiagnostics = validateRewardsEvidenceArtifact(artifact, catalog, validationOptions);
   const projection = validateReconciledRewardsEvidenceHistory({
-    artifact, parentArtifact, parentArtifactHash, targets,
+    artifact, parentArtifact, parentArtifactHash, targets, ...historySources,
   });
   const parentByName = new Map(parentArtifact.observations.map((observation) => [observation?.cardName, observation]));
   const historicalIdentityDiagnostic = "algorithmVersion " + parentArtifact.algorithmVersion
@@ -388,7 +397,9 @@ export async function prepareRewardsConsumerPackage({
   const artifactValidation = validateRewardsEvidenceArtifact(
     artifact,
     catalog,
-    { now: new Date(asOf), freshnessSlaDays: surface.freshness.tightDays, enforcePromotedGate: false },
+    { now: new Date(asOf), freshnessSlaDays: surface.freshness.tightDays, enforcePromotedGate: false,
+      // The history store beside this root's canonical file (a synthetic test may name its own).
+      historyStorePaths: preparationInputs?.historyStorePaths || [rewardsEvidenceHistoryStoreFor(root)] },
   );
   if (artifactValidation.structuralErrors.length > 0) {
     const nativeReadiness = buildRewardsConsumerReadiness({ plan, receiptBridge, asOf });

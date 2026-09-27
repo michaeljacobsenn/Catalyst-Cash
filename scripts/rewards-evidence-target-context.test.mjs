@@ -17,9 +17,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { buildRewardsEvidenceTargets, rewardsEvidenceAuditOperations, runRewardsEvidenceAudit } from "./catalog-rewards-evidence-audit.mjs";
-import { runRewardsEvidenceAuditConstruction } from "./rewards-evidence-audit-run.mjs";
+import { runRewardsEvidenceAuditConstruction as runConstructionWithStore } from "./rewards-evidence-audit-run.mjs";
 import { canonicalRewardsEvidenceHistoryHash, currentRewardsParserExecution, resolveGovernedRewardsEvidencePolicy } from "./rewards-evidence-reconciliation.mjs";
-import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 import { gitBlobId, historicalTargetContext, resolveTargetContextBytes, targetContextFor } from "./rewards-evidence-target-context.mjs";
 import { installTransport } from "./test-fixtures/rewards-accounted-transport.mjs";
 
@@ -45,6 +45,16 @@ const targetsOf = (catalog) => buildRewardsEvidenceTargets(catalog).map((target)
 const urlIn = (catalog, cardName) => targetsOf(catalog).find((target) => target.cardName === cardName).sourceUrl;
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "s3g-target-context-")));
+
+// S3h: every generation in this suite resolves its predecessors from one TEST history store, and
+// every write publishes its parent there first.
+const STORE = path.join(TMP, "history");
+function runRewardsEvidenceAuditConstruction(args) {
+  return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
+}
+function validateReconciledRewardsEvidenceHistory(input) {
+  return validateHistoryWithStores({ historyStorePaths: [STORE], ...input });
+}
 afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
 const file = (name) => path.join(TMP, name);
 fs.writeFileSync(file("k0.json"), K0_BYTES);
@@ -58,7 +68,7 @@ const retainedFor = (artifact, cardName) => artifact.retainedHistory.filter((ent
 const catalogs = [file("k0.json"), file("k1.json"), file("k2.json")];
 
 function driver(request) {
-  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify(request)], { encoding: "utf8", timeout: 180_000 });
+  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify({ store: STORE, ...request })], { encoding: "utf8", timeout: 180_000 });
   const last = result.stdout.trim().split("\n").at(-1);
   return { status: result.status, stderr: result.stderr, json: result.status === 0 && last ? JSON.parse(last) : null };
 }
@@ -258,7 +268,8 @@ describe("S3g lifecycle across a catalog change and a source-URL change (fresh p
       options: { mode: "prepare", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs: 8_000, acceptTestAcquisition: true,
         catalogBytes: K0_BYTES, reconciliation: { parentArtifactBytes: fs.readFileSync(file("a.json")), policy: null, newObservations: [] } },
       catalog: K1, freshnessSlaDays: 1, targets: targetsOf(K1), existing: a, operations })).rejects.toThrow(/catalog bytes are not the catalog this run uses/u);
-    for (const extra of [{ catalogBytes: K1_BYTES }, { catalogBytesBySha256: new Map() }]) {
+    for (const extra of [{ catalogBytes: K1_BYTES }, { catalogBytesBySha256: new Map() },
+      { historyStore: STORE }, { historyStorePaths: [STORE] }, { historyBytesBySha256: new Map() }]) {
       await expect(runRewardsEvidenceAudit({ mode: "status", ...extra })).rejects.toThrow(/not accepted by the canonical audit entry/u);
     }
   });

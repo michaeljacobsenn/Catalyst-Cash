@@ -17,6 +17,7 @@ import {
 import { isCommittedHeadCatalog, targetContextFor } from "./rewards-evidence-target-context.mjs";
 import { classifyRewardsEvidenceArtifact } from "./rewards-evidence-reconciliation-classification.mjs";
 import { validateReconciledRewardsEvidenceHistory } from "./rewards-evidence-reconciliation-validation.mjs";
+import { DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE, putRewardsEvidenceHistoryGeneration } from "./rewards-evidence-history-store.mjs";
 
 function historyValidationOptions(reconciliation, targets) {
   if (!reconciliation) return {};
@@ -67,6 +68,19 @@ export async function runRewardsEvidenceAuditConstruction({
     throw new TypeError("the catalog bytes are not the catalog this run uses");
   }
   const contextSources = { currentCatalogBytes: catalogBytes, catalogBytesBySha256: options.catalogBytesBySha256 ?? null };
+  // S3h: where earlier generations are read from, and (write and replay) the store this run publishes
+  // its parent to before the child exists.
+  const historyStore = options.historyStore ?? null;
+  const historyStorePaths = options.historyStorePaths ?? (historyStore ? [historyStore] : [DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE]);
+  if (options.historyBytesBySha256 != null && !(options.historyBytesBySha256 instanceof Map)) {
+    throw new TypeError("historyBytesBySha256 must be a Map");
+  }
+  // A writing run resolves earlier generations from the store alone (review L-4): its provisional
+  // validation then proves the parent it names is published there.
+  if (options.historyBytesBySha256 != null && mode !== "prepare" && mode !== "status" && mode !== "check") {
+    throw new TypeError("historyBytesBySha256 is accepted only by non-writing modes");
+  }
+  let historySources = { historyStorePaths, historyBytesBySha256: options.historyBytesBySha256 ?? null };
   const targetContext = catalogBytes === null ? null : targetContextFor(catalogBytes);
   // An accounted write records its catalog, and a production one records only a committed catalog,
   // so every later validator can resolve it from git. Checked before anything else is read.
@@ -80,6 +94,7 @@ export async function runRewardsEvidenceAuditConstruction({
   if (mode === "status" || mode === "check") {
     const result = operations.validateArtifact(existing, catalog, {
       ...contextSources,
+      ...historySources,
       freshnessSlaDays,
       acquisitionLedger: options.acquisitionLedger || null,
       acceptTestAcquisition,
@@ -103,6 +118,14 @@ export async function runRewardsEvidenceAuditConstruction({
   validateRewardsEvidenceReconciliationInput({
     ...reconciliationInput, targets, asOf: options.generatedAt,
   });
+  if (mode === "prepare") {
+    // Prepare writes nothing: the parent is resolved from memory.
+    historySources = { ...historySources, historyBytesBySha256: new Map([...(historySources.historyBytesBySha256 || new Map()),
+      [reconciliationInput.parentArtifactHash, Buffer.from(reconciliationInput.parentArtifactBytes)]]) };
+  } else {
+    if (!historyStore) throw new TypeError(`${mode} mode requires the history store its parent is published to`);
+    if (!historyStorePaths.includes(historyStore)) throw new TypeError("the history store this run publishes to must be one it reads");
+  }
   if (classifyRewardsEvidenceArtifact(reconciliationInput.parentArtifact).kind === "RECONCILED") {
     // Diagnosed separately, never blessed: a lineage produced under other evaluator sources.
     const sourceChange = evaluatorSourceChange(reconciliationInput.parentArtifact);
@@ -115,14 +138,25 @@ export async function runRewardsEvidenceAuditConstruction({
       targets,
       acceptTestAcquisition,
       ...contextSources,
+      ...historySources,
     });
     if (!parentHistory.valid) {
       throw new TypeError(`${mode} reconciliation parent history is ineligible: ${parentHistory.errors.join("; ")}`
         + (sourceChange ? `; EVALUATOR_SOURCE_CHANGED: ${sourceChange.join(", ")}` : ""));
     }
   }
+  // Published (entries, then manifest; each atomic and read back) once, just before the first child
+  // is built (after every refusal that needs no child, and before any START); every provisional
+  // validation resolves it from the store alone, so a child can only be written once the parent it
+  // names is durable there. An interruption after this leaves the previous canonical generation valid
+  // and, at most, an extra correct file in the store. Prepare writes nothing.
+  let parentPublished = mode === "prepare";
   // One reconciliation, artifact and provisional validation; used by the run and by its dry runs.
   function reconcileAndBuild({ newObservations, promotionAuthority, validation }) {
+    if (!parentPublished) {
+      putRewardsEvidenceHistoryGeneration(historyStore, Buffer.from(reconciliationInput.parentArtifactBytes));
+      parentPublished = true;
+    }
     const reconciliation = reconcileRewardsEvidenceHistory({
       ...reconciliationInput,
       targets,
@@ -169,7 +203,7 @@ export async function runRewardsEvidenceAuditConstruction({
       observations,
       observationsHash: operations.stableHash(observations),
       reconciliationPolicy: reconciliation.reconciliationPolicy,
-      predecessorEnvelope: reconciliation.predecessorEnvelope,
+      predecessorReference: reconciliation.predecessorReference,
       retainedHistory: reconciliation.retainedHistory,
       retainedHistoryHash: reconciliation.retainedHistoryHash,
       policyDebt: reconciliation.policyDebt,
@@ -183,6 +217,7 @@ export async function runRewardsEvidenceAuditConstruction({
     };
     const provisional = operations.validateArtifact(artifact, catalog, {
       ...contextSources,
+      ...historySources,
       freshnessSlaDays,
       enforcePromotedGate: false,
       ...validation,
@@ -251,7 +286,7 @@ export async function runRewardsEvidenceAuditConstruction({
     // is spent: the write would otherwise fail on it after its STARTs (S3f review M1).
     if (accountedLineage) {
       const lineage = validateReconciledRewardsEvidenceHistory({ artifact: parent, targets, acceptTestAcquisition,
-        acquisitionLedger: { path: preflight.ledgerPath }, ...contextSources });
+        acquisitionLedger: { path: preflight.ledgerPath }, ...contextSources, ...historySources });
       if (!lineage.valid) {
         throw Object.assign(new TypeError("ACQUISITION_LINEAGE_UNVERIFIED: the parent's acquisitions do not verify against this run's "
           + "ledger: " + lineage.errors.join("; ")), { code: "ACQUISITION_LINEAGE_UNVERIFIED" });

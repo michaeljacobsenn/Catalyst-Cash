@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -73,6 +76,8 @@ function operations(writes, replacement, invalid, calls = {}) {
         parentArtifact: options.historyParentArtifact,
         parentArtifactHash: options.historyParentArtifactHash,
         targets: options.historyTargets,
+        historyStorePaths: options.historyStorePaths,
+        historyBytesBySha256: options.historyBytesBySha256,
       });
       return {
         errors: history.errors, structuralErrors: history.errors,
@@ -99,9 +104,11 @@ async function construct(mode, input, writes, invalid = false, calls = {}) {
     evidenceCapture: { captureHash: "replacement-capture", payload: "fresh" },
     retainedDebt: { reasonCodes: ["REPLACEMENT_DEBT"] },
   };
+  // S3h: a TEST history store the write publishes its parent to.
+  input.store ??= fs.mkdtempSync(path.join(os.tmpdir(), "s3h-audit-run-store-"));
   return runRewardsEvidenceAuditConstruction({
     options: {
-      mode, generatedAt: AS_OF, concurrency: 1, timeoutMs: 1,
+      mode, generatedAt: AS_OF, concurrency: 1, timeoutMs: 1, historyStore: input.store,
       reconciliation: {
         parentArtifactBytes: input.parentArtifactBytes,
         parentArtifactHash: input.parentArtifactHash,
@@ -143,8 +150,11 @@ describe("rewards evidence audit write and replay construction; in-memory synthe
       }
       expect(artifact.retainedCatalogDebt).toEqual(input.existing.catalogDebt);
       expect(artifact.retainedCatalogDebtHash).toBe(canonicalRewardsEvidenceHistoryHash(input.existing.catalogDebt));
-      expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: input.targets }))
+      expect(validateReconciledRewardsEvidenceHistory({ artifact, targets: input.targets, historyStorePaths: [input.store] }))
         .toEqual({ valid: true, errors: [] });
+      // The parent was published to the store before the child was written.
+      expect(artifact.predecessorReference.parentArtifactHash).toBe(input.parentArtifactHash);
+      expect(fs.existsSync(path.join(input.store, input.parentArtifactHash + ".json"))).toBe(true);
     });
   }
 
