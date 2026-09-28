@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-prepared-source-correction",
+  "status": "BLOCKED_NO_PROVABLE_SOURCE",
+  "decision": "D3, authorized locally by Michael in the PR2 prompt (2026-09-28): the reviewed per-record alias mechanism where supported, with competing-product checks; no fuzzy matching.",
+  "surfaceId": "REWARDS_CATALOG",
+  "cardName": "FNBO Evergreen Rewards Visa Card",
+  "candidateSource": "https://www.fnbo.com/personal-banking/credit-cards/evergreen",
+  "evidence": [
+    {
+      "provenance": "UNSIGNED_DIAGNOSTIC",
+      "file": "CatalystCash Docs/Testing and QA/fresh-capture-diagnostic-v2-20260924/discovery-1.json",
+      "fileSha256": "5c778364512c1aa3bed18c326c68ebb25d7975a01a6917195a78b9955e63f2a8",
+      "rawSha256": "130cdddae40f0de416a2f2f397e1dbe88ccc581031044fdae91d015d6cf3b4f3",
+      "retrievedAt": "2026-09-24T18:17:15.569Z"
+    }
+  ],
+  "findings": [
+    "identity: the page prints \"Evergreen ® Credit Card\"; the catalog name is printed 0 times; a reviewed alias could bind identity on this dedicated page",
+    "competing product that must be declared: \"Evergreen® Business Edition® Credit Card\" (also \"Business Edition® Secured\" in navigation)",
+    "rate and currency: \"2% Cash Back\" appears only in <meta name=description>, og:description and JSON-LD, never in rendered text; the visible text says only \"Start Earning Rewards Today\"",
+    "terms: \"Rewards Terms and Conditions\" is an in-page anchor (#soctEverGreen) resolved by data-links to https://www.firstbankcard.com/lynx/#/soct/XK6RTT9FBSJ5Z, a fragment-routed application page a static capture cannot read (the fragment never reaches the server)"
+  ],
+  "consequence": "an alias alone cannot make this record ready: /catch-all and /currency have no provable visible source. No URL is guessed.",
+  "draftAliasEntry": {
+    "canonicalEntityId": "REWARDS_CATALOG:rewards-card:fnbo-evergreen-rewards-visa-card",
+    "fieldPath": "/cardKey",
+    "value": "FNBO Evergreen Rewards Visa Card",
+    "sourceUrl": "https://www.fnbo.com/personal-banking/credit-cards/evergreen",
+    "aliases": [
+      "Evergreen Credit Card"
+    ],
+    "competingProducts": [
+      [
+        "Evergreen Business Edition Credit Card"
+      ]
+    ],
+    "status": "DRAFT_UNREVIEWED: needs a recorded human basis, and a check of how the reader normalizes the printed \"®\"; not applied (it lives in the runtime patch, which moves the runtime pins)"
+  },
+  "nextStep": "Michael: nominate an official FNBO source whose rendered text states the Evergreen earn rate and cash-back currency, or keep FNBO refused (D3 (c)); the fresh-evidence packet re-measures the Evergreen page once"
+}

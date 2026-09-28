@@ -9,6 +9,11 @@
 //
 //   node scripts/test-fixtures/rewards-evidence-cycle-dependence.mjs '{"asOf":ISO,"anchorAt":ISO,"out":FILE}'
 //
+// Optional (PR2): "records": [recordId, ...] limits the run; "pageFiles": { recordId: FILE } reads that record's
+// page from another capture file of the same shape (e.g. an UNSIGNED 2026-09-24 discovery capture), so a
+// candidate source can be measured; "receiptDir": DIR writes each record's compiled receipt there, so the app's
+// own validator can judge it. Neither changes what the compile reads from this checkout.
+//
 // It reads the rewards artifact, its history store and the catalog of the checkout it lives in (the modules'
 // own root), exactly as the compile does. It never writes to that checkout; run it in a disposable clone
 // whose catalog/evidence holds the variant under test. Nothing here is counted or published.
@@ -34,6 +39,17 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const request = JSON.parse(process.argv[2]);
+// Outputs never land in the checkout the modules read (review PR2-r1 #7).
+const realTarget = (target) => {
+  let directory = path.resolve(target);
+  const rest = [];
+  while (!fs.existsSync(directory)) { rest.unshift(path.basename(directory)); directory = path.dirname(directory); }
+  return path.join(fs.realpathSync(directory), ...rest);
+};
+for (const target of [request.out, request.receiptDir].filter(Boolean)) {
+  const resolved = realTarget(target);
+  if (resolved === ROOT || resolved.startsWith(ROOT + path.sep)) throw new Error("output inside the checkout: " + target);
+}
 const SNAPSHOT = "e".repeat(40);
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative));
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -54,7 +70,9 @@ const PAGES = {
   "rewards-card:t-mobile-visa": "t-mobile-visa-capture-14.json",
 };
 function page(recordId) {
-  const retained = JSON.parse(read(path.join("scripts/test-fixtures/retained-evidence", PAGES[recordId])));
+  const override = request.pageFiles?.[recordId];
+  const retained = JSON.parse(override ? fs.readFileSync(override, "utf8")
+    : read(path.join("scripts/test-fixtures/retained-evidence", PAGES[recordId])));
   const response = retained.captures.find((capture) => capture.status === 200);
   return response ? Buffer.from(response.bodyBase64, "base64") : null;
 }
@@ -104,6 +122,9 @@ for (const recordId of recordIds) {
     stage = "compile";
     const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf });
     const outcome = compiled.outcomes.find((candidate) => candidate.recordId === recordId) ?? null;
+    if (request.receiptDir) {
+      fs.writeFileSync(path.join(request.receiptDir, recordId.replace(/[^a-z0-9-]/gu, "_") + ".json"), JSON.stringify(compiled.receipt));
+    }
     const rows = Object.values(compiled.receipt.rows);
     const withoutProvenance = rows.length === 1 ? (({ recordEvidenceProvenance, ...rest }) => rest)(rows[0]) : null;
     results.push({ ...entry, compile: { stage: "compiled", runtimeBindingPrepared: outcome?.runtimeBindingPrepared ?? null,

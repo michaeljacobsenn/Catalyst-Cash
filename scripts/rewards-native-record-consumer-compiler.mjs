@@ -11,7 +11,7 @@ import {
   resolveRewardsReceiptRow, loadRewardsEvidenceReceiptInputs, restrictedProgramCurrencyMismatch,
 } from "./generate-rewards-evidence-receipt.mjs";
 import {
-  buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence,
+  buildRewardsEvidenceTargets, evaluateRewardsSemanticEvidence, getRewardsSurfaceContractHash,
 } from "./catalog-rewards-evidence-audit.mjs";
 import { encodeNormalizedEvidenceCapture, REWARDS_EVIDENCE_ALGORITHM_VERSION } from "./catalog-rewards-evidence-security.mjs";
 import { nativeDerivedProvenanceType } from "../shared/catalogValueHash.js";
@@ -20,6 +20,7 @@ import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
 import { sourceVisibleHtmlParserClosure } from "./runtime-patches/source-visible-html.mjs";
+import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
@@ -323,6 +324,23 @@ export function authenticatedBoundedReleaseIdentity(capability) {
     boundedDispatchProof: structuredClone(proof) });
 }
 
+/**
+ * The REWARDS_CATALOG contract hash a compiled receipt names. It is the current contract's, and the canonical
+ * artifact must name the same one: the rule the audit (`catalog-rewards-evidence-audit.mjs:2336`) and the receipt
+ * generator (`generate-rewards-evidence-receipt.mjs:85`) apply. The app accepts a receipt only under its bundled
+ * receipt's hash (`src/modules/rewardsEvidenceRuntime.js:182`), so that must agree too. Never copied from the
+ * artifact unchecked (PR1 residual): a mismatch refuses the whole compile, before any row is built, instead of
+ * reaching the app.
+ */
+export function compiledSurfaceContractHash(artifact, currentHash = getRewardsSurfaceContractHash(),
+  bundledHash = REWARDS_EVIDENCE_RECEIPT.surfaceContractHash) {
+  if (!isHash(currentHash) || bundledHash !== currentHash
+    || !artifact || typeof artifact !== "object" || artifact.surfaceContractHash !== currentHash) {
+    throw new TypeError("rewards evidence artifact surfaceContractHash does not match the current REWARDS_CATALOG contract");
+  }
+  return currentHash;
+}
+
 export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   capability, asOf = new Date().toISOString(),
 }) {
@@ -346,7 +364,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   // The compiled receipt names the identity of the evaluator that replays each capture here.
   const receipt = { schemaVersion: 2, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
     generatedAt: asOf, freshnessSlaDays: 1,
-    surfaceContractHash: loadRewardsEvidenceReceiptInputs(ROOT).artifact.surfaceContractHash, rows: {} };
+    surfaceContractHash: compiledSurfaceContractHash(loadRewardsEvidenceReceiptInputs(ROOT).artifact), rows: {} };
   const plan = await buildCatalogRecordWatchPlan({ generatedAt: asOf });
   const embedded = new Map(native.embedded.map(([name, bytes]) => [name, Buffer.from(bytes)]));
   const reconciliation = reconcileNativeRewardsBindings({ bindings: native.bindings, plan, asOf });
