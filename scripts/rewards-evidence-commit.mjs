@@ -475,6 +475,12 @@ export function commitRewardsEvidenceWrite({ repository = ROOT, expectedHead, va
           authorization: authority };
       }
 
+      // A grant's budget, before any validation is spent (PR1). A used-up grant still reaches the two retry
+      // outcomes above. The recount under the lock below stays: HEAD is re-verified there, so it reads this history.
+      if (grant && evidenceCommitGrantUses(root, authority) >= grant.maxCommits) {
+        throw refuse("REWARDS_EVIDENCE_COMMIT_NOT_AUTHORIZED", `grant ${authority} has used its ${grant.maxCommits} commits`);
+      }
+
       // Preconditions 4–8, then the commit.
       if (staged.size > 0) throw refuse("REWARDS_EVIDENCE_COMMIT_FOREIGN_STAGED_CHANGES", [...staged.keys()].slice(0, 5).join(", "));
       const plan = planOn(root, "HEAD", { artifactBytes, validate: verdict, format });

@@ -846,3 +846,103 @@ describe("rewards-evidence commit CLI on this repository", () => {
     expect(state(ROOT)).toEqual(before);
   });
 });
+
+// PR1: the recorded-grant path, rehearsed. A disposable clone of this repository carries the working bytes and then
+// exactly the proposed activation commit (one entry in RECORDED_EVIDENCE_COMMIT_GRANTS, on the grant's branch). The
+// operator CLI then runs in the clone as it would in the operator worktree: the real implementation, the real grant
+// wiring and the production validator; no TEST authority and no override. No evidence commit can succeed offline
+// (the production binding refuses TEST evidence), so the cases are the refusals around it.
+describe("rewards-evidence commit: the recorded-grant path in a disposable clone with the activation commit", () => {
+  const GRANT_ID = "pq-e-rehearsal-" + crypto.randomBytes(4).toString("hex");
+  const BRANCH = "refs/heads/operator/pr1-rehearsal";
+  let clone;
+  const cli = () => {
+    const result = spawnSync(process.execPath, [path.join(clone, "scripts/rewards-evidence-commit.mjs"), "--commit", "--expected-head", head(clone)],
+      { cwd: clone, encoding: "utf8" });
+    return result.status === 0 ? { outcome: JSON.parse(result.stdout).outcome } : JSON.parse(result.stderr.trim().split("\n").at(-1));
+  };
+  const seedUse = (paragraph = "") => run(clone, "commit", "-q", "--allow-empty", "-m",
+    `earlier evidence commit\n\nRewards-Evidence-Commit: 1\nRewards-Evidence-Authorization: ${GRANT_ID}${paragraph}`);
+
+  beforeAll(() => {
+    const root = tmp("s3hops-grant-rehearsal-");
+    clone = path.join(root, "clone");
+    run(root, "clone", "-q", "--shared", "--no-checkout", ROOT, clone);
+    run(clone, "checkout", "-q", "--detach", head(ROOT));
+    // The bytes under test are this checkout's working bytes (a mutant checkout's included), not only its HEAD.
+    const changed = [...run(ROOT, "diff", "--name-only", "HEAD").split("\n"), ...run(ROOT, "ls-files", "--others", "--exclude-standard", "--", "scripts").split("\n")]
+      .filter((relative) => relative && fs.existsSync(path.join(ROOT, relative)));
+    for (const relative of changed) {
+      fs.mkdirSync(path.dirname(path.join(clone, relative)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, relative), path.join(clone, relative));
+    }
+    fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(clone, "node_modules"));
+    const hooks = path.join(root, "hooks");
+    fs.mkdirSync(hooks);
+    configure(clone, hooks);
+    run(clone, "checkout", "-q", "-b", BRANCH.slice("refs/heads/".length));
+    run(clone, "add", "-A", "--", ...(changed.length ? changed : ["package.json"]));
+    run(clone, "commit", "-q", "--allow-empty", "-m", "working bytes under test");
+    // The activation commit, as proposed: one grant, its branch, a window inside 72 h, maxCommits.
+    const module = path.join(clone, "scripts/rewards-evidence-commit.mjs");
+    const source = fs.readFileSync(module, "utf8");
+    const now = Date.now();
+    const grant = { grantId: GRANT_ID, decision: "PQ-e", branch: BRANCH, effectiveFrom: new Date(now - 3_600_000).toISOString(),
+      expiresAt: new Date(now + 7_200_000).toISOString(), maxCommits: 2 };
+    const activated = source.replace("export const RECORDED_EVIDENCE_COMMIT_GRANTS = Object.freeze([]);",
+      `export const RECORDED_EVIDENCE_COMMIT_GRANTS = Object.freeze([Object.freeze(${JSON.stringify(grant)})]);`);
+    expect(activated).not.toBe(source);
+    fs.writeFileSync(module, activated);
+    run(clone, "commit", "-q", "-am", "PQ-e: record the evidence-commit grant (rehearsal)");
+    write(clone, 1);
+  }, 180_000);
+
+  it("G1: under the grant the production validator judges the write (a synthetic, non-production artifact refused); nothing committed", () => {
+    seedUse();
+    const before = state(clone);
+    const refused = cli();
+    // The production validator's own judgement of the synthetic artifact, not a TEST validator's.
+    expect(refused).toMatchObject({ refused: "REWARDS_EVIDENCE_COMMIT_UNQUALIFIED",
+      message: expect.stringContaining("surfaceContractHash does not match the current REWARDS_CATALOG contract") });
+    expect(state(clone)).toEqual(before);
+  }, 120_000);
+
+  it("G2: a grant that has used its commits refuses NOT_AUTHORIZED before validation; the hook-appended paragraph still counts", () => {
+    seedUse("\n\nA paragraph a hook appended.");
+    const before = state(clone);
+    const refused = cli();
+    expect(refused.refused).toBe("REWARDS_EVIDENCE_COMMIT_NOT_AUTHORIZED");
+    expect(refused.message).toContain(`grant ${GRANT_ID} has used its 2 commits`);
+    expect(state(clone)).toEqual(before);
+  }, 120_000);
+
+  it("G2b: a used-up grant still reaches NOTHING_TO_COMMIT when the working file is committed", () => {
+    // The budget check sits after the retry outcomes: a grant with no commits left must not block a caller
+    // whose write is already committed (here: the working file restored to HEAD's bytes).
+    expect(evidenceCommitGrantUses(clone, GRANT_ID)).toBe(2); // used up (G1 and G2 each seeded one use)
+    run(clone, "checkout", "-q", "--", CANONICAL);
+    run(clone, "clean", "-q", "-fd", "--", "catalog/evidence");
+    const before = state(clone);
+    expect(cli()).toEqual({ outcome: "NOTHING_TO_COMMIT" });
+    expect(state(clone)).toEqual(before);
+  }, 120_000);
+
+  it("G3: an injected validator is refused under a grant, before the lock", () => {
+    const script = `import { commitRewardsEvidenceWrite } from ${JSON.stringify(path.join(clone, "scripts/rewards-evidence-commit.mjs"))};
+      try { commitRewardsEvidenceWrite({ repository: ${JSON.stringify(clone)}, expectedHead: ${JSON.stringify(head(clone))}, validate: () => [] }); }
+      catch (error) { process.stdout.write(error.message); }`;
+    const out = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: clone, encoding: "utf8" }).stdout;
+    expect(out).toBe("REWARDS_EVIDENCE_COMMIT_NOT_AUTHORIZED: only TEST may supply a validator");
+    expect(fs.existsSync(path.join(clone, CANONICAL + ".lock"))).toBe(false);
+  }, 120_000);
+
+  it("G4: the grant binds its branch: a detached HEAD and another branch refuse before the lock", () => {
+    run(clone, "checkout", "-q", "--detach");
+    expect(cli()).toMatchObject({ refused: "REWARDS_EVIDENCE_COMMIT_NOT_AUTHORIZED",
+      message: expect.stringContaining(`the grant binds ${BRANCH}; HEAD is detached`) });
+    run(clone, "checkout", "-q", "-b", "operator/other");
+    expect(cli()).toMatchObject({ refused: "REWARDS_EVIDENCE_COMMIT_NOT_AUTHORIZED",
+      message: expect.stringContaining(`HEAD is refs/heads/operator/other`) });
+    expect(fs.existsSync(path.join(clone, CANONICAL + ".lock"))).toBe(false);
+  }, 120_000);
+});
