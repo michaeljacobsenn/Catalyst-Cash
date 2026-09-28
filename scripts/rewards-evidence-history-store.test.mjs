@@ -367,6 +367,75 @@ describe("S3h committed history and recovery before commit (C-3)", () => {
   });
 });
 
+describe("S3h-ops recovery of a lost working store: one verified batch, then the lineage walk", () => {
+  function committedLineage(generations) {
+    const repository = directory("bulk-repo");
+    git(repository, "init", "-q");
+    git(repository, "config", "user.email", "test@example.invalid");
+    git(repository, "config", "user.name", "S3h-ops test");
+    const evidence = path.join(repository, "catalog/evidence");
+    fs.mkdirSync(evidence, { recursive: true });
+    const canonical = path.join(evidence, "rewards-evidence-observations.json");
+    const store = path.join(evidence, "history");
+    const { bytes } = lineage({ generations });
+    // Committed write by write: each canonical file with its parent's put (D-1 between runs).
+    fs.writeFileSync(canonical, bytes[0]);
+    git(repository, "add", "-A");
+    git(repository, "commit", "-q", "-m", "root");
+    for (let index = 1; index < bytes.length; index += 1) {
+      putRewardsEvidenceHistoryGeneration(store, bytes[index - 1]);
+      fs.writeFileSync(canonical, bytes[index]);
+      git(repository, "add", "-A");
+      git(repository, "commit", "-q", "-m", "generation " + index);
+    }
+    return { repository, canonical, store, bytes };
+  }
+  const committedStoreFiles = (repository) => git(repository, "ls-tree", "-r", "--name-only", "HEAD", "--", "catalog/evidence/history").trim().split("\n").filter(Boolean);
+
+  it("restores every missing committed file in one pass (including one outside this lineage), verified; the store equals HEAD", () => {
+    const { repository, canonical, store, bytes } = committedLineage(6);
+    // A committed store file this lineage never names: only the batch pass can restore it.
+    const other = lineage({ cards: 3, generations: 1 }).bytes[0];
+    const orphan = putRewardsEvidenceHistoryGeneration(store, other);
+    git(repository, "add", "-A");
+    git(repository, "commit", "-q", "-m", "an unrelated committed generation");
+    const committed = committedStoreFiles(repository);
+    fs.rmSync(store, { recursive: true, force: true });
+    const recovered = recoverRewardsEvidenceHistory({ artifactBytes: bytes.at(-1), artifactPath: canonical, storePath: store });
+    expect(recovered.error).toBeNull();
+    expect(recovered.restored).toContain(orphan.hash);
+    expect(recovered.restored.length).toBe(committed.length);
+    expect(git(repository, "status", "--porcelain", "--", "catalog").trim()).toBe("");
+    expect(rewardsEvidenceHistoryClosure({ artifactBytes: bytes.at(-1), historyStorePaths: [store] }).error).toBeNull();
+    expect(rewardsEvidenceHistoryCommitErrors({ artifactBytes: bytes.at(-1), storePath: store })).toEqual([]);
+  });
+
+  it("never publishes a committed entry or manifest that does not verify; the lineage walk then names it", () => {
+    const { repository, canonical, store, bytes } = committedLineage(3);
+    const entry = entriesIn(store)[0];
+    const entryFile = path.join(store, "entries", entry);
+    fs.writeFileSync(entryFile, "{\"tampered\":true}");
+    git(repository, "commit", "-q", "-am", "a wrong blob under an entry's content address");
+    fs.rmSync(store, { recursive: true, force: true });
+    const recovered = recoverRewardsEvidenceHistory({ artifactBytes: bytes.at(-1), artifactPath: canonical, storePath: store });
+    expect(fs.existsSync(entryFile)).toBe(false);
+    expect(recovered.restored).not.toContain("entries/" + entry.replace(/\.json$/u, ""));
+    expect(recovered.error).toMatch(new RegExp(`^RECONCILIATION_PREDECESSOR_UNAVAILABLE:[a-f0-9]{64}/entries/${entry.replace(/\.json$/u, "")}$`, "u"));
+
+    const second = committedLineage(3);
+    const manifest = filesIn(second.store)[0];
+    const manifestFile = path.join(second.store, manifest);
+    const parsed = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+    parsed.byteLength += 1;
+    fs.writeFileSync(manifestFile, JSON.stringify(parsed) + "\n");
+    git(second.repository, "commit", "-q", "-am", "a manifest that no longer reconstructs its generation");
+    fs.rmSync(second.store, { recursive: true, force: true });
+    const again = recoverRewardsEvidenceHistory({ artifactBytes: second.bytes.at(-1), artifactPath: second.canonical, storePath: second.store });
+    expect(fs.existsSync(manifestFile)).toBe(false);
+    expect(again.error).not.toBeNull();
+  });
+});
+
 function parserRoot(name, { lockPackages, installed }) {
   const root = directory(name);
   for (const file of ["scripts/catalog-rewards-evidence-audit.mjs", "scripts/catalog-rewards-evidence-security.mjs", "shared/restrictedRewardPrograms.js"]) {
@@ -394,6 +463,20 @@ const JSDOM_LOCK = {
 };
 const JSDOM_INSTALLED = { "node_modules/jsdom": "28.1.0", "node_modules/a": "1.0.0", "node_modules/b": "1.0.0", "node_modules/a/node_modules/b": "2.0.0",
   "node_modules/jsdom/node_modules/c": "3.0.0", "node_modules/jsdom/node_modules/d": "2.5.0", "node_modules/d": "1.5.0" };
+
+describe("S3h-ops (PQ-c): jsdom is pinned exactly; an upgrade is a deliberate, reviewed change", () => {
+  it("package.json names jsdom's exact version, and it equals the lock's root spec, the locked version and the installed version", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+    const lock = JSON.parse(fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
+    const spec = manifest.devDependencies?.jsdom ?? manifest.dependencies?.jsdom;
+    expect(spec).toMatch(/^\d+\.\d+\.\d+$/u);
+    expect(lock.packages[""].devDependencies?.jsdom ?? lock.packages[""].dependencies?.jsdom).toBe(spec);
+    expect(lock.packages["node_modules/jsdom"].version).toBe(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules/jsdom/package.json"), "utf8")).version).toBe(spec);
+    // The pin is what makes an upgrade deliberate; the identity still refuses any closure change.
+    expect(currentRewardsParserExecution().dependencyClosure.packages.find((entry) => entry.path === "node_modules/jsdom").version).toBe(spec);
+  });
+});
 
 describe("S3h parser dependency identity (schema 4, C-5, H11, H12)", () => {
   it("pins the locked closure resolved the Node way, with optional peers recorded", () => {

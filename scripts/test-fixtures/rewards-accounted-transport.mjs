@@ -80,6 +80,11 @@ export const RESPONSES = new Map([
   ...retainedResponses("paypal-cashback-capture-11.json"),
   ...retainedResponses("synchrony-mastercards-capture-13.json"),
   ...retainedResponses("llbean-capture-9.json"),
+  // The rest of the ten pilot records (S3h-ops pilot workload): exact retained issuer responses.
+  ...retainedResponses("costco-anywhere-visa-business-capture-6.json"),
+  ...retainedResponses("fnbo-credit-cards-capture-8.json"),
+  ...retainedResponses("onepay-cashrewards-capture-10.json"),
+  ...retainedResponses("t-mobile-visa-capture-14.json"),
   [ALLIANT_URL, { status: 200, headers: { "content-type": "application/pdf" }, body: alliantPdf() }],
 ]);
 

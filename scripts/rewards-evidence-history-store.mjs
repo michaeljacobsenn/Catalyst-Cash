@@ -464,11 +464,102 @@ export function rewardsEvidenceHistoryWriteDurabilityErrors({ artifactPath, pare
  * Restore a lineage's lost store files from committed bytes: HEAD's canonical file (the parent of
  * any write made under the durability prerequisite) and HEAD's own store files. Every candidate is
  * checked before anything is written (a generation by its hash, a committed manifest by resolving it
- * against its entries, an entry by its hash and serialization). It stops as soon as an attempt
- * restores nothing new. Returns { restored: [name...], error }.
+ * against its entries, an entry by its hash and serialization). First, every committed store file
+ * missing from the working store is restored in one verified batch; then the lineage is walked and
+ * whatever it still names is restored one file at a time (HEAD's canonical file as the parent, a
+ * corrupt present file). It stops as soon as an attempt restores nothing new. Returns
+ * { restored: [name...], error }.
  */
 export function recoverRewardsEvidenceHistory({ artifactBytes, artifactPath, storePath = DEFAULT_REWARDS_EVIDENCE_HISTORY_STORE }) {
   const repository = gitTopLevel(path.dirname(artifactPath));
+  // S3h-ops: restoring one file per lineage walk is quadratic when many files are lost (a deleted
+  // working store took 94 s at 7 generations); the missing committed files go back in one pass first.
+  const bulk = restoreMissingCommittedStoreFiles(repository, storePath);
+  const result = recoverOneAtATime({ artifactBytes, artifactPath, storePath, repository });
+  return { restored: [...bulk, ...result.restored], error: result.error };
+}
+
+/**
+ * The bulk pass of recovery: every store file committed at HEAD and missing from the working store is
+ * read from HEAD in one batch and published only once it verifies: an entry by its hash and its one
+ * serialization, a whole generation by its hash, a manifest by resolving it (in a staging directory)
+ * against the entries. Present files are never replaced here, and a file that does not verify is not
+ * published (the per-error pass then reports it). Returns the names restored.
+ */
+function restoreMissingCommittedStoreFiles(repository, storePath) {
+  const storeRelative = path.relative(repository, realPathOf(storePath)).split(path.sep).join("/");
+  let listing;
+  try {
+    listing = execFileSync("git", ["ls-tree", "-r", "-z", "HEAD", "--", storeRelative], { cwd: repository, maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
+  } catch {
+    return [];
+  }
+  const missing = [];
+  for (const line of listing.split("\0")) {
+    const match = /^\d+ blob ([a-f0-9]{40,64})\t(.+)$/u.exec(line);
+    if (!match) continue;
+    const name = path.posix.relative(storeRelative, match[2]);
+    if (/^(?:entries\/)?[a-f0-9]{64}\.json$/u.test(name) && !fs.existsSync(path.join(storePath, name))) missing.push({ name, blob: match[1] });
+  }
+  if (missing.length === 0) return [];
+  let output;
+  try {
+    output = execFileSync("git", ["cat-file", "--batch"], { cwd: repository, input: missing.map((file) => file.blob).join("\n") + "\n",
+      maxBuffer: 2 * 1024 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"] });
+  } catch {
+    // The batch is an optimisation: on any failure, the per-file pass below restores what the lineage names.
+    return [];
+  }
+  const bytesByBlob = new Map();
+  for (let offset = 0; offset < output.length;) {
+    const newline = output.indexOf(10, offset);
+    const [blob, type, size] = output.subarray(offset, newline).toString("utf8").split(" ");
+    offset = newline + 1;
+    if (type !== "blob") continue;
+    bytesByBlob.set(blob, output.subarray(offset, offset + Number(size)));
+    offset += Number(size) + 1;
+  }
+  const restored = [];
+  const entries = missing.filter((file) => file.name.startsWith(ENTRIES + "/"));
+  for (const file of entries) {
+    const bytes = bytesByBlob.get(file.blob);
+    const hash = path.posix.basename(file.name, ".json");
+    if (!bytes || sha256(bytes) !== hash || !canonicalEntry(bytes)) continue;
+    publishFile(path.join(storePath, ENTRIES), hash + ".json", Buffer.from(bytes), { syncDirectory: false });
+    restored.push(ENTRIES + "/" + hash);
+  }
+  if (restored.length > 0) fsyncDirectory(path.join(storePath, ENTRIES));
+  const generations = missing.filter((file) => !file.name.startsWith(ENTRIES + "/"));
+  if (generations.length === 0) return restored;
+  fs.mkdirSync(storePath, { recursive: true });
+  const staging = fs.mkdtempSync(path.join(realPathOf(storePath), ".tmp-recover-"));
+  let published = 0;
+  try {
+    for (const file of generations) {
+      const bytes = bytesByBlob.get(file.blob);
+      const hash = path.posix.basename(file.name, ".json");
+      if (!bytes) continue;
+      if (sha256(bytes) !== hash) {
+        // A manifest: accepted only if it reconstructs exactly the generation it names.
+        fs.writeFileSync(path.join(staging, file.name), bytes);
+        const check = resolveRewardsEvidenceHistoryBytes({ hash }, { historyStorePaths: [staging, storePath] });
+        fs.rmSync(path.join(staging, file.name));
+        if (!check.bytes) continue;
+      }
+      publishFile(storePath, hash + ".json", Buffer.from(bytes), { syncDirectory: false });
+      restored.push(hash);
+      published += 1;
+    }
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+  if (published > 0) fsyncDirectory(storePath);
+  return restored;
+}
+
+/** Restore what the lineage walk names, one file per walk, from HEAD's canonical file and store (the S3h path). */
+function recoverOneAtATime({ artifactBytes, artifactPath, storePath, repository }) {
   const show = (relative) => {
     try {
       return execFileSync("git", ["show", "HEAD:" + relative], { cwd: repository, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
