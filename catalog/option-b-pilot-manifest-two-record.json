@@ -1,0 +1,451 @@
+{
+  "schemaVersion": 1,
+  "type": "option-b-supervised-pilot-package",
+  "preparedAt": "2026-09-29T20:55:25.858Z",
+  "applicationSnapshotCommit": "49984fbbbaaa0326859cbf32618fcd09c16eee40",
+  "applicationSnapshot": {
+    "baseCommit": "49984fbbbaaa0326859cbf32618fcd09c16eee40",
+    "overlayFiles": {
+      "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
+    },
+    "overlayDigest": "b8bb47efd428eefa3e1286fea44b707adb09219e1ead1df7802c2c87c8c1db79"
+  },
+  "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
+  "excludedDeliveryTargets": [
+    "REMOTE_OTA_PUBLICATION",
+    "PRODUCTION_DEPLOYMENT",
+    "UNATTENDED_OPERATION"
+  ],
+  "evidenceAuthority": "RETAINED_V5_BASIS",
+  "policy": {
+    "globalRecordDenominator": 339,
+    "selectedTargetCount": 2,
+    "currentEligibleRecordCount": 0,
+    "currentUnavailableRecordCount": 339,
+    "expectedEligibleAfterCompleteAuthority": 2,
+    "aggregateComparisons": "CLOSED_UNLESS_THE_DECLARED_COMPARISON_UNIVERSE_IS_COMPLETE",
+    "rotatingDemonstration": "WITHHELD"
+  },
+  "operationallyReady": false,
+  "preparationQualification": {
+    "builder": "option-b-pilot-manifest-successor/v1",
+    "pilotScope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "basisCommit": "5c2ce5691c69789c8fe237c4a08ac2277b1b9106",
+    "basisManifestSha256": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
+    "basisManifestDigest": "3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7",
+    "retainedBasisCommit": "9b24bee9e73fb9453f4b881c936f80f7776b6fa0",
+    "retainedManifestSha256": "85cadcca92ec0c076ba2010b7dcfed49a7a05802a5515f851e9e6323546fee65",
+    "revertedCatalogSha256": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+    "appliedCorrections": [],
+    "recordDeltas": [],
+    "reconciledSemanticClaimBindings": [
+      {
+        "cardName": "Costco Anywhere Visa Business Card by Citi",
+        "retainedClaimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "currentClaimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
+        "classification": "DERIVATIVE_PARSER_BINDING_ONLY",
+        "changedComponent": "cap:gas.anchorGroups",
+        "sourceOrFactAdoption": "NONE",
+        "freshRecordBoundProofRequired": true
+      },
+      {
+        "cardName": "Costco Anywhere Visa Card by Citi",
+        "retainedClaimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "currentClaimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
+        "classification": "DERIVATIVE_PARSER_BINDING_ONLY",
+        "changedComponent": "cap:gas.anchorGroups",
+        "sourceOrFactAdoption": "NONE",
+        "freshRecordBoundProofRequired": true
+      }
+    ],
+    "sourceGroupsHash": "6018608bb4694fa53e109ea7b42a7c0ddb6fa191cd5282da63c491e3af2e293c",
+    "currentSelectedRecordsHash": "4cadbd7bf394b981636e396bb117b79e66dfe745aca991ab56428e31d24d7883",
+    "nativeByteReplay": "EXACT_RETAINED_BYTES_FOR_UNCHANGED_SOURCES_ONLY",
+    "currentSemanticEvidence": "EVIDENCE_DEBT",
+    "currentSemanticClaimBindingDrift": [],
+    "currentRewardsEvidence": {
+      "RETAINED_V5_BASIS": 2
+    },
+    "freshRecordBoundProofRequired": true
+  },
+  "admissionGate": [
+    "CURRENT_NATIVE_PROOF_FOR_EACH_SELECTED_RECORD",
+    "DISTINCT_REVIEWER_AND_JUDGE_AUTHORITY_FOR_EXACT_SNAPSHOT",
+    "CURRENT_REVOCATION_AND_SUPERSESSION_CHECK",
+    "PINNED_P256_SIGNED_ENVELOPE_FOR_EXACT_APPLICATION_SNAPSHOT"
+  ],
+  "selectedRecords": [
+    {
+      "cardName": "OnePay CashRewards World Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:onepay-cashrewards-world-mastercard",
+      "recordValueHash": "e9ae3d121418b62beb0c37e679734f330e81b8e6a2d0e6f9098bc3a488218dd0",
+      "proofTargetHash": "b445f8219e6c74d1e2b86c8d41dcf98ce0fcf9d8609c9df0ee56afc3a70c6650",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "sourceHost": "www.onepay.com",
+      "allowedHosts": [
+        "www.onepay.com"
+      ],
+      "claimSetHash": "5b8f477fbfee2d927e43d8d4e747c283ed14b9cd6e96e937f07078195bae2e49",
+      "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
+      "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/bonusRules/0/merchantBrands/0",
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "fieldPattern": "/bonusRules/*/merchantBrands/*",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "valueHash": "48109fc1afcb19002bc8476ad25252698e9a4f918973893078916692f0f3ab9f",
+          "value": "walmart"
+        },
+        {
+          "proofUnit": "record:/bonusRules/0/multiplier",
+          "fieldPath": "/bonusRules/0/multiplier",
+          "fieldPattern": "/bonusRules/*/multiplier",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+          "value": 3
+        },
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "valueHash": "d2434cea7734826f2833aa068b7804168c577d4a63cb650baf7024d6f9a555c9",
+          "value": "OnePay CashRewards World Mastercard"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725",
+          "value": 1.5
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d",
+          "value": "CASH"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6",
+          "value": "2026-07-10"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "valueHash": "47d52f16295b284b1e3f0e7e14f52c3799726cb74abd3050c2b6a1f348624c5d",
+          "value": "https://www.onepay.com/credit-card"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:14.688Z",
+        "contentHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "normalizedCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "retainedPackageFile": "capture-10.json",
+        "retainedPackageBytesHash": "f8b32f40eae1613ed9b4dad500cfa3626109c79b46c53dac732e1e00fb3075ae",
+        "cardName": "OnePay CashRewards World Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.onepay.com/credit-card",
+        "finalUrl": "https://www.onepay.com/credit-card",
+        "wireResponseHash": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+        "decodedHtmlCaptureHash": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+        "v5NormalizedCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "v5NormalizedTextHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "nativeExtractHash": "8ccdbb9d30265b29414adafe0b1497cc3bcc3594ec2a97e996f26adf3c2d279e",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 18440,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      },
+      "currentSemanticEvidence": {
+        "provenance": "RETAINED_V5_BASIS",
+        "test": false,
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:14.688Z",
+        "contentHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "normalizedCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "acquisition": null
+      }
+    },
+    {
+      "cardName": "PayPal Cashback Mastercard",
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:paypal-cashback-mastercard",
+      "recordValueHash": "70aa720d6d5d36c4d61e3f48d08cfda73230bfa7f5b06b2f4f32be8b9a730e60",
+      "proofTargetHash": "e10613b6df4459c67adc625f6078babb869c9aae1e2a68b8f0a280e1073b5aaf",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "adapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e",
+      "sourceAuthority": "official-issuer-product-or-program-terms",
+      "freshnessSlaDays": 1,
+      "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+      "sourceHost": "www.paypal.com",
+      "allowedHosts": [
+        "www.paypal.com"
+      ],
+      "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+      "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
+      "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc",
+      "requiredAssertions": [
+        {
+          "proofUnit": "record:/cardKey",
+          "fieldPath": "/cardKey",
+          "fieldPattern": "/cardKey",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "valueHash": "a7f451d2eb503b01d371f2d9f566ae748f0b5696351357237e53a9f12ffe10fb",
+          "value": "PayPal Cashback Mastercard"
+        },
+        {
+          "proofUnit": "record:/catch-all",
+          "fieldPath": "/catch-all",
+          "fieldPattern": "/catch-all",
+          "role": "MONETARY_FACT",
+          "type": "number",
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725",
+          "value": 1.5
+        },
+        {
+          "proofUnit": "record:/currency",
+          "fieldPath": "/currency",
+          "fieldPattern": "/currency",
+          "role": "SOURCE_FACT",
+          "type": "string",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d",
+          "value": "CASH"
+        },
+        {
+          "proofUnit": "record:/lastReviewed",
+          "fieldPath": "/lastReviewed",
+          "fieldPattern": "/lastReviewed",
+          "role": "LIFECYCLE_SOURCE",
+          "type": "string",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1",
+          "value": "2026-07-18"
+        },
+        {
+          "proofUnit": "record:/source",
+          "fieldPath": "/source",
+          "fieldPattern": "/source",
+          "role": "SOURCE_URL",
+          "type": "string",
+          "valueHash": "87d759533dee95bbed4dbdba6c31048d9362dfd2c387d3a49468f2b31391094b",
+          "value": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+        }
+      ],
+      "retainedPreparation": {
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:15.550Z",
+        "contentHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "normalizedCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "retainedPackageFile": "capture-11.json",
+        "retainedPackageBytesHash": "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b",
+        "cardName": "PayPal Cashback Mastercard",
+        "prepared": true,
+        "operationalAuthorization": false,
+        "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "finalUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "wireResponseHash": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+        "decodedHtmlCaptureHash": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+        "v5NormalizedCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "v5NormalizedTextHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "nativeExtractHash": "4acd0b5a835cf22604e6ee89c0dfb350e7ed3055eb87b50a1b2e6de43d635edf",
+        "parserArchiveHash": "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988",
+        "parserBytesHash": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93",
+        "dependencyBytesHash": "acdb0ed065931b10e948e16623a3617c9b6b9cdd82a40ab9b46e175d5bcddbbf",
+        "recipe": {
+          "attributeAllowlist": [],
+          "dropPatterns": [],
+          "version": 2
+        },
+        "nativeExtractBytes": 11039,
+        "bindingAssociation": "same exact retained response replayed by both fixed parsers",
+        "missingAuthority": [
+          "original authenticated watcher transport receipt for decoded HTML bytes",
+          "registered exact source/record recipe",
+          "real reviewer host approval and distinct judge proof assignment"
+        ],
+        "currentOperationalProof": false
+      },
+      "currentSemanticEvidence": {
+        "provenance": "RETAINED_V5_BASIS",
+        "test": false,
+        "semanticStatus": "VERIFIED",
+        "observedAt": "2026-09-12T02:08:15.550Z",
+        "contentHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "normalizedCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "acquisition": null
+      }
+    }
+  ],
+  "omittedStartingTargets": [
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:chase-freedom",
+      "reasonCodes": [
+        "RETAINED_PARENT_PROOF_INCOMPLETE",
+        "FRESH_ACQUISITION_REQUIRED"
+      ]
+    },
+    {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "recordId": "rotating:chase-freedom:2026-Q3",
+      "parentRecordId": "rewards-card:chase-freedom",
+      "reasonCodes": [
+        "PARENT_RECORD_UNAVAILABLE",
+        "ROTATING_DEMONSTRATION_WITHHELD"
+      ]
+    }
+  ],
+  "sourceGroups": [
+    {
+      "index": 0,
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "sourceHost": "www.onepay.com",
+      "recordIds": [
+        "rewards-card:onepay-cashrewards-world-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    },
+    {
+      "index": 1,
+      "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+      "sourceHost": "www.paypal.com",
+      "recordIds": [
+        "rewards-card:paypal-cashback-mastercard"
+      ],
+      "nominalStarts": 1,
+      "maximumStarts": 5
+    }
+  ],
+  "accounting": {
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineStarts": 453,
+    "baselineLedgerHash": "3600cc290dba6567dfcb4d2eec27c7c2366201f3279eed7dbaa5f849b7683134",
+    "cumulativeCeiling": 600,
+    "remainingAtBaseline": 147,
+    "nominalPilotStarts": 2,
+    "maximumPilotStarts": 10,
+    "remainingAfterMaximum": 137,
+    "discoveryStarts": 0
+  },
+  "inputs": {
+    "catalogSha256": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+    "observationsSha256": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+    "operationalCensusPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/release-evidence-gap-package/operational-feasibility-census.json",
+    "operationalCensusSha256": "a0b6dc02fe40667dec3ff29e496d9a04c5a33b8cc2b378cc54cdcf5ad6b4e1c4",
+    "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
+    "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+    "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
+    "pilotToolSha256": "b779df016da2dd29b5f42be243f2618ee4f5fbcc1061d34e76d02c8552e34e8f",
+    "historicalToolSha256": "80adcf5c26738f210ea825b1b408a4c347ff6f678dc95a9fdbf6daf0d7c74121",
+    "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
+    "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
+    "boundedWatcherBuilderSha256": "ebbd3f960b21aa8222298e7aa1d05a1e02444bcdb8c83a5d766805d859001d98",
+    "executableWatcherPatchSha256": "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa",
+    "executableWatcherInputs": {
+      "scripts/runtime-patches/bounded-executable/campaign.mjs": "e43ba7a856a1cc5edeef859c1ebdd2e5d85b13bd5c7998c25eb27c9bed3b4ced",
+      "scripts/runtime-patches/bounded-executable/authorization.mjs": "fd427dba44f5541e92254cce5ba90ee51520286fa5634d5f2275da32987e098a",
+      "scripts/runtime-patches/bounded-executable/revocation-floor.mjs": "a91482aea15c9a4402ece6f1651e0a6825db7e3695cf31ea44688b01d7417130",
+      "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
+      "shared/catalogSigningKeys.js": "5ad56d802f6738fb0a15769392409f322cf5588c231b5cd5caebd0ff1c17b39f",
+      "scripts/acquisition-grant-ledger.mjs": "c25983aaa07bd2e25ec443399a8d75eb9423b841742ea5469c26af058279f57d",
+      "scripts/acquisition-approved-extension.mjs": "5634456ee93ec9273978e526ea5d5ba4fe6ffe49e4dc64299a76af751b9cebd9",
+      "shared/a6PilotAllocation.js": "468bfe952148dce6570837f70ea6214b38639d86e1e221ab818114498e4962e2",
+      "shared/a6PilotScopes.js": "5c34b11be5594180ee16c6daa71bf09dc945dd12634d11b84292c6e18fd8afd5",
+      "scripts/a6-bounded-watcher-admission.mjs": "5de7c956faeed5506d51431b2c2c718798a2f8929d2e1d73ab9a9635a0ca618d",
+      "shared/a6CaptureStandingPolicy.js": "bec30df9dc646eddbf9a12600880395881bf2f4e387cc83a8099d586c6b1ef11",
+      "scripts/runtime-patches/bounded-executable/offline-network.mjs": "fe94427507ea1d0b333666605a68ad9622e5e273c178c215b73e4a4852a45cf7"
+    },
+    "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
+    "watchPlanTypedAdapterContractHash": "43d8395737f4032154e483f643eb7251760ea7e490b837052e642c3d5337a31e"
+  },
+  "authority": {
+    "watcher": {
+      "roleId": "catalog-source-watcher",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/run-bounded-pilot.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Authorized watcher operator must bind a governed record release to the manifest application snapshot, invoke the bounded governed entry with the exact pilot digest, and export authenticated receipt hashes."
+    },
+    "reviewer": {
+      "roleId": "catalog-independent-safety-net",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/sign-official-host.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-reviewer-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Distinct authorized reviewer must inspect each exact record/source/assertion packet and issue its own signed reviewer decision within the role window."
+    },
+    "judge": {
+      "roleId": "catalog-maintenance-judge",
+      "mechanism": "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/sign-catalog-record-judge.mjs",
+      "trustRoot": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json",
+      "credential": "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-judge-signing-credential.json",
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Distinct authorized judge must claim the exact proof assignment and sign only the reviewer-approved record binding within the assignment window."
+    },
+    "appSigner": {
+      "roleId": "catalog-envelope-signer",
+      "mechanism": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/worker/src/lib/catalogSigningReadiness.js",
+      "trustRoot": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/shared/catalogSigningKeys.js",
+      "keyId": "catalog-p256-2026-07",
+      "credential": null,
+      "configuredForPilotSnapshot": false,
+      "operatorAction": "Authorized production operator must use the authenticated catalog-control readiness interface to confirm the protected P-256 signer is available and scoped to the exact compiled envelope; no local private key is accepted."
+    },
+    "revocationAuthority": {
+      "mechanism": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/giant-integration/shared/recordCurrentnessRuntime.js",
+      "behavior": "signed supersession or revocation removes record eligibility; rollback may only select an unexpired, unrevoked, snapshot-compatible signed envelope"
+    },
+    "validityWindowsSeconds": {
+      "sourceFreshness": 86400,
+      "reviewerLease": 3600,
+      "judgeLease": 1800,
+      "compilerUse": 300
+    }
+  },
+  "regenerationRules": [
+    "Any application code, catalog value, record identity, assertion, source mapping, parser archive, or manifest change requires a new application snapshot and manifest.",
+    "Fresh evidence regenerates watcher receipts, native proofs, reviewer and judge packets, compiled receipt/currentness, and the signed envelope.",
+    "Any timestamp expiry or revocation requires fresh authority; retained preparation never extends operational freshness.",
+    "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
+    "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
+  ],
+  "manifestDigest": "3c19e5aac083d371670513a0b8e7d1abfc9e788d399d169528e09a9bc4763e3a"
+}
