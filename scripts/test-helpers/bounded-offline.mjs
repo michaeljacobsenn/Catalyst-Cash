@@ -8,6 +8,7 @@ import { sha256Canonical } from '../catalog-maintenance-adapter-contracts.mjs';
 import { signCatalogEnvelope } from '../../shared/catalogEnvelopeSignature.js';
 import { a6AuthorityInternals } from '../../shared/a6BoundedPilotAuthority.js';
 import { initializeA6AuthorityRevocationFloor } from '../a6-authority-revocation-floor.mjs';
+import { a6PilotScopeCampaign, a6PilotScopeDecision, a6PilotScopeNameForRecords } from '../../shared/a6PilotScopes.js';
 
 export const runtime = path.resolve(process.env.OPTION_B_CANDIDATE_ROOT || process.env.CC_WATCHER_RUNTIME || '');
 export const native = name => import(pathToFileURL(path.join(runtime, name)).href);
@@ -36,9 +37,9 @@ export function request(overrides = {}) {
   return { requestId: crypto.randomUUID(), sourceId: 'source-0', url: 'https://www.citi.com/pilot',
     attemptId: 'disposable-attempt', manifestDigest: 'a'.repeat(64), appSnapshotCommit: 'b'.repeat(40), ...overrides };
 }
-export function seed(ledgerPath, count, groupIndex = null) {
+export function seed(ledgerPath, count, groupIndex = null, scope = 'EXACT_TEN_RECORD_CAPTURE') {
   const rows = Array.from({ length: count }, () => ({ type: 'START', at: new Date().toISOString(),
-    campaign: groupIndex === null ? 'offline-global' : 'approved-option-b-supervised-pilot-20260912-group-' + groupIndex,
+    campaign: groupIndex === null ? 'offline-global' : a6PilotScopeCampaign(scope, groupIndex),
     host: 'www.citi.com', transport: 'offline-test-consumption' }));
   fs.appendFileSync(ledgerPath, rows.map(r => JSON.stringify(r) + '\n').join(''));
 }
@@ -75,8 +76,8 @@ export async function createOfflineRoleAuthority(root, binding, { hostTrust = nu
       lifecycleId: binding.lifecycleId, authorityId: binding.authorityId, authorityEpoch: binding.authorityEpoch,
       appSnapshotCommit: binding.appSnapshotCommit, runtimeRootHash: binding.runtimeRootHash,
       selectionHash: binding.selectionHash, sourceGroupsHash: binding.sourceGroupsHash,
-      releaseBindingHash: binding.releaseBindingHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true,
-      decision: 'AUTHORIZE_EXACT_TEN_RECORD_CAPTURE', issuedAt: binding.validFrom,
+      releaseBindingHash: binding.releaseBindingHash, scope: binding.scope ?? 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true,
+      decision: a6PilotScopeDecision(binding.scope ?? 'EXACT_TEN_RECORD_CAPTURE'), issuedAt: binding.validFrom,
       expiresAt: new Date(Math.min(Date.parse(binding.validUntil), Date.parse(binding.validFrom) + (role === 'JUDGE' ? 1800 : 3600) * 1000)).toISOString(),
       nonce, signatureAlgorithm: 'Ed25519' };
     return { ...core, signatureBase64: crypto.sign(null, bounded.roleSigningBytes(core), privateKey).toString('base64') };
@@ -105,6 +106,9 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
   const transport = createWatcherTransportFixture(t, stateRoot, { runtimePackageRootHash: runtimeRootHash });
   const pilot = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || 'catalog/option-b-pilot-manifest.json'));
   const sources = pilot.sourceGroups.map(g => ({ sourceId: 'source-' + g.index, urls: [{ url: g.sourceUrl }] }));
+  // The authority names the manifest's own approved scope (exactly its records).
+  const scope = a6PilotScopeNameForRecords(pilot.selectedRecords.map(record => record.recordId));
+  if (!scope) throw new Error('offline fixture: the pilot manifest is not an approved scope');
   const file = path.join(f.root, 'authority.json');
   const keyPair = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey('pkcs8', keyPair.privateKey)).toString('base64url');
@@ -121,6 +125,7 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
   authorityBinding.lifecycleId = 'a6-' + authorityBinding.releaseBindingHash;
   authorityBinding.authorityEpoch = 1;
   authorityBinding.authorityId = authorityBinding.lifecycleId + '-e1';
+  authorityBinding.scope = scope;
   const roleAuthority = await createOfflineRoleAuthority(f.root, authorityBinding);
   const watcherEnvironment = {
     CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: roleAuthority.trustStorePath,
@@ -134,7 +139,7 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
     ...(redirect === undefined ? {} : { redirect }) };
   const config = await sign({ schemaVersion: 2, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
     lifecycleId: authorityBinding.lifecycleId, authorityId: authorityBinding.authorityId, authorityEpoch: 1, supersedes: null,
-    scope: 'EXACT_TEN_RECORD_CAPTURE', manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
+    scope, manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
     runtimeRootHash, releaseBindingHash: authorityBinding.releaseBindingHash, sourceGroupsHash: authorityBinding.sourceGroupsHash,
     policyHash: authorityBinding.policyHash,
     watcherTrustHash: transport.context.trustStore.canonicalHash, watcherPrincipalId: transport.context.signingCredential.principalId,

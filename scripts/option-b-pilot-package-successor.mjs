@@ -500,7 +500,10 @@ export async function validateSuccessorPilotManifest(manifest, { basis, correcti
     ledgerBaseline: { starts: body.accounting.baselineStarts, prefixSha256: body.accounting.baselineLedgerHash },
     root, ...options,
   });
-  if (sha256Canonical(rebuilt) !== manifestDigest) fail("SUCCESSOR_MANIFEST_INPUTS_DRIFTED");
+  // The one field an exact-lane derivation adds (its tuple reference, verified by the exact harness) is carried through;
+  // every other field must rebuild exactly.
+  const carried = Object.hasOwn(body, "localMaintenanceTuple") ? { ...rebuilt, localMaintenanceTuple: body.localMaintenanceTuple } : rebuilt;
+  if (sha256Canonical(carried) !== manifestDigest) fail("SUCCESSOR_MANIFEST_INPUTS_DRIFTED");
   const state = acquisitionState(body.accounting.ledgerPath);
   const consumed = state.starts - body.accounting.baselineStarts;
   if (consumed < 0 || consumed > body.accounting.maximumPilotStarts) fail("SUCCESSOR_LEDGER_OUTSIDE_ENVELOPE");

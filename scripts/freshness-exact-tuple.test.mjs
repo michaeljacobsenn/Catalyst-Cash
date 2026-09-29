@@ -15,12 +15,13 @@ function fixture({ launcher = false, omitted = null } = {}) {
   roots.push(root);
   const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git(["init", "--quiet"]);
-  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js"]) {
+  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js", "shared/a6PilotScopes.js"]) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), "synthetic committed input\n");
   }
   if (launcher) {
     for (const name of names) fs.copyFileSync(new URL(`./${name}`, import.meta.url), path.join(root, "scripts", name));
+    fs.copyFileSync(new URL("../shared/a6PilotScopes.js", import.meta.url), path.join(root, "shared/a6PilotScopes.js"));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
     fs.mkdirSync(path.join(root, "scripts/test-fixtures"));
     for (const name of ["qualified-full.plist", "approved-ledger-prefix-429.jsonl", "approved-ledger-prefix-431.jsonl"]) fs.copyFileSync(new URL(`./test-fixtures/${name}`, import.meta.url), path.join(root, "scripts/test-fixtures", name));

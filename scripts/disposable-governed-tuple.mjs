@@ -118,6 +118,20 @@ export function deriveDisposableManifest(original, tuple) {
     || body.operationallyReady !== false) {
     fail("canonical roster, limits, policy, baseline, or inactive state drifted");
   }
+  if (successor) {
+    // A successor manifest is never rewritten: it was prepared at this tuple's own commit, so its snapshot and executable
+    // pins must already be the tuple's. Only the tuple reference is added, which the exact harness verifies itself and
+    // the successor's validator carries through unchanged.
+    if (!tuple.exactTuple || body.applicationSnapshotCommit !== tuple.exactTuple.application.commit
+      || body.inputs?.executableWatcherPatchSha256 !== tuple.executablePatchHash
+      || canonicalJson(body.inputs?.executableWatcherInputs) !== canonicalJson(tuple.executableWatcherInputs)
+      || Object.keys(body.applicationSnapshot.overlayFiles).some((name) =>
+        tuple.exactTuple.application.files[name]?.sha256 !== body.applicationSnapshot.overlayFiles[name])) {
+      fail("successor manifest was not prepared at this exact tuple");
+    }
+    body.localMaintenanceTuple = exactTupleReference(tuple.exactTuple);
+    return Object.freeze({ ...body, manifestDigest: canonicalHash(body) });
+  }
   if (tuple.exactTuple) {
     body.applicationSnapshotCommit = tuple.exactTuple.application.commit;
     const overlayFiles = Object.fromEntries(Object.keys(body.applicationSnapshot.overlayFiles).map(name => {

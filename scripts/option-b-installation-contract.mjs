@@ -8,6 +8,7 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { acquisitionState } from './acquisition-grant-ledger.mjs';
 import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
+import { a6PilotScope, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINDING = Object.freeze({
@@ -34,7 +35,7 @@ const DEPENDENCIES = Object.freeze([
   'catalog/option-b-pilot-manifest.json', 'scripts/prepare-freshness-runtime.mjs',
   'scripts/runtime-patches/bounded-pilot.patch', 'scripts/runtime-patches/diagnostic-bounds.patch',
   'scripts/runtime-patches/diagnostic-bounds.pins.json', 'scripts/bounded-pilot-entry.mjs',
-  'scripts/option-b-pilot-package.mjs', 'scripts/catalog-record-release.mjs',
+  'scripts/option-b-pilot-package.mjs', 'scripts/option-b-pilot-package-successor.mjs', 'shared/a6PilotScopes.js', 'scripts/catalog-record-release.mjs',
    'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
    'scripts/rewards-record-consumer-preparation.mjs',
   'shared/catalogSigningKeys.js', 'worker/src/lib/catalogSigningReadiness.js',
@@ -106,9 +107,16 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
   }
   const manifest = JSON.parse(readRegular(path.join(repository, 'catalog/option-b-pilot-manifest.json')));
   validateBoundedPilotManifest(manifest, BINDING.manifestDigest, BINDING.pilotSnapshot);
-  if (manifest.selectedRecords.length !== 10 || manifest.sourceGroups.length !== 10
+  // The manifest's approved scope. A historical manifest is the ten-record scope at the 431 baseline; a successor
+  // manifest names its scope, and its baseline is checked against the ledger below.
+  const successor = manifest.preparationQualification?.builder !== undefined;
+  const scopeName = a6PilotScopeNameForRecords(manifest.selectedRecords?.map((record) => record.recordId));
+  const scopeSize = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
+  if (scopeName === null || manifest.sourceGroups.length !== scopeSize
     || manifest.inputs.boundedWatcherPatchSha256 !== BINDING.boundedPatchHash
-    || manifest.accounting.baselineStarts !== 431 || manifest.accounting.maximumPilotStarts !== 50) fail('manifest scope drift');
+    || manifest.accounting.maximumPilotStarts !== 5 * scopeSize
+    || (successor ? manifest.preparationQualification.pilotScope !== scopeName || !Number.isSafeInteger(manifest.accounting.baselineStarts)
+      : scopeName !== 'EXACT_TEN_RECORD_CAPTURE' || manifest.accounting.baselineStarts !== 431)) fail('manifest scope drift');
   if (!acceptedBytes('shared/catalogSigningKeys.js').toString().includes('catalog-p256-2026-07')) fail('signer key mismatch');
   const candidate = await verifyRuntime(candidateRoot, BINDING.candidateRootHash);
   const cumulativeAccounting = verifyCumulativeAccountingFiles(candidate);
@@ -119,15 +127,28 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     || candidateMetadata.boundedPatchHash !== BINDING.boundedPatchHash
     || candidateMetadata.installed !== false || candidateMetadata.scheduled !== false) fail('stale candidate metadata');
   const ledger = acquisitionState(APPROVED_ACQUISITION_LEDGER);
-  if (!ledger.accountingKnown || ledger.starts !== 431 || ledger.ceilings.requestStarts !== 600
-    || hash(readRegular(APPROVED_ACQUISITION_LEDGER)) !== manifest.accounting.baselineLedgerHash) fail('durable 431/600 ledger baseline drift');
+  let ledgerScope;
+  if (!successor) {
+    if (!ledger.accountingKnown || ledger.starts !== 431 || ledger.ceilings.requestStarts !== 600
+      || hash(readRegular(APPROVED_ACQUISITION_LEDGER)) !== manifest.accounting.baselineLedgerHash) fail('durable 431/600 ledger baseline drift');
+    ledgerScope = { starts: ledger.starts, ceiling: 600, remainingStarts: 169, pilotStartsConsumed: 0, pilotCeiling: 50 };
+  } else {
+    // The successor's baseline is a prefix of the approved ledger: its first `baselineStarts` lines hash as recorded, and the
+    // ledger has not moved since (an installation is prepared at the baseline, as the historical one was at 431).
+    const bytes = readRegular(APPROVED_ACQUISITION_LEDGER);
+    const lines = bytes.toString('utf8').split('\n');
+    if (manifest.accounting.ledgerPath !== APPROVED_ACQUISITION_LEDGER || !ledger.accountingKnown || ledger.ceilings.requestStarts !== 600
+      || ledger.starts !== manifest.accounting.baselineStarts || lines.length - 1 !== manifest.accounting.baselineStarts
+      || hash(bytes) !== manifest.accounting.baselineLedgerHash) fail('durable ledger baseline drift');
+    ledgerScope = { starts: ledger.starts, ceiling: 600, remainingStarts: 600 - ledger.starts, pilotStartsConsumed: 0, pilotCeiling: 5 * scopeSize };
+  }
   const fullBytes = readRegular(fullPlist);
   const full = parsePlist(fullBytes);
   if (full.Label !== 'com.catalystcash.catalog-control' || full.ProgramArguments?.[1] !== path.join(prior.root, 'tools/run-control-cycle.mjs')
     || full.WorkingDirectory !== prior.root) fail('prior FULL configuration mismatch');
   if (full.ProgramArguments.some(arg => String(arg).includes('bounded-pilot'))) fail('prior mode is not FULL');
   validateFullConfiguration(full, prior.root);
-  const result = { ledger: { starts: ledger.starts, ceiling: 600, remainingStarts: 169, pilotStartsConsumed: 0, pilotCeiling: 50 }, binding: BINDING, repository, dependencies, manifest, candidate, prior,
+  const result = { ledger: ledgerScope, binding: BINDING, repository, dependencies, manifest, candidate, prior,
     capabilities: { cumulativeAccounting }, full, fullBytes,
     fullHash: hash(fullBytes), fullPlist: path.resolve(fullPlist) };
   verifiedInputs.add(result);
