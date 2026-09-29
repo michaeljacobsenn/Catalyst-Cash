@@ -1,10 +1,14 @@
 // The successor builder's approved scope (the limited two-record pilot): built from the reviewed ten-record basis,
 // with retained evidence at the known-good catalog (no corrections). Skips when the retained evidence is not mounted.
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CENSUS_PATH, buildSuccessorPilotManifestBody } from "./option-b-pilot-package-successor.mjs";
+import { DEFAULT_CENSUS_PATH, EXACT_HARNESS_GENERATED_FILES, buildSuccessorPilotManifestBody, verifySuccessorSnapshotBoundary } from "./option-b-pilot-package-successor.mjs";
+import { EXACT_GENERATED_INPUTS } from "./freshness-exact-tuple.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
@@ -33,4 +37,39 @@ describe.skipIf(!mounted)("the successor builder's approved scope", () => {
     expect(await code(buildSuccessorPilotManifestBody({ ...args, scope: "EXACT_NINE_RECORD_CAPTURE" }))).toBe("SUCCESSOR_SCOPE_REQUIRED");
     expect(await code(buildSuccessorPilotManifestBody({ ...args }))).toBe("SUCCESSOR_SCOPE_REQUIRED");
   }, 240_000);
+});
+
+// The snapshot boundary in the exact qualification checkout: the harness writes exactly three selector/contract modules
+// there. Only the generated selectors pass `exactHarnessGenerated`, and it admits only those names, only untracked.
+describe("the successor snapshot boundary", () => {
+  const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const repository = () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "successor-boundary-")));
+    git(root, "init", "-q"); git(root, "config", "user.email", "t@example.test"); git(root, "config", "user.name", "t");
+    fs.mkdirSync(path.join(root, "scripts")); fs.writeFileSync(path.join(root, "scripts/app.mjs"), "export {};\n");
+    git(root, "add", "-A"); git(root, "commit", "-q", "-m", "snapshot");
+    return { root, snapshot: git(root, "rev-parse", "HEAD").trim(), done: () => fs.rmSync(root, { recursive: true, force: true }) };
+  };
+  const boundary = (root, snapshot, options = {}) => { try { verifySuccessorSnapshotBoundary(snapshot, { root, ...options }); return null; } catch (error) { return error.code; } };
+
+  it("names the same generated set the exact tuple admits", () => {
+    expect([...EXACT_HARNESS_GENERATED_FILES]).toEqual([...EXACT_GENERATED_INPUTS]);
+  });
+
+  it("admits the harness's untracked generated modules only for a generated selector, and nothing else", () => {
+    const r = repository();
+    try {
+      expect(boundary(r.root, r.snapshot)).toBe(null);
+      for (const name of EXACT_HARNESS_GENERATED_FILES) fs.writeFileSync(path.join(r.root, name), "export {};\n");
+      expect(boundary(r.root, r.snapshot)).toBe("SUCCESSOR_SNAPSHOT_BOUNDARY");
+      expect(boundary(r.root, r.snapshot, { exactHarnessGenerated: "yes" })).toBe("SUCCESSOR_SNAPSHOT_BOUNDARY");
+      expect(boundary(r.root, r.snapshot, { exactHarnessGenerated: true })).toBe(null);
+      fs.writeFileSync(path.join(r.root, "scripts/disposable-other.mjs"), "export {};\n");
+      expect(boundary(r.root, r.snapshot, { exactHarnessGenerated: true })).toBe("SUCCESSOR_SNAPSHOT_BOUNDARY");
+      fs.rmSync(path.join(r.root, "scripts/disposable-other.mjs"));
+      // Committed after the snapshot, a generated name is an ordinary change outside the package.
+      git(r.root, "add", EXACT_HARNESS_GENERATED_FILES[0]); git(r.root, "commit", "-q", "-m", "tracked");
+      expect(boundary(r.root, r.snapshot, { exactHarnessGenerated: true })).toBe("SUCCESSOR_SNAPSHOT_BOUNDARY");
+    } finally { r.done(); }
+  });
 });

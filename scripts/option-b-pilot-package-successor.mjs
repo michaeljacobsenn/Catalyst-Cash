@@ -472,25 +472,35 @@ const SNAPSHOT_ALLOWED_CHANGES = new Set([
   "scripts/stage-b-allowance.mjs", "scripts/stage-b-allowance.test.mjs",
 ]);
 const UNTRACKED_IGNORED = (name) => name === ".roomodes" || name.startsWith(".roo/") || name.startsWith(".local-test-logs/");
+// The three modules the exact qualification harness writes into its own implementation checkout (the same set
+// `freshness-exact-tuple.mjs` admits as GENERATED). They are tolerated only when the caller is one of those generated
+// selectors (`exactHarnessGenerated`), and only while untracked; the operational selector never passes the flag.
+export const EXACT_HARNESS_GENERATED_FILES = Object.freeze([
+  "scripts/disposable-option-b-installation-contract.mjs",
+  "scripts/disposable-option-b-protected-selection.mjs",
+  "scripts/disposable-mismatch-selector.mjs",
+]);
 
 /** The historical snapshot rule: the snapshot commit exists, is this checkout's ancestor, and only package files differ. */
-export function verifySuccessorSnapshotBoundary(applicationSnapshotCommit, { root = ROOT } = {}) {
+export function verifySuccessorSnapshotBoundary(applicationSnapshotCommit, { root = ROOT, exactHarnessGenerated = false } = {}) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try { git("cat-file", "-e", applicationSnapshotCommit + "^{commit}"); } catch { fail("SUCCESSOR_SNAPSHOT_UNKNOWN", applicationSnapshotCommit); }
   try { git("merge-base", "--is-ancestor", applicationSnapshotCommit, "HEAD"); } catch { fail("SUCCESSOR_SNAPSHOT_NOT_ANCESTOR", applicationSnapshotCommit); }
+  const generated = (name) => exactHarnessGenerated === true && EXACT_HARNESS_GENERATED_FILES.includes(name);
   const changed = [...git("diff", "--name-only", applicationSnapshotCommit).trim().split("\n"),
-    ...git("ls-files", "--others", "--exclude-standard").trim().split("\n")].filter(Boolean).filter((name) => !UNTRACKED_IGNORED(name));
+    ...git("ls-files", "--others", "--exclude-standard").trim().split("\n").filter((name) => !generated(name))]
+    .filter(Boolean).filter((name) => !UNTRACKED_IGNORED(name));
   const outside = changed.filter((name) => !SNAPSHOT_ALLOWED_CHANGES.has(name));
   if (outside.length) fail("SUCCESSOR_SNAPSHOT_BOUNDARY", outside.slice(0, 5).join(","));
 }
 
 /** Rebuilds a successor manifest from the inputs it records and requires the same digest and an in-envelope ledger. */
-export async function validateSuccessorPilotManifest(manifest, { basis, corrections, root = ROOT, ...options } = {}) {
+export async function validateSuccessorPilotManifest(manifest, { basis, corrections, root = ROOT, exactHarnessGenerated = false, ...options } = {}) {
   const { manifestDigest, ...body } = manifest;
   if (manifestDigest !== sha256Canonical(body) || body.preparationQualification?.builder !== SUCCESSOR_BUILDER_ID) {
     fail("SUCCESSOR_MANIFEST_DIGEST_MISMATCH");
   }
-  verifySuccessorSnapshotBoundary(body.applicationSnapshotCommit, { root });
+  verifySuccessorSnapshotBoundary(body.applicationSnapshotCommit, { root, exactHarnessGenerated });
   const rebuilt = await buildSuccessorPilotManifestBody({
     applicationSnapshotCommit: body.applicationSnapshotCommit, preparedAt: body.preparedAt,
     basis: basis ?? { commit: body.preparationQualification.basisCommit, sha256: body.preparationQualification.basisManifestSha256 },

@@ -132,18 +132,19 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     || (manifest.preparationQualification?.builder === undefined ? scopeName !== 'EXACT_TEN_RECORD_CAPTURE'
       : manifest.preparationQualification.pilotScope !== scopeName)
     || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
-  if (manifest.preparationQualification?.builder !== undefined) {
-    // A successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
-    // every production acquisition block against that ledger, its snapshot boundary, and its non-TEST evidence.
-    requireReconciledOperationalPreparation(manifest);
-    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
-    try { await validateSuccessorPilotManifest(manifest); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }
-  }
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
     const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
     if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
       || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
+  }
+  if (manifest.preparationQualification?.builder !== undefined) {
+    // After the pin comparison above (which refuses a self-consistent manifest with an unpinned input on its own), a
+    // successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
+    // every production acquisition block against that ledger, its snapshot boundary, and its non-TEST evidence.
+    requireReconciledOperationalPreparation(manifest);
+    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
+    try { await validateSuccessorPilotManifest(manifest); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }
   }
   const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
@@ -169,7 +170,8 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'catalog/pilot-record-proof-spec.json', 'catalog/option-b-pilot-manifest.json',
      'scripts/bounded-scoped-selector-execution.mjs', 'scripts/bounded-scoped-selector-result.mjs',
      'scripts/bounded-scoped-provenance.mjs', 'shared/a6AuthorityRevocation.js',
-     'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js',
+     'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js', 'shared/a6PilotScopes.js',
+     'scripts/option-b-pilot-package-successor.mjs',
     'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
   const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
     selectorProgram(dependencies), '--supervised', '<protected-selection-root>'],

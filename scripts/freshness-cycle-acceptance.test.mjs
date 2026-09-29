@@ -23,14 +23,15 @@ const PREFIX = sha(RETAINED_BYTES);
  * A real ledger file on disk. The acceptance module reads it rather than trusting the receipt,
  * so the tests have to produce one — which is the point: a receipt cannot vouch for itself.
  */
-function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, browserRows = 0, prefix = RETAINED_BYTES } = {}) {
+function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, browserRows = 0, prefix = RETAINED_BYTES,
+  scopedPrefix = SCOPED_CAMPAIGN_PREFIX, groups = 10 } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cycle-acceptance-")));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "acquisition-ledger.jsonl");
   const row = (campaign, index) => JSON.stringify({ host: `h${index}.test`, transport: "https.request",
     type: "START", at: `2026-09-22T12:${String(index).padStart(2, "0")}:00.000Z`, campaign }) + "\n";
   const appended = [
-    ...Array.from({ length: scoped }, (_item, index) => row(SCOPED_CAMPAIGN_PREFIX + (index % 10), index)),
+    ...Array.from({ length: scoped }, (_item, index) => row(scopedPrefix + (index % groups), index)),
     ...Array.from({ length: anchor }, (_item, index) => row(PILOT_ANCHOR_CAMPAIGN, index)),
     ...Array.from({ length: foreign }, (_item, index) => row("someone-elses-pass", index)),
     ...Array.from({ length: browserRows }, (_item, index) => JSON.stringify({ type: "BROWSER_SECONDS",
@@ -42,8 +43,8 @@ function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, browserRows = 0, pr
 }
 const COHORT = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 
-function outcomes(eligibleCount) {
-  return COHORT.map((recordId, index) => ({
+function outcomes(eligibleCount, cohort = COHORT) {
+  return cohort.map((recordId, index) => ({
     recordId,
     runtimeBindingPrepared: index < eligibleCount,
     reasonCodes: index < eligibleCount ? [] : ["SCOPED_FULL_EVIDENCE_CHANGED"],
@@ -51,16 +52,17 @@ function outcomes(eligibleCount) {
 }
 
 function receipt({ eligible = 10, appended = 20, status = "COMPLETED", notification, compilation,
-  occurrenceId = "daily:2026-09-22" } = {}) {
+  occurrenceId = "daily:2026-09-22", cohort = COHORT } = {}) {
   return {
     mode: "PRODUCTION_SCOPED_RUN", code: 0,
     occurrence: { status, dispatched: 1, occurrence: occurrenceId },
     compilation: compilation ?? {
       ok: true, eligibleRecordCount: eligible, nativeReleaseId: "pilot-anchor-1",
       nativeBridgeHash: sha("bridge"), nativeReleaseDirectory: "/pilot/record-release/current",
-      accounting: { recordDenominator: PILOT_SCOPE.recordDenominator, selectedRecordCount: 10,
-        eligibleRecordCount: eligible, selectedDebtRecordCount: 10 - eligible, unavailableRecordCount: 329 },
-      outcomes: outcomes(eligible),
+      accounting: { recordDenominator: PILOT_SCOPE.recordDenominator, selectedRecordCount: cohort.length,
+        eligibleRecordCount: eligible, selectedDebtRecordCount: cohort.length - eligible,
+        unavailableRecordCount: PILOT_SCOPE.recordDenominator - cohort.length },
+      outcomes: outcomes(eligible, cohort),
     },
     ledger: { before: { path: "/l", lines: 431, sha256: PREFIX },
       after: { path: "/l", lines: 431 + appended, sha256: sha("after" + appended) }, appended },
@@ -179,6 +181,59 @@ describe("the agreed pilot scope is enforced, not assumed", () => {
     contradictory.compilation.outcomes[0] = { recordId: COHORT[0], runtimeBindingPrepared: true, reasonCodes: ["SCOPED_FULL_EVIDENCE_CHANGED"] };
     expect(evaluateCountedCycle({ receipt: contradictory, allocation, ledgerPath: ledgerFile(), ledgerPrefixSha256: PREFIX, workerStatus: worker, tick })
       .failures).toContain("e3-closure");
+  });
+});
+
+// The limited two-record pilot (PayPal Cashback, OnePay CashRewards; floor 2 of 2). The same criteria, sized to its
+// scope: both records must be eligible, its starts are metered under its own campaign namespace, and nothing of the
+// ten-record scope stands in for it.
+describe("the two-record scope is its own exact scope", () => {
+  const TWO = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY;
+  const twoAllocation = { scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", scopedDayGrant: 4, anchorDayGrant: 4, eligibleRecordCoverageFloor: 2 };
+  const twoLedger = (overrides = {}) => ledgerFile({ scoped: 2, anchor: 2, scopedPrefix: TWO.campaignPrefix, groups: 2, ...overrides });
+  const two = (receiptOverrides = {}, overrides = {}) => evaluate({ allocation: twoAllocation, ledgerPath: twoLedger(overrides.ledger),
+    receipt: { cohort: [...TWO.recordIds], eligible: 2, appended: 4, ...receiptOverrides }, ...overrides.rest });
+
+  it("counts a day on which both selected records are eligible", () => {
+    const verdict = two();
+    expect(verdict.failures).toEqual([]);
+    expect(verdict.counted).toBe(true);
+    expect(verdict.eligibleRecordCount).toBe(2);
+    expect(verdict.criteria.find((entry) => entry.id === "e3-closure").observed).toBe("2 distinct outcomes");
+  });
+
+  it("does not count a day on which a selected record's evidence changed", () => {
+    const verdict = two({ eligible: 1 });
+    expect(verdict.counted).toBe(false);
+    expect(verdict.failures).toEqual(["e3-coverage"]);
+  });
+
+  it("refuses a missing, duplicated or substituted selected record, and the ten-record compile", () => {
+    const [onepay, paypal] = TWO.recordIds;
+    for (const cohort of [[onepay], [onepay, onepay], [onepay, "rewards-card:t-mobile-visa"], [paypal, onepay, "rewards-card:t-mobile-visa"]]) {
+      const verdict = two({ cohort, eligible: cohort.length });
+      expect(verdict.counted, JSON.stringify(cohort)).toBe(false);
+      expect(verdict.failures, JSON.stringify(cohort)).toEqual(expect.arrayContaining(["e3-scope"]));
+    }
+    const ten = two({ cohort: COHORT, eligible: 10 });
+    expect(ten.counted).toBe(false);
+    expect(ten.failures).toEqual(expect.arrayContaining(["e3-scope"]));
+  });
+
+  it("refuses a floor below the whole scope or above it, and a ten-record allocation for a two-record day", () => {
+    expect(() => two({}, { rest: { allocation: { ...twoAllocation, eligibleRecordCoverageFloor: 3 } } })).toThrow(/ELIGIBLE_COVERAGE_FLOOR_REQUIRED/);
+    const tenAllocation = two({}, { rest: { allocation: { ...allocation, scopedDayGrant: 4, anchorDayGrant: 4 } } });
+    expect(tenAllocation.counted).toBe(false);
+    expect(tenAllocation.failures).toEqual(expect.arrayContaining(["e3-scope"]));
+  });
+
+  it("does not meter the ten-record scope's starts as this scope's, nor this scope's as the ten-record scope's", () => {
+    const crossed = two({}, { ledger: { scopedPrefix: SCOPED_CAMPAIGN_PREFIX } });
+    expect(crossed.counted).toBe(false);
+    expect(crossed.failures).toEqual(expect.arrayContaining(["e2-growth"]));
+    const reverse = evaluate({ ledgerPath: ledgerFile({ scopedPrefix: TWO.campaignPrefix, groups: 2 }) });
+    expect(reverse.counted).toBe(false);
+    expect(reverse.failures).toEqual(expect.arrayContaining(["e2-growth"]));
   });
 });
 

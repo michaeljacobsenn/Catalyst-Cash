@@ -176,6 +176,10 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
     generated = generated.replace("  const app = verifyFrozenPilotApplication", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: frozenApp, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   const app = verifyFrozenPilotApplication`);
+    // A successor manifest's snapshot boundary tolerates exactly the harness's own generated modules in this checkout.
+    const successorCall = "await validateSuccessorPilotManifest(manifest);";
+    if (generated.split(successorCall).length !== 2) fail("selector successor validation is not singular");
+    generated = generated.replace(successorCall, "await validateSuccessorPilotManifest(manifest, { exactHarnessGenerated: true });");
     generated = generated.replace("  return { ...doc, directory };", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: body.app.checkout, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   return { ...doc, directory };`);

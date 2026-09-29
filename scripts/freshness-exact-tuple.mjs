@@ -5,11 +5,12 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { sha256Canonical, sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 
-const GENERATED = new Set([
+export const EXACT_GENERATED_INPUTS = Object.freeze([
   "scripts/disposable-option-b-installation-contract.mjs",
   "scripts/disposable-option-b-protected-selection.mjs",
   "scripts/disposable-mismatch-selector.mjs",
 ]);
+const GENERATED = new Set(EXACT_GENERATED_INPUTS);
 const REQUIRED = [
   "scripts/freshness-local-maintenance.mjs", "scripts/freshness-calendar-owner.mjs",
   "scripts/freshness-maintenance-transfer.mjs", "scripts/freshness-notification-outbox.mjs",
