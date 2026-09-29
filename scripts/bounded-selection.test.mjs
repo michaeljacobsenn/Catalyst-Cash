@@ -9,6 +9,7 @@ import { createOfflineRoleAuthority, offlineRoot } from './test-helpers/bounded-
 import { signCatalogEnvelope } from '../shared/catalogEnvelopeSignature.js';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
+import { a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 
 const selectionModule = process.env.OPTION_B_SELECTION_MODULE || './option-b-protected-selection.mjs';
 const selectionCli = process.env.OPTION_B_SELECTION_MODULE
@@ -81,7 +82,7 @@ async function fixture(t) {
     releaseBundle, releaseBinding, validFrom, validUntil, lifecycleId, authorityId, authorityEpoch: 1 });
   const authority = await signAuthority({ schemaVersion: 2, type: 'governed-bounded-pilot-authorization', mode: 'OFFLINE_QUALIFICATION',
     lifecycleId, authorityId, authorityEpoch: 1, supersedes: null,
-    selectionAllowed: true, selectionHash: stage.selectionHash, scope: 'EXACT_TEN_RECORD_CAPTURE', closedAggregates: true, revoked: false,
+    selectionAllowed: true, selectionHash: stage.selectionHash, scope: a6PilotScopeNameForRecords(JSON.parse(fs.readFileSync(stage.manifestFile)).selectedRecords.map((record) => record.recordId)), closedAggregates: true, revoked: false,
     manifestDigest: stage.manifestDigest, appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
     releaseBindingHash: 'c'.repeat(64), sourceGroupsHash: 'd'.repeat(64), policyHash: 'f'.repeat(64), watcherTrustHash: 'e'.repeat(64),
     watcherPrincipalId: 'watcher-service-test-principal', ledgerPath: f.ledgerPath, stateRoot,

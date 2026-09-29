@@ -57,6 +57,7 @@ import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 // As in bounded-paired-entry: the protected selector hands the child an environment without
 // TMPDIR, so this process aligns its own temporary root with the child's before creating any.
@@ -133,7 +134,11 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     pilot.selectedRecords.map((row) => row.recordId).sort(), "exactly the manifest's records are extractable in the registered plan");
 
   // ---- the accepted paired scoped qualification, set up exactly as bounded-paired-entry does ----
-  for (let group = 0; group < 10; group += 1) seed(h.ledgerPath, 1, group);
+  // The supplied manifest's approved scope and its group count (ten for the original pilot, two for the limited one).
+  const scope = a6PilotScopeNameForRecords(pilot.selectedRecords.map((row) => row.recordId));
+  assert.ok(scope, "the supplied manifest is exactly an approved scope");
+  const groups = pilot.sourceGroups.length;
+  for (let group = 0; group < groups; group += 1) seed(h.ledgerPath, 1, group, scope);
   const ledgerPrefix = fs.readFileSync(h.ledgerPath);
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 1_200_000).toISOString();
   const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, lifecycleId, authorityId: lifecycleId + "-e1",
@@ -151,11 +156,11 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "environment-test-allocation",
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash,
-    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 441, ledgerPrefixStarts: 441,
-    globalConsumedStarts: 441, pilotConsumedStarts: 10, groupConsumedStarts: Array(10).fill(1),
-    futurePilotStarts: 40, futureGroupStarts: Array(10).fill(4), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 431 + groups, ledgerPrefixStarts: 431 + groups,
+    globalConsumedStarts: 431 + groups, pilotConsumedStarts: groups, groupConsumedStarts: Array(groups).fill(1),
+    futurePilotStarts: 4 * groups, futureGroupStarts: Array(groups).fill(4), choiceARemainingStarts: 138 - 5 * groups, reserveStarts: 31, globalCeiling: 600 };
   const standingPolicy = await signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil });
-  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: "EXACT_TEN_RECORD_CAPTURE",
+  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope,
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
     releaseBindingReceiptCanonicalHash: f.control.hashJson(anchor.bindingReceipt),
@@ -167,10 +172,10 @@ test("the production environment, loaded from the verified snapshot checkout, dr
         trustStoreSha256: roleAuthority.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }];
     })),
     watcherEnvironment, standingPolicy, allocation,
-    budget: { baselineStarts: 441, choiceARemainingStarts: 88, globalCeiling: 600, pilotMaxStarts: 40, reserveStarts: 31, sourceGroupMaxStarts: 4 },
+    budget: { baselineStarts: 431 + groups, choiceARemainingStarts: 138 - 5 * groups, globalCeiling: 600, pilotMaxStarts: 4 * groups, reserveStarts: 31, sourceGroupMaxStarts: 4 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   const shared = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", lifecycleId, authorityId: lifecycleId + "-e1",
-    authorityEpoch: 1, supersedes: null, scope: "EXACT_TEN_RECORD_CAPTURE", allocation, standingPolicy, closedAggregates: true,
+    authorityEpoch: 1, supersedes: null, scope, allocation, standingPolicy, closedAggregates: true,
     selectionAllowed: true, revoked: false, manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
     runtimeRootHash, selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
     policyHash: await a6IssuancePolicyHash(policy), releaseBundle: bundle, releaseBinding: binding, ledgerPath: h.ledgerPath,
@@ -247,7 +252,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     scopedRun: { selectionRoot: protectedRoot, selectorModule: fileURLToPath(process.env.OPTION_B_SELECTION_MODULE), timeoutMs: 120_000 },
     // The agreed floor is all ten (successor allocation proposal; doc 09 e3), never the
     // fixture's own eligible count.
-    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 10 } };
+    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: groups, scope } };
   assert.deepEqual(descriptor.guidance, { ...pilotGuidance(f.control.hashJson) });
   writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), config);
   writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), descriptor);
@@ -305,6 +310,11 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   const anchorRows = fs.readFileSync(anchorLedger, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
   assert.equal(anchorRows.length, f.sources.length);
   assert.ok(anchorRows.every((row) => row.type === "START" && row.campaign === PILOT_ANCHOR_CAMPAIGN));
+  // Only the scope's own sources are ever contacted: the anchor's hosts and the scoped dispatches are exactly its groups'.
+  const scopeHosts = [...new Set(pilot.sourceGroups.map((group) => bareHost(group.sourceUrl)))].sort();
+  assert.deepEqual([...new Set(sourceHosts)].sort(), scopeHosts, "the fixture serves exactly the scope's sources");
+  assert.deepEqual([...new Set(anchorRows.map((row) => bareHost("https://" + row.host)))].sort(), scopeHosts, "the anchor contacted only the scope's hosts");
+  assert.equal(sourceHosts.length, groups);
   const journal = readSigningJournal(path.join(f.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
   assert.equal(journal.malformed, 0);
   assert.equal(journal.rows.filter((row) => row.type === "SIGNED").length, cohort.length);
@@ -379,7 +389,21 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   // against their retained 2026-09-12 pages), so a real bind refuses before the day is claimed or
   // anything is spent.
   const committedSpec = path.join(ROOT, "catalog/pilot-record-proof-spec.json");
-  await refuse((d) => ({ ...d, proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
+  if (scope === "EXACT_TEN_RECORD_CAPTURE") {
+    await refuse((d) => ({ ...d, proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
+  } else {
+    // The limited pilot's position: the committed reviewed spec covers both of its records, so the real bind passes the
+    // spec check and reaches the day's claim (this day is already renewed, so it stops there, spending nothing).
+    const originalDescriptor = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
+    writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), { ...structuredClone(descriptor),
+      proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } });
+    try {
+      const committedDay = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
+      assert.equal(committedDay.stoppedAt, "ANCHOR_DAY_ALREADY_RENEWED", JSON.stringify(committedDay));
+    } finally {
+      fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), originalDescriptor);
+    }
+  }
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "file:" + f.trust.provisioned.reviewerSigningCredentialPath } }), "RECORD_JUDGE_CUSTODY_REFUSED");
   await refuse((d) => ({ ...d, recordJudge: { ...d.recordJudge, credentialRef: "keychain:catalystcash-record-judge" } }), "RECORD_JUDGE_CREDENTIAL_REFERENCE_UNSUPPORTED");
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay, "no refusal acquired anything");
@@ -424,7 +448,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     const short = await publishDisposableFullAttempt(f, { now: shortAt, authority: anchor.fullAuthority,
       activeSources: anchor.finalManifest.sources.filter((source) => source.sourceId !== dropped) });
     await assert.rejects(bound.assemblyInputs({ meteredAttemptId: short.attempt.attemptId }),
-      (error) => (error.code === "METERED_ATTEMPT_COHORT_INCOMPLETE" && /receipts for 9 of 10/u.test(error.message))
+      (error) => (error.code === "METERED_ATTEMPT_COHORT_INCOMPLETE" && new RegExp(`receipts for ${groups - 1} of ${groups}`, "u").test(error.message))
         || assert.fail(`${error.code}: ${error.message}`));
   } finally {
     bound.close();

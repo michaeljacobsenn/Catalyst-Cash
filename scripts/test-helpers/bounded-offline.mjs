@@ -97,7 +97,7 @@ export async function createOfflineRoleAuthority(root, binding, { hostTrust = nu
       appSnapshotCommit: binding.appSnapshotCommit, releaseBindingHash: binding.releaseBindingHash,
       releaseBundle: binding.releaseBundle, releaseBinding: binding.releaseBinding } };
 }
-export async function campaignFixture(t, { body, retry, redirect } = {}) {
+export async function campaignFixture(t, { body, retry, redirect, scope: scopeOverride } = {}) {
   const f = offlineRoot(t);
   const { createWatcherTransportFixture } = await native('test/helpers/watcher-transport-fixture.mjs');
   const { verifyRuntimePackageIntegrity } = await native('lib/runtime-package-integrity.mjs');
@@ -107,7 +107,8 @@ export async function campaignFixture(t, { body, retry, redirect } = {}) {
   const pilot = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || 'catalog/option-b-pilot-manifest.json'));
   const sources = pilot.sourceGroups.map(g => ({ sourceId: 'source-' + g.index, urls: [{ url: g.sourceUrl }] }));
   // The authority names the manifest's own approved scope (exactly its records).
-  const scope = a6PilotScopeNameForRecords(pilot.selectedRecords.map(record => record.recordId));
+  // The authority names the manifest's own approved scope, unless a test substitutes another to prove it refuses.
+  const scope = scopeOverride ?? a6PilotScopeNameForRecords(pilot.selectedRecords.map(record => record.recordId));
   if (!scope) throw new Error('offline fixture: the pilot manifest is not an approved scope');
   const file = path.join(f.root, 'authority.json');
   const keyPair = await crypto.webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);

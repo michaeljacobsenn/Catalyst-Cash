@@ -88,7 +88,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
       assert.deepEqual(JSON.parse(stored.report.payload_json), submitted);
       assert.equal(submitted.denominator, 339);
       assert.equal(submitted.outcomes.filter(row => row.status === "eligible").length, compiled.accounting.eligibleRecordCount);
-      assert.equal(submitted.outcomes.length, 10);
+      assert.equal(submitted.outcomes.length, pilot.selectedRecords.length);
       assert.equal(stored.incident.status, "LATE_COMPLETED");
       assert.throws(() => database.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET recipient = ?").run("replacement@example.invalid"), /immutable/);
       assert.equal((await this.deliver()).status, "sent");

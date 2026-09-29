@@ -31,6 +31,7 @@ import { standingCoreHash, standingSigningBytes } from "../shared/a6CaptureStand
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 // The protected selector hands the child a sanitized environment without TMPDIR, so the
 // offline child resolves os.tmpdir() to /tmp for its authority/ledger isolation checks. This
@@ -104,7 +105,11 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   assert.ok(f.stateRoot.startsWith(h.root + path.sep), "execution floor lives inside the pinned harness root");
   // Prior pilot consumption is what a real allocation must account for; the disposable
   // ledger copy receives one prior start per group and never touches the canonical ledger.
-  for (let group = 0; group < 10; group += 1) seed(h.ledgerPath, 1, group);
+  // The supplied manifest's approved scope and its group count (ten for the original pilot, two for the limited one).
+  const scope = a6PilotScopeNameForRecords(pilot.selectedRecords.map((row) => row.recordId));
+  assert.ok(scope, "the supplied manifest is exactly an approved scope");
+  const groups = pilot.sourceGroups.length;
+  for (let group = 0; group < groups; group += 1) seed(h.ledgerPath, 1, group, scope);
   const ledgerPrefix = fs.readFileSync(h.ledgerPath);
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
   // One official-host trust store, as in production: the keys that signed the FULL anchor's
@@ -125,11 +130,11 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "paired-test-allocation",
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash,
-    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 441, ledgerPrefixStarts: 441,
-    globalConsumedStarts: 441, pilotConsumedStarts: 10, groupConsumedStarts: Array(10).fill(1),
-    futurePilotStarts: 40, futureGroupStarts: Array(10).fill(4), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 431 + groups, ledgerPrefixStarts: 431 + groups,
+    globalConsumedStarts: 431 + groups, pilotConsumedStarts: groups, groupConsumedStarts: Array(groups).fill(1),
+    futurePilotStarts: 4 * groups, futureGroupStarts: Array(groups).fill(4), choiceARemainingStarts: 138 - 5 * groups, reserveStarts: 31, globalCeiling: 600 };
   const standingPolicy = await signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil });
-  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: "EXACT_TEN_RECORD_CAPTURE",
+  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope,
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
     releaseBindingReceiptCanonicalHash: f.control.hashJson(anchor.bindingReceipt),
@@ -141,10 +146,10 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
         trustStoreSha256: roleAuthority.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }];
     })),
     watcherEnvironment, standingPolicy, allocation,
-    budget: { baselineStarts: 441, choiceARemainingStarts: 88, globalCeiling: 600, pilotMaxStarts: 40, reserveStarts: 31, sourceGroupMaxStarts: 4 },
+    budget: { baselineStarts: 431 + groups, choiceARemainingStarts: 138 - 5 * groups, globalCeiling: 600, pilotMaxStarts: 4 * groups, reserveStarts: 31, sourceGroupMaxStarts: 4 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   const shared = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", lifecycleId, authorityId: lifecycleId + "-e1",
-    authorityEpoch: 1, supersedes: null, scope: "EXACT_TEN_RECORD_CAPTURE", allocation, standingPolicy, closedAggregates: true,
+    authorityEpoch: 1, supersedes: null, scope, allocation, standingPolicy, closedAggregates: true,
     selectionAllowed: true, revoked: false, manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,
     runtimeRootHash, selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
     policyHash: await a6IssuancePolicyHash(policy), releaseBundle: bundle, releaseBinding: binding, ledgerPath: h.ledgerPath,
@@ -234,7 +239,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   assert.deepEqual(worker.submissions[0].authorityEvidence, selected.authorityEvidence);
   const starts = fs.readFileSync(h.ledgerPath, "utf8").trim().split("\n").map(JSON.parse)
     .filter(row => row.type === "START" && row.campaign.startsWith("approved-option-b-"));
-  assert.equal(starts.length, 20, "ten prior seeded starts plus exactly ten real dispatches");
+  assert.equal(starts.length, 2 * groups, "one prior seeded start per group plus exactly one real dispatch per group");
   const attempts = f.ledger.db.prepare("SELECT attempt_id FROM attempts WHERE run_kind='SCOPED' AND state='COMMITTED' AND published_at IS NOT NULL").all();
   assert.deepEqual(attempts.map(row => row.attempt_id), [selected.attemptId]);
   // A substituted persisted report refuses recovery before status or resend is consulted.
@@ -369,7 +374,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
       const stored = await bridgeWorker.status();
       assert.equal(stored.report.status, "INCOMPLETE");
       const interruptedPayload = JSON.parse(stored.report.payload_json);
-      assert.deepEqual(interruptedPayload.outcomes.map(row => row.reasons), Array(10).fill(["SCOPED_EXECUTION_INTERRUPTED"]));
+      assert.deepEqual(interruptedPayload.outcomes.map(row => row.reasons), Array(groups).fill(["SCOPED_EXECUTION_INTERRUPTED"]));
       // The Worker accepted the evidence-bearing shape: a null attempt with capture and compilation unavailable.
       assert.equal(interruptedPayload.authorityEvidence.attemptId, null);
       assert.equal(interruptedPayload.authorityEvidence.admissionCanonicalHash, authenticated.admissionHash);

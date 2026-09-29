@@ -13,40 +13,45 @@ test('scoped admission exists at the singular durable ledger boundary', () => {
   assert.equal(typeof ledger.admitBoundedWatcherStart, 'function');
 });
 
-for (const limit of ['global', 'pilot', 'source']) test('two processes race for last ' + limit + ' start', async t => {
+// The two-record scope's pilot ceiling (5 x 2) is metered under its own campaign namespace: the ten-record scope's
+// starts never count toward it, and its own last start is admitted exactly once.
+for (const [limit, scope] of [['global', 'EXACT_TEN_RECORD_CAPTURE'], ['pilot', 'EXACT_TEN_RECORD_CAPTURE'], ['source', 'EXACT_TEN_RECORD_CAPTURE'],
+  ['pilot', 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY']]) test('two processes race for last ' + limit + ' start (' + scope + ')', async t => {
   const f = offlineRoot(t);
+  const two = scope === 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY';
   if (limit === 'global') seed(f.ledgerPath, 168);
-  if (limit === 'pilot') for (let i = 0; i < 10; i++) seed(f.ledgerPath, i ? 5 : 4, i);
+  if (limit === 'pilot' && !two) for (let i = 0; i < 10; i++) seed(f.ledgerPath, i ? 5 : 4, i);
+  if (limit === 'pilot' && two) { seed(f.ledgerPath, 5, 0); for (let i = 0; i < 2; i++) seed(f.ledgerPath, i ? 5 : 4, i, scope); }
   if (limit === 'source') seed(f.ledgerPath, 4, 0);
   const module = pathToFileURL(path.resolve('scripts/acquisition-grant-ledger.mjs')).href;
   const code = `import { admitBoundedWatcherStart } from ${JSON.stringify(module)};
-    try { const admission = admitBoundedWatcherStart(${JSON.stringify({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() })}); console.log(JSON.stringify(admission)); }
+    try { const admission = admitBoundedWatcherStart(${JSON.stringify({ scope, ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() })}); console.log(JSON.stringify(admission)); }
     catch (e) { console.error(e.code); process.exitCode=78; }`;
   const run = () => new Promise(resolve => { const p = spawn(process.execPath, ['--input-type=module', '--eval', code]); let output=''; p.stdout.on('data', b => output+=b); p.stderr.on('data', b => output+=b); p.on('exit', status => resolve({status, output})); });
   const results = await Promise.all([run(), run()]);
   assert.equal(results.filter(r => r.status === 0).length, 1, JSON.stringify(results));
   const after = ledger.readAcquisitionLedger(f.ledgerPath);
-  assert.equal(after.starts, limit === 'global' ? 600 : limit === 'pilot' ? 481 : 436);
+  assert.equal(after.starts, limit === 'global' ? 600 : limit === 'pilot' ? (two ? 446 : 481) : 436);
 });
 test('symlink alias shares accounting; manifest and restart never reset consumption', t => {
   const f = offlineRoot(t); seed(f.ledgerPath, 4, 0);
   const alias = path.join(f.root, 'alias'); fs.symlinkSync(f.ledgerPath, alias);
-  ledger.admitBoundedWatcherStart({ ledgerPath: alias, groupIndex: 0, qualification: true, request: request() });
-  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
+  ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: alias, groupIndex: 0, qualification: true, request: request() });
+  assert.throws(() => ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'restarted' }) }), /five starts/);
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 436);
 });
 test('a different manifest and attempt cannot reset cumulative consumption', t => {
   const f = offlineRoot(t);
-  ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
+  ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
     request: request({ manifestDigest: 'a'.repeat(64), attemptId: 'first-attempt' }) });
-  ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
+  ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
     request: request({ manifestDigest: 'd'.repeat(64), attemptId: 'replacement-attempt' }) });
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 433);
 });
 test("legacy allocation-free authority cannot reach supervised admission", t => {
   const f = offlineRoot(t);
-  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, request: request() }), /signed allocation is required/);
+  assert.throws(() => ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, request: request() }), /signed allocation is required/);
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
 });
 test("signed physical-prefix checkpoint tolerates valid BROWSER rows without rebasing START consumption", t => {
@@ -60,10 +65,10 @@ test("signed physical-prefix checkpoint tolerates valid BROWSER rows without reb
     ledgerPrefixRecords: 432, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0,
     groupConsumedStarts: Array(10).fill(0), futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5),
     choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
-  ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() });
+  ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() });
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 432);
   fs.truncateSync(f.ledgerPath, mixedPrefix.length - 1);
-  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() }), /continuity|unreadable|prefix|malformed/);
+  assert.throws(() => ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, allocation, request: request() }), /continuity|unreadable|prefix|malformed/);
 });
 test('generated runtime requires a signed standing policy and allocation for schema-3 authority', async t => {
   const f = await campaignFixture(t);
@@ -90,8 +95,9 @@ test('generated runtime requires a signed standing policy and allocation for sch
     appSnapshotCommit: f.config.appSnapshotCommit, manifestDigest: f.config.manifestDigest, runtimeRootHash: f.config.runtimeRootHash,
     selectionHash: f.config.selectionHash, sourceGroupsHash: f.config.sourceGroupsHash, releaseBindingHash: f.config.releaseBindingHash,
     ledgerPath: f.ledgerPath, ledgerPrefixSha256: crypto.createHash('sha256').update(fs.readFileSync(f.ledgerPath)).digest('hex'),
-    ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0, groupConsumedStarts: Array(10).fill(0),
-    futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
+    ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 0, groupConsumedStarts: Array(f.pilot.sourceGroups.length).fill(0),
+    futurePilotStarts: 5 * f.pilot.sourceGroups.length, futureGroupStarts: Array(f.pilot.sourceGroups.length).fill(5),
+    choiceARemainingStarts: 138 - 5 * f.pilot.sourceGroups.length, reserveStarts: 31, globalCeiling: 600 };
   const schema3 = await f.sign({ ...f.config, schemaVersion: 3, standingPolicy: core, allocation });
   const authorization = await native('lib/bounded-pilot-authorization.mjs');
   await authorization.verifyBoundedPilotAuthorization(schema3, { offline: true, now });
@@ -130,7 +136,7 @@ test('duplicate authority reissuance across repeated reloads cannot reset durabl
 });
 for (const suffix of ['{', JSON.stringify({ type: 'START', campaign: 'bad', at: new Date().toISOString() })]) test('malformed/torn accounting blocks dispatch: ' + suffix.slice(0, 12), t => {
   const f = offlineRoot(t); fs.appendFileSync(f.ledgerPath, suffix);
-  assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() }), /unreadable|torn/);
+  assert.throws(() => ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() }), /unreadable|torn/);
 });
 test('recovery refuses a still-live admission writer', t => {
   const f = offlineRoot(t), bytes = fs.readFileSync(f.ledgerPath);
@@ -153,7 +159,7 @@ test('append failure retains uncertain consumption until explicit exact recovery
     return originalWrite(...args);
   };
   try {
-    assert.throws(() => ledger.admitBoundedWatcherStart({ ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
+    assert.throws(() => ledger.admitBoundedWatcherStart({ scope: 'EXACT_TEN_RECORD_CAPTURE', ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true,
       request: request() }), /append failure/);
   } finally { fs.writeSync = originalWrite; }
   assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
@@ -269,4 +275,10 @@ test('same-host path substitution refuses before its first dispatch is admitted'
   assert.throws(() => f.campaign.admit({ sourceId: 'source-0', url: wrong.href, attemptId: 'wrong-initial-url' }),
     /INITIAL_URL_OUTSIDE_COHORT/);
   assert.equal(ledger.readAcquisitionLedger(f.ledgerPath).starts, 431);
+});
+
+test("a campaign authority for another approved scope than the manifest's is refused by the runtime", async t => {
+  const pilot = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || 'catalog/option-b-pilot-manifest.json'));
+  const other = pilot.selectedRecords.length === 10 ? 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY' : 'EXACT_TEN_RECORD_CAPTURE';
+  await assert.rejects(campaignFixture(t, { scope: other }), /AUTHORITY_SCOPE_MEMBERSHIP_INVALID/);
 });

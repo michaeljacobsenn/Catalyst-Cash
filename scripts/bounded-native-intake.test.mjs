@@ -21,6 +21,7 @@ import { validateRecordCurrentnessPayload } from '../shared/recordCurrentness.js
 import { signCatalogEnvelope } from '../shared/catalogEnvelopeSignature.js';
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from '../shared/catalogSigningKeys.js';
 import { compilerAttestationHash } from '../shared/a6CompilerAttestation.js';
+import { a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 import { handleCatalogControlCompilerDeliveryRoute } from '../worker/src/routes/catalogControlCompilerDelivery.js';
 import { authenticateNativeRewardsAuthority, acceptsNativeRewardsBridge, createNativeCompilerDelivery } from '../shared/nativeRewardsAuthority.js';
 import { RECORD_AUTHORIZATION_MODES, resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from '../shared/recordAvailability.js';
@@ -31,6 +32,13 @@ import { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewa
   verifyBoundedNativeCohort, resolveCompiledNativeRecordBindings } from './rewards-native-record-consumer-compiler.mjs';
 import { verifyBoundedDispatchIntake } from './bounded-dispatch-proof.mjs';
 import { provisionTestReviewedCandidateCustody, removeTestReviewedCandidateCustody, resolveReviewedCandidateCustody } from './native-reviewed-candidate-custody.test-adapter.mjs';
+// The supplied pilot manifest's record count (ten for the original pilot, two for the limited one).
+const PILOT_RECORD_IDS = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || new URL("../catalog/option-b-pilot-manifest.json", import.meta.url))).selectedRecords.map(record => record.recordId);
+const SCOPE_SIZE = PILOT_RECORD_IDS.length;
+const SCOPE_NAME = a6PilotScopeNameForRecords(PILOT_RECORD_IDS);
+// The disposable native fixture's eligible records per scope: the ten-record fixture's five, and in the two-record
+// scope only the record that is not given the mismatched adapter.
+const EXPECTED_ELIGIBLE = { 10: 5, 2: 1 }[SCOPE_SIZE];
 const NATIVE_TEST_ENTRYPOINT = fs.realpathSync(process.argv[1]);
 if (NATIVE_TEST_ENTRYPOINT !== fs.realpathSync(fileURLToPath(import.meta.url))) throw new TypeError('native custody test entrypoint refused');
 register('./bounded-native-loader.mjs', import.meta.url);
@@ -323,7 +331,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const resolvedJoined = resolveAuthenticatedRewardsConsumerEvidence(joined, now);
   assert.equal(resolvedJoined.nativeBridgeHash, compiled.nativeBridgeHash);
-  assert.equal(resolvedJoined.compilerOutcomes.length, 10);
+  assert.equal(resolvedJoined.compilerOutcomes.length, SCOPE_SIZE);
   assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
   assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
   assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, 6);
@@ -478,17 +486,17 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     releaseDirectory: complete.directory, ledger: f.ledger, appSnapshotCommit: c.pilot.applicationSnapshotCommit, asOf: now,
     boundedDispatchIntake: { ...intake, catalogLedger: otherLedger } });
   assert.equal((await compileAuthenticatedNativeRewardsConsumerReceipt({ capability: pinnedCapability, asOf: now }))
-    .receipt.boundedDispatchProvenance.requestCount, 10);
-  assert.equal(complete.verified.receiptProof.rawEvidenceNumerator, 10);
-  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, 10);
-  assert.equal(verifyBoundedNativeCohort(complete.bindings, compiled.receipt.boundedDispatchProvenance).recordCount, 10);
-  assert.throws(() => verifyBoundedNativeCohort(complete.bindings.slice(1), compiled.receipt.boundedDispatchProvenance), /exact ten/);
+    .receipt.boundedDispatchProvenance.requestCount, SCOPE_SIZE);
+  assert.equal(complete.verified.receiptProof.rawEvidenceNumerator, SCOPE_SIZE);
+  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, SCOPE_SIZE);
+  assert.equal(verifyBoundedNativeCohort(complete.bindings, compiled.receipt.boundedDispatchProvenance).recordCount, SCOPE_SIZE);
+  assert.throws(() => verifyBoundedNativeCohort(complete.bindings.slice(1), compiled.receipt.boundedDispatchProvenance), /exactly one approved scope/);
   assert.throws(() => verifyBoundedNativeCohort([...complete.bindings, structuredClone(complete.bindings[0])],
-    compiled.receipt.boundedDispatchProvenance), /exact ten/);
+    compiled.receipt.boundedDispatchProvenance), /exactly one approved scope/);
   const crossRecord = structuredClone(complete.bindings); crossRecord[0].recordId = 'rewards-card:unselected-record';
   assert.throws(() => verifyBoundedNativeCohort(crossRecord, compiled.receipt.boundedDispatchProvenance), /exact manifest/);
   assert.equal(Object.keys(compiled.receipt.rows).length, 6);
-  assert.equal(compiled.outcomes.length, 10);
+  assert.equal(compiled.outcomes.length, SCOPE_SIZE);
   assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, 6);
   assert.deepEqual(compiled.accounting, {
     recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 6,
@@ -586,8 +594,8 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
     cardName: failed.cardName, recordId: failed.recordId, runtimeBindingPrepared: false,
     reasonCodes: ["NATIVE_TO_SEMANTIC_CAPTURE_OR_ASSERTION_FAILURE"],
   });
-  assert.equal(compiled.outcomes.length, 10);
-  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, 10);
+  assert.equal(compiled.outcomes.length, SCOPE_SIZE);
+  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, SCOPE_SIZE);
   assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, 5);
   assert.deepEqual(compiled.accounting, {
     recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 5,
@@ -682,8 +690,8 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     cardName: mismatched.cardName, recordId: mismatched.recordId, runtimeBindingPrepared: false,
     reasonCodes: ["NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
   });
-  assert.equal(nativeAuthority.accounting.eligibleRecordCount, 5);
-  assert.equal(nativeAuthority.accounting.selectedDebtRecordCount, 5);
+  assert.equal(nativeAuthority.accounting.eligibleRecordCount, EXPECTED_ELIGIBLE);
+  assert.equal(nativeAuthority.accounting.selectedDebtRecordCount, SCOPE_SIZE - EXPECTED_ELIGIBLE);
   const joined = await prepareAuthenticatedRewardsConsumerEvidence({
     historicalProjection: canonicalHistoricalProjection(catalog, now), nativeCapability: nativeAuthority.capability, asOf: now,
   });
@@ -746,10 +754,10 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, envelope: forgedCurrentnessEnvelope }), /a6_compiler_delivery_outcome_projection_mismatch/);
   const delivery = await createNativeCompilerDelivery({ ...compilerDeliveryInput });
   assert.equal(delivery.attestation.recordDenominator, 339);
-  assert.equal(delivery.attestation.selectedRecordCount, 10);
-  assert.equal(delivery.attestation.eligibleRecordCount, 5);
-  assert.equal(delivery.attestation.selectedDebtRecordCount, 5);
-  assert.equal(delivery.outcomes.length, 10);
+  assert.equal(delivery.attestation.selectedRecordCount, SCOPE_SIZE);
+  assert.equal(delivery.attestation.eligibleRecordCount, EXPECTED_ELIGIBLE);
+  assert.equal(delivery.attestation.selectedDebtRecordCount, SCOPE_SIZE - EXPECTED_ELIGIBLE);
+  assert.equal(delivery.outcomes.length, SCOPE_SIZE);
   assert.equal(await compilerAttestationHash(delivery.outcomes, { subtle: webcrypto.subtle }), delivery.attestation.outcomesHash);
   fs.chmodSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), 0o644);
   fs.appendFileSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), "\n// post-review custody drift\n");
@@ -762,6 +770,9 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
       return { bind(...params) { return {
         async first() {
           if (sql.includes("a6_authority_controls")) return null;
+          // The issued authority names the manifest's scope; the route reads it to check the outcomes' exact records.
+          if (sql.includes("a6_authority_issuances")) return params[0] === "test-compiler-authority" && params[1] === 1
+            ? { json: JSON.stringify({ authorityId: "test-compiler-authority", authorityEpoch: 1, scope: SCOPE_NAME }) } : null;
           const row = db.rows.get(params[0]);
           return row ? { attestation_json: row.attestationJson, result_json: row.resultJson, result_status: row.resultStatus, status: row.status } : null;
         },

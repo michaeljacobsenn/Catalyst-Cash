@@ -106,7 +106,7 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
   for (const field of ["executionBytesHash", "claimToken", "attemptId"]) {
     const substituted = { ...selected.authorityEvidence, [field]: field.endsWith("Hash") ? "9".repeat(64) : "substituted" };
     await assert.rejects(compileVerifiedScopedOccurrence({ catalogLedger: f.ledger, attemptId: selected.attemptId,
-      expected: selected.expected, authorityEvidence: substituted }), /SCOPED_AUTHORITY_EVIDENCE_MISMATCH/);
+      expected: selected.expected, pilot: c.pilot, authorityEvidence: substituted }), /SCOPED_AUTHORITY_EVIDENCE_MISMATCH/);
   }
   assert.deepEqual(selected.expected, { ...context, claimToken: originalClaim.claimToken });
   assert.equal(fs.readdirSync(f.stateRoot).some(name => name.startsWith(".scoped-context-")), false);
@@ -134,8 +134,8 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
     const dispatchArtifact = published.artifacts.find(artifact => artifact.name === 'bounded-dispatch-bindings.json');
     assert.ok(dispatchArtifact);
     const dispatchBindings = JSON.parse(fs.readFileSync(path.join(published.attempt.artifact_path, dispatchArtifact.name), 'utf8'));
-    assert.equal(dispatchBindings.length, 10);
-    assert.equal(new Set(dispatchBindings.map(entry => entry.binding.sourceId)).size, 10);
+    assert.equal(dispatchBindings.length, c.pilot.sourceGroups.length);
+    assert.equal(new Set(dispatchBindings.map(entry => entry.binding.sourceId)).size, c.pilot.sourceGroups.length);
     const dispatch = dispatchBindings[0].binding.dispatches[0];
     const startRows = fs.readFileSync(c.ledgerPath, 'utf8').trim().split('\n').map(JSON.parse);
     const indexedStart = JSON.parse(fs.readFileSync(c.ledgerPath).subarray(dispatch.offset, fs.readFileSync(c.ledgerPath).indexOf(10, dispatch.offset)).toString('utf8'));
@@ -153,7 +153,7 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       host: new URL(dispatch.request.url).hostname, requestedHost: new URL(dispatch.request.url).hostname,
       recordHash: dispatch.recordHash, actualRecordHash: dispatch.recordHash, transport: admissionTransport });
     const starts = startRows.filter(r => r.campaign.startsWith('approved-option-b-'));
-    assert.equal(starts.length, 10);
+    assert.equal(starts.length, c.pilot.sourceGroups.length);
     const exported = (await native('lib/watcher-transport-export.mjs')).buildCandidateWatcherTransportBridgeArtifactSet({ ledger: l,
       receiptCanonicalHashes: receiptRows.map(r => r.receipt_canonical_hash),
       boundedAttemptId: receiptRows[0].attempt_id });
@@ -165,10 +165,10 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
     JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
     assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
       .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
-    assert.equal(compiled.nativeOutcomes.length, 10);
+    assert.equal(compiled.nativeOutcomes.length, c.pilot.selectedRecords.length);
     assert.deepEqual(compiled.reportCapability.publicationAuthorization, false);
     assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
     assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
-    assert.equal(receipts.length, 10); assert.equal(new Set(receipts.map(r => r.requestedUrl)).size, 10);
+    assert.equal(receipts.length, c.pilot.sourceGroups.length); assert.equal(new Set(receipts.map(r => r.requestedUrl)).size, c.pilot.sourceGroups.length);
   } finally { /* fixture cleanup closes the same governed ledger */ }
 });
