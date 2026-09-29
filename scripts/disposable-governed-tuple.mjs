@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
+import { a6PilotScope, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
@@ -104,9 +105,16 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
 
 export function deriveDisposableManifest(original, tuple) {
   const { manifestDigest: originalDigest, ...body } = structuredClone(original);
-  if (canonicalHash(body) !== originalDigest || body.selectedRecords?.length !== 10 || body.sourceGroups?.length !== 10
-    || body.policy?.globalRecordDenominator !== 339 || body.policy?.selectedTargetCount !== 10
-    || body.accounting?.baselineStarts !== 431 || body.accounting?.maximumPilotStarts !== 50
+  // The roster is exactly one approved scope. A historical manifest is the ten-record scope at the 431 baseline; a
+  // successor manifest names its scope and an explicit baseline its own validator checks against the ledger.
+  const scopeName = a6PilotScopeNameForRecords(body.selectedRecords?.map((record) => record.recordId));
+  const size = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
+  const successor = body.preparationQualification?.builder !== undefined;
+  if (canonicalHash(body) !== originalDigest || scopeName === null || body.sourceGroups?.length !== size
+    || body.policy?.globalRecordDenominator !== 339 || body.policy?.selectedTargetCount !== size
+    || (successor ? body.preparationQualification.pilotScope !== scopeName || !Number.isSafeInteger(body.accounting?.baselineStarts)
+      : scopeName !== "EXACT_TEN_RECORD_CAPTURE" || body.accounting?.baselineStarts !== 431)
+    || body.accounting?.maximumPilotStarts !== 5 * size
     || body.operationallyReady !== false) {
     fail("canonical roster, limits, policy, baseline, or inactive state drifted");
   }

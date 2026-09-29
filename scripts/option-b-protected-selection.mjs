@@ -16,6 +16,7 @@ import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
   QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
 import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
+import { a6PilotScope, a6PilotScopeNameForRecords, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 export { EXECUTABLE_INPUTS };
 
@@ -38,12 +39,27 @@ function selectorProgram(dependencies) {
   if (!Object.hasOwn(dependencies ?? {}, SELECTOR_NAME)) fail('SELECTOR_PROGRAM_NOT_PINNED');
   return SELECTOR_MODULE;
 }
+const SUCCESSOR_BUILDER = 'option-b-pilot-manifest-successor/v1';
+// Evidence a successor manifest may rest on in operation. TEST evidence (and any other label) never qualifies.
+const OPERATIONAL_EVIDENCE = new Set(['ACCOUNTED_V6', 'RETAINED_V5_BASIS', 'MIXED_ACCOUNTED_V6_AND_RETAINED_V5_BASIS']);
 export function requireReconciledOperationalPreparation(manifest) {
   const preparation = manifest?.preparationQualification;
   if (!preparation || preparation.currentSemanticEvidence !== 'EVIDENCE_DEBT'
     || preparation.freshRecordBoundProofRequired !== true
     || !Array.isArray(preparation.currentSemanticClaimBindingDrift)
     || preparation.currentSemanticClaimBindingDrift.length) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+  if (preparation.builder === undefined) {
+    // A historical manifest: the ten-record builder's own shape, and nothing a successor would add.
+    if (manifest.evidenceAuthority !== undefined || manifest.selectedRecords?.some((record) => record.currentSemanticEvidence !== undefined)
+      || !isExactA6PilotScope('EXACT_TEN_RECORD_CAPTURE', manifest.selectedRecords?.map((record) => record.recordId))) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+    return;
+  }
+  // A successor manifest (review PR3, TEST-acceptance defect): never TEST evidence, never a TEST delivery target, every
+  // record's own evidence non-TEST, and its records exactly its named, approved scope.
+  if (preparation.builder !== SUCCESSOR_BUILDER || !OPERATIONAL_EVIDENCE.has(manifest.evidenceAuthority)
+    || manifest.deliveryTarget !== 'LOCAL_SUPERVISED_PILOT_ADMISSION'
+    || !Array.isArray(manifest.selectedRecords) || manifest.selectedRecords.some((record) => record.currentSemanticEvidence?.test !== false)
+    || !isExactA6PilotScope(preparation.pilotScope, manifest.selectedRecords.map((record) => record.recordId))) fail('SUCCESSOR_PREPARATION_NOT_OPERATIONAL');
 }
 function sync(root) { const fd = fs.openSync(root, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 function durable(file, bytes) { const fd = fs.openSync(file, 'wx', 0o600); try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
@@ -109,8 +125,20 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   const verifiedCandidate = await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT);
   const manifest = JSON.parse(readRegular(manifestFile));
   validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
-  if (manifest.sourceGroups.length !== 10 || manifest.accounting.maximumPilotStarts !== 50
+  // The manifest's scope decides its group and start counts; a historical manifest is the ten-record scope only.
+  const scopeName = a6PilotScopeNameForRecords(manifest.selectedRecords?.map((record) => record.recordId));
+  const scopeSize = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
+  if (scopeName === null || manifest.sourceGroups.length !== scopeSize || manifest.accounting.maximumPilotStarts !== 5 * scopeSize
+    || (manifest.preparationQualification?.builder === undefined ? scopeName !== 'EXACT_TEN_RECORD_CAPTURE'
+      : manifest.preparationQualification.pilotScope !== scopeName)
     || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
+  if (manifest.preparationQualification?.builder !== undefined) {
+    // A successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
+    // every production acquisition block against that ledger, its snapshot boundary, and its non-TEST evidence.
+    requireReconciledOperationalPreparation(manifest);
+    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
+    try { await validateSuccessorPilotManifest(manifest); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }
+  }
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
     const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
     if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
@@ -200,7 +228,15 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
   if ((!authorityBytes && (stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077)))
     || a.type !== 'governed-bounded-pilot-authorization' || a.manifestDigest !== stage.manifestDigest
     || a.appSnapshotCommit !== stage.app.applicationSnapshotCommit || a.runtimeRootHash !== stage.candidate.rootHash || a.selectionHash !== stage.selectionHash
-    || a.closedAggregates !== true || a.scope !== 'EXACT_TEN_RECORD_CAPTURE') fail('UNAUTHORIZED_SELECTION');
+    || a.closedAggregates !== true || a6PilotScope(a.scope) === null) fail('UNAUTHORIZED_SELECTION');
+  // The authority's scope is exactly the staged manifest's records; a successor manifest's ledger baseline lies inside the
+  // authority's own allocation prefix of the same ledger (the grant it spends under).
+  const stagedManifest = JSON.parse(readRegular(stage.manifestFile));
+  if (!isExactA6PilotScope(a.scope, stagedManifest.selectedRecords?.map((record) => record.recordId))) fail('UNAUTHORIZED_SELECTION');
+  if (stagedManifest.preparationQualification?.builder !== undefined && (a.ledgerPath !== stagedManifest.accounting.ledgerPath
+    || !Number.isSafeInteger(a.allocation?.ledgerPrefixRecords) || a.allocation.ledgerPrefixRecords < stagedManifest.accounting.baselineStarts)) {
+    fail('UNAUTHORIZED_SELECTION');
+  }
   if (offline ? !root.startsWith(path.dirname(file) + path.sep) || !root.split(path.sep).some(p => p.startsWith('bounded-offline-'))
     : root !== destination || path.resolve(file) !== fixed || a.mode !== 'SUPERVISED') fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
   const verifier = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/bounded-pilot-authorization.mjs')).href);
