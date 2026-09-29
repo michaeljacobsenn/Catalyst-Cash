@@ -28,6 +28,7 @@ import {
   createDisposableNativeRewards, disposableAnchorAssemblyInputs, prepareDisposableNativeRegistry, publishDisposableFullAttempt,
 } from "./test-helpers/disposable-native-rewards.mjs";
 import { provisionedHostTrust } from "./test-helpers/provisioned-host-trust.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT = "e".repeat(39) + "5";
@@ -54,8 +55,9 @@ const unseal = (target) => {
 beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-environment-")));
   const now = new Date().toISOString();
+  // The limited pilot's own two records (an approved scope), served from two example hosts.
   const rotating = (await buildCatalogRecordWatchPlan({ generatedAt: now })).records
-    .filter((record) => record.surfaceId === "ROTATING_CATEGORIES").slice(0, 2);
+    .filter((record) => A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds.includes(record.recordId));
   f = await createDisposableNativeRewards({ now, snapshot: SNAPSHOT, parent: tmp, hostTrustFactory: provisionedHostTrust,
     selected: rotating.map((record) => record.recordId),
     sourceOverrides: Object.fromEntries(rotating.map((record, index) =>
@@ -204,7 +206,7 @@ function renewalRoot({ descriptor: descriptorOverrides = {}, config: configOverr
     proofSpec: writeProofSpec(root),
     capture: { timeoutMs: 60_000 },
     scopedRun: { selectionRoot: root, selectorModule: path.join(root, "selector.mjs"), timeoutMs: 30_000 },
-    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1 },
+    acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1, scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" },
     ...descriptorOverrides };
   writeProtected(path.join(root, ANCHOR_RENEWAL_CONFIG), config);
   writeProtected(path.join(root, PILOT_ENVIRONMENT_FILE), descriptor);
@@ -247,12 +249,26 @@ describe("binding refuses a missing or mismatched input before anything is claim
   });
 
   it("a descriptor that disagrees with the configuration names every field that differs", async () => {
-    const space = renewalRoot({ descriptor: { appSnapshotCommit: "f".repeat(40), cohort: { recordIds: ["a"], hosts: ["elsewhere.example.test"] } },
+    const scopeIds = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds];
+    const space = renewalRoot({ descriptor: { appSnapshotCommit: "f".repeat(40), cohort: { recordIds: scopeIds, hosts: ["elsewhere.example.test"] } },
       config: { maximumStarts: 15 } });
     await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({
       code: "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH",
       message: expect.stringMatching(/appSnapshotCommit, expectedHosts, maximumStarts exceeds the anchor day grant/u) });
     expect(spent(space)).toEqual(NOTHING_SPENT);
+  });
+
+  it("a cohort that is not exactly the named scope, or an unnamed or unknown scope", async () => {
+    const scopeIds = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds];
+    for (const override of [{ cohort: { recordIds: scopeIds.slice(0, 1), hosts: ["rotating-0.example.test"] } },
+      { cohort: { recordIds: [...scopeIds, "rewards-card:t-mobile-visa"], hosts: ["rotating-0.example.test"] } },
+      { acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1 } },
+      { acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1, scope: "EXACT_TEN_RECORD_CAPTURE" } },
+      { acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 3, scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" } }]) {
+      const space = renewalRoot({ descriptor: override });
+      await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ message: expect.stringMatching(/PILOT_ENVIRONMENT_INVALID: (cohort|acceptance)/u) });
+      expect(spent(space)).toEqual(NOTHING_SPENT);
+    }
   });
 
   it("a runtime that is not the pinned, sealed package", async () => {

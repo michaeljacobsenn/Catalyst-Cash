@@ -6,9 +6,10 @@ import { spawnSync } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, recoverInterruptedScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [], now = "2026-09-20T13:05:00.000Z", owner = "recovery-owner";
-const cohort = Array.from({ length: 10 }, (_, i) => `record-${i}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scoped-recovery-"))); roots.push(root);
   initializeCalendar(root, { owner, now: "2026-09-20T12:00:00.000Z" }); initializeScopedOccurrenceState(root, { owner, now });

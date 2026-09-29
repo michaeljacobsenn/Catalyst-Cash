@@ -1,6 +1,7 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "./catalogSigningKeys.js";
 import { validateA6PilotAllocation } from "./a6PilotAllocation.js";
 import { validateA6CaptureStandingPolicy } from "./a6CaptureStandingPolicy.js";
+import { a6PilotScope, a6PilotScopeDecision } from "./a6PilotScopes.js";
 
 export const A6_AUTHORITY_PATH = "/api/admin/catalog-control/a6-authority";
 export const A6_ROLE_SIGNATURE_DOMAIN = "CATALYST_BOUNDED_PILOT_ROLE_AUTHORIZATION_V1";
@@ -145,7 +146,7 @@ export function a6AuthorityId(lifecycleId, authorityEpoch) {
 export function validateA6IssuancePolicy(policy) {
   const policyKeys = policy?.schemaVersion === 2 ? POLICY_KEYS : LEGACY_POLICY_KEYS;
   if (!exact(policy, policyKeys) || (policy.schemaVersion !== 1 && policy.schemaVersion !== 2)
-    || policy.type !== "a6-bounded-pilot-issuance-policy" || policy.scope !== "EXACT_TEN_RECORD_CAPTURE"
+    || policy.type !== "a6-bounded-pilot-issuance-policy" || a6PilotScope(policy.scope) === null
     || !COMMIT.test(policy.appSnapshotCommit || "") || !HASH.test(policy.manifestDigest || "")
     || !HASH.test(policy.runtimeRootHash || "") || !HASH.test(policy.selectionHash || "")
     || !HASH.test(policy.sourceGroupsHash || "") || !HASH.test(policy.releaseBindingHash || "")
@@ -193,6 +194,9 @@ export function validateA6IssuancePolicy(policy) {
     || budget.choiceARemainingStarts !== policy.allocation.choiceARemainingStarts
     || budget.reserveStarts !== policy.allocation.reserveStarts) fail("policy_budget_invalid");
   if (policy.schemaVersion === 2) try { validateA6PilotAllocation(policy.allocation, policy); } catch { fail("policy_allocation_invalid"); }
+  // The legacy (v1) budget is the ten-record pilot's own; a v2 allocation has one counter per source group of its scope.
+  if (policy.schemaVersion === 1 ? policy.scope !== "EXACT_TEN_RECORD_CAPTURE"
+    : policy.allocation.groupConsumedStarts.length !== a6PilotScope(policy.scope).recordIds.length) fail("policy_scope_allocation_invalid");
   if (policy.schemaVersion === 2 && !plain(policy.standingPolicy)) fail("policy_standing_invalid");
   const validity = policy.validity;
   if (validity.authorityMaxSeconds !== 3600 || validity.reviewerMaxSeconds !== 3600
@@ -222,7 +226,7 @@ async function validateRoleAuthorization(authorization, { authority, policy, rol
     || authorization.sourceGroupsHash !== authority.sourceGroupsHash
     || authorization.releaseBindingHash !== authority.releaseBindingHash
     || authorization.scope !== authority.scope || authorization.closedAggregates !== true
-    || authorization.decision !== "AUTHORIZE_EXACT_TEN_RECORD_CAPTURE"
+    || authorization.decision !== a6PilotScopeDecision(authority.scope)
     || authorization.signatureAlgorithm !== "Ed25519"
     || !/^[A-Za-z0-9_-]{16,128}$/.test(authorization.nonce || "")) fail("role_binding_invalid");
   const issued = iso(authorization.issuedAt);

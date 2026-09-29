@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import { verifySignedA6Authority } from "../shared/a6AuthorityRevocation.js";
 import { assertA6AuthorityNotRevoked } from "./a6-authority-revocation-floor.mjs";
+import { a6PilotScopeNameForRecords, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
@@ -12,11 +13,13 @@ export async function admitAuthenticatedScopedOccurrence({ assignment, owner, ow
   if (!trusted || typeof trusted !== "object" || !trusted.authority || !trusted.policy || !trusted.pinnedKeys
     || typeof trusted.floorRoot !== "string" || !Array.isArray(trusted.cohort) || !TOKEN.test(owner || "")
     || !Number.isSafeInteger(ownerEpoch) || ownerEpoch < 1 || !HASH.test(assignment?.selectionHash || "")
-    || !Array.isArray(assignment.cohort) || assignment.cohort.length !== 10 || new Set(assignment.cohort).size !== 10) fail("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+    || !Array.isArray(assignment.cohort) || a6PilotScopeNameForRecords(assignment.cohort) === null) fail("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   const verificationNow = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(verificationNow.getTime()) || verificationNow.toISOString() !== now) fail("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   const verified = await verifySignedA6Authority(trusted.authority, trusted.policy, { now: verificationNow, pinnedKeys: trusted.pinnedKeys });
   const current = await assertA6AuthorityNotRevoked({ root: trusted.floorRoot, policy: trusted.policy, authority: verified, now: verificationNow, pinnedKeys: trusted.pinnedKeys });
+  // The assigned cohort is exactly the verified authority's scope.
+  if (!isExactA6PilotScope(verified.scope, assignment.cohort)) fail("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   const cohortHash = hashMembers(assignment.cohort);
   if (verified.selectionHash !== assignment.selectionHash || hashMembers(trusted.cohort) !== cohortHash
     || trusted.policy.selectionHash !== assignment.selectionHash || trusted.policy.manifestDigest !== verified.manifestDigest

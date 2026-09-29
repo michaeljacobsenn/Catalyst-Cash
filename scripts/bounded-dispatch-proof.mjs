@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { readAcquisitionLedger } from './acquisition-grant-ledger.mjs';
+import { a6PilotScopeCampaign, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const canonical = value => JSON.stringify(sort(value));
@@ -41,7 +42,9 @@ export function verifyBoundedDispatchIntake({ bindings, receipts, pilot, ledgerP
   if (!Array.isArray(bindings) || !bindings.length || !Array.isArray(receipts) || !trustStore?.signer?.publicKey
     || qualification !== undefined || journals !== undefined) fail('complete native association required; caller journals or qualification mode forbidden');
   const { manifestDigest, ...body } = pilot;
-  if (sha256Canonical(body) !== manifestDigest || pilot.selectedRecords.length !== 10) fail('exact manifest required');
+  // The manifest's selected records are exactly one approved scope; its STARTs are metered under that scope's campaigns.
+  const scope = a6PilotScopeNameForRecords(pilot.selectedRecords?.map(record => record.recordId));
+  if (sha256Canonical(body) !== manifestDigest || scope === null) fail('exact manifest required');
   const resolvedLedger = exactLedger(ledgerPath, pilot, trustStore);
   if (readAcquisitionLedger(resolvedLedger).malformed) fail('complete native association required');
   const bytes = fs.readFileSync(resolvedLedger), ids = new Set(), receiptIds = new Set(), groupIndexes = new Set(), journalsByAttempt = new Map();
@@ -80,7 +83,7 @@ export function verifyBoundedDispatchIntake({ bindings, receipts, pilot, ledgerP
       if (d.ledgerPath !== resolvedLedger || new URL(r.url).hostname !== group.sourceHost
         || hash(rowBytes) !== d.recordHash || row.type !== 'START'
         || row.host !== new URL(r.url).hostname || row.transport !== 'watcher-pinned-https:' + hash(admissionRequestBytes(r))
-        || row.campaign !== 'approved-option-b-supervised-pilot-20260912-group-' + group.index) fail('ledger/request association mismatch');
+        || row.campaign !== a6PilotScopeCampaign(scope, group.index)) fail('ledger/request association mismatch');
       const rows = journalRows.filter(j => j.attemptId === core.attemptId && j.id === d.id);
       const start = rows.find(j => j.type === 'STARTED'), settled = rows.find(j => j.type === 'SETTLED');
       if (rows.length !== 2 || !start || !settled || start.sourceId !== core.sourceId || settled.sourceId !== core.sourceId

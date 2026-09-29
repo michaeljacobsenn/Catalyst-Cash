@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
+import { normalizeScopedOccurrenceReport } from "./catalogControlScopedOccurrence.js";
 
 const TOKEN = "p".repeat(48);
-const cohort = Array.from({ length: 10 }, (_item, index) => `record-${index}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const assignmentIdentity = "9".repeat(64);
 const cohortHash = "8".repeat(64);
 const standing = { assignmentIdentity, authorityId: "scoped-authority", authorityEpoch: 1, cohort, cohortHash, denominator: 339, owner: "scoped-owner", selectionHash: "a".repeat(64), timeZone: "America/New_York", windowStart: "2026-03-07", windowEnd: "2026-03-09" };
@@ -144,5 +146,31 @@ describe("the two deadline ticks across both daylight-saving seasons", () => {
     }
     expect(incidents(db)).toEqual([]);
     expect(outboxRows(db)).toBe(0);
+  });
+});
+
+describe("scoped occurrence reports are bound to one approved pilot scope's exact records", () => {
+  const two = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds];
+  const standingTwo = { ...standing, cohort: two };
+  const reportFor = (records, overrides = {}) => report({ cohort: records,
+    outcomes: records.map((recordId, index) => ({ recordId, status: "eligible", reasons: ["qualified"], evidenceHash: `${index}`.padStart(64, "a") })), ...overrides });
+  it("accepts exactly the two-record scope under a two-record standing assignment", () => {
+    expect(normalizeScopedOccurrenceReport(reportFor(two), standingTwo).ok).toBe(true);
+  });
+  it("refuses a missing, extra, duplicated, substituted or cross-scope cohort and outcomes", () => {
+    expect(normalizeScopedOccurrenceReport(reportFor(two.slice(0, 1)), standingTwo).ok).toBe(false);
+    expect(normalizeScopedOccurrenceReport(reportFor([...two, cohort[0]]), standingTwo).ok).toBe(false);
+    expect(normalizeScopedOccurrenceReport(reportFor([two[0], two[0]]), standingTwo).ok).toBe(false);
+    expect(normalizeScopedOccurrenceReport(reportFor([two[0], "rewards-card:t-mobile-visa"]), standingTwo).ok).toBe(false);
+    expect(normalizeScopedOccurrenceReport(reportFor(cohort), standingTwo).ok).toBe(false);
+    expect(normalizeScopedOccurrenceReport(reportFor(two), standing).ok).toBe(false);
+    const swapped = reportFor(two); swapped.outcomes[1] = { ...swapped.outcomes[1], recordId: "rewards-card:t-mobile-visa" };
+    expect(normalizeScopedOccurrenceReport(swapped, standingTwo).ok).toBe(false);
+  });
+  it("refuses a standing assignment whose cohort is not exactly an approved scope", async () => {
+    const synthetic = { ...standing, cohort: Array.from({ length: 10 }, (_item, index) => `record-${index}`) };
+    const db = d1();
+    const response = await monitorScopedOccurrences({ ...env(db), CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(synthetic) }, { now: new Date("2026-03-08T15:00:00.000Z") });
+    expect(response).toMatchObject({ ok: false, error: "scoped_occurrence_monitor_not_configured" });
   });
 });

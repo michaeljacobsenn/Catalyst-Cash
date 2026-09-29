@@ -4,6 +4,7 @@ import { verifyCatalogEnvelopeSignature } from './catalog-envelope-signature.mjs
 import { ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS } from './catalog-signing-keys.mjs';
 import { loadOfficialHostTrustStore, officialHostHashJson } from './official-host-role-auth.mjs';
 import { validateA6CaptureStandingPolicy } from './a6-capture-standing-policy.mjs';
+import { a6PilotScope, a6PilotScopeDecision } from './a6-pilot-scopes.mjs';
 
 const HASH = /^[a-f0-9]{64}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
@@ -71,7 +72,7 @@ function verifyRoleAuthorization(authorization, { authority, trustedKey, role, a
     || authorization.sourceGroupsHash !== authority.sourceGroupsHash
     || authorization.releaseBindingHash !== authority.releaseBindingHash
     || authorization.scope !== authority.scope || authorization.closedAggregates !== true
-    || authorization.decision !== 'AUTHORIZE_EXACT_TEN_RECORD_CAPTURE'
+    || authorization.decision !== a6PilotScopeDecision(authority.scope)
     || authorization.signatureAlgorithm !== 'Ed25519'
     || !/^[A-Za-z0-9_-]{16,128}$/u.test(authorization.nonce || '')) fail(role + ' authorization binding invalid');
   const issued = Date.parse(authorization.issuedAt), expires = Date.parse(authorization.expiresAt);
@@ -98,7 +99,7 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
     || (authority.schemaVersion !== 2 && authority.schemaVersion !== 3) || authority.type !== 'governed-bounded-pilot-authorization'
     || authority.mode !== (offline ? 'OFFLINE_QUALIFICATION' : 'SUPERVISED')
     || (offline ? !authority.offlineTransport || typeof authority.offlineTransport !== 'object' : authority.offlineTransport !== null)
-    || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE' || authority.closedAggregates !== true
+    || a6PilotScope(authority.scope) === null || authority.closedAggregates !== true
     || !HASH.test(authority.manifestDigest || '') || !COMMIT.test(authority.appSnapshotCommit || '')
     || !HASH.test(authority.runtimeRootHash || '') || !HASH.test(authority.releaseBindingHash || '')
     || !HASH.test(authority.policyHash || '')

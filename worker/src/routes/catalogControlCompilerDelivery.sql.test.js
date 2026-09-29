@@ -6,6 +6,9 @@ import { compilerAttestationHash, signCompilerAttestation } from "../../../share
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
+import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
+
+const TEN = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds;
 
 const hash = (digit) => digit.repeat(64);
 const now = new Date("2026-09-18T21:00:00.000Z");
@@ -14,7 +17,7 @@ const url = new URL("https://test/api/admin/catalog-control/a6-compiler-delivery
 
 function projectedEnvelope(overrides = {}) {
   const recordStates = [
-    ...Array.from({ length: 10 }, (_, index) => ({ recordId: `record-${index}`, status: index < 8 ? "ELIGIBLE" : "UNAVAILABLE" })),
+    ...TEN.map((recordId, index) => ({ recordId, status: index < 8 ? "ELIGIBLE" : "UNAVAILABLE" })),
     ...Array.from({ length: 329 }, (_, index) => ({ recordId: `other-${index}`, status: "UNAVAILABLE" })),
   ];
   return { pilot: true, RECORD_CURRENTNESS: { appSnapshotCommit: "a".repeat(40), sections: [{ payloadKey: "REWARDS_CATALOG", recordAvailability: { eligibleRecordCount: 8, unavailableRecordCount: 331, recordStates } }] }, REWARDS_EVIDENCE: { fixture: true }, ...overrides };
@@ -24,8 +27,8 @@ function sqliteD1({ seedAuthorityChain = false } = {}) {
   const database = new DatabaseSync(":memory:");
   database.exec(readFileSync(new URL("../../migrations/0032_a6_authority_controls.sql", import.meta.url), "utf8"));
   if (seedAuthorityChain) {
-    database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)").run("test-lifecycle", 1, "test-authority", hash("a"), '{"authorityId":"test-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    database.prepare("INSERT INTO a6_authority_controls (lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, successor_authority_id, successor_authority_epoch, successor_unsigned_authority_hash, previous_control_hash, unsigned_control_hash, signed_control_json, signed_successor_authority_json) VALUES (?, ?, ?, 'SUPERSEDE', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)").run("test-lifecycle", 1, "test-supersede", "test-authority", 1, hash("a"), "successor-authority", 2, hash("c"), hash("b"), "{}", '{"authorityId":"successor-authority","authorityEpoch":2,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)").run("test-lifecycle", 1, "test-authority", hash("a"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"test-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    database.prepare("INSERT INTO a6_authority_controls (lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, successor_authority_id, successor_authority_epoch, successor_unsigned_authority_hash, previous_control_hash, unsigned_control_hash, signed_control_json, signed_successor_authority_json) VALUES (?, ?, ?, 'SUPERSEDE', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)").run("test-lifecycle", 1, "test-supersede", "test-authority", 1, hash("a"), "successor-authority", 2, hash("c"), hash("b"), "{}", '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"successor-authority","authorityEpoch":2,"validUntil":"2026-09-18T22:00:00.000Z"}');
   }
   database.exec(readFileSync(new URL("../../migrations/0033_a6_compiler_deliveries.sql", import.meta.url), "utf8"));
   database.exec(readFileSync(new URL("../../migrations/0034_a6_active_authority.sql", import.meta.url), "utf8"));
@@ -81,14 +84,15 @@ async function fixture({ seedAuthorityChain = false } = {}) {
     releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records }),
   });
   const baselineHash = await compilerAttestationHash(trustedBaseline, { subtle: webcrypto.subtle });
-  const outcomes = Array.from({ length: 10 }, (_, index) => ({
-    recordId: `record-${index}`,
+  const outcomes = TEN.map((recordId, index) => ({
+    recordId,
     cardName: `Card ${index}`,
     runtimeBindingPrepared: index < 8,
     reasonCodes: index < 8 ? [] : ["FIXTURE_EVIDENCE_DEBT"],
   }));
   const d1 = sqliteD1({ seedAuthorityChain });
-  if (!seedAuthorityChain) d1.database.prepare("INSERT INTO a6_active_authorities (authority_id, authority_epoch, valid_until, active) VALUES (?, ?, ?, 1)").run("test-authority", 1, "2026-09-18T22:00:00.000Z");
+  // An issued authority (its signed record names its scope); the migration's trigger makes it active.
+  if (!seedAuthorityChain) d1.database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)").run("test-lifecycle", 1, "test-authority", hash("a"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"test-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
   const env = {
     DB: d1,
     CATALOG_A6_COMPILER_DELIVERY_TOKEN: token,
@@ -146,9 +150,9 @@ describe("compiler delivery migration-backed durable state", () => {
     const database = new DatabaseSync(":memory:");
     database.exec(readFileSync(new URL("../../migrations/0032_a6_authority_controls.sql", import.meta.url), "utf8"));
     database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)")
-      .run("backfill", 1, "active-authority", hash("a"), '{"authorityId":"active-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+      .run("backfill", 1, "active-authority", hash("a"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"active-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
     database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)")
-      .run("revoked", 1, "revoked-authority", hash("b"), '{"authorityId":"revoked-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+      .run("revoked", 1, "revoked-authority", hash("b"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"revoked-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
     database.prepare("INSERT INTO a6_authority_controls (lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, unsigned_control_hash, signed_control_json) VALUES (?, ?, ?, 'REVOKE', ?, ?, ?, ?, ?)")
       .run("revoked", 1, "backfill-revoke", "revoked-authority", 1, hash("b"), hash("c"), "{}");
     database.exec(readFileSync(new URL("../../migrations/0034_a6_active_authority.sql", import.meta.url), "utf8"));
@@ -160,7 +164,7 @@ describe("compiler delivery migration-backed durable state", () => {
   it("fails closed for a malformed persisted control chain", () => {
     const database = new DatabaseSync(":memory:");
     database.exec(readFileSync(new URL("../../migrations/0032_a6_authority_controls.sql", import.meta.url), "utf8"));
-    database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)").run("malformed", 1, "malformed-authority", hash("e"), '{"authorityId":"malformed-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)").run("malformed", 1, "malformed-authority", hash("e"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"malformed-authority","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
     database.prepare("INSERT INTO a6_authority_controls (lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, successor_authority_id, successor_authority_epoch, successor_unsigned_authority_hash, unsigned_control_hash, signed_control_json, signed_successor_authority_json) VALUES (?, ?, ?, 'SUPERSEDE', ?, ?, ?, ?, ?, ?, ?, ?, ?)").run("malformed", 1, "malformed-control", "malformed-authority", 1, hash("e"), "malformed-successor", 2, hash("f"), hash("a"), "{}", "not-json");
     database.exec(readFileSync(new URL("../../migrations/0034_a6_active_authority.sql", import.meta.url), "utf8"));
     expect(database.prepare("SELECT active FROM a6_active_authorities WHERE authority_id = ?").get("malformed-authority")).toEqual({ active: 0 });
@@ -171,13 +175,13 @@ describe("compiler delivery migration-backed durable state", () => {
     database.exec(readFileSync(new URL("../../migrations/0032_a6_authority_controls.sql", import.meta.url), "utf8"));
     const issue = database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, supersedes_authority_id, supersedes_unsigned_authority_hash, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?, ?, ?)");
     const control = database.prepare("INSERT INTO a6_authority_controls (lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, successor_authority_id, successor_authority_epoch, successor_unsigned_authority_hash, previous_control_hash, unsigned_control_hash, signed_control_json, signed_successor_authority_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    issue.run("orphan", 1, "orphan-a", null, null, hash("a"), '{"authorityId":"orphan-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    control.run("orphan", 2, "orphan-b-to-c", "SUPERSEDE", "orphan-b", 2, hash("b"), "orphan-c", 3, hash("c"), hash("d"), hash("e"), "{}", '{"authorityId":"orphan-c","authorityEpoch":3,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    issue.run("valid", 1, "valid-a", null, null, hash("f"), '{"authorityId":"valid-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    control.run("valid", 1, "valid-a-to-b", "SUPERSEDE", "valid-a", 1, hash("f"), "valid-b", 2, hash("g"), null, hash("h"), "{}", '{"authorityId":"valid-b","authorityEpoch":2,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    control.run("valid", 2, "valid-b-to-c", "SUPERSEDE", "valid-b", 2, hash("g"), "valid-c", 3, hash("i"), hash("h"), hash("j"), "{}", '{"authorityId":"valid-c","authorityEpoch":3,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    issue.run("unrelated", 1, "unrelated-a", null, null, hash("k"), '{"authorityId":"unrelated-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
-    issue.run("terminal", 1, "terminal-a", null, null, hash("l"), '{"authorityId":"terminal-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    issue.run("orphan", 1, "orphan-a", null, null, hash("a"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"orphan-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    control.run("orphan", 2, "orphan-b-to-c", "SUPERSEDE", "orphan-b", 2, hash("b"), "orphan-c", 3, hash("c"), hash("d"), hash("e"), "{}", '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"orphan-c","authorityEpoch":3,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    issue.run("valid", 1, "valid-a", null, null, hash("f"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"valid-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    control.run("valid", 1, "valid-a-to-b", "SUPERSEDE", "valid-a", 1, hash("f"), "valid-b", 2, hash("g"), null, hash("h"), "{}", '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"valid-b","authorityEpoch":2,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    control.run("valid", 2, "valid-b-to-c", "SUPERSEDE", "valid-b", 2, hash("g"), "valid-c", 3, hash("i"), hash("h"), hash("j"), "{}", '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"valid-c","authorityEpoch":3,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    issue.run("unrelated", 1, "unrelated-a", null, null, hash("k"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"unrelated-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
+    issue.run("terminal", 1, "terminal-a", null, null, hash("l"), '{"scope":"EXACT_TEN_RECORD_CAPTURE","authorityId":"terminal-a","authorityEpoch":1,"validUntil":"2026-09-18T22:00:00.000Z"}');
     control.run("terminal", 1, "terminal-revoke", "REVOKE", "terminal-a", 1, hash("l"), null, null, null, null, hash("m"), "{}", null);
     database.exec(readFileSync(new URL("../../migrations/0033_a6_compiler_deliveries.sql", import.meta.url), "utf8"));
     database.exec(readFileSync(new URL("../../migrations/0034_a6_active_authority.sql", import.meta.url), "utf8"));

@@ -5,10 +5,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [];
 const now = "2026-03-08T13:05:00.000Z";
-const cohort = Array.from({ length: 10 }, (_item, index) => `record-${index}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const selectionHash = "a".repeat(64);
 const hashMembers = (members) => crypto.createHash("sha256").update(JSON.stringify([...members].sort())).digest("hex");
 function allocation(root) { return { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "scoped-allocation", appSnapshotCommit: "b".repeat(40), manifestDigest: "c".repeat(64), runtimeRootHash: "d".repeat(64), selectionHash, sourceGroupsHash: "e".repeat(64), releaseBindingHash: "f".repeat(64), ledgerPath: path.join(root, "allocation-ledger.jsonl"), ledgerPrefixSha256: "1".repeat(64), ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 1, groupConsumedStarts: [1, ...Array(9).fill(0)], futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 }; }
@@ -64,7 +65,7 @@ describe("durable scoped occurrence wrapper", () => {
           cohortHash: claim.authority.cohortHash, authorityHash: "9".repeat(64) } },
       nativeOutcomes: cohort.map((recordId, index) => ({ recordId, runtimeBindingPrepared: index < 8, reasonCodes: index < 8 ? [] : ["POLICY_DEBT"] })) })), report = vi.fn(async () => undefined);
     await expect(runScopedOccurrence(input(value, { execute, report }))).resolves.toMatchObject({ status: "COMPLETED", result: { reported: true } });
-    expect(report).toHaveBeenCalledWith(expect.objectContaining({ outcomes: expect.arrayContaining([expect.objectContaining({ recordId: "record-0", status: "eligible", reasons: [], evidenceHash: expect.any(String) }), expect.objectContaining({ recordId: "record-8", status: "debt", reasons: ["POLICY_DEBT"], evidenceHash: expect.any(String) })]) }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ outcomes: expect.arrayContaining([expect.objectContaining({ recordId: cohort[0], status: "eligible", reasons: [], evidenceHash: expect.any(String) }), expect.objectContaining({ recordId: cohort[8], status: "debt", reasons: ["POLICY_DEBT"], evidenceHash: expect.any(String) })]) }));
   });
 
   it("retains a conflicting remote report as unresolved without selector replay", async () => {

@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { handleCatalogControlScopedOccurrenceRoute, monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
+import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
 
 it.each([false, true])("a report losing the SQL race has zero incident/outbox side effects (prior incident: %s)", async (priorIncident) => {
   const sql = new DatabaseSync(":memory:");
   sql.exec(readFileSync(new URL("../../migrations/0035_catalog_control_scoped_occurrences.sql", import.meta.url), "utf8"));
-  const cohort = Array.from({ length: 10 }, (_, i) => `record-${i}`);
+  const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
   const config = { assignmentIdentity: "a".repeat(64), authorityId: "authority", authorityEpoch: 1, cohort,
     cohortHash: "b".repeat(64), denominator: 339, owner: "owner", selectionHash: "c".repeat(64),
     timeZone: "America/New_York", windowStart: "2026-09-20", windowEnd: "2026-09-20" };

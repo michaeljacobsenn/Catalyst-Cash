@@ -38,6 +38,7 @@ import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { PILOT_GUIDANCE_CONTRACT_VERSION } from "./freshness-pilot-bootstrap.mjs";
 import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
 import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
 export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
@@ -146,7 +147,9 @@ export function readPilotEnvironmentDescriptor(root) {
   if (!exactKeys(d.scopedRun, ["selectionRoot", "selectorModule", "timeoutMs"]) || !absolute(d.scopedRun.selectionRoot)
     || !absolute(d.scopedRun.selectorModule) || !Number.isSafeInteger(d.scopedRun.timeoutMs) || d.scopedRun.timeoutMs < 1000
     || d.scopedRun.timeoutMs > 3_600_000) invalid("scopedRun");
-  if (!exactKeys(d.acceptance, ["anchorDayGrant", "eligibleRecordCoverageFloor", "scopedDayGrant"])
+  // The day's scope is named, and the anchor cohort is exactly its records: never a subset of a wider scope.
+  if (!exactKeys(d.acceptance, ["anchorDayGrant", "eligibleRecordCoverageFloor", "scope", "scopedDayGrant"])
+    || !isExactA6PilotScope(d.acceptance.scope, d.cohort.recordIds)
     || !Number.isSafeInteger(d.acceptance.anchorDayGrant) || d.acceptance.anchorDayGrant < 1
     || !Number.isSafeInteger(d.acceptance.scopedDayGrant) || d.acceptance.scopedDayGrant < 1
     || !Number.isSafeInteger(d.acceptance.eligibleRecordCoverageFloor) || d.acceptance.eligibleRecordCoverageFloor < 1

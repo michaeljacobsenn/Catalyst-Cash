@@ -6,10 +6,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [];
 const now = "2026-03-08T13:05:00.000Z";
-const cohort = Array.from({ length: 10 }, (_, index) => `record-${index}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const selectionHash = "a".repeat(64);
 const cohortHash = crypto.createHash("sha256").update(JSON.stringify(cohort)).digest("hex");
 function fixture() {

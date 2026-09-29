@@ -1,6 +1,7 @@
 import { compilerAttestationHash, verifyCompilerAttestation } from "../../../shared/a6CompilerAttestation.js";
 import { resolveTrustedRewardsBaseline } from "../../../shared/recordAvailability.js";
 import { issueVerifiedCompilerDeliveryCapability } from "../../../shared/a6CompilerDeliveryCapability.js";
+import { a6PilotScope, isExactA6PilotScope } from "../../../shared/a6PilotScopes.js";
 import { signCompilerDeliveredEnvelope } from "./catalogCompilerDeliverySigning.js";
 import { areAuthorityTokensSeparated, enforceAuthorityRateLimit } from "./catalogControlA6Authority.js";
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
@@ -38,8 +39,23 @@ function unsignedEnvelope(envelope) {
   return unsigned;
 }
 
-function validOutcomes(outcomes, attestation) {
-  if (!Array.isArray(outcomes) || outcomes.length !== 10) return false;
+// The scope the authority names in its own signed record: its issuance, or, for a successor, the SUPERSEDE control that
+// issued it. Null when neither is recorded, the record names another authority, or the scope is not approved.
+async function issuedAuthorityScope(db, authorityId, authorityEpoch) {
+  const issued = await db.prepare("SELECT signed_authority_json AS json FROM a6_authority_issuances WHERE authority_id = ? AND authority_epoch = ?")
+    .bind(authorityId, authorityEpoch).first();
+  const row = issued ?? await db.prepare("SELECT signed_successor_authority_json AS json FROM a6_authority_controls WHERE action = 'SUPERSEDE' AND successor_authority_id = ? AND successor_authority_epoch = ?")
+    .bind(authorityId, authorityEpoch).first();
+  try {
+    const signed = JSON.parse(row?.json ?? "null");
+    return signed?.authorityId === authorityId && signed?.authorityEpoch === authorityEpoch && a6PilotScope(signed.scope) ? signed.scope : null;
+  } catch { return null; }
+}
+
+// The outcomes are exactly the issued authority's scope: its members, each once; a count match alone never passes.
+function validOutcomes(outcomes, attestation, scope) {
+  if (!Array.isArray(outcomes) || outcomes.length !== attestation.selectedRecordCount
+    || !isExactA6PilotScope(scope, outcomes.map((outcome) => outcome?.recordId))) return false;
   const recordIds = new Set(), cardNames = new Set();
   for (const outcome of outcomes) {
     if (!outcome || typeof outcome !== "object" || Array.isArray(outcome) || Object.keys(outcome).sort().join("|") !== OUTCOME_KEYS
@@ -133,7 +149,8 @@ export async function handleCatalogControlCompilerDeliveryRoute({ request, url, 
   let attestation;
   try {
     attestation = await verifyCompilerAttestation(body.value.attestation, { ...configuration, now, binding: configuration.binding });
-    if (!validOutcomes(body.value.outcomes, attestation)
+    const scope = await issuedAuthorityScope(env.DB, attestation.authorityId, attestation.authorityEpoch);
+    if (!validOutcomes(body.value.outcomes, attestation, scope)
       || !validProjection(body.value.envelope, body.value.outcomes, attestation)
       || body.value.envelope?.RECORD_CURRENTNESS?.appSnapshotCommit !== attestation.appSnapshotCommit
       || await compilerAttestationHash(body.value.outcomes) !== attestation.outcomesHash

@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { compilerAttestationHash, signCompilerAttestation } from "../../../shared/a6CompilerAttestation.js";
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
+import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
+
+const TEN = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds;
 
 const hash = (digit) => digit.repeat(64);
 const now = new Date("2026-09-18T21:00:00.000Z");
@@ -11,19 +14,21 @@ const routeUrl = new URL("https://test/api/admin/catalog-control/a6-compiler-del
 
 function projectedEnvelope(overrides = {}) {
   const recordStates = [
-    ...Array.from({ length: 10 }, (_, index) => ({ recordId: `record-${index}`, status: index < 8 ? "ELIGIBLE" : "UNAVAILABLE" })),
+    ...TEN.map((recordId, index) => ({ recordId, status: index < 8 ? "ELIGIBLE" : "UNAVAILABLE" })),
     ...Array.from({ length: 329 }, (_, index) => ({ recordId: `other-${index}`, status: "UNAVAILABLE" })),
   ];
   return { pilot: true, RECORD_CURRENTNESS: { appSnapshotCommit: "a".repeat(40), sections: [{ payloadKey: "REWARDS_CATALOG", recordAvailability: { eligibleRecordCount: 8, unavailableRecordCount: 331, recordStates } }] }, REWARDS_EVIDENCE: { fixture: true }, ...overrides };
 }
 
 class DeliveryD1 {
-  constructor() { this.rows = new Map(); }
+  constructor(scope = "EXACT_TEN_RECORD_CAPTURE") { this.rows = new Map(); this.scope = scope; }
   prepare(sql) {
     const db = this;
     return { bind(...params) { return {
       async first() {
         if (sql.includes("a6_authority_controls")) return null;
+        // The issued authority's signed record: only its scope is read by the delivery route.
+        if (sql.includes("a6_authority_issuances")) return db.scope === null ? null : { json: JSON.stringify({ scope: db.scope, authorityId: params[0], authorityEpoch: params[1] }) };
         if (sql.includes("authority_id = ? AND authority_epoch")) return [...db.rows.values()].find((row) => row.authorityId === params[0] && row.authorityEpoch === params[1] && row.sequence === params[2]) || null;
         const row = db.rows.get(params[0]);
         return row ? { attestation_json: row.attestationJson, result_json: row.resultJson, result_status: row.resultStatus, status: row.status } : null;
@@ -66,7 +71,7 @@ describe("compiler delivery Worker route", () => {
     const trustedBaseline = resolveTrustedRewardsBaseline({ kind: "BUILT_IN", records, releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records }) });
     const baselineHash = await compilerAttestationHash(trustedBaseline, { subtle: webcrypto.subtle });
     const envelope = projectedEnvelope();
-    const outcomes = Array.from({ length: 10 }, (_, index) => ({ recordId: `record-${index}`, cardName: `Card ${index}`, runtimeBindingPrepared: index < 8, reasonCodes: index < 8 ? [] : ["FIXTURE_EVIDENCE_DEBT"] }));
+    const outcomes = TEN.map((recordId, index) => ({ recordId, cardName: `Card ${index}`, runtimeBindingPrepared: index < 8, reasonCodes: index < 8 ? [] : ["FIXTURE_EVIDENCE_DEBT"] }));
     const attestation = await signCompilerAttestation({
       type: "a6-compiler-delivery-attestation-v1", compilerKeyId: "test-key", authorityId: "test-authority", authorityEpoch: 1,
       appSnapshotCommit: "a".repeat(40), nativeReleaseId: "test-release", runtimeRootHash: hash("1"), baselineHash, evidenceHash: await compilerAttestationHash(envelope.REWARDS_EVIDENCE, { subtle: webcrypto.subtle }), envelopeHash: await compilerAttestationHash(envelope, { subtle: webcrypto.subtle }), outcomesHash: await compilerAttestationHash(outcomes, { subtle: webcrypto.subtle }),
@@ -85,5 +90,12 @@ describe("compiler delivery Worker route", () => {
     expect(signingCalls).toBe(1);
     const bindingMismatch = await invoke({ attestation: { ...attestation, destination: "other" }, envelope, outcomes });
     expect(bindingMismatch.status).toBe(400);
+    // The outcomes must be exactly the issued authority's scope: never another scope's, never an unrecorded one.
+    const refusedUnder = async (scope) => (await handleCatalogControlCompilerDeliveryRoute({ request: request({ attestation, envelope, outcomes }),
+      url: routeUrl, env: { ...env, DB: new DeliveryD1(scope) }, dependencies })).status;
+    expect(await refusedUnder("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY")).toBe(400);
+    expect(await refusedUnder(null)).toBe(400);
+    expect(await refusedUnder("EXACT_NINE_RECORD_CAPTURE")).toBe(400);
+    expect(signingCalls).toBe(1);
   });
 });

@@ -19,12 +19,13 @@ import { runDailyPilotCycle, snapshotLedgerPrefix, CYCLE_STEPS } from "./freshne
 import { renewPilotAnchor, PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import { SCOPED_CAMPAIGN_PREFIX, PILOT_SCOPE } from "./freshness-cycle-acceptance.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKLOAD = path.join(HERE, "test-helpers/anchor-capture-workload.mjs");
 const REAL_ACCOUNTING = path.join(HERE, "acquisition-grant-ledger.mjs");
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
-const COHORT = Array.from({ length: 10 }, (_item, index) => "rewards-card:pilot-" + index);
+const COHORT = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const ANCHOR_RELEASE_ID = "pilot-anchor-day-1";
 const ANCHOR_BRIDGE = sha("anchor-bridge");
 
@@ -102,7 +103,7 @@ function scopedRun(space, { eligible = 10, status = "COMPLETED", scopedStarts = 
   };
 }
 
-const allocation = { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 10 };
+const allocation = { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 10 };
 const worker = { reportStatus: "COMPLETED", acceptedReports: 1, incident: false };
 const tick = { observed: true };
 const ASOF = new Date("2026-09-22T14:00:00.000Z");

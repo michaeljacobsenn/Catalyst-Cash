@@ -1,3 +1,5 @@
+import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
+
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 
@@ -35,6 +37,10 @@ function fail(code) {
  * Validates the signed authority's immutable accounting checkpoint. The caller
  * must separately compare the retained ledger prefix before admitting a START.
  */
+// Per-group counters, one per source group of the manifest the allocation is bound to (by digest and groups hash).
+// Their length is an approved scope's size; callers holding the manifest bind it to its exact groups.
+const SCOPE_GROUP_COUNTS = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
+
 export function validateA6PilotAllocation(allocation, binding) {
   if (!exact(allocation, ALLOCATION_KEYS) || allocation.schemaVersion !== 2
     || allocation.type !== "a6-pilot-start-allocation" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(allocation.allocationId || "")
@@ -46,8 +52,8 @@ export function validateA6PilotAllocation(allocation, binding) {
     || !count(allocation.pilotConsumedStarts) || !count(allocation.futurePilotStarts)
     || !count(allocation.choiceARemainingStarts) || !count(allocation.reserveStarts)
     || allocation.globalCeiling !== 600 || !Array.isArray(allocation.groupConsumedStarts)
-    || !Array.isArray(allocation.futureGroupStarts) || allocation.groupConsumedStarts.length !== 10
-    || allocation.futureGroupStarts.length !== 10 || allocation.groupConsumedStarts.some((value) => !count(value))
+    || !Array.isArray(allocation.futureGroupStarts) || !SCOPE_GROUP_COUNTS.has(allocation.groupConsumedStarts.length)
+    || allocation.futureGroupStarts.length !== allocation.groupConsumedStarts.length || allocation.groupConsumedStarts.some((value) => !count(value))
     || allocation.futureGroupStarts.some((value) => !count(value))) fail("invalid");
   if (binding && (
     allocation.appSnapshotCommit !== binding.appSnapshotCommit || allocation.manifestDigest !== binding.manifestDigest
@@ -69,7 +75,7 @@ export function validateA6PilotAllocation(allocation, binding) {
 
 export function admitA6PilotStart(allocationInput, { globalStarts, pilotStarts, groupIndex, groupStarts, ledgerPrefixSha256 } = {}) {
   const allocation = validateA6PilotAllocation(allocationInput);
-  if (!count(globalStarts) || !count(pilotStarts) || !Number.isSafeInteger(groupIndex) || groupIndex < 0 || groupIndex > 9
+  if (!count(globalStarts) || !count(pilotStarts) || !Number.isSafeInteger(groupIndex) || groupIndex < 0 || groupIndex >= allocation.groupConsumedStarts.length
     || !count(groupStarts) || ledgerPrefixSha256 !== allocation.ledgerPrefixSha256) fail("admission_input_invalid");
   if (globalStarts < allocation.globalConsumedStarts || pilotStarts < allocation.pilotConsumedStarts
     || groupStarts < allocation.groupConsumedStarts[groupIndex]) fail("accounting_rollback");

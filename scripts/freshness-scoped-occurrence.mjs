@@ -9,6 +9,7 @@ import { EXECUTION_LOCK, withLock } from "./freshness-state-locks.mjs";
 import { digest, durableWrite, instant, requireValue } from "./freshness-notification-outbox.mjs";
 
 import { scopedClaimAuthorityEvidence, verifyPersistedScopedAuthorityEvidence, verifyScopedAttemptEvidence, verifyScopedAuthorityPairEvidence } from "./freshness-scoped-authority-evidence.mjs";
+import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
@@ -32,7 +33,7 @@ function verifyBinding(root, owner, epoch, now, assignment, authority) {
   const calendar = calendarStatus(root);
   verifyLocalOwnerClaim(root, calendar);
   requireValue(calendar.owner === owner && calendar.epoch === epoch && calendar.ownership === "ACTIVE", "STALE_CALENDAR_OWNER");
-  requireValue(assignment && HASH.test(assignment.selectionHash) && typeof assignment.stageRoot === "string" && path.isAbsolute(assignment.stageRoot) && Array.isArray(assignment.cohort) && assignment.cohort.length === 10 && assignment.cohort.every(token) && new Set(assignment.cohort).size === 10, "SCOPED_ASSIGNMENT_REQUIRED");
+  requireValue(assignment && HASH.test(assignment.selectionHash) && typeof assignment.stageRoot === "string" && path.isAbsolute(assignment.stageRoot) && Array.isArray(assignment.cohort) && assignment.cohort.every(token) && a6PilotScopeNameForRecords(assignment.cohort) !== null, "SCOPED_ASSIGNMENT_REQUIRED");
   requireValue(authority && token(authority.id) && Number.isSafeInteger(authority.epoch) && authority.epoch > 0 && authority.selectionHash === assignment.selectionHash && authority.cohortHash === hashMembers(assignment.cohort) && instant(authority.validFrom) <= instant(now) && instant(now) < instant(authority.validUntil), "SCOPED_AUTHORITY_REQUIRED");
   const allocation = validateA6PilotAllocation(authority.allocation, { selectionHash: assignment.selectionHash, manifestDigest: authority.manifestDigest, runtimeRootHash: authority.runtimeRootHash, appSnapshotCommit: authority.appSnapshotCommit, sourceGroupsHash: authority.sourceGroupsHash, releaseBindingHash: authority.releaseBindingHash, ledgerPath: authority.allocation?.ledgerPath });
   // The accounting that binds this run is `validateA6PilotAllocation` above (group sums,
@@ -81,10 +82,10 @@ function verifyReportClaim(value, claim, executionEvidence) {
 function normalizeExecution(value, assignment, claim, executionEvidence) {
   if (claim.authorityEvidence || value?.nativeOutcomes || value?.reportCapability) verifyReportClaim(value, claim, executionEvidence);
   if (value?.nativeOutcomes) {
-    requireValue(Number.isSafeInteger(value.code) && Array.isArray(value.nativeOutcomes) && value.nativeOutcomes.length === 10 && new Set(value.nativeOutcomes.map((row) => row?.recordId)).size === 10 && value.nativeOutcomes.every((row) => token(row?.recordId) && typeof row.runtimeBindingPrepared === "boolean" && Array.isArray(row.reasonCodes) && row.reasonCodes.every(token) && (row.runtimeBindingPrepared || row.reasonCodes.length > 0)) && hashMembers(value.nativeOutcomes.map((row) => row.recordId)) === hashMembers(assignment.cohort), "SCOPED_NATIVE_OUTCOME_REQUIRED");
+    requireValue(Number.isSafeInteger(value.code) && Array.isArray(value.nativeOutcomes) && value.nativeOutcomes.length === assignment.cohort.length && new Set(value.nativeOutcomes.map((row) => row?.recordId)).size === assignment.cohort.length && value.nativeOutcomes.every((row) => token(row?.recordId) && typeof row.runtimeBindingPrepared === "boolean" && Array.isArray(row.reasonCodes) && row.reasonCodes.every(token) && (row.runtimeBindingPrepared || row.reasonCodes.length > 0)) && hashMembers(value.nativeOutcomes.map((row) => row.recordId)) === hashMembers(assignment.cohort), "SCOPED_NATIVE_OUTCOME_REQUIRED");
     return { code: value.code, signal: value.signal ?? null, outcomes: value.nativeOutcomes.map((row) => ({ recordId: row.recordId, status: row.runtimeBindingPrepared ? "eligible" : "debt", reasons: [...row.reasonCodes].sort(), evidenceHash: digest(JSON.stringify({ recordId: row.recordId, runtimeBindingPrepared: row.runtimeBindingPrepared, reasonCodes: [...row.reasonCodes].sort() })) })) };
   }
-  requireValue(value && Number.isSafeInteger(value.code) && Array.isArray(value.outcomes) && value.outcomes.length === 10 && new Set(value.outcomes.map((row) => row?.recordId)).size === 10 && value.outcomes.every((row) => token(row?.recordId) && ["eligible", "debt"].includes(row.status) && Array.isArray(row.reasons) && row.reasons.every(token) && HASH.test(row.evidenceHash)) && hashMembers(value.outcomes.map((row) => row.recordId)) === hashMembers(assignment.cohort), "SCOPED_EXECUTION_EVIDENCE_REQUIRED");
+  requireValue(value && Number.isSafeInteger(value.code) && Array.isArray(value.outcomes) && value.outcomes.length === assignment.cohort.length && new Set(value.outcomes.map((row) => row?.recordId)).size === assignment.cohort.length && value.outcomes.every((row) => token(row?.recordId) && ["eligible", "debt"].includes(row.status) && Array.isArray(row.reasons) && row.reasons.every(token) && HASH.test(row.evidenceHash)) && hashMembers(value.outcomes.map((row) => row.recordId)) === hashMembers(assignment.cohort), "SCOPED_EXECUTION_EVIDENCE_REQUIRED");
   return { code: value.code, signal: value.signal ?? null, outcomes: value.outcomes.map((row) => ({ recordId: row.recordId, status: row.status, reasons: [...row.reasons].sort(), evidenceHash: row.evidenceHash })) };
 }
 

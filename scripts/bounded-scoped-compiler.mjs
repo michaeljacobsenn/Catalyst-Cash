@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { verifyScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
+import { a6PilotScope, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 import { selectVerifiedScopedProvenance } from "./bounded-scoped-provenance.mjs";
 import { verifyBoundedDispatchIntake } from "./bounded-dispatch-proof.mjs";
 import { compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNativeRewardsRelease,
@@ -10,9 +11,9 @@ import { compileAuthenticatedNativeRewardsConsumerReceipt, intakeAuthenticatedNa
 
 function fail(code) { throw new TypeError("scoped compiler: " + code); }
 function debt(recordId, reasons) { return { recordId, runtimeBindingPrepared: false, reasonCodes: [...new Set(reasons)].sort() }; }
-function scopedReceiptHashes(bindings) {
+function scopedReceiptHashes(bindings, size) {
   const hashes = bindings.map((entry) => (entry.binding || entry).receiptCanonicalHash);
-  if (hashes.length !== 10 || new Set(hashes).size !== 10 || hashes.some((value) => !/^[a-f0-9]{64}$/.test(value || ""))) fail("SCOPED_RECEIPT_CLOSURE_INVALID");
+  if (hashes.length !== size || new Set(hashes).size !== size || hashes.some((value) => !/^[a-f0-9]{64}$/.test(value || ""))) fail("SCOPED_RECEIPT_CLOSURE_INVALID");
   return hashes.sort();
 }
 function scopedReceiptByUrl(receipts) {
@@ -63,6 +64,10 @@ export const boundedScopedCompilerInternals = Object.freeze({ unchangedFullEvide
 
 export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId, expected, nativeRuntimeRoot,
   scopedRuntimeRoot, releaseDirectory, appSnapshotCommit, asOf, pilot, ledgerPath, authorityEvidence = null }) {
+  // The day's scope is the manifest's: its selected records must be exactly one approved scope.
+  const scopeName = a6PilotScopeNameForRecords(pilot?.selectedRecords?.map((record) => record.recordId));
+  if (scopeName === null) fail("SCOPED_PILOT_SCOPE_INVALID");
+  const scopeSize = a6PilotScope(scopeName).recordIds.length;
   const provenance = selectVerifiedScopedProvenance({ catalogLedger, attemptId, expected });
   const pairedEvidence = authorityEvidence === null ? null : verifyScopedAttemptEvidence(authorityEvidence, { attemptId, expected });
   if (provenance.appSnapshotCommit !== appSnapshotCommit) fail("PUBLISHED_SNAPSHOT_MISMATCH");
@@ -74,7 +79,7 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   if (typeof scopedRuntimeRoot !== "string") fail("SCOPED_RUNTIME_REQUIRED");
   const { buildCandidateWatcherTransportBridgeArtifactSet } = await import(pathToFileURL(path.join(scopedRuntimeRoot,
     "lib/watcher-transport-export.mjs")).href);
-  const receiptCanonicalHashes = scopedReceiptHashes(provenance.bindings);
+  const receiptCanonicalHashes = scopedReceiptHashes(provenance.bindings, scopeSize);
   const exported = buildCandidateWatcherTransportBridgeArtifactSet({ ledger: catalogLedger,
     boundedAttemptId: attemptId, receiptCanonicalHashes });
   const receiptArtifact = exported.artifacts.find((artifact) => artifact.name === "transport-provenance-receipts.json");
@@ -95,7 +100,8 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
     scopedNativeContentByUrl.set(receipt.requestedUrl, crypto.createHash("sha256").update(nativeExtract).digest("hex"));
   }
   if (scoped.appSnapshotCommit !== appSnapshotCommit || scoped.manifestDigest !== provenance.manifestDigest
-    || scoped.selectedRecords.length !== 10 || full.accounting.recordDenominator !== 339) fail("SPLIT_PROOF_ASSOCIATION_INVALID");
+    || a6PilotScopeNameForRecords(scoped.selectedRecords.map((record) => record.recordId)) !== scopeName
+    || full.accounting.recordDenominator !== 339) fail("SPLIT_PROOF_ASSOCIATION_INVALID");
   const resolved = resolveCompiledNativeRecordBindings(capability, asOf);
   const fullOutcomes = new Map(full.outcomes.map((outcome) => [outcome.recordId, outcome]));
   const fullBindings = new Map(resolved.bindings.map((binding) => [binding.recordId, binding]));
@@ -110,10 +116,10 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
     return unchangedFullEvidence(record, fullOutcomes.get(record.recordId), fullBindings.get(record.recordId), receipt,
       scopedNativeContentByUrl.get(record.sourceUrl), fullRow?.row ?? null, scopedSemantic);
   });
-  if (nativeOutcomes.length !== 10 || new Set(nativeOutcomes.map((outcome) => outcome.recordId)).size !== 10) fail("EXACT_SCOPED_OUTCOMES_REQUIRED");
+  if (a6PilotScopeNameForRecords(nativeOutcomes.map((outcome) => outcome.recordId)) !== scopeName) fail("EXACT_SCOPED_OUTCOMES_REQUIRED");
   const eligibleRecordCount = nativeOutcomes.filter((outcome) => outcome.runtimeBindingPrepared).length;
-  const accounting = Object.freeze({ recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount,
-    selectedDebtRecordCount: 10 - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount });
+  const accounting = Object.freeze({ recordDenominator: 339, selectedRecordCount: scopeSize, eligibleRecordCount,
+    selectedDebtRecordCount: scopeSize - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount });
   const reportCapability = Object.freeze({ ...(pairedEvidence ? { authorityEvidence: pairedEvidence } : {}), type: "private-scoped-report-projection", publicationAuthorization: false,
     fullAnchor: Object.freeze({ nativeReleaseId: capability.nativeReleaseId, nativeBridgeHash: full.nativeBridgeHash,
       appSnapshotCommit }), scopedObservation: Object.freeze({ attemptId, manifestDigest: provenance.manifestDigest,

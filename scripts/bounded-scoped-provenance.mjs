@@ -3,6 +3,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
+
+// One binding per source group of an approved scope. Which records, exactly, is enforced where the bindings meet the
+// scope-validated manifest (`verifyBoundedDispatchIntake`: complete exact source-group coverage).
+const SCOPE_SIZES = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
 
 const HASH = /^[a-f0-9]{64}$/;
 const ATTEMPT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
@@ -36,7 +41,7 @@ export function selectVerifiedScopedProvenance({ catalogLedger, attemptId, expec
   if (attempt.row.sha256 !== descriptors.get(attempt.row.name) || bindings.row.sha256 !== descriptors.get(bindings.row.name)) fail("REFERENCE_DESCRIPTOR_MISMATCH");
   const attemptCore = verifyScopedSignature(attempt.value, "bounded-scoped-attempt-binding-v1", catalogLedger.watcherTransportTrustStore.signer.publicKey);
   if (attemptCore.type !== "bounded-scoped-attempt-binding" || attemptCore.schemaVersion !== 1 || attemptCore.attemptId !== attemptId || attemptCore.manifestDigest !== references.manifestDigest || attemptCore.appSnapshotCommit !== references.appSnapshotCommit || canonical(attemptCore.scopedOccurrence) !== canonical(expected)) fail("ATTEMPT_BINDING_MISMATCH");
-  if (!Array.isArray(bindings.value) || bindings.value.length !== 10) fail("DISPATCH_BINDING_CLOSURE_INCOMPLETE");
+  if (!Array.isArray(bindings.value) || !SCOPE_SIZES.has(bindings.value.length)) fail("DISPATCH_BINDING_CLOSURE_INCOMPLETE");
   for (const entry of bindings.value) {
     const binding = entry?.binding || entry;
     const core = verifyScopedSignature(binding, "bounded-watcher-dispatch-binding-v1", catalogLedger.watcherTransportTrustStore.signer.publicKey);

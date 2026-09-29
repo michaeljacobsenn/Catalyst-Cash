@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { evaluateCountedCycle, summariseCountedCycles, countedCycleVerdictHash, PILOT_SCOPE, SCOPED_CAMPAIGN_PREFIX } from "./freshness-cycle-acceptance.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const cleanups = [];
@@ -39,7 +40,7 @@ function ledgerFile({ scoped = 10, anchor = 10, foreign = 0, browserRows = 0, pr
   fs.writeFileSync(file, Buffer.concat([prefix, Buffer.from(appended)]));
   return file;
 }
-const COHORT = Array.from({ length: 10 }, (_item, index) => "rewards-card:pilot-" + index);
+const COHORT = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 
 function outcomes(eligibleCount) {
   return COHORT.map((recordId, index) => ({
@@ -70,7 +71,7 @@ function receipt({ eligible = 10, appended = 20, status = "COMPLETED", notificat
   };
 }
 
-const allocation = { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 10 };
+const allocation = { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 10 };
 const worker = { reportStatus: "COMPLETED", acceptedReports: 1, incident: false };
 const tick = { observed: true };
 
@@ -126,16 +127,19 @@ describe("one eligible record does not count", () => {
   });
 
   it("counts a reduced cohort only when the allocation says so explicitly", () => {
-    expect(evaluate({ receipt: { eligible: 6 }, allocation: { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 6 } }).counted).toBe(true);
-    expect(evaluate({ receipt: { eligible: 5 }, allocation: { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 6 } }).counted).toBe(false);
+    expect(evaluate({ receipt: { eligible: 6 }, allocation: { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 6 } }).counted).toBe(true);
+    expect(evaluate({ receipt: { eligible: 5 }, allocation: { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 6 } }).counted).toBe(false);
   });
 
   it("refuses to evaluate at all when no coverage floor is stated", () => {
     // A missing floor used to mean "anything above zero"; that is the weakness being removed.
-    expect(() => evaluate({ allocation: { scopedDayGrant: 20, anchorDayGrant: 20 } })).toThrow(/ELIGIBLE_COVERAGE_FLOOR_REQUIRED/);
-    expect(() => evaluate({ allocation: { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 0 } }))
+    expect(() => evaluate({ allocation: { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20 } })).toThrow(/ELIGIBLE_COVERAGE_FLOOR_REQUIRED/);
+    // Nor without a named approved scope.
+    expect(() => evaluate({ allocation: { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 10 } })).toThrow(/PILOT_SCOPE_REQUIRED/);
+    expect(() => evaluate({ allocation: { scope: "EXACT_NINE_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 9 } })).toThrow(/PILOT_SCOPE_REQUIRED/);
+    expect(() => evaluate({ allocation: { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 0 } }))
       .toThrow(/ELIGIBLE_COVERAGE_FLOOR_REQUIRED/);
-    expect(() => evaluate({ allocation: { scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 11 } }))
+    expect(() => evaluate({ allocation: { scope: "EXACT_TEN_RECORD_CAPTURE", scopedDayGrant: 20, anchorDayGrant: 20, eligibleRecordCoverageFloor: 11 } }))
       .toThrow(/ELIGIBLE_COVERAGE_FLOOR_REQUIRED/);
   });
 });

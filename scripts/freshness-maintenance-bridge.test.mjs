@@ -12,11 +12,12 @@ import { initializeScopedOccurrenceState, reconcileScopedOccurrence } from "./fr
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { makeAuthority, makePolicy, makeStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [];
 const now = "2026-09-20T13:05:00.000Z";
 const token = "p".repeat(48);
-const cohort = Array.from({ length: 10 }, (_item, index) => `record-${index}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const selectionHash = "2".repeat(64);
 const digest = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const cohortHash = digest(JSON.stringify(cohort));
@@ -54,7 +55,7 @@ describe("scoped bridge pipeline", () => {
     const result = await simulatedMaintenanceBridge({ stage: f.stage, args: ["scoped-run", "--scoped-input", f.inputFile], reportScoped: reporter(db), admitScoped: f.admitScoped, executeSelection, compileScoped, verifySelection, verifyTuple: () => ({ authority: "NONE" }) });
     expect(result.outcome).toMatchObject({ status: "COMPLETED", result: { reported: true } });
     expect(compileScoped).toHaveBeenCalledOnce();
-    expect(JSON.parse(db.database.prepare("SELECT payload_json FROM catalog_control_scoped_occurrence_reports").get().payload_json).outcomes).toEqual(expect.arrayContaining([expect.objectContaining({ recordId: "record-0", status: "eligible", reasons: [] }), expect.objectContaining({ recordId: "record-9", status: "debt", reasons: ["POLICY_DEBT"] })]));
+    expect(JSON.parse(db.database.prepare("SELECT payload_json FROM catalog_control_scoped_occurrence_reports").get().payload_json).outcomes).toEqual(expect.arrayContaining([expect.objectContaining({ recordId: cohort[0], status: "eligible", reasons: [] }), expect.objectContaining({ recordId: cohort[9], status: "debt", reasons: ["POLICY_DEBT"] })]));
   });
 
   it("refuses scoped JSON authority and invalid admission before protected execution", async () => {

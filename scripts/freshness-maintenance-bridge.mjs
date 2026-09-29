@@ -13,6 +13,7 @@ import { describeCredentialReference } from "./freshness-notification-credential
 import { publishTask } from "./freshness-notification-outbox.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { verifyRecordProofNativeVerifier } from "./record-proof-native-verifier.mjs";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Only the generated selector beside this committed bridge is eligible by default; the
@@ -236,7 +237,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
     || authority.appSnapshotCommit !== selection.app.applicationSnapshotCommit || authority.runtimeRootHash !== selection.candidate.rootHash
     || typeof authority.stateRoot !== "string" || !path.isAbsolute(authority.stateRoot)) throw new Error("SCOPED_AUTHENTICATED_BINDING_REQUIRED");
   const cohort = manifest.selectedRecords?.map((record) => record.recordId);
-  if (!Array.isArray(cohort) || cohort.length !== 10 || new Set(cohort).size !== 10 || cohort.some((id) => !TOKEN.test(id))) throw new Error("SCOPED_SELECTION_COHORT_INVALID");
+  if (!Array.isArray(cohort) || cohort.some((id) => !TOKEN.test(id)) || !isExactA6PilotScope(authority.scope, cohort)) throw new Error("SCOPED_SELECTION_COHORT_INVALID");
   // Only a SUPERVISED authority is a production authority. An OFFLINE_QUALIFICATION one is
   // refused here by its mode, before any policy, credential or floor is read — not merely
   // because its TEST signer happens not to be pinned.

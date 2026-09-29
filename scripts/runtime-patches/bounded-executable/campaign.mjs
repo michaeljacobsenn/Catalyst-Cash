@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';
 import { validateA6PilotAllocation } from './a6-pilot-allocation.mjs';
+import { a6PilotScope, isExactA6PilotScope } from './a6-pilot-scopes.mjs';
 import { canonicalWatcherTransportJson, watcherTransportHashJson } from './watcher-transport-provenance.mjs';
 import { persistCaptureObject } from './capture-integrity.mjs';
 import { verifyBoundedPilotAuthorization } from './bounded-pilot-authorization.mjs';
@@ -74,12 +75,18 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
     || authority.sourceGroupsHash !== watcherTransportHashJson(pilot.sourceGroups)
     || authority.watcherTrustHash !== context.trustStore?.canonicalHash
      || authority.watcherPrincipalId !== context.signingCredential?.principalId
-     || authority.closedAggregates !== true || authority.scope !== 'EXACT_TEN_RECORD_CAPTURE'
+     || authority.closedAggregates !== true || a6PilotScope(authority.scope) === null
      || authority.revoked !== false) fail('AUTHORITY_BINDING_INVALID');
+  // The manifest's selected records are exactly the authority's scope, one source group per record.
+  if (!isExactA6PilotScope(authority.scope, pilot.selectedRecords?.map(record => record.recordId))
+    || pilot.sourceGroups?.length !== pilot.selectedRecords.length
+    || pilot.sourceGroups.some((group, index) => group.index !== index || group.recordIds?.length !== 1
+      || group.recordIds[0] !== pilot.selectedRecords[index].recordId)) fail('AUTHORITY_SCOPE_MEMBERSHIP_INVALID');
   if (authority.schemaVersion === 3) {
     try {
       validateA6PilotAllocation(authority.allocation, authority);
     } catch { fail('AUTHORITY_ALLOCATION_INVALID'); }
+    if (authority.allocation.groupConsumedStarts.length !== pilot.sourceGroups.length) fail('AUTHORITY_ALLOCATION_INVALID');
   }
   const scoped = scopedOccurrence(scopedContext, authority, bytes, pilot);
   const ledger = fs.realpathSync(authority.ledgerPath), stat = fs.statSync(ledger);
@@ -132,7 +139,8 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       const admitted = withA6ActiveAuthority({ root: floorRoot, authority }, () =>
         admitBoundedWatcherStart({ ledgerPath: ledger, groupIndex: group.index, qualification: offline,
           identity: { dev: stat.dev, ino: stat.ino }, request: { requestId: crypto.randomUUID(), sourceId, url, attemptId,
-            manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit }, allocation: authority.allocation }));
+            manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit }, allocation: authority.allocation,
+          scope: authority.scope }));
       startedSourceAttempts.add(sourceAttempt);
       return admitted;
     },

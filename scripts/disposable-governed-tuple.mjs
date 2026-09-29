@@ -14,6 +14,7 @@ export const EXECUTABLE_INPUTS = Object.freeze({
   "lib/acquisition-grant-ledger.mjs": "scripts/acquisition-grant-ledger.mjs",
   "lib/acquisition-approved-extension.mjs": "scripts/acquisition-approved-extension.mjs",
   "lib/a6-pilot-allocation.mjs": "shared/a6PilotAllocation.js",
+  "lib/a6-pilot-scopes.mjs": "shared/a6PilotScopes.js",
   "lib/a6-bounded-watcher-admission.mjs": "scripts/a6-bounded-watcher-admission.mjs",
   "lib/a6-capture-standing-policy.mjs": "shared/a6CaptureStandingPolicy.js",
   "test/fixtures/bounded-offline-network.mjs": "scripts/runtime-patches/bounded-executable/offline-network.mjs",
@@ -26,7 +27,11 @@ export function sha256(bytes) {
 export function executableInputSourceBytes(runtimeFile, sourceBytes) {
   if (!Object.hasOwn(EXECUTABLE_INPUTS, runtimeFile)) fail(`unknown executable runtime input: ${runtimeFile}`);
   if (["lib/acquisition-grant-ledger.mjs", "lib/a6-bounded-watcher-admission.mjs"].includes(runtimeFile)) {
-    return Buffer.from(sourceBytes.toString("utf8").replace("../shared/a6PilotAllocation.js", "./a6-pilot-allocation.mjs"));
+    return Buffer.from(sourceBytes.toString("utf8").replace("../shared/a6PilotAllocation.js", "./a6-pilot-allocation.mjs")
+      .replace("../shared/a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+  }
+  if (runtimeFile === "lib/a6-pilot-allocation.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
   }
   return sourceBytes;
 }

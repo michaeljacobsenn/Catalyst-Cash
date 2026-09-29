@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { APPROVED_ACQUISITION_LEDGER, grantLapseWitnessFileFor, resolveApprovedLedgerGrant, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { admitA6PilotStart } from "../shared/a6PilotAllocation.js";
+import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 
 const PILOT_PREFIX = "approved-option-b-supervised-pilot-20260912-group-";
 const PILOT_BASELINE_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
@@ -33,9 +34,11 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
     return { bytes, stat };
   }
 
-  function admitBoundedWatcherStart({ ledgerPath, groupIndex, request, qualification = false, identity, allocation = null } = {}) {
+  function admitBoundedWatcherStart({ ledgerPath, groupIndex, request, qualification = false, identity, allocation = null, scope } = {}) {
     const resolved = canonicalLedgerPath(ledgerPath);
-    if (!Number.isSafeInteger(groupIndex) || groupIndex < 0 || groupIndex > 9
+    // The authority's named scope decides the group range and the campaign namespace; there is no default scope.
+    const pilotScope = a6PilotScope(scope);
+    if (!pilotScope || a6PilotScopeCampaign(scope, groupIndex) === null
       || !request || !/^[a-f0-9-]{36}$/.test(request.requestId || "")
       || !/^[a-f0-9]{64}$/.test(request.manifestDigest || "")
       || !/^[a-f0-9]{40}$/.test(request.appSnapshotCommit || "")
@@ -56,8 +59,8 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
       if (committed.starts >= grant.ceilings.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED", `grant ${grant.grantId} ceiling of ${grant.ceilings.requestStarts} request starts is exhausted`);
       }
-      const campaign = PILOT_PREFIX + groupIndex;
-      const pilot = committed.records.filter(record => record.type === startType && record.campaign.startsWith(PILOT_PREFIX));
+      const campaign = a6PilotScopeCampaign(scope, groupIndex);
+      const pilot = committed.records.filter(record => record.type === startType && record.campaign.startsWith(pilotScope.campaignPrefix));
       const groupStarts = pilot.filter(record => record.campaign === campaign).length;
       if (allocation) {
         let prefixEnd = 0;
@@ -72,7 +75,7 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
           throw fail("ACQUISITION_ALLOCATION_INVALID", String(error?.message || "allocation validation failed"));
         }
       } else {
-        if (pilot.length >= 50) throw fail("ACQUISITION_PILOT_CEILING_REACHED", "pilot 50 starts exhausted");
+        if (pilot.length >= 5 * pilotScope.recordIds.length) throw fail("ACQUISITION_PILOT_CEILING_REACHED", "pilot starts exhausted");
         if (groupStarts >= 5) throw fail("ACQUISITION_SOURCE_CEILING_REACHED", "source cumulative five starts exhausted");
       }
       const bindingBytes = Buffer.from(JSON.stringify(request));

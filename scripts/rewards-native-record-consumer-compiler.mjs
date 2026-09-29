@@ -21,6 +21,7 @@ import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconciliation.mjs";
 import { sourceVisibleHtmlParserClosure } from "./runtime-patches/source-visible-html.mjs";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
@@ -230,10 +231,11 @@ export async function verifiedReviewedCandidateRoot(reviewedCandidate) {
 
 export function verifyBoundedNativeCohort(bindings, dispatchProof) {
   const selected = dispatchProof?.selectedRecords;
-  if (!Array.isArray(bindings) || !Array.isArray(selected) || selected.length !== 10
+  if (!Array.isArray(bindings) || !Array.isArray(selected)
+    || a6PilotScopeNameForRecords(selected.map((record) => record?.recordId)) === null
     || dispatchProof.selectedRecordSetHash !== sha256Canonical(selected)
     || bindings.length !== selected.length) {
-    throw new TypeError("bounded native cohort must contain the exact ten selected records");
+    throw new TypeError("bounded native cohort must contain exactly one approved scope's selected records");
   }
   const expected = new Map();
   for (const record of selected) {
@@ -376,7 +378,8 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   const restrictedCurrencyMismatch = new Set();
   const selectedRecords = native.boundedDispatchProof?.selectedRecords;
   const boundedCohort = native.boundedDispatchProof !== undefined;
-  if (boundedCohort && (!Array.isArray(selectedRecords) || selectedRecords.length !== 10)) {
+  if (boundedCohort && (!Array.isArray(selectedRecords)
+    || a6PilotScopeNameForRecords(selectedRecords.map((record) => record?.recordId)) === null)) {
     throw new TypeError("exact selected native cohort required for compilation");
   }
   const selectedByKey = boundedCohort
@@ -384,9 +387,9 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
     : new Map(plan.records.filter((record) => record.surfaceId === "REWARDS_CATALOG"
       && nativeByKey.has(record.surfaceId + "\0" + record.recordId))
       .map((record) => [record.surfaceId + "\0" + record.recordId, record]));
-  if (boundedCohort && (selectedByKey.size !== 10 || [...selectedByKey.values()].some((record) =>
+  if (boundedCohort && (selectedByKey.size !== selectedRecords.length || [...selectedByKey.values()].some((record) =>
     record.surfaceId !== "REWARDS_CATALOG"))) {
-    throw new TypeError("selected native cohort must contain ten distinct rewards records");
+    throw new TypeError("selected native cohort must contain distinct rewards records of one approved scope");
   }
   for (const record of selectedByKey.values()) {
     const cardName = Object.keys(catalog.REWARDS_CATALOG).find((candidate) =>

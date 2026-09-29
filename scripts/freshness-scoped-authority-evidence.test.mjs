@@ -9,8 +9,9 @@ import { createScopedOccurrenceFixture } from "./test-helpers/scoped-occurrence-
 import { createScopedWorkerPipeline } from "./test-helpers/scoped-worker-pipeline.mjs";
 import { runScopedOccurrence, reconcileScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
-const cleanups = [], cohort = Array.from({ length: 10 }, (_, n) => `record-${n}`);
+const cleanups = [], cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scoped-evidence-")));

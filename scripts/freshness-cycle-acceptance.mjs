@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { retainedPrefixBoundary, PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
+import { A6_PILOT_RECORD_DENOMINATOR, a6PilotScope, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 /** The agreed pilot scope. The compiler enforces the same two numbers (`bounded-scoped-compiler.mjs`). */
 export const PILOT_SCOPE = Object.freeze({
@@ -42,9 +43,21 @@ function criterion(id, name, satisfied, required, observed) {
  * "any number above zero", which is the exact weakness this module exists to remove. The
  * allocation states it per cycle, and it may not exceed the agreed selected-record count.
  */
-function coverageFloorOf(allocation) {
+/**
+ * The day's approved scope, named by the allocation (the environment descriptor's acceptance block). Required: a day is
+ * judged against exactly one scope's records and campaigns, never against whatever the compilation happens to hold.
+ */
+function dayScopeOf(allocation) {
+  const scope = a6PilotScope(allocation?.scope);
+  if (!scope) fail("PILOT_SCOPE_REQUIRED");
+  return { name: allocation.scope, ...scope, size: scope.recordIds.length };
+}
+
+const countWord = (size) => (size === 10 ? "ten" : String(size));
+
+function coverageFloorOf(allocation, scope) {
   const floor = allocation?.eligibleRecordCoverageFloor;
-  if (!Number.isSafeInteger(floor) || floor < 1 || floor > PILOT_SCOPE.selectedRecordCount) {
+  if (!Number.isSafeInteger(floor) || floor < 1 || floor > scope.size) {
     fail("ELIGIBLE_COVERAGE_FLOOR_REQUIRED");
   }
   return floor;
@@ -60,7 +73,7 @@ function coverageFloorOf(allocation) {
  * read the grant from `futurePilotStarts`, which is the cumulative remaining pilot budget rather
  * than one day's allowance.
  */
-function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation }) {
+function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation, scope }) {
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("LEDGER_PATH_REQUIRED");
   if (!HASH.test(ledgerPrefixSha256 || "")) fail("LEDGER_PREFIX_REQUIRED");
   const scopedGrant = allocation?.scopedDayGrant;
@@ -75,18 +88,20 @@ function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation }) {
   // as a fetch let a day with no scoped requests at all report ten.
   const starts = appended.filter((row) => row?.type === "START");
   const scoped = starts.filter((row) => typeof row.campaign === "string"
-    && row.campaign.startsWith(SCOPED_CAMPAIGN_PREFIX)).length;
+    && row.campaign.startsWith(scope.campaignPrefix)).length;
   const anchor = starts.filter((row) => row.campaign === PILOT_ANCHOR_CAMPAIGN).length;
   const foreign = appended.length - scoped - anchor;
   return { prefixRetained: boundary >= 0, appended: starts.length, rows: appended.length,
     scoped, anchor, foreign, scopedGrant, anchorGrant };
 }
 
-function compilationScope(compilation) {
+function compilationScope(compilation, scope) {
   const accounting = compilation?.accounting;
   if (!plain(accounting)) return { ok: false, observed: "compilation accounting absent" };
-  const ok = accounting.recordDenominator === PILOT_SCOPE.recordDenominator
-    && accounting.selectedRecordCount === PILOT_SCOPE.selectedRecordCount;
+  // The count and the identities: the compiled outcomes are exactly the day's scope.
+  const ok = accounting.recordDenominator === A6_PILOT_RECORD_DENOMINATOR
+    && accounting.selectedRecordCount === scope.size
+    && isExactA6PilotScope(scope.name, Array.isArray(compilation.outcomes) ? compilation.outcomes.map((outcome) => outcome?.recordId) : null);
   return { ok, observed: `denominator ${accounting.recordDenominator}, selected ${accounting.selectedRecordCount}` };
 }
 
@@ -94,9 +109,9 @@ function compilationScope(compilation) {
  * Every selected record must be accounted for exactly once, and each record that is not eligible
  * must carry at least one reason. A day with a silent record is not a day that observed ten.
  */
-function outcomeClosure(compilation) {
+function outcomeClosure(compilation, scope) {
   const outcomes = compilation?.outcomes;
-  if (!Array.isArray(outcomes) || outcomes.length !== PILOT_SCOPE.selectedRecordCount) {
+  if (!Array.isArray(outcomes) || outcomes.length !== scope.size) {
     return { ok: false, observed: `outcomes ${Array.isArray(outcomes) ? outcomes.length : "absent"}` };
   }
   const ids = new Set();
@@ -110,7 +125,7 @@ function outcomeClosure(compilation) {
     }
     ids.add(outcome.recordId);
   }
-  return { ok: true, observed: `ten distinct outcomes` };
+  return { ok: true, observed: `${countWord(scope.size)} distinct outcomes` };
 }
 
 /**
@@ -157,10 +172,11 @@ export function evaluateCountedCycle({
 } = {}) {
   if (!plain(receipt) || receipt.mode !== "PRODUCTION_SCOPED_RUN") fail("PRODUCTION_RUN_RECEIPT_REQUIRED");
   if (!plain(allocation)) fail("ALLOCATION_REQUIRED");
-  const floor = coverageFloorOf(allocation);
+  const dayScope = dayScopeOf(allocation);
+  const floor = coverageFloorOf(allocation, dayScope);
   const occurrence = receipt.occurrence;
   const compilation = receipt.compilation;
-  const growth = ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation });
+  const growth = ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation, scope: dayScope });
   const anchorEvidence = anchorAccounted({ growth, anchorReceipt, compilation, asOf });
   const occurrenceId = plain(occurrence) && typeof occurrence.occurrence === "string" ? occurrence.occurrence : null;
   if (!occurrenceId) fail("OCCURRENCE_IDENTITY_REQUIRED");
@@ -171,8 +187,8 @@ export function evaluateCountedCycle({
   const ownNotices = plain(receipt.notification) && Array.isArray(receipt.notification.messages)
     ? receipt.notification.messages.filter((message) => message?.occurrence === occurrenceId).length
     : null;
-  const scope = compilationScope(compilation);
-  const closure = outcomeClosure(compilation);
+  const scope = compilationScope(compilation, dayScope);
+  const closure = outcomeClosure(compilation, dayScope);
   const eligible = Number.isSafeInteger(compilation?.eligibleRecordCount) ? compilation.eligibleRecordCount : null;
 
   const criteria = [
@@ -202,14 +218,14 @@ export function evaluateCountedCycle({
       compilation?.ok === true ? `anchor ${String(compilation.nativeReleaseId)}` : `failed: ${compilation?.code || "absent"}`),
 
     criterion("e3-scope", "the compile covered the agreed pilot scope",
-      scope.ok, `denominator ${PILOT_SCOPE.recordDenominator}, selected ${PILOT_SCOPE.selectedRecordCount}`, scope.observed),
+      scope.ok, `denominator ${A6_PILOT_RECORD_DENOMINATOR}, selected ${dayScope.size}`, scope.observed),
 
     criterion("e3-closure", "every selected record has an accounted outcome",
-      closure.ok, "ten distinct outcomes, each eligible or reasoned", closure.observed),
+      closure.ok, `${countWord(dayScope.size)} distinct outcomes, each eligible or reasoned`, closure.observed),
 
     criterion("e3-coverage", "eligible records met the agreed coverage floor",
       eligible !== null && eligible >= floor,
-      `eligibleRecordCount >= ${floor} of ${PILOT_SCOPE.selectedRecordCount}`,
+      `eligibleRecordCount >= ${floor} of ${dayScope.size}`,
       eligible === null ? "no eligible count" : `${eligible} eligible`),
 
     criterion("e4", "the Worker holds exactly one accepted report for the day",

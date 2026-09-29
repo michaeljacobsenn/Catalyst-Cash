@@ -7,6 +7,7 @@ import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
 import { verifyScopedSelectorResult } from "./bounded-scoped-selector-result.mjs";
 
 import { retainScopedAttemptEvidence, verifyScopedAuthorityPairEvidence } from "./freshness-scoped-authority-evidence.mjs";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -23,7 +24,8 @@ export async function scopedSelectionContext({ claim, authorityHash, authority, 
   }
   const manifest = JSON.parse(fs.readFileSync(stage.manifestFile, "utf8"));
   const cohort = manifest.selectedRecords?.map(record => record.recordId);
-  if (!Array.isArray(cohort) || cohort.length !== 10 || new Set(cohort).size !== 10 || cohort.some(id => !TOKEN.test(id))) throw new Error("SCOPED_SELECTION_COHORT_INVALID");
+  // The manifest's cohort is exactly the authority's scope.
+  if (!Array.isArray(cohort) || cohort.some(id => !TOKEN.test(id)) || !isExactA6PilotScope(authority.scope, cohort)) throw new Error("SCOPED_SELECTION_COHORT_INVALID");
   const cohortHash = hash(JSON.stringify(cohort.sort()));
   if (claim.authority.cohortHash !== cohortHash) throw new Error("SCOPED_SELECTION_COHORT_MISMATCH");
   if (authority.standingPolicy && (authority.standingPolicy.ownerPrincipalId !== claim.owner || authority.standingPolicy.ownerEpoch !== claim.ownerEpoch)) throw new Error("SCOPED_SELECTION_OWNER_MISMATCH");

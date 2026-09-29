@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { readScopedHarnessRequest } from "./test-helpers/scoped-maintenance-harness.mjs";
 import { stageExecutableSelection, QUALIFIED_CANDIDATE_ROOT } from "./option-b-protected-selection.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -16,7 +17,7 @@ function fixture(value) {
   return file;
 }
 const request = { owner: "fixture-owner", epoch: 1,
-  assignment: { selectionHash: "a".repeat(64), cohort: Array.from({ length: 10 }, (_, n) => `record-${n}`) } };
+  assignment: { selectionHash: "a".repeat(64), cohort: [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds] } };
 describe("SCOPED harness request boundary (not connected child proof)", () => {
   it("accepts only the request projection", () => {
     expect(readScopedHarnessRequest(fixture(request))).toEqual(request);

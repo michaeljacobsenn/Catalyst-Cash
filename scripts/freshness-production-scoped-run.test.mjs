@@ -19,13 +19,14 @@ import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-eviden
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { makeAuthority, makePolicy, makeStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const NOW = "2026-09-20T13:05:00.000Z";
 const OWNER = "controller-owner";
 const TOKEN = "r".repeat(48);
 const KEY_ID = "catalog-p256-2026-07";
-const cohort = Array.from({ length: 10 }, (_item, index) => `record-${index}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const cohortHash = sha(JSON.stringify(cohort));
 const cleanups = [];

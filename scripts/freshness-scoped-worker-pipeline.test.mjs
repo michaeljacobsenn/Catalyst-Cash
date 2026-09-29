@@ -8,9 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { createScopedWorkerPipeline } from "./test-helpers/scoped-worker-pipeline.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const cleanups = [], now = "2026-03-08T14:05:00.000Z";
-const cohort = Array.from({ length: 10 }, (_, n) => `record-${n}`), selectionHash = "a".repeat(64);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds], selectionHash = "a".repeat(64);
 const cohortHash = crypto.createHash("sha256").update(JSON.stringify(cohort)).digest("hex");
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scoped-worker-claim-")));

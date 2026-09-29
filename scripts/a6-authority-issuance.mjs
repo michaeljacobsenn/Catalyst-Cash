@@ -21,6 +21,7 @@ import {
 } from "../shared/a6AuthorityRevocation.js";
 import { verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { a6PilotScopeDecision } from "../shared/a6PilotScopes.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
 const PRODUCTION_ISSUANCE_ORIGIN = "https://api.catalystcash.app";
@@ -255,7 +256,7 @@ export async function createA6RolePacket({
     releaseBindingHash: authorityCore.releaseBindingHash,
     scope: authorityCore.scope,
     closedAggregates: true,
-    decision: "AUTHORIZE_EXACT_TEN_RECORD_CAPTURE",
+    decision: a6PilotScopeDecision(authorityCore.scope),
     issuedAt: now.toISOString(),
     expiresAt: authorityCore.validUntil,
     nonce: reviewer

@@ -1,4 +1,5 @@
 import { compilerAttestationHash, signCompilerAttestation } from "./a6CompilerAttestation.js";
+import { a6PilotScope, a6PilotScopeNameForRecords } from "./a6PilotScopes.js";
 
 const authorities = new WeakMap();
 
@@ -58,7 +59,8 @@ export async function createNativeCompilerDelivery({ authority, envelope, author
   }
   const { recordEvidenceState: _projection, ...compilerReceipt } = envelope?.REWARDS_EVIDENCE || {};
   if (await compilerAttestationHash(compilerReceipt, { subtle }) !== await compilerAttestationHash(compiled.receipt, { subtle })) throw new TypeError("a6_compiler_delivery_evidence_mismatch");
-  if (accounting.recordDenominator !== 339 || accounting.selectedRecordCount !== 10 || accounting.selectedDebtRecordCount !== accounting.selectedRecordCount - accounting.eligibleRecordCount) throw new TypeError("a6_compiler_delivery_accounting_invalid");
+  const scopeName = a6PilotScopeNameForRecords(compiled.outcomes.map((outcome) => outcome.recordId));
+  if (scopeName === null || accounting.recordDenominator !== 339 || accounting.selectedRecordCount !== a6PilotScope(scopeName).recordIds.length || accounting.selectedDebtRecordCount !== accounting.selectedRecordCount - accounting.eligibleRecordCount) throw new TypeError("a6_compiler_delivery_accounting_invalid");
   const unsigned = {
     type: "a6-compiler-delivery-attestation-v1", compilerKeyId, authorityId, authorityEpoch, appSnapshotCommit: internal.snapshot, nativeReleaseId: internal.releaseId,
     runtimeRootHash: reviewedRuntimeRootHash, baselineHash: await compilerAttestationHash(baseline, { subtle }), evidenceHash: await compilerAttestationHash(envelope.REWARDS_EVIDENCE, { subtle }), envelopeHash: await compilerAttestationHash(envelope, { subtle }), outcomesHash: await compilerAttestationHash(compiled.outcomes, { subtle }),
