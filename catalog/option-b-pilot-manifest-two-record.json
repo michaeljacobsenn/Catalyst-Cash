@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-29T20:55:25.858Z",
-  "applicationSnapshotCommit": "49984fbbbaaa0326859cbf32618fcd09c16eee40",
+  "preparedAt": "2026-09-30T01:25:43.268Z",
+  "applicationSnapshotCommit": "19dbbf63330171d2b8d4096f6b7cace1a5283d73",
   "applicationSnapshot": {
-    "baseCommit": "49984fbbbaaa0326859cbf32618fcd09c16eee40",
+    "baseCommit": "19dbbf63330171d2b8d4096f6b7cace1a5283d73",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "b8bb47efd428eefa3e1286fea44b707adb09219e1ead1df7802c2c87c8c1db79"
+    "overlayDigest": "cd4363228637430347eac7d1dc8c70b69d97281d8c086f0279c2b166567273ef"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -100,8 +100,8 @@
           "fieldPattern": "/bonusRules/*/merchantBrands/*",
           "role": "SOURCE_FACT",
           "type": "string",
-          "valueHash": "48109fc1afcb19002bc8476ad25252698e9a4f918973893078916692f0f3ab9f",
-          "value": "walmart"
+          "value": "walmart",
+          "valueHash": "48109fc1afcb19002bc8476ad25252698e9a4f918973893078916692f0f3ab9f"
         },
         {
           "proofUnit": "record:/bonusRules/0/multiplier",
@@ -109,8 +109,8 @@
           "fieldPattern": "/bonusRules/*/multiplier",
           "role": "MONETARY_FACT",
           "type": "number",
-          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-          "value": 3
+          "value": 3,
+          "valueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
         },
         {
           "proofUnit": "record:/cardKey",
@@ -118,8 +118,8 @@
           "fieldPattern": "/cardKey",
           "role": "SOURCE_FACT",
           "type": "string",
-          "valueHash": "d2434cea7734826f2833aa068b7804168c577d4a63cb650baf7024d6f9a555c9",
-          "value": "OnePay CashRewards World Mastercard"
+          "value": "OnePay CashRewards World Mastercard",
+          "valueHash": "d2434cea7734826f2833aa068b7804168c577d4a63cb650baf7024d6f9a555c9"
         },
         {
           "proofUnit": "record:/catch-all",
@@ -127,8 +127,8 @@
           "fieldPattern": "/catch-all",
           "role": "MONETARY_FACT",
           "type": "number",
-          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725",
-          "value": 1.5
+          "value": 1.5,
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
         },
         {
           "proofUnit": "record:/currency",
@@ -136,8 +136,8 @@
           "fieldPattern": "/currency",
           "role": "SOURCE_FACT",
           "type": "string",
-          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d",
-          "value": "CASH"
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
         },
         {
           "proofUnit": "record:/lastReviewed",
@@ -145,8 +145,8 @@
           "fieldPattern": "/lastReviewed",
           "role": "LIFECYCLE_SOURCE",
           "type": "string",
-          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6",
-          "value": "2026-07-10"
+          "value": "2026-07-10",
+          "valueHash": "648fd75c1bf5b6a9acf61ef8a190bd02a37adcf8e38ca5ca4cb28978079da5e6"
         },
         {
           "proofUnit": "record:/source",
@@ -154,8 +154,8 @@
           "fieldPattern": "/source",
           "role": "SOURCE_URL",
           "type": "string",
-          "valueHash": "47d52f16295b284b1e3f0e7e14f52c3799726cb74abd3050c2b6a1f348624c5d",
-          "value": "https://www.onepay.com/credit-card"
+          "value": "https://www.onepay.com/credit-card",
+          "valueHash": "47d52f16295b284b1e3f0e7e14f52c3799726cb74abd3050c2b6a1f348624c5d"
         }
       ],
       "retainedPreparation": {
@@ -227,8 +227,8 @@
           "fieldPattern": "/cardKey",
           "role": "SOURCE_FACT",
           "type": "string",
-          "valueHash": "a7f451d2eb503b01d371f2d9f566ae748f0b5696351357237e53a9f12ffe10fb",
-          "value": "PayPal Cashback Mastercard"
+          "value": "PayPal Cashback Mastercard",
+          "valueHash": "a7f451d2eb503b01d371f2d9f566ae748f0b5696351357237e53a9f12ffe10fb"
         },
         {
           "proofUnit": "record:/catch-all",
@@ -236,8 +236,8 @@
           "fieldPattern": "/catch-all",
           "role": "MONETARY_FACT",
           "type": "number",
-          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725",
-          "value": 1.5
+          "value": 1.5,
+          "valueHash": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
         },
         {
           "proofUnit": "record:/currency",
@@ -245,8 +245,8 @@
           "fieldPattern": "/currency",
           "role": "SOURCE_FACT",
           "type": "string",
-          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d",
-          "value": "CASH"
+          "value": "CASH",
+          "valueHash": "403ce2fde51c78cb97a59d57e0e08db1765445002d212011893e66b9b75c500d"
         },
         {
           "proofUnit": "record:/lastReviewed",
@@ -254,8 +254,8 @@
           "fieldPattern": "/lastReviewed",
           "role": "LIFECYCLE_SOURCE",
           "type": "string",
-          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1",
-          "value": "2026-07-18"
+          "value": "2026-07-18",
+          "valueHash": "77de43e3fb8d3978726bf3e88caaaa7011f6cf919a664266676d0a8a30d584f1"
         },
         {
           "proofUnit": "record:/source",
@@ -263,8 +263,8 @@
           "fieldPattern": "/source",
           "role": "SOURCE_URL",
           "type": "string",
-          "valueHash": "87d759533dee95bbed4dbdba6c31048d9362dfd2c387d3a49468f2b31391094b",
-          "value": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+          "value": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+          "valueHash": "87d759533dee95bbed4dbdba6c31048d9362dfd2c387d3a49468f2b31391094b"
         }
       ],
       "retainedPreparation": {
@@ -372,7 +372,7 @@
     "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
     "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
-    "pilotToolSha256": "b779df016da2dd29b5f42be243f2618ee4f5fbcc1061d34e76d02c8552e34e8f",
+    "pilotToolSha256": "c2e120938be499091436fb5374d126448d87503b8ef62c707eb76e556d58bc2d",
     "historicalToolSha256": "80adcf5c26738f210ea825b1b408a4c347ff6f678dc95a9fdbf6daf0d7c74121",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
     "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "3c19e5aac083d371670513a0b8e7d1abfc9e788d399d169528e09a9bc4763e3a"
+  "manifestDigest": "9087763a8b4e7394a08fbf81d35f2d2561adc487fcce87f074137bba59358203"
 }
