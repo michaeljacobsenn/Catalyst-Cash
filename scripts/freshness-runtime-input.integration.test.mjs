@@ -42,7 +42,12 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Re-pinned for reviewed identity aliases (S3c, 2026-09-25): reproduced twice, and 9370f107… reproduced
     // from 7213fa3f; the tree differs only in lib/catalog-record-html-proof.mjs and lib/record-control.mjs
     // (each equal to its layer pin) and the package manifest and candidate record of their hashes.
-    outputRootHash: "c5a38066ef8185902f8133dc0c1c79d3731c1e9e379fa67d831cbb65a59a2f38",
+    // Re-pinned for the approved pilot scopes (R2, 2026-09-30): reproduced twice from 8a5b99c7, and c5a38066…
+    // reproduced from bc98c898; the tree differs only in the new lib/a6-pilot-scopes.mjs (byte-equal to
+    // shared/a6PilotScopes.js), lib/a6-bounded-watcher-admission.mjs, lib/a6-pilot-allocation.mjs,
+    // lib/bounded-campaign.mjs and lib/bounded-pilot-authorization.mjs (the bounded-executable patch files), and
+    // the package manifest and candidate record of those bytes.
+    outputRootHash: "682bba15e3424fce2d15c8315f2e5817b4e7c0626c654ea8e41bab602f41d889",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
