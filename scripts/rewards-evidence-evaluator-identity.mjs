@@ -61,6 +61,10 @@ export const V6_CLOSURE_ADDITIONS = Object.freeze({
   "scripts/rewards-evidence-accounted-acquisition.mjs":
     "S3e (D-C7-1): accounted-acquisition provenance (ledger attribution, promotion authority, block checks); it decides "
     + "whether a fetched observation may become current, never how a capture is read",
+  "shared/a6PilotScopes.js":
+    "R2 (two-record pilot): the approved pilot scopes (names, exact record identities, decisions, campaign namespaces), "
+    + "imported by the admission and allocation modules already in the closure; it decides which records a bounded pilot "
+    + "may admit and meter, never how a capture is read",
   "scripts/rewards-evidence-history-store.mjs":
     "S3h (H-a): the content-addressed history store (exact-byte put, hash-and-length resolution, the iterative lineage "
     + "walk, the committed-history check); it decides where an earlier generation's bytes come from and whether they "

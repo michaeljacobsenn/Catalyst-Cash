@@ -19,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v35.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v36.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +207,18 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v36.1 (R2: the approved A6 pilot capture scopes, one deterministic APP_RUNTIME_CONFIG unit per scope; additions
+  // only) chains to the immutable v35.1 head, with its source reproduced at bc98c898, whose census equals the v35.1
+  // target.
+  "catalog-census-role-migration-v36.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v35.1.json",
+    rawSha256: "93e0330ffa0fa1285bb5c9d8eb17e67f8d2935e2eb3c069b7865b5c4a25d6ed4",
+    artifactCanonicalHash: "d5fe8ab15513534304f466122c8e4deeb862129f229e707081a4a9721948aee4",
+    retainedAtCommit: "bc98c898d1acbe8e772d2c659838a110205b8fe8",
+    sourceCommit: "bc98c898d1acbe8e772d2c659838a110205b8fe8",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+  }),
   // v35.1 (evaluator-identity acceptance policy: the runtime's supported identities, the one
   // pinned v5 receipt and the per-identity provenance type; deterministic units only) chains
   // to the immutable v34.1 head, with its source reproduced at 5ebb0689, whose census equals

@@ -207,6 +207,17 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/a6PilotScopes.js",
+      "binding": "A6_PILOT_SCOPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The approved A6 pilot capture scopes (each a name, its exact record identities, authorization decision, campaign namespace and committed manifest file) are deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; they name which catalog records a bounded pilot may capture and contain no external catalog fact.",
+      "reviewedAt": "2026-09-30",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/catalogSigningKeys.js",
       "binding": "PINNED_CATALOG_PUBLIC_KEYS",
       "kind": "table",

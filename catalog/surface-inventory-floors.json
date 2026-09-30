@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "0dda6c47505b1e3728e1e442b1c39845399b4fe591d15d5ba0b579f08b98f80b",
-  "acceptedCoverageUnitCount": 15644,
-  "acceptedCoverageUnitHash": "99222018a2a82032a540b83609bc261542638ff7304c1fde1c0fd4a230c76ba3",
+  "acceptedInventoryHash": "d1f4ac99217c59372e19d360bc4e2dbd6ef49612753e8b10c0669bda4793c740",
+  "acceptedCoverageUnitCount": 15646,
+  "acceptedCoverageUnitHash": "3e2308e122ad42b64abeff2a23ce0c697b4d7a0d75bd85ad1b08626bfd1070fe",
   "acceptedFactUnitCount": 2523,
   "acceptedFactUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
-  "acceptedRoleBindingHash": "fcc71124efe8d5f3e4a9d438ac3f6157fb96ca6eed3f1e3d1db6d4e0ff426ae4",
+  "acceptedRoleBindingHash": "16a9e7fb7cf9cfeaa5b02a839e966ebce781383a9e0233a55bba11690675e0c0",
   "acceptedRoleCounts": {
     "ASSET": 786,
-    "CANONICAL_DETERMINISTIC": 3688,
+    "CANONICAL_DETERMINISTIC": 3690,
     "CANONICAL_FACT": 2523,
     "DERIVED": 6555,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "bb91a29aa9c06c0fe605b05d41ea2e9b547609a5e6620b1478777dac0cfd1fbc",
+    "acceptedPathHash": "335a9c23a9e2ffa7de67a031a0f831c02a884ae74107087e585681c4ff863bf2",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -320,6 +320,7 @@
       "shared/a6CompilerAttestation.js",
       "shared/a6CompilerDeliveryCapability.js",
       "shared/a6PilotAllocation.js",
+      "shared/a6PilotScopes.js",
       "shared/catalogEnvelopeSignature.js",
       "shared/catalogSigningKeys.js",
       "shared/catalogValueHash.js",
@@ -2163,9 +2164,9 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1489,
-      "minimumSignalCount": 137,
-      "minimumCoverageUnitCount": 600,
+      "minimumEntityCount": 1492,
+      "minimumSignalCount": 138,
+      "minimumCoverageUnitCount": 602,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_hVc1zMu58JBShV-",
@@ -2372,6 +2373,7 @@
         "F9UYo7xuYwQitfPz",
         "fcqvRLgDdnqEln5s",
         "fd_mkaHTOcll3P9W",
+        "fDPYUxbrmAKHlzha",
         "fFDi5gQXfjvrPL83",
         "FFLUUS380fCGzHvf",
         "fHYLTGC6avo8iqaJ",
@@ -2747,6 +2749,7 @@
         "ypbmKZlAhh7n0yp_",
         "yPy98oqZCBjUD7C8",
         "yRIIT_6zvi1mNmyI",
+        "YUlpUgRUjAOgiwI1",
         "yUySiqtIhQulCuRf",
         "z_iGLFtSXVNsMrs7",
         "Z3zHQnMAEI3lViBB",
@@ -2770,10 +2773,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "a461996041dddb2a11ef9c767846a9852864013c5e9a01fb8b377027f7288fe1",
+      "acceptedRoleBindingHash": "dda897638c500e006ca933018cea7138fcf9a5895b8dd48b7749e53f6629be2d",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 579,
+        "CANONICAL_DETERMINISTIC": 581,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -4116,7 +4119,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "414129bb5ff0ad9b53baf3e753ea13c53259a4de6e4a35a06e8d55289d6e9c71"
+              "acceptedValueHash": "c93d9a892272b96f5475eed665a1bb184d960b7d88efd1c68e8b53b5bdf8f67b"
             }
           ]
         },
@@ -4501,6 +4504,23 @@
                 "Zyl3tTNLvfl_MFwL"
               ],
               "acceptedValueHash": "c8a8c6ca8a54fd9143a717308ba0a0afd8279337ee2930096166e1da8073d593"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6PilotScopes.js#A6_PILOT_SCOPES",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "shared/a6PilotScopes.js",
+              "path": "shared/a6PilotScopes.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "1-KF0yVx_2CN0FqK",
+                "CfyWCC00wt_BKV2S",
+                "q_aR1NhUlZ6vPWPA"
+              ],
+              "acceptedValueHash": "24884213e842678deb415f008d14823fe9a452ea9aa465f15e379010ba3e5034"
             }
           ]
         },
@@ -22865,7 +22885,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "16f628d06f83bb93938d81b18739227159fb0d7f95c13b63fa893ae57b98e196"
+              "acceptedValueHash": "e0457f9c437383a691564b0a6f1e938dda9c6949da0c272ab7e21c3b56d152eb"
             }
           ]
         },
