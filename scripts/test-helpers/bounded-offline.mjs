@@ -25,12 +25,14 @@ function removeSealedTree(root) {
   writable(root);
   fs.rmSync(root, { recursive: true, force: true });
 }
+// The ledger every offline root starts from: the lane's disposable fixture (bound by the harness to the supplied
+// manifest's baseline), or the approved ledger itself for a local run. Tests take their baseline from it.
+export const OFFLINE_SOURCE_LEDGER = process.env.OPTION_B_DISPOSABLE_LEDGER || APPROVED_ACQUISITION_LEDGER;
 export function offlineRoot(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bounded-offline-')));
   t.after(() => removeSealedTree(root));
   const ledgerPath = path.join(root, 'acquisition-ledger.jsonl');
-  const sourceLedger = process.env.OPTION_B_DISPOSABLE_LEDGER || APPROVED_ACQUISITION_LEDGER;
-  fs.copyFileSync(sourceLedger, ledgerPath);
+  fs.copyFileSync(OFFLINE_SOURCE_LEDGER, ledgerPath);
   return { root, ledgerPath };
 }
 export function request(overrides = {}) {

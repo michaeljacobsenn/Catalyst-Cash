@@ -5,6 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RECORD_NAME = "native-reviewed-candidate.json";
@@ -42,8 +43,16 @@ function sourceHash() {
     "scripts/native-reviewed-candidate-custody.mjs": hash(fs.readFileSync(path.join(ROOT, "scripts/native-reviewed-candidate-custody.mjs"))),
   });
 }
-function currentBinding() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest.json"), "utf8"));
+// The committed pilot manifest the record names: the approved scope manifest (at HEAD) whose digest is the record's.
+// A digest that no scope manifest carries binds against the canonical manifest, and so refuses.
+export function custodyScopeManifest(manifestDigest) {
+  const manifests = Object.values(A6_PILOT_SCOPES).map((scope) => path.join(ROOT, scope.manifestFile)).filter((file) => fs.existsSync(file))
+    .map((file) => JSON.parse(fs.readFileSync(file, "utf8")));
+  return manifests.find((manifest) => manifest.manifestDigest === manifestDigest)
+    ?? JSON.parse(fs.readFileSync(path.join(ROOT, A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.manifestFile), "utf8"));
+}
+function currentBinding(manifestDigest) {
+  const manifest = custodyScopeManifest(manifestDigest);
   const implementationCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   return { manifestDigest: manifest.manifestDigest, appSnapshotCommit: manifest.applicationSnapshotCommit, implementationCommit, compilerSourceHash: sourceHash() };
 }
@@ -60,7 +69,7 @@ function validRecord(record) {
     || !/^[a-f0-9]{40}$/.test(record.appSnapshotCommit) || !/^[a-f0-9]{40}$/.test(record.implementationCommit)) fail("review record invalid");
   const root = path.resolve(record.candidateRoot);
   if (root !== record.candidateRoot || !fs.existsSync(root) || fs.realpathSync(root) !== root || !fs.lstatSync(root).isDirectory()) fail("review candidate root invalid");
-  const binding = currentBinding();
+  const binding = currentBinding(record.manifestDigest);
   if (record.manifestDigest !== binding.manifestDigest || record.appSnapshotCommit !== binding.appSnapshotCommit
     || record.implementationCommit !== binding.implementationCommit || record.compilerSourceHash !== binding.compilerSourceHash
     || record.tupleDigest !== tuple(record)) fail("review record binding mismatch");

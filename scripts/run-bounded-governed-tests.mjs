@@ -13,6 +13,8 @@ const TRESTLE_BATCH = "/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are
 const FULL_PLIST_HASH = "3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd";
 const LEDGER_PREFIX_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
 const LEDGER_BASELINE_HASH = "8e92a932c4e795b78884d17fd7dd6f99404d07cf1f020bc2d9f1ca5ff8794519";
+// The two-record successor manifest's baseline: the approved ledger at 453 starts (after Stage A).
+const SUCCESSOR_LEDGER_BASELINE_HASH = "3600cc290dba6567dfcb4d2eec27c7c2366201f3279eed7dbaa5f849b7683134";
 const CANONICAL_CANDIDATE_ROOT = "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/opencode/option-b-runtime-20260917-corrected/runtime";
 const CANONICAL_PRIOR_RUNTIME = "/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19";
 const CANONICAL_CONTRACT_COMMIT = "0bac3b8bdcc3418fae68d577be6f82af00a38914";
@@ -130,6 +132,16 @@ const baseline431 = path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefi
 if (sha256(fs.readFileSync(fullPlist)) !== FULL_PLIST_HASH) throw new Error("qualified FULL fixture hash mismatch");
 if (sha256(fs.readFileSync(prefix429)) !== LEDGER_PREFIX_HASH) throw new Error("disposable 429-prefix hash mismatch");
 if (sha256(fs.readFileSync(baseline431)) !== LEDGER_BASELINE_HASH) throw new Error("disposable 431-baseline hash mismatch");
+const baseline453 = path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-453.jsonl");
+if (sha256(fs.readFileSync(baseline453)) !== SUCCESSOR_LEDGER_BASELINE_HASH) throw new Error("disposable 453-baseline hash mismatch");
+// The disposable ledger opens at the supplied manifest's own baseline, pinned by its hash: the historical manifest's
+// 431, or the successor two-record manifest's 453. Any other baseline has no qualified fixture.
+const disposableLedger = manifest.accounting?.baselineStarts === 431 && manifest.accounting.baselineLedgerHash === LEDGER_BASELINE_HASH ? baseline431
+  : manifest.accounting?.baselineStarts === 453 && manifest.accounting.baselineLedgerHash === SUCCESSOR_LEDGER_BASELINE_HASH ? baseline453
+    : null;
+if (disposableLedger === null) throw new Error("no qualified disposable ledger for the manifest's baseline");
+const originalManifestName = path.relative(ROOT, manifestPath).split(path.sep).join("/");
+if (!/^catalog\/option-b-pilot-manifest(-[a-z0-9-]+)?\.json$/.test(originalManifestName)) throw new Error("the supplied manifest is not a checkout pilot manifest");
 if (process.argv.includes("--preflight-only")) {
   if (!launcherBinding) throw new Error("exact commits required for launcher preflight");
   console.log(JSON.stringify({ status: "EXACT_LAUNCHER_VERIFIED", sourceCommit, applicationSnapshotCommit: snapshot, inputDigest: launcherBinding.digest, dependentArtifactsCreated: false }));
@@ -234,7 +246,7 @@ try {
     manifestOriginalHash: sha256(fs.readFileSync(manifestPath)),
     manifestGeneratedHash: sha256(Buffer.from(manifestBytes)),
     selector: { originalHash: selector.originalHash, generatedHash: selector.generatedHash, delta: selector.delta },
-    fixtures: { prefix429: LEDGER_PREFIX_HASH, baseline431: LEDGER_BASELINE_HASH },
+    fixtures: { prefix429: LEDGER_PREFIX_HASH, baseline431: LEDGER_BASELINE_HASH, disposableLedgerSha256: sha256(fs.readFileSync(disposableLedger)) },
   } }));
 
   if (!exactSnapshot) run("canonical installation artifact qualification", process.execPath, [
@@ -257,7 +269,9 @@ try {
     OPTION_B_FROZEN_APP: frozenApp,
     OPTION_B_FULL_PLIST: fullPlist,
     OPTION_B_SELECTION_MODULE: pathToFileURL(selectorPath).href,
-    OPTION_B_DISPOSABLE_LEDGER: baseline431,
+    OPTION_B_DISPOSABLE_LEDGER: disposableLedger,
+    // The supplied manifest's name in the checkout, from which the connected tests re-derive the disposable manifest.
+    OPTION_B_ORIGINAL_MANIFEST: originalManifestName,
   };
   if (exactSnapshot) {
     tupleEnv.OPTION_B_EXACT_TUPLE = "true";

@@ -12,6 +12,8 @@
 //
 // Each scope meters its starts under its own campaign namespace (`campaignPrefix` + group index): one scope's groups
 // are never counted as another's, and neither prefix is a prefix of the other.
+// Each scope names its committed pilot manifest (`manifestFile`, repository-relative); a consumer bound to a manifest
+// digest reads the one scope manifest with that digest, never a path it is handed.
 // The full-catalog denominator is not a scope property: it stays 339 for every scope.
 // This module has no imports: the Worker, the scripts and the watcher runtime (as lib/a6-pilot-scopes.mjs) share it.
 
@@ -21,6 +23,7 @@ export const A6_PILOT_SCOPES = Object.freeze({
   EXACT_TEN_RECORD_CAPTURE: freezeScope({
     decision: "AUTHORIZE_EXACT_TEN_RECORD_CAPTURE",
     campaignPrefix: "approved-option-b-supervised-pilot-20260912-group-",
+    manifestFile: "catalog/option-b-pilot-manifest.json",
     recordIds: [
       "rewards-card:american-airlines-aadvantage-mileup-card",
       "rewards-card:becu-cash-back-credit-card",
@@ -37,6 +40,7 @@ export const A6_PILOT_SCOPES = Object.freeze({
   EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY: freezeScope({
     decision: "AUTHORIZE_EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
     campaignPrefix: "approved-option-b-two-record-pilot-20260929-group-",
+    manifestFile: "catalog/option-b-pilot-manifest-two-record.json",
     recordIds: [
       "rewards-card:onepay-cashrewards-world-mastercard",
       "rewards-card:paypal-cashback-mastercard",

@@ -359,4 +359,22 @@ test('signed revocation cannot prevent interrupted-cutover recovery', async t =>
   assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
   assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
 });
+// A successor manifest (the two-record pilot) binds the authority's ledger by content: it must open with exactly the
+// manifest's baseline bytes, and a signed allocation must cover the baseline. Historical manifests have no such baseline.
+test('a successor manifest refuses an authority ledger or allocation that does not contain its baseline', async t => {
+  const manifest = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST));
+  if (manifest.preparationQualification?.builder === undefined) { t.skip('historical manifest'); return; }
+  const f = await fixture(t);
+  const bytes = fs.readFileSync(f.ledgerPath);
+  const altered = path.join(f.root, 'altered-ledger.jsonl'), shorter = path.join(f.root, 'shorter-ledger.jsonl');
+  const flipped = Buffer.from(bytes); flipped[bytes.indexOf(0x0a) - 2] ^= 1; fs.writeFileSync(altered, flipped);
+  fs.writeFileSync(shorter, bytes.subarray(0, bytes.lastIndexOf(0x0a, bytes.length - 2) + 1));
+  const below = { ...(f.authority.allocation ?? {}), ledgerPrefixRecords: manifest.accounting.baselineStarts - 1 };
+  for (const mutate of [(a) => ({ ...a, ledgerPath: altered }), (a) => ({ ...a, ledgerPath: shorter }), (a) => ({ ...a, allocation: below })]) {
+    fs.writeFileSync(f.authorityFile, JSON.stringify(await f.signAuthority(mutate(f.authority))), { mode: 0o600 });
+    await assert.rejects(api.cutoverExecutableSelection(f.cutover), /UNAUTHORIZED_SELECTION/);
+    assert.equal(fs.existsSync(path.join(f.root, 'current.json')), false);
+  }
+  assert.deepEqual(fs.readFileSync(f.ledgerPath), bytes);
+});
 }

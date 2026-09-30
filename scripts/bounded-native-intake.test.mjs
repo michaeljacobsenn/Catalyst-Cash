@@ -36,9 +36,15 @@ import { provisionTestReviewedCandidateCustody, removeTestReviewedCandidateCusto
 const PILOT_RECORD_IDS = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || new URL("../catalog/option-b-pilot-manifest.json", import.meta.url))).selectedRecords.map(record => record.recordId);
 const SCOPE_SIZE = PILOT_RECORD_IDS.length;
 const SCOPE_NAME = a6PilotScopeNameForRecords(PILOT_RECORD_IDS);
-// The disposable native fixture's eligible records per scope: the ten-record fixture's five, and in the two-record
-// scope only the record that is not given the mismatched adapter.
-const EXPECTED_ELIGIBLE = { 10: 5, 2: 1 }[SCOPE_SIZE];
+// The fixture's reasoned debt, as named below: the two merchant-restricted program cards and the two held Costco cards.
+// Only those inside the manifest's scope count (the two-record scope holds none of them).
+const RESTRICTED_IN_SCOPE = ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].filter(id => PILOT_RECORD_IDS.includes(id));
+const COSTCO_HELD_IN_SCOPE = ["rewards-card:costco-anywhere-visa-business-card-by-citi", "rewards-card:costco-anywhere-visa-card-by-citi"]
+  .filter(id => PILOT_RECORD_IDS.includes(id));
+const FIXTURE_DEBT = RESTRICTED_IN_SCOPE.length + COSTCO_HELD_IN_SCOPE.length;
+const FIXTURE_ELIGIBLE = SCOPE_SIZE - FIXTURE_DEBT;
+// With one further record given the mismatched adapter.
+const EXPECTED_ELIGIBLE = FIXTURE_ELIGIBLE - 1;
 const NATIVE_TEST_ENTRYPOINT = fs.realpathSync(process.argv[1]);
 if (NATIVE_TEST_ENTRYPOINT !== fs.realpathSync(fileURLToPath(import.meta.url))) throw new TypeError('native custody test entrypoint refused');
 register('./bounded-native-loader.mjs', import.meta.url);
@@ -316,7 +322,8 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const capability = nativeAuthority.capability;
   const compiled = nativeAuthority;
-  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount + recoveredRevalidationStarts, 11);
+  // One dispatch per selected record, plus the one recovered revalidation.
+  assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount + recoveredRevalidationStarts, SCOPE_SIZE + 1);
   const compiledBridgeHash = compiled.receipt.nativeRecordProofBridge.bundleCanonicalHash;
   const originalOutcome = structuredClone(compiled.outcomes[0]);
   compiled.receipt.nativeRecordProofBridge.bundleCanonicalHash = "0".repeat(64);
@@ -334,7 +341,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.equal(resolvedJoined.compilerOutcomes.length, SCOPE_SIZE);
   assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
   assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));
-  assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, 6);
+  assert.equal(resolvedJoined.compilerOutcomes.filter(row => row.runtimeBindingPrepared).length, FIXTURE_ELIGIBLE);
   const joinedOutcome = structuredClone(resolvedJoined.compilerOutcomes[0]);
   const joinedBridgeHash = resolvedJoined.receipt.nativeRecordProofBridge.bundleCanonicalHash;
   resolvedJoined.compilerOutcomes[0].reasonCodes.push("CALLER_MUTATION");
@@ -347,7 +354,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   assert.equal(joinedEvidence.errors.length, 0, JSON.stringify(joinedEvidence.errors));
   assert.equal(joinedEvidence.rows.filter(row => row.state === "VERIFIED"
-    && row.surfaceId === "REWARDS_CATALOG").length, 6);
+    && row.surfaceId === "REWARDS_CATALOG").length, FIXTURE_ELIGIBLE);
   assert.equal(joinedEvidence.rows.filter(row => row.recordId.includes("costco-anywhere-visa")
     && row.state === "VERIFIED").length, 0);
   assert.equal(joinedEvidence.rows.filter(row => ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].includes(row.recordId)
@@ -463,7 +470,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal((await ota.validateSignedOtaCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle })).valid, true);
   assert.equal((await ota.applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle, cache: true })).accepted, true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 6, unavailable: 333, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 339 - FIXTURE_ELIGIBLE, denominator: 339 });
   const eligibleCardName = c.pilot.selectedRecords.find((record) =>
     record.cardName === "BECU Cash Back Credit Card").cardName;
   const eligibleEvidence = rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now));
@@ -475,7 +482,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.ok(storage.get(ota.OTA_VERIFIED_CATALOG_ENVELOPE_KEY));
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal(await ota.injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle }), true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: 6, unavailable: 333, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 339 - FIXTURE_ELIGIBLE, denominator: 339 });
   assert.equal(rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now)).eligible, true);
   assert.equal(rewards.getHomeRewardRuleEvidence("Costco Anywhere Visa Card by Citi").eligible, false);
   const otherState = path.join(f.root, 'untrusted-caller-ledger'); fs.mkdirSync(otherState);
@@ -495,20 +502,18 @@ test('actual admitted bytes and original watcher receipts reach full native veri
     compiled.receipt.boundedDispatchProvenance), /exactly one approved scope/);
   const crossRecord = structuredClone(complete.bindings); crossRecord[0].recordId = 'rewards-card:unselected-record';
   assert.throws(() => verifyBoundedNativeCohort(crossRecord, compiled.receipt.boundedDispatchProvenance), /exact manifest/);
-  assert.equal(Object.keys(compiled.receipt.rows).length, 6);
+  assert.equal(Object.keys(compiled.receipt.rows).length, FIXTURE_ELIGIBLE);
   assert.equal(compiled.outcomes.length, SCOPE_SIZE);
-  assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, 6);
+  assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, FIXTURE_ELIGIBLE);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 6,
-    selectedDebtRecordCount: 4, unavailableRecordCount: 333,
+    recordDenominator: 339, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE,
+    selectedDebtRecordCount: FIXTURE_DEBT, unavailableRecordCount: 339 - FIXTURE_ELIGIBLE,
   });
   // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
   assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH")).map(r => r.recordId).sort(),
-    ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
-  assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED")).map(r => r.recordId), [
-    "rewards-card:costco-anywhere-visa-business-card-by-citi",
-    "rewards-card:costco-anywhere-visa-card-by-citi",
-  ]);
+    RESTRICTED_IN_SCOPE);
+  assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED")).map(r => r.recordId),
+    COSTCO_HELD_IN_SCOPE);
   const receipts = JSON.parse(complete.release.documents['receipt-bridge.json'].artifacts.find(a => a.name === 'transport-provenance-receipts.json')
     ? Buffer.from(complete.release.documents['receipt-bridge.json'].artifacts.find(a => a.name === 'transport-provenance-receipts.json').bytesBase64, 'base64') : '[]');
   const recoveredReceipt = receipts.find(receipt => receipt.sourceId === recoveredSource.sourceId);
@@ -596,13 +601,13 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
   });
   assert.equal(compiled.outcomes.length, SCOPE_SIZE);
   assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, SCOPE_SIZE);
-  assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, 5);
+  assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, FIXTURE_ELIGIBLE - 1);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: 10, eligibleRecordCount: 5,
-    selectedDebtRecordCount: 5, unavailableRecordCount: 334,
+    recordDenominator: 339, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE - 1,
+    selectedDebtRecordCount: FIXTURE_DEBT + 1, unavailableRecordCount: 339 - (FIXTURE_ELIGIBLE - 1),
   });
   assert.deepEqual(compiled.outcomes.filter(outcome => outcome.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
-    .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
+    .map(outcome => outcome.recordId).sort(), RESTRICTED_IN_SCOPE);
 });
 
 test("native-valid adapter mismatch propagates through joined evidence into a local OTA debt", async t => {

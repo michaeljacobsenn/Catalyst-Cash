@@ -220,6 +220,18 @@ export async function verifyExecutableSelection(directory) {
   verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
   return { ...doc, directory };
 }
+// The sha256 of a ledger's first `lines` lines (each with its newline), or null when it has fewer or cannot be read.
+function ledgerBaselineHash(file, lines) {
+  let bytes;
+  try { bytes = readRegular(file); } catch { return null; }
+  let end = 0;
+  for (let line = 0; line < lines; line += 1) {
+    const next = bytes.indexOf(0x0a, end);
+    if (next < 0) return null;
+    end = next + 1;
+  }
+  return hash(bytes.subarray(0, end));
+}
 async function authorization(root, stage, file, { restoreOnly = false, authorityBytes = null } = {}) {
   const bytes = authorityBytes || readRegular(file);
   const stat = authorityBytes ? null : fs.statSync(file);
@@ -231,13 +243,20 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
     || a.type !== 'governed-bounded-pilot-authorization' || a.manifestDigest !== stage.manifestDigest
     || a.appSnapshotCommit !== stage.app.applicationSnapshotCommit || a.runtimeRootHash !== stage.candidate.rootHash || a.selectionHash !== stage.selectionHash
     || a.closedAggregates !== true || a6PilotScope(a.scope) === null) fail('UNAUTHORIZED_SELECTION');
-  // The authority's scope is exactly the staged manifest's records; a successor manifest's ledger baseline lies inside the
-  // authority's own allocation prefix of the same ledger (the grant it spends under).
+  // The authority's scope is exactly the staged manifest's records. A successor manifest's ledger baseline lies inside
+  // the authority's own allocation prefix of the ledger it spends: that ledger opens with exactly the baseline's bytes
+  // (its first `baselineStarts` lines hash to `baselineLedgerHash`), and a SUPERVISED authority spends the manifest's
+  // own ledger. An offline qualification spends a disposable copy, bound by the same content.
   const stagedManifest = JSON.parse(readRegular(stage.manifestFile));
   if (!isExactA6PilotScope(a.scope, stagedManifest.selectedRecords?.map((record) => record.recordId))) fail('UNAUTHORIZED_SELECTION');
-  if (stagedManifest.preparationQualification?.builder !== undefined && (a.ledgerPath !== stagedManifest.accounting.ledgerPath
-    || !Number.isSafeInteger(a.allocation?.ledgerPrefixRecords) || a.allocation.ledgerPrefixRecords < stagedManifest.accounting.baselineStarts)) {
-    fail('UNAUTHORIZED_SELECTION');
+  if (stagedManifest.preparationQualification?.builder !== undefined) {
+    const { baselineStarts, baselineLedgerHash, ledgerPath } = stagedManifest.accounting;
+    // SUPERVISED also needs its signed allocation (admission refuses an allocation-free start anyway); an offline
+    // qualification's allocation, when it carries one, is held to the same prefix.
+    const prefix = a.allocation?.ledgerPrefixRecords;
+    if (typeof a.ledgerPath !== 'string' || ledgerBaselineHash(a.ledgerPath, baselineStarts) !== baselineLedgerHash
+      || (!offline && (a.ledgerPath !== ledgerPath || a.allocation === undefined))
+      || (a.allocation !== undefined && (!Number.isSafeInteger(prefix) || prefix < baselineStarts))) fail('UNAUTHORIZED_SELECTION');
   }
   if (offline ? !root.startsWith(path.dirname(file) + path.sep) || !root.split(path.sep).some(p => p.startsWith('bounded-offline-'))
     : root !== destination || path.resolve(file) !== fixed || a.mode !== 'SUPERVISED') fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');

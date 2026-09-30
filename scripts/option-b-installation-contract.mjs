@@ -8,7 +8,7 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { acquisitionState } from './acquisition-grant-ledger.mjs';
 import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
-import { a6PilotScope, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
+import { A6_PILOT_SCOPES, a6PilotScope, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BINDING = Object.freeze({
@@ -62,6 +62,15 @@ export function readRegular(file) {
     return fs.readFileSync(fd);
   } finally { fs.closeSync(fd); }
 }
+// The committed pilot manifest this contract is bound to: the approved scope manifest in `repository` whose digest is
+// BINDING.manifestDigest. When none carries it, the canonical file is read (and its digest check refuses as before).
+export function boundPilotManifestFile(repository) {
+  for (const scope of Object.values(A6_PILOT_SCOPES)) {
+    const file = path.join(repository, scope.manifestFile);
+    if (fs.existsSync(file) && JSON.parse(readRegular(file)).manifestDigest === BINDING.manifestDigest) return scope.manifestFile;
+  }
+  return A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.manifestFile;
+}
 export function acceptedBytes(relative) {
   return execFileSync('git', ['show', BINDING.acceptedCommit + ':' + relative], { cwd: REPOSITORY, maxBuffer: 32 * 1024 * 1024 });
 }
@@ -105,7 +114,7 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     if (hash(actual) !== hash(expected)) fail('dependency mismatch: ' + relative);
     dependencies[relative] = hash(actual);
   }
-  const manifest = JSON.parse(readRegular(path.join(repository, 'catalog/option-b-pilot-manifest.json')));
+  const manifest = JSON.parse(readRegular(path.join(repository, boundPilotManifestFile(repository))));
   validateBoundedPilotManifest(manifest, BINDING.manifestDigest, BINDING.pilotSnapshot);
   // The manifest's approved scope. A historical manifest is the ten-record scope at the 431 baseline; a successor
   // manifest names its scope, and its baseline is checked against the ledger below.
@@ -192,7 +201,7 @@ function directBoundedBlueprintConfig(result, output) {
   environment.CC_REPO = result.repository;
   return { Label: 'com.catalystcash.catalog-control', Disabled: true,
     ProgramArguments: [result.full.ProgramArguments[0], path.join(result.candidate.root, 'tools/run-bounded-pilot.mjs'),
-      '--pilot-manifest', path.join(result.repository, 'catalog/option-b-pilot-manifest.json'),
+      '--pilot-manifest', path.join(result.repository, boundPilotManifestFile(result.repository)),
       '--pilot-manifest-digest', BINDING.manifestDigest, '--release-bundle', release.directory,
       '--release-binding', release.bindingReceipt, '--expected-app-commit', BINDING.pilotSnapshot,
       '--max-bundle-age-seconds', String(release.maxBundleAgeSeconds)],

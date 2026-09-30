@@ -79,7 +79,10 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   assert.equal(process.env.OPTION_B_EXACT_TUPLE, "true", "exact governed harness required");
   const candidateRoot = process.env.OPTION_B_CANDIDATE_ROOT, frozenApp = process.env.OPTION_B_FROZEN_APP, manifestFile = process.env.OPTION_B_MANIFEST;
   const pilot = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  const originalManifest = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest.json"), "utf8"));
+  // The manifest the harness was given (the canonical ten-record one, or the two-record successor), read from this checkout.
+  const originalManifestName = process.env.OPTION_B_ORIGINAL_MANIFEST || "catalog/option-b-pilot-manifest.json";
+  assert.match(originalManifestName, /^catalog\/option-b-pilot-manifest(-[a-z0-9-]+)?\.json$/);
+  const originalManifest = JSON.parse(fs.readFileSync(path.join(ROOT, originalManifestName), "utf8"));
   const exactTuple = resolveExactTuple(pilot.localMaintenanceTuple, candidateRoot);
   const { verifyRuntimePackageIntegrity } = await native("lib/runtime-package-integrity.mjs");
   const runtimeRootHash = verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash;
@@ -109,6 +112,8 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const scope = a6PilotScopeNameForRecords(pilot.selectedRecords.map((row) => row.recordId));
   assert.ok(scope, "the supplied manifest is exactly an approved scope");
   const groups = pilot.sourceGroups.length;
+  // The disposable ledger opens at the manifest's own baseline (431, or the two-record successor's 453).
+  const baseline = pilot.accounting.baselineStarts;
   for (let group = 0; group < groups; group += 1) seed(h.ledgerPath, 1, group, scope);
   const ledgerPrefix = fs.readFileSync(h.ledgerPath);
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
@@ -130,9 +135,9 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "paired-test-allocation",
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash,
-    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: 431 + groups, ledgerPrefixStarts: 431 + groups,
-    globalConsumedStarts: 431 + groups, pilotConsumedStarts: groups, groupConsumedStarts: Array(groups).fill(1),
-    futurePilotStarts: 4 * groups, futureGroupStarts: Array(groups).fill(4), choiceARemainingStarts: 138 - 5 * groups, reserveStarts: 31, globalCeiling: 600 };
+    ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: baseline + groups, ledgerPrefixStarts: baseline + groups,
+    globalConsumedStarts: baseline + groups, pilotConsumedStarts: groups, groupConsumedStarts: Array(groups).fill(1),
+    futurePilotStarts: 4 * groups, futureGroupStarts: Array(groups).fill(4), choiceARemainingStarts: 569 - baseline - 5 * groups, reserveStarts: 31, globalCeiling: 600 };
   const standingPolicy = await signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil });
   const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope,
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
@@ -146,7 +151,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
         trustStoreSha256: roleAuthority.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }];
     })),
     watcherEnvironment, standingPolicy, allocation,
-    budget: { baselineStarts: 431 + groups, choiceARemainingStarts: 138 - 5 * groups, globalCeiling: 600, pilotMaxStarts: 4 * groups, reserveStarts: 31, sourceGroupMaxStarts: 4 },
+    budget: { baselineStarts: baseline + groups, choiceARemainingStarts: 569 - baseline - 5 * groups, globalCeiling: 600, pilotMaxStarts: 4 * groups, reserveStarts: 31, sourceGroupMaxStarts: 4 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   const shared = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", lifecycleId, authorityId: lifecycleId + "-e1",
     authorityEpoch: 1, supersedes: null, scope, allocation, standingPolicy, closedAggregates: true,

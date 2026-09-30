@@ -95,7 +95,7 @@ function read(root) {
   requireValue(state.schemaVersion === 1 && state.mode === "LOCAL_ONLY" && token(state.owner) && Number.isSafeInteger(state.epoch) && state.epoch > 0 && Array.isArray(state.rows), "INVALID_SCOPED_OCCURRENCE_STATE");
   const ids = new Set();
   for (const row of state.rows) {
-    requireValue(/^daily:\d{4}-\d\d-\d\d$/.test(row.id) && !ids.has(row.id) && ["CLAIMED", "COMPLETED", "FAILED", "REPORT_PENDING", "REPORT_CONFLICT"].includes(row.status) && HASH.test(row.selectionHash) && Array.isArray(row.cohort) && row.cohort.length === 10 && row.cohort.every(token) && new Set(row.cohort).size === 10, "INVALID_SCOPED_OCCURRENCE_ROW");
+    requireValue(/^daily:\d{4}-\d\d-\d\d$/.test(row.id) && !ids.has(row.id) && ["CLAIMED", "COMPLETED", "FAILED", "REPORT_PENDING", "REPORT_CONFLICT"].includes(row.status) && HASH.test(row.selectionHash) && Array.isArray(row.cohort) && row.cohort.every(token) && a6PilotScopeNameForRecords(row.cohort) !== null, "INVALID_SCOPED_OCCURRENCE_ROW");
     verifyPersistedScopedAuthorityEvidence(row);
     ids.add(row.id);
   }
