@@ -1,6 +1,7 @@
 import { webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { compilerAttestationHash, signCompilerAttestation, verifyCompilerAttestation } from "./a6CompilerAttestation.js";
+import { compilerAttestationHash, isApprovedA6ScopeSize, signCompilerAttestation, verifyCompilerAttestation } from "./a6CompilerAttestation.js";
+import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
 
 const H = (digit) => digit.repeat(64);
 const at = "2026-09-18T21:00:00.000Z";
@@ -29,5 +30,15 @@ describe("a6 compiler delivery attestation", () => {
     const digest = await compilerAttestationHash(signed, { subtle: webcrypto.subtle });
     expect(digest).toMatch(/^[a-f0-9]{64}$/);
     await expect(verifyCompilerAttestation({ ...signed, predecessorHash: H("8") }, { publicKeySpkiBase64Url, subtle: webcrypto.subtle, now: new Date(at) })).rejects.toThrow("a6_compiler_attestation_signature_invalid");
+  });
+});
+
+// The attestation module states the approved scope sizes itself (so the app bundle does not carry the scope table); it
+// must accept exactly the sizes of the approved scopes, no more and no fewer.
+describe("approved scope sizes", () => {
+  it("are exactly the approved scopes' sizes", () => {
+    const sizes = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
+    for (let count = 0; count <= 339; count += 1) expect(isApprovedA6ScopeSize(count), String(count)).toBe(sizes.has(count));
+    expect(isApprovedA6ScopeSize("10")).toBe(false);
   });
 });

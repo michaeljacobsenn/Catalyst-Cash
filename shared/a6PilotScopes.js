@@ -17,10 +17,11 @@
 // The full-catalog denominator is not a scope property: it stays 339 for every scope.
 // This module has no imports: the Worker, the scripts and the watcher runtime (as lib/a6-pilot-scopes.mjs) share it.
 
+// Pure construction (annotated so a bundle that never reads the table, such as the app's, drops it entirely).
 const freezeScope = (scope) => Object.freeze({ ...scope, recordIds: Object.freeze([...scope.recordIds].sort()) });
 
-export const A6_PILOT_SCOPES = Object.freeze({
-  EXACT_TEN_RECORD_CAPTURE: freezeScope({
+export const A6_PILOT_SCOPES = /* @__PURE__ */ Object.freeze({
+  EXACT_TEN_RECORD_CAPTURE: /* @__PURE__ */ freezeScope({
     decision: "AUTHORIZE_EXACT_TEN_RECORD_CAPTURE",
     campaignPrefix: "approved-option-b-supervised-pilot-20260912-group-",
     manifestFile: "catalog/option-b-pilot-manifest.json",
@@ -37,7 +38,7 @@ export const A6_PILOT_SCOPES = Object.freeze({
       "rewards-card:t-mobile-visa",
     ],
   }),
-  EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY: freezeScope({
+  EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY: /* @__PURE__ */ freezeScope({
     decision: "AUTHORIZE_EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
     campaignPrefix: "approved-option-b-two-record-pilot-20260929-group-",
     manifestFile: "catalog/option-b-pilot-manifest-two-record.json",

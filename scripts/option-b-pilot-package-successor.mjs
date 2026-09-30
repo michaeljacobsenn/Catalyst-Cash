@@ -18,7 +18,6 @@
 // changed keeps no retained native preparation (the retained bytes are another page's); its native proof comes
 // from the governed capture at admission, like every record's current proof. A corrected record keeps its retained
 // native bytes, but not the retained observation's semantic fields, which described the uncorrected row.
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";

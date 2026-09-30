@@ -1,6 +1,4 @@
 // Domain-separated, WebCrypto-compatible compiler delivery attestation.
-import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
-
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CONTEXT = "CATALYST_A6_COMPILER_DELIVERY_V1";
@@ -24,9 +22,10 @@ function hash(value) { return typeof value === "string" && HASH.test(value); }
 function unsigned(attestation) { const { signature: _signature, ...value } = attestation; return value; }
 
 export function compilerAttestationPayload(attestation) { return CONTEXT + "\0" + canonical(unsigned(attestation)); }
-// The selected count is an approved scope's size; the delivery route binds the outcomes' identities to the issued
-// authority's scope.
-const SCOPE_SIZES = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
+// The selected count is an approved scope's size: the sizes of shared/a6PilotScopes.js's scopes, stated here so the app
+// bundle that validates attestations does not carry the scope table (a6CompilerAttestation.test holds them equal). The
+// delivery route binds the outcomes' identities to the issued authority's scope before anything is signed.
+export function isApprovedA6ScopeSize(count) { return count === 2 || count === 10; }
 
 export function validateCompilerAttestation(attestation, { now = new Date(), binding = null } = {}) {
   if (!exact(attestation, KEYS) || attestation.type !== "a6-compiler-delivery-attestation-v1" || !token(attestation.compilerKeyId)
@@ -34,7 +33,7 @@ export function validateCompilerAttestation(attestation, { now = new Date(), bin
     || !Number.isSafeInteger(attestation.authorityEpoch) || attestation.authorityEpoch < 1
     || !Number.isSafeInteger(attestation.sequence) || attestation.sequence < 1
     || !Number.isSafeInteger(attestation.recordDenominator) || attestation.recordDenominator !== 339
-    || !Number.isSafeInteger(attestation.selectedRecordCount) || !SCOPE_SIZES.has(attestation.selectedRecordCount)
+    || !Number.isSafeInteger(attestation.selectedRecordCount) || !isApprovedA6ScopeSize(attestation.selectedRecordCount)
     || !Number.isSafeInteger(attestation.eligibleRecordCount) || attestation.eligibleRecordCount < 0 || attestation.eligibleRecordCount > attestation.selectedRecordCount
     || !Number.isSafeInteger(attestation.selectedDebtRecordCount) || attestation.selectedDebtRecordCount !== attestation.selectedRecordCount - attestation.eligibleRecordCount
     || !Number.isSafeInteger(attestation.unavailableRecordCount) || attestation.unavailableRecordCount !== attestation.recordDenominator - attestation.eligibleRecordCount
