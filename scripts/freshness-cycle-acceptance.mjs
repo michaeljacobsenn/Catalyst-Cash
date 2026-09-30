@@ -17,17 +17,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { retainedPrefixBoundary, PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
-import { A6_PILOT_RECORD_DENOMINATOR, a6PilotScope, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { A6_PILOT_RECORD_DENOMINATOR, A6_PILOT_SCOPES, a6PilotScope, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
-/** The agreed pilot scope. The compiler enforces the same two numbers (`bounded-scoped-compiler.mjs`). */
+/**
+ * The original ten-record scope's figures and campaign namespace, derived from the approved scope table and kept for
+ * that scope's existing callers. A day is evaluated against its allocation's named scope (`dayScopeOf`), never these.
+ */
 export const PILOT_SCOPE = Object.freeze({
-  recordDenominator: 339,
-  selectedRecordCount: 10,
+  recordDenominator: A6_PILOT_RECORD_DENOMINATOR,
+  selectedRecordCount: A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds.length,
   surfaceIds: Object.freeze(["REWARDS_CATALOG", "ROTATING_CATEGORIES"]),
 });
 
-/** The scoped cycle's own campaigns, one per source group. */
-export const SCOPED_CAMPAIGN_PREFIX = "approved-option-b-supervised-pilot-20260912-group-";
+/** The ten-record scope's campaign namespace (one campaign per source group); see `PILOT_SCOPE`. */
+export const SCOPED_CAMPAIGN_PREFIX = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.campaignPrefix;
 const TOKEN = /^[A-Z][A-Z0-9_]{2,63}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
 const fail = (code) => { throw Object.assign(new TypeError("cycle acceptance: " + code), { code }); };

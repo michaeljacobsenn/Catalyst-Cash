@@ -105,7 +105,8 @@ describe("v36.1 chained migration for the approved A6 pilot scopes", () => {
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   }, 240_000);
 
-  it("pins the scope table's accepted content in the floors: changing an approved scope needs a new acceptance", () => {
+  // The content pin itself is enforced by the floor check (catalog-surface-floors.mjs); this asserts the floors own it.
+  it("records the scope table as an owned APP_RUNTIME_CONFIG signal and a reachable component in the floors", () => {
     const floors = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-inventory-floors.json"), "utf8"));
     const surface = floors.surfaces.find((entry) => entry.id === "APP_RUNTIME_CONFIG");
     const signal = JSON.stringify(surface).includes(SCOPE_SIGNAL);

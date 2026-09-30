@@ -97,5 +97,20 @@ describe("compiler delivery Worker route", () => {
     expect(await refusedUnder(null)).toBe(400);
     expect(await refusedUnder("EXACT_NINE_RECORD_CAPTURE")).toBe(400);
     expect(signingCalls).toBe(1);
+    // A database fault while reading the issued authority's scope is the service's, not the caller's: 503, logged,
+    // and its message never returned (review R2 SF1).
+    class ScopeFaultD1 extends DeliveryD1 {
+      prepare(sql) {
+        if (!sql.includes("a6_authority_issuances")) return super.prepare(sql);
+        return { bind: () => ({ first: async () => { throw new Error("D1_INTERNAL_DETAIL"); } }) };
+      }
+    }
+    const logged = [];
+    const faulted = await handleCatalogControlCompilerDeliveryRoute({ request: request({ attestation, envelope, outcomes }), url: routeUrl,
+      env: { ...env, DB: new ScopeFaultD1() }, dependencies, workerLog: (_env, level, _scope, message) => logged.push([level, message]) });
+    expect(faulted.status).toBe(503);
+    expect(await faulted.json()).toEqual({ error: "a6_compiler_delivery_unavailable" });
+    expect(logged.some(([level]) => level === "error")).toBe(true);
+    expect(signingCalls).toBe(1);
   });
 });

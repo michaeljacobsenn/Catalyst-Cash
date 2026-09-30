@@ -149,7 +149,19 @@ export async function handleCatalogControlCompilerDeliveryRoute({ request, url, 
   let attestation;
   try {
     attestation = await verifyCompilerAttestation(body.value.attestation, { ...configuration, now, binding: configuration.binding });
-    const scope = await issuedAuthorityScope(env.DB, attestation.authorityId, attestation.authorityEpoch);
+  } catch (error) {
+    return jsonResponse({ error: String(error?.message || "a6_compiler_delivery_invalid") }, 400);
+  }
+  // Reading the issued authority's scope is the service's own dependency: a database fault is logged and unavailable,
+  // never reported to the caller as its input error.
+  let scope;
+  try {
+    scope = await issuedAuthorityScope(env.DB, attestation.authorityId, attestation.authorityEpoch);
+  } catch (error) {
+    workerLog?.(env, "error", "catalog-control", "Compiler delivery authority scope lookup failed.", { error });
+    return jsonResponse({ error: "a6_compiler_delivery_unavailable" }, 503);
+  }
+  try {
     if (!validOutcomes(body.value.outcomes, attestation, scope)
       || !validProjection(body.value.envelope, body.value.outcomes, attestation)
       || body.value.envelope?.RECORD_CURRENTNESS?.appSnapshotCommit !== attestation.appSnapshotCommit
