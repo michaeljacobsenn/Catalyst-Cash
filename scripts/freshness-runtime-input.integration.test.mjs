@@ -47,7 +47,10 @@ it("prepares through the real CLI without personal paths and exports identical i
     // shared/a6PilotScopes.js), lib/a6-bounded-watcher-admission.mjs, lib/a6-pilot-allocation.mjs,
     // lib/bounded-campaign.mjs and lib/bounded-pilot-authorization.mjs (the bounded-executable patch files), and
     // the package manifest and candidate record of those bytes.
-    outputRootHash: "682bba15e3424fce2d15c8315f2e5817b4e7c0626c654ea8e41bab602f41d889",
+    // Re-pinned for the scope table's pure construction (R2 bundle fix, 2026-09-30): reproduced twice from 66073309,
+    // and 682bba15… reproduced from e1f0573a; the tree differs only in lib/a6-pilot-scopes.mjs (byte-equal to
+    // shared/a6PilotScopes.js) and the package manifest and candidate record of its hash.
+    outputRootHash: "f939e63ac37cbba60d858ee6bd16a5fbdf6255c0aea88f53b343f95080770f82",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
