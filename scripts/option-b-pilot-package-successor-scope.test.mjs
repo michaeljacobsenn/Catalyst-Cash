@@ -23,6 +23,20 @@ describe.skipIf(!mounted)("the successor builder's approved scope", () => {
     corrections: [], censusSha256: mounted ? sha256(fs.readFileSync(DEFAULT_CENSUS_PATH)) : "0".repeat(64),
     ledgerBaseline: { starts: ledger.toString().split("\n").length - 1, prefixSha256: sha256(ledger) } };
 
+  // The pilot plan projection holds each selected record to its manifest by serialized bytes (key order included).
+  it("emits each record's identity and pinned fields byte-identical to the historical ten-record manifest's", async () => {
+    const body = await buildSuccessorPilotManifestBody({ ...args, scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" });
+    const historical = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url)));
+    for (const record of body.selectedRecords) {
+      const prior = historical.selectedRecords.find((row) => row.recordId === record.recordId);
+      for (const field of ["cardName", "surfaceId", "recordId", "recordValueHash", "proofTargetHash", "adapterId", "adapterContractHash",
+        "sourceAuthority", "freshnessSlaDays", "sourceUrl", "sourceHost", "allowedHosts", "claimSetHash", "rowFactHash",
+        "sourcePolicyHash", "requiredAssertions"]) {
+        expect(JSON.stringify(record[field]), `${record.recordId} ${field}`).toBe(JSON.stringify(prior[field]));
+      }
+    }
+  });
+
   it("builds exactly the two-record scope from the basis, with its own counts and the full denominator", async () => {
     const body = await buildSuccessorPilotManifestBody({ ...args, scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" });
     expect(body.selectedRecords.map((record) => record.recordId).sort()).toEqual([...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds]);

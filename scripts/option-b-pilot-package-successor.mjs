@@ -152,9 +152,13 @@ function deriveRecord({ catalog, cardName, census, rewardsRegistry, rewardsContr
   const policy = buildTypedRecordProofPolicy({ surfaceId: "REWARDS_CATALOG", recordId, value: recordValue, tombstone: false },
     { adapterContractHash });
   if (policy.errors.length) fail("SUCCESSOR_POLICY_INVALID", cardName);
-  const requiredAssertions = policy.requiredAssertions.map((assertion) => ({
-    ...assertion, value: jsonPointerValue(recordValue, assertion.fieldPath),
-  })).sort((left, right) => left.proofUnit.localeCompare(right.proofUnit));
+  // The app watch plan's exact assertion shape and key order (`catalog-record-watch-plan.mjs` ASSERTION_KEYS), which the
+  // pilot plan projection compares byte for byte: a policy assertion with any other key is refused, never dropped.
+  const requiredAssertions = policy.requiredAssertions.map((assertion) => {
+    if (Object.keys(assertion).sort().join() !== POLICY_ASSERTION_KEYS) fail("SUCCESSOR_POLICY_INVALID", cardName);
+    return { proofUnit: assertion.proofUnit, fieldPath: assertion.fieldPath, fieldPattern: assertion.fieldPattern,
+      role: assertion.role, type: assertion.type, value: jsonPointerValue(recordValue, assertion.fieldPath), valueHash: assertion.valueHash };
+  }).sort((left, right) => left.proofUnit.localeCompare(right.proofUnit));
   const record = {
     cardName, surfaceId: "REWARDS_CATALOG", recordId, recordValueHash: sha256Canonical(recordValue),
     proofTargetHash: policy.proofTargetHash, adapterId: policy.adapterId, adapterContractHash,
@@ -470,7 +474,9 @@ const SNAPSHOT_ALLOWED_CHANGES = new Set([
   "scripts/option-b-pilot-package-successor.ledger.test.mjs", "scripts/test-fixtures/pr3-successor/test-rehearsal-observations.json",
   "scripts/test-fixtures/pr3-successor/test-rehearsal-ledger.jsonl",
   "scripts/stage-b-allowance.mjs", "scripts/stage-b-allowance.test.mjs",
+  "catalog/option-b-pilot-manifest-two-record.json",
 ]);
+const POLICY_ASSERTION_KEYS = ["fieldPath", "fieldPattern", "proofUnit", "role", "type", "valueHash"].join();
 const UNTRACKED_IGNORED = (name) => name === ".roomodes" || name.startsWith(".roo/") || name.startsWith(".local-test-logs/");
 // The three modules the exact qualification harness writes into its own implementation checkout (the same set
 // `freshness-exact-tuple.mjs` admits as GENERATED). They are tolerated only when the caller is one of those generated

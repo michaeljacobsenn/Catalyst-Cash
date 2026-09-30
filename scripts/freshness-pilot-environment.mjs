@@ -488,6 +488,13 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     if (records.length !== cohort.size) {
       fail("PILOT_COHORT_NOT_IN_PLAN", [...cohort].filter((id) => !records.some((record) => record.recordId === id)).join(","));
     }
+    // Membership is not enough: the registered plan spans the catalog, and only the manifest's selected records are
+    // transport-eligible in it. The day's named scope must be exactly those, so a descriptor for one approved scope can
+    // never run against a release built for another.
+    const planCohort = plan.records.filter((record) => record.transportEligible === true).map((record) => record.recordId);
+    if (!isExactA6PilotScope(descriptor.acceptance.scope, planCohort)) {
+      fail("PILOT_COHORT_NOT_PLAN_SCOPE", `${descriptor.acceptance.scope} against ${planCohort.length} transport-eligible plan records`);
+    }
     const sources = registeredSources(ledger);
     const sourceByRecord = new Map(records.map((record) => [record.surfaceId + "\u0000" + record.recordId, sourceForRecord(sources, record)]));
     const cohortSourceIds = sortedUnique([...sourceByRecord.values()].map((source) => source.sourceId));

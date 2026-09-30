@@ -57,7 +57,7 @@ import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
-import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { A6_PILOT_SCOPES, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 // As in bounded-paired-entry: the protected selector hands the child an environment without
 // TMPDIR, so this process aligns its own temporary root with the child's before creating any.
@@ -374,7 +374,13 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     try { await run(); } finally { fs.renameSync(approvalSets + ".aside", approvalSets); }
   } });
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: [...d.cohort.hosts.slice(1), "substituted.example.test"] } }), "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH");
-  await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_COHORT_NOT_IN_PLAN");
+  // A substituted record is not the named scope's: refused at the descriptor, before the plan is read.
+  await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: [...d.cohort.recordIds.slice(1), "rewards-card:not-in-the-pilot"] } }), "PILOT_ENVIRONMENT_INVALID");
+  // Another approved scope, exactly and consistently named, against the plan registered for this manifest's scope.
+  const otherScope = scope === "EXACT_TEN_RECORD_CAPTURE" ? "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" : "EXACT_TEN_RECORD_CAPTURE";
+  const otherIds = [...A6_PILOT_SCOPES[otherScope].recordIds];
+  await refuse((d) => ({ ...d, cohort: { ...d.cohort, recordIds: otherIds },
+    acceptance: { ...d.acceptance, scope: otherScope, eligibleRecordCoverageFloor: otherIds.length } }), "PILOT_COHORT_NOT_PLAN_SCOPE");
   await refuse((d) => ({ ...d, runtime: { ...d.runtime, rootHash: "0".repeat(64) } }), "PILOT_RUNTIME_UNVERIFIED");
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, controlContractHash: f.control.hashJson("some-other-guidance") } }), "PILOT_GUIDANCE_MISMATCH");
   await refuse((d) => ({ ...d, guidance: { ...d.guidance, enforcementBundleHash: f.control.hashJson("some-other-enforcement") } }), "PILOT_GUIDANCE_MISMATCH");
