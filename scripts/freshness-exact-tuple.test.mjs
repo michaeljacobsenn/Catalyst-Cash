@@ -24,7 +24,7 @@ function fixture({ launcher = false, omitted = null } = {}) {
     fs.copyFileSync(new URL("../shared/a6PilotScopes.js", import.meta.url), path.join(root, "shared/a6PilotScopes.js"));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
     fs.mkdirSync(path.join(root, "scripts/test-fixtures"));
-    for (const name of ["qualified-full.plist", "approved-ledger-prefix-429.jsonl", "approved-ledger-prefix-431.jsonl"]) fs.copyFileSync(new URL(`./test-fixtures/${name}`, import.meta.url), path.join(root, "scripts/test-fixtures", name));
+    for (const name of ["qualified-full.plist", "approved-ledger-prefix-429.jsonl", "approved-ledger-prefix-431.jsonl", "approved-ledger-prefix-453.jsonl"]) fs.copyFileSync(new URL(`./test-fixtures/${name}`, import.meta.url), path.join(root, "scripts/test-fixtures", name));
     fs.mkdirSync(path.join(root, "catalog"));
     fs.copyFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url), path.join(root, "catalog/option-b-pilot-manifest.json"));
   }

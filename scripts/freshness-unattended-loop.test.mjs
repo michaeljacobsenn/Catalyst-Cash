@@ -20,6 +20,7 @@ import { reserveBudget, settleReservation } from "./freshness-budget-ledger.mjs"
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { createScopedWorkerPipeline } from "./test-helpers/scoped-worker-pipeline.mjs";
 import { scopedOccurrenceDeadline } from "../worker/src/routes/catalogControlScopedNotice.js";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const cleanups = [];
 // 2026-03-08 is the spring-forward day: the occurrence is due at 09:00 EDT, which is
@@ -31,7 +32,7 @@ const DUE = scopedOccurrenceDeadline(CIVIL).dueAt;
 const DEADLINE = scopedOccurrenceDeadline(CIVIL).deadlineAt;
 const RAN_AT = "2026-03-08T14:05:00.000Z";
 const INSTALLED = "2026-03-07T12:00:00.000Z";
-const cohort = Array.from({ length: 10 }, (_, n) => `record-${n}`);
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const selectionHash = "a".repeat(64);
 const cohortHash = crypto.createHash("sha256").update(JSON.stringify(cohort)).digest("hex");
 
