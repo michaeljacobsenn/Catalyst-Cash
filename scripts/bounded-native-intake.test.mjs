@@ -428,7 +428,11 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const largestArtifact = bridge.artifacts.reduce((largest, artifact) =>
     artifact.byteLength > largest.byteLength ? artifact : largest);
-  assert.ok(largestArtifact.byteLength > 0x8000);
+  // The canonical base64 check decodes in 0x8000-byte chunks; the ten-record fixture's bridge is large enough to span
+  // several and holds that coverage on the same candidate. The two-record bridge is smaller, and the noncanonical
+  // refusal below still runs against its largest artifact.
+  if (SCOPE_SIZE === 10) assert.ok(largestArtifact.byteLength > 0x8000);
+  else assert.ok(largestArtifact.byteLength > 0);
   assert.deepEqual(validateRecordCurrentnessPayload(currentness, {
     now: new Date(now), trustedRewardsBaseline: trustedBaseline,
     rewardsEvidenceReceipt: receipt, evidenceRows: otaEvidence.rows,
@@ -471,8 +475,9 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.equal((await ota.validateSignedOtaCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle })).valid, true);
   assert.equal((await ota.applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle, cache: true })).accepted, true);
   assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 339 - FIXTURE_ELIGIBLE, denominator: 339 });
-  const eligibleCardName = c.pilot.selectedRecords.find((record) =>
-    record.cardName === "BECU Cash Back Credit Card").cardName;
+  // A selected record outside the fixture's named debt (BECU in the ten-record scope; the first such record otherwise).
+  const eligibleCardName = (c.pilot.selectedRecords.find((record) => record.cardName === "BECU Cash Back Credit Card")
+    ?? c.pilot.selectedRecords.find((record) => !RESTRICTED_IN_SCOPE.includes(record.recordId) && !COSTCO_HELD_IN_SCOPE.includes(record.recordId))).cardName;
   const eligibleEvidence = rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now));
   assert.equal(eligibleEvidence.eligible, true, JSON.stringify(eligibleEvidence));
   assert.equal(rewards.getHomeRewardRuleEvidence("Costco Anywhere Visa Card by Citi").eligible, false);

@@ -77,6 +77,7 @@ async function fixture(t) {
   const releaseBundle = path.join(f.root, 'release-bundle'), releaseBinding = path.join(f.root, 'release-binding.json');
   const lifecycleId = 'a6-' + 'c'.repeat(64), authorityId = lifecycleId + '-e1';
   const roleAuthority = await createOfflineRoleAuthority(f.root, { manifestDigest: stage.manifestDigest,
+    scope: a6PilotScopeNameForRecords(JSON.parse(fs.readFileSync(stage.manifestFile)).selectedRecords.map((record) => record.recordId)),
     appSnapshotCommit: stage.app.applicationSnapshotCommit, runtimeRootHash: stage.candidate.rootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: 'd'.repeat(64), releaseBindingHash: 'c'.repeat(64),
     releaseBundle, releaseBinding, validFrom, validUntil, lifecycleId, authorityId, authorityEpoch: 1 });

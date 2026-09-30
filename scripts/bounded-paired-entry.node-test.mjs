@@ -119,7 +119,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 600000).toISOString();
   // One official-host trust store, as in production: the keys that signed the FULL anchor's
   // evidence are the A6 reviewer/judge keys the policy names and the child's environment reads.
-  const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, lifecycleId, authorityId: lifecycleId + "-e1",
+  const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, scope, lifecycleId, authorityId: lifecycleId + "-e1",
     authorityEpoch: 1, appSnapshotCommit: pilot.applicationSnapshotCommit, runtimeRootHash, selectionHash: stage.selectionHash,
     sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash, releaseBundle: bundle, releaseBinding: binding, validFrom, validUntil }, { hostTrust: f.trust });
   assert.equal(roleAuthority.trustStoreCanonicalHash, f.trust.trustStoreCanonicalHash, "A6 role trust is the FULL anchor's host trust");

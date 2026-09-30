@@ -14,6 +14,7 @@ import { runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-
 import { compileVerifiedScopedOccurrence } from './bounded-scoped-compiler.mjs';
 import { prepareScopedNativeAnchor } from './test-helpers/scoped-native-anchor.mjs';
 import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
+import { a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 register('./bounded-native-loader.mjs', import.meta.url);
 
 test('exact ten-record CLI uses governed registration, durable dispatch and original authenticated receipts', async t => {
@@ -23,6 +24,7 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
     pilot: c.pilot, snapshot: c.pilot.applicationSnapshotCommit, runtimeRootHash: c.runtimeRootHash, root: c.root, now,
     environment: { CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH: scopedContextPath, CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: c.file } });
   const roleAuthority = await createOfflineRoleAuthority(c.root, { manifestDigest: c.pilot.manifestDigest,
+    scope: a6PilotScopeNameForRecords(c.pilot.selectedRecords.map((record) => record.recordId)),
     lifecycleId, authorityId: lifecycleId + '-e1', authorityEpoch: 1,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, runtimeRootHash: c.runtimeRootHash,
     selectionHash: c.config.selectionHash, sourceGroupsHash: c.config.sourceGroupsHash, releaseBindingHash,
@@ -125,7 +127,7 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       JOIN observations observation ON observation.observation_id=provenance.observation_id
       JOIN attempts attempt ON attempt.attempt_id=observation.attempt_id
       WHERE attempt.run_kind='SCOPED' AND attempt.state='COMMITTED' AND attempt.published_at IS NOT NULL`).all();
-    assert.equal(receiptRows.length, 10, selected.attemptId);
+    assert.equal(receiptRows.length, c.pilot.selectedRecords.length, selected.attemptId);
     assert.equal(new Set(receiptRows.map(row => row.attempt_id)).size, 1);
     const boundedAttempt = l.db.prepare('SELECT attempt_id,run_kind,state,published_at FROM attempts WHERE attempt_id=?').get(receiptRows[0].attempt_id);
     assert.deepEqual({ runKind: boundedAttempt.run_kind, state: boundedAttempt.state, published: boundedAttempt.published_at !== null },
@@ -159,12 +161,18 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       boundedAttemptId: receiptRows[0].attempt_id });
     const receipts = JSON.parse(exported.artifacts.find(a => a.name === 'transport-provenance-receipts.json').bytes);
 
-    // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
-    assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: 10,
-      eligibleRecordCount: 6, selectedDebtRecordCount: 4, unavailableRecordCount: 333 },
+    // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows. The fixture's
+    // reasoned debt is those two and the two held Costco cards, counted only inside the manifest's scope.
+    const selectedIds = c.pilot.selectedRecords.map(record => record.recordId);
+    const restrictedInScope = ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].filter(id => selectedIds.includes(id));
+    const fixtureDebt = restrictedInScope.length + ["rewards-card:costco-anywhere-visa-business-card-by-citi",
+      "rewards-card:costco-anywhere-visa-card-by-citi"].filter(id => selectedIds.includes(id)).length;
+    assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: selectedIds.length,
+      eligibleRecordCount: selectedIds.length - fixtureDebt, selectedDebtRecordCount: fixtureDebt,
+      unavailableRecordCount: 339 - (selectedIds.length - fixtureDebt) },
     JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
     assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
-      .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
+      .map(outcome => outcome.recordId).sort(), restrictedInScope);
     assert.equal(compiled.nativeOutcomes.length, c.pilot.selectedRecords.length);
     assert.deepEqual(compiled.reportCapability.publicationAuthorization, false);
     assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);

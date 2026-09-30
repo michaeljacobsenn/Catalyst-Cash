@@ -146,7 +146,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   for (let group = 0; group < groups; group += 1) seed(h.ledgerPath, 1, group, scope);
   const ledgerPrefix = fs.readFileSync(h.ledgerPath);
   const validFrom = new Date(Date.now() - 60000).toISOString(), validUntil = new Date(Date.now() + 1_200_000).toISOString();
-  const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, lifecycleId, authorityId: lifecycleId + "-e1",
+  const roleAuthority = await createOfflineRoleAuthority(h.root, { manifestDigest: pilot.manifestDigest, scope, lifecycleId, authorityId: lifecycleId + "-e1",
     authorityEpoch: 1, appSnapshotCommit: pilot.applicationSnapshotCommit, runtimeRootHash, selectionHash: stage.selectionHash,
     sourceGroupsHash: sha256Canonical(pilot.sourceGroups), releaseBindingHash, releaseBundle: bundle, releaseBinding: binding, validFrom, validUntil }, { hostTrust: f.trust });
   const admissionRoot = path.join(h.root, "admission"); fs.mkdirSync(admissionRoot, { mode: 0o700 });
