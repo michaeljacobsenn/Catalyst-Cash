@@ -72,15 +72,37 @@ export async function validateCatalogSigningKeyPairForReadiness({
   }
 }
 
+// The proof is an ECDSA sign and verify. Unauthenticated /health reaches it, so its result is
+// memoised per isolate, keyed on the key id and a digest of the exact private-key binding:
+// changed key material is proved again, unchanged material never twice (review G0 F2).
+const KEY_PAIR_PROOF_CACHE = new Map();
+const KEY_PAIR_PROOF_CACHE_LIMIT = 8;
+
+async function keyMaterialDigest(keyId, privateKeyPkcs8) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  const bytes = new globalThis.TextEncoder().encode(keyId + "\n" + privateKeyPkcs8);
+  const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export async function validateConfiguredCatalogSigningKeyPair(env = {}) {
   const keyId = String(env.CATALOG_SIGNING_KEY_ID || "").trim();
   if (keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) return false;
   const pinnedPublicKeySpki = PINNED_CATALOG_PUBLIC_KEYS[ACTIVE_CATALOG_SIGNING_KEY_ID];
-  return validateCatalogSigningKeyPairForReadiness({
-    privateKeyPkcs8: String(
-      env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || ""
-    ).trim(),
+  const privateKeyPkcs8 = String(
+    env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || ""
+  ).trim();
+  const cacheKey = await keyMaterialDigest(keyId, privateKeyPkcs8);
+  if (cacheKey !== null && KEY_PAIR_PROOF_CACHE.has(cacheKey)) return KEY_PAIR_PROOF_CACHE.get(cacheKey);
+  const valid = await validateCatalogSigningKeyPairForReadiness({
+    privateKeyPkcs8,
     keyId,
     pinnedPublicKeySpki,
   });
+  if (cacheKey !== null) {
+    if (KEY_PAIR_PROOF_CACHE.size >= KEY_PAIR_PROOF_CACHE_LIMIT) KEY_PAIR_PROOF_CACHE.clear();
+    KEY_PAIR_PROOF_CACHE.set(cacheKey, valid);
+  }
+  return valid;
 }

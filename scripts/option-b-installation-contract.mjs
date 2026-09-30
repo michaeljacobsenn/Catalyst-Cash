@@ -126,7 +126,11 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
     || manifest.accounting.maximumPilotStarts !== 5 * scopeSize
     || (successor ? manifest.preparationQualification.pilotScope !== scopeName || !Number.isSafeInteger(manifest.accounting.baselineStarts)
       : scopeName !== 'EXACT_TEN_RECORD_CAPTURE' || manifest.accounting.baselineStarts !== 431)) fail('manifest scope drift');
-  if (!acceptedBytes('shared/catalogSigningKeys.js').toString().includes('catalog-p256-2026-07')) fail('signer key mismatch');
+  // The accepted signing-key module's active id is exactly the signer the manifest names (an id
+  // prefix is not a signer: `catalog-p256-2026-07` and `catalog-p256-2026-07-30` are different keys).
+  const activeSignerKeyId = /export const ACTIVE_CATALOG_SIGNING_KEY_ID = "([A-Za-z0-9._:-]+)";/u
+    .exec(acceptedBytes('shared/catalogSigningKeys.js').toString())?.[1];
+  if (!activeSignerKeyId || manifest.authority?.appSigner?.keyId !== activeSignerKeyId) fail('signer key mismatch');
   const candidate = await verifyRuntime(candidateRoot, BINDING.candidateRootHash);
   const cumulativeAccounting = verifyCumulativeAccountingFiles(candidate);
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);

@@ -3,6 +3,7 @@ import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningRe
 
 import {
   ACTIONABLE_COUNT_KEYS,
+  ADAPTER_STATUS_COUNT_KEYS,
   CONTRACT_VERSION,
   COUNT_KEYS,
   HASH_PATTERN,
@@ -582,10 +583,19 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
   const livenessHealthy = !stale && !latestUnacceptedActive;
   const releaseBindingCurrent = hasCaptureReleaseBinding(latestLivenessAccepted, expectedBinding);
   const captureReady = Boolean(livenessHealthy && releaseBindingCurrent);
+  // Publication binds the configured adapter state too (live 764b0b00 refused a heartbeat whose
+  // adapter resolution differed from the binding's; capture admission now accepts it, so the
+  // public gate must): the configured binding itself must be publishable (FULL_PASS, current)
+  // and state exactly the heartbeat's per-status counts.
+  const configuredAdapter = latestLivenessAccepted?.adapterResolution;
   const catalogReady = Boolean(
     livenessHealthy &&
     latestLivenessAccepted?.status === "completed" &&
     releaseBindingCurrent &&
+    validateExpectedCatalogControlBinding(expectedBinding).length === 0 &&
+    ADAPTER_STATUS_COUNT_KEYS.every(
+      (key) => configuredAdapter?.statusCounts?.[key] === expectedBinding.adapterStatusCounts?.[key]
+    ) &&
     isAuthoritativeFullCurrent(latestLivenessAccepted, expectedBinding)
   );
   const reason = latestUnacceptedActive

@@ -15,9 +15,13 @@ import {
 import {
   verifyCatalogControlLiveStatusAttestation,
 } from "./catalogControlRoutes.js";
+import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
+import { handleCatalogRoute } from "./catalogRoutes.js";
 import {
+  BINDING_ENV,
   CatalogControlD1,
   EXPECTED,
+  FAKE_NOW,
   callRoute,
   getCatalogControlStatusTestSigning,
   makeAdapterResolution,
@@ -265,6 +269,41 @@ describe("blocked catalog control releases", () => {
         valid: false,
         reason: "attestation_schema_invalid",
       });
+    }
+  });
+
+  // Review G0 F1: live 764b0b00 refused a FULL_PASS heartbeat against a configured blocked binding
+  // (400) and stayed blocked. Capture admission now accepts it, so the public gate itself must
+  // refuse: a configured binding that is not publishable never makes the catalog ready.
+  it("keeps the public catalog blocked when a FULL_PASS heartbeat contradicts a configured blocked binding", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FAKE_NOW);
+    try {
+      const blockedEnv = {
+        CATALOG_CONTROL_ADAPTER_BLOCKED_COUNT: "1",
+        CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT: String(EXPECTED.surfaceCount - 1),
+        CATALOG_CONTROL_ADAPTER_STATUS: "BLOCKED",
+        CATALOG_CONTROL_ADAPTER_CURRENT: "false",
+      };
+      const db = new CatalogControlD1();
+      const heartbeat = await callRoute({ db, body: makeHeartbeat(), env: blockedEnv });
+      const env = { DB: db, ...BINDING_ENV, ...blockedEnv };
+      const readiness = await loadCatalogControlLiveReadiness(env, { now: FAKE_NOW, bypassCache: true });
+      expect(readiness.catalogReady).toBe(false);
+      const buildHeaders = (cors, extra = {}) => ({ ...cors, ...extra });
+      const response = await handleCatalogRoute({ request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"), env, cors: {}, buildHeaders,
+        fetchWithTimeout: vi.fn(), workerLog: vi.fn() });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("X-Catalog-Control")).toBe("blocked");
+      // The same heartbeat against the configured FULL_PASS binding is what makes it ready.
+      const aligned = new CatalogControlD1();
+      expect((await callRoute({ db: aligned, body: makeHeartbeat() })).response.status).toBe(201);
+      await expect(loadCatalogControlLiveReadiness({ DB: aligned, ...BINDING_ENV }, { now: FAKE_NOW, bypassCache: true }))
+        .resolves.toMatchObject({ catalogReady: true });
+      expect([201, 400]).toContain(heartbeat.response.status);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
