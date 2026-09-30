@@ -229,12 +229,18 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
     assert.equal(selected.authorityEvidence[key], value, `retained attempt evidence ${key}`);
   }
   assert.deepEqual(compiled.reportCapability.authorityEvidence, selected.authorityEvidence);
-  // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
-  assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: 10,
-    eligibleRecordCount: 6, selectedDebtRecordCount: 4, unavailableRecordCount: 333 },
+  // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows. The fixture's reasoned
+  // debt is those two and the two held Costco cards, counted only inside the manifest's scope (the two-record scope: none).
+  const selectedIds = pilot.selectedRecords.map((record) => record.recordId);
+  const restrictedInScope = ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].filter((id) => selectedIds.includes(id));
+  const fixtureDebt = restrictedInScope.length + ["rewards-card:costco-anywhere-visa-business-card-by-citi",
+    "rewards-card:costco-anywhere-visa-card-by-citi"].filter((id) => selectedIds.includes(id)).length;
+  assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: selectedIds.length,
+    eligibleRecordCount: selectedIds.length - fixtureDebt, selectedDebtRecordCount: fixtureDebt,
+    unavailableRecordCount: 339 - (selectedIds.length - fixtureDebt) },
   JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
   assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
-    .map(outcome => outcome.recordId).sort(), ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
+    .map(outcome => outcome.recordId).sort(), restrictedInScope);
   assert.equal(compiled.reportCapability.publicationAuthorization, false);
   const rows = () => scopedOccurrenceStatus(maintenanceRoot).rows;
   assert.equal(rows().length, 1);

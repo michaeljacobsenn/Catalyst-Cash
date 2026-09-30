@@ -14,7 +14,7 @@ import { runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-
 import { compileVerifiedScopedOccurrence } from './bounded-scoped-compiler.mjs';
 import { prepareScopedNativeAnchor } from './test-helpers/scoped-native-anchor.mjs';
 import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
-import { a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
+import { a6PilotScopeCampaign, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 register('./bounded-native-loader.mjs', import.meta.url);
 
 test('exact ten-record CLI uses governed registration, durable dispatch and original authenticated receipts', async t => {
@@ -151,7 +151,8 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       recordHash: dispatch.recordHash, actualRecordHash: f.control.sha256Hex(fs.readFileSync(c.ledgerPath).subarray(dispatch.offset, fs.readFileSync(c.ledgerPath).indexOf(10, dispatch.offset) + 1)),
       transport: indexedStart.transport },
     { ledgerPath: fs.realpathSync(c.ledgerPath), sourceId: dispatchBindings[0].binding.sourceId,
-      campaign: 'approved-option-b-supervised-pilot-20260912-group-' + pilotGroup.index, groupIndex: pilotGroup.index,
+      // Metered under the manifest's own scope namespace (never the other scope's).
+      campaign: a6PilotScopeCampaign(a6PilotScopeNameForRecords(c.pilot.selectedRecords.map(record => record.recordId)), pilotGroup.index), groupIndex: pilotGroup.index,
       host: new URL(dispatch.request.url).hostname, requestedHost: new URL(dispatch.request.url).hostname,
       recordHash: dispatch.recordHash, actualRecordHash: dispatch.recordHash, transport: admissionTransport });
     const starts = startRows.filter(r => r.campaign.startsWith('approved-option-b-'));
