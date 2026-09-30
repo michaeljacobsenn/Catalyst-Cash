@@ -189,7 +189,7 @@ export function resolveRecordJudgeCredentialReference(reference) {
 const runtimeImport = (root, name) => import(pathToFileURL(path.join(root, name)).href);
 
 /** The watcher trust as the ledger options the runtime's own opener takes. */
-function trustPolicies(watcherEnvironment) {
+export function trustPolicies(watcherEnvironment) {
   return {
     officialHostTrustPolicy: Object.freeze({ trustStorePath: watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
       expectedTrustStoreHash: watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 }),
@@ -199,7 +199,7 @@ function trustPolicies(watcherEnvironment) {
 }
 
 /** Active registered sources whose registry facts name the record; exactly one is required. */
-function registeredSources(ledger) {
+export function registeredSources(ledger) {
   return ledger.db.prepare("SELECT source_id, registry_json FROM sources WHERE active=1 ORDER BY source_id").all()
     .map((row) => {
       let definition = null;
@@ -208,7 +208,7 @@ function registeredSources(ledger) {
     });
 }
 
-function sourceForRecord(sources, record) {
+export function sourceForRecord(sources, record) {
   const matches = sources.filter(({ definition }) => Array.isArray(definition?.facts)
     && definition.facts.some((fact) => fact?.factId === record.recordId && fact?.surfaceId === record.surfaceId));
   if (matches.length !== 1) {
