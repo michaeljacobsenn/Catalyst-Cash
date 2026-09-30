@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-30T01:25:43.268Z",
-  "applicationSnapshotCommit": "19dbbf63330171d2b8d4096f6b7cace1a5283d73",
+  "preparedAt": "2026-09-30T10:25:11.234Z",
+  "applicationSnapshotCommit": "f1a2fa51e700691d96da45f44bac925ec40b1548",
   "applicationSnapshot": {
-    "baseCommit": "19dbbf63330171d2b8d4096f6b7cace1a5283d73",
+    "baseCommit": "f1a2fa51e700691d96da45f44bac925ec40b1548",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "cd4363228637430347eac7d1dc8c70b69d97281d8c086f0279c2b166567273ef"
+    "overlayDigest": "ccfb7f7e54eaba681c383964fc8c16b02575c5921cf717d0a3aa68e89478515a"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -387,7 +387,7 @@
       "scripts/acquisition-grant-ledger.mjs": "c25983aaa07bd2e25ec443399a8d75eb9423b841742ea5469c26af058279f57d",
       "scripts/acquisition-approved-extension.mjs": "5634456ee93ec9273978e526ea5d5ba4fe6ffe49e4dc64299a76af751b9cebd9",
       "shared/a6PilotAllocation.js": "468bfe952148dce6570837f70ea6214b38639d86e1e221ab818114498e4962e2",
-      "shared/a6PilotScopes.js": "5c34b11be5594180ee16c6daa71bf09dc945dd12634d11b84292c6e18fd8afd5",
+      "shared/a6PilotScopes.js": "36322ea4c96b54955e867fb4dfa63b0da11dfbf7efe06c371a31058378a5a02e",
       "scripts/a6-bounded-watcher-admission.mjs": "5de7c956faeed5506d51431b2c2c718798a2f8929d2e1d73ab9a9635a0ca618d",
       "shared/a6CaptureStandingPolicy.js": "bec30df9dc646eddbf9a12600880395881bf2f4e387cc83a8099d586c6b1ef11",
       "scripts/runtime-patches/bounded-executable/offline-network.mjs": "fe94427507ea1d0b333666605a68ad9622e5e273c178c215b73e4a4852a45cf7"
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "9087763a8b4e7394a08fbf81d35f2d2561adc487fcce87f074137bba59358203"
+  "manifestDigest": "50f2651a209c36bbf530995c08bd27573c681c00987e3f2b2116f8e933d0f0ef"
 }
