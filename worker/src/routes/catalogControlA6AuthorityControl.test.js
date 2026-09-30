@@ -24,6 +24,7 @@ import {
 } from "../../../scripts/a6-authority-issuance.mjs";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
 import { evaluateControlStatus } from "./catalogControlReadiness.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import {
   A6LifecycleD1,
   AUTH_TOKEN,
@@ -78,7 +79,7 @@ async function fixture({ standingPolicy = null, material = null } = {}) {
   const authority = await makeAuthority(fixtureMaterial, policy);
   const issuedResponse = await callRoute({ material: fixtureMaterial, policy, authority, env: { DB: db } });
   const issued = (await issuedResponse.json()).authority;
-  const pinnedKeys = { "catalog-p256-2026-07": fixtureMaterial.appPublicKeySpki };
+  const pinnedKeys = { [ACTIVE_CATALOG_SIGNING_KEY_ID]: fixtureMaterial.appPublicKeySpki };
   return { material: fixtureMaterial, policy, db, authority, issued, pinnedKeys };
 }
 
@@ -297,7 +298,7 @@ describe("A6 authority-control Worker route", () => {
     const issuedResponse = await callRoute({ material, policy, authority, env: { DB: db } });
     expect(issuedResponse.status).toBe(201);
     const value = { material, policy, db, authority, issued: (await issuedResponse.json()).authority,
-      pinnedKeys: { "catalog-p256-2026-07": material.appPublicKeySpki } };
+      pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki } };
     const firstHash = await a6UnsignedAuthorityHash(value.issued);
     const successor = await makeAuthority(material, policy, new Date(), {
       authorityEpoch: 2, supersedes: { authorityId: value.issued.authorityId, authorityEpoch: 1, unsignedAuthorityHash: firstHash },
@@ -331,7 +332,7 @@ describe("A6 authority-control Worker route", () => {
     const issuedResponse = await callRoute({ material, policy, authority, env: { DB: db } });
     expect(issuedResponse.status).toBe(201);
     const value = { material, policy, db, authority, issued: (await issuedResponse.json()).authority,
-      pinnedKeys: { "catalog-p256-2026-07": material.appPublicKeySpki } };
+      pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki } };
     const firstHash = await a6UnsignedAuthorityHash(value.issued);
     const firstSuccessor = await makeAuthority(material, policy, new Date(), {
       authorityEpoch: 2, supersedes: { authorityId: value.issued.authorityId, authorityEpoch: 1, unsignedAuthorityHash: firstHash },

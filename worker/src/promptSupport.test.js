@@ -13,17 +13,18 @@ describe("prompt currency formatting", () => {
     expect(formatCurrency(1000, { code: "MXN" })).toBe("MXN 1,000.00");
   });
 
-  it("creates a stable CHF formatter with an unambiguous alphabetic prefix", () => {
+  it("creates a catalog-independent CHF formatter with an unambiguous code prefix", () => {
     const money = createCurrencyFormatter("chf");
 
     expect(money.code).toBe("CHF");
     expect(money.symbol).toBe("CHF ");
-    expect(money(2500)).toBe("CHF 2'500.00");
+    expect(money(2500)).toBe("CHF 2,500.00");
     expect(money(-125)).toBe("-CHF 125.00");
   });
 
-  it("keeps USD as the default only when no valid ISO code was supplied", () => {
+  it("keeps USD as the deterministic product default only when no valid ISO code was supplied", () => {
     expect(getCurrency(null).code).toBe("USD");
     expect(getCurrency("not-a-code").code).toBe("USD");
+    expect(createCurrencyFormatter(null).symbol).toBe("$");
   });
 });

@@ -58,6 +58,39 @@ describe("chat prompt financial-integrity rendering", () => {
     expect(prompt).not.toContain("totals non-card $0.00");
   });
 
+  it("legacy prompt context ignores last-known-price investment estimates", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {
+        currencyCode: "USD",
+        holdings: {
+          roth: [
+            { symbol: "ABC", shares: 2, lastKnownPrice: 9137 },
+            { symbol: "PRIVATE", manualValue: 250 },
+          ],
+        },
+      },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      null,
+      "How should I invest my portfolio?"
+    );
+
+    expect(prompt).toContain("Roth IRA: ~$250.00 (2 holdings)");
+    expect(prompt).not.toContain("9137");
+    expect(prompt).not.toContain("18274");
+  });
+
   it("withholds a zero investment total when every source lacks a valuation", () => {
     const prompt = promptFor({
       generatedAt: "2026-07-25T12:00:00.000Z",

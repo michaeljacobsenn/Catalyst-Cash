@@ -74,7 +74,9 @@ async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEF
   const abortController = new AbortController();
   const timeout = setTimeout(() => abortController.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(webhook, {
+    const deliveryUrl = new URL(webhook);
+    deliveryUrl.searchParams.set("wait", "true");
+    const response = await fetchImpl(deliveryUrl.href, {
       method: "POST",
       redirect: "error",
       signal: abortController.signal,

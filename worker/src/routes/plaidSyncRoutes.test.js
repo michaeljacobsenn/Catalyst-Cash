@@ -34,7 +34,7 @@ vi.mock("../lib/plaidCache.js", () => ({
   refreshPlaidItemCache: mocks.refreshPlaidItemCache,
 }));
 
-import { handlePlaidSyncRoute } from "./plaidSyncRoutes.js";
+import { handlePlaidSyncRoute, normalizePlaidSyncFreshnessTimestamp } from "./plaidSyncRoutes.js";
 
 function makeDb(items) {
   const state = { cooldownWrites: 0 };
@@ -158,5 +158,34 @@ describe("Plaid sync routes", () => {
     });
     expect(db.state.cooldownWrites).toBe(1);
     expect(mocks.recordPlaidUsageDaily).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("normalizePlaidSyncFreshnessTimestamp", () => {
+  it.each([
+    ["2026-06-12 12:30:00", "2026-06-12T12:30:00.000Z"],
+    ["2026-06-12 12:30:00.123", "2026-06-12T12:30:00.123Z"],
+    ["2026-06-12T12:30:00Z", "2026-06-12T12:30:00.000Z"],
+    ["2026-06-12T08:30:00-04:00", "2026-06-12T12:30:00.000Z"],
+  ])("normalizes exact dataset receipt %s to canonical UTC", (input, expected) => {
+    expect(normalizePlaidSyncFreshnessTimestamp(input)).toBe(expected);
+  });
+
+  it.each([
+    null,
+    undefined,
+    "",
+    " 2026-06-12 12:30:00",
+    "2026-06-12 12:30:00 ",
+    "2026-06-12",
+    "2026-06-12T12:30:00",
+    "2026-02-31 12:30:00",
+    "2026-06-12 25:30:00",
+    "2026-06-12T24:00:00Z",
+    "2026-06-12T12:60:00Z",
+    "2026-06-12T12:30:60Z",
+    "not-a-timestamp",
+  ])("rejects ambiguous or malformed freshness %p", (input) => {
+    expect(normalizePlaidSyncFreshnessTimestamp(input)).toBeNull();
   });
 });

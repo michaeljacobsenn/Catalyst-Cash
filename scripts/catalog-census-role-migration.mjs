@@ -19,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v36.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v37.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +207,19 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v37.1 (G0: the live 764b0b00 Worker's parity signals — the six record-control binding vars, the market
+  // per-IP limit and the signing-key pin probe, owned as the live lineage owns them — plus the pinned catalog
+  // signing key rotated to catalog-p256-2026-07-30; additions and value mappings only) chains to the immutable
+  // v36.1 head, with its source reproduced at 52a77226, whose census equals the v36.1 target.
+  "catalog-census-role-migration-v37.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v36.1.json",
+    rawSha256: "177dc896706d623433591e7d58faab41057db0074664cc39d57f8d5661410217",
+    artifactCanonicalHash: "22e2859aad669804d32322fa617afb62ecb8181e34a7e88ef1b48443634b380f",
+    retainedAtCommit: "52a7722645fa147bea9e5cc22b48af5c31d39335",
+    sourceCommit: "52a7722645fa147bea9e5cc22b48af5c31d39335",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+  }),
   // v36.1 (R2: the approved A6 pilot capture scopes, one deterministic APP_RUNTIME_CONFIG unit per scope; additions
   // only) chains to the immutable v35.1 head, with its source reproduced at bc98c898, whose census equals the v35.1
   // target.

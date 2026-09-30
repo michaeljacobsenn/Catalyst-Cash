@@ -15,6 +15,7 @@ import {
   isReferralIdentityRequired,
   validateRequiredWorkerSecrets,
 } from "./runtimeConfig.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 
 const EXPECTED_A6_AUTHORITY_ISSUANCE_BINDING_NAMES = [
   "CATALOG_A6_AUTHORITY_CONTROL_TOKEN",
@@ -48,7 +49,7 @@ const EXPECTED_REQUIRED_SECRET_NAMES = [
 
 const SAFE_PRIVATE_KEY_PLACEHOLDER = "test-" + "x".repeat(120);
 const SAFE_HASH_PLACEHOLDER = "a".repeat(64);
-const PINNED_KEY_ID = "catalog-p256-2026-07";
+const PINNED_KEY_ID = ACTIVE_CATALOG_SIGNING_KEY_ID;
 
 function configuredEnv() {
   return {
@@ -56,6 +57,10 @@ function configuredEnv() {
     CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: SAFE_PRIVATE_KEY_PLACEHOLDER,
     CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: SAFE_HASH_PLACEHOLDER,
     CATALOG_SIGNING_KEY_ID: PINNED_KEY_ID,
+    RATE_LIMITER: {
+      idFromName: () => "test-rate-limiter",
+      get: () => ({ fetch: async () => new Response("{}") }),
+    },
   };
 }
 
@@ -97,7 +102,7 @@ describe("Worker runtime configuration", () => {
     expect(getMissingCoreLivenessWorkerSecrets(coreOnly)).toEqual([]);
     expect(getMissingCatalogReadinessWorkerBindings(coreOnly))
       .toEqual(EXPECTED_CATALOG_READINESS_BINDING_NAMES);
-    expect(getMissingRequiredWorkerSecrets({})).toEqual(EXPECTED_REQUIRED_SECRET_NAMES);
+    expect(getMissingRequiredWorkerSecrets({})).toEqual([...EXPECTED_REQUIRED_SECRET_NAMES, "RATE_LIMITER"]);
     expect(getMissingRequiredWorkerSecrets(configuredEnv())).toEqual([]);
   });
 
@@ -112,6 +117,23 @@ describe("Worker runtime configuration", () => {
       expect(getMissingRequiredWorkerSecrets(env)).toEqual([name]);
     }
   );
+
+  it.each([
+    ["missing", undefined],
+    ["empty object", {}],
+    ["non-callable namespace", { idFromName: "invalid", get: null }],
+  ])("degrades health for a %s RATE_LIMITER binding (live parity)", (_label, binding) => {
+    const env = configuredEnv();
+    env.RATE_LIMITER = binding;
+
+    expect(getMissingCoreLivenessWorkerSecrets(env)).toEqual([]);
+    expect(getMissingCatalogReadinessWorkerBindings(env)).toEqual([]);
+    expect(getMissingRequiredWorkerSecrets(env)).toEqual(["RATE_LIMITER"]);
+    expect(validateRequiredWorkerSecrets(env)).toEqual({
+      configured: false,
+      missing: ["RATE_LIMITER"],
+    });
+  });
 
   it("rejects invalid and pairwise-swapped signing binding roles", () => {
     const swapped = configuredEnv();

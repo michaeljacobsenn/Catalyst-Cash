@@ -124,11 +124,11 @@ async function pilotStateRoot() {
   fs.chmodSync(stateRoot, 0o700);
   const policy = await makePolicy(material);
   policy.stateRoot = stateRoot;
-  const sign = (value) => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07", privateKeyPkcs8: material.appPrivateKeyPkcs8 });
+  const sign = (value) => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07-30", privateKeyPkcs8: material.appPrivateKeyPkcs8 });
   const authority = await sign(await makeAuthority(material, policy));
   const floorRoot = path.join(stateRoot, "a6-authority-revocations");
   await initializeA6AuthorityRevocationFloor({ root: floorRoot, authority });
-  const pinnedKeys = { "catalog-p256-2026-07": material.appPublicKeySpki };
+  const pinnedKeys = { "catalog-p256-2026-07-30": material.appPublicKeySpki };
   const revoke = async () => {
     const floor = await loadA6AuthorityRevocationFloor({ root: floorRoot, policy, pinnedKeys });
     const unsigned = await buildA6AuthorityControlRequest({ policy, authority, floor, action: "REVOKE", pinnedKeys });

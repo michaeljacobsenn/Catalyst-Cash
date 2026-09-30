@@ -16,6 +16,7 @@ import { loadAcceptedNativeRewardsExtractor } from "./rewards-native-extract-pre
 import { decodeEvidenceBody } from "./catalog-rewards-evidence-security.mjs";
 import { canonicalRewardsRecordParts } from "../shared/rewardsRecordIdentity.js";
 import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_MANIFEST = path.join(ROOT, "catalog/option-b-pilot-manifest.json");
@@ -123,7 +124,7 @@ function authorityContract() {
       roleId: "catalog-envelope-signer",
       mechanism: path.join(ROOT, "worker/src/lib/catalogSigningReadiness.js"),
       trustRoot: path.join(ROOT, "shared/catalogSigningKeys.js"),
-      keyId: "catalog-p256-2026-07",
+      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
       credential: null,
       configuredForPilotSnapshot: false,
       operatorAction: "Authorized production operator must use the authenticated catalog-control readiness interface to confirm the protected P-256 signer is available and scoped to the exact compiled envelope; no local private key is accepted.",

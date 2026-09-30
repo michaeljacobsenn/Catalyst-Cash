@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "d1f4ac99217c59372e19d360bc4e2dbd6ef49612753e8b10c0669bda4793c740",
-  "acceptedCoverageUnitCount": 15646,
-  "acceptedCoverageUnitHash": "3e2308e122ad42b64abeff2a23ce0c697b4d7a0d75bd85ad1b08626bfd1070fe",
+  "acceptedInventoryHash": "c7c19c68bace0fd54ac481d61f1410afcce4e4e0a5c8e2ae4f18041c33c024d6",
+  "acceptedCoverageUnitCount": 15657,
+  "acceptedCoverageUnitHash": "6968d0b0bdb31e343a75ef774ed4b8bee2362f71a0b7eb4ae2db0827cc8f408e",
   "acceptedFactUnitCount": 2523,
   "acceptedFactUnitHash": "5df83aaa9c2e0397a494dee0d6209dc2cd7f1f38842bfd1074389858364b60f9",
-  "acceptedRoleBindingHash": "16a9e7fb7cf9cfeaa5b02a839e966ebce781383a9e0233a55bba11690675e0c0",
+  "acceptedRoleBindingHash": "985b4b201cc04d57d359d1722d6c8e4a3d5cc831671244c92d58abcac85fa34c",
   "acceptedRoleCounts": {
     "ASSET": 786,
-    "CANONICAL_DETERMINISTIC": 3690,
+    "CANONICAL_DETERMINISTIC": 3701,
     "CANONICAL_FACT": 2523,
     "DERIVED": 6555,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "335a9c23a9e2ffa7de67a031a0f831c02a884ae74107087e585681c4ff863bf2",
+    "acceptedPathHash": "c57b6a9751f21b258abd449184f538462af885f75747240d3d8d46b31063dff2",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -321,6 +321,7 @@
       "shared/a6CompilerDeliveryCapability.js",
       "shared/a6PilotAllocation.js",
       "shared/a6PilotScopes.js",
+      "shared/automaticGuidanceCurrency.js",
       "shared/catalogEnvelopeSignature.js",
       "shared/catalogSigningKeys.js",
       "shared/catalogValueHash.js",
@@ -1666,14 +1667,17 @@
       "worker/src/promptSupport.js",
       "worker/src/routes/aiAuditEval.js",
       "worker/src/routes/aiRoutes.js",
+      "worker/src/routes/catalogControlAlerts.js",
       "worker/src/routes/catalogControlContract.js",
       "worker/src/routes/catalogControlCurrentness.js",
+      "worker/src/routes/catalogControlLiveReadiness.js",
       "worker/src/routes/catalogControlReadiness.js",
       "worker/src/routes/catalogControlSchema.js",
       "worker/src/routes/catalogControlSecurity.js",
       "worker/src/routes/catalogControlValidation.js",
       "worker/src/routes/catalogPublicSigning.js",
       "worker/src/routes/catalogRoutes.js",
+      "worker/src/routes/catalogRuntimeValidity.js",
       "worker/src/routes/marketRoutes.js",
       "worker/src/routes/plaidConnectionRoutes.js",
       "worker/src/routes/plaidDataRoutes.js",
@@ -2164,9 +2168,9 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1492,
-      "minimumSignalCount": 138,
-      "minimumCoverageUnitCount": 602,
+      "minimumEntityCount": 1499,
+      "minimumSignalCount": 145,
+      "minimumCoverageUnitCount": 609,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_hVc1zMu58JBShV-",
@@ -2241,6 +2245,7 @@
         "5oGtXhID1UPgY5SW",
         "5PRIyYsGiMhuKP0n",
         "5pzJYyS2iyAABCjX",
+        "5QGEUWSD2OYlyztN",
         "5uP4EzfMGEmesTs7",
         "5V2SJnDSaQjUZ9NP",
         "60SbrlIiyP5CxqTS",
@@ -2409,6 +2414,7 @@
         "gWlFZ-ocnXNYACFB",
         "H5jz3mgzeJJGqnVZ",
         "h6cdUaMdKtMOmo2E",
+        "h841yBtwVyMP_dGr",
         "HC_dAvydv9TWzUM4",
         "hCPQdVDYDRIa4Liu",
         "hd2qzgkUFkNht5_Q",
@@ -2491,6 +2497,7 @@
         "LOSEp-8r33_ZSg9U",
         "LOWdD1r63ZZxeNLd",
         "lpRTzHaODOoXJ7-x",
+        "LpzGsLSjGU9MI72U",
         "LSuFL0tTg5j5qJNO",
         "lTeq2xK3zxzHnrkp",
         "LTKZSxnwxg_Qo3mM",
@@ -2606,6 +2613,7 @@
         "RfMby9SEqchLmA3X",
         "rhIO6bzfySljPQKd",
         "RjJjmM9RU0EIiQD8",
+        "rJMCYATtFfxwk9nO",
         "Rm-jpkeu8ZXu1Jcq",
         "ROEHnqddBH9623ju",
         "Rpmk3WMcXMfo573J",
@@ -2686,6 +2694,7 @@
         "VQaH7X8jOAmm-6u0",
         "vQw-Q2to1CFS3Yii",
         "vrwjnlTpEqwYgFNN",
+        "VSht4tmTbJAZ_tqs",
         "VsS6NeeoTthk5PUk",
         "VUpCgFOgolvarZ0W",
         "vYHQg-5Zm5glm2mM",
@@ -2737,6 +2746,7 @@
         "Y6XTqP-C7pVOJZ12",
         "y7lkj3siKyczrDbT",
         "Y7tRxaDJsLnm9Nka",
+        "y8_gm0tN-FTkmd_Y",
         "YB5RTKGnq0mWeaAp",
         "YBCUyCd4Y2plXkGt",
         "Yd3NAGnd-MRbbqiI",
@@ -2769,14 +2779,15 @@
         "zTBfKg3_eMA2gN_q",
         "ztuXg6jay1Ia3WNM",
         "zuHzBFyWbgmqhtAA",
+        "ZuuAsq13cw9aOt0n",
         "zW3f2omoJfIEMdFR"
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "dda897638c500e006ca933018cea7138fcf9a5895b8dd48b7749e53f6629be2d",
+      "acceptedRoleBindingHash": "38d6dfe8dbcc751e06b0fa2cc36b04f0e9c376d871ff63065de88931b7f44733",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 581,
+        "CANONICAL_DETERMINISTIC": 588,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -3379,6 +3390,21 @@
                 "CfyWCC00wt_BKV2S"
               ],
               "acceptedValueHash": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+            }
+          ]
+        },
+        {
+          "signal": "claim:worker/src/routes/marketRoutes.js#DEFAULT_MARKET_IP_LIMIT",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/src/routes/marketRoutes.js",
+              "path": "worker/src/routes/marketRoutes.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "39fa9ec190eee7b6f4dff1100d6343e10918d044c75eac8f9e9a2596173f80c9"
             }
           ]
         },
@@ -4019,6 +4045,96 @@
           ]
         },
         {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "BcBr59emMcD51Ksp"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_CONTRACT_HASH",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_CONTRACT_HASH",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "BEP80VoQqE3cnXfg"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "Px1MF2Z6N2FR7JFY"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "vBxK9Wr_a72XLlzn"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "_cSzUwEtw4aBJoyD"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
+          "signal": "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_RELEASE_ID",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_RELEASE_ID",
+              "path": "worker/wrangler.toml",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "4ZGvWIr0Fu5ghxtJ"
+              ],
+              "acceptedValueHash": "cf5af0d08526df793e6e293eed5004ca8d6eb46789d32181c3eb3948db18f942"
+            }
+          ]
+        },
+        {
           "signal": "config:worker/wrangler.toml#[vars].GATING_MODE",
           "minimumEntityCount": 1,
           "origins": [
@@ -4119,7 +4235,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "c93d9a892272b96f5475eed665a1bb184d960b7d88efd1c68e8b53b5bdf8f67b"
+              "acceptedValueHash": "fc6f7d0a16b49d7ba2700693ee8c6c07c17d131be167b16145861f387a64c79e"
             }
           ]
         },
@@ -20010,7 +20126,7 @@
               "requiredEntityIds": [
                 "jXu2iuFmJMtIlobO"
               ],
-              "acceptedValueHash": "f9e65c9b3a12f064e410fd08236c2ca1f322961ab6f0d42de2fa2d3080d1fc68"
+              "acceptedValueHash": "81caaace60819be0e6110c326f443853488dbae2bbfb48a8ab5ac5ef036c08f6"
             }
           ]
         },
@@ -22885,7 +23001,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "e0457f9c437383a691564b0a6f1e938dda9c6949da0c272ab7e21c3b56d152eb"
+              "acceptedValueHash": "1e8d00efc028d93d0a0663334845a9b8bdebdfbd1b90d0574fe4af2413b0c983"
             }
           ]
         },
@@ -25760,7 +25876,7 @@
                 "CfyWCC00wt_BKV2S",
                 "hTW3mwcUGMX0AmQF"
               ],
-              "acceptedValueHash": "2846596938338ea558975eb1bc7501b4220e110d20d949a19c68516e1d672a52"
+              "acceptedValueHash": "c3b5e6402dafbcf89f7b945872bbc91d9b48cf537fddc738803dde0e3ebf1eec"
             }
           ]
         },
@@ -25844,7 +25960,7 @@
                 "CfyWCC00wt_BKV2S",
                 "hTW3mwcUGMX0AmQF"
               ],
-              "acceptedValueHash": "2846596938338ea558975eb1bc7501b4220e110d20d949a19c68516e1d672a52"
+              "acceptedValueHash": "c3b5e6402dafbcf89f7b945872bbc91d9b48cf537fddc738803dde0e3ebf1eec"
             }
           ]
         },
@@ -65779,9 +65895,9 @@
     },
     {
       "id": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
-      "minimumEntityCount": 254,
-      "minimumSignalCount": 12,
-      "minimumCoverageUnitCount": 157,
+      "minimumEntityCount": 260,
+      "minimumSignalCount": 14,
+      "minimumCoverageUnitCount": 161,
       "requiredCoverageUnitIds": [
         "_cHh-NRnXN2YaMY9",
         "_iCMoePoYut9_m7u",
@@ -65812,6 +65928,7 @@
         "6BCO2BZqAeLTzGIa",
         "6nqvpbqgQbsYDgnZ",
         "7BdgQC5ZEmDmT-Ed",
+        "8jtiESla4pFBgGhJ",
         "8LC7rf0BL9JoApAc",
         "8naM8jQe8KVHwtrP",
         "94jwtPtA1r6cJuoq",
@@ -65831,12 +65948,14 @@
         "CciIsyImqCaGg39S",
         "CSHGIGvPY9A3e_VV",
         "cTkPWSWEX8e_A4Ag",
+        "cuOPHOVwMWMNGIDt",
         "d47YY14C3BuqgDDm",
         "d9pAQFmbe4Yv6iUM",
         "d9qevJGJ1fVOjFXQ",
         "dA1AcLWibEvh3Cg9",
         "DHY2Ga7CaYfSTdn4",
         "DtSRO5QuYT2qgN97",
+        "E0bK38vWxBp3vF3e",
         "EFDhzIVT5nTmQGUi",
         "eFK7vXx7Y01XnYti",
         "ERHATsL3L2ZY0Yue",
@@ -65870,6 +65989,7 @@
         "l67O2-MfV8eMWaUo",
         "L7R9gqReGD9Al2gr",
         "LcRcgFzcL0qDtIup",
+        "LGlbz_u_mCmsVCoc",
         "loTHehkoucELIYb-",
         "m8llJQv_fxybQLB_",
         "mek_gPhMieyCerQt",
@@ -65943,10 +66063,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "561c0db16b1b920a5ffd0262bc607e010bace2bcaafa7dd80ab6f46ccc4ce59d",
+      "acceptedRoleBindingHash": "fd0c13b0ddbe0b620a105d3c6c090fada30bbf20928421d8240b3c26e5574e1d",
       "acceptedRoleCounts": {
         "ASSET": 11,
-        "CANONICAL_DETERMINISTIC": 145,
+        "CANONICAL_DETERMINISTIC": 149,
         "CANONICAL_FACT": 0,
         "DERIVED": 1,
         "REPLICA": 0
@@ -66058,6 +66178,23 @@
           ]
         },
         {
+          "signal": "collection:worker/src/routes/catalogRuntimeValidity.js#CATALOG_SIGNING_KEY_PIN_PROBE",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "worker/src/routes/catalogRuntimeValidity.js",
+              "path": "worker/src/routes/catalogRuntimeValidity.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "8g1bcbztPUcX9g1u",
+                "CfyWCC00wt_BKV2S",
+                "cHAQ0KIrjPkajgm0"
+              ],
+              "acceptedValueHash": "9be75647568a4be9a6c7df0807b30d370eb2fa8ee24104cb9a060ed3159d41b6"
+            }
+          ]
+        },
+        {
           "signal": "semantic-registry:PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
           "minimumEntityCount": 1,
           "origins": [
@@ -66068,7 +66205,7 @@
               "requiredEntityIds": [
                 "yfiHl8xdBH4EMcz1"
               ],
-              "acceptedValueHash": "a90b2173c4c8706eecc389b0620aca8c395dc0b2c26ef9a0f9ec79aa0662d49d"
+              "acceptedValueHash": "2ae6550368f465155e73fad4f8e88d90df5d96b0f8c6aeeafd6a8f9dfc4956fd"
             }
           ]
         },
@@ -66451,6 +66588,23 @@
                 "zFr__aONsMNtR-d0"
               ],
               "acceptedValueHash": "c81284862157eebbee3082fee8cd07e9bbf1e92b96ec64439c786466cc213332"
+            }
+          ]
+        },
+        {
+          "signal": "table:worker/src/routes/catalogRuntimeValidity.js#CATALOG_SIGNING_KEY_PIN_PROBE",
+          "minimumEntityCount": 3,
+          "origins": [
+            {
+              "origin": "worker/src/routes/catalogRuntimeValidity.js",
+              "path": "worker/src/routes/catalogRuntimeValidity.js",
+              "minimumEntityCount": 3,
+              "requiredEntityIds": [
+                "8g1bcbztPUcX9g1u",
+                "CfyWCC00wt_BKV2S",
+                "cHAQ0KIrjPkajgm0"
+              ],
+              "acceptedValueHash": "9be75647568a4be9a6c7df0807b30d370eb2fa8ee24104cb9a060ed3159d41b6"
             }
           ]
         }

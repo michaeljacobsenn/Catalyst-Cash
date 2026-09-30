@@ -25,7 +25,7 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const NOW = "2026-09-20T13:05:00.000Z";
 const OWNER = "controller-owner";
 const TOKEN = "r".repeat(48);
-const KEY_ID = "catalog-p256-2026-07";
+const KEY_ID = "catalog-p256-2026-07-30";
 const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const cohortHash = sha(JSON.stringify(cohort));

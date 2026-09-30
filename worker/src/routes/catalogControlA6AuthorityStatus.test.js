@@ -18,10 +18,17 @@ describe("catalog control A6 status readiness", () => {
 
     const disabled = await callRoute({ db, method: "GET", path: "/api/admin/catalog-control/status" });
     expect(disabled.response.status).toBe(200);
-    await expect(disabled.response.json()).resolves.toMatchObject({
-      ok: true,
-      a6AuthorityReadiness: { enabled: false, ready: false },
+    // G0 (live parity): with A6 disabled the ready status is the signed live-status
+    // attestation, whose key set is pinned by its watcher consumer, so it carries
+    // no A6 field.
+    const disabledPayload = await disabled.response.json();
+    expect(disabledPayload).toMatchObject({
+      type: "catalog-control-live-status-attestation",
+      servingMode: "FULL_CURRENT",
+      catalogReady: true,
     });
+    expect(disabledPayload.signature).toBeTruthy();
+    expect(disabledPayload).not.toHaveProperty("a6AuthorityReadiness");
 
     const missingSchema = await callRoute({
       db,

@@ -17,13 +17,13 @@ async function fixture() {
   policy.stateRoot = path.join(harnessRoot, "admission");
   const executionRoot = path.join(harnessRoot, "execution");
   fs.mkdirSync(policy.stateRoot, { mode: 0o700 }); fs.mkdirSync(executionRoot, { mode: 0o700 });
-  const signA = value => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07", privateKeyPkcs8: a.appPrivateKeyPkcs8 });
+  const signA = value => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07-30", privateKeyPkcs8: a.appPrivateKeyPkcs8 });
   const signB = value => signCatalogEnvelope(value, { keyId: "test-execution", privateKeyPkcs8: b.appPrivateKeyPkcs8 });
   const admission = await signA(await makeAuthority(a, policy, now));
   const offlineTransport = { body: "local fixture only", log: path.join(harnessRoot, "dispatch.jsonl") };
   const execution = await signB({ ...admission, mode: "OFFLINE_QUALIFICATION", stateRoot: executionRoot,
     roles: { ...admission.roles, appSignerKeyId: "test-execution" }, offlineTransport, qualificationPublicKey: b.appPublicKeySpki });
-  return { input: { admission, execution, policy, admissionKeys: { "catalog-p256-2026-07": a.appPublicKeySpki },
+  return { input: { admission, execution, policy, admissionKeys: { "catalog-p256-2026-07-30": a.appPublicKeySpki },
     executionKeyId: "test-execution", executionPublicKey: b.appPublicKeySpki, offlineTransport, harnessRoot, now }, signA, signB };
 }
 
@@ -46,7 +46,7 @@ describe("paired TEST authority authentication prerequisite (not connected execu
     await expect(authenticateScopedAuthorityPair(input)).rejects.toThrow("SCOPED_PAIR_EXECUTION_SIGNATURE_INVALID");
   });
   it("rejects a swapped A pin", async () => {
-    const { input } = await fixture(); input.admissionKeys["catalog-p256-2026-07"] = input.executionPublicKey;
+    const { input } = await fixture(); input.admissionKeys["catalog-p256-2026-07-30"] = input.executionPublicKey;
     await expect(authenticateScopedAuthorityPair(input)).rejects.toThrow("authority_signature_invalid");
   });
   it("rejects otherwise-authentic altered allocation and role authorization", async () => {

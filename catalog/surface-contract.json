@@ -321,6 +321,12 @@
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_ID",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_VERIFIED_AT",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_SURFACE_COUNT",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_CONTRACT_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_RELEASE_ID",
         "config:worker/wrangler.toml#[vars].GATING_MODE",
         "config:worker/wrangler.toml#[vars].PUBLIC_CATALOG_SOURCE_URL",
         "config:worker/wrangler.toml#[vars].REQUIRE_AUDIT_IDENTITY",
@@ -475,6 +481,24 @@
           "role": "CANONICAL_DETERMINISTIC"
         },
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_SURFACE_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_CONTRACT_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_RELEASE_ID": {
           "role": "CANONICAL_DETERMINISTIC"
         },
         "config:worker/wrangler.toml#[vars].GATING_MODE": {
@@ -4615,6 +4639,7 @@
       ],
       "signals": [
         "asset-group:native-data-policy",
+        "collection:worker/src/routes/catalogRuntimeValidity.js#CATALOG_SIGNING_KEY_PIN_PROBE",
         "semantic-registry:PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY"
       ],
       "execution": {
@@ -4786,6 +4811,9 @@
       "signalRoles": {
         "asset-group:native-data-policy": {
           "role": "ASSET"
+        },
+        "collection:worker/src/routes/catalogRuntimeValidity.js#CATALOG_SIGNING_KEY_PIN_PROBE": {
+          "role": "CANONICAL_DETERMINISTIC"
         },
         "semantic-registry:PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY": {
           "role": "DERIVED"

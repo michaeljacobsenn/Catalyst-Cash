@@ -17,6 +17,9 @@ import {
   validateCaptureExpectedCatalogControlBinding,
   validateExpectedCatalogControlBinding,
 } from "./catalogControlSchema.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
 
 export const REQUIRED_STORAGE_COLUMNS = Object.freeze({
   catalog_control_runs: Object.freeze([
@@ -114,6 +117,29 @@ const STORAGE_SCHEMA_CACHE = new WeakMap();
 const STORAGE_SCHEMA_HEALTHY_TTL_MS = 60_000;
 const STORAGE_SCHEMA_ERROR_TTL_MS = 5_000;
 const MAX_COUNTER = 10_000_000;
+const WORKER_VERSION_ID_PATTERN =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const CATALOG_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{80,4096}$/;
+function catalogRecordControlKeys() {
+  return Object.freeze([
+    "releaseId",
+    "bundleCanonicalHash",
+    "manifestBytesHash",
+    "planCanonicalHash",
+    "controlContractHash",
+    "enforcementBundleHash",
+  ]);
+}
+function catalogRecordControlEnv() {
+  return Object.freeze([
+    ["releaseId", "CATALOG_RECORD_CONTROL_RELEASE_ID"],
+    ["bundleCanonicalHash", "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH"],
+    ["manifestBytesHash", "CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH"],
+    ["planCanonicalHash", "CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH"],
+    ["controlContractHash", "CATALOG_RECORD_CONTROL_CONTRACT_HASH"],
+    ["enforcementBundleHash", "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH"],
+  ]);
+}
 
 function isPlainRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -126,8 +152,92 @@ function hasExactKeys(value, expectedKeys) {
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 }
 
+function canonicalD1ReceivedAt(value) {
+  if (typeof value !== "string") return null;
+  const candidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value)
+    ? value.replace(" ", "T") + ".000Z"
+    : value;
+  const timestamp = Date.parse(candidate);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === candidate
+    ? candidate
+    : null;
+}
+
 function isValidCounter(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
+}
+
+function hasUnsafeControlCharacter(value) {
+  return [...value].some((character) => {
+    const codePoint = character.codePointAt(0);
+    return codePoint <= 31 || codePoint === 127;
+  });
+}
+
+export function catalogRecordControlBindingFromEnv(env = {}) {
+  return Object.fromEntries(
+    catalogRecordControlEnv().map(([field, key]) => [
+      field,
+      String(env[key] || "").trim(),
+    ]),
+  );
+}
+
+export function validateCatalogRecordControlBinding(binding) {
+  const errors = [];
+  if (!hasExactKeys(binding, catalogRecordControlKeys())) {
+    return ["shape_invalid"];
+  }
+  if (binding.releaseId === "UNSET"
+    || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(binding.releaseId)) {
+    errors.push("release_id_invalid");
+  }
+  for (const key of catalogRecordControlKeys().slice(1)) {
+    if (!HASH_PATTERN.test(binding[key])) errors.push(key + "_invalid");
+  }
+  return errors;
+}
+
+export function normalizeCatalogRecordControlBinding(value) {
+  if (validateCatalogRecordControlBinding(value).length > 0) return null;
+  return Object.freeze(
+    Object.fromEntries(catalogRecordControlKeys().map((key) => [key, value[key]])),
+  );
+}
+
+function normalizeCloudflareVersionTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const match =
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(value);
+  if (!match) return null;
+  const fraction = (match[2] || "").padEnd(9, "0");
+  const timestamp = match[1] + "." + fraction.slice(0, 3) + "Z";
+  const timestampMs = Date.parse(timestamp);
+  return Number.isFinite(timestampMs)
+    && new Date(timestampMs).toISOString() === timestamp
+    ? timestamp
+    : null;
+}
+
+export function normalizeCatalogControlRuntimeVersion(value) {
+  if (!isPlainRecord(value)) return null;
+  const id = String(value.id || "").trim().toLowerCase();
+  const tag = value.tag === undefined || value.tag === null || value.tag === ""
+    ? null
+    : String(value.tag);
+  const timestamp = normalizeCloudflareVersionTimestamp(value.timestamp);
+  if (
+    !WORKER_VERSION_ID_PATTERN.test(id) ||
+    (tag !== null && (tag.length < 1 || tag.length > 128 || hasUnsafeControlCharacter(tag))) ||
+    timestamp === null
+  ) {
+    return null;
+  }
+  return Object.freeze({
+    id,
+    tag,
+    timestamp,
+  });
 }
 
 async function getStorageSchemaErrors(db, options = {}) {
@@ -178,6 +288,25 @@ export async function getCatalogControlReadiness(env = {}, options = {}) {
   if (statusToken.length < 43 || statusToken.length > 512) errors.push("status_token_invalid");
   if (heartbeatToken && statusToken && !areCatalogControlTokensSeparated(heartbeatToken, statusToken)) {
     errors.push("catalog_control_tokens_not_separated");
+  }
+  if (!HASH_PATTERN.test(String(env.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH || "").trim())) {
+    errors.push("public_catalog_hash_invalid");
+  }
+  if (!normalizeCatalogControlRuntimeVersion(env.CF_VERSION_METADATA)) {
+    errors.push("worker_version_metadata_invalid");
+  }
+  const recordControlBinding = catalogRecordControlBindingFromEnv(env);
+  errors.push(...validateCatalogRecordControlBinding(recordControlBinding).map(
+    (error) => "record_control_binding_" + error,
+  ));
+  if (String(env.CATALOG_SIGNING_KEY_ID || "").trim()
+    !== ACTIVE_CATALOG_SIGNING_KEY_ID) {
+    errors.push("catalog_signing_key_id_invalid");
+  }
+  if (!CATALOG_PRIVATE_KEY_PATTERN.test(String(
+    env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "",
+  ).trim())) {
+    errors.push("catalog_signing_private_key_invalid");
   }
   if (!isValidDiscordWebhookUrl(env.DISCORD_CATALOG_CONTROL_WEBHOOK_URL)) {
     errors.push("discord_webhook_invalid");
@@ -283,7 +412,7 @@ export function publicRunSummary(row) {
     attemptId: row.attempt_id,
     status: row.status,
     completedAt: row.completed_at,
-    receivedAt: row.received_at,
+    receivedAt: canonicalD1ReceivedAt(row.received_at),
     release: {
       appSnapshotCommit: row.app_snapshot_commit,
       releaseId: row.release_id,

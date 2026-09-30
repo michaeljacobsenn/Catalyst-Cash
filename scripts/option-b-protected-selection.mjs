@@ -17,6 +17,7 @@ import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
 
 import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
 import { a6PilotScope, a6PilotScopeNameForRecords, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from '../shared/catalogSigningKeys.js';
 
 export { EXECUTABLE_INPUTS };
 
@@ -180,7 +181,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     candidate: { rootHash: verifiedCandidate.rootHash, fileCount: verifiedCandidate.fileCount },
     manifestFile: path.resolve(manifestFile), manifestDigest: manifest.manifestDigest, app, prior,
     priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json'))),
-    signerKeyId: 'catalog-p256-2026-07', ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
+    signerKeyId: ACTIVE_CATALOG_SIGNING_KEY_ID, ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
   const temporary = fs.mkdtempSync(path.join(parent, '.selection-preparing-'));
   try {
     fs.cpSync(candidateRoot, path.join(temporary, 'runtime'), { recursive: true, errorOnExist: true });

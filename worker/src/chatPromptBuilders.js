@@ -754,7 +754,10 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
     for (const key of accounts) {
       const items = holdings[key];
       if (items?.length > 0) {
-        const total = items.reduce((s, h) => s + (parseFloat(h.shares) || 0) * (parseFloat(h.lastKnownPrice) || 0), 0);
+        const total = items.reduce((sum, holding) => {
+          const manualValue = Number(holding?.manualValue);
+          return Number.isFinite(manualValue) && manualValue >= 0 ? sum + manualValue : sum;
+        }, 0);
         if (total > 0)
           summaries.push(
             `  - ${accountLabels[key]}: ~${money(Math.round(total))} (${items.length} holding${items.length !== 1 ? "s" : ""})`

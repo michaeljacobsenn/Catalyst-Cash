@@ -1,3 +1,9 @@
+import {
+  createAutomaticGuidanceCurrencyFormatter,
+  getAutomaticGuidanceCurrencyPrefix,
+  normalizeAutomaticGuidanceCurrencyCode,
+} from "../../shared/automaticGuidanceCurrency.js";
+
 export const CURRENCIES = [
   { code: "USD", symbol: "$", locale: "en-US", decimals: 2 },
   { code: "EUR", symbol: "€", locale: "de-DE", decimals: 2 },
@@ -45,11 +51,11 @@ export function formatCurrency(amount, options = {}) {
 }
 
 export function createCurrencyFormatter(code) {
-  const currency = getCurrency(code);
-  const formatter = amount => formatCurrency(amount, { code: currency.code });
+  const normalizedCode = normalizeAutomaticGuidanceCurrencyCode(code);
+  const formatter = createAutomaticGuidanceCurrencyFormatter(normalizedCode);
   return Object.freeze(Object.assign(formatter, {
-    code: currency.code,
-    symbol: getCurrencyPrefix(currency),
+    code: normalizedCode,
+    symbol: getAutomaticGuidanceCurrencyPrefix(normalizedCode),
   }));
 }
 

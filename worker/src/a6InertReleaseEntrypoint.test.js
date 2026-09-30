@@ -3,6 +3,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./lib/catalogSigningReadiness.js", () => ({
   validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true),
 }));
+// The full entrypoint signs catalog-control status and verifies it against the
+// module pin before returning it. Pin a generated TEST key for this file only,
+// so status can be signed without the production key.
+vi.mock("../../shared/catalogSigningKeys.js", async (importOriginal) => {
+  const original = await importOriginal();
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  );
+  const encode = async (format, key) =>
+    Buffer.from(await crypto.subtle.exportKey(format, key)).toString("base64url");
+  globalThis.__inertStatusSigningPkcs8 = await encode("pkcs8", pair.privateKey);
+  return {
+    ...original,
+    PINNED_CATALOG_PUBLIC_KEYS: Object.freeze({
+      [original.ACTIVE_CATALOG_SIGNING_KEY_ID]: await encode("spki", pair.publicKey),
+    }),
+  };
+});
 
 import worker from "./index.js";
 import { validateConfiguredCatalogSigningKeyPair } from "./lib/catalogSigningReadiness.js";
@@ -32,6 +50,7 @@ function makeInertEnv(overrides = {}) {
     CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
     DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL,
     ...BINDING_ENV,
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: globalThis.__inertStatusSigningPkcs8,
     ...overrides,
   };
 }
@@ -56,16 +75,27 @@ function clearObservedEffects(effects) {
   for (const effect of effects) effect.mockClear();
 }
 
-function expectNoHealthSideEffects({ context, databasePrepare, outbound, readiness, signing }) {
+// G0 (live parity, 764b0b00): /health reads catalog-control state from D1, but it
+// never schedules background work, calls out, or signs anything.
+function expectNoHealthSideEffects({ context, outbound, signing }) {
   expect(context.waitUntil).not.toHaveBeenCalled();
-  expect(databasePrepare).not.toHaveBeenCalled();
   expect(outbound).not.toHaveBeenCalled();
-  expect(readiness).not.toHaveBeenCalled();
   expect(signing).not.toHaveBeenCalled();
+}
+
+function expectSignedLiveStatus(payload, servingMode) {
+  expect(payload).toMatchObject({
+    schemaVersion: 2,
+    type: "catalog-control-live-status-attestation",
+    servingMode,
+  });
+  expect(payload.signature).toBeTruthy();
+  expect(payload).not.toHaveProperty("a6AuthorityReadiness");
 }
 
 describe("inert A6 release entrypoint contracts", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -138,13 +168,10 @@ describe("inert A6 release entrypoint contracts", () => {
       { headers: { Authorization: "Bearer " + STATUS_AUTH_VALUE } },
     ), env, inertContext());
     expect(status.status).toBe(200);
-    await expect(status.json()).resolves.toMatchObject({
-      ok: true,
-      a6AuthorityReadiness: { enabled: false, ready: false },
-    });
+    expectSignedLiveStatus(await status.json(), "FULL_CURRENT");
   });
 
-  it("keeps public health separate from synthetic candidate heartbeat readiness, not authenticated predecessor evidence or real Controller acceptance", async () => {
+  it("reports live catalog readiness on public health without side effects, and never as serveable from a synthetic heartbeat alone", async () => {
     const database = new CatalogControlD1();
     const databasePrepare = vi.spyOn(database, "prepare");
     const outbound = vi.spyOn(globalThis, "fetch").mockRejectedValue(
@@ -154,15 +181,19 @@ describe("inert A6 release entrypoint contracts", () => {
     readiness.mockClear();
     readiness.mockResolvedValue(true);
     const signing = vi.spyOn(crypto.subtle, "sign");
-    const env = makeInertEnv({ DB: database });
+    const env = makeInertEnv({
+      DB: database,
+      RATE_LIMITER: { idFromName: vi.fn(), get: vi.fn() },
+    });
     const healthBeforeContext = inertContext();
 
     const healthBefore = await worker.fetch(
       new Request("https://api.catalystcash.app/health"), env, healthBeforeContext
     );
-    expect(healthBefore.status).toBe(200);
+    expect(healthBefore.status).toBe(503);
+    expect(healthBefore.headers.get("Cache-Control")).toBe("no-store");
     const healthBeforePayload = await healthBefore.json();
-    expect(healthBeforePayload.version).toBe("1.2");
+    expect(healthBeforePayload.version).toBe("1.3");
     expect(Object.keys(healthBeforePayload)).toEqual([
       "status",
       "version",
@@ -171,14 +202,22 @@ describe("inert A6 release entrypoint contracts", () => {
       "defaultModel",
       "plaid",
       "requiredSecretsConfigured",
+      "catalogControlConfigured",
+      "catalogControlLiveReady",
+      "catalogControlReady",
+      "catalogControlLivenessHealthy",
+      "catalogServingReady",
+      "catalogControlStatus",
     ]);
-    expectNoHealthSideEffects({
-      context: healthBeforeContext,
-      databasePrepare,
-      outbound,
-      readiness,
-      signing,
+    expect(healthBeforePayload).toMatchObject({
+      status: "degraded",
+      requiredSecretsConfigured: true,
+      catalogControlConfigured: true,
+      catalogControlLiveReady: false,
+      catalogServingReady: false,
+      catalogControlStatus: "awaiting_fresh_cycle",
     });
+    expectNoHealthSideEffects({ context: healthBeforeContext, outbound, signing });
 
     clearObservedEffects([databasePrepare, outbound, readiness, signing]);
     const missingHeartbeatStatus = await callWorkerCatalogControl(
@@ -208,26 +247,28 @@ describe("inert A6 release entrypoint contracts", () => {
       "/api/admin/catalog-control/status", env
     );
     expect(healthyCatalogStatus.status).toBe(200);
-    await expect(healthyCatalogStatus.json()).resolves.toMatchObject({
-      ok: true,
-      reason: null,
-    });
+    expectSignedLiveStatus(await healthyCatalogStatus.json(), "FULL_CURRENT");
     expect(databasePrepare).toHaveBeenCalled();
     expect(readiness).toHaveBeenCalled();
 
     clearObservedEffects([databasePrepare, outbound, readiness, signing]);
+    // Step past the 2-second cache of the blocked live-readiness result that the
+    // first /health read stored (live parity: blocked results are cached briefly).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 3_000);
     const healthAfterContext = inertContext();
     const healthAfter = await worker.fetch(
       new Request("https://api.catalystcash.app/health"), env, healthAfterContext
     );
-    expect(healthAfter.status).toBe(200);
-    await expect(healthAfter.json()).resolves.toEqual(healthBeforePayload);
-    expectNoHealthSideEffects({
-      context: healthAfterContext,
-      databasePrepare,
-      outbound,
-      readiness,
-      signing,
+    // A fresh cycle makes control live-ready, but with no governed D1 snapshot the
+    // catalog is still not serveable, so health stays degraded.
+    expect(healthAfter.status).toBe(503);
+    await expect(healthAfter.json()).resolves.toMatchObject({
+      status: "degraded",
+      catalogControlLiveReady: true,
+      catalogServingReady: false,
+      catalogControlStatus: "serving_blocked",
     });
+    expectNoHealthSideEffects({ context: healthAfterContext, outbound, signing });
   });
 });

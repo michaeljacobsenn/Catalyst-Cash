@@ -1,9 +1,7 @@
 import { signPublicCatalogEnvelope } from "./catalogPublicSigning.js";
 import {
   CATALOG_SIGNATURE_ALGORITHM,
-  verifyCatalogEnvelopeSignature,
 } from "../../../shared/catalogEnvelopeSignature.js";
-import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import {
   assertGovernedCatalogSource,
   catalogSourceCanonicalHash,
@@ -17,6 +15,13 @@ import {
   reviewIdleCashRatePolicy,
   strictIdleCashDateKey,
 } from "../../../shared/idleCashRatePolicy.js";
+import {
+  catalogJsonResponse as jsonResponse,
+  hasAdminCatalogAccess,
+  inspectStoredPublicCatalog,
+} from "./catalogRuntimeValidity.js";
+import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
+
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
 const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
@@ -333,6 +338,7 @@ export async function publishLatestPublicCatalog(env, options = {}) {
     now,
     idleCashRefresh: { status: "source_policy", fallbackReason: null },
   });
+  envelope.serverCatalog.sourceCanonicalHash = sourceCanonicalHash;
   const signedEnvelope = await signPublicCatalogEnvelope(envelope, env, { now });
   const stored = await storePublicCatalogSnapshot(env?.DB, signedEnvelope, stats, sourceUrl);
   return {
@@ -342,27 +348,6 @@ export async function publishLatestPublicCatalog(env, options = {}) {
     stored,
     sourceCanonicalHash,
   };
-}
-
-function jsonResponse(body, status, cors, buildHeaders, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: buildHeaders(cors, {
-      "Content-Type": "application/json",
-      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
-      ...extraHeaders,
-    }),
-  });
-}
-
-function readBearerToken(request) {
-  const authHeader = request.headers.get("Authorization") || "";
-  return authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-}
-
-function hasAdminCatalogAccess(request, env) {
-  const expected = String(env?.CATALOG_ADMIN_TOKEN || env?.ADMIN_TOKEN || "").trim();
-  return Boolean(expected && readBearerToken(request) === expected);
 }
 
 async function publishWithLogging(env, options) {
@@ -380,12 +365,12 @@ export async function handleCatalogRoute({
   request,
   url,
   env,
-  ctx,
   cors,
   buildHeaders,
   fetchWithTimeout,
   workerLog,
-  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS,
+  pinnedCatalogPublicKeys = PINNED_CATALOG_PUBLIC_KEYS,
+  getCatalogControlLiveReadiness = loadCatalogControlLiveReadiness,
 }) {
   const isCatalogRead = CATALOG_ROUTE_PATHS.has(url.pathname);
   const isAdminRefresh = url.pathname === "/api/admin/catalog/refresh";
@@ -419,63 +404,60 @@ export async function handleCatalogRoute({
   }
 
   const now = new Date();
+  let catalogControlLiveReadiness;
+  try {
+    catalogControlLiveReadiness = await getCatalogControlLiveReadiness(env, {
+      now,
+      bypassCache: true,
+    });
+  } catch {
+    catalogControlLiveReadiness = { catalogReady: false };
+  }
+  if (catalogControlLiveReadiness?.catalogReady !== true) {
+    return jsonResponse(
+      { error: "catalog_unavailable" },
+      503,
+      cors,
+      buildHeaders,
+      { "X-Catalog-Control": "blocked" },
+    );
+  }
+
   try {
     const stored = await loadStoredPublicCatalog(env?.DB);
-    const storedSignature = stored
-      ? await verifyCatalogEnvelopeSignature(stored, {
-          pinnedKeys,
-        })
-      : { valid: false, reason: "catalog_snapshot_missing" };
-    // The signature proves who produced the snapshot, not that its record
-    // currentness binding is still live: the binding expires at the earliest
-    // evidence expiry, which can be earlier than the snapshot refresh window.
-    // Re-validate it at serve time in the same mode signing used, so an expired
-    // binding is never served as current on the strength of a valid signature.
-    const storedBindingErrors = stored && storedSignature.valid
-      ? await validateRecordCurrentnessEnvelopeBinding(stored, { now, compilerOnly: true })
-      : ["catalog_snapshot_missing"];
+    const storedInspection = await inspectStoredPublicCatalog(
+      stored,
+      env,
+      now,
+      pinnedCatalogPublicKeys,
+    );
     if (
-      stored &&
-      storedSignature.valid &&
-      storedBindingErrors.length === 0 &&
-      !shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
+      !stored
+      || !storedInspection.valid
+      || shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
     ) {
-      return jsonResponse(stored, 200, cors, buildHeaders, { "X-Catalog-Source": "d1" });
+      return jsonResponse(
+        { error: "catalog_unavailable" },
+        503,
+        cors,
+        buildHeaders,
+        { "X-Catalog-Control": "ready" },
+      );
     }
-
-    const result = await publishWithLogging(env, { fetchWithTimeout, workerLog, now });
-    return jsonResponse(result.envelope, 200, cors, buildHeaders, {
-      "X-Catalog-Source": result.stored ? "source-d1" : "source",
+    return jsonResponse(stored, 200, cors, buildHeaders, {
+      "X-Catalog-Source": "d1",
+      "X-Catalog-Control": "ready",
     });
   } catch (error) {
     if (typeof workerLog === "function") {
-      workerLog(env, "warn", "catalog", "Serving fallback public catalog failed", { error });
+      workerLog(env, "warn", "catalog", "Serving governed public catalog failed", { error });
     }
-    const stored = await loadStoredPublicCatalog(env?.DB).catch(() => null);
-    const storedSignature = stored
-      ? await verifyCatalogEnvelopeSignature(stored, {
-          pinnedKeys,
-        })
-      : { valid: false, reason: "catalog_snapshot_missing" };
-    if (stored && storedSignature.valid) {
-      // Re-signing re-validates the currentness binding; a snapshot whose
-      // binding has expired fails closed here rather than escaping as a
-      // thrown error, so the fallback can never serve it.
-      let signed;
-      try {
-        const { envelope } = prunePublicCatalog(stored, { now });
-        signed = await signPublicCatalogEnvelope(envelope, env, { now });
-      } catch (fallbackError) {
-        if (typeof workerLog === "function") {
-          workerLog(env, "warn", "catalog", "Stored public catalog fallback refused", { error: fallbackError });
-        }
-        return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders);
-      }
-      if (ctx?.waitUntil) {
-        ctx.waitUntil(storePublicCatalogSnapshot(env?.DB, signed, signed.serverCatalog, "stored-fallback"));
-      }
-      return jsonResponse(signed, 200, cors, buildHeaders, { "X-Catalog-Source": "d1-pruned" });
-    }
-    return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders);
+    return jsonResponse(
+      { error: "catalog_unavailable" },
+      503,
+      cors,
+      buildHeaders,
+      { "X-Catalog-Control": "ready" },
+    );
   }
 }

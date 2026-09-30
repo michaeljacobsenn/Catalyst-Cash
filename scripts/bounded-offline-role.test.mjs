@@ -29,7 +29,7 @@ test("offline role fixture satisfies supervised reviewer/judge binding and durat
       "releaseBindingHash", "releaseBundle", "releaseBinding"].map(name => [name, binding[name]])),
     releaseBindingReceiptCanonicalHash: "1".repeat(64), watcherTrustHash: "2".repeat(64), watcherPrincipalId: "test-watcher",
     ledgerPath: path.join(root, "ledger.jsonl"), stateRoot: root,
-    roles: { ...fixture.roles, appSignerKeyId: "catalog-p256-2026-07", watcherPrincipalId: "test-watcher",
+    roles: { ...fixture.roles, appSignerKeyId: "catalog-p256-2026-07-30", watcherPrincipalId: "test-watcher",
       revocationAuthorityId: "test-revocation-authority" }, roleKeys,
     watcherEnvironment: { CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: fixture.trustStorePath,
       CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: fixture.trustStoreCanonicalHash,

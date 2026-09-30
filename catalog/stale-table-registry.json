@@ -20677,6 +20677,28 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "worker/src/routes/catalogRuntimeValidity.js",
+      "binding": "CATALOG_SIGNING_KEY_PIN_PROBE",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "The catalog signing-key pin probe is the fixed challenge the Worker signs and verifies against the pinned public key to prove its signing secret matches the pin (ported from the live 764b0b00 Worker, where it has this ownership); deterministic security policy with no external catalog fact.",
+      "reviewedAt": "2026-09-30"
+    },
+    {
+      "path": "worker/src/routes/marketRoutes.js",
+      "binding": "DEFAULT_MARKET_IP_LIMIT",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "The default per-IP market-data request limit is Worker runtime cost-control configuration (ported from the live 764b0b00 Worker, where it has this ownership); deterministic, no external catalog fact.",
+      "reviewedAt": "2026-09-30"
+    },
+    {
       "path": "worker/src/routes/marketRoutes.js",
       "binding": "NESTED_CLAIM_1B35B5D5D033ACFE3E77",
       "kind": "claim",

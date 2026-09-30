@@ -186,8 +186,16 @@ function validateCatalogControlBindingBase(binding) {
   if (!Number.isInteger(binding.componentCount) || binding.componentCount < 1) errors.push("component_count_invalid");
   if (!isValidAdapterStatusCounts(binding.adapterStatusCounts, binding.surfaceCount)) {
     errors.push("adapter_status_counts_invalid");
-  } else if (binding.adapterStatus !== adapterStatusFromCounts(binding.adapterStatusCounts)) {
-    errors.push("adapter_status_invalid");
+  } else {
+    // Live parity (764b0b00): the configured binding must state adapterCurrent
+    // truthfully, i.e. true exactly when every surface is FULL_PASS.
+    const fullPass = binding.adapterStatusCounts.FULL_PASS === binding.surfaceCount;
+    if (binding.adapterStatus !== adapterStatusFromCounts(binding.adapterStatusCounts)) {
+      errors.push("adapter_status_invalid");
+    }
+    if (typeof binding.adapterCurrent === "boolean" && binding.adapterCurrent !== fullPass) {
+      errors.push("adapter_current_invalid");
+    }
   }
   if (typeof binding.adapterCurrent !== "boolean") errors.push("adapter_current_invalid");
   return errors;

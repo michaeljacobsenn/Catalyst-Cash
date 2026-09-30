@@ -31,9 +31,9 @@ async function fixture() {
   const material = await signingMaterial();
   const policy = await makePolicy(material);
   policy.stateRoot = stateRoot;
-  const pinnedKeys = { "catalog-p256-2026-07": material.appPublicKeySpki };
+  const pinnedKeys = { "catalog-p256-2026-07-30": material.appPublicKeySpki };
   const sign = (authority) => signCatalogEnvelope(authority, {
-    keyId: "catalog-p256-2026-07",
+    keyId: "catalog-p256-2026-07-30",
     privateKeyPkcs8: material.appPrivateKeyPkcs8,
   });
   const authority = await sign(await makeAuthority(material, policy));
@@ -198,7 +198,7 @@ describe("A6 protected authority revocation floor", () => {
       ["shared/catalogEnvelopeSignature.js", "catalog-envelope-signature.mjs"],
     ]) fs.copyFileSync(source, path.join(runtime, target));
     fs.writeFileSync(path.join(runtime, "catalog-signing-keys.mjs"),
-      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
+      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07-30": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
     const { withA6ActiveAuthority } = await import(pathToFileURL(
       path.join(runtime, "a6-authority-revocation-floor.mjs"),
     ).href);
@@ -238,7 +238,7 @@ describe("A6 protected authority revocation floor", () => {
       path.join(runtime, "a6-authority-revocation-floor.mjs"));
     fs.copyFileSync("shared/catalogEnvelopeSignature.js", path.join(runtime, "catalog-envelope-signature.mjs"));
     fs.writeFileSync(path.join(runtime, "catalog-signing-keys.mjs"),
-      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
+      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07-30": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
     const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(
       path.join(runtime, "a6-authority-revocation-floor.mjs"),
     ).href);
@@ -280,7 +280,7 @@ describe("A6 protected authority revocation floor", () => {
       path.join(runtime, "a6-authority-revocation-floor.mjs"));
     fs.copyFileSync("shared/catalogEnvelopeSignature.js", path.join(runtime, "catalog-envelope-signature.mjs"));
     fs.writeFileSync(path.join(runtime, "catalog-signing-keys.mjs"),
-      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
+      `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30";\nexport const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ "catalog-p256-2026-07-30": ${JSON.stringify(value.material.appPublicKeySpki)} });\n`);
     const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(
       path.join(runtime, "a6-authority-revocation-floor.mjs"),
     ).href);

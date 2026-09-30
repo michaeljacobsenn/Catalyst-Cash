@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../../shared/catalogEnvelopeSignature.js";
 import { verifySignedA6Authority, a6UnsignedAuthorityHash } from "../../shared/a6AuthorityRevocation.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
 
 const fail = code => { throw new Error(code); };
 function ownedDirectory(root, directory) {
@@ -38,7 +39,7 @@ export async function authenticateScopedAuthorityPair({ admission, execution, po
   ownedDirectory(harnessRoot, execution.stateRoot);
   if (admission.stateRoot === execution.stateRoot || admission.stateRoot.startsWith(execution.stateRoot + path.sep)
     || execution.stateRoot.startsWith(admission.stateRoot + path.sep)) fail("SCOPED_PAIR_FLOORS_OVERLAP");
-  if (!admissionKeys || typeof admissionKeys["catalog-p256-2026-07"] !== "string") fail("SCOPED_PAIR_ADMISSION_PIN_REQUIRED");
+  if (!admissionKeys || typeof admissionKeys[ACTIVE_CATALOG_SIGNING_KEY_ID] !== "string") fail("SCOPED_PAIR_ADMISSION_PIN_REQUIRED");
   await verifySignedA6Authority(admission, policy, { now, pinnedKeys: admissionKeys });
   // Never derive B's trust from its embedded key. The independent harness pin
   // authenticates B even though the offline runtime also checks its embedded key.

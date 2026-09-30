@@ -84,8 +84,20 @@ export function getMissingA6AuthorityIssuanceBindings(env = {}) {
   return getMissingBindings(env, A6_AUTHORITY_ISSUANCE_BINDING_NAMES);
 }
 
+// Live parity (764b0b00): the market route's Durable Object rate limiter is a
+// fatal health dependency. It is a namespace binding, not a secret, so it is
+// checked structurally instead of joining the governed secret tables above.
+function hasRateLimiterBinding(env) {
+  return Boolean(
+    env?.RATE_LIMITER
+    && typeof env.RATE_LIMITER.idFromName === "function"
+    && typeof env.RATE_LIMITER.get === "function"
+  );
+}
+
 export function getMissingRequiredWorkerSecrets(env = {}) {
-  return getMissingBindings(env, REQUIRED_WORKER_SECRETS);
+  const missing = getMissingBindings(env, REQUIRED_WORKER_SECRETS);
+  return hasRateLimiterBinding(env) ? missing : [...missing, "RATE_LIMITER"];
 }
 
 export function validateRequiredWorkerSecrets(env = {}, workerLog) {
