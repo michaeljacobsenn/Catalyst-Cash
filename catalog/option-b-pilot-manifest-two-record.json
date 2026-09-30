@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-30T10:44:12.126Z",
-  "applicationSnapshotCommit": "9bc3bf1a398267061ef43620ba77d8b6d02bc702",
+  "preparedAt": "2026-09-30T11:10:11.612Z",
+  "applicationSnapshotCommit": "2b8a5540a7b23d2dee1b2b74a6e9038b60ca7c76",
   "applicationSnapshot": {
-    "baseCommit": "9bc3bf1a398267061ef43620ba77d8b6d02bc702",
+    "baseCommit": "2b8a5540a7b23d2dee1b2b74a6e9038b60ca7c76",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "316e1db4ea9309252f004a932cb412eb9fd135fbcead0918f101315895ab73c7"
+    "overlayDigest": "3f8efbd06477d695b6c85db501879ec5303bfbea53fe1c25f11a77511e3bea04"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "49a1651a355f86848c70d01e8bf4fce540be70e53cd9463c4057d0917a7150ee"
+  "manifestDigest": "61e8f298d1219aa843cf303cdc7208f112c3327b27fbfac1e790de4bf689140a"
 }
