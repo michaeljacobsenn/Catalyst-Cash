@@ -1217,6 +1217,20 @@ describe("email lane: no automatic POST outside Resend's idempotency window", ()
     expect(calls).toHaveLength(2);
   });
 
+  it("judges a recovery email's cutoff at the wall clock when the cron run starts late", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'LATE_COMPLETED'").run();
+    const { impl, posts } = resend(["lost"]);
+    await tick(sql, db, impl, NOW);
+    expect(posts).toHaveLength(1);
+    // Scheduled inside the window from resolved_at; actually running after it has closed.
+    vi.setSystemTime(at(PAST_WINDOW));
+    const late = await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: at(22 * HOUR), fetchImpl: impl, standing });
+    expect(late.resolutions).toMatchObject([{ notified: false, needsAttention: true, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    expect(posts).toHaveLength(1);
+  });
+
   it("an accepted recovery email is not posted again", async () => {
     const { sql, db } = database();
     seedMissing(sql);
