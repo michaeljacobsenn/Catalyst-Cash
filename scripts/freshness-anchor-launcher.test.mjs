@@ -384,6 +384,18 @@ describe("the capture's own allowance refuses start N+1 before it is admitted or
     }
   });
 
+  it("refuses at once, without breaking it, a start lock left by a process that died", async () => {
+    const space = workspace();
+    const before = hits, started = Date.now();
+    const result = await capture(space, ["orphan", base, "1"], { maximumStarts: 4 });
+    expect(result.status).not.toBe(0);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(hits - before).toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(0);
+    expect(refusedAt(space)).toEqual([expect.objectContaining({ code: "ANCHOR_START_CAP_LOCK_ORPHANED" })]);
+    expect(fs.existsSync(space.proofPath + ".lock")).toBe(true);
+  });
+
   it("caps fetch the same way, before the start is admitted or sent", async () => {
     const space = workspace();
     const before = hits;

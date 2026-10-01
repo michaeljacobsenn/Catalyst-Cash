@@ -9,6 +9,7 @@
 // Redirects are followed manually, one `http.request` per hop, because that is what the grant
 // ledger requires of any caller: a transport that follows redirects internally would report one
 // start for three round trips.
+import fs from "node:fs";
 import http from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 
@@ -85,6 +86,11 @@ try {
       const response = await fetch(`${base}/fetch-${index}`, { redirect: "manual" });
       await response.arrayBuffer();
     }
+  } else if (mode === "orphan") {
+    // A sibling that died holding the launch's start lock: the next start must refuse at once.
+    const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+    fs.writeFileSync(process.env.CATALYST_ANCHOR_ACCOUNTING_PROOF + ".lock", dead.stdout);
+    await once(`${base}/after-orphan`);
   } else if (mode === "interrupt") {
     // Consumption is written before the transport runs, so a process killed mid-request
     // overcounts rather than undercounts. The parent kills this process during the hang.

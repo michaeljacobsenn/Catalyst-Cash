@@ -483,13 +483,23 @@ export function installAnchorStartCap({ installation, maximumStarts, openingStar
   };
   // The check and the accounting's own admission (which appends the START synchronously inside the
   // wrapped call, before it returns) run under one exclusive lock shared by every process of this
-  // launch, so two processes can never both spend the last start. A lock left by a killed process is
-  // never broken: the rest of the launch waits, then refuses (fail closed); the next launch has its own.
+  // launch, so two processes can never both spend the last start. The lock names its owner's pid; a
+  // lock left by a killed process is never broken: the rest of the launch refuses at once (fail
+  // closed), and the next launch has its own.
+  const ownerAlive = () => {
+    let owner;
+    try { owner = Number(fs.readFileSync(lockPath, "utf8")); } catch { return true; }
+    // An empty lock is one being written this instant: treated as held.
+    if (!Number.isSafeInteger(owner) || owner <= 0) return true;
+    try { process.kill(owner, 0); return true; } catch (error) { return error?.code !== "ESRCH"; }
+  };
   const locked = (transport, call) => {
     const waitUntil = Date.now() + 30_000;
     for (;;) {
-      try { fs.closeSync(fs.openSync(lockPath, "wx", 0o600)); break; } catch (error) {
+      try { fs.writeFileSync(lockPath, String(process.pid), { flag: "wx", mode: 0o600 }); break; } catch (error) {
         if (error?.code !== "EEXIST") throw error;
+        // A lock whose owner died is never broken: the launch refuses at once (its START, if any, is on the ledger).
+        if (!ownerAlive()) refuse("ANCHOR_START_CAP_LOCK_ORPHANED", { transport, message: "the launch's start lock was left by a process that died" });
         if (Date.now() > waitUntil) refuse("ANCHOR_START_CAP_LOCK_TIMEOUT", { transport, message: "the launch's start lock was not released" });
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
       }

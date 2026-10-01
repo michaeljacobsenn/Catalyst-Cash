@@ -222,7 +222,7 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
     return JSON.parse(result.stdout);
   };
   const rootArgs = [`--renewal-root=${renewalRoot}`, `--stage=${stage.directory}`];
-  const base = command("freshness-pilot-state-root-command.mjs", ["prepare-base", ...scope]);
+  const base = command("freshness-pilot-state-root-command.mjs", ["prepare-base", ...rootArgs]);
   assert.deepEqual(base.steps, ["COVERAGE_SYNC", "REGISTER_GOVERNED_RELEASE", "WRITE_CANONICAL_MANIFEST"]);
 
   // G1 `template` through its command, then Q1 under a TEST grant through the production capture entry
@@ -489,7 +489,9 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   assert.equal(capRequests.length, 4, "exactly the allowance reached the network");
   assert.ok(capRequests.every((row) => pilot.sourceGroups.some((group) => group.sourceUrl === row.url)));
   // Review B1: a start beyond the allowance is refused before its address lookup, so lookups are bounded too.
-  assert.ok(capLookups.length <= 4, `${capLookups.length} lookups for an allowance of 4`);
+  // Each accounted start resolved its host exactly once, and only cohort hosts were looked up.
+  assert.equal(capLookups.length, 4, `${capLookups.length} lookups for an allowance of 4`);
+  assert.ok(capLookups.every((row) => pilot.sourceGroups.some((group) => new URL(group.sourceUrl).hostname === row.dns)));
   // The run gate (journaled limit 4) refused the fifth start inside the runtime, so the outer preload cap had
   // nothing left to refuse; the cap's own refusals are qualified with real children in the launcher suite.
   assert.deepEqual(capped.proof?.capRefusals, []);
