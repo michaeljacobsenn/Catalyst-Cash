@@ -470,6 +470,27 @@ describe("anything the reviewed page does not already say refuses at ingress, an
   }, 60_000);
 });
 
+describe("the production lifecycle contract (review F4)", () => {
+  it("registers the reviewed page on a governed base whose surfaces declare the production lifecycle fields (R1)", async () => {
+    const f = await productionFixture(r1.observedAt, { registration: r1.bytes });
+    try {
+      await layGovernedRegistrationBase(f, { snapshot: SNAPSHOT, now: r1.observedAt, lifecycle: "production" });
+      const contract = JSON.parse(fs.readFileSync("catalog/surface-contract.json", "utf8"));
+      const declared = contract.surfaces.find((surface) => surface.id === "REWARDS_CATALOG").lifecycleFields;
+      expect(declared.length).toBeGreaterThan(0);
+      expect(f.ledger.surfaceSnapshot("REWARDS_CATALOG").manifest.lifecycleFields).toEqual(declared);
+      const registered = await prepareDisposableNativeRegistry(f, r1.observedAt,
+        { registrationIngress: ingressWith(f, [{ bytes: r1.bytes }], r1.observedAt) });
+      expect(registered.sets).toHaveLength(1);
+      // The exemption is the reviewed fact only: the registered source asserts no lifecycle field.
+      const source = f.ledger.db.prepare("SELECT registry_json FROM sources WHERE active=1").get();
+      const fact = JSON.parse(source.registry_json).facts[0];
+      expect(fact.assertions.map((assertion) => assertion.field)).toEqual(["canonicalEntityId", "sourceUrl"]);
+      expect(fact.lifecycleFields).toEqual([]);
+    } finally { f.cleanup(); }
+  }, 120_000);
+});
+
 describe("the boundary is stated honestly", () => {
   it("a change the reader does not keep (a script) registers: scripts are provenance, never reviewed", async () => {
     const scripted = edit(r1.bytes, "</body>", "<script>window.__unreviewed = \"Earn 1%\";</script></body>");

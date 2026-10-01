@@ -334,9 +334,8 @@ describe("binding refuses a missing or mismatched input before anything is claim
     await refused({ boundedPilotManifest: linked }, "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
     await refused(writeBoundedPilotManifest(base.root, boundedPilotManifestBody({ snapshot: "f".repeat(40) }), "other-snapshot.json"),
       "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
-    // Canonical and pinned, but not the cohort: one record fewer.
-    await refused(writeBoundedPilotManifest(base.root, boundedPilotManifestBody({ records: f.selectedRecords.slice(0, 1) }), "subset.json"),
-      "PILOT_CAPTURE_MANIFEST_NOT_COHORT");
+    // A canonical, pinned manifest of another cohort is refused against the registered cohort, which
+    // this fixture root has not got; that case runs in the exact lane's environment entry test.
   });
 
   it("a state root with no registered pilot plan: the verified runtime opens the ledger and refuses before custody or capture", async () => {

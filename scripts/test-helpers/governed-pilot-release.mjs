@@ -59,6 +59,13 @@ export async function buildGovernedPilotRelease({ runtime = candidateRuntimeRoot
   // Record discovery supplies the exact record identity/assertion sources; migration descriptors
   // contain no record proofs and cannot substitute.
   record.sources = [];
+  if (lifecycle === "production") {
+    // With the production lifecycle fields declared, an unevidenced unit names one debt per expected
+    // evidence path, exactly as the production builder's `evidenceDebtUnit` writes it.
+    const fields = productionLifecycle()[surfaceId]?.lifecycleFields ?? [];
+    record.debt = fields.map((field) => "lifecycle." + field).sort().map((fieldPath) => ({ code: "MISSING_TYPED_EVIDENCE", path: fieldPath,
+      reason: "No current receipt-backed evidence proves " + fieldPath + " for this canonical fact unit.", owner: "catalog-control", openedAt: now }));
+  }
   const built = await releaseApi.buildCatalogControlReleaseArtifacts({ ...fixture, recordsBySurface: { [surfaceId]: [record] },
     migrationDescriptorCounts: { candidate: 1, mapped: 1, coverageUnits: 1 }, releaseId: "offline-bounded-governed",
     appSnapshotCommit: snapshot, generatedAt: now });

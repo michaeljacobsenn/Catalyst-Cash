@@ -496,11 +496,6 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
   // authoritative check); this is the early refusal: the pinned digest over its canonical body, the
   // snapshot, and the cohort's records, hosts and source count.
   const boundedPilot = readCaptureManifest(descriptor, modules.control.hashJson);
-  if (JSON.stringify(boundedPilot.selectedRecords.map((record) => record.recordId).sort()) !== JSON.stringify([...descriptor.cohort.recordIds].sort())
-    || JSON.stringify(sortedUnique(boundedPilot.sourceGroups.map((group) => bareHost(group.sourceHost)))) !== JSON.stringify(cohortHosts)
-    || boundedPilot.sourceGroups.length !== config.expectedSourceCount) {
-    fail("PILOT_CAPTURE_MANIFEST_NOT_COHORT", "the bounded pilot manifest's records, hosts or source count differ from the cohort");
-  }
   const policies = trustPolicies(descriptor.watcherEnvironment);
   let ledger;
   try {
@@ -558,6 +553,14 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     // keeps the day from being claimed for a capture that would refuse.
     if (JSON.stringify(sources.map((source) => source.sourceId)) !== JSON.stringify(cohortSourceIds)) {
       fail("PILOT_REGISTRY_NOT_COHORT", `${sources.length} active registered sources, ${cohortSourceIds.length} in the cohort`);
+    }
+    // …and the bounded manifest the capture runs over names exactly that cohort (its records, hosts
+    // and one group per registered source). Checked after the registry, so a disagreement between
+    // configuration and registration is named as such first.
+    if (JSON.stringify(boundedPilot.selectedRecords.map((record) => record.recordId).sort()) !== JSON.stringify([...descriptor.cohort.recordIds].sort())
+      || JSON.stringify(sortedUnique(boundedPilot.sourceGroups.map((group) => bareHost(group.sourceHost)))) !== JSON.stringify(cohortHosts)
+      || boundedPilot.sourceGroups.length !== cohortSourceIds.length) {
+      fail("PILOT_CAPTURE_MANIFEST_NOT_COHORT", "the bounded pilot manifest's records, hosts or source count differ from the registered cohort");
     }
     // Where each cohort fact is printed is the reviewed spec the descriptor pins. A record it does
     // not cover would be captured and then refused at assembly, so it refuses here, before the

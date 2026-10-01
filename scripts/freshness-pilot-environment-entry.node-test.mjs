@@ -372,6 +372,18 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   await refuse((d) => ({ ...d, cohort: { ...d.cohort, hosts: wrongHosts } }), "PILOT_COHORT_HOSTS_MISMATCH",
     { mutateConfig: (c) => ({ ...c, expectedHosts: wrongHosts }) });
   await refuse((d) => d, "PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", { mutateConfig: (c) => ({ ...c, expectedSourceCount: f.sources.length - 1 }) });
+  // G3: a canonical, pinned bounded manifest of another cohort (one record fewer) is not the capture's manifest.
+  {
+    const { manifestDigest: _digest, ...body } = pilot;
+    const subset = { ...body, selectedRecords: body.selectedRecords.slice(1),
+      sourceGroups: body.sourceGroups.slice(1).map((group, index) => ({ ...group, index })),
+      policy: { ...body.policy, selectedTargetCount: body.selectedRecords.length - 1 } };
+    const subsetFile = path.join(renewalRoot, "subset-pilot-manifest.json");
+    const subsetManifest = { ...subset, manifestDigest: f.control.hashJson(subset) };
+    fs.writeFileSync(subsetFile, JSON.stringify(subsetManifest), { mode: 0o600 });
+    await refuse((d) => ({ ...d, capture: { ...d.capture, boundedPilotManifest: subsetFile, boundedPilotDigest: subsetManifest.manifestDigest } }),
+      "PILOT_CAPTURE_MANIFEST_NOT_COHORT");
+  }
   const approvalSets = path.join(f.stateRoot, "gateway", "verified-host-approval-sets");
   // Without its verified approval sets the runtime's own registered-plan validation refuses first;
   // the environment's per-source evidence check behind it is qualified in the vitest suite.
