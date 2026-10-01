@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-10-01T07:19:41.964Z",
-  "applicationSnapshotCommit": "42e62c01bc083d330b24fdea5218b80551243e70",
+  "preparedAt": "2026-10-01T07:37:46.045Z",
+  "applicationSnapshotCommit": "4bfe49beed2390eecd1ecc93fad0a10edf6b169b",
   "applicationSnapshot": {
-    "baseCommit": "42e62c01bc083d330b24fdea5218b80551243e70",
+    "baseCommit": "4bfe49beed2390eecd1ecc93fad0a10edf6b169b",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "d4fbbf8cc848d1045171ad602e9cf40e4eb1627dd334e0b61525c0ee36ab7e4f"
+    "overlayDigest": "e4ec0e7dbd8f76a7f4f934f8b713953760506d82b3b45cc24a5aa13665cf8d5e"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -376,7 +376,7 @@
     "historicalToolSha256": "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
     "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
-    "boundedWatcherBuilderSha256": "84ccb4fb0cc89df1358d132cf2dd4a799e060935645711d6029480ddd9d245ed",
+    "boundedWatcherBuilderSha256": "72de4924c0e13c19d2954c568db8cc968a86069d81247d12efa6141564592082",
     "executableWatcherPatchSha256": "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa",
     "executableWatcherInputs": {
       "scripts/runtime-patches/bounded-executable/campaign.mjs": "e43ba7a856a1cc5edeef859c1ebdd2e5d85b13bd5c7998c25eb27c9bed3b4ced",
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "f6e1c971823f9eaee18b96fc83d24afc1814b122453841cf3b17887c1996f851"
+  "manifestDigest": "94bd89bb1fd049efaf609de50efe610a90615feb978d5181eb50cec32d65357c"
 }
