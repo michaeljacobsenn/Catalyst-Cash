@@ -10,12 +10,26 @@ import {
 import {
   assertPilotProofSpecCovers, readPilotPageFact, validatePilotProofSpec,
 } from "./pilot-proof-spec.mjs";
+import { loadCoverageRoster } from "./governed-release.mjs";
 
 const POLICY_SHA256 = "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf";
 const HASH = /^[a-f0-9]{64}$/u;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => { throw Object.assign(new TypeError("real-page registration: " + code), { code }); };
 const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
+
+// G1-R: the one source shape a reviewed registration may register under — the production
+// derivation in scripts/freshness-pilot-registration-source.mjs — pinned so the route accepts no
+// other id, recipe, probation, exception or metadata.
+const SOURCE_ID_PREFIX = "pilot-registration:";
+const REGISTRATION_RECIPE = Object.freeze({ version: "pilot-real-page-registration-v1", minChars: 1, selectors: [],
+  dropPatterns: [], attributeAllowlist: [], expectedContentType: "HTML" });
+const REGISTRATION_PROBATION = Object.freeze({ requiredSuccesses: 1, successfulNights: 0 });
+const HOST_REVIEWER = "catalog-independent-safety-net";
+const HOST_APPROVER = "catalog-maintenance-judge";
+// The governed release a registration binds to is at most as old as the governed bundle may be.
+const MAX_GOVERNED_RELEASE_AGE_MS = 7 * 86_400_000;
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 function readPinnedJson(name, expectedHash) {
   const bytes = fs.readFileSync(new URL(name, import.meta.url));
@@ -122,6 +136,84 @@ function reviewedPageMatches(reviewed, bytePolicy, bytes) {
   return scoped.errors.length === 0 && scoped.scopeMode === bytePolicy.reviewedScopeMode;
 }
 
+/** The deterministic id a reviewed record registers under. */
+export function reviewedRegistrationSourceId(reviewed) {
+  return SOURCE_ID_PREFIX + sha256(canonicalJson({ policy: POLICY_SHA256, recordId: reviewed.recordId,
+    sourceUrl: reviewed.sourceUrl })).slice(0, 48);
+}
+
+// The capture takes the template (attestation evidence not yet known); the gateway sees the
+// source completed with the captured bytes' hash (G1-R R0).
+function assertReviewedSourceShape(source, reviewed, { template }) {
+  const intents = source.metadata?.officialHostAttestations;
+  if (source.sourceId !== reviewedRegistrationSourceId(reviewed) || !equal(source.recipe, REGISTRATION_RECIPE)
+    || !equal(source.probation, REGISTRATION_PROBATION) || source.singleSourceException !== null || source.active !== true
+    || !equal(Object.keys(source.metadata || {}).sort(), ["officialHostAttestations"]) || !Array.isArray(intents)
+    || !equal(intents.map((intent) => intent?.hostname).sort(), reviewed.allowedRedirectHosts)
+    || intents.some((intent) => intent.reviewedBy !== HOST_REVIEWER || intent.approvedBy !== HOST_APPROVER
+      || (template ? intent.evidenceHash !== null : !HASH.test(intent.evidenceHash || "")))) {
+    fail("REGISTRATION_SOURCE_SHAPE_UNREVIEWED");
+  }
+}
+
+/**
+ * G1-R R1: a schema-2 fact that is exactly the pinned policy's reviewed fact proves the record's
+ * identity at its reviewed URL and nothing else; the surface's lifecycle fields stay governed by
+ * the catalog record and its release. Such a registered fact is never eligible for surface
+ * maintenance (MISSING_LIFECYCLE); the pilot path proves values through its own anchor.
+ */
+export function isReviewedRegistrationFact(packet, source, fact) {
+  if (packet?.schemaVersion !== 2) return false;
+  const reviewed = reviewedPolicy(packet, source?.urls?.[0]?.url, "REGISTRATION_BINDING_MISMATCH");
+  return Array.isArray(source.facts) && source.facts.length === 1 && equal(fact, reviewed.sourceFact);
+}
+
+/**
+ * G1-R R3': for a schema-2 registration the contract evidence is the registered governed release
+ * itself, verified here from the ledger: it is the current one, no older than the governed bundle
+ * may be, its contract and census are what the ledger is synchronized to, and each cited surface's
+ * coverage roster reads back byte-exact. `contractEvidenceHashes` must echo exactly those rosters
+ * and the census hash, binding the proposer to the release it saw. They are not resolved as
+ * durable ledger evidence (a roster is a release file; the census bytes live in the bundle).
+ * Dropped relative to a coverage attempt: the attempt-time registry binding, the census 24 h and
+ * surface SLA windows, the unowned-count check and the inventory recount; the release was checked
+ * against its signed binding at coverage-sync, and apply serializes mutations by manifest hash.
+ */
+export function verifyGovernedRegistrationContract(ledger, surfaceIds, contractEvidenceHashes, now = ledger.clock()) {
+  const releaseId = ledger.getMeta("governed_release_id");
+  const generatedAtMs = Date.parse(ledger.getMeta("governed_release_generated_at") || "");
+  const nowMs = now.getTime();
+  if (!releaseId || !Number.isFinite(generatedAtMs) || generatedAtMs > nowMs + CLOCK_SKEW_MS
+    || nowMs - generatedAtMs > MAX_GOVERNED_RELEASE_AGE_MS) {
+    fail("REGISTRATION_GOVERNED_RELEASE_NOT_CURRENT");
+  }
+  const contractHash = ledger.getMeta("surface_contract_hash");
+  const censusHash = ledger.getMeta("component_census_hash");
+  if (!HASH.test(contractHash || "") || contractHash !== ledger.getMeta("governed_release_contract_canonical_hash")
+    || !HASH.test(censusHash || "") || censusHash !== ledger.getMeta("governed_release_census_bytes_hash")) {
+    fail("REGISTRATION_GOVERNED_RELEASE_NOT_CURRENT");
+  }
+  const expected = [];
+  for (const surfaceId of surfaceIds) {
+    const surface = ledger.surfaceSnapshot(surfaceId);
+    const policy = ledger.surfaceReviewPolicy(surfaceId);
+    if (!surface?.active || !policy || policy.releaseId !== releaseId || policy.contractCanonicalHash !== contractHash
+      || surface.manifest?.inventoryHash !== policy.coverageUnitHash) {
+      fail("REGISTRATION_GOVERNED_RELEASE_NOT_CURRENT");
+    }
+    loadCoverageRoster({ stateRoot: ledger.stateRoot, releaseId, surfaceId, artifactHash: policy.coverageRosterArtifactHash,
+      coverageUnitCount: policy.coverageUnitCount, coverageUnitHash: policy.coverageUnitHash });
+    expected.push(policy.coverageRosterArtifactHash);
+  }
+  expected.push(censusHash);
+  const unique = [...new Set(expected)].sort();
+  if (!Array.isArray(contractEvidenceHashes) || contractEvidenceHashes.length !== unique.length
+    || !equal([...contractEvidenceHashes].sort(), unique)) {
+    fail("REGISTRATION_CONTRACT_EVIDENCE_MISMATCH");
+  }
+  return Object.freeze({ releaseId, rosterHashes: expected.slice(0, -1), censusHash });
+}
+
 /** The controlled network ingress may retain raw HTML only for this exact reviewed source,
  * and only when its server-rendered source-visible text is the reviewed one. */
 export function assertReviewedRawCaptureRequest({ source, sourceUrl, registrationPolicyHash }) {
@@ -134,6 +226,8 @@ export function assertReviewedRawCaptureRequest({ source, sourceUrl, registratio
     || source.recipe.selectors.length !== 0 || source.recipe.dropPatterns.length !== 0) {
     fail("REGISTRATION_RAW_CAPTURE_UNAUTHORIZED");
   }
+  // Checked before any transport, so a template the gateway would later refuse spends nothing.
+  assertReviewedSourceShape(source, reviewed, { template: true });
   const bytePolicy = reviewedBytePolicy(reviewed);
   return Object.freeze({
     pageMatches: (bytes, responseContentType) => responseCharsetIsUtf8(responseContentType)
@@ -197,6 +291,7 @@ export function verifyReviewedRealPageFinding({ packet, source, finding, citatio
         || receipt.replayPackageSha256 !== reviewed.historicalExample.retainedPackageSha256))) {
     fail("REGISTRATION_BINDING_MISMATCH");
   }
+  assertReviewedSourceShape(source, reviewed, { template: false });
   const record = { surfaceId: reviewed.surfaceId, recordId: reviewed.recordId,
     requiredAssertions: reviewed.requiredAssertions,
     sourceSiblingRosters: [{ url: reviewed.sourceUrl, siblings: [] }] };

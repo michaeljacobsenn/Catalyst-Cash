@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { REVIEWED_CANDIDATE_SHA256 } from "./pilot-real-page-registration-package.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const TEST_CANDIDATE_SHA256 = "4267380d30bc463aeac7c5cdb0a4b9a01b78382030da51810fb6de89ca67a054";
+const TEST_CANDIDATE_SHA256 = "79a6423dcaf4df712d5e9c316064d957f7f56fbe935011c90e0aa7ca9aab9f81";
 const RETAINED_PACKAGE_SHA256 = "acef0256b094e7ea3c6842ca8c2794dd869514d1e83ed1e06abf90d486599e4b";
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 

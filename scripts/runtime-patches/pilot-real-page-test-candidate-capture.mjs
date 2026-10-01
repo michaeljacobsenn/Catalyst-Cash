@@ -194,8 +194,27 @@ function receiptShape(receipt) {
   return receipt;
 }
 
+// Same evidence contract as the production ingress (G1-R R0): a registration capture's attestation
+// intent leaves evidenceHash null, and the receipt binds the source completed with the captured hash.
+const DERIVED_EVIDENCE_SHAPE = "0".repeat(64);
+
+function withAttestationEvidence(source, evidenceHash) {
+  return { ...source, metadata: { ...source.metadata,
+    officialHostAttestations: source.metadata.officialHostAttestations.map((intent) => ({ ...intent, evidenceHash })) } };
+}
+
+function registrationTemplate(source) {
+  const intents = source?.metadata?.officialHostAttestations;
+  if (!Array.isArray(intents) || intents.length < 1
+    || intents.some((intent) => !intent || typeof intent !== "object" || intent.evidenceHash !== null)) {
+    fail("REGISTRATION_EVIDENCE_HASH_MUST_BE_DERIVED", "a registration capture's attestation intent must leave evidenceHash null");
+  }
+  return source;
+}
+
 export async function captureCandidateSource(ledger, source, { role, url, registrationPolicyHash = null }) {
-  validateSource(source, "candidate source");
+  const template = registrationPolicyHash === null ? source : registrationTemplate(source);
+  validateSource(registrationPolicyHash === null ? source : withAttestationEvidence(template, DERIVED_EVIDENCE_SHAPE), "candidate source");
   if (!ROLES.has(role)) fail("SCHEMA_INVALID", "candidate source role is invalid");
   const matching = source.urls.filter((item) => item.role === role && normalizedUrl(item.url, "source URL").href === normalizedUrl(url, "requested URL").href);
   if (matching.length !== 1) fail("CANDIDATE_URL_UNSAFE", "candidate request must identify one exact source URL and role");
@@ -216,11 +235,13 @@ export async function captureCandidateSource(ledger, source, { role, url, regist
   }
   const retrievedAt = new Date().toISOString();
   const contentReference = persistCaptureObject(ledger.stateRoot, bytes);
+  const boundSource = registrationPolicyHash === null ? source : withAttestationEvidence(template, contentReference.objectHash);
+  validateSource(boundSource, "candidate source");
   const receipt = receiptShape({
     schemaVersion: 2,
     receiptType: "CANDIDATE_PINNED_FETCH",
     sourceId: source.sourceId,
-    sourceRegistryHash: hashJson(source),
+    sourceRegistryHash: hashJson(boundSource),
     sourceRole: role,
     requestedUrl: normalizedUrl(sourceUrl.url, "source URL").href,
     finalUrl: finalUrl.href,

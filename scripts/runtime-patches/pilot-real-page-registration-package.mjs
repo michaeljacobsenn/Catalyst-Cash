@@ -10,11 +10,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const PATCH = "scripts/runtime-patches/pilot-real-page-registration.patch";
 const BEFORE = "07ea47202d1290b5c7d38297e02f8c41799b00194e6befc4c11c8c8bdfc11e9a";
 const CANDIDATE_BEFORE = "9da9c74feee5086c21f84936e20a22a48f816560e2563edb33d72ab5ffc53587";
-export const REVIEWED_CANDIDATE_SHA256 = "8ea69809a6b561f6586b27d0d6754d4e463af4c8c482d8bab7a61bb6ebf32437";
-export const REVIEWED_GATEWAY_SHA256 = "28a304421cb6eeb5a6350c961e206490e9e1d5b07df69c291ca850c142159ec8";
+export const REVIEWED_CANDIDATE_SHA256 = "7949f6b3524112ff0fbdebeae027fb4290b3310d7134cf028f327e1ac6abb9a8";
+export const REVIEWED_GATEWAY_SHA256 = "97122b0450d783307d67f5a72e9c84d4590b06cda86b39cfc531df2db5b40050";
 const INPUTS = Object.freeze([
   ["scripts/runtime-patches/pilot-real-page-registration.mjs", "lib/pilot-real-page-registration.mjs",
-    "8134cbfd3614802e8c553ff764059555e1e5da1e3873af3ac6ecb98a597b7896"],
+    "93e58d32ae33053670eca21f43802a5abebd28bc6b2ec5775de16adf363805a3"],
   ["scripts/freshness-pilot-proof-spec.mjs", "lib/pilot-proof-spec.mjs",
     "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86"],
   ["catalog/pilot-real-page-registration.json", "lib/pilot-registration-policy.json",
@@ -30,7 +30,7 @@ export async function applyPilotRealPageRegistrationPatch(runtimeRoot) {
   const gateway = path.join(runtimeRoot, "lib/proposal-gateway.mjs");
   if (sha256(fs.readFileSync(gateway)) !== BEFORE) throw new Error("REGISTRATION_GATEWAY_BEFORE_MISMATCH");
   const patch = fs.readFileSync(path.join(ROOT, PATCH));
-  if (sha256(patch) !== "a98cc14b63d79c11bc9c5999f233f7b50ec84c5ab4ad63b101c6085a8fa96c3e") {
+  if (sha256(patch) !== "a48174bd5dbf736048ad0f7fca34caff31a343d4b20b2b059fa2972c2360e4b4") {
     throw new Error("REGISTRATION_PATCH_CHANGED");
   }
   fs.chmodSync(gateway, 0o600);

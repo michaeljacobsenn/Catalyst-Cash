@@ -249,6 +249,18 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     } };
 }
 
+/** A registration capture's source as the ingress takes it: the attestation intent names no content yet (G1-R R0). */
+export function registrationCaptureTemplate(source) {
+  return { ...source, metadata: { ...source.metadata,
+    officialHostAttestations: source.metadata.officialHostAttestations.map((intent) => ({ ...intent, evidenceHash: null })) } };
+}
+
+/** The source the ingress bound its receipt to: the template completed with the captured object hash. */
+export function completedRegistrationSource(source, objectHash) {
+  return { ...source, metadata: { ...source.metadata,
+    officialHostAttestations: source.metadata.officialHostAttestations.map((intent) => ({ ...intent, evidenceHash: objectHash })) } };
+}
+
 export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrationBytes = null,
   mutateRegistrationReceipt = null, mutateRegistrationPacket = null, registrationIngress = null } = {}) {
   const { ledger, control: { hashJson: hash, canonicalJson, AttemptPublisher }, captures, manifest, stateRoot } = f;
@@ -290,7 +302,9 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
   const manifestPath = path.join(manifestRoot, "catalog-control.json");
   fs.writeFileSync(manifestPath, canonicalJson(manifest) + "\n");
   const proposal = await f.native("lib/proposal-gateway.mjs"), mutation = await f.native("lib/manifest-mutation.mjs");
-  for (const [index, source] of f.sources.entries()) {
+  for (const [index, listedSource] of f.sources.entries()) {
+    let source = listedSource;
+    const sourceIndex = index;
     const coverage = publishCoverage();
     const mutationAt = new Date(Date.parse(now) + index + 1).toISOString();
     const records = f.recordsBySource.get(source.sourceId);
@@ -303,7 +317,11 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     let citation;
     if (reviewedRealPage && registrationIngress) {
       // The caller's ingress (e.g. the production candidate capture) records the capture and its receipt.
-      citation = await registrationIngress({ source, sourceUrl: source.urls[0], registrationPolicyHash: policyHash });
+      // It takes the template and binds the receipt to the source completed with the captured bytes'
+      // hash, which is the source registered from here on (served bytes need not be the known ones).
+      citation = await registrationIngress({ source: registrationCaptureTemplate(source), sourceUrl: source.urls[0], registrationPolicyHash: policyHash });
+      source = completedRegistrationSource(source, citation.objectHash);
+      f.sources[sourceIndex] = source;
     } else {
       const raw = recordCapture(reviewedRealPage && mutateRegistrationBytes
         ? mutateRegistrationBytes(candidateBytes) : candidateBytes);
