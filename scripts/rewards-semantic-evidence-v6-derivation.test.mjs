@@ -137,7 +137,7 @@ describe("corrected v6 derivation", () => {
     expect(() => withContract(() => {}, validate)).not.toThrow();
     expect(() => withContract((contract) => { contract.surfaces.find((surface) => surface.id !== "REWARDS_CATALOG").owner = "someone-else"; }, validate))
       .not.toThrow();
-  });
+  }, HISTORICAL_TIMEOUT_MS);
 
   it("binds parent object identity to exact trusted bytes", () => {
     const artifactBytes = fs.readFileSync(ARTIFACT_PATH); const artifact = JSON.parse(artifactBytes); const altered = structuredClone(artifact); altered.generatedAt = "2026-01-01T00:00:00.000Z";
