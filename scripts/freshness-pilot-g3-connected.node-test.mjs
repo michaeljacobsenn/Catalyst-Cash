@@ -1,14 +1,14 @@
 // Run only through the exact governed harness, with the two-record manifest (scope
 // EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY). The decisive connected qualification of G1-R + G3:
 //
-//   G2a       the production registration base (`prepareRegistrationBase`): the staged candidate
-//             runtime's own coverage-sync over a governed release whose two surfaces carry the
-//             production contract's lifecycle fields (review F4)
-//   G1        `template` (policy-derived, pre-flighted by the runtime's reviewed-request check);
-//             Q1 through the production capture entry (`captureReviewedRegistration`) under a TEST
-//             grant; `register` through the stage native verifier's own tools; the reviewer and
-//             judge signatures made by the runtime's own `sign-official-host` with TEST credentials;
-//             `host-attest` and `host-approve`
+//   G2a       the production command (`freshness-pilot-state-root-command.mjs prepare-base`): the staged
+//             candidate runtime's own coverage-sync over a governed release whose two surfaces carry
+//             the production contract's lifecycle fields (review F4)
+//   G1        the production command (`freshness-pilot-source-registration.mjs`): `template`; Q1
+//             through the production capture entry (`captureReviewedRegistration`) under a TEST grant;
+//             `register` (the stage native verifier's own tools); the reviewer and judge signatures
+//             made by the runtime's own `sign-official-host` with TEST credentials; `host-attest`,
+//             `host-approve`
 //   G2        the production state-root command (`runPilotStateRootPreparation`), which synchronises
 //             the root to exactly the cohort through the staged runtime's `pilotCohortManifest`
 //   day       `runPilotDailyCycleCommand`: bind, the renewal with the PRODUCTION capture — the staged
@@ -18,7 +18,10 @@
 //   denied    a second, independently prepared root whose capture runs inside the macOS
 //             network-denial sandbox: no acquisition, bounded accounting, refusal, nothing promoted
 //
-// Remaining substitutions (each at the edge the network or a person would be):
+// Remaining substitutions and untested boundaries (each at the edge the network or a person would be):
+//   - Q1 runs in-process with a TEST grant, not through the capture command (whose grant list is empty
+//     until Michael approves one); G2 runs in-process (`runPilotStateRootPreparation`) because the exact
+//     lane's implementation checkout carries generated selector files, which the command refuses;
 //   - Q1's network: an in-process stub serving the retained 09-24 registration pages;
 //   - the anchor capture's network: `test-helpers/anchor-page-network.mjs`, loaded into the child
 //     before the accounting preload (so every request is still admitted, counted and capped),
@@ -57,11 +60,8 @@ import { PILOT_ENVIRONMENT_FILE, productionCaptureAttempt, productionCaptureComm
 import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { pilotGuidance, buildPilotBootstrapRecordRelease } from "./freshness-pilot-bootstrap.mjs";
-import { prepareRegistrationBase } from "./freshness-pilot-state-root.mjs";
 import { runPilotStateRootPreparation } from "./freshness-pilot-state-root-command.mjs";
-import {
-  acknowledgeHostApproval, registerCapturedSources, registrationEnvironment, submitHostAttestation, writeRegistrationTemplates,
-} from "./freshness-pilot-source-registration.mjs";
+import { registrationEnvironment } from "./freshness-pilot-source-registration.mjs";
 import { captureReviewedRegistration } from "./freshness-pilot-registration-capture.mjs";
 import { PILOT_REGISTRATION_POLICY_SHA256 } from "./freshness-pilot-registration-source.mjs";
 import { FULL_RECORD_RELEASE_CUSTODY } from "./freshness-record-release-candidate.mjs";
@@ -215,18 +215,21 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
   const env = registrationEnvironment(descriptor);
   const spawnIn = (runtime) => (args) => spawnSync(process.execPath, args, { cwd: runtime, env, encoding: "utf8", timeout: 120_000 });
 
-  // G2a: the governed registration base, by the staged candidate runtime's own coverage-sync.
-  const base = await prepareRegistrationBase({ stateRoot: f.stateRoot, runtimeRoot: stagedRuntime, ledger: f.ledger,
-    invoke: spawnIn(stagedRuntime), governance: await import(pathToFileURL(path.join(stagedRuntime, "lib/governed-release.mjs")).href),
-    control: f.control, releaseBundle: governed.bundle, releaseBinding: governed.binding, appSnapshotCommit: stage.app.applicationSnapshotCommit,
-    fullCustody: FULL_RECORD_RELEASE_CUSTODY, maxBundleAgeSeconds: 600 });
+  // G2a through its production command: the staged candidate runtime's own coverage-sync on the root.
+  const command = (script, args) => {
+    const result = spawnSync(process.execPath, [path.join(ROOT, "scripts", script), ...args], { cwd: ROOT, encoding: "utf8", timeout: 240_000 });
+    assert.equal(result.status, 0, `${script} ${args[0]}: ${result.stderr}`);
+    return JSON.parse(result.stdout);
+  };
+  const rootArgs = [`--renewal-root=${renewalRoot}`, `--stage=${stage.directory}`];
+  const base = command("freshness-pilot-state-root-command.mjs", ["prepare-base", ...scope]);
   assert.deepEqual(base.steps, ["COVERAGE_SYNC", "REGISTER_GOVERNED_RELEASE", "WRITE_CANONICAL_MANIFEST"]);
 
-  // G1 template, then Q1 under a TEST grant through the production capture entry, then register.
-  const registration = await import(pathToFileURL(path.join(nativeVerifier, "lib/pilot-real-page-registration.mjs")).href);
+  // G1 `template` through its command, then Q1 under a TEST grant through the production capture entry
+  // (in-process: the committed grant list is empty until Michael approves one), then G1 `register`.
   const templateDirectory = path.join(renewalRoot, "registration-templates");
-  const templates = writeRegistrationTemplates({ descriptor, boundedPilot: pilot, ledger: f.ledger, registration,
-    directory: templateDirectory, verifiedAt: new Date(Date.now() - 10000).toISOString() });
+  const templates = command("freshness-pilot-source-registration.mjs", ["template", ...rootArgs, `--out-dir=${templateDirectory}`,
+    `--verified-at=${new Date(Date.now() - 10000).toISOString()}`]);
   assert.deepEqual(templates.map((entry) => entry.recordId).sort(), cohort);
   const journalDirectory = path.join(renewalRoot, "registration-journal");
   const registrationLedger = path.join(renewalRoot, "registration-acquisition-ledger.jsonl");
@@ -244,13 +247,8 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
     assert.equal(result.error, null);
     assert.equal(result.citation.contentHash, sha256(PAGES[entry.recordId].registration.bytes));
   }
-  const governance = await import(pathToFileURL(path.join(stagedRuntime, "lib/governed-release.mjs")).href);
-  const reregisterGovernedRelease = () => governance.registerGovernedRelease(f.ledger, governance.readGovernedReleaseBundle({
-    bundleRoot: governed.bundle, bindingReceiptPath: governed.binding, expectedAppCommit: stage.app.applicationSnapshotCommit,
-    maxBundleAgeMs: 600_000, trustedNow: new Date() }));
-  const registered = registerCapturedSources({ descriptor, boundedPilot: pilot, ledger: f.ledger, registration, hashJson: f.control.hashJson,
-    invoke: spawnIn(nativeVerifier), runtimeRoot: nativeVerifier, templateFiles: templates.map((entry) => entry.file), reregisterGovernedRelease,
-    journalDirectory, workDirectory: path.join(renewalRoot, "registration-work") });
+  const registered = command("freshness-pilot-source-registration.mjs", ["register", ...rootArgs, `--templates=${templateDirectory}`,
+    `--journal-dir=${journalDirectory}`, `--work-dir=${path.join(renewalRoot, "registration-work")}`]);
   assert.deepEqual(registered.registered.map((entry) => entry.status), templates.map(() => "REGISTERED"));
   assert.equal(registered.hostEvents.length, templates.length);
   // The role holders' signatures: the runtime's own signer, TEST credentials (authorized local TEST signing).
@@ -262,10 +260,11 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
     };
     sign(["--role", "reviewer", "--decision", "OFFICIAL_HOST_CONFIRMED", "--event", eventId,
       "--credential", f.trust.provisioned.reviewerSigningCredentialPath, "--output", reviewerPacket]);
-    submitHostAttestation({ invoke: spawnIn(nativeVerifier), runtimeRoot: nativeVerifier, eventId, packetFile: reviewerPacket });
+    command("freshness-pilot-source-registration.mjs", ["host-attest", ...rootArgs, `--event=${eventId}`, `--packet=${reviewerPacket}`]);
     sign(["--role", "judge", "--event", eventId, "--reviewer-packet", reviewerPacket,
       "--credential", f.trust.provisioned.judgeSigningCredentialPath, "--output", approval]);
-    acknowledgeHostApproval({ invoke: spawnIn(nativeVerifier), runtimeRoot: nativeVerifier, eventId, approvalFile: approval });
+    const approved = command("freshness-pilot-source-registration.mjs", ["host-approve", ...rootArgs, `--event=${eventId}`, `--approval=${approval}`]);
+    assert.match(approved.officialHostApprovalHash, /^[a-f0-9]{64}$/u);
   }
   // G2: the production state-root command, from the staged runtime, over exactly the cohort.
   const prepared = await runPilotStateRootPreparation({ renewalRoot, stageDirectory: stage.directory, allowGenerated: true });
@@ -424,7 +423,7 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   assert.equal(proof.maximumStarts, 4);
   assert.deepEqual(productionCaptureCommand({ descriptor, config }).slice(-6), ["--pilot-anchor-manifest", manifestFile,
     "--pilot-anchor-digest", pilot.manifestDigest, "--maximum-starts", "4"]);
-  const requested = ledgerRows(networkLog).map((row) => row.url).sort();
+  const requested = ledgerRows(networkLog).filter((row) => row.url).map((row) => row.url).sort();
   assert.deepEqual(requested, pilot.sourceGroups.map((group) => group.sourceUrl).sort(), "the anchor fetched exactly the cohort URLs, once each");
   const anchorStarts = ledgerRows(anchorLedger);
   assert.equal(anchorStarts.length, groups);
@@ -486,8 +485,11 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     journalRoot: path.join(denied.renewalRoot, "cap-proofs"),
     launch: { environment: { NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: capTable, ANCHOR_PAGE_NETWORK_LOG: capLog } } })();
   assert.equal(ledgerRows(capLedger).length, 4, "exactly the allowance was accounted");
-  assert.equal(ledgerRows(capLog).length, 4, "exactly the allowance reached the network");
-  assert.ok(ledgerRows(capLog).every((row) => pilot.sourceGroups.some((group) => group.sourceUrl === row.url)));
+  const capRequests = ledgerRows(capLog).filter((row) => row.url), capLookups = ledgerRows(capLog).filter((row) => row.dns);
+  assert.equal(capRequests.length, 4, "exactly the allowance reached the network");
+  assert.ok(capRequests.every((row) => pilot.sourceGroups.some((group) => group.sourceUrl === row.url)));
+  // Review B1: a start beyond the allowance is refused before its address lookup, so lookups are bounded too.
+  assert.ok(capLookups.length <= 4, `${capLookups.length} lookups for an allowance of 4`);
   // The run gate (journaled limit 4) refused the fifth start inside the runtime, so the outer preload cap had
   // nothing left to refuse; the cap's own refusals are qualified with real children in the launcher suite.
   assert.deepEqual(capped.proof?.capRefusals, []);
@@ -500,7 +502,7 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
       NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: pageTable, ANCHOR_PAGE_NETWORK_LOG: plainLog } });
   assert.notEqual(plain.status, 0);
   assert.match(plain.stderr, /manifest differs from the synchronized canonical registry/u);
-  assert.equal(ledgerRows(plainLog).length, 0, "plain FULL sent nothing");
+  assert.equal(ledgerRows(plainLog).length, 0, "plain FULL looked up and sent nothing");
 
   // The approved acquisition ledger was never written.
   assert.equal(sha256(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)), approvedBefore);

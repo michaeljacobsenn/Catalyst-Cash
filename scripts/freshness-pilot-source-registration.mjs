@@ -186,6 +186,19 @@ export function registerCapturedSources({ descriptor, boundedPilot, ledger, regi
   if (typeof reregisterGovernedRelease !== "function") fail("REGISTRATION_GOVERNED_REREGISTRATION_REQUIRED");
   const records = cohortRecords({ descriptor, boundedPilot });
   const surfaceIds = [...new Set(records.map((record) => record.surfaceId))];
+  // The governed release this root was laid with (G2a) is the only one G1 ever re-registers: re-registered
+  // first (idempotent; it restores the review policies an interrupted earlier run left cleared) and held
+  // unchanged after every apply.
+  const releaseId = ledger.getMeta("governed_release_id");
+  if (!releaseId) fail("REGISTRATION_BASE_MISSING", "lay the governed registration base (G2a) first");
+  const reregister = () => {
+    reregisterGovernedRelease(releaseId);
+    if (ledger.getMeta("governed_release_id") !== releaseId
+      || surfaceIds.some((surfaceId) => ledger.surfaceReviewPolicy(surfaceId)?.releaseId !== releaseId)) {
+      fail("REGISTRATION_GOVERNED_RELEASE_CHANGED", "the registered governed release is not the root's own after re-registration");
+    }
+  };
+  reregister();
   const { manifestPath, evidence } = assertGovernedBase({ ledger, registration, stateRoot: descriptor.stateRoot, surfaceIds, now });
   fs.mkdirSync(workDirectory, { recursive: true, mode: 0o700 });
   const registered = [];
@@ -195,13 +208,19 @@ export function registerCapturedSources({ descriptor, boundedPilot, ledger, regi
     const template = entry.template;
     const record = records.find((candidate) => candidate.recordId === entry.recordId);
     if (!record || template.urls[0].url !== record.sourceUrl) fail("REGISTRATION_RECORD_OUTSIDE_COHORT", entry.recordId);
-    const active = ledger.db.prepare("SELECT registry_hash FROM sources WHERE source_id=? AND active=1").get(template.sourceId);
-    if (active) { registered.push({ sourceId: template.sourceId, recordId: record.recordId, status: "ALREADY_REGISTERED" }); continue; }
     const outcome = capturedOutcomeFor({ journalDirectory, template });
     const { citation } = outcome;
     // R0: the source registered is the template completed with the captured bytes' hash, and it
     // is exactly the source the runtime's capture receipt was bound to.
     const source = completePilotRegistrationSource(template, citation.objectHash);
+    const active = ledger.db.prepare("SELECT registry_hash FROM sources WHERE source_id=? AND active=1").get(template.sourceId);
+    if (active) {
+      // Idempotent only for exactly this source: an active source under the same id from another policy
+      // version or another capture is stale, never "already registered".
+      if (active.registry_hash !== hashJson(source)) fail("REGISTRATION_SOURCE_STALE", template.sourceId);
+      registered.push({ sourceId: template.sourceId, recordId: record.recordId, status: "ALREADY_REGISTERED" });
+      continue;
+    }
     const receipt = ledger.db.prepare("SELECT source_registry_hash, content_object_hash FROM candidate_capture_receipts WHERE receipt_hash=?")
       .get(citation.receiptHash);
     if (!receipt || receipt.source_registry_hash !== hashJson(source) || receipt.content_object_hash !== citation.objectHash) {
@@ -224,7 +243,7 @@ export function registerCapturedSources({ descriptor, boundedPilot, ledger, regi
     if (!eventId || !HASH.test(proposalHash || "")) fail("REGISTRATION_SUBMIT_FAILED", "the tool reported no event or packet hash");
     runTool(invoke, [path.join(runtimeRoot, "tools/apply-proposal.mjs"), "--event", eventId, "--proposal-hash", proposalHash,
       "--manifest-root", path.dirname(manifestPath), "--manifest", manifestPath, "--actor", WRITER_ACTOR], "REGISTRATION_APPLY_FAILED");
-    reregisterGovernedRelease();
+    reregister();
     registered.push({ sourceId: source.sourceId, recordId: record.recordId, status: "REGISTERED", eventId, proposalHash,
       receiptHash: citation.receiptHash, registryHash: hashJson(source) });
   }
@@ -280,8 +299,12 @@ async function main(args) {
     stateRoot: descriptor.stateRoot });
   const env = registrationEnvironment(descriptor);
   const invoke = (toolArgs) => spawnSync(process.execPath, toolArgs, { cwd: runtimeRoot, env, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
-  const boundedPilot = JSON.parse(fs.readFileSync(descriptor.capture.boundedPilotManifest, "utf8"));
-  if (boundedPilot.manifestDigest !== descriptor.capture.boundedPilotDigest) fail("REGISTRATION_MANIFEST_DIGEST_MISMATCH");
+  // The bounded manifest exactly as the runtime reads it (digest over its canonical body, snapshot, closed cohort).
+  let boundedPilot;
+  try {
+    boundedPilot = (await import(pathToFileURL(path.join(descriptor.runtime.root, "lib/bounded-pilot.mjs")).href))
+      .readBoundedPilotManifest(descriptor.capture.boundedPilotManifest, descriptor.capture.boundedPilotDigest, descriptor.appSnapshotCommit);
+  } catch (error) { fail("REGISTRATION_MANIFEST_UNVERIFIED", String(error?.message || error).slice(0, 300)); }
   let output;
   if (command === "host-attest") {
     output = submitHostAttestation({ invoke, runtimeRoot, eventId: option("event"), packetFile: path.resolve(option("packet") || "") });
@@ -299,11 +322,16 @@ async function main(args) {
           verifiedAt: option("verified-at") });
       } else {
         const templateDirectory = path.resolve(option("templates") || "");
-        // The governed release, read and registered by the descriptor's (candidate) runtime, as G2a and G2 do.
+        // The governed release, read and registered by the descriptor's (candidate) runtime, as G2a and G2 do,
+        // and only when the bundle is still the release this root was laid with.
         const governance = await import(pathToFileURL(path.join(descriptor.runtime.root, "lib/governed-release.mjs")).href);
-        const reregisterGovernedRelease = () => governance.registerGovernedRelease(ledger, governance.readGovernedReleaseBundle({
-          bundleRoot: descriptor.governedRelease.bundle, bindingReceiptPath: descriptor.governedRelease.binding,
-          expectedAppCommit: descriptor.appSnapshotCommit, maxBundleAgeMs: descriptor.governedRelease.maxBundleAgeSeconds * 1000, trustedNow: new Date() }));
+        const reregisterGovernedRelease = (expectedReleaseId) => {
+          const release = governance.readGovernedReleaseBundle({ bundleRoot: descriptor.governedRelease.bundle,
+            bindingReceiptPath: descriptor.governedRelease.binding, expectedAppCommit: descriptor.appSnapshotCommit,
+            maxBundleAgeMs: descriptor.governedRelease.maxBundleAgeSeconds * 1000, trustedNow: new Date() });
+          if (release.releaseId !== expectedReleaseId) fail("REGISTRATION_GOVERNED_RELEASE_CHANGED", `bundle ${release.releaseId}`);
+          governance.registerGovernedRelease(ledger, release);
+        };
         output = registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson: control.hashJson, invoke, runtimeRoot, reregisterGovernedRelease,
           templateFiles: fs.readdirSync(templateDirectory).filter((name) => name.endsWith(".template.json")).sort()
             .map((name) => path.join(templateDirectory, name)),

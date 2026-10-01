@@ -10,7 +10,7 @@
 // ledger requires of any caller: a transport that follows redirects internally would report one
 // start for three round trips.
 import http from "node:http";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const mode = process.argv[2] || "requests";
 const base = process.argv[3];
@@ -71,6 +71,20 @@ try {
     const child = spawnSync(process.execPath, [process.argv[1], "requests", base, String(count)], { encoding: "utf8" });
     process.stderr.write(child.stderr || "");
     if (child.status !== 0) throw Object.assign(new Error("grandchild exited " + child.status), { code: "GRANDCHILD_FAILED" });
+  } else if (mode === "concurrent") {
+    // Two `node` grandchildren started together, each making `count` requests: they race for the
+    // same last starts, and the allowance must still hold exactly.
+    const run = () => new Promise((resolve) => {
+      const child = spawn(process.execPath, [process.argv[1], "requests", base, String(count)], { stdio: ["ignore", "ignore", "inherit"] });
+      child.on("close", resolve);
+    });
+    await Promise.all([run(), run()]);
+  } else if (mode === "fetch") {
+    // fetch, one hop at a time (redirect "manual"), as the accounting requires.
+    for (let index = 0; index < count; index += 1) {
+      const response = await fetch(`${base}/fetch-${index}`, { redirect: "manual" });
+      await response.arrayBuffer();
+    }
   } else if (mode === "interrupt") {
     // Consumption is written before the transport runs, so a process killed mid-request
     // overcounts rather than undercounts. The parent kills this process during the hang.

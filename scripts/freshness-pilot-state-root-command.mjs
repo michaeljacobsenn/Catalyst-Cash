@@ -37,7 +37,7 @@ import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { buildPilotBootstrapRecordRelease, pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import { writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { assertIsolatedFromFullCustody, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
+import { assertIsolatedFromFullCustody, prepareRegistrationBase, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
 import { FULL_RECORD_RELEASE_CUSTODY } from "./freshness-record-release-candidate.mjs";
 import { pilotCohortFromManifest } from "./freshness-pilot-plan-projection.mjs";
 
@@ -74,6 +74,7 @@ export const PRODUCTION_DEPENDENCIES = Object.freeze({
   buildBootstrap: buildPilotBootstrapRecordRelease,
   writeRelease: writePilotScopedRecordRelease,
   prepare: prepareScopedPilotStateRoot,
+  prepareBase: prepareRegistrationBase,
   fullCustody: FULL_RECORD_RELEASE_CUSTODY,
 });
 
@@ -223,11 +224,61 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
   }
 }
 
+/**
+ * G2a, the governed registration base, as a command (`prepare-base`): the same descriptor, stage and
+ * staged runtime as G2, on the pilot root's existing ledger, before any registration. It reads nothing
+ * from the checkout (no plan is built), and acquires and signs nothing.
+ */
+export async function runPilotRegistrationBase({ renewalRoot, stageDirectory, now = new Date(), dependencies = {} }) {
+  const d = { ...PRODUCTION_DEPENDENCIES, ...dependencies };
+  if (typeof renewalRoot !== "string" || !path.isAbsolute(renewalRoot)) fail("STATE_ROOT_USAGE", "--renewal-root=<absolute dir>");
+  if (typeof stageDirectory !== "string" || !path.isAbsolute(stageDirectory)) fail("STATE_ROOT_USAGE", "--stage=<absolute dir>");
+  const descriptor = d.readDescriptor(renewalRoot);
+  let stage;
+  try { stage = await d.verifyStage(descriptor.scopedRun.selectorModule, stageDirectory); }
+  catch (error) { fail("PILOT_STAGE_UNVERIFIED", message(error)); }
+  if (stage?.candidate?.rootHash !== descriptor.runtime.rootHash || stage?.app?.applicationSnapshotCommit !== descriptor.appSnapshotCommit) {
+    fail("PILOT_RUNTIME_NOT_STAGED", "the descriptor's runtime or snapshot is not the stage's");
+  }
+  try { await d.verifyRuntime(descriptor.runtime.root, descriptor.runtime.rootHash); }
+  catch (error) { fail("PILOT_RUNTIME_UNVERIFIED", message(error)); }
+  assertIsolatedFromFullCustody(descriptor.stateRoot, d.fullCustody);
+  const ledgerFile = path.join(descriptor.stateRoot, "catalog-control.sqlite");
+  if (!fs.existsSync(ledgerFile)) fail("PILOT_LEDGER_MISSING", "the pilot state root has no ledger (L3a)");
+  const modules = {
+    ledger: await d.runtimeImport(descriptor.runtime.root, "lib/runtime-ledger.mjs"),
+    control: await d.runtimeImport(descriptor.runtime.root, "lib/control-plane.mjs"),
+    governance: await d.runtimeImport(descriptor.runtime.root, "lib/governed-release.mjs"),
+  };
+  let ledger;
+  try {
+    ({ ledger } = modules.ledger.openVerifiedRuntimeLedger(ledgerFile, { runtimePackageRoot: descriptor.runtime.root,
+      ledgerOptions: trustPolicies(descriptor.watcherEnvironment) }));
+  } catch (error) { fail("PILOT_LEDGER_UNOPENED", message(error)); }
+  try {
+    const environment = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME ?? "",
+      ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: descriptor.stateRoot };
+    const base = await d.prepareBase({ stateRoot: descriptor.stateRoot, runtimeRoot: descriptor.runtime.root, ledger,
+      invoke: (args) => d.spawn(args, { cwd: descriptor.runtime.root, env: environment }), governance: modules.governance,
+      control: modules.control, releaseBundle: descriptor.governedRelease.bundle, releaseBinding: descriptor.governedRelease.binding,
+      appSnapshotCommit: descriptor.appSnapshotCommit, fullCustody: d.fullCustody, now,
+      maxBundleAgeSeconds: descriptor.governedRelease.maxBundleAgeSeconds });
+    return Object.freeze({ ...base, selectionHash: stage.selectionHash, runtimeRootHash: descriptor.runtime.rootHash,
+      descriptorSha256: descriptor.descriptorSha256 });
+  } finally { ledger.close(); }
+}
+
 async function main(args) {
   const option = (name) => args.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
+  if (args[0] === "prepare-base" && args.length === 3 && args.slice(1).every((argument) => argument.startsWith("--renewal-root=")
+    || argument.startsWith("--stage="))) {
+    const receipt = await runPilotRegistrationBase({ renewalRoot: option("renewal-root"), stageDirectory: option("stage") });
+    process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
+    return;
+  }
   if (args[0] !== "prepare" || args.slice(1).some((argument) => !argument.startsWith("--renewal-root=")
     && !argument.startsWith("--stage=") && argument !== "--rebootstrap")) {
-    fail("STATE_ROOT_USAGE", "prepare --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
+    fail("STATE_ROOT_USAGE", "prepare-base|prepare --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
   }
   const receipt = await runPilotStateRootPreparation({ renewalRoot: option("renewal-root"), stageDirectory: option("stage"),
     rebootstrap: args.includes("--rebootstrap") });

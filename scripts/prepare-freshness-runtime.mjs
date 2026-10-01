@@ -134,6 +134,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     patchHash: hash(patchBytes), boundedPatchHash: hash(boundedPatchBytes), patchPinsHash: hash(pinBytes), verifierHash: VERIFIER_HASH,
     executablePatchHash: hash(executablePatchBytes),
     recordProofPatchHash: recordProof.patchHash, recordProofPinsHash: recordProof.pinsHash,
+    pilotAnchorCapturePatchHash: pilotAnchorCapture.patchHash, pilotAnchorCapturePinsHash: pilotAnchorCapture.pinsHash,
+    pilotCohortManifestHash: pilotAnchorCapture.libraryHash,
     sourceVisibleHtmlPinsHash: sourceVisibleHtml.pinsSha256, sourceVisibleHtmlParserClosure: sourceVisibleHtml.closureSha256, executableInputHashes: Object.fromEntries(Object.entries(executableBytes).map(([name, bytes]) => [name, executableInputDigest(bytes)])),
     installed: false, scheduled: false, paidExecution: false,
     ...(exactTuple ? { localMaintenanceTupleDigest: exactTuple.digest, sourceCommit: exactTuple.implementation.commit, applicationSnapshotCommit: exactTuple.application.commit } : {}),

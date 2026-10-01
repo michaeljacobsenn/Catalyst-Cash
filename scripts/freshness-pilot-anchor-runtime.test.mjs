@@ -58,13 +58,52 @@ describe("the anchor flags make a bounded FULL, or refuse", () => {
   });
 });
 
+describe("the custody refusal is by real path (review S2)", () => {
+  it("refuses an alias of, a case variant of, or a root inside the FULL custody, before any ledger is opened", () => {
+    const home = tempDir();
+    const custody = path.join(home, ".codex", "automations", "catalyst-cash-catalog-refresh", "trust", "catalog", "control-v19");
+    fs.mkdirSync(path.join(custody, "inner"), { recursive: true });
+    const alias = path.join(home, "alias"); fs.symlinkSync(custody, alias);
+    const variant = custody.replace("control-v19", "CONTROL-V19");
+    for (const root of [alias, variant, path.join(custody, "inner"), path.join(home, "absent")]) {
+      const result = spawnSync(process.execPath, [path.join(runtime, "run.mjs"), ...trust, ...anchor, "--maximum-starts", "4"],
+        { cwd: runtime, env: { ...process.env, HOME: home, WATCHER_STATE_DIR: root }, encoding: "utf8", timeout: 60_000 });
+      expect(result.status, root).not.toBe(0);
+      expect(result.stderr, root).toMatch(/explicitly named isolated pilot root/u);
+      expect(fs.existsSync(path.join(custody, "catalog-control.sqlite"))).toBe(false);
+    }
+  });
+});
+
 describe("the run gate's request limit is lowered, journaled, and enforced before a start", () => {
-  it("journals the limit in force and refuses start N+1", async () => {
+  it("journals the limit in force and refuses start N+1 at the gate", async () => {
     const dir = tempDir();
-    const gate = admission.createRequestAdmissionControl(dir, { kind: "FULL", requestLimit: 2 });
+    const gate = admission.createRequestAdmissionControl(dir, { kind: "FULL", requestLimit: 1 });
+    const slot = await gate.enter("https://first.example/a", "source-a", Date.now() + 10_000);
+    slot.finish({ status: 200, bytes: Buffer.from("x") }, null);
+    await expect(gate.enter("https://second.example/b", "source-b", Date.now() + 10_000)).rejects.toThrow("ADMISSION_REQUEST_LIMIT");
     const journal = fs.readFileSync(path.join(dir, admission.REQUEST_JOURNAL_NAME), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-    expect(journal[0]).toMatchObject({ type: "LIMITS", kind: "FULL", requests: 2 });
-    expect(typeof gate).toBe("object");
+    expect(journal.map((entry) => entry.type)).toEqual(["LIMITS", "STARTED", "SETTLED"]);
+    expect(journal[0]).toMatchObject({ kind: "FULL", requests: 1 });
+  });
+
+  it("a lowered ceiling also bounds address lookups: the pre-check refuses before resolution (review B1)", async () => {
+    const gate = admission.createRequestAdmissionControl(tempDir(), { kind: "FULL", requestLimit: 2 });
+    const outcomes = await gate.source("source-a", async () => {
+      const context = admission.admissionContext();
+      const tries = [];
+      for (let index = 0; index < 3; index += 1) {
+        try { context.preflight(); tries.push("resolve"); } catch (error) { tries.push(error.message); }
+      }
+      return tries;
+    });
+    // Two lookups admitted (even though neither became a start), the third refused before it happens.
+    expect(outcomes).toEqual(["resolve", "resolve", "ADMISSION_REQUEST_LIMIT"]);
+    expect(gate.resolutionCount()).toBe(2);
+    expect(gate.startedCount()).toBe(0);
+    // Plain FULL (no lowered ceiling) has no pre-check: its behaviour is unchanged.
+    const plain = admission.createRequestAdmissionControl(tempDir(), { kind: "FULL" });
+    expect(await plain.source("source-a", async () => admission.admissionContext().preflight)).toBeUndefined();
   });
 
   it("can only lower the ceiling", () => {

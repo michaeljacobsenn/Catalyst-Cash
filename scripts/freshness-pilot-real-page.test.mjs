@@ -306,14 +306,14 @@ describe("through the production anchor, the accepted reader and the compiler (T
     ["mismatched record and source fact", "GATEWAY_BINDING_MISMATCH", { mutateRegistrationPacket: (packet) => {
       packet.mutation.source.facts[0].factId = "rewards-card:some-other-paypal-card";
     } }],
-    ["unapproved redirect destination", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationReceipt: (receipt) => {
+    ["a receipt naming an unapproved redirect destination (refused first by the exact-package check)", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationReceipt: (receipt) => {
       receipt.finalUrl = "https://unreviewed.example/paypal-card";
       receipt.finalHost = "unreviewed.example";
       receipt.redirectHosts.push("unreviewed.example");
     } }],
-    ["missing product identity in altered HTML", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
+    ["altered HTML without the product identity (refused first by the exact-package check)", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
       Buffer.from(bytes.toString("utf8").replaceAll("PayPal Cashback Mastercard", "a different card")) }],
-    ["ambiguous shared page with a rival product", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
+    ["a rival product appended to the page (refused first by the exact-package check)", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
       Buffer.concat([bytes, Buffer.from("<section><h1>Another Card</h1>5% cash back on purchases</section>")]) }],
     ["replay package authority mismatch", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationReceipt: (receipt) => {
       receipt.replayPackageSha256 = "0".repeat(64);

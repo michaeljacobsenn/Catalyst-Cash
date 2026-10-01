@@ -54,10 +54,11 @@ it("prepares through the real CLI without personal paths and exports identical i
     // key pin) moved it to 38954bea… (reproduced from b97a04a1 and 21db60ff; the tree differs only in
     // lib/catalog-signing-keys.mjs and the package manifest and candidate record), which this pin missed; G3 (the
     // pinned scripts/runtime-patches/pilot-anchor-capture.patch) then differs from 38954bea… only in run.mjs,
-    // lib/request-admission.mjs (each equal to its after-pin), the new lib/pilot-cohort-manifest.mjs (byte-equal to
+    // lib/request-admission.mjs, lib/secure-transport.mjs (each equal to its after-pin; the last two carry the
+    // pre-resolution admission check of review B1), the new lib/pilot-cohort-manifest.mjs (byte-equal to
     // scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs) and the package manifest and candidate record.
     // Reproduced twice.
-    outputRootHash: "73087201cc77a8c755eb45ce9f2427c74d89dda5be85719b66267f3a645c0516",
+    outputRootHash: "53d35a5e47462c5425f4adf89ff3c808739788f20a5770c568c02b075f5af9cc",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

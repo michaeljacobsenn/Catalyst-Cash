@@ -449,6 +449,8 @@ export const MAXIMUM_STARTS_VARIABLE = "CATALYST_ANCHOR_MAXIMUM_STARTS";
 export const ANCHOR_MAXIMUM_STARTS_CEILING = 40;
 /** Cap refusals are appended beside the proof, so every process of the child can record one. */
 export const capRefusalPath = (proofPath) => path.resolve(proofPath) + ".refusals.jsonl";
+/** The launch's start lock, beside the proof. */
+export const capLockPath = (proofPath) => path.resolve(proofPath) + ".lock";
 
 export function parseAnchorMaximumStarts(value) {
   const text = String(value ?? "");
@@ -471,22 +473,46 @@ export function installAnchorStartCap({ installation, maximumStarts, openingStar
   if (!installation || typeof installation.state !== "function") fail("ANCHOR_START_CAP_ACCOUNTING_REQUIRED");
   if (!Number.isSafeInteger(openingStarts) || openingStarts < 0) fail("ANCHOR_START_CAP_OPENING_INVALID");
   const allowance = parseAnchorMaximumStarts(maximumStarts);
-  const refusals = capRefusalPath(proofPath);
-  const check = (transport) => {
-    const spent = installation.state().starts - openingStarts;
-    if (spent < allowance) return;
-    const detail = { type: "ANCHOR_START_CAP_REFUSED", at: new Date().toISOString(), pid: process.pid, transport, spent, maximumStarts: allowance };
-    fs.appendFileSync(refusals, JSON.stringify(detail) + "\n", { mode: 0o600 });
-    throw Object.assign(new Error(`anchor start cap: ANCHOR_START_CAP_REACHED: start ${spent + 1} exceeds the allowance of ${allowance}`),
-      { code: "ANCHOR_START_CAP_REACHED" });
+  const refusals = capRefusalPath(proofPath), lockPath = capLockPath(proofPath);
+  const refuse = (code, detail) => {
+    // Durable before the refusal is raised: appended and synced, one line per refused start.
+    const fd = fs.openSync(refusals, "a", 0o600);
+    try { fs.writeSync(fd, JSON.stringify({ type: "ANCHOR_START_CAP_REFUSED", code, at: new Date().toISOString(), pid: process.pid, ...detail }) + "\n"); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    throw Object.assign(new Error(`anchor start cap: ${code}: ${detail.message}`), { code });
+  };
+  // The check and the accounting's own admission (which appends the START synchronously inside the
+  // wrapped call, before it returns) run under one exclusive lock shared by every process of this
+  // launch, so two processes can never both spend the last start. A lock left by a killed process is
+  // never broken: the rest of the launch waits, then refuses (fail closed); the next launch has its own.
+  const locked = (transport, call) => {
+    const waitUntil = Date.now() + 30_000;
+    for (;;) {
+      try { fs.closeSync(fs.openSync(lockPath, "wx", 0o600)); break; } catch (error) {
+        if (error?.code !== "EEXIST") throw error;
+        if (Date.now() > waitUntil) refuse("ANCHOR_START_CAP_LOCK_TIMEOUT", { transport, message: "the launch's start lock was not released" });
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      }
+    }
+    try {
+      const spent = installation.state().starts - openingStarts;
+      if (spent >= allowance) {
+        refuse("ANCHOR_START_CAP_REACHED", { transport, spent, maximumStarts: allowance,
+          message: `start ${spent + 1} exceeds the allowance of ${allowance}` });
+      }
+      return call();
+    } finally { fs.rmSync(lockPath, { force: true }); }
   };
   for (const [scheme, module] of [["https", https], ["http", http]]) {
     const accountedRequest = module.request, accountedGet = module.get;
-    module.request = function cappedRequest(...args) { check(`${scheme}.request`); return accountedRequest.apply(module, args); };
-    module.get = function cappedGet(...args) { check(`${scheme}.get`); return accountedGet.apply(module, args); };
+    module.request = function cappedRequest(...args) { return locked(`${scheme}.request`, () => accountedRequest.apply(module, args)); };
+    module.get = function cappedGet(...args) { return locked(`${scheme}.get`, () => accountedGet.apply(module, args)); };
   }
   const accountedFetch = globalThis.fetch;
-  globalThis.fetch = async function cappedFetch(...args) { check("fetch"); return accountedFetch.apply(globalThis, args); };
+  // Not async: the accounted fetch admits synchronously when called, so the lock is held across that.
+  globalThis.fetch = function cappedFetch(...args) {
+    try { return locked("fetch", () => accountedFetch.apply(globalThis, args)); } catch (error) { return Promise.reject(error); }
+  };
   return Object.freeze({ maximumStarts: allowance, openingStarts });
 }
 

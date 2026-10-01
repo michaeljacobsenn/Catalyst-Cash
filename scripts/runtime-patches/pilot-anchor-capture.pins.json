@@ -1,10 +1,14 @@
 {
   "run.mjs": {
     "before": "2a6d9aa657be420bad553cc558881b36c9a79a304b649149fc4f857eafa84496",
-    "after": "d2967379aee847247aec2105300bdbff19c65b58e461edad655a9b88f2f9626c"
+    "after": "3c1070e251b5868ec00b48d4758e4d26853bb2ebd9700703318f475bb12b4dca"
   },
   "lib/request-admission.mjs": {
     "before": "0d872ea7cce1ccbcb4f383d86aa5a21fe77f94396bea7de1ecdd2b3285e2581b",
-    "after": "b7eb3c8fa1936ca8157b2f1cdc4679d071ebbf943f847473ecb915ce67670a8d"
+    "after": "add540fde1ea6c40de77749f7f392fa1cbdea3dec42c5f59c239d87295880128"
+  },
+  "lib/secure-transport.mjs": {
+    "before": "983f6739d0a433156ec06a47742c5ca8579424a8da8d25e7ad4a8cdb8e718d8c",
+    "after": "66d61c44e915d67671fbd197a9c49e717f8f95b4b848c700b7e86db3630bb3a7"
   }
 }

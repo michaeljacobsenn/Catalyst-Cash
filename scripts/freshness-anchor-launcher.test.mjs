@@ -346,7 +346,7 @@ describe("the capture's own allowance refuses start N+1 before it is admitted or
       expect(anchorRows(space.ledgerPath)).toHaveLength(allowance);
       // Refused before the transport: the server saw exactly the admitted starts.
       expect(hits - before).toBe(allowance);
-      expect(refusedAt(space)).toEqual([expect.objectContaining({ type: "ANCHOR_START_CAP_REFUSED", spent: allowance,
+      expect(refusedAt(space)).toEqual([expect.objectContaining({ type: "ANCHOR_START_CAP_REFUSED", code: "ANCHOR_START_CAP_REACHED", spent: allowance,
         maximumStarts: allowance, transport: "http.request" })]);
       expect(readAccountingProof(space.proofPath)).toMatchObject({ maximumStarts: allowance, openingStarts: 0 });
     });
@@ -369,6 +369,29 @@ describe("the capture's own allowance refuses start N+1 before it is admitted or
     expect(hits - before).toBe(3);
     expect(refusedAt(space)).toHaveLength(1);
     expect(refusedAt(space)[0].pid).not.toBe(result.pid);
+  });
+
+  it("holds exactly under two concurrent grandchildren racing for the last starts", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const space = workspace();
+      const before = hits;
+      await capture(space, ["concurrent", base, "4"], { maximumStarts: 5 });
+      expect(anchorRows(space.ledgerPath)).toHaveLength(5);
+      expect(hits - before).toBe(5);
+      // Each grandchild stops at its first refusal; every refusal saw the whole allowance spent.
+      expect(refusedAt(space).length).toBeGreaterThanOrEqual(1);
+      expect(refusedAt(space).every((refusal) => refusal.code === "ANCHOR_START_CAP_REACHED" && refusal.spent === 5)).toBe(true);
+    }
+  });
+
+  it("caps fetch the same way, before the start is admitted or sent", async () => {
+    const space = workspace();
+    const before = hits;
+    const result = await capture(space, ["fetch", base, "3"], { maximumStarts: 2 });
+    expect(result.status).not.toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(2);
+    expect(hits - before).toBe(2);
+    expect(refusedAt(space)).toEqual([expect.objectContaining({ code: "ANCHOR_START_CAP_REACHED", transport: "fetch", spent: 2 })]);
   });
 
   it("with the preload passed by argument (no NODE_OPTIONS), still counts and caps the entry process", async () => {

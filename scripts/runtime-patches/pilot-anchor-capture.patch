@@ -1,6 +1,6 @@
 diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
 --- a/lib/request-admission.mjs	2026-09-30 22:46:09
-+++ b/lib/request-admission.mjs	2026-09-30 22:46:52
++++ b/lib/request-admission.mjs	2026-10-01 03:31:07
 @@ -43,8 +43,12 @@
  // run's request allowance was reconciled for that exact request; it asserts
  // nothing about ledger events, evidence packets or monetary budget, which keep
@@ -33,9 +33,49 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
        if ((sourceCounts.get(sourceId) ?? 0) >= sourceLimit) throw new Error("ADMISSION_SOURCE_LIMIT");
        const delay = Math.max(0,
          (starts.get(hostname) ?? -Infinity) + ADMISSION_LIMITS.hostStartIntervalMs - now);
+@@ -114,13 +118,25 @@
+       });
+     }
+   }
++  // Only a run that lowered its ceiling checks before resolution (G3). Every admitted start resolves
++  // its host first, so bounding resolutions by the same ceiling bounds every lookup, including lookups
++  // that fail and are never admitted; a start the gate would refuse is refused before its lookup.
++  let resolutions = 0;
++  const preflight = requestLimit === null ? null : (sourceId) => {
++    if (count >= requests || resolutions >= requests) throw new Error("ADMISSION_REQUEST_LIMIT");
++    const sourceLimit = sourceLimits?.get(sourceId) ?? requests;
++    if ((sourceCounts.get(sourceId) ?? 0) >= sourceLimit) throw new Error("ADMISSION_SOURCE_LIMIT");
++    resolutions += 1;
++  };
+   return {
+     kind,
+     enter,
+     journalPath: journal,
+     startedCount: () => count,
++    resolutionCount: () => resolutions,
+     source(sourceId, operation) {
+-      const value = { kind, enter, sourceId, campaign, dispatches: [], deadlineAt: Date.now() + ADMISSION_LIMITS.sourceTimeoutMs };
++      const value = { kind, enter, sourceId, campaign, dispatches: [], deadlineAt: Date.now() + ADMISSION_LIMITS.sourceTimeoutMs,
++        ...(preflight ? { preflight: () => preflight(sourceId) } : {}) };
+       return context.run(value, operation);
+     },
+   };
+diff -ruN a/lib/secure-transport.mjs b/lib/secure-transport.mjs
+--- a/lib/secure-transport.mjs	2026-10-01 03:30:50
++++ b/lib/secure-transport.mjs	2026-10-01 03:31:07
+@@ -877,6 +877,9 @@
+       : { ...retryOptions, clock: retryOptions.clock ?? clock, maximumAttempts: 1 },
+     deadlineAt: effectiveDeadlineAt,
+     operation: async (requestValidators) => {
++      // A bounded run (a pilot anchor's journaled request limit) refuses a start beyond its allowance
++      // here, before the address lookup, so no I/O at all happens for a start it would refuse.
++      admission?.preflight?.();
+       let dnsTimer;
+       let pinned;
+       try {
 diff -ruN a/run.mjs b/run.mjs
---- a/run.mjs
-+++ b/run.mjs
+--- a/run.mjs	2026-09-30 22:46:09
++++ b/run.mjs	2026-10-01 03:31:07
 @@ -56,6 +56,7 @@
  } from "./lib/governed-release.mjs";
  import { persistCaptureMetadata, persistCaptureObject } from "./lib/capture-integrity.mjs";
@@ -44,16 +84,33 @@ diff -ruN a/run.mjs b/run.mjs
  import { reconcileStartupAttempts } from "./lib/startup-recovery.mjs";
  import { verifyRuntimePackageIntegrity } from "./lib/runtime-package-integrity.mjs";
  import {
-@@ -72,6 +73,8 @@
+@@ -72,6 +73,25 @@
    path.join(os.homedir(), ".codex", "automations", "catalyst-cash-catalog-refresh", "trust", "catalog", "control-v19")
  );
  const DEFAULT_MANIFEST = path.join(HERE, "migration", "v1-import-manifest.json");
 +// The installed FULL watcher's own custody root. A pilot anchor capture never runs there.
 +const DEFAULT_FULL_CUSTODY_ROOT = path.join(os.homedir(), ".codex", "automations", "catalyst-cash-catalog-refresh", "trust", "catalog", "control-v19");
++function assertPilotAnchorRootIsolated() {
++  const refuse = () => runError("PILOT_ANCHOR_ROOT_REFUSED", "a pilot anchor runs only in an explicitly named isolated pilot root");
++  if (!process.env.WATCHER_STATE_DIR) refuse();
++  let root;
++  try { root = fs.realpathSync.native(process.env.WATCHER_STATE_DIR); } catch { refuse(); }
++  const fold = (value) => (process.platform === "darwin" || process.platform === "win32" ? value.toLowerCase() : value);
++  const within = (child, parent) => {
++    const relative = path.relative(fold(parent), fold(child));
++    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
++  };
++  const custody = [path.resolve(DEFAULT_FULL_CUSTODY_ROOT)];
++  try { custody.push(fs.realpathSync.native(DEFAULT_FULL_CUSTODY_ROOT)); } catch {}
++  let stateRoot;
++  try { stateRoot = fs.realpathSync.native(STATE_ROOT); } catch { refuse(); }
++  if (stateRoot !== root) refuse();
++  if (custody.some((held) => within(root, held) || within(held, root))) refuse();
++}
  const RETENTION_QUOTAS = Object.freeze({
    captureSoftBytes: environmentBytes("CATALOG_CAPTURE_SOFT_QUOTA_BYTES", 2 * 1024 ** 3),
    captureHardBytes: environmentBytes("CATALOG_CAPTURE_HARD_QUOTA_BYTES", 4 * 1024 ** 3),
-@@ -119,6 +122,9 @@
+@@ -119,6 +139,9 @@
      "--max-bundle-age-seconds",
      "--only",
      "--limit",
@@ -63,7 +120,7 @@ diff -ruN a/run.mjs b/run.mjs
    ]);
    const seenValuedArguments = new Set();
    let diagnostic = false;
-@@ -176,6 +182,12 @@
+@@ -176,6 +199,12 @@
        }
        options.maxBundleAgeMs = seconds * 1000;
      }
@@ -76,7 +133,7 @@ diff -ruN a/run.mjs b/run.mjs
      if (argument === "--only") options.only = value;
      if (argument === "--limit") {
        if (!/^[1-9]\d*$/.test(value)) runError("RUN_ARGUMENT_INVALID", "--limit must be a positive integer");
-@@ -209,6 +221,17 @@
+@@ -209,6 +238,17 @@
      runError("DIAGNOSTIC_SCOPE_REQUIRED", "--diagnostic requires --only or --limit");
    }
    options.mode = coverageSync ? "COVERAGE_SYNC" : diagnostic ? "DIAGNOSTIC" : options.boundedPilotManifest ? "SCOPED" : "FULL";
@@ -94,20 +151,18 @@ diff -ruN a/run.mjs b/run.mjs
    if (options.mode !== "DIAGNOSTIC") {
      if (options.manifestPath) {
        runError(
-@@ -1106,6 +1129,12 @@
+@@ -1106,6 +1146,10 @@
      );
      return;
    }
-+  // Never the installed FULL watcher's custody: a pilot anchor names its isolated root explicitly,
-+  // and this is refused before any input is read.
-+  if (options.pilotAnchor && (!process.env.WATCHER_STATE_DIR || path.resolve(process.env.WATCHER_STATE_DIR) === DEFAULT_FULL_CUSTODY_ROOT
-+    || STATE_ROOT === DEFAULT_FULL_CUSTODY_ROOT)) {
-+    runError("PILOT_ANCHOR_ROOT_REFUSED", "a pilot anchor runs only in an explicitly named isolated pilot root");
-+  }
++  // Never the installed FULL watcher's custody: a pilot anchor names its isolated, existing root
++  // explicitly, and it is refused before any input is read or any ledger opened if it is, contains or
++  // lies inside that custody, by real path (symlinks resolved; case folded on case-insensitive volumes).
++  if (options.pilotAnchor) assertPilotAnchorRootIsolated();
    let governedRelease = null;
    let descriptorImport = null;
    let manifest;
-@@ -1140,6 +1169,18 @@
+@@ -1140,6 +1184,18 @@
      descriptorImport = buildGovernedWatcherManifest(governedRelease);
      manifest = descriptorImport.manifest;
    }
@@ -126,7 +181,7 @@ diff -ruN a/run.mjs b/run.mjs
    const context = openRunLedger(manifest, {
      mode: options.mode,
      canonicalStateRoot: STATE_ROOT,
-@@ -1152,10 +1193,16 @@
+@@ -1152,10 +1208,16 @@
        : {
          prepareManifest: (activeLedger, baseManifest) =>
            (() => {
@@ -145,7 +200,7 @@ diff -ruN a/run.mjs b/run.mjs
            })(),
        }),
    });
-@@ -1187,11 +1234,14 @@
+@@ -1187,11 +1249,14 @@
        return;
      }
      if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
@@ -161,7 +216,7 @@ diff -ruN a/run.mjs b/run.mjs
        requireAuthenticatedPilotAuthority(transportProvenanceContext);
        sources = selectBoundedSources(manifest, boundedPilot, options.mode);
        const scopedContextPath = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
-@@ -1217,7 +1267,8 @@
+@@ -1217,7 +1282,8 @@
      });
      if (runKind === "SCOPED") campaign.bindAttempt(attempt.attemptId);
      const { publisher, attemptNamespace, results, transport } =
@@ -171,7 +226,7 @@ diff -ruN a/run.mjs b/run.mjs
  
      const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
      if (runKind === "FULL") {
-@@ -1340,7 +1391,7 @@
+@@ -1340,7 +1406,7 @@
   * recovery decisions have already been made before this runs.
   */
  export async function observeAdmittedSources({
@@ -180,7 +235,7 @@ diff -ruN a/run.mjs b/run.mjs
  }) {
    const publisher = context.publisher;
    // The admission gate owns the exclusive inflight namespace this attempt just
-@@ -1348,7 +1399,7 @@
+@@ -1348,7 +1414,7 @@
    const attemptNamespace = publisher.begin(attempt.attemptId);
    const admission = createRequestAdmissionControl(attemptNamespace, {
      kind: runKind,

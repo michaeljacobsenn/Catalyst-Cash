@@ -10,7 +10,7 @@
 //   { "https://www.example.com/page": { "file": "/abs/body.html" } }       200 with those bytes
 //   { "...": { "status": 503 } }                                            an error status
 //   { "...": { "status": 302, "location": "https://..." } }                a redirect hop
-// Any other URL answers 404. `ANCHOR_PAGE_NETWORK_LOG`, when set, records each request.
+// Any other URL answers 404. `ANCHOR_PAGE_NETWORK_LOG`, when set, records each lookup and request.
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import https from "node:https";
@@ -20,7 +20,10 @@ import { PassThrough } from "node:stream";
 const table = JSON.parse(fs.readFileSync(process.env.ANCHOR_PAGE_NETWORK, "utf8"));
 const log = process.env.ANCHOR_PAGE_NETWORK_LOG || null;
 
-dns.lookup = async () => [{ address: "8.8.8.8", family: 4 }];
+dns.lookup = async (hostname) => {
+  if (log) fs.appendFileSync(log, JSON.stringify({ at: new Date().toISOString(), dns: hostname }) + "\n");
+  return [{ address: "8.8.8.8", family: 4 }];
+};
 https.request = (options, callback) => {
   const request = new EventEmitter();
   request.end = () => {

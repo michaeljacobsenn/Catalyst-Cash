@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE, MAXIMUM_STARTS_VARIABLE, capRefusalPath, parseAnchorMaximumStarts }
+import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE, MAXIMUM_STARTS_VARIABLE, capLockPath, capRefusalPath, parseAnchorMaximumStarts }
   from "./freshness-pilot-anchor-build.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -118,7 +118,9 @@ export function launchAnchorCapture({
   maximumStarts, preloadByArgument = false, commandPrefix = [],
 }) {
   if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
-  if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath))) fail("ANCHOR_ACCOUNTING_PROOF_EXISTS", proofPath);
+  if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath)) || fs.existsSync(capLockPath(proofPath))) {
+    fail("ANCHOR_ACCOUNTING_PROOF_EXISTS", proofPath);
+  }
   if (!Array.isArray(commandPrefix) || commandPrefix.some((part) => typeof part !== "string" || !part)) fail("ANCHOR_COMMAND_PREFIX_INVALID");
   const env = anchorChildEnvironment({ runtimeRoot, stateRoot, ledgerPath, proofPath, campaign, watcherEnvironment, inherited,
     maximumStarts, preloadByArgument });

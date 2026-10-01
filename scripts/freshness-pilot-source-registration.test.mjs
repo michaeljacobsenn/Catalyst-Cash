@@ -92,27 +92,43 @@ describe("register refuses before submitting anything", () => {
     fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, type: "pilot-registration-template", recordId: PAYPAL.recordId, templateSha256: templateSha256(t), template: t }));
     const calls = [];
     const ledger = {
-      surfaceReviewPolicy: () => ({ coverageRosterArtifactHash: "e".repeat(64) }), getMeta: () => "f".repeat(64),
+      surfaceReviewPolicy: () => ({ coverageRosterArtifactHash: "e".repeat(64), releaseId: "f".repeat(64) }), getMeta: () => "f".repeat(64),
       db: { prepare: (sql) => ({ get: () => (sql.startsWith("SELECT registry_hash") ? active : receipt) }) },
     };
-    return { calls, run: () => registerCapturedSources({ descriptor: { stateRoot, cohort: { recordIds: [PAYPAL.recordId] } },
+    const options = { descriptor: { stateRoot, cohort: { recordIds: [PAYPAL.recordId] } },
       boundedPilot: { selectedRecords: [{ recordId: PAYPAL.recordId, surfaceId: PAYPAL.surfaceId, sourceUrl: PAYPAL.sourceUrl }] },
       ledger, registration: { verifyGovernedRegistrationContract: () => ({}) }, hashJson: (value) => JSON.stringify(value).length.toString(16).padStart(64, "0"),
       invoke: (args) => { calls.push(args); return { status: 0, stdout: JSON.stringify({ events: [] }) }; }, runtimeRoot: "/runtime",
-      reregisterGovernedRelease: () => calls.push(["reregister"]),
-      templateFiles: [file], journalDirectory: journal([{ intent: intentFor(t), outcome: outcomeFor(t) }]), workDirectory: path.join(stateRoot, "work") }) };
+      reregisterGovernedRelease: (releaseId) => calls.push(["reregister", releaseId]),
+      templateFiles: [file], journalDirectory: journal([{ intent: intentFor(t), outcome: outcomeFor(t) }]), workDirectory: path.join(stateRoot, "work") };
+    return { calls, options, run: () => registerCapturedSources(options) };
   };
 
   it("refuses a receipt that was not bound to the completed source", () => {
     const h = harness({ receipt: { source_registry_hash: "0".repeat(64), content_object_hash: "c".repeat(64) } });
     expect(h.run).toThrow(expect.objectContaining({ code: "REGISTRATION_RECEIPT_MISMATCH" }));
-    expect(h.calls).toEqual([]);
+    // No runtime tool ran: only the idempotent start-up re-registration of the root's own release.
+    expect(h.calls).toEqual([["reregister", "f".repeat(64)]]);
   });
 
-  it("skips a source that is already active, and only claims the host events", () => {
-    const h = harness({ receipt: null, active: { registry_hash: "1".repeat(64) } });
+  it("skips a source that is already active as exactly this completed source, and only claims the host events", () => {
+    const hashJson = (value) => JSON.stringify(value).length.toString(16).padStart(64, "0");
+    const t = template();
+    const completed = { ...t, metadata: { ...t.metadata, officialHostAttestations: t.metadata.officialHostAttestations.map((intent) => ({ ...intent, evidenceHash: "c".repeat(64) })) } };
+    const h = harness({ receipt: null, active: { registry_hash: hashJson(completed) } });
     expect(h.run().registered).toEqual([expect.objectContaining({ status: "ALREADY_REGISTERED" })]);
-    expect(h.calls).toHaveLength(1);
-    expect(h.calls[0][0]).toBe("/runtime/tools/claim-work.mjs");
+    expect(h.calls.map((call) => call[0])).toEqual(["reregister", "/runtime/tools/claim-work.mjs"]);
   });
+
+  it("refuses an active source under the same id that is not this completed source (another policy or capture)", () => {
+    const h = harness({ receipt: null, active: { registry_hash: "1".repeat(64) } });
+    expect(h.run).toThrow(expect.objectContaining({ code: "REGISTRATION_SOURCE_STALE" }));
+  });
+
+  it("refuses when re-registration leaves another governed release in place", () => {
+    const h = harness({ receipt: null, active: null });
+    const run = () => registerCapturedSources({ ...h.options, reregisterGovernedRelease: () => { h.options.ledger.getMeta = () => "9".repeat(64); } });
+    expect(run).toThrow(expect.objectContaining({ code: "REGISTRATION_GOVERNED_RELEASE_CHANGED" }));
+  });
+
 });

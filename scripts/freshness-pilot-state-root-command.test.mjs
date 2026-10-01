@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
-import { runPilotStateRootPreparation } from "./freshness-pilot-state-root-command.mjs";
+import { runPilotRegistrationBase, runPilotStateRootPreparation } from "./freshness-pilot-state-root-command.mjs";
 
 const SNAPSHOT = "c".repeat(40);
 const RUNTIME_HASH = "d".repeat(64);
@@ -130,6 +130,27 @@ describe("G2 pilot state-root command", () => {
     unread.modules["lib/bounded-pilot.mjs"].readBoundedPilotManifest.mockImplementation(() => { throw new Error("BOUNDED_PILOT_MANIFEST_DIGEST_MISMATCH"); });
     await expect(run(unread)).rejects.toMatchObject({ code: "PILOT_CAPTURE_MANIFEST_UNVERIFIED" });
     writtenNothing(unread);
+  });
+
+  it("G2a: lays the governed registration base from the staged runtime, on the descriptor's root, and refuses an unstaged runtime first", async () => {
+    const h = harness();
+    const prepareBase = vi.fn(async (options) => ({ type: "pilot-registration-base-receipt", stateRoot: options.stateRoot, steps: ["COVERAGE_SYNC"] }));
+    const base = (overrides = {}) => runPilotRegistrationBase({ renewalRoot: path.join(h.dir, "renewal"), stageDirectory: path.join(h.dir, "stage"),
+      dependencies: { ...h.dependencies, prepareBase, ...overrides } });
+    const receipt = await base();
+    expect(receipt).toMatchObject({ type: "pilot-registration-base-receipt", runtimeRootHash: RUNTIME_HASH });
+    const call = prepareBase.mock.calls[0][0];
+    expect(call.stateRoot).toBe(h.descriptor.stateRoot);
+    expect(call.runtimeRoot).toBe(h.descriptor.runtime.root);
+    expect(call.governance).toBe(h.modules["lib/governed-release.mjs"]);
+    expect(call.releaseBundle).toBe(h.descriptor.governedRelease.bundle);
+    expect(h.dependencies.verifyCheckout).not.toHaveBeenCalled();
+    expect(h.ledger.close).toHaveBeenCalled();
+    prepareBase.mockClear();
+    await expect(base({ verifyStage: vi.fn(async () => ({ candidate: { rootHash: "0".repeat(64) }, app: { applicationSnapshotCommit: SNAPSHOT } })) }))
+      .rejects.toMatchObject({ code: "PILOT_RUNTIME_NOT_STAGED" });
+    await expect(base({ fullCustody: h.descriptor.stateRoot })).rejects.toMatchObject({ code: "PILOT_ROOT_INSIDE_FULL_CUSTODY" });
+    expect(prepareBase).not.toHaveBeenCalled();
   });
 
   it("re-bootstraps only a root that already has a registered release, and prepares only one that has none", async () => {
