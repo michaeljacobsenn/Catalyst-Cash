@@ -11,6 +11,23 @@ export const RECIPIENT = "michaeljacobsenn@gmail.com";
 export const SENDER = "catalog@catalystcash.app";
 export function requireValue(condition, code) { if (!condition) throw new Error(code); }
 
+// Resend keeps an Idempotency-Key for 24 h. A POST that reuses a message's key is only known not
+// to create a second copy while it is inside that window, measured from the earliest moment any
+// POST for the message could have been made; one hour of margin is kept for clock skew and slow
+// requests. Both runtimes refuse an automatic POST past this point (the Mac's id-less reconcile,
+// the Worker's scoped outbox and recovery notices).
+export const RESEND_IDEMPOTENCY_SAFE_WINDOW_MS = 23 * 3_600_000;
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+// True only when a POST at `now` is provably inside the window that began at `earliest`.
+// Missing, unreadable or future timing evidence is treated as outside it.
+export function resendPostWithinIdempotencyWindow(earliest, now) {
+  if (typeof earliest !== "string" || typeof now !== "string" || !ISO_INSTANT.test(earliest) || !ISO_INSTANT.test(now)) return false;
+  const first = Date.parse(earliest);
+  const at = Date.parse(now);
+  return Number.isFinite(first) && Number.isFinite(at) && first <= at && at - first < RESEND_IDEMPOTENCY_SAFE_WINDOW_MS;
+}
+
 
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;

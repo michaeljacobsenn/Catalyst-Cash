@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildIncidentCompletionReport } from "./freshness-incident-completion.mjs";
 import { copyTask, digest, initializeOutbox, instant, manualResend, outboxStatus, prepareNotificationGroup, publishTask, requireValue, wakeOutbox } from "./freshness-notification-outbox.mjs";
-import { createResendEmailTransport, createSyntheticEmailTransport } from "./freshness-notification-transport.mjs";
+import { createResendEmailTransport, createSyntheticEmailTransport, RESEND_IDEMPOTENCY_SAFE_WINDOW_MS } from "./freshness-notification-transport.mjs";
 import { describeCredentialReference, resolveResendAuthorization } from "./freshness-notification-credential.mjs";
 
 import { calendarStatus, claimCalendar, completeCalendar, initializeCalendar, missedRunSimulation, quiesceCalendar, recordProjectionSelection, requireCompletedOccurrence } from "./freshness-calendar-owner.mjs";
@@ -118,7 +118,7 @@ function productionTransport(root, v, synthetic, fetchImpl) {
     const row = outboxStatus(root).messages.find((item) => item.id === v["reconcile-id"]);
     requireValue(row, "MESSAGE_NOT_FOUND");
     const since = row.unknownSince ?? row.claim?.at;
-    requireValue(row.provider?.id || since && instant(v.now) - instant(since) < 23 * 3_600_000, "RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
+    requireValue(row.provider?.id || since && instant(v.now) - instant(since) < RESEND_IDEMPOTENCY_SAFE_WINDOW_MS, "RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
   }
   const authorization = resolveResendAuthorization(v["credential-ref"]);
   return createResendEmailTransport({ fetch: fetchImpl, authorization, ...(timeoutMs === undefined ? {} : { timeoutMs }) });

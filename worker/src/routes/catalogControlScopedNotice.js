@@ -14,7 +14,7 @@
 import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
 import { enqueueAlert, flushCatalogControlAlerts, loadAlertOutboxRow } from "./catalogControlAlerts.js";
 import { catalogControlScopedOccurrenceInternals, scopedOccurrenceOriginOfMessage } from "./catalogControlScopedOccurrence.js";
-import { createResendEmailTransport } from "../../../shared/catalogEmailNotice.js";
+import { createResendEmailTransport, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
 
 const OUTBOX = "catalog_control_scoped_occurrence_outbox";
 const INCIDENTS = "catalog_control_scoped_occurrence_incidents";
@@ -283,6 +283,15 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale) {
     const request = lane.mode === "ALERT_OUTBOX"
       ? { fingerprint: resolution.fingerprint, text, recipient: null, sender: null, provider: null }
       : { idempotencyKey: await recoveryIdempotencyKey(assignmentIdentity, row.occurrence, resolution.resolved_at), text, recipient: row.recipient, sender: row.sender, provider: null };
+    // The recovery key is derived from `resolved_at`, which is written before this notice's
+    // first POST and never changes, so it is the earliest moment any copy could have gone out.
+    // Past Resend's idempotency window a resend could deliver a second copy: none is made, the
+    // row is stamped so it keeps rotating behind the rows it would otherwise starve, and it is
+    // reported as needing attention.
+    if (lane.mode === "RESEND_INJECTED" && !resendPostWithinIdempotencyWindow(resolution.resolved_at, now.toISOString())) {
+      await db.prepare(`UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
+      return { occurrence: row.occurrence, state: resolution.notice_state, notified: false, needsAttention: true, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" };
+    }
     const result = await lane.send(request);
     await db.prepare(`UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
     if (result?.kind !== "ACCEPTED") {
@@ -363,7 +372,11 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     const select = (predicate, ...extra) => rows(db,
       `SELECT outbox.occurrence AS occurrence, outbox.status AS status, outbox.claimed_at AS claimed_at, outbox.message AS message, outbox.provider_id AS provider_id, incidents.status AS incident_status ` +
       `FROM ${OUTBOX} AS outbox JOIN ${INCIDENTS} AS incidents ON incidents.assignment_identity = outbox.assignment_identity AND incidents.occurrence = outbox.occurrence ` +
-      `WHERE outbox.assignment_identity = ? AND incidents.status != 'LATE_COMPLETED' AND ${predicate} ORDER BY outbox.occurrence ASC LIMIT ?`,
+      `WHERE outbox.assignment_identity = ? AND incidents.status != 'LATE_COMPLETED' AND ${predicate} ` +
+      // Rows not yet escalated first: an escalated row may be one whose email the idempotency
+      // window now withholds for good, and oldest-first would let a few of those take every
+      // batch slot while a fresh ambiguous row ran out its own window unreconciled.
+      "ORDER BY CASE WHEN outbox.escalated_at IS NULL THEN 0 ELSE 1 END ASC, outbox.occurrence ASC LIMIT ?",
       assignmentIdentity, ...extra, bounded);
     // Both sets are chosen before either is acted on, and they are disjoint by status. That
     // ordering is the point: a send that has only just returned UNKNOWN must not be

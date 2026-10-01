@@ -8,4 +8,5 @@ export {
   createSyntheticEmailTransport,
   normalizeSyntheticEmailRequest,
   normalizeSyntheticEmailResult,
+  RESEND_IDEMPOTENCY_SAFE_WINDOW_MS,
 } from "../shared/catalogEmailNotice.js";

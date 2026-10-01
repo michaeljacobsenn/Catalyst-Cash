@@ -964,3 +964,188 @@ describe("defects found reviewing the second round", () => {
     expect(outboxRow(sql).escalated_at).not.toBeNull();
   });
 });
+
+// Resend honours an Idempotency-Key for 24 h. Past that a POST under the same key can deliver a
+// second copy, so the email lane never POSTs automatically once the window, measured from the
+// earliest possible send, has (with margin) elapsed. Every case counts the POSTs the real Resend
+// adapter actually makes; the alert-lane mocks elsewhere count only `send()` and cannot see a
+// re-POST that travels through `reconcile()`.
+describe("email lane: no automatic POST outside Resend's idempotency window", () => {
+  const HOUR = 3_600_000;
+  const at = (ms) => new Date(NOW.getTime() + ms);
+  const PAST_WINDOW = 23 * HOUR + 60_000;
+  const emailEnv = (sql, db) => environment(sql, db, { CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "re_TEST_key" });
+  // Scripted Resend: "lost" throws (the response never arrives), a number answers that status,
+  // anything else (or running out of answers) accepts with a fresh provider id.
+  function resend(answers = []) {
+    const posts = [];
+    const impl = vi.fn(async (url, init) => {
+      if (!String(url).startsWith("https://api.resend.com/")) return new Response("", { status: 204 });
+      posts.push({ method: init.method, key: init.headers["Idempotency-Key"] });
+      const next = answers.shift();
+      if (next === "lost") throw new Error("response lost");
+      if (typeof next === "number") return new Response("{}", { status: next, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ id: `prov-${posts.length}` }), { headers: { "content-type": "application/json" } });
+    });
+    return { impl, posts };
+  }
+  const tick = (sql, db, fetchImpl, when) => dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: when, fetchImpl, standing });
+  function setRow(sql, fields, occurrence = OCCURRENCE) {
+    const keys = Object.keys(fields);
+    sql.prepare(`UPDATE catalog_control_scoped_occurrence_outbox SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE occurrence = ?`)
+      .run(...keys.map((key) => fields[key]), occurrence);
+  }
+
+  it("bounds the window exactly, and treats missing, unreadable or future evidence as outside it", async () => {
+    const { RESEND_IDEMPOTENCY_SAFE_WINDOW_MS, resendPostWithinIdempotencyWindow } = await import("../../../shared/catalogEmailNotice.js");
+    expect(RESEND_IDEMPOTENCY_SAFE_WINDOW_MS).toBe(23 * HOUR);
+    const first = NOW.toISOString();
+    expect(resendPostWithinIdempotencyWindow(first, first)).toBe(true);
+    expect(resendPostWithinIdempotencyWindow(first, at(23 * HOUR - 1).toISOString())).toBe(true);
+    expect(resendPostWithinIdempotencyWindow(first, at(23 * HOUR).toISOString())).toBe(false);
+    expect(resendPostWithinIdempotencyWindow(at(HOUR).toISOString(), first)).toBe(false);
+    for (const bad of [null, undefined, "", "2026-09-20", "not-a-date", 1_790_000_000_000]) expect(resendPostWithinIdempotencyWindow(bad, first)).toBe(false);
+  });
+
+  it("an accepted message is never posted again merely because delivery is unconfirmed", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const { impl, posts } = resend();
+    expect((await tick(sql, db, impl, NOW)).dispatched).toMatchObject([{ channel: "email", status: "sent" }]);
+    for (const hours of [1, 23, 25, 48, 72]) await tick(sql, db, impl, at(hours * HOUR));
+    expect(posts).toHaveLength(1);
+    expect(outboxRow(sql)).toMatchObject({ status: "sent", provider_id: "prov-1" });
+  });
+
+  it("a lost response is reconciled once inside the window under the same key, and never after acceptance", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const { impl, posts } = resend(["lost"]);
+    expect((await tick(sql, db, impl, NOW)).dispatched[0].status).toBe("unknown");
+    expect((await tick(sql, db, impl, at(HOUR))).reconciled[0].status).toBe("sent");
+    for (const hours of [2, 25, 49]) await tick(sql, db, impl, at(hours * HOUR));
+    expect(posts).toHaveLength(2);
+    expect(posts[1].key).toBe(posts[0].key);
+    expect(outboxRow(sql)).toMatchObject({ status: "sent", provider_id: "prov-2", first_attempt_at: NOW.toISOString() });
+  });
+
+  it("retries inside the window, then withholds every POST past it and keeps the row visibly owed", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const { impl, posts } = resend(["lost", "lost", "lost", "lost", "lost"]);
+    await tick(sql, db, impl, NOW);
+    await tick(sql, db, impl, at(HOUR));
+    await tick(sql, db, impl, at(22 * HOUR));
+    expect(posts).toHaveLength(3);
+    const cut = await tick(sql, db, impl, at(PAST_WINDOW));
+    expect(cut.reconciled).toMatchObject([{ status: "needs_attention", attempted: 0, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    for (const hours of [24, 25, 48, 96]) await tick(sql, db, impl, at(hours * HOUR));
+    expect(posts).toHaveLength(3);
+    expect(new Set(posts.map((post) => post.key)).size).toBe(1);
+    const row = outboxRow(sql);
+    expect(row).toMatchObject({ status: "needs_attention", provider_id: null, first_attempt_at: NOW.toISOString(), escalated_at: at(PAST_WINDOW).toISOString() });
+    expect((await tick(sql, db, impl, at(97 * HOUR))).owed).toBe(1);
+  });
+
+  it("measures from the earliest possible send, not the most recent retry", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    // 429 at the first send puts the row in `retry`; the retry 20 h later loses its response.
+    const { impl, posts } = resend([429, "lost"]);
+    expect((await tick(sql, db, impl, NOW)).dispatched[0].status).toBe("retry");
+    expect((await tick(sql, db, impl, at(20 * HOUR))).dispatched[0].status).toBe("unknown");
+    expect(posts).toHaveLength(2);
+    // Only 3 h after the latest POST, but past the window opened by the first one.
+    expect((await tick(sql, db, impl, at(PAST_WINDOW))).reconciled).toMatchObject([{ status: "needs_attention", withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    expect(posts).toHaveLength(2);
+    expect(outboxRow(sql).first_attempt_at).toBe(NOW.toISOString());
+  });
+
+  it("a retry row due after the window is withheld instead of sent", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const { impl, posts } = resend([429]);
+    await tick(sql, db, impl, NOW);
+    setRow(sql, { next_at: at(PAST_WINDOW).toISOString() });
+    expect((await tick(sql, db, impl, at(PAST_WINDOW))).dispatched).toMatchObject([{ status: "needs_attention", attempted: 0, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    expect(posts).toHaveLength(1);
+  });
+
+  it("after a restart, a claim abandoned mid-send is reconciled inside the window and withheld outside it", async () => {
+    for (const [elapsed, expectedPosts, status] of [[10 * 60_000, 1, "sent"], [PAST_WINDOW, 0, "needs_attention"]]) {
+      const { sql, db } = database();
+      seedMissing(sql);
+      setRow(sql, { status: "claimed", claim_token: "dead-dispatcher", claimed_at: NOW.toISOString(), first_attempt_at: NOW.toISOString() });
+      const { impl, posts } = resend();
+      expect((await tick(sql, db, impl, at(elapsed))).reconciled[0].status).toBe(status);
+      await tick(sql, db, impl, at(elapsed + 48 * HOUR));
+      expect(posts).toHaveLength(expectedPosts);
+      expect(outboxRow(sql).first_attempt_at).toBe(NOW.toISOString());
+    }
+  });
+
+  it("an escalated row past the window stays escalated and is never posted again", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const escalated = at(-6 * HOUR).toISOString();
+    setRow(sql, { status: "needs_attention", first_attempt_at: at(-30 * HOUR).toISOString(), escalated_at: escalated, idempotency_key: null });
+    const { impl, posts } = resend();
+    for (const hours of [0, 1, 24]) await tick(sql, db, impl, at(hours * HOUR));
+    expect(posts).toHaveLength(0);
+    expect(outboxRow(sql)).toMatchObject({ status: "needs_attention", escalated_at: escalated });
+  });
+
+  it("missing, unreadable or future timing evidence never authorises a POST, and is not invented by the claim", async () => {
+    for (const [status, firstAttemptAt] of [["unknown", null], ["unknown", "not-a-date"], ["unknown", at(2 * HOUR).toISOString()], ["retry", null], ["needs_attention", null]]) {
+      const { sql, db } = database();
+      seedMissing(sql);
+      setRow(sql, { status, first_attempt_at: firstAttemptAt });
+      const { impl, posts } = resend();
+      await tick(sql, db, impl, NOW);
+      await tick(sql, db, impl, at(HOUR));
+      expect(posts).toHaveLength(0);
+      expect(outboxRow(sql)).toMatchObject({ status: "needs_attention", first_attempt_at: firstAttemptAt });
+    }
+  });
+
+  it("withheld rows do not starve a fresh ambiguous row of its reconcile inside the window", async () => {
+    const { sql, db } = database();
+    for (const day of ["2026-09-15", "2026-09-16", "2026-09-17"]) {
+      seedMissing(sql, `daily:${day}`);
+      setRow(sql, { status: "needs_attention", first_attempt_at: at(-30 * HOUR).toISOString(), escalated_at: at(-6 * HOUR).toISOString() }, `daily:${day}`);
+    }
+    seedMissing(sql);
+    setRow(sql, { status: "unknown", first_attempt_at: at(-HOUR).toISOString() });
+    const { impl, posts } = resend();
+    const result = await tick(sql, db, impl, NOW);
+    expect(result.reconciled[0]).toMatchObject({ occurrence: OCCURRENCE, status: "sent" });
+    expect(posts).toHaveLength(1);
+  });
+
+  it("a recovery email is retried under one key inside the window from resolved_at, then withheld", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    // The writer's MISSING text routes the owed recovery to the email lane.
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'LATE_COMPLETED'").run();
+    const { impl, posts } = resend(["lost", "lost", "lost"]);
+    expect((await tick(sql, db, impl, NOW)).resolutions).toMatchObject([{ occurrence: OCCURRENCE, notified: false }]);
+    await tick(sql, db, impl, at(HOUR));
+    expect(posts).toHaveLength(2);
+    const cut = await tick(sql, db, impl, at(PAST_WINDOW));
+    expect(cut.resolutions).toMatchObject([{ occurrence: OCCURRENCE, notified: false, needsAttention: true, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    await tick(sql, db, impl, at(48 * HOUR));
+    expect(posts).toHaveLength(2);
+    expect(posts[1].key).toBe(posts[0].key);
+    expect(resolutionRow(sql)).toMatchObject({ resolved_at: NOW.toISOString(), notified_at: null, last_attempt_at: at(48 * HOUR).toISOString() });
+  });
+
+  it("an accepted recovery email is not posted again", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = 'LATE_COMPLETED'").run();
+    const { impl, posts } = resend();
+    expect((await tick(sql, db, impl, NOW)).resolutions).toMatchObject([{ occurrence: OCCURRENCE, notified: true }]);
+    for (const hours of [1, 25, 49]) await tick(sql, db, impl, at(hours * HOUR));
+    expect(posts).toHaveLength(1);
+  });
+});
