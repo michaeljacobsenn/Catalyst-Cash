@@ -38,6 +38,7 @@ import {
   publishDisposableFullAttempt,
 } from "./test-helpers/disposable-native-rewards.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
+import { layGovernedRegistrationBase } from "./test-helpers/governed-pilot-release.mjs";
 
 const RECORD_ID = "rewards-card:costco-anywhere-visa-card-by-citi";
 const RETRIEVED_AT = "2026-09-12T02:08:12.949Z";
@@ -56,6 +57,9 @@ function retainedPage(name) {
 const personal = retainedPage("costco-anywhere-visa-capture-7.json");
 const business = retainedPage("costco-anywhere-visa-business-capture-6.json");
 const selected = MANIFEST.selectedRecords.find((row) => row.recordId === RECORD_ID);
+
+// The production order (G1-R): a governed registration base (G2a) before any registration.
+const governedBase = (probe, now = probe.ledger.clock().toISOString()) => layGovernedRegistrationBase(probe, { snapshot: SNAPSHOT, now });
 
 let tmp, html, hashJson, plan, record, productionGateway;
 
@@ -262,6 +266,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
         appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
         hashJson: runtimeHash, generatedAt: LATEST }).plan });
     try {
+      await governedBase(probe);
       const registered = await prepareDisposableNativeRegistry(probe, LATEST);
       expect(registered.sets).toHaveLength(1);
       expect(probe.ledger.sourceSnapshot(probe.sources[0].sourceId)?.active).toBe(true);
@@ -292,35 +297,40 @@ describe("through the production anchor, the accepted reader and the compiler (T
   });
 
   it.each([
-    ["wrong card on the PayPal host", { mutateRegistrationPacket: (packet) => {
+    ["wrong card on the PayPal host", "GATEWAY_BINDING_MISMATCH", { mutateRegistrationPacket: (packet) => {
       packet.findings[0].factId = "rewards-card:some-other-paypal-card";
     } }],
-    ["altered reviewed manifest digest", { mutateRegistrationPacket: (packet) => {
+    ["altered reviewed manifest digest", "REGISTRATION_POLICY_MISMATCH", { mutateRegistrationPacket: (packet) => {
       packet.registrationPolicyHash = "0".repeat(64);
     } }],
-    ["mismatched record and source fact", { mutateRegistrationPacket: (packet) => {
+    ["mismatched record and source fact", "GATEWAY_BINDING_MISMATCH", { mutateRegistrationPacket: (packet) => {
       packet.mutation.source.facts[0].factId = "rewards-card:some-other-paypal-card";
     } }],
-    ["unapproved redirect destination", { mutateRegistrationReceipt: (receipt) => {
+    ["unapproved redirect destination", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationReceipt: (receipt) => {
       receipt.finalUrl = "https://unreviewed.example/paypal-card";
       receipt.finalHost = "unreviewed.example";
       receipt.redirectHosts.push("unreviewed.example");
     } }],
-    ["missing product identity in altered HTML", { mutateRegistrationBytes: (bytes) =>
+    ["missing product identity in altered HTML", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
       Buffer.from(bytes.toString("utf8").replaceAll("PayPal Cashback Mastercard", "a different card")) }],
-    ["ambiguous shared page with a rival product", { mutateRegistrationBytes: (bytes) =>
+    ["ambiguous shared page with a rival product", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationBytes: (bytes) =>
       Buffer.concat([bytes, Buffer.from("<section><h1>Another Card</h1>5% cash back on purchases</section>")]) }],
-    ["replay package authority mismatch", { mutateRegistrationReceipt: (receipt) => {
+    ["replay package authority mismatch", "TEST_REPLAY_PACKAGE_MISMATCH", { mutateRegistrationReceipt: (receipt) => {
       receipt.replayPackageSha256 = "0".repeat(64);
     } }],
-  ])("the gateway refuses %s", async (_label, mutation) => {
+  // Each refusal is pinned to its code (a bare toThrow() passed on an unrelated refusal while the root
+  // had no governed release). Under TEST replay authority the exact-package check refuses any
+  // receipt or byte change first; the redirect, identity and ambiguity checks behind it are
+  // exercised with live-shaped captures in the registration successor suite.
+  ])("the gateway refuses %s", async (_label, code, mutation) => {
     const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
       selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
       planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
         appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
         hashJson: runtimeHash, generatedAt: LATEST }).plan });
     try {
-      await expect(prepareDisposableNativeRegistry(probe, LATEST, mutation)).rejects.toThrow();
+      await governedBase(probe);
+      await expect(prepareDisposableNativeRegistry(probe, LATEST, mutation)).rejects.toMatchObject({ code });
       expect(probe.ledger.sourceSnapshot(probe.sources[0].sourceId)).toBeNull();
     } finally { probe.cleanup(); }
   }, 60_000);
@@ -333,6 +343,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
         hashJson: runtimeHash, generatedAt: LATEST }).plan });
     try {
       let packet;
+      await governedBase(probe);
       await expect(prepareDisposableNativeRegistry(probe, LATEST, {
         mutateRegistrationPacket: (candidate) => { packet = structuredClone(candidate); throw new Error("PACKET_RETAINED_FOR_PRODUCTION_BOUNDARY"); },
       })).rejects.toThrow("PACKET_RETAINED_FOR_PRODUCTION_BOUNDARY");

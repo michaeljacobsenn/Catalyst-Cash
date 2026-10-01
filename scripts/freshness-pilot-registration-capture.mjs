@@ -66,6 +66,7 @@ import {
   ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES, installSharedAdmittedTransportGuard, reconcileAccountedCapturesForConsumer,
 } from "./acquisition-accounted-consumers.mjs";
 import { accountedStartAttribution, createAccountedRequestScheduler, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { templateSha256 } from "./freshness-pilot-source-registration.mjs";
 
 // Written grants for registration captures. Empty: no registration fetch is authorized.
 export const REGISTRATION_CAPTURE_AUTHORIZATIONS = Object.freeze([]);
@@ -390,8 +391,10 @@ export async function captureReviewedRegistration({ ingress, runtimeLedger, sour
     // Exclusive and durable before any transport: a concurrent entrypoint for the same grant fails
     // here, and a crash after this point leaves the attempt visible as uncertain.
     try {
-      writeDurableExclusive(intentPath, { schemaVersion: 3, type: "pilot-registration-capture-intent", key, attemptId, campaign,
-        sourceId: source.sourceId, role: "PRIMARY", url, registrationPolicyHash, approvalReference: grant.approvalReference,
+      // Schema 4 records the template it captures (G1-R): `register` completes exactly that template.
+      writeDurableExclusive(intentPath, { schemaVersion: 4, type: "pilot-registration-capture-intent", key, attemptId, campaign,
+        sourceId: source.sourceId, templateSha256: templateSha256(source), role: "PRIMARY", url, registrationPolicyHash,
+        approvalReference: grant.approvalReference,
         maximumStarts: grant.maximumStarts, ledgerBaseline: scheduler.baseline(), runtimeReceiptRow: lastReceiptRow(runtimeLedger),
         startedAt });
     } catch (caught) {

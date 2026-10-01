@@ -50,7 +50,14 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Re-pinned for the scope table's pure construction (R2 bundle fix, 2026-09-30): reproduced twice from 66073309,
     // and 682bba15… reproduced from e1f0573a; the tree differs only in lib/a6-pilot-scopes.mjs (byte-equal to
     // shared/a6PilotScopes.js) and the package manifest and candidate record of its hash.
-    outputRootHash: "f939e63ac37cbba60d858ee6bd16a5fbdf6255c0aea88f53b343f95080770f82",
+    // Re-pinned for G0 and G3 (2026-10-01): f939e63a… reproduced from 52a77226; G0 (b97a04a1, the K-A signing
+    // key pin) moved it to 38954bea… (reproduced from b97a04a1 and 21db60ff; the tree differs only in
+    // lib/catalog-signing-keys.mjs and the package manifest and candidate record), which this pin missed; G3 (the
+    // pinned scripts/runtime-patches/pilot-anchor-capture.patch) then differs from 38954bea… only in run.mjs,
+    // lib/request-admission.mjs (each equal to its after-pin), the new lib/pilot-cohort-manifest.mjs (byte-equal to
+    // scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs) and the package manifest and candidate record.
+    // Reproduced twice.
+    outputRootHash: "73087201cc77a8c755eb45ce9f2427c74d89dda5be85719b66267f3a645c0516",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

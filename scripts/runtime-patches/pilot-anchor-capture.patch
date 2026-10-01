@@ -34,8 +34,8 @@ diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
        const delay = Math.max(0,
          (starts.get(hostname) ?? -Infinity) + ADMISSION_LIMITS.hostStartIntervalMs - now);
 diff -ruN a/run.mjs b/run.mjs
---- a/run.mjs	2026-09-30 22:46:09
-+++ b/run.mjs	2026-09-30 22:46:52
+--- a/run.mjs
++++ b/run.mjs
 @@ -56,6 +56,7 @@
  } from "./lib/governed-release.mjs";
  import { persistCaptureMetadata, persistCaptureObject } from "./lib/capture-integrity.mjs";
@@ -94,7 +94,20 @@ diff -ruN a/run.mjs b/run.mjs
    if (options.mode !== "DIAGNOSTIC") {
      if (options.manifestPath) {
        runError(
-@@ -1140,6 +1163,23 @@
+@@ -1106,6 +1129,12 @@
+     );
+     return;
+   }
++  // Never the installed FULL watcher's custody: a pilot anchor names its isolated root explicitly,
++  // and this is refused before any input is read.
++  if (options.pilotAnchor && (!process.env.WATCHER_STATE_DIR || path.resolve(process.env.WATCHER_STATE_DIR) === DEFAULT_FULL_CUSTODY_ROOT
++    || STATE_ROOT === DEFAULT_FULL_CUSTODY_ROOT)) {
++    runError("PILOT_ANCHOR_ROOT_REFUSED", "a pilot anchor runs only in an explicitly named isolated pilot root");
++  }
+   let governedRelease = null;
+   let descriptorImport = null;
+   let manifest;
+@@ -1140,6 +1169,18 @@
      descriptorImport = buildGovernedWatcherManifest(governedRelease);
      manifest = descriptorImport.manifest;
    }
@@ -106,11 +119,6 @@ diff -ruN a/run.mjs b/run.mjs
 +      ? readBoundedPilotManifest(options.pilotAnchorManifest, options.pilotAnchorDigest, options.expectedAppCommit)
 +      : null;
 +  if (options.pilotAnchor) {
-+    // Never the installed FULL watcher's custody: the pilot root is named explicitly or refused.
-+    if (!process.env.WATCHER_STATE_DIR || path.resolve(process.env.WATCHER_STATE_DIR) === DEFAULT_FULL_CUSTODY_ROOT
-+      || STATE_ROOT === DEFAULT_FULL_CUSTODY_ROOT) {
-+      runError("PILOT_ANCHOR_ROOT_REFUSED", "a pilot anchor runs only in an explicitly named isolated pilot root");
-+    }
 +    if (options.maximumStarts < pilotManifest.sourceGroups.length) {
 +      runError("PILOT_ANCHOR_ALLOWANCE_TOO_SMALL", "--maximum-starts is below one start per cohort source");
 +    }
@@ -118,7 +126,7 @@ diff -ruN a/run.mjs b/run.mjs
    const context = openRunLedger(manifest, {
      mode: options.mode,
      canonicalStateRoot: STATE_ROOT,
-@@ -1152,10 +1192,16 @@
+@@ -1152,10 +1193,16 @@
        : {
          prepareManifest: (activeLedger, baseManifest) =>
            (() => {
@@ -137,7 +145,7 @@ diff -ruN a/run.mjs b/run.mjs
            })(),
        }),
    });
-@@ -1187,11 +1233,14 @@
+@@ -1187,11 +1234,14 @@
        return;
      }
      if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
@@ -153,7 +161,7 @@ diff -ruN a/run.mjs b/run.mjs
        requireAuthenticatedPilotAuthority(transportProvenanceContext);
        sources = selectBoundedSources(manifest, boundedPilot, options.mode);
        const scopedContextPath = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
-@@ -1217,7 +1266,8 @@
+@@ -1217,7 +1267,8 @@
      });
      if (runKind === "SCOPED") campaign.bindAttempt(attempt.attemptId);
      const { publisher, attemptNamespace, results, transport } =
@@ -163,7 +171,7 @@ diff -ruN a/run.mjs b/run.mjs
  
      const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
      if (runKind === "FULL") {
-@@ -1340,7 +1390,7 @@
+@@ -1340,7 +1391,7 @@
   * recovery decisions have already been made before this runs.
   */
  export async function observeAdmittedSources({
@@ -172,7 +180,7 @@ diff -ruN a/run.mjs b/run.mjs
  }) {
    const publisher = context.publisher;
    // The admission gate owns the exclusive inflight namespace this attempt just
-@@ -1348,7 +1398,7 @@
+@@ -1348,7 +1399,7 @@
    const attemptNamespace = publisher.begin(attempt.attemptId);
    const admission = createRequestAdmissionControl(attemptNamespace, {
      kind: runKind,

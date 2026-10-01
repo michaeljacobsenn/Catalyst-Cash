@@ -316,12 +316,14 @@ export function productionCaptureCommand({ descriptor, config }) {
  * its command line and environment can be qualified against a recording runtime (review F3); the
  * environment binds it, and nothing else calls it.
  */
-export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot }) {
+export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch = null }) {
   const runtimeRoot = descriptor.runtime.root;
   return async () => {
     const latestBefore = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
     fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
-    const inherited = { ...process.env };
+    // `launch` is the qualification seam (see `bindAnchorRenewalEnvironment`): extra child
+    // environment, or a boundary wrapping the same node command. Never the argv or the accounting.
+    const inherited = { ...process.env, ...(launch?.environment ?? {}) };
     for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
     const result = await anchorCaptureAttempt({
       runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath,
@@ -330,6 +332,7 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
       args: [...productionCaptureCommand({ descriptor, config })],
       watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
       cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
+      preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
     })();
     return normalizePilotCaptureResult(result, { ledger, latestBefore });
   };
@@ -447,7 +450,10 @@ export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentia
  *
  * `qualification.captureAttempt` replaces only the capturing child — never the launcher's
  * accounting, which a qualification capture must still run through — and exists because a
- * disposable run cannot reach the pilot's real hosts. The production command never passes it.
+ * disposable run cannot reach the pilot's real hosts. `qualification.captureLaunch` is narrower:
+ * the production capture itself (the staged `run.mjs`, `productionCaptureCommand`, the launcher and
+ * its accounting and cap), with only the child's environment extended (a TEST network module) or
+ * its node command wrapped (the network-denial launcher). The production command passes neither.
  */
 export async function bindAnchorRenewalEnvironment({ config, root, qualification = null }) {
   if (!plain(config) || !absolute(root)) fail("PILOT_ENVIRONMENT_BINDING_INVALID");
@@ -578,7 +584,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     const queries = runtimeLedgerQueries(ledger);
     const journalRoot = path.join(descriptor.stateRoot, "pilot-anchor-renewal", "capture-proofs");
     const captureAttempt = typeof qualification?.captureAttempt === "function" ? qualification.captureAttempt
-      : productionCaptureAttempt({ descriptor, config, ledger, journalRoot });
+      : productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch: qualification?.captureLaunch ?? null });
     const recordJudgeSign = custody.sign;
     const environment = Object.freeze({
       captureAttempt,

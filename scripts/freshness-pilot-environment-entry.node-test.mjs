@@ -253,7 +253,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
       fs.writeFileSync(file, bytes);
       return { file, sha256: sha256(bytes) };
     })(),
-    capture: { timeoutMs: 60_000 },
+    capture: { timeoutMs: 60_000, boundedPilotManifest: manifestFile, boundedPilotDigest: pilot.manifestDigest },
     scopedRun: { selectionRoot: protectedRoot, selectorModule: fileURLToPath(process.env.OPTION_B_SELECTION_MODULE), timeoutMs: 120_000 },
     // The agreed floor is all ten (successor allocation proposal; doc 09 e3), never the
     // fixture's own eligible count.
@@ -274,7 +274,8 @@ test("the production environment, loaded from the verified snapshot checkout, dr
       captures += 1;
       const result = await anchorCaptureAttempt({ runtimeRoot: stagedRuntime, stateRoot: f.stateRoot, ledgerPath: anchorLedger,
         proofPath: path.join(renewalRoot, `accounting-proof-${captures}.json`), entry: WORKLOAD,
-        args: ["hosts", `http://127.0.0.1:${server.address().port}`, sourceHosts.join(",")], cwd: path.join(ROOT, "scripts"), timeoutMs: 60_000 })();
+        args: ["hosts", `http://127.0.0.1:${server.address().port}`, sourceHosts.join(",")], cwd: path.join(ROOT, "scripts"), timeoutMs: 60_000,
+        maximumStarts: config.maximumStarts })();
       if (result.status !== 0) return result;
       const at = new Date().toISOString();
       f.setLedgerNow(at);

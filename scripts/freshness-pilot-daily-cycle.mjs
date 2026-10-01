@@ -37,7 +37,7 @@ function refused(stoppedAt, detail) {
 }
 
 /**
- * Run one day. `qualification` is the disposable seam — `{ captureAttempt, runScoped,
+ * Run one day. `qualification` is the disposable seam — `{ captureAttempt | captureLaunch, runScoped,
  * pinnedKeys, allowGenerated }` — used only with an INACTIVE configuration inside the temporary
  * directory (the renewal enforces both); the process entry never passes it.
  */
@@ -54,7 +54,7 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const cycle = module.bindDailyCycleEnvironment({ config, root,
     qualification: qualification ? { runScoped: qualification.runScoped } : null });
   const environment = await module.bindAnchorRenewalEnvironment({ config, root,
-    qualification: qualification ? { captureAttempt: qualification.captureAttempt } : null });
+    qualification: qualification ? { captureAttempt: qualification.captureAttempt, captureLaunch: qualification.captureLaunch } : null });
   try {
     const receipt = await runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation: cycle.allocation,

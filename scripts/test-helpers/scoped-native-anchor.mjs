@@ -78,9 +78,11 @@ export async function prepareScopedNativeAnchor(t, { pilot, snapshot, runtimeRoo
   const governance = await native('lib/governed-release.mjs');
   const recordControl = await native('lib/record-control.mjs');
   const boundedCampaign = await native('lib/bounded-campaign.mjs');
+  // G3: the pilot root holds exactly the manifest's cohort, through the runtime's own cohort manifest.
+  const pilotCohort = await native('lib/pilot-cohort-manifest.mjs');
   const preparation = await prepareScopedPilotStateRoot({
     stateRoot: f.stateRoot, runtimeRoot: runtime, ledger: f.ledger, invoke: (args) => invoke(args),
-    governance, recordControl, boundedCampaign,
+    governance, recordControl, boundedCampaign, pilotCohort, boundedPilot: pilot,
     releaseBundle: bundle, releaseBinding: binding, recordReleaseDirectory: recordDir,
     appSnapshotCommit: snapshot, fullCustody: FULL_RECORD_RELEASE_CUSTODY,
     sources: f.sources, now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600,
