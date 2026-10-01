@@ -165,7 +165,12 @@ function nextCatalogVersion(current, at) {
 /** Run one runtime tool and parse its JSON stdout; any non-zero exit refuses. */
 function runTool(invoke, args, code) {
   const result = invoke(args);
-  if (result?.status !== 0) fail(code, String(result?.stderr || result?.error || "").trim().slice(0, 400));
+  if (result?.status !== 0) {
+    // The tool's own refusal, without the runtime's experimental-feature warnings around it.
+    const detail = String(result?.stderr || result?.error || "").split("\n")
+      .filter((line) => line.trim() && !/ExperimentalWarning|--trace-warnings/u.test(line));
+    fail(code, (detail.find((line) => /^\s*[A-Za-z]*Error\b.*:/u.test(line)) || detail.join(" ")).trim().slice(0, 400));
+  }
   try { return JSON.parse(result.stdout || "null"); } catch { return null; }
 }
 
@@ -174,7 +179,11 @@ function runTool(invoke, args, code) {
  * `invoke(args)` runs a native-runtime tool (`tools/<name>.mjs`) with the pilot root's environment.
  */
 export function registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson, invoke, runtimeRoot,
-  templateFiles, journalDirectory, workDirectory, now = new Date() }) {
+  templateFiles, journalDirectory, workDirectory, reregisterGovernedRelease, now = new Date() }) {
+  // Applying a registration re-synchronises the ledger's manifest, which clears the surfaces' review
+  // policies; the next schema-2 registration's contract evidence (R3') reads them. So the governed
+  // release is registered again after each apply, exactly as the preparation does after every sync.
+  if (typeof reregisterGovernedRelease !== "function") fail("REGISTRATION_GOVERNED_REREGISTRATION_REQUIRED");
   const records = cohortRecords({ descriptor, boundedPilot });
   const surfaceIds = [...new Set(records.map((record) => record.surfaceId))];
   const { manifestPath, evidence } = assertGovernedBase({ ledger, registration, stateRoot: descriptor.stateRoot, surfaceIds, now });
@@ -215,6 +224,7 @@ export function registerCapturedSources({ descriptor, boundedPilot, ledger, regi
     if (!eventId || !HASH.test(proposalHash || "")) fail("REGISTRATION_SUBMIT_FAILED", "the tool reported no event or packet hash");
     runTool(invoke, [path.join(runtimeRoot, "tools/apply-proposal.mjs"), "--event", eventId, "--proposal-hash", proposalHash,
       "--manifest-root", path.dirname(manifestPath), "--manifest", manifestPath, "--actor", WRITER_ACTOR], "REGISTRATION_APPLY_FAILED");
+    reregisterGovernedRelease();
     registered.push({ sourceId: source.sourceId, recordId: record.recordId, status: "REGISTERED", eventId, proposalHash,
       receiptHash: citation.receiptHash, registryHash: hashJson(source) });
   }
@@ -289,7 +299,12 @@ async function main(args) {
           verifiedAt: option("verified-at") });
       } else {
         const templateDirectory = path.resolve(option("templates") || "");
-        output = registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson: control.hashJson, invoke, runtimeRoot,
+        // The governed release, read and registered by the descriptor's (candidate) runtime, as G2a and G2 do.
+        const governance = await import(pathToFileURL(path.join(descriptor.runtime.root, "lib/governed-release.mjs")).href);
+        const reregisterGovernedRelease = () => governance.registerGovernedRelease(ledger, governance.readGovernedReleaseBundle({
+          bundleRoot: descriptor.governedRelease.bundle, bindingReceiptPath: descriptor.governedRelease.binding,
+          expectedAppCommit: descriptor.appSnapshotCommit, maxBundleAgeMs: descriptor.governedRelease.maxBundleAgeSeconds * 1000, trustedNow: new Date() }));
+        output = registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson: control.hashJson, invoke, runtimeRoot, reregisterGovernedRelease,
           templateFiles: fs.readdirSync(templateDirectory).filter((name) => name.endsWith(".template.json")).sort()
             .map((name) => path.join(templateDirectory, name)),
           journalDirectory: path.resolve(option("journal-dir") || ""), workDirectory: path.resolve(option("work-dir") || "") });

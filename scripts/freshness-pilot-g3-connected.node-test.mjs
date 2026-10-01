@@ -53,7 +53,7 @@ import { initializeCalendar, latestCalendarOccurrence } from "./freshness-calend
 import { initializeScopedOccurrenceState } from "./freshness-scoped-occurrence.mjs";
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { ANCHOR_RENEWAL_CONFIG } from "./freshness-pilot-anchor-renewal.mjs";
-import { PILOT_ENVIRONMENT_FILE, productionCaptureCommand } from "./freshness-pilot-environment.mjs";
+import { PILOT_ENVIRONMENT_FILE, productionCaptureAttempt, productionCaptureCommand } from "./freshness-pilot-environment.mjs";
 import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { pilotGuidance, buildPilotBootstrapRecordRelease } from "./freshness-pilot-bootstrap.mjs";
@@ -137,22 +137,31 @@ async function withRegistrationNetwork(bytes, url, run) {
 
 async function keyPair(keyId) {
   const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64");
-  return { publicKey, sign: async (body) => ({ ...body, signature: await signCatalogEnvelope(body, { keyId, privateKey: pair.privateKey }) }) };
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+  const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+  const sign = async (value) => {
+    const { signature: _signature, ...unsigned } = value;
+    return signCatalogEnvelope(unsigned, { keyId, privateKeyPkcs8, subtle: crypto.webcrypto.subtle });
+  };
+  return { publicKey, sign };
 }
 
 async function signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil }) {
-  const core = { schemaVersion: 1, type: "a6-capture-standing-policy", owner, validFrom, validUntil,
-    reviewer: { principalId: roleAuthority.roles.reviewerPrincipalId, credentialId: roleAuthority.standingRoleKeys.reviewer.credentialId },
-    judge: { principalId: roleAuthority.roles.judgePrincipalId, credentialId: roleAuthority.standingRoleKeys.judge.credentialId } };
-  const coreHash = standingCoreHash(core);
-  const signatures = {};
+  const core = { schemaVersion: 1, type: "a6-capture-standing-policy", policyId: "g3-connected-standing-policy",
+    ownerPrincipalId: owner, ownerEpoch: 1, windowStart: validFrom, windowEnd: validUntil,
+    timezone: "America/New_York", localOccurrence: "09:00", maxCatchupsPerOccurrence: 1, maxRenewals: 1,
+    capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"], reviewerAuthorization: null, judgeAuthorization: null };
+  const hash = await standingCoreHash(core);
   for (const role of ["reviewer", "judge"]) {
     const key = roleAuthority.standingRoleKeys[role];
-    signatures[role] = { credentialId: key.credentialId, principalId: key.principalId,
-      signature: crypto.sign(null, standingSigningBytes({ coreHash, role }), key.privateKey).toString("base64") };
+    const authorization = { schemaVersion: 1, type: "a6-capture-standing-role-authorization",
+      role: role.toUpperCase(), capability: "AUTHORIZE_CAPTURE_STANDING_POLICY", policyId: core.policyId,
+      standingCoreHash: hash, credentialId: key.credentialId, principalId: key.principalId,
+      signatureAlgorithm: "Ed25519", nonce: role + "-g3-connected-standing-nonce-01", issuedAt: validFrom, expiresAt: validUntil };
+    core[role + "Authorization"] = { ...authorization,
+      signatureBase64: crypto.sign(null, await standingSigningBytes(authorization), roleAuthority.standingSigners[role]).toString("base64") };
   }
-  return { ...core, coreHash, signatures };
+  return core;
 }
 
 /**
@@ -235,8 +244,12 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
     assert.equal(result.error, null);
     assert.equal(result.citation.contentHash, sha256(PAGES[entry.recordId].registration.bytes));
   }
+  const governance = await import(pathToFileURL(path.join(stagedRuntime, "lib/governed-release.mjs")).href);
+  const reregisterGovernedRelease = () => governance.registerGovernedRelease(f.ledger, governance.readGovernedReleaseBundle({
+    bundleRoot: governed.bundle, bindingReceiptPath: governed.binding, expectedAppCommit: stage.app.applicationSnapshotCommit,
+    maxBundleAgeMs: 600_000, trustedNow: new Date() }));
   const registered = registerCapturedSources({ descriptor, boundedPilot: pilot, ledger: f.ledger, registration, hashJson: f.control.hashJson,
-    invoke: spawnIn(nativeVerifier), runtimeRoot: nativeVerifier, templateFiles: templates.map((entry) => entry.file),
+    invoke: spawnIn(nativeVerifier), runtimeRoot: nativeVerifier, templateFiles: templates.map((entry) => entry.file), reregisterGovernedRelease,
     journalDirectory, workDirectory: path.join(renewalRoot, "registration-work") });
   assert.deepEqual(registered.registered.map((entry) => entry.status), templates.map(() => "REGISTERED"));
   assert.equal(registered.hostEvents.length, templates.length);
@@ -347,15 +360,15 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     revocationAuthorization: roleAuthority.revocationAuthorization, roleAuthorizations: roleAuthority.roleAuthorizations };
   const a = await keyPair(ACTIVE_CATALOG_SIGNING_KEY_ID), b = await keyPair(EXECUTION_KEY_ID);
   const admission = await a.sign({ ...shared, mode: "SUPERVISED", stateRoot: admissionRoot, offlineTransport: null, qualificationPublicKey: null, roles });
-  // The scoped half's offline bodies are the same daily pages the anchor captured.
-  const scopedBodies = Object.fromEntries(pilot.sourceGroups.flatMap((group) => {
-    const body = PAGES[group.recordIds[0]].daily.bytes.toString("utf8"), url = new URL(group.sourceUrl);
-    return [[group.sourceUrl, body], [url.protocol + "//" + url.hostname.replace(/^www\./u, "") + url.pathname, body]];
-  }));
+  // The scoped half's offline bodies are the same daily pages the anchor captured, keyed by the exact URL
+  // the runtime's offline transport looks up. They travel inside the signed execution authority, which
+  // the runtime reads only up to 1 MiB (the two real pages are ≈ 0.95 MiB escaped), so nothing is duplicated.
+  const scopedBodies = Object.fromEntries(pilot.sourceGroups.map((group) => [group.sourceUrl, PAGES[group.recordIds[0]].daily.bytes.toString("utf8")]));
   const offlineTransport = { bodies: scopedBodies, log: path.join(h.root, "dispatches.jsonl") };
   const execution = await b.sign({ ...shared, mode: "OFFLINE_QUALIFICATION", stateRoot: f.stateRoot, offlineTransport,
     qualificationPublicKey: b.publicKey, roles: { ...roles, appSignerKeyId: EXECUTION_KEY_ID } });
   fs.writeFileSync(authorityFile, JSON.stringify(execution), { mode: 0o600 });
+  assert.ok(fs.statSync(authorityFile).size <= 1024 * 1024, "the execution authority fits the runtime's protected-read bound");
   fs.rmSync(path.join(f.stateRoot, "a6-authority-revocations"), { recursive: true, force: true });
   await initializeA6AuthorityRevocationFloor({ root: path.join(f.stateRoot, "a6-authority-revocations"), authority: execution });
   await initializeA6AuthorityRevocationFloor({ root: path.join(admissionRoot, "a6-authority-revocations"), authority: admission });
@@ -391,6 +404,10 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     captureLaunch: { environment: { NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: pageTable,
       ANCHOR_PAGE_NETWORK_LOG: networkLog } },
     runScoped: async () => {
+      // The fixture's own ledger handle (the compile's) keeps a fixed clock from the fixture's creation;
+      // the G1 attestations and the day's anchor are later, so it is brought to the present here, as the
+      // environment entry test does after its capture. The day's own bind and reader use live clocks.
+      f.setLedgerNow(new Date().toISOString());
       scoped = await runPairedScopedMaintenanceHarness({ qualification, pair, requestFile, authorityFile, maintenanceRoot, protectedRoot,
         stageDirectory: stage.directory, reportScoped: worker.reportScoped,
         compiler: { catalogLedger: f.ledger, nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: descriptor.anchors.currentDirectory } });
@@ -431,16 +448,59 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     captureLaunch: { preloadByArgument: true, commandPrefix: [process.execPath, DENIAL_LAUNCHER, "--candidate", stagedRuntime,
       "--entry", path.join(stagedRuntime, "run.mjs"), "--log", path.join(denied.renewalRoot, "denial.jsonl"), "--"] },
     runScoped: async () => { throw new Error("a refused renewal never reaches the scoped run"); } } });
-  assert.notEqual(deniedReceipt.completedSteps.at(-1), "ACCEPTANCE");
-  assert.ok(!deniedReceipt.completedSteps.includes("REGISTER_ANCHOR"), JSON.stringify(deniedReceipt));
+  // The sandbox denies DNS before any request is admitted: no START is accounted, the run gate journals only
+  // its limits, both sources fail as FETCH_DNS_FAILED, and the renewal refuses before assembling anything.
+  assert.equal(deniedReceipt.stoppedAt, "ANCHOR_CAPTURE_NOT_METERED", JSON.stringify(deniedReceipt));
+  // The steps reached, the refusing one last: no registration, no scoped run.
+  assert.deepEqual(deniedReceipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
+  assert.equal(deniedReceipt.counted, false);
   const denial = ledgerRows(path.join(denied.renewalRoot, "denial.jsonl"));
   assert.equal(denial[0].preflight.available, true, "the sandbox proved network denial before launching");
-  const deniedStarts = ledgerRows(denied.anchorLedger);
-  assert.ok(deniedStarts.length <= 4, `denied capture spent ${deniedStarts.length} accounted starts`);
-  assert.ok(deniedStarts.every((row) => row.campaign === PILOT_ANCHOR_CAMPAIGN));
-  assert.equal(fs.existsSync(path.join(denied.descriptor.anchors.currentDirectory, "manifest.json")), false, "nothing was promoted");
-  t.diagnostic(JSON.stringify({ deniedStoppedAt: deniedReceipt.stoppedAt, deniedCode: deniedReceipt.code, deniedStarts: deniedStarts.length,
-    deniedDetail: String(deniedReceipt.detail ?? "").slice(0, 300) }));
+  assert.equal(denial.at(-1).type, "network-denial-exit");
+  assert.equal(ledgerRows(denied.anchorLedger).length, 0, "no acquisition was accounted");
+  const deniedAttempts = denied.f.ledger.db.prepare("SELECT attempt_id, run_kind, scoped_source_count, registry_source_count FROM attempts").all();
+  assert.equal(deniedAttempts.length, 1);
+  assert.deepEqual([deniedAttempts[0].run_kind, deniedAttempts[0].scoped_source_count, deniedAttempts[0].registry_source_count], ["FULL", groups, groups]);
+  const deniedObservations = denied.f.ledger.db.prepare("SELECT status, evidence_json FROM observations WHERE attempt_id=?").all(deniedAttempts[0].attempt_id);
+  assert.equal(deniedObservations.length, groups);
+  for (const row of deniedObservations) {
+    assert.equal(row.status, "FETCH_ERROR");
+    assert.deepEqual(JSON.parse(row.evidence_json).passes.flatMap((pass) => pass.failures.map((failure) => failure.code)), ["FETCH_DNS_FAILED"]);
+  }
+  const deniedJournal = fs.readFileSync(path.join(denied.f.stateRoot, "artifacts", "attempts", deniedAttempts[0].attempt_id, "request-admission.txt"), "utf8")
+    .split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  assert.deepEqual(deniedJournal.map((entry) => entry.type), ["LIMITS"]);
+  assert.equal(deniedJournal[0].requests, 4, "the run gate journaled the anchor's allowance");
+  for (const directory of [denied.descriptor.anchors.currentDirectory, denied.descriptor.anchors.stagingDirectory]) {
+    assert.ok(!fs.existsSync(directory) || fs.readdirSync(directory).length === 0, "nothing was assembled or promoted");
+  }
+
+  // ================= the allowance under retries, and plain FULL on a pilot root =================
+  // Every cohort URL answers 503: the transport retries, and the fifth start is refused before it is
+  // admitted. Exactly the allowance is accounted and sent. (A disposable ledger; the day is not involved.)
+  const capTable = path.join(denied.renewalRoot, "anchor-503.json"), capLog = path.join(denied.renewalRoot, "anchor-503.jsonl");
+  fs.writeFileSync(capTable, JSON.stringify(Object.fromEntries(pilot.sourceGroups.map((group) => [group.sourceUrl, { status: 503 }]))));
+  const capLedger = path.join(denied.renewalRoot, "cap-acquisition-ledger.jsonl");
+  fs.writeFileSync(capLedger, "", { mode: 0o600 });
+  const capped = await productionCaptureAttempt({ descriptor: denied.descriptor, config: { ...denied.config, ledgerPath: capLedger }, ledger: denied.f.ledger,
+    journalRoot: path.join(denied.renewalRoot, "cap-proofs"),
+    launch: { environment: { NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: capTable, ANCHOR_PAGE_NETWORK_LOG: capLog } } })();
+  assert.equal(ledgerRows(capLedger).length, 4, "exactly the allowance was accounted");
+  assert.equal(ledgerRows(capLog).length, 4, "exactly the allowance reached the network");
+  assert.ok(ledgerRows(capLog).every((row) => pilot.sourceGroups.some((group) => group.sourceUrl === row.url)));
+  // The run gate (journaled limit 4) refused the fifth start inside the runtime, so the outer preload cap had
+  // nothing left to refuse; the cap's own refusals are qualified with real children in the launcher suite.
+  assert.deepEqual(capped.proof?.capRefusals, []);
+  assert.equal(capped.proof?.maximumStarts, 4);
+  // Plain FULL (no pilot flags) on a cohort-only pilot root refuses before any request: the root is not
+  // synchronised to the overlay manifest plain FULL expects.
+  const plainLog = path.join(denied.renewalRoot, "plain-full.jsonl");
+  const plain = spawnSync(process.execPath, [path.join(stagedRuntime, "run.mjs"), ...productionCaptureCommand({ descriptor: denied.descriptor, config: denied.config }).slice(0, 8)],
+    { cwd: stagedRuntime, encoding: "utf8", timeout: 120_000, env: { ...registrationEnvironment(denied.descriptor),
+      NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: pageTable, ANCHOR_PAGE_NETWORK_LOG: plainLog } });
+  assert.notEqual(plain.status, 0);
+  assert.match(plain.stderr, /manifest differs from the synchronized canonical registry/u);
+  assert.equal(ledgerRows(plainLog).length, 0, "plain FULL sent nothing");
 
   // The approved acquisition ledger was never written.
   assert.equal(sha256(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)), approvedBefore);

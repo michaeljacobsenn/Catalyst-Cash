@@ -99,6 +99,7 @@ describe("register refuses before submitting anything", () => {
       boundedPilot: { selectedRecords: [{ recordId: PAYPAL.recordId, surfaceId: PAYPAL.surfaceId, sourceUrl: PAYPAL.sourceUrl }] },
       ledger, registration: { verifyGovernedRegistrationContract: () => ({}) }, hashJson: (value) => JSON.stringify(value).length.toString(16).padStart(64, "0"),
       invoke: (args) => { calls.push(args); return { status: 0, stdout: JSON.stringify({ events: [] }) }; }, runtimeRoot: "/runtime",
+      reregisterGovernedRelease: () => calls.push(["reregister"]),
       templateFiles: [file], journalDirectory: journal([{ intent: intentFor(t), outcome: outcomeFor(t) }]), workDirectory: path.join(stateRoot, "work") }) };
   };
 
