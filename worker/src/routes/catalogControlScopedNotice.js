@@ -14,7 +14,7 @@
 import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
 import { enqueueAlert, flushCatalogControlAlerts, loadAlertOutboxRow } from "./catalogControlAlerts.js";
 import { catalogControlScopedOccurrenceInternals, scopedOccurrenceOriginOfMessage } from "./catalogControlScopedOccurrence.js";
-import { createResendEmailTransport, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
+import { createResendEmailTransport, resendCutoffInstant, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
 
 const OUTBOX = "catalog_control_scoped_occurrence_outbox";
 const INCIDENTS = "catalog_control_scoped_occurrence_incidents";
@@ -288,7 +288,7 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale) {
     // Past Resend's idempotency window a resend could deliver a second copy: none is made, the
     // row is stamped so it keeps rotating behind the rows it would otherwise starve, and it is
     // reported as needing attention.
-    if (lane.mode === "RESEND_INJECTED" && !resendPostWithinIdempotencyWindow(resolution.resolved_at, now.toISOString())) {
+    if (lane.mode === "RESEND_INJECTED" && !resendPostWithinIdempotencyWindow(resolution.resolved_at, resendCutoffInstant(now.toISOString()))) {
       await db.prepare(`UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`).bind(now.toISOString(), assignmentIdentity, row.occurrence).run();
       return { occurrence: row.occurrence, state: resolution.notice_state, notified: false, needsAttention: true, withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" };
     }
@@ -373,10 +373,13 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
       `SELECT outbox.occurrence AS occurrence, outbox.status AS status, outbox.claimed_at AS claimed_at, outbox.message AS message, outbox.provider_id AS provider_id, incidents.status AS incident_status ` +
       `FROM ${OUTBOX} AS outbox JOIN ${INCIDENTS} AS incidents ON incidents.assignment_identity = outbox.assignment_identity AND incidents.occurrence = outbox.occurrence ` +
       `WHERE outbox.assignment_identity = ? AND incidents.status != 'LATE_COMPLETED' AND ${predicate} ` +
-      // Rows not yet escalated first: an escalated row may be one whose email the idempotency
-      // window now withholds for good, and oldest-first would let a few of those take every
-      // batch slot while a fresh ambiguous row ran out its own window unreconciled.
-      "ORDER BY CASE WHEN outbox.escalated_at IS NULL THEN 0 ELSE 1 END ASC, outbox.occurrence ASC LIMIT ?",
+      // Rows not yet escalated first, then least recently claimed first. An escalated row may be
+      // one whose email the idempotency window now withholds for good; oldest-first would let a
+      // few of those take every batch slot forever, both from a fresh ambiguous row running out
+      // its own window and from a newer escalated row (an alert-lane or in-window email row)
+      // that a reconcile could still settle. Every claim, withheld or not, stamps `claimed_at`,
+      // so the rows rotate.
+      "ORDER BY CASE WHEN outbox.escalated_at IS NULL THEN 0 ELSE 1 END ASC, outbox.claimed_at ASC, outbox.occurrence ASC LIMIT ?",
       assignmentIdentity, ...extra, bounded);
     // Both sets are chosen before either is acted on, and they are disjoint by status. That
     // ordering is the point: a send that has only just returned UNKNOWN must not be

@@ -12,12 +12,19 @@ export const SENDER = "catalog@catalystcash.app";
 export function requireValue(condition, code) { if (!condition) throw new Error(code); }
 
 // Resend keeps an Idempotency-Key for 24 h. A POST that reuses a message's key is only known not
-// to create a second copy while it is inside that window, measured from the earliest moment any
-// POST for the message could have been made; one hour of margin is kept for clock skew and slow
-// requests. Both runtimes refuse an automatic POST past this point (the Mac's id-less reconcile,
-// the Worker's scoped outbox and recovery notices).
+// to create a second copy while it is inside that window; one hour of margin is kept for clock
+// skew and slow requests. The Worker's scoped outbox and recovery notices measure it from the
+// earliest moment any POST for the message could have been made; the Mac's id-less reconcile
+// uses the same margin from its own recorded ambiguity (`unknownSince`, else the claim).
 export const RESEND_IDEMPOTENCY_SAFE_WINDOW_MS = 23 * 3_600_000;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+// The instant a cutoff is judged at: the later of the caller's `now` and the wall clock, so a
+// cron run that starts late cannot POST on the strength of its earlier scheduled time.
+export function resendCutoffInstant(now, wallClockMs = Date.now()) {
+  const at = Date.parse(now);
+  return new Date(Number.isFinite(at) ? Math.max(at, wallClockMs) : wallClockMs).toISOString();
+}
 
 // True only when a POST at `now` is provably inside the window that began at `earliest`.
 // Missing, unreadable or future timing evidence is treated as outside it.

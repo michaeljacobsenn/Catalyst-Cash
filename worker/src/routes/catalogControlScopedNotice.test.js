@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   catalogControlScopedNoticeInternals,
   createAlertLaneTransport,
@@ -89,6 +89,10 @@ function environment(sql, db, extra = {}) {
 const standing = { assignmentIdentity: ASSIGNMENT };
 
 afterEach(() => open.splice(0).forEach((sql) => sql.close()));
+// The email lane's idempotency cutoff also reads the wall clock, so it is pinned to the fixture
+// clock; a case that needs a different wall clock sets it explicitly.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
+afterEach(() => vi.useRealTimers());
 
 describe("scoped-occurrence deadline", () => {
   it("is 09:00/09:30 civil New York and moves with daylight saving", () => {
@@ -989,7 +993,10 @@ describe("email lane: no automatic POST outside Resend's idempotency window", ()
     });
     return { impl, posts };
   }
-  const tick = (sql, db, fetchImpl, when) => dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: when, fetchImpl, standing });
+  const tick = (sql, db, fetchImpl, when) => {
+    vi.setSystemTime(when);
+    return dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: when, fetchImpl, standing });
+  };
   function setRow(sql, fields, occurrence = OCCURRENCE) {
     const keys = Object.keys(fields);
     sql.prepare(`UPDATE catalog_control_scoped_occurrence_outbox SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE occurrence = ?`)
@@ -1137,6 +1144,77 @@ describe("email lane: no automatic POST outside Resend's idempotency window", ()
     expect(posts).toHaveLength(2);
     expect(posts[1].key).toBe(posts[0].key);
     expect(resolutionRow(sql)).toMatchObject({ resolved_at: NOW.toISOString(), notified_at: null, last_attempt_at: at(48 * HOUR).toISOString() });
+  });
+
+  it("judges the cutoff at the wall clock when the cron run starts late", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    setRow(sql, { status: "unknown", first_attempt_at: NOW.toISOString() });
+    const { impl, posts } = resend();
+    // Scheduled inside the window, but the run actually starts after it has closed.
+    vi.setSystemTime(at(PAST_WINDOW));
+    const result = await dispatchScopedOccurrenceNotices(emailEnv(sql, db), { now: at(22 * HOUR), fetchImpl: impl, standing });
+    expect(result.reconciled).toMatchObject([{ status: "needs_attention", withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    expect(posts).toHaveLength(0);
+  });
+
+  it("a dispatcher that dies after a real POST leaves the boundary it wrote; the reconcile re-posts inside the window and is withheld past it", async () => {
+    for (const [elapsed, expectedPosts, status] of [[10 * 60_000, 2, "sent"], [PAST_WINDOW, 1, "needs_attention"]]) {
+      const { sql, db } = database();
+      seedMissing(sql);
+      // The Worker is evicted after Resend accepted the POST, before the outcome was written.
+      let crash = true;
+      const evicted = { prepare(query) {
+        if (crash && query.includes("SET status = ?, provider_id = ?")) { crash = false; return { bind: () => ({ run: async () => { throw new Error("worker evicted"); } }) }; }
+        return db.prepare(query);
+      } };
+      const { impl, posts } = resend();
+      expect((await tick(sql, evicted, impl, NOW)).dispatched[0].status).toBe("DISPATCH_FAILED");
+      expect(outboxRow(sql)).toMatchObject({ status: "claimed", first_attempt_at: NOW.toISOString() });
+      expect(posts).toHaveLength(1);
+      expect((await tick(sql, db, impl, at(elapsed))).reconciled[0].status).toBe(status);
+      await tick(sql, db, impl, at(elapsed + 48 * HOUR));
+      expect(posts).toHaveLength(expectedPosts);
+      expect(new Set(posts.map((post) => post.key)).size).toBe(1);
+    }
+  });
+
+  it("rotates escalated rows, so withheld rows cannot permanently starve a newer escalated row a reconcile could still settle", async () => {
+    const { sql, db } = database();
+    for (const day of ["2026-09-15", "2026-09-16", "2026-09-17"]) {
+      seedMissing(sql, `daily:${day}`);
+      setRow(sql, { status: "needs_attention", first_attempt_at: at(-30 * HOUR).toISOString(), escalated_at: at(-6 * HOUR).toISOString() }, `daily:${day}`);
+    }
+    seedMissing(sql);
+    // Inside the window, escalated by an earlier refusal: a reconcile can still settle it.
+    setRow(sql, { status: "needs_attention", first_attempt_at: at(-HOUR).toISOString(), escalated_at: at(-HOUR / 2).toISOString() });
+    const { impl, posts } = resend();
+    const ticks = [await tick(sql, db, impl, NOW), await tick(sql, db, impl, at(60_000))];
+    expect(ticks.flatMap((result) => result.reconciled).filter((row) => row.occurrence === OCCURRENCE)).toMatchObject([{ status: "sent" }]);
+    expect(posts).toHaveLength(1);
+  });
+
+  it("a first email for a row already attempted on another lane past the window is withheld: it fails closed and stays visible", async () => {
+    // `first_attempt_at` does not record the lane. A row the alert lane tried 30 h ago, then
+    // switched to email by a newly configured key, cannot prove no copy exists, so no POST.
+    const { sql, db } = database();
+    seedMissing(sql);
+    setRow(sql, { status: "unknown", first_attempt_at: at(-30 * HOUR).toISOString() });
+    const { impl, posts } = resend();
+    expect((await tick(sql, db, impl, NOW)).reconciled).toMatchObject([{ channel: "email", status: "needs_attention", withheld: "PROVIDER_IDEMPOTENCY_WINDOW_ELAPSED" }]);
+    expect(posts).toHaveLength(0);
+    expect((await tick(sql, db, impl, at(HOUR))).owed).toBe(1);
+  });
+
+  it("the cutoff is confined to the Resend lane: an alert-lane recovery past the window still delivers", async () => {
+    const { sql, db } = database();
+    seedMissing(sql, OCCURRENCE, "LATE_COMPLETED");
+    const { impl, calls } = webhook([500]);
+    vi.setSystemTime(NOW);
+    expect((await dispatchScopedOccurrenceNotices(environment(sql, db), { now: NOW, fetchImpl: impl, standing })).resolutions).toMatchObject([{ notified: false }]);
+    vi.setSystemTime(at(PAST_WINDOW));
+    expect((await dispatchScopedOccurrenceNotices(environment(sql, db), { now: at(PAST_WINDOW), fetchImpl: impl, standing })).resolutions).toMatchObject([{ notified: true }]);
+    expect(calls).toHaveLength(2);
   });
 
   it("an accepted recovery email is not posted again", async () => {

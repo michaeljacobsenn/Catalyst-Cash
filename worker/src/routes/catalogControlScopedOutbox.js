@@ -2,7 +2,7 @@
 // ambient fetch. The cron binding lives one layer out, in catalogControlScopedNotice.js,
 // which chooses the transport and hands it in; that keeps the lifecycle here testable
 // against a synthetic transport and keeps channel choice out of the state machine.
-import { resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
+import { resendCutoffInstant, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
 
 const TABLE = "catalog_control_scoped_occurrence_outbox";
 const ACCEPTED = new Set(["ACCEPTED", "DELIVERED", "BOUNCED"]);
@@ -21,7 +21,7 @@ async function identity(row) {
 export function scopedOutboxEmailPostAllowed(row, now, reconcile) {
   if (reconcile && row.provider_id) return true;
   if (row.first_attempt_at === null || row.first_attempt_at === undefined) return row.status === "pending";
-  return resendPostWithinIdempotencyWindow(row.first_attempt_at, now);
+  return resendPostWithinIdempotencyWindow(row.first_attempt_at, resendCutoffInstant(now));
 }
 
 export async function consumeScopedOccurrenceOutbox({ db, assignmentIdentity, occurrence, transport, now, reconcile = false }) {
