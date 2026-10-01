@@ -4,10 +4,8 @@ import {
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS,
 } from "../../../shared/catalogSigningKeys.js";
-import {
-  catalogRecordControlBindingFromEnv, normalizeCatalogRecordControlBinding,
-  normalizeCatalogControlRuntimeVersion,
-} from "./catalogControlReadiness.js";
+import { catalogRecordControlBindingFromEnv, normalizeCatalogRecordControlBinding } from "./catalogRecordControlBinding.js";
+import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
 import {
   ACTIONABLE_COUNT_KEYS, ADAPTER_STATUS_COUNT_KEYS, COUNT_KEYS, HASH_KEYS,
   HASH_PATTERN, RELEASE_KEYS, SOURCE_ELIGIBILITY_DEBT_KEYS,

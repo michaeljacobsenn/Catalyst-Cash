@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildV6CandidateFromRetainedState, installedPackageFileInventory, validateV6CandidatePartitionFromTrustedState, writeV6CandidatePartition } from "./rewards-semantic-evidence-v6-derivation.mjs";
 import { assessMigrationEligibility, compareClaimSets } from "./rewards-semantic-evidence-v6-candidate.mjs";
-import { loadPinnedParentInputs, validatePinnedParentSnapshot } from "./rewards-semantic-evidence-v6-provenance.mjs";
+import { PINNED_INPUTS, PINNED_PARENT_COMMIT, loadPinnedParentInputs, validatePinnedParentSnapshot } from "./rewards-semantic-evidence-v6-provenance.mjs";
 import { buildRewardsEvidenceReceipt } from "./generate-rewards-evidence-receipt.mjs";
 import { buildRewardsEvidenceTargets, evaluateNormalizedRewardsCapture, stableHash } from "./catalog-rewards-evidence-audit.mjs";
 import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
@@ -86,6 +86,33 @@ describe("corrected v6 derivation", () => {
     const partition = buildV6CandidateFromRetainedState(); const altered = structuredClone(partition); altered.manifest.inventory.currentTargetCount = 999; altered.manifest.manifestHash = stableHash(Object.fromEntries(Object.entries(altered.manifest).filter(([key]) => key !== "manifestHash")));
     expect(() => validateV6CandidatePartitionFromTrustedState({ manifest: altered.manifest, documents: documents(altered) })).toThrow("V6_PARTITION_MANIFEST_BINDING_INVALID");
   }, HISTORICAL_TIMEOUT_MS);
+
+  it("reads the parent inputs as historical evidence from the parent commit, authenticated, independent of later working-tree changes", () => {
+    const inputs = loadPinnedParentInputs(ROOT);
+    const historical = (relative) => JSON.parse(spawnSync("git", ["show", `${PINNED_PARENT_COMMIT}:${relative}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout);
+    expect(inputs.surfaceContract).toEqual(historical("catalog/surface-contract.json"));
+    // The working-tree contract has since gained unrelated units; the parent's REWARDS_CATALOG surface is what the artifact recorded.
+    const current = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
+    const rewards = (contract) => contract.surfaces.find((surface) => surface.id === "REWARDS_CATALOG");
+    expect(stableHash(rewards(inputs.surfaceContract))).toBe(JSON.parse(fs.readFileSync(ARTIFACT_PATH, "utf8")).surfaceContractHash);
+    expect(typeof stableHash(rewards(current))).toBe("string");
+  });
+
+  it("refuses a substituted, mismatched or unavailable historical parent input", () => {
+    const refuse = (options, relative = "catalog/surface-contract.json") =>
+      expect(() => loadPinnedParentInputs(ROOT, options)).toThrow("V6_PARENT_INPUT_PIN_FAILED: " + relative);
+    // A blob other than the pinned one at the parent commit (as if the history were rewritten).
+    refuse({ pins: { ...PINNED_INPUTS, surfaceContract: { ...PINNED_INPUTS.surfaceContract, blob: "0".repeat(40) } } });
+    // The pinned blob whose bytes do not hash to the pinned sha256.
+    refuse({ pins: { ...PINNED_INPUTS, surfaceContract: { ...PINNED_INPUTS.surfaceContract, sha256: "0".repeat(64) } } });
+    // Another commit (here HEAD, whose contract differs) or an unknown one.
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+    // At HEAD the catalog and registry blobs are unchanged, so the contract is the first input refused.
+    refuse({ commit: head });
+    refuse({ commit: "f".repeat(40) }, "public/data/catalog.json");
+    // A root that is not a checkout of this history.
+    expect(() => loadPinnedParentInputs(fixtureRoot())).toThrow("V6_PARENT_INPUT_PIN_FAILED: public/data/catalog.json");
+  });
 
   it("binds parent object identity to exact trusted bytes", () => {
     const artifactBytes = fs.readFileSync(ARTIFACT_PATH); const artifact = JSON.parse(artifactBytes); const altered = structuredClone(artifact); altered.generatedAt = "2026-01-01T00:00:00.000Z";

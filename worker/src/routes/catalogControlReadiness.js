@@ -18,9 +18,8 @@ import {
   validateCaptureExpectedCatalogControlBinding,
   validateExpectedCatalogControlBinding,
 } from "./catalogControlSchema.js";
-import {
-  ACTIVE_CATALOG_SIGNING_KEY_ID,
-} from "../../../shared/catalogSigningKeys.js";
+import { hasExactKeys, isPlainRecord } from "./catalogControlValidation.js";
+import { getStorageSchemaErrors } from "./catalogControlStorageSchema.js";
 
 export const REQUIRED_STORAGE_COLUMNS = Object.freeze({
   catalog_control_runs: Object.freeze([
@@ -113,46 +112,14 @@ export const CATALOG_CONTROL_RUN_SELECT_COLUMNS = [
   "adapter_current", "adapter_currentness_blocker_count", "adapter_status_counts_json",
   "counts_json", "currentness_json", "payload_json",
 ].join(", ");
+import { catalogRecordControlBindingFromEnv, validateCatalogRecordControlBinding } from "./catalogRecordControlBinding.js";
+import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
 
-const STORAGE_SCHEMA_CACHE = new WeakMap();
-const STORAGE_SCHEMA_HEALTHY_TTL_MS = 60_000;
-const STORAGE_SCHEMA_ERROR_TTL_MS = 5_000;
 const MAX_COUNTER = 10_000_000;
-const WORKER_VERSION_ID_PATTERN =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const CATALOG_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{80,4096}$/;
-function catalogRecordControlKeys() {
-  return Object.freeze([
-    "releaseId",
-    "bundleCanonicalHash",
-    "manifestBytesHash",
-    "planCanonicalHash",
-    "controlContractHash",
-    "enforcementBundleHash",
-  ]);
-}
-function catalogRecordControlEnv() {
-  return Object.freeze([
-    ["releaseId", "CATALOG_RECORD_CONTROL_RELEASE_ID"],
-    ["bundleCanonicalHash", "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH"],
-    ["manifestBytesHash", "CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH"],
-    ["planCanonicalHash", "CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH"],
-    ["controlContractHash", "CATALOG_RECORD_CONTROL_CONTRACT_HASH"],
-    ["enforcementBundleHash", "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH"],
-  ]);
-}
-
-function isPlainRecord(value) {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-function hasExactKeys(value, expectedKeys) {
-  if (!isPlainRecord(value)) return false;
-  const actual = Object.keys(value).sort();
-  const expected = [...expectedKeys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
-}
-
 function canonicalD1ReceivedAt(value) {
   if (typeof value !== "string") return null;
   const candidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value)
@@ -168,111 +135,7 @@ function isValidCounter(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
 }
 
-function hasUnsafeControlCharacter(value) {
-  return [...value].some((character) => {
-    const codePoint = character.codePointAt(0);
-    return codePoint <= 31 || codePoint === 127;
-  });
-}
 
-export function catalogRecordControlBindingFromEnv(env = {}) {
-  return Object.fromEntries(
-    catalogRecordControlEnv().map(([field, key]) => [
-      field,
-      String(env[key] || "").trim(),
-    ]),
-  );
-}
-
-export function validateCatalogRecordControlBinding(binding) {
-  const errors = [];
-  if (!hasExactKeys(binding, catalogRecordControlKeys())) {
-    return ["shape_invalid"];
-  }
-  if (binding.releaseId === "UNSET"
-    || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(binding.releaseId)) {
-    errors.push("release_id_invalid");
-  }
-  for (const key of catalogRecordControlKeys().slice(1)) {
-    if (!HASH_PATTERN.test(binding[key])) errors.push(key + "_invalid");
-  }
-  return errors;
-}
-
-export function normalizeCatalogRecordControlBinding(value) {
-  if (validateCatalogRecordControlBinding(value).length > 0) return null;
-  return Object.freeze(
-    Object.fromEntries(catalogRecordControlKeys().map((key) => [key, value[key]])),
-  );
-}
-
-function normalizeCloudflareVersionTimestamp(value) {
-  if (typeof value !== "string") return null;
-  const match =
-    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(value);
-  if (!match) return null;
-  const fraction = (match[2] || "").padEnd(9, "0");
-  const timestamp = match[1] + "." + fraction.slice(0, 3) + "Z";
-  const timestampMs = Date.parse(timestamp);
-  return Number.isFinite(timestampMs)
-    && new Date(timestampMs).toISOString() === timestamp
-    ? timestamp
-    : null;
-}
-
-export function normalizeCatalogControlRuntimeVersion(value) {
-  if (!isPlainRecord(value)) return null;
-  const id = String(value.id || "").trim().toLowerCase();
-  const tag = value.tag === undefined || value.tag === null || value.tag === ""
-    ? null
-    : String(value.tag);
-  const timestamp = normalizeCloudflareVersionTimestamp(value.timestamp);
-  if (
-    !WORKER_VERSION_ID_PATTERN.test(id) ||
-    (tag !== null && (tag.length < 1 || tag.length > 128 || hasUnsafeControlCharacter(tag))) ||
-    timestamp === null
-  ) {
-    return null;
-  }
-  return Object.freeze({
-    id,
-    tag,
-    timestamp,
-  });
-}
-
-async function getStorageSchemaErrors(db, options = {}) {
-  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
-  const canCache = Boolean(db && (typeof db === "object" || typeof db === "function"));
-  const cached = canCache ? STORAGE_SCHEMA_CACHE.get(db) : null;
-  if (!options.bypassCache && cached && nowMs < cached.expiresAt) {
-    return [...cached.errors];
-  }
-
-  const errors = [];
-  try {
-    for (const [tableName, requiredColumns] of Object.entries(REQUIRED_STORAGE_COLUMNS)) {
-      const result = await db.prepare("PRAGMA table_info(" + tableName + ")").bind().all();
-      const columns = new Set((result?.results || []).map((row) => String(row?.name || "")));
-      if (requiredColumns.some((column) => !columns.has(column))) {
-        errors.push("storage_schema_invalid:" + tableName);
-      }
-    }
-  } catch {
-    errors.push("storage_schema_unavailable");
-  }
-
-  if (canCache) {
-    const ttl = errors.length === 0
-      ? STORAGE_SCHEMA_HEALTHY_TTL_MS
-      : STORAGE_SCHEMA_ERROR_TTL_MS;
-    STORAGE_SCHEMA_CACHE.set(db, {
-      errors: [...errors],
-      expiresAt: nowMs + ttl,
-    });
-  }
-  return errors;
-}
 
 export async function getCatalogControlReadiness(env = {}, options = {}) {
   const errors = [];
@@ -323,7 +186,7 @@ export async function getCatalogControlReadiness(env = {}, options = {}) {
     return { ready: false, errors };
   }
 
-  errors.push(...await getStorageSchemaErrors(env.DB, options));
+  errors.push(...await getStorageSchemaErrors(env.DB, REQUIRED_STORAGE_COLUMNS, options));
   return { ready: errors.length === 0, errors };
 }
 

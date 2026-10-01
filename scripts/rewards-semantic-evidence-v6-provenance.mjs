@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 import {
   buildRewardsEvidenceTargets,
@@ -11,10 +10,21 @@ import {
 import { decodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
 
 export const PINNED_PARENT_ARTIFACT_SHA256 = "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909";
+// The parent snapshot's inputs are historical evidence, not current executable input: they are the exact
+// catalog, surface contract and maintenance registry the v5 parent artifact was produced under, at the
+// parent commit the historical worker also reads its closure from. They are read from that commit and
+// authenticated by git blob id and sha256 (the historical worker's mechanism), so a later change to the
+// working-tree files — e.g. a census step adding unrelated surface units — neither breaks nor alters the
+// parent snapshot, and any substitution of the historical bytes is refused. The working-tree catalog is
+// still held equal to the pinned one by the derivation (a current-input check, unchanged).
+export const PINNED_PARENT_COMMIT = "0da71ba833ec17d86c64a435806c7f47625c2016";
 export const PINNED_INPUTS = Object.freeze({
-  catalog: { relative: "public/data/catalog.json", sha256: "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5" },
-  surfaceContract: { relative: "catalog/surface-contract.json", sha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04" },
-  maintenanceRegistry: { relative: "catalog/maintenance-surface-registry.json", sha256: "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e" },
+  catalog: { relative: "public/data/catalog.json", blob: "260e7cd22286ae48fea78b66d9cad1fc481cb68c",
+    sha256: "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5" },
+  surfaceContract: { relative: "catalog/surface-contract.json", blob: "15118a3845bd4b840d284f4dd7597e5388d6f3ae",
+    sha256: "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04" },
+  maintenanceRegistry: { relative: "catalog/maintenance-surface-registry.json", blob: "d021230b70dd4813bc5500c2a2fb22fc8d0ec5a0",
+    sha256: "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e" },
 });
 
 function sha256(value) {
@@ -31,10 +41,21 @@ function isHash(value) {
   return /^[a-f0-9]{64}$/.test(String(value || ""));
 }
 
-function readPinnedJson(root, pin) {
-  const file = path.join(root, pin.relative);
-  const stat = fs.lstatSync(file);
-  const bytes = stat.isFile() && !stat.isSymbolicLink() ? fs.readFileSync(file) : null;
+function readPinnedHistoricalBytes(root, pin, commit) {
+  const git = (args, encoding) => execFileSync("git", args, { cwd: root, encoding, stdio: ["ignore", "pipe", "ignore"] });
+  let bytes = null;
+  try {
+    if (git(["rev-parse", "--verify", `${commit}^{commit}`], "utf8").trim() !== commit) return null;
+    if (git(["rev-parse", `${commit}:${pin.relative}`], "utf8").trim() !== pin.blob) return null;
+    bytes = git(["cat-file", "blob", pin.blob], "buffer");
+  } catch {
+    return null;
+  }
+  return bytes;
+}
+
+function readPinnedJson(root, pin, commit = PINNED_PARENT_COMMIT) {
+  const bytes = readPinnedHistoricalBytes(root, pin, commit);
   if (!bytes || sha256(bytes) !== pin.sha256) fail("V6_PARENT_INPUT_PIN_FAILED: " + pin.relative);
   try {
     return JSON.parse(bytes.toString("utf8"));
@@ -103,10 +124,10 @@ function requireRewardsCatalogRegistryEntry(maintenanceRegistry) {
   }
 }
 
-export function loadPinnedParentInputs(root) {
-  const catalog = readPinnedJson(root, PINNED_INPUTS.catalog);
-  const surfaceContract = readPinnedJson(root, PINNED_INPUTS.surfaceContract);
-  const maintenanceRegistry = readPinnedJson(root, PINNED_INPUTS.maintenanceRegistry);
+export function loadPinnedParentInputs(root, { commit = PINNED_PARENT_COMMIT, pins = PINNED_INPUTS } = {}) {
+  const catalog = readPinnedJson(root, pins.catalog, commit);
+  const surfaceContract = readPinnedJson(root, pins.surfaceContract, commit);
+  const maintenanceRegistry = readPinnedJson(root, pins.maintenanceRegistry, commit);
   return { catalog, surfaceContract, maintenanceRegistry };
 }
 

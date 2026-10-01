@@ -34,7 +34,8 @@ vi.mock("../lib/plaidCache.js", () => ({
   refreshPlaidItemCache: mocks.refreshPlaidItemCache,
 }));
 
-import { handlePlaidSyncRoute, normalizePlaidSyncFreshnessTimestamp } from "./plaidSyncRoutes.js";
+import { handlePlaidSyncRoute } from "./plaidSyncRoutes.js";
+import { normalizePlaidSyncFreshnessTimestamp } from "../lib/plaidSyncFreshnessTimestamp.js";
 
 function makeDb(items) {
   const state = { cooldownWrites: 0 };

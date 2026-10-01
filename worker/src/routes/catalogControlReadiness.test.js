@@ -4,7 +4,7 @@ vi.mock("../lib/catalogSigningReadiness.js", () => ({
   validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true),
 }));
 import { getCatalogControlReadiness } from "./catalogControlRoutes.js";
-import { normalizeCatalogControlRuntimeVersion } from "./catalogControlReadiness.js";
+import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
 import {
   AUTH_VALUE,
   BINDING_ENV,

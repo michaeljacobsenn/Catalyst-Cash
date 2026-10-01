@@ -9,8 +9,14 @@
 //             `register` (the stage native verifier's own tools); the reviewer and judge signatures
 //             made by the runtime's own `sign-official-host` with TEST credentials; `host-attest`,
 //             `host-approve`
-//   G2        the production state-root command (`runPilotStateRootPreparation`), which synchronises
-//             the root to exactly the cohort through the staged runtime's `pilotCohortManifest`
+//   G2        the production command (`freshness-pilot-state-root-command.mjs prepare`), which
+//             synchronises the root to exactly the cohort through the staged runtime's `pilotCohortManifest`
+//
+// Every command runs from the supported installation layout: a clean detached checkout of the candidate
+// commit with its locked dependencies (the production `$IMPL`), never the harness's implementation
+// checkout, which carries generated selector files the commands' exact-input check refuses. The generated
+// selector stays in the qualification output and is referenced by path, as in production; the day loads
+// its environment module from the clean checkout with no generated-file allowance.
 //   day       `runPilotDailyCycleCommand`: bind, the renewal with the PRODUCTION capture — the staged
 //             `run.mjs` with `productionCaptureCommand` (the bounded anchor FULL), launched by the real
 //             launcher with the real accounting preload and start cap — then the production
@@ -20,8 +26,7 @@
 //
 // Remaining substitutions and untested boundaries (each at the edge the network or a person would be):
 //   - Q1 runs in-process with a TEST grant, not through the capture command (whose grant list is empty
-//     until Michael approves one); G2 runs in-process (`runPilotStateRootPreparation`) because the exact
-//     lane's implementation checkout carries generated selector files, which the command refuses;
+//     until Michael approves one);
 //   - Q1's network: an in-process stub serving the retained 09-24 registration pages;
 //   - the anchor capture's network: `test-helpers/anchor-page-network.mjs`, loaded into the child
 //     before the accounting preload (so every request is still admitted, counted and capped),
@@ -42,7 +47,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { register } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createOfflineRoleAuthority, native, offlineRoot, seed } from "./test-helpers/bounded-offline.mjs";
 import { bootstrapScopedQualification, stageScopedQualification } from "./test-helpers/scoped-qualification-bootstrap.mjs";
 import { runPairedScopedMaintenanceHarness } from "./test-helpers/scoped-maintenance-harness.mjs";
@@ -57,10 +62,8 @@ import { initializeScopedOccurrenceState } from "./freshness-scoped-occurrence.m
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { ANCHOR_RENEWAL_CONFIG } from "./freshness-pilot-anchor-renewal.mjs";
 import { PILOT_ENVIRONMENT_FILE, productionCaptureAttempt, productionCaptureCommand } from "./freshness-pilot-environment.mjs";
-import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { pilotGuidance, buildPilotBootstrapRecordRelease } from "./freshness-pilot-bootstrap.mjs";
-import { runPilotStateRootPreparation } from "./freshness-pilot-state-root-command.mjs";
 import { registrationEnvironment } from "./freshness-pilot-source-registration.mjs";
 import { captureReviewedRegistration } from "./freshness-pilot-registration-capture.mjs";
 import { PILOT_REGISTRATION_POLICY_SHA256 } from "./freshness-pilot-registration-source.mjs";
@@ -167,7 +170,7 @@ async function signedStandingPolicy(roleAuthority, { owner, validFrom, validUnti
  * One pilot root prepared the production way: fixture state (TEST trust, the projected plan), the
  * renewal root's descriptor and configuration, G2a, G1 (with a TEST Q1), G2.
  */
-async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeVerifier, runtimeRootHash, protectedRoot, scope,
+async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeVerifier, runtimeRootHash, protectedRoot, scope, cleanCheckout,
   watcherEnvironmentFor }) {
   const now = new Date(Date.now() - 15000).toISOString();
   const cohort = pilot.selectedRecords.map((row) => row.recordId).sort();
@@ -184,7 +187,7 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
   const anchorLedger = path.join(renewalRoot, "anchor-acquisition-ledger.jsonl");
   fs.writeFileSync(anchorLedger, "", { mode: 0o600 });
   const hosts = [...new Set(pilot.sourceGroups.map((group) => bareHost(group.sourceUrl)))].sort();
-  const environmentModule = path.join(ROOT, "scripts/freshness-pilot-environment.mjs");
+  const environmentModule = path.join(cleanCheckout, "scripts/freshness-pilot-environment.mjs");
   // The production lifecycle (review F4): the governed release's surfaces declare the contract's own fields.
   const governed = await buildGovernedPilotRelease({ runtime: stagedRuntime, root: fs.realpathSync(fs.mkdtempSync(path.join(h.root, `governed-${label}-`))),
     snapshot: stage.app.applicationSnapshotCommit, now, lifecycle: "production" });
@@ -216,7 +219,7 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
 
   // G2a through its production command: the staged candidate runtime's own coverage-sync on the root.
   const command = (script, args) => {
-    const result = spawnSync(process.execPath, [path.join(ROOT, "scripts", script), ...args], { cwd: ROOT, encoding: "utf8", timeout: 240_000 });
+    const result = spawnSync(process.execPath, [path.join(cleanCheckout, "scripts", script), ...args], { cwd: cleanCheckout, encoding: "utf8", timeout: 240_000 });
     assert.equal(result.status, 0, `${script} ${args[0]}: ${result.stderr}`);
     return JSON.parse(result.stdout);
   };
@@ -266,7 +269,7 @@ async function preparePilotRoot({ label, h, pilot, stage, stagedRuntime, nativeV
     assert.match(approved.officialHostApprovalHash, /^[a-f0-9]{64}$/u);
   }
   // G2: the production state-root command, from the staged runtime, over exactly the cohort.
-  const prepared = await runPilotStateRootPreparation({ renewalRoot, stageDirectory: stage.directory, allowGenerated: true });
+  const prepared = command("freshness-pilot-state-root-command.mjs", ["prepare", ...rootArgs]);
   assert.deepEqual(prepared.sourceIds, registered.registered.map((entry) => entry.sourceId).sort());
   const active = f.ledger.db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map((row) => row.source_id);
   assert.deepEqual(active, prepared.sourceIds, "the pilot root's registry is exactly the cohort (G3)");
@@ -308,7 +311,19 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: f.transport.context.signingCredential.signingKeyPath,
     CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: f.transport.context.trustStore.trustStorePath,
     CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: f.transport.context.trustStore.canonicalHash });
-  const common = { h, pilot, stage, stagedRuntime, nativeVerifier, runtimeRootHash, protectedRoot, scope, watcherEnvironmentFor };
+  // The supported installation layout: a clean detached checkout of this exact commit, its locked
+  // dependencies installed (cloned from the launcher's lockfile install), no generated files.
+  const cleanCheckout = path.join(h.root, "impl");
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+  execFileSync("git", ["worktree", "add", "--detach", cleanCheckout, head], { cwd: ROOT, stdio: "ignore" });
+  t.after(() => execFileSync("git", ["worktree", "remove", "--force", cleanCheckout], { cwd: ROOT, stdio: "ignore" }));
+  execFileSync("cp", ["-cR", fs.realpathSync(path.join(ROOT, "node_modules")), path.join(cleanCheckout, "node_modules")]);
+  assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all", "--ignored=no"], { cwd: cleanCheckout, encoding: "utf8" }), "",
+    "the installation checkout is clean");
+  const common = { h, pilot, stage, stagedRuntime, nativeVerifier, runtimeRootHash, protectedRoot, scope, watcherEnvironmentFor, cleanCheckout };
+  // The day's command module from the installation checkout, so its loader verifies that checkout (its own),
+  // exactly as the production command does from `$IMPL`.
+  const { runPilotDailyCycleCommand: runDay } = await import(pathToFileURL(path.join(cleanCheckout, "scripts/freshness-pilot-daily-cycle.mjs")).href);
 
   // ================= the successful connected day =================
   const day = await preparePilotRoot({ label: "day", ...common });
@@ -397,8 +412,8 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   }
   fs.writeFileSync(pageTable, JSON.stringify(pageFiles));
   let scoped = null;
-  const receipt = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: {
-    allowGenerated: true,
+  const receipt = await runDay({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: {
+    allowGenerated: false,
     captureLaunch: { environment: { NODE_OPTIONS: `--import ${JSON.stringify(PAGE_NETWORK)}`, ANCHOR_PAGE_NETWORK: pageTable,
       ANCHOR_PAGE_NETWORK_LOG: networkLog } },
     runScoped: async () => {
@@ -441,8 +456,8 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   // ================= the same production capture, network denied =================
   const denied = await preparePilotRoot({ label: "denied", ...common });
   t.after(() => denied.f.cleanup());
-  const deniedReceipt = await runPilotDailyCycleCommand({ root: denied.renewalRoot, supervisor: "qualification-supervisor", qualification: {
-    allowGenerated: true,
+  const deniedReceipt = await runDay({ root: denied.renewalRoot, supervisor: "qualification-supervisor", qualification: {
+    allowGenerated: false,
     captureLaunch: { preloadByArgument: true, commandPrefix: [process.execPath, DENIAL_LAUNCHER, "--candidate", stagedRuntime,
       "--entry", path.join(stagedRuntime, "run.mjs"), "--log", path.join(denied.renewalRoot, "denial.jsonl"), "--"] },
     runScoped: async () => { throw new Error("a refused renewal never reaches the scoped run"); } } });

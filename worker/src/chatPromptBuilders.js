@@ -11,6 +11,7 @@ import { buildRewardsDecisionData, sanitizePersonalRules } from "./promptBuilder
 import { createCurrencyFormatter, extractDashboardMetrics, runRetirementForecast } from "./promptSupport.js";
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
 import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
+import { buildInvestmentAccountsSection } from "./prompts/investmentAccounts.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 import { CREDIT_UTILIZATION_POLICY } from "../../shared/financialPolicy.js";
 import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
@@ -746,29 +747,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
   }
 
   // ── Investment Holdings Summary ──
-  if (financialConfig?.holdings) {
-    const holdings = financialConfig.holdings;
-    const accounts = ["k401", "roth", "brokerage", "hsa", "crypto"];
-    const accountLabels = { k401: "401(k)", roth: "Roth IRA", brokerage: "Brokerage", hsa: "HSA", crypto: "Crypto" };
-    const summaries = [];
-    for (const key of accounts) {
-      const items = holdings[key];
-      if (items?.length > 0) {
-        const total = items.reduce((sum, holding) => {
-          const manualValue = Number(holding?.manualValue);
-          return Number.isFinite(manualValue) && manualValue >= 0 ? sum + manualValue : sum;
-        }, 0);
-        if (total > 0)
-          summaries.push(
-            `  - ${accountLabels[key]}: ~${money(Math.round(total))} (${items.length} holding${items.length !== 1 ? "s" : ""})`
-          );
-      }
-    }
-    if (summaries.length > 0) {
-      parts.push("\n## Investment Accounts");
-      parts.push(...summaries);
-    }
-  }
+  parts.push(...buildInvestmentAccountsSection(financialConfig?.holdings, money));
 
   // ── Computed Strategy (pre-computed by native engine) ──
   if (computedStrategy) {
