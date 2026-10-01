@@ -19,6 +19,7 @@ import {
   issueA6AuthorityControl,
 } from "./a6-authority-issuance.mjs";
 import { verifyRuntime } from "./option-b-installation-contract.mjs";
+import { assembleA6StandingPolicy, buildA6StandingCore, createA6StandingRoleAuthorization } from "./a6-standing-policy-issuance.mjs";
 
 const MAX_JSON_BYTES = 64 * 1024;
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -91,8 +92,8 @@ function parseArgs(args) {
   return { command, values };
 }
 
-async function roleContext(values, policy, role) {
-  for (const flag of ["--runtime", "--policy", "--authority-core", "--credential", "--output"]) {
+async function roleContext(values, policy, role, flags = ["--runtime", "--policy", "--authority-core", "--credential", "--output"]) {
+  for (const flag of flags) {
     if (!values[flag]) fail("missing " + flag);
   }
   const runtime = fs.realpathSync(values["--runtime"]);
@@ -240,6 +241,43 @@ export async function runA6AuthorityCli(args) {
       request,
       ...outputs,
     });
+  }
+  // The capture standing policy (see a6-standing-policy-issuance.mjs): core → standing-review →
+  // standing-judge → standing-assemble, which writes the complete schema-2 issuance policy.
+  if (command === "standing-core") {
+    requireFlags(values, ["--policy-id", "--scoped-run", "--window-start", "--window-end", "--max-renewals", "--output"]);
+    if (!/^[1-9][0-9]{0,3}$/.test(values["--max-renewals"])) fail("--max-renewals must be a positive integer");
+    return writeNew(values["--output"], buildA6StandingCore({
+      policyId: values["--policy-id"],
+      scopedRun: readJson(values["--scoped-run"]),
+      windowStart: values["--window-start"],
+      windowEnd: values["--window-end"],
+      maxRenewals: Number(values["--max-renewals"]),
+    }));
+  }
+  if (command === "standing-review" || command === "standing-judge") {
+    const role = command === "standing-review" ? "reviewer" : "judge";
+    const policy = validateA6IssuancePolicy(readJson(values["--policy"] || fail("missing --policy")));
+    const context = await roleContext(values, policy, role, ["--runtime", "--policy", "--standing-core", "--credential", "--output"]);
+    return writeNew(values["--output"], await createA6StandingRoleAuthorization({
+      policy,
+      core: readJson(values["--standing-core"]),
+      role,
+      context,
+      reviewerAuthorization: role === "judge"
+        ? readJson(values["--reviewer-authorization"] || fail("standing-judge requires --reviewer-authorization"))
+        : (values["--reviewer-authorization"] ? fail("standing-review forbids --reviewer-authorization") : null),
+      expiresAt: values["--expires-at"] || null,
+    }));
+  }
+  if (command === "standing-assemble") {
+    requireFlags(values, ["--policy", "--standing-core", "--reviewer-authorization", "--judge-authorization", "--output"]);
+    return writeNew(values["--output"], await assembleA6StandingPolicy({
+      policy: readJson(values["--policy"]),
+      core: readJson(values["--standing-core"]),
+      reviewerAuthorization: readJson(values["--reviewer-authorization"]),
+      judgeAuthorization: readJson(values["--judge-authorization"]),
+    }));
   }
   fail("unsupported command");
 }

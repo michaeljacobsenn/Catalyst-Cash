@@ -77,7 +77,7 @@ function rolePolicyBinding(context) {
   };
 }
 
-function assertRoleContext(policy, role, context) {
+export function assertRoleContext(policy, role, context) {
   if (a6AuthorityInternals.canonical(policy.roleKeys[role])
     !== a6AuthorityInternals.canonical(rolePolicyBinding(context))) {
     fail(role + " credential differs from the exact policy trust-store binding");
@@ -397,7 +397,16 @@ export async function issueA6AuthorityControl({
   return { control: payload.control, successorAuthority: payload.successorAuthority || null };
 }
 
+// The command entry. `a6-authority-cli.mjs` imports this module, so the CLI must be loaded only
+// after this module has finished evaluating: a top-level `await import(...)` here left the entry
+// waiting on a module that waits on it, and every command exited 13 ("unsettled top-level
+// await") before doing anything.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { runA6AuthorityCli } = await import("./a6-authority-cli.mjs");
-  process.stdout.write(json({ output: await runA6AuthorityCli(process.argv.slice(2)) }));
+  import("./a6-authority-cli.mjs")
+    .then(({ runA6AuthorityCli }) => runA6AuthorityCli(process.argv.slice(2)))
+    .then((output) => process.stdout.write(json({ output })))
+    .catch((error) => {
+      process.stderr.write(String(error?.stack || error) + "\n");
+      process.exitCode = 1;
+    });
 }

@@ -277,7 +277,8 @@ try {
     tupleEnv.OPTION_B_EXACT_TUPLE = "true";
     // The paired A/B connected proof needs this harness's exact pins; it is not a governed default test.
     const exactTests = ["scripts/freshness-exact-tuple-entry.node-test.mjs", "scripts/bounded-paired-entry.node-test.mjs",
-      "scripts/freshness-pilot-environment-entry.node-test.mjs", "scripts/freshness-pilot-g3-connected.node-test.mjs", ...NODE_TESTS];
+      "scripts/freshness-pilot-environment-entry.node-test.mjs", "scripts/freshness-pilot-g3-connected.node-test.mjs",
+      "scripts/a6-standing-policy-cli.node-test.mjs", ...NODE_TESTS];
     run("exact committed tuple node:test suite", process.execPath, ["--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
   } else run("governed disposable node:test suite", process.execPath, ["--test", ...NODE_TESTS], tupleEnv);
   run("disposable pilot and authority suite", process.execPath, [
