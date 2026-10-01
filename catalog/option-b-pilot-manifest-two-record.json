@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-09-30T11:54:49.672Z",
-  "applicationSnapshotCommit": "ac3870a30ace6345a610b662f77014df02adf77f",
+  "preparedAt": "2026-10-01T03:22:18.907Z",
+  "applicationSnapshotCommit": "7617aa47c5b09e0f4c2a26958c161ec2f7e0e96e",
   "applicationSnapshot": {
-    "baseCommit": "ac3870a30ace6345a610b662f77014df02adf77f",
+    "baseCommit": "7617aa47c5b09e0f4c2a26958c161ec2f7e0e96e",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "bed9a446b67a558f2fc3a417e350a1bd2dcea7f9dc63bc3c5d32b84d89f79035"
+    "overlayDigest": "bdc819532a4ed80aab304ae26200047042eddbb40f5667ead0d68406538718c8"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -370,20 +370,20 @@
     "operationalCensusPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/release-evidence-gap-package/operational-feasibility-census.json",
     "operationalCensusSha256": "a0b6dc02fe40667dec3ff29e496d9a04c5a33b8cc2b378cc54cdcf5ad6b4e1c4",
     "maintenanceRegistrySha256": "708be88ad214c42bf0a0752991cd2854f67b0211b809e5c97efb740c786ee68e",
-    "surfaceContractSha256": "9157af88a4b07368e34cd9763078fed32847087a5f0cca424bebb583559abc04",
+    "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a",
     "typedAdapterPinsSha256": "e0a8070573b5fb9c8a33776bfbb0adeaaa7ebcacf857c06eddee7d9ae12f98e7",
     "pilotToolSha256": "40b76915b838d37cec055b426f78cbe984ce3af01d2b865aad059699e003ea43",
-    "historicalToolSha256": "80adcf5c26738f210ea825b1b408a4c347ff6f678dc95a9fdbf6daf0d7c74121",
+    "historicalToolSha256": "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb",
     "sourceGroupEvidenceSha256": "8591c914cb3bd28c1a00ed40c63522058de66d32cca418bf66475210dcac7fdd",
     "boundedWatcherPatchSha256": "3975835d1e662dc4bd676ccf8b54d45e7723469cafd062e03a32bd612b09a572",
-    "boundedWatcherBuilderSha256": "ebbd3f960b21aa8222298e7aa1d05a1e02444bcdb8c83a5d766805d859001d98",
+    "boundedWatcherBuilderSha256": "84ccb4fb0cc89df1358d132cf2dd4a799e060935645711d6029480ddd9d245ed",
     "executableWatcherPatchSha256": "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa",
     "executableWatcherInputs": {
       "scripts/runtime-patches/bounded-executable/campaign.mjs": "e43ba7a856a1cc5edeef859c1ebdd2e5d85b13bd5c7998c25eb27c9bed3b4ced",
       "scripts/runtime-patches/bounded-executable/authorization.mjs": "fd427dba44f5541e92254cce5ba90ee51520286fa5634d5f2275da32987e098a",
       "scripts/runtime-patches/bounded-executable/revocation-floor.mjs": "a91482aea15c9a4402ece6f1651e0a6825db7e3695cf31ea44688b01d7417130",
       "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
-      "shared/catalogSigningKeys.js": "5ad56d802f6738fb0a15769392409f322cf5588c231b5cd5caebd0ff1c17b39f",
+      "shared/catalogSigningKeys.js": "f1124009dd273baacfbcfa1656ffd6ebf3f37f2f8624834ee012e9431b806ca1",
       "scripts/acquisition-grant-ledger.mjs": "c25983aaa07bd2e25ec443399a8d75eb9423b841742ea5469c26af058279f57d",
       "scripts/acquisition-approved-extension.mjs": "5634456ee93ec9273978e526ea5d5ba4fe6ffe49e4dc64299a76af751b9cebd9",
       "shared/a6PilotAllocation.js": "468bfe952148dce6570837f70ea6214b38639d86e1e221ab818114498e4962e2",
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "1ad6455c668f053ee4a59e2e5843e968433d820ae331f47ea403d4c870592028"
+  "manifestDigest": "0b96fe12595580c92782f9f316e15ce28c7fcbf069dd843fcf5af4908eaff4aa"
 }
