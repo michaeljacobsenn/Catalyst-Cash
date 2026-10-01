@@ -1,0 +1,183 @@
+diff -ruN a/lib/request-admission.mjs b/lib/request-admission.mjs
+--- a/lib/request-admission.mjs	2026-09-30 22:46:09
++++ b/lib/request-admission.mjs	2026-09-30 22:46:52
+@@ -43,8 +43,12 @@
+ // run's request allowance was reconciled for that exact request; it asserts
+ // nothing about ledger events, evidence packets or monetary budget, which keep
+ // their own pins. An HTTP response arriving is never by itself a settlement.
+-export function createRequestAdmissionControl(namespace, { kind, captureRoot = null, sourceLimits = null, campaign = null, attemptId = null } = {}) {
++export function createRequestAdmissionControl(namespace, { kind, captureRoot = null, sourceLimits = null, campaign = null, attemptId = null, requestLimit = null } = {}) {
+   if (kind !== "DIAGNOSTIC" && kind !== "FULL" && kind !== "SCOPED") throw new Error("ADMISSION_KIND_INVALID");
++  // A run may only lower the gate's request ceiling (G3: a pilot anchor's day allowance), and the
++  // ceiling in force is journaled durably before the first start.
++  const requests = requestLimit === null ? ADMISSION_LIMITS.requests : requestLimit;
++  if (!Number.isSafeInteger(requests) || requests < 1 || requests > ADMISSION_LIMITS.requests) throw new Error("ADMISSION_REQUEST_LIMIT_INVALID");
+   if (kind === "SCOPED" && (!isCampaignAuthority(campaign) || !attemptId)) throw new Error("CUMULATIVE_AUTHORITY_REQUIRED");
+   const journal = path.join(namespace, REQUEST_JOURNAL_NAME);
+   if (fs.existsSync(journal)) throw new Error("ADMISSION_JOURNAL_EXISTS");
+@@ -59,14 +63,14 @@
+     try { const bytes = Buffer.from(JSON.stringify({ ...event, at: new Date().toISOString() }) + "\n"); let offset = 0; while (offset < bytes.length) { const n = fs.writeSync(fd, bytes, offset, bytes.length - offset); if (!n) throw new Error("ADMISSION_WRITE_FAILED"); offset += n; } fs.fsyncSync(fd); }
+     finally { fs.closeSync(fd); }
+   }
+-  record({ type: "LIMITS", kind, ...ADMISSION_LIMITS });
++  record({ type: "LIMITS", kind, ...ADMISSION_LIMITS, requests });
+   async function enter(url, sourceId, deadlineAt) {
+     const hostname = new URL(url).hostname;
+     for (;;) {
+       const now = Date.now();
+       if (now >= deadlineAt) throw new Error("ADMISSION_SOURCE_DEADLINE");
+-      if (count >= ADMISSION_LIMITS.requests) throw new Error("ADMISSION_REQUEST_LIMIT");
+-      const sourceLimit = sourceLimits?.get(sourceId) ?? ADMISSION_LIMITS.requests;
++      if (count >= requests) throw new Error("ADMISSION_REQUEST_LIMIT");
++      const sourceLimit = sourceLimits?.get(sourceId) ?? requests;
+       if ((sourceCounts.get(sourceId) ?? 0) >= sourceLimit) throw new Error("ADMISSION_SOURCE_LIMIT");
+       const delay = Math.max(0,
+         (starts.get(hostname) ?? -Infinity) + ADMISSION_LIMITS.hostStartIntervalMs - now);
+diff -ruN a/run.mjs b/run.mjs
+--- a/run.mjs	2026-09-30 22:46:09
++++ b/run.mjs	2026-09-30 22:46:52
+@@ -56,6 +56,7 @@
+ } from "./lib/governed-release.mjs";
+ import { persistCaptureMetadata, persistCaptureObject } from "./lib/capture-integrity.mjs";
+ import { applyRegisteredCatalogRecordDiscoveryOverlay } from "./lib/record-control.mjs";
++import { assertPilotRegistryIsCohort, pilotCohortManifest } from "./lib/pilot-cohort-manifest.mjs";
+ import { reconcileStartupAttempts } from "./lib/startup-recovery.mjs";
+ import { verifyRuntimePackageIntegrity } from "./lib/runtime-package-integrity.mjs";
+ import {
+@@ -72,6 +73,8 @@
+   path.join(os.homedir(), ".codex", "automations", "catalyst-cash-catalog-refresh", "trust", "catalog", "control-v19")
+ );
+ const DEFAULT_MANIFEST = path.join(HERE, "migration", "v1-import-manifest.json");
++// The installed FULL watcher's own custody root. A pilot anchor capture never runs there.
++const DEFAULT_FULL_CUSTODY_ROOT = path.join(os.homedir(), ".codex", "automations", "catalyst-cash-catalog-refresh", "trust", "catalog", "control-v19");
+ const RETENTION_QUOTAS = Object.freeze({
+   captureSoftBytes: environmentBytes("CATALOG_CAPTURE_SOFT_QUOTA_BYTES", 2 * 1024 ** 3),
+   captureHardBytes: environmentBytes("CATALOG_CAPTURE_HARD_QUOTA_BYTES", 4 * 1024 ** 3),
+@@ -119,6 +122,9 @@
+     "--max-bundle-age-seconds",
+     "--only",
+     "--limit",
++    "--pilot-anchor-manifest",
++    "--pilot-anchor-digest",
++    "--maximum-starts",
+   ]);
+   const seenValuedArguments = new Set();
+   let diagnostic = false;
+@@ -176,6 +182,12 @@
+       }
+       options.maxBundleAgeMs = seconds * 1000;
+     }
++    if (argument === "--pilot-anchor-manifest") options.pilotAnchorManifest = value;
++    if (argument === "--pilot-anchor-digest") options.pilotAnchorDigest = value;
++    if (argument === "--maximum-starts") {
++      if (!/^[1-9]\d*$/.test(value)) runError("RUN_ARGUMENT_INVALID", "--maximum-starts must be a positive integer");
++      options.maximumStarts = Number(value);
++    }
+     if (argument === "--only") options.only = value;
+     if (argument === "--limit") {
+       if (!/^[1-9]\d*$/.test(value)) runError("RUN_ARGUMENT_INVALID", "--limit must be a positive integer");
+@@ -209,6 +221,17 @@
+     runError("DIAGNOSTIC_SCOPE_REQUIRED", "--diagnostic requires --only or --limit");
+   }
+   options.mode = coverageSync ? "COVERAGE_SYNC" : diagnostic ? "DIAGNOSTIC" : options.boundedPilotManifest ? "SCOPED" : "FULL";
++  // G3: an isolated pilot root's anchor is a FULL attempt over exactly its registered cohort, bounded
++  // before any request. All three flags or none; never with another mode or a diagnostic selector.
++  const anchorFlags = [options.pilotAnchorManifest, options.pilotAnchorDigest, options.maximumStarts].filter((value) => value !== undefined);
++  if (anchorFlags.length !== 0 && anchorFlags.length !== 3) {
++    runError("RUN_ARGUMENT_INVALID", "a pilot anchor needs --pilot-anchor-manifest, --pilot-anchor-digest and --maximum-starts together");
++  }
++  options.pilotAnchor = anchorFlags.length === 3;
++  if (options.pilotAnchor && options.mode !== "FULL") runError("RUN_ARGUMENT_INVALID", "a pilot anchor is a FULL run only");
++  if (options.pilotAnchor && (options.maximumStarts < 1 || options.maximumStarts > 40)) {
++    runError("RUN_ARGUMENT_INVALID", "--maximum-starts must be between 1 and the run gate's 40");
++  }
+   if (options.mode !== "DIAGNOSTIC") {
+     if (options.manifestPath) {
+       runError(
+@@ -1140,6 +1163,23 @@
+     descriptorImport = buildGovernedWatcherManifest(governedRelease);
+     manifest = descriptorImport.manifest;
+   }
++  // The bounded pilot manifest is read before the ledger is opened: the scoped run and the pilot
++  // anchor synchronise the root to exactly its cohort, so it shapes the manifest the root must hold.
++  const pilotManifest = options.mode === "SCOPED"
++    ? readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit)
++    : options.pilotAnchor
++      ? readBoundedPilotManifest(options.pilotAnchorManifest, options.pilotAnchorDigest, options.expectedAppCommit)
++      : null;
++  if (options.pilotAnchor) {
++    // Never the installed FULL watcher's custody: the pilot root is named explicitly or refused.
++    if (!process.env.WATCHER_STATE_DIR || path.resolve(process.env.WATCHER_STATE_DIR) === DEFAULT_FULL_CUSTODY_ROOT
++      || STATE_ROOT === DEFAULT_FULL_CUSTODY_ROOT) {
++      runError("PILOT_ANCHOR_ROOT_REFUSED", "a pilot anchor runs only in an explicitly named isolated pilot root");
++    }
++    if (options.maximumStarts < pilotManifest.sourceGroups.length) {
++      runError("PILOT_ANCHOR_ALLOWANCE_TOO_SMALL", "--maximum-starts is below one start per cohort source");
++    }
++  }
+   const context = openRunLedger(manifest, {
+     mode: options.mode,
+     canonicalStateRoot: STATE_ROOT,
+@@ -1152,10 +1192,16 @@
+       : {
+         prepareManifest: (activeLedger, baseManifest) =>
+           (() => {
+-            const prepared = applyRegisteredCatalogRecordDiscoveryOverlay(activeLedger, baseManifest, {
++            if (pilotManifest) {
++              // Exactly the cohort (G3); an anchor additionally refuses any extra active source here,
++              // before the root is synchronised or anything is fetched.
++              const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest);
++              if (options.pilotAnchor) assertPilotRegistryIsCohort(activeLedger, cohort.manifest);
++              return cohort;
++            }
++            return applyRegisteredCatalogRecordDiscoveryOverlay(activeLedger, baseManifest, {
+               required: options.mode === "FULL" || options.mode === "SCOPED",
+             });
+-            return options.mode === "SCOPED" ? { ...prepared, manifest: preserveRegisteredBoundedSources(activeLedger, prepared.manifest) } : prepared;
+           })(),
+       }),
+   });
+@@ -1187,11 +1233,14 @@
+       return;
+     }
+     if (options.mode === "FULL" || options.mode === "SCOPED") verifyRegisteredGovernedRelease(ledger, governedRelease);
++    // A pilot anchor produces signed watcher-transport receipts or nothing: an unsigned context is
++    // refused before any request, so no start is spent on a capture the anchor cannot use.
++    if (options.pilotAnchor) requireAuthenticatedPilotAuthority(transportProvenanceContext);
+     let sources = manifest.sources.filter((source) => source.active);
+     let boundedSourceLimits = null;
+     let campaign = null;
+     if (options.mode === "SCOPED") {
+-      const boundedPilot = readBoundedPilotManifest(options.boundedPilotManifest, options.boundedPilotDigest, options.expectedAppCommit);
++      const boundedPilot = pilotManifest;
+       requireAuthenticatedPilotAuthority(transportProvenanceContext);
+       sources = selectBoundedSources(manifest, boundedPilot, options.mode);
+       const scopedContextPath = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
+@@ -1217,7 +1266,8 @@
+     });
+     if (runKind === "SCOPED") campaign.bindAttempt(attempt.attemptId);
+     const { publisher, attemptNamespace, results, transport } =
+-      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits, campaign });
++      await observeAdmittedSources({ context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits: boundedSourceLimits, campaign,
++        requestLimit: options.pilotAnchor ? options.maximumStarts : null });
+ 
+     const accounting = assertResolvedRequestAccounting({ ledger, attempt, attemptNamespace });
+     if (runKind === "FULL") {
+@@ -1340,7 +1390,7 @@
+  * recovery decisions have already been made before this runs.
+  */
+ export async function observeAdmittedSources({
+-  context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits = null, campaign = null,
++  context, ledger, attempt, runKind, sources, transportProvenanceContext, sourceLimits = null, campaign = null, requestLimit = null,
+ }) {
+   const publisher = context.publisher;
+   // The admission gate owns the exclusive inflight namespace this attempt just
+@@ -1348,7 +1398,7 @@
+   const attemptNamespace = publisher.begin(attempt.attemptId);
+   const admission = createRequestAdmissionControl(attemptNamespace, {
+     kind: runKind,
+-    sourceLimits, campaign, attemptId: attempt.attemptId,
++    sourceLimits, campaign, attemptId: attempt.attemptId, requestLimit,
+     // Diagnostic runs retain raw bodies; a FULL attempt keeps its existing
+     // capture path and adds no unregistered bytes to its namespace.
+     captureRoot: runKind === "DIAGNOSTIC" ? path.join(context.stateRoot, "diagnostic-http") : null,

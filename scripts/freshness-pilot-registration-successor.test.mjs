@@ -15,6 +15,7 @@
 // S3c: OnePay is the second reviewed record. Its page never prints the catalog's product name; the
 // reader's reviewed alias, bound to OnePay's own source, carries the identity, and its reviewed page
 // is the 09-24 rendering (the 09-12 page's text differs and is refused).
+import { layGovernedRegistrationBase } from "./test-helpers/governed-pilot-release.mjs";
 import crypto from "node:crypto";
 import dnsPromises from "node:dns/promises";
 import { EventEmitter } from "node:events";
@@ -34,14 +35,22 @@ import {
 } from "./rewards-native-record-consumer-compiler.mjs";
 import {
   createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, prepareDisposableNativeRegistry,
-  publishDisposableFullAttempt,
+  publishDisposableFullAttempt, registrationCaptureTemplate,
 } from "./test-helpers/disposable-native-rewards.mjs";
+import { completePilotRegistrationSource, derivePilotRegistrationTemplate } from "./freshness-pilot-registration-source.mjs";
 import { getRewardsEvidenceFreshnessFailure, validateRewardsEvidenceReceipt } from "../src/modules/rewardsEvidenceRuntime.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { testPilotDelivery } from "./test-helpers/test-pilot-delivery.mjs";
 import { applyIsolatedPilotDelivery } from "../src/modules/ota/a6IsolatedPilotDelivery.js";
 import { getActiveRewardsEvidenceReceipt, resetRewardsCatalogToBundled } from "../src/modules/rewardsCatalog.js";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+
+// The production order (G1-R): lay the governed registration base (G2a) on the fixture root, then
+// register through the reviewed schema-2 route.
+const governedRegistry = async (f, now, options) => {
+  await layGovernedRegistrationBase(f, { snapshot: SNAPSHOT, now });
+  return prepareDisposableNativeRegistry(f, now, options);
+};
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
 const SNAPSHOT = "e".repeat(40);
@@ -198,7 +207,7 @@ describe("OnePay: the second reviewed record, prepared for registration on its 0
     const f = await productionFixture(onepay2.observedAt, { registration: onepay1.bytes, daily: onepay2.bytes }, ONEPAY_ID);
     try {
       const requests = [];
-      const registered = await prepareDisposableNativeRegistry(f, onepay2.observedAt,
+      const registered = await governedRegistry(f, onepay2.observedAt,
         { registrationIngress: ingressWith(f, [{ bytes: onepay1.bytes }], onepay1.observedAt, requests) });
       expect(requests).toEqual(["www.onepay.com/credit-card"]);
       expect(registered.sets).toHaveLength(1);
@@ -225,7 +234,7 @@ describe("OnePay: the second reviewed record, prepared for registration on its 0
   it("refuses at ingress, retaining nothing, the 09-12 page and a page whose name sentence changed (both unreviewed renderings)", async () => {
     const f = await productionFixture(onepay1.observedAt, { registration: onepay1.bytes }, ONEPAY_ID);
     try {
-      const capture = (bytes) => ingressWith(f, [{ bytes }], onepay1.observedAt)({ source: f.sources[0], sourceUrl: f.sources[0].urls[0],
+      const capture = (bytes) => ingressWith(f, [{ bytes }], onepay1.observedAt)({ source: registrationCaptureTemplate(f.sources[0]), sourceUrl: f.sources[0].urls[0],
         registrationPolicyHash: sha256(fs.readFileSync("catalog/pilot-real-page-registration.json")) });
       for (const bytes of [onepayRetained, edit(onepay1.bytes, "<b>The OnePay CashRewards Mastercard is issued by Synchrony Bank",
         "<b>The OnePay Walmart Spend Card is issued by Synchrony Bank")]) {
@@ -271,7 +280,7 @@ describe("registration identity checks, each isolated in a disposable re-pinned 
   beforeAll(async () => { f = await productionFixture(onepay1.observedAt, { registration: onepay1.bytes }, ONEPAY_ID); }, 120_000);
   afterAll(() => f?.cleanup());
   const ONEPAY_URL = "https://www.onepay.com/credit-card";
-  const request = ({ registration, policyHash }, url = ONEPAY_URL) => registration.assertReviewedRawCaptureRequest({ source: f.sources[0],
+  const request = ({ registration, policyHash }, url = ONEPAY_URL) => registration.assertReviewedRawCaptureRequest({ source: registrationCaptureTemplate(f.sources[0]),
     sourceUrl: { ...f.sources[0].urls[0], url }, registrationPolicyHash: policyHash });
   const verify = ({ registration, policyHash }, source = f.sources[0]) => registration.verifyReviewedRealPageFinding({
     packet: { schemaVersion: 2, registrationPolicyHash: policyHash, kind: "EXPANSION_CANDIDATE", mutation: { operation: "ADD_SOURCE" } },
@@ -291,8 +300,9 @@ describe("registration identity checks, each isolated in a disposable re-pinned 
     const base = await registrationVariant(f, "urls");
     // PayPal's own source and URL select PayPal's record, and its reviewed page matches.
     const paypal = POLICY.records.find((row) => row.recordId === PAYPAL_ID);
-    const paypalSource = { ...f.sources[0], facts: [paypal.sourceFact],
-      urls: [{ ...f.sources[0].urls[0], url: paypal.sourceUrl, allowedHosts: ["www.paypal.com"] }] };
+    // PayPal's own production template (derived exactly as the production command derives it).
+    const paypalSource = derivePilotRegistrationTemplate({ policy: POLICY, verifiedAt: onepay1.observedAt,
+      cohortRecord: { recordId: PAYPAL_ID, surfaceId: paypal.surfaceId, sourceUrl: paypal.sourceUrl } });
     expect(base.registration.assertReviewedRawCaptureRequest({ source: paypalSource, sourceUrl: paypalSource.urls[0],
       registrationPolicyHash: base.policyHash }).pageMatches(r1.bytes, "text/html; charset=utf-8")).toBe(true);
     expect(refusalCode(() => request(base, POLICY.records.find((row) => row.recordId === PAYPAL_ID).sourceUrl))).toBe("REGISTRATION_RAW_CAPTURE_UNAUTHORIZED");
@@ -322,7 +332,7 @@ describe("production ingress and gateway register a page served with different r
     const f = await productionFixture(r2.observedAt, { registration: r1.bytes, daily: r2.bytes });
     try {
       const requests = [];
-      const registered = await prepareDisposableNativeRegistry(f, r2.observedAt,
+      const registered = await governedRegistry(f, r2.observedAt,
         { registrationIngress: ingressWith(f, [{ bytes: r1.bytes }], r1.observedAt, requests) });
       expect(requests).toEqual(["www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"]);
       expect(registered.sets).toHaveLength(1);
@@ -374,7 +384,7 @@ describe("anything the reviewed page does not already say refuses at ingress, an
   beforeAll(async () => { f = await productionFixture(r1.observedAt, { registration: r1.bytes }); }, 120_000);
   afterAll(() => f?.cleanup());
   // Registration refusals happen at the production ingress itself, before any proposal exists.
-  const capture = (responses) => ingressWith(f, responses, r1.observedAt)({ source: f.sources[0], sourceUrl: f.sources[0].urls[0],
+  const capture = (responses) => ingressWith(f, responses, r1.observedAt)({ source: registrationCaptureTemplate(f.sources[0]), sourceUrl: f.sources[0].urls[0],
     registrationPolicyHash: sha256(fs.readFileSync("catalog/pilot-real-page-registration.json")) });
   const refuse = async (responses, code) => {
     const before = stateFiles(f.stateRoot);
@@ -465,7 +475,7 @@ describe("the boundary is stated honestly", () => {
     const scripted = edit(r1.bytes, "</body>", "<script>window.__unreviewed = \"Earn 1%\";</script></body>");
     const f = await productionFixture(r1.observedAt, { registration: scripted });
     try {
-      const registered = await prepareDisposableNativeRegistry(f, r1.observedAt,
+      const registered = await governedRegistry(f, r1.observedAt,
         { registrationIngress: ingressWith(f, [{ bytes: scripted }], r1.observedAt) });
       expect(registered.sets).toHaveLength(1);
       expect(f.ledger.db.prepare("SELECT content_hash FROM candidate_capture_receipts").get().content_hash).toBe(sha256(scripted));
@@ -484,7 +494,9 @@ describe("the boundary is stated honestly", () => {
         const put = (ref) => f.ledger.db.prepare("INSERT INTO capture_objects(object_hash,content_hash,byte_length,relative_path,created_at) VALUES (?,?,?,?,?) ON CONFLICT(object_hash) DO NOTHING")
           .run(ref.objectHash, ref.contentHash, ref.byteLength, path.relative(f.stateRoot, f.captures.readVerifiedCaptureObject(f.stateRoot, ref).path), r1.observedAt);
         put(raw);
-        const receipt = { schemaVersion: 2, receiptType: "CANDIDATE_PINNED_FETCH", sourceId: source.sourceId, sourceRegistryHash: hashJson(source),
+        // Bound exactly as the ingress binds (G1-R R0): to the source completed with the captured hash.
+        const receipt = { schemaVersion: 2, receiptType: "CANDIDATE_PINNED_FETCH", sourceId: source.sourceId,
+          sourceRegistryHash: hashJson(completePilotRegistrationSource(source, raw.objectHash)),
           sourceRole: "PRIMARY", requestedUrl: sourceUrl.url, finalUrl: sourceUrl.url, finalHost: "paypal.com", allowedHosts: ["paypal.com"],
           redirectHosts: ["paypal.com"], sourceFetchMode: "HTTP", transport: "PINNED_HTTPS", httpStatus: 200, contentType: "text/html; charset=utf-8",
           selectorRef: null, contentHash: raw.contentHash, objectHash: raw.objectHash, byteLength: raw.byteLength, retrievedAt: r1.observedAt };

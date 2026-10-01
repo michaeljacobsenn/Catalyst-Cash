@@ -112,6 +112,34 @@ describe("the sequence runs in one order and stops at the first refusal", () => 
     expect(receipt.manifest).toBe(options.preservedManifest);
   });
 
+  it("an isolated pilot root (G3) is synchronised through the runtime's cohort manifest, after the first registration", async () => {
+    const dir = workspace();
+    const cohortManifest = { stage: "COHORT", surfaces: [], sources: [] };
+    const boundedPilot = { manifestDigest: "e".repeat(64) };
+    const pilotCohort = { pilotCohortManifest: vi.fn(() => ({ manifest: cohortManifest })) };
+    const options = { ...harness(dir), pilotCohort, boundedPilot };
+    const receipt = await prepareScopedPilotStateRoot(options);
+    expect(receipt.steps).toEqual([...PREPARATION_STEPS]);
+    expect(pilotCohort.pilotCohortManifest).toHaveBeenCalledWith(options.ledger, options.governedManifest, boundedPilot);
+    const cohortOrder = pilotCohort.pilotCohortManifest.mock.invocationCallOrder[0];
+    expect(cohortOrder).toBeGreaterThan(options.invoke.mock.invocationCallOrder[1]);
+    expect(cohortOrder).toBeLessThan(options.invoke.mock.invocationCallOrder[2]);
+    // The runtime's function owns the overlay gate and the preservation; this module does neither.
+    expect(options.recordControl.applyRegisteredCatalogRecordDiscoveryOverlay).not.toHaveBeenCalled();
+    expect(options.boundedCampaign.preserveRegisteredBoundedSources).not.toHaveBeenCalled();
+    expect(options.ledger.syncManifest.mock.calls.map(([value]) => value.stage)).toEqual(["GOVERNED", "COHORT"]);
+    expect(receipt.manifest).toBe(cohortManifest);
+  });
+
+  it("refuses a cohort module without its bounded manifest, or the reverse, before running anything", async () => {
+    for (const extra of [{ pilotCohort: { pilotCohortManifest: vi.fn() } }, { boundedPilot: { manifestDigest: "e".repeat(64) } },
+      { pilotCohort: {}, boundedPilot: {} }]) {
+      const options = { ...harness(workspace()), ...extra };
+      await expect(prepareScopedPilotStateRoot(options)).rejects.toMatchObject({ code: "PILOT_COHORT_INPUTS_INVALID" });
+      expect(options.invoke).not.toHaveBeenCalled();
+    }
+  });
+
   it("stops at coverage-sync and never registers anything afterwards", async () => {
     const dir = workspace();
     const options = harness(dir, { invoke: vi.fn(async () => ({ status: 1, stderr: "coverage exploded" })) });

@@ -12,6 +12,7 @@ import { applyRecordProofRenderedPatch } from "../runtime-patches/record-proof-r
 import { applySourceVisibleHtmlLayer } from "../runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotRealPageRegistrationPatch } from "../runtime-patches/pilot-real-page-registration-package.mjs";
 import { applyPilotRealPageTestReplayPatch } from "../runtime-patches/pilot-real-page-test-replay-package.mjs";
+import { completePilotRegistrationSource, derivePilotRegistrationTemplate, readPilotRegistrationPolicy } from "../freshness-pilot-registration-source.mjs";
 
 const ordered = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const key = (r) => r.surfaceId + "\0" + r.recordId;
@@ -206,6 +207,17 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
     const candidateText = sourceRecords.length === 1 && registrationPages[sourceRecords[0].recordId]
       ? registrationPages[sourceRecords[0].recordId] : Buffer.from(candidateBody(sourceRecords, rawById));
     const capture = captures.persistCaptureObject(stateRoot, candidateText);
+    // A reviewed real page registers only under the production source shape (G1-R), derived from
+    // the pinned policy exactly as the production command derives it; the fixture completes the
+    // attestation intent with the known page bytes, as the ingress would when it captures them.
+    if (sourceRecords.length === 1 && registrationPages[sourceRecords[0].recordId]) {
+      const [record] = sourceRecords;
+      const template = derivePilotRegistrationTemplate({ policy: readPilotRegistrationPolicy(),
+        cohortRecord: { recordId: record.recordId, surfaceId: record.surfaceId, sourceUrl: url }, verifiedAt: now });
+      const source = completePilotRegistrationSource(template, capture.objectHash);
+      recordsBySource.set(source.sourceId, sourceRecords);
+      return source;
+    }
     const sourceId = "disposable-native-source-" + index;
     recordsBySource.set(sourceId, sourceRecords);
     return { sourceId, fetchMode: "HTTP",
@@ -250,6 +262,8 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
 }
 
 /** A registration capture's source as the ingress takes it: the attestation intent names no content yet (G1-R R0). */
+export { completePilotRegistrationSource };
+
 export function registrationCaptureTemplate(source) {
   return { ...source, metadata: { ...source.metadata,
     officialHostAttestations: source.metadata.officialHostAttestations.map((intent) => ({ ...intent, evidenceHash: null })) } };
@@ -298,14 +312,22 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
     return { surfaceHashes, censusHash: census.sha256 };
   };
   const manifestRoot = path.join(stateRoot, "operations");
-  fs.mkdirSync(manifestRoot);
   const manifestPath = path.join(manifestRoot, "catalog-control.json");
-  fs.writeFileSync(manifestPath, canonicalJson(manifest) + "\n");
+  // On a governed registration base (G2a), the production base already wrote the canonical manifest
+  // and the contract evidence is the registered governed release itself (G1-R R3'); no coverage
+  // attempt is published. The legacy synthetic root keeps its own manifest and coverage attempts.
+  const governed = Boolean(ledger.getMeta("governed_release_id"));
+  if (!governed) {
+    fs.mkdirSync(manifestRoot);
+    fs.writeFileSync(manifestPath, canonicalJson(manifest) + "\n");
+  }
+  const governedEvidence = (records) => [...new Set(records.map((r) => ledger.surfaceReviewPolicy(r.surfaceId)?.coverageRosterArtifactHash)),
+    ledger.getMeta("component_census_hash")];
   const proposal = await f.native("lib/proposal-gateway.mjs"), mutation = await f.native("lib/manifest-mutation.mjs");
   for (const [index, listedSource] of f.sources.entries()) {
     let source = listedSource;
     const sourceIndex = index;
-    const coverage = publishCoverage();
+    const coverage = governed ? null : publishCoverage();
     const mutationAt = new Date(Date.parse(now) + index + 1).toISOString();
     const records = f.recordsBySource.get(source.sourceId);
     // This fixture's candidate receipt is TEST transport, not historical network authentication.
@@ -353,13 +375,17 @@ export async function prepareDisposableNativeRegistry(f, now, { mutateRegistrati
       actor: "catalog-weekly-expansion", kind: "EXPANSION_CANDIDATE", targetEventId: null, observationRef: null,
       mutation: { operation: "ADD_SOURCE", sourceId: source.sourceId, replacesSourceId: null, source,
         expectedManifestHash: f.control.sha256Hex(fs.readFileSync(manifestPath)), nextCatalogVersion: now.slice(0, 10) + "." + (index + 2) },
-      contractEvidenceHashes: [...new Set(records.map((r) => coverage.surfaceHashes.get(r.surfaceId))), coverage.censusHash], findings: source.facts.map((fact) => ({ factId: fact.factId, surfaceId: fact.surfaceId,
+      contractEvidenceHashes: governed ? governedEvidence(records)
+        : [...new Set(records.map((r) => coverage.surfaceHashes.get(r.surfaceId))), coverage.censusHash], findings: source.facts.map((fact) => ({ factId: fact.factId, surfaceId: fact.surfaceId,
         claims: fact.assertions.map((a) => ({ ...a, qualifiers: {} })), citations: [citation] })) };
     if (reviewedRealPage) mutateRegistrationPacket?.(packet);
     const submitted = proposal.submitDiscoveryProposal(ledger, packet);
     mutation.applyManifestProposal({ ledger, eventId: submitted.event.eventId, proposalHash: submitted.packetHash,
       manifestRoot, manifestPath, actor: "catalog-sole-writer", now: new Date(mutationAt) });
   }
+  // On a governed base the registered state is the manifest the writer applied; later fixture
+  // attempts checkpoint its (governed) surfaces.
+  if (governed) f.manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   ledger.claimPending({ owner: "catalog-independent-safety-net", categories: ["OFFICIAL_HOST_ATTESTATION"], leaseSeconds: 7200 });
   const attestations = [], hostApprovals = [], sets = [];
   for (const event of ledger.listEvents({ statuses: ["CLAIMED"] }).filter((e) => e.category === "OFFICIAL_HOST_ATTESTATION")) {

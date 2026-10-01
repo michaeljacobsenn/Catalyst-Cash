@@ -8,8 +8,9 @@
 //      the child's entry module is evaluated;
 //   2. the child is required to leave a proof that the install happened, and a capture with no
 //      proof is refused even if it appears to have succeeded;
-//   3. the ledger's own admission does the refusing when the allowance runs out — this file adds
-//      no second ceiling and cannot raise the real one.
+//   3. the ledger's own admission does the refusing when the grant runs out, and the capture's
+//      own start allowance (`maximumStarts`, G3) is refused in the child before the start is
+//      admitted — this file can lower what a capture may spend but never raise the real ceiling.
 //
 // It performs no acquisition itself and holds no credentials. The entry it launches is the
 // candidate runtime's `run.mjs` in production; qualification launches a workload that makes real
@@ -18,7 +19,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
+import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE, MAXIMUM_STARTS_VARIABLE, capRefusalPath, parseAnchorMaximumStarts }
+  from "./freshness-pilot-anchor-build.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ACCOUNTING_PRELOAD = path.join(HERE, "freshness-anchor-accounting-preload.mjs");
@@ -45,16 +47,25 @@ export function resolveChildAccountingModule(runtimeRoot) {
  */
 export function anchorChildEnvironment({
   runtimeRoot, stateRoot, ledgerPath, proofPath, campaign = PILOT_ANCHOR_CAMPAIGN,
-  watcherEnvironment = {}, inherited = process.env,
+  watcherEnvironment = {}, inherited = process.env, maximumStarts, preloadByArgument = false,
 }) {
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
+  let allowance;
+  try { allowance = parseAnchorMaximumStarts(Number.isSafeInteger(maximumStarts) ? maximumStarts : NaN); }
+  catch { fail("ANCHOR_MAXIMUM_STARTS_INVALID", String(maximumStarts)); }
   if (typeof proofPath !== "string" || !proofPath) fail("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED");
   if (typeof stateRoot !== "string" || !stateRoot) fail("ANCHOR_STATE_ROOT_REQUIRED");
   const accountingModule = resolveChildAccountingModule(runtimeRoot);
   // An inherited NODE_OPTIONS could carry its own `--import`, and ours must still be the one that
   // runs: appending keeps any operator setting while guaranteeing the preload is applied.
   const inheritedOptions = typeof inherited.NODE_OPTIONS === "string" ? inherited.NODE_OPTIONS.trim() : "";
-  return {
+  const preloadOption = `--import ${JSON.stringify(ACCOUNTING_PRELOAD)}`;
+  // `preloadByArgument` puts the preload in the child's argv instead (`launchAnchorCapture`), for a
+  // boundary that strips NODE_OPTIONS (the network-denial launcher). The entry process is then
+  // still accounted and capped; a `node` grandchild would not inherit it, which production avoids
+  // by keeping NODE_OPTIONS.
+  const nodeOptions = preloadByArgument ? inheritedOptions : `${inheritedOptions ? inheritedOptions + " " : ""}${preloadOption}`;
+  const environment = {
     ...inherited,
     ...watcherEnvironment,
     WATCHER_STATE_DIR: stateRoot,
@@ -62,8 +73,11 @@ export function anchorChildEnvironment({
     CATALYST_ANCHOR_ACCOUNTING_MODULE: accountingModule,
     CATALYST_ANCHOR_CAMPAIGN: campaign,
     [ACCOUNTING_PROOF_VARIABLE]: proofPath,
-    NODE_OPTIONS: `${inheritedOptions ? inheritedOptions + " " : ""}--import ${JSON.stringify(ACCOUNTING_PRELOAD)}`,
+    [MAXIMUM_STARTS_VARIABLE]: String(allowance),
+    NODE_OPTIONS: nodeOptions,
   };
+  if (!nodeOptions) delete environment.NODE_OPTIONS;
+  return environment;
 }
 
 /**
@@ -79,7 +93,14 @@ export function readAccountingProof(proofPath) {
   if (proof?.type !== "anchor-child-accounting-proof" || !Number.isSafeInteger(proof.pid)) {
     fail("ANCHOR_ACCOUNTING_PROOF_INVALID", proofPath);
   }
-  return proof;
+  // The allowance the child enforced, and every start it refused for it.
+  const refusals = capRefusalPath(proofPath);
+  const capRefusals = fs.existsSync(refusals)
+    ? fs.readFileSync(refusals, "utf8").split("\n").filter(Boolean).map((line) => {
+      try { return JSON.parse(line); } catch { return fail("ANCHOR_ACCOUNTING_PROOF_INVALID", refusals); }
+    })
+    : [];
+  return { ...proof, capRefusals };
 }
 
 /**
@@ -94,12 +115,19 @@ export function launchAnchorCapture({
   runtimeRoot, stateRoot, ledgerPath, proofPath, entry, args = [],
   campaign = PILOT_ANCHOR_CAMPAIGN, watcherEnvironment = {}, cwd = runtimeRoot,
   timeoutMs = 600_000, execPath = process.execPath, inherited = process.env,
+  maximumStarts, preloadByArgument = false, commandPrefix = [],
 }) {
   if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
-  if (fs.existsSync(proofPath)) fail("ANCHOR_ACCOUNTING_PROOF_EXISTS", proofPath);
-  const env = anchorChildEnvironment({ runtimeRoot, stateRoot, ledgerPath, proofPath, campaign, watcherEnvironment, inherited });
+  if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath))) fail("ANCHOR_ACCOUNTING_PROOF_EXISTS", proofPath);
+  if (!Array.isArray(commandPrefix) || commandPrefix.some((part) => typeof part !== "string" || !part)) fail("ANCHOR_COMMAND_PREFIX_INVALID");
+  const env = anchorChildEnvironment({ runtimeRoot, stateRoot, ledgerPath, proofPath, campaign, watcherEnvironment, inherited,
+    maximumStarts, preloadByArgument });
+  // A qualification boundary (the network-denial launcher) may wrap the node command; the child it
+  // runs is the same `node [--import preload] entry args`.
+  const nodeArgs = preloadByArgument ? ["--import", ACCOUNTING_PRELOAD, entry, ...args] : [entry, ...args];
+  const [command, ...commandArgs] = commandPrefix.length ? [...commandPrefix, execPath, ...nodeArgs] : [execPath, ...nodeArgs];
   return new Promise((resolve) => {
-    const child = spawn(execPath, [entry, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, commandArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
     child.stdout.on("data", (chunk) => { stdout += chunk; });

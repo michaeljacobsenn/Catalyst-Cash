@@ -112,6 +112,10 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
   try { manifest = JSON.parse(fs.readFileSync(stage.manifestFile, "utf8")); }
   catch (error) { fail("PILOT_STAGE_MANIFEST_UNREADABLE", message(error)); }
   if (manifest?.manifestDigest !== stage.manifestDigest) fail("PILOT_STAGE_MANIFEST_UNREADABLE", "digest differs from the stage's");
+  // G3: the anchor capture's bounded manifest is the stage's own.
+  if (descriptor.capture.boundedPilotDigest !== stage.manifestDigest) {
+    fail("PILOT_CAPTURE_MANIFEST_NOT_STAGED", "the descriptor's capture manifest is not the stage's manifest");
+  }
 
   // 3 — the pilot state root: isolated from FULL custody, already holding the ledger G1 created.
   assertIsolatedFromFullCustody(descriptor.stateRoot, d.fullCustody);
@@ -131,7 +135,15 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
     recordControl: await d.runtimeImport(descriptor.runtime.root, "lib/record-control.mjs"),
     boundedCampaign: await d.runtimeImport(descriptor.runtime.root, "lib/bounded-campaign.mjs"),
     reconciliation: await d.runtimeImport(descriptor.runtime.root, "lib/record-denominator-reconciliation.mjs"),
+    boundedPilot: await d.runtimeImport(descriptor.runtime.root, "lib/bounded-pilot.mjs"),
+    pilotCohort: await d.runtimeImport(descriptor.runtime.root, "lib/pilot-cohort-manifest.mjs"),
   };
+  // The bounded manifest as the runtime reads it (digest, canonical form, snapshot, closed cohort).
+  let boundedPilot;
+  try {
+    boundedPilot = modules.boundedPilot.readBoundedPilotManifest(descriptor.capture.boundedPilotManifest,
+      descriptor.capture.boundedPilotDigest, descriptor.appSnapshotCommit);
+  } catch (error) { fail("PILOT_CAPTURE_MANIFEST_UNVERIFIED", message(error)); }
   // 4 — the guidance the descriptor pins is the guidance the bootstrap will declare. It depends
   // on nothing but the staged runtime's canonical hash, so a mismatch is refused before any write
   // and names the values to pin.
@@ -192,6 +204,7 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
       releaseBundle: descriptor.governedRelease.bundle, releaseBinding: descriptor.governedRelease.binding,
       recordReleaseDirectory, appSnapshotCommit: descriptor.appSnapshotCommit, fullCustody: d.fullCustody,
       sources, now, maxBundleAgeSeconds: descriptor.governedRelease.maxBundleAgeSeconds,
+      pilotCohort: modules.pilotCohort, boundedPilot,
       maxRecordReleaseAgeSeconds: descriptor.anchors.maxRecordReleaseAgeSeconds,
     });
     return Object.freeze({

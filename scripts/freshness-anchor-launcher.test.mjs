@@ -8,13 +8,14 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   anchorChildEnvironment, anchorCaptureAttempt, launchAnchorCapture, readAccountingProof,
   resolveChildAccountingModule, ACCOUNTING_PRELOAD,
 } from "./freshness-anchor-launcher.mjs";
-import { renewPilotAnchor, PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
+import { renewPilotAnchor, PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE, MAXIMUM_STARTS_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKLOAD = path.join(HERE, "test-helpers/anchor-capture-workload.mjs");
@@ -26,10 +27,14 @@ const WORKLOAD = path.join(HERE, "test-helpers/anchor-capture-workload.mjs");
 const REAL_ACCOUNTING = path.join(HERE, "acquisition-grant-ledger.mjs");
 
 const cleanups = [];
-let server, base;
+let server, base, hits = 0;
+// Every capture names its start allowance. These tests are about counting, not the allowance, so
+// they use the run gate's own ceiling unless a test is about the allowance itself.
+const ALLOWANCE = 40;
 
 beforeAll(async () => {
   server = http.createServer((request, response) => {
+    hits += 1;
     const url = new URL(request.url, "http://127.0.0.1");
     const redirect = /^\/redirect\/(\d+)$/u.exec(url.pathname);
     if (redirect) {
@@ -73,20 +78,21 @@ const anchorRows = (ledgerPath) => rows(ledgerPath).filter((row) => row.campaign
 
 const capture = (space, args, overrides = {}) => launchAnchorCapture({
   runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot, ledgerPath: space.ledgerPath,
-  proofPath: space.proofPath, entry: WORKLOAD, args, cwd: HERE, timeoutMs: 30_000, ...overrides,
+  proofPath: space.proofPath, entry: WORKLOAD, args, cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE, ...overrides,
 });
 
 describe("accounting is installed before the child can reach the network", () => {
   it("injects the preload with --import and names the runtime's own accounting module", () => {
     const space = workspace();
     const env = anchorChildEnvironment({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
-      ledgerPath: space.ledgerPath, proofPath: space.proofPath, inherited: { NODE_OPTIONS: "--max-old-space-size=512" } });
+      ledgerPath: space.ledgerPath, proofPath: space.proofPath, maximumStarts: 4, inherited: { NODE_OPTIONS: "--max-old-space-size=512" } });
     expect(env.NODE_OPTIONS).toContain("--max-old-space-size=512");
     expect(env.NODE_OPTIONS).toContain(`--import ${JSON.stringify(ACCOUNTING_PRELOAD)}`);
     expect(env.CATALYST_ANCHOR_ACCOUNTING_MODULE).toBe(resolveChildAccountingModule(space.runtimeRoot));
     expect(env.CC_ACQUISITION_LEDGER).toBe(space.ledgerPath);
     expect(env.CATALYST_ANCHOR_CAMPAIGN).toBe(PILOT_ANCHOR_CAMPAIGN);
     expect(env[ACCOUNTING_PROOF_VARIABLE]).toBe(space.proofPath);
+    expect(env[MAXIMUM_STARTS_VARIABLE]).toBe("4");
   });
 
   it("leaves a proof written at install time, before the entry module runs", async () => {
@@ -105,7 +111,7 @@ describe("accounting is installed before the child can reach the network", () =>
     const space = workspace();
     fs.rmSync(path.join(space.runtimeRoot, "lib/acquisition-grant-ledger.mjs"));
     expect(() => anchorChildEnvironment({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
-      ledgerPath: space.ledgerPath, proofPath: space.proofPath })).toThrow(/ANCHOR_ACCOUNTING_MODULE_UNRESOLVED/);
+      ledgerPath: space.ledgerPath, proofPath: space.proofPath, maximumStarts: 4 })).toThrow(/ANCHOR_ACCOUNTING_MODULE_UNRESOLVED/);
   });
 
   it("refuses to reuse a proof path that already exists", () => {
@@ -130,7 +136,7 @@ describe("accounting is installed before the child can reach the network", () =>
     const space = workspace();
     const attempt = anchorCaptureAttempt({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
       ledgerPath: space.dir, proofPath: space.proofPath, entry: WORKLOAD,
-      args: ["requests", base, "1"], cwd: HERE, timeoutMs: 30_000 });
+      args: ["requests", base, "1"], cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE });
     const result = await attempt();
     expect(result.status).not.toBe(0);
     expect(result.proofError).toBe("ANCHOR_ACCOUNTING_PROOF_ABSENT");
@@ -190,7 +196,7 @@ describe("a total is not coverage", () => {
       expectedHosts: ["127.0.0.1", "never-fetched.example"],
       captureAttempt: anchorCaptureAttempt({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
         ledgerPath: space.ledgerPath, proofPath: space.proofPath, entry: WORKLOAD,
-        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000 }),
+        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE }),
       assemble: async () => ({}), stateRoot: space.stateRoot, generatedAt: "2026-09-22T12:00:00.000Z",
     })).rejects.toThrow(/ANCHOR_CAPTURE_SOURCE_COVERAGE_INCOMPLETE/);
   });
@@ -201,7 +207,7 @@ describe("a total is not coverage", () => {
       ledgerPath: space.ledgerPath, expectedSourceCount: 10, expectedHosts: Array.from({ length: 10 }, () => "127.0.0.1"),
       captureAttempt: anchorCaptureAttempt({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
         ledgerPath: space.ledgerPath, proofPath: space.proofPath, entry: WORKLOAD,
-        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000 }),
+        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE }),
       assemble: async () => ({ directory: space.dir, verified: {}, bindings: [{ expiresAt: "2099-01-01T00:00:00.000Z" }],
         release: { manifest: { releaseId: "pilot-shared-host", appSnapshotCommit: "a".repeat(40),
           bundleCanonicalHash: "b".repeat(64), receiptBridgeBundleCanonicalHash: "c".repeat(64),
@@ -266,7 +272,7 @@ describe("renewal refuses an unaccounted capture before assembling", () => {
       ledgerPath: space.ledgerPath, expectedSourceCount: 10, expectedHosts: ["127.0.0.1"], maximumStarts: 20,
       captureAttempt: anchorCaptureAttempt({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
         ledgerPath: space.ledgerPath, proofPath: space.proofPath, entry: WORKLOAD,
-        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000 }),
+        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE }),
       assemble: async () => {
         assembled = true;
         return { directory: path.join(space.dir, "release"), verified: {},
@@ -289,10 +295,96 @@ describe("renewal refuses an unaccounted capture before assembling", () => {
       ledgerPath: space.ledgerPath, expectedSourceCount: 10, expectedHosts: ["127.0.0.1"],
       captureAttempt: anchorCaptureAttempt({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
         ledgerPath: space.ledgerPath, proofPath: space.proofPath, entry: WORKLOAD,
-        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000 }),
+        args: ["requests", base, "10"], cwd: HERE, timeoutMs: 30_000, maximumStarts: ALLOWANCE }),
       assemble: async () => { assembled = true; return {}; },
       stateRoot: space.stateRoot, generatedAt: "2026-09-22T12:00:00.000Z",
     })).rejects.toThrow(/ANCHOR_CAPTURE_FAILED/);
     expect(assembled).toBe(false);
+  });
+});
+
+describe("the capture's own allowance refuses start N+1 before it is admitted or sent (G3)", () => {
+  const refusedAt = (space) => readAccountingProof(space.proofPath).capRefusals;
+
+  it("requires a named allowance within the run gate's ceiling", () => {
+    const space = workspace();
+    const env = (maximumStarts) => () => anchorChildEnvironment({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
+      ledgerPath: space.ledgerPath, proofPath: space.proofPath, maximumStarts });
+    for (const bad of [undefined, null, 0, -1, 1.5, "4", 41]) expect(env(bad)).toThrow(/ANCHOR_MAXIMUM_STARTS_INVALID/);
+    expect(env(40)()[MAXIMUM_STARTS_VARIABLE]).toBe("40");
+  });
+
+  it("the launcher's allowance wins over a watcher environment that names another", async () => {
+    const space = workspace();
+    const result = await capture(space, ["requests", base, "3"], { maximumStarts: 2,
+      watcherEnvironment: { [MAXIMUM_STARTS_VARIABLE]: "40" } });
+    expect(result.status).not.toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(2);
+  });
+
+  it("the preload refuses a child with no allowance before its entry runs", () => {
+    const space = workspace();
+    const env = anchorChildEnvironment({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot,
+      ledgerPath: space.ledgerPath, proofPath: space.proofPath, maximumStarts: 4, preloadByArgument: true, inherited: {} });
+    delete env[MAXIMUM_STARTS_VARIABLE];
+    const before = hits;
+    const child = spawnSync(process.execPath, ["--import", ACCOUNTING_PRELOAD, WORKLOAD, "requests", base, "1"],
+      { cwd: HERE, env, encoding: "utf8" });
+    expect(child.status).not.toBe(0);
+    expect(child.stderr).toMatch(/ANCHOR_MAXIMUM_STARTS_REQUIRED/);
+    expect(hits).toBe(before);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(0);
+  });
+
+  for (const [mode, count, allowance] of [["requests", 5, 3], ["redirect", 4, 2], ["retry", 4, 3]]) {
+    it(`refuses ${mode} start ${allowance + 1} with ${allowance} admitted, counted and sent`, async () => {
+      const space = workspace();
+      const before = hits;
+      const result = await capture(space, [mode, base, String(count)], { maximumStarts: allowance });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toMatch(/ANCHOR_START_CAP_REACHED/);
+      expect(anchorRows(space.ledgerPath)).toHaveLength(allowance);
+      // Refused before the transport: the server saw exactly the admitted starts.
+      expect(hits - before).toBe(allowance);
+      expect(refusedAt(space)).toEqual([expect.objectContaining({ type: "ANCHOR_START_CAP_REFUSED", spent: allowance,
+        maximumStarts: allowance, transport: "http.request" })]);
+      expect(readAccountingProof(space.proofPath)).toMatchObject({ maximumStarts: allowance, openingStarts: 0 });
+    });
+  }
+
+  it("counts the allowance from the ledger's opening count, not from zero", async () => {
+    const space = workspace({ seedRows: 7 });
+    const result = await capture(space, ["requests", base, "3"], { maximumStarts: 2 });
+    expect(result.status).not.toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(2);
+    expect(readAccountingProof(space.proofPath)).toMatchObject({ openingStarts: 7, maximumStarts: 2 });
+  });
+
+  it("shares one allowance with a node grandchild", async () => {
+    const space = workspace();
+    const before = hits;
+    const result = await capture(space, ["grandchild", base, "2"], { maximumStarts: 3 });
+    expect(result.status).not.toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(3);
+    expect(hits - before).toBe(3);
+    expect(refusedAt(space)).toHaveLength(1);
+    expect(refusedAt(space)[0].pid).not.toBe(result.pid);
+  });
+
+  it("with the preload passed by argument (no NODE_OPTIONS), still counts and caps the entry process", async () => {
+    const space = workspace();
+    const env = anchorChildEnvironment({ runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot, ledgerPath: space.ledgerPath,
+      proofPath: space.proofPath, maximumStarts: 2, preloadByArgument: true, inherited: {} });
+    expect(env.NODE_OPTIONS).toBeUndefined();
+    const result = await capture(space, ["requests", base, "3"], { maximumStarts: 2, preloadByArgument: true, inherited: {} });
+    expect(result.status).not.toBe(0);
+    expect(anchorRows(space.ledgerPath)).toHaveLength(2);
+    expect(refusedAt(space)).toHaveLength(1);
+  });
+
+  it("refuses a stale refusal record at the proof path rather than inheriting it", () => {
+    const space = workspace();
+    fs.writeFileSync(space.proofPath + ".refusals.jsonl", "{}\n");
+    expect(() => capture(space, ["requests", base, "1"])).toThrow(/ANCHOR_ACCOUNTING_PROOF_EXISTS/);
   });
 });

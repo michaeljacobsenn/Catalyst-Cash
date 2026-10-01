@@ -65,7 +65,7 @@ function renewal(space, { requests = 10, assembleFails = false } = {}) {
     captureAttempt: anchorCaptureAttempt({
       runtimeRoot: space.runtimeRoot, stateRoot: space.stateRoot, ledgerPath: space.ledgerPath,
       proofPath: path.join(space.dir, `proof-${index += 1}.json`), entry: WORKLOAD,
-      args: ["requests", base, String(requests)], cwd: HERE, timeoutMs: 30_000 }),
+      args: ["requests", base, String(requests)], cwd: HERE, timeoutMs: 30_000, maximumStarts: 20 }),
     assemble: async () => {
       if (assembleFails) throw Object.assign(new TypeError("assembly refused"), { code: "PILOT_RELEASE_ID_IMPERSONATES_FULL_LANE" });
       return { directory: path.join(space.dir, "release"), verified: {},

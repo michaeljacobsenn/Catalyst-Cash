@@ -52,6 +52,74 @@ export function assertIsolatedFromFullCustody(stateRoot, fullCustody) {
 }
 
 /**
+ * G2a — the governed registration base (G1-R order: G2a → registration → G2 preparation).
+ *
+ * Registration must happen on a governed root (the reviewed schema-2 route binds the registered
+ * governed release as its contract evidence) that holds no active source yet, so nothing collides
+ * with the cohort's URLs and nothing could be captured. This runs exactly the first two
+ * preparation steps — coverage-sync, then the governed release synchronised with **no** sources
+ * and registered — and writes the canonical manifest file the manifest writer requires
+ * (`operations/catalog-control.json`, `canonicalJson(manifest) + "\n"`) from exactly the manifest it
+ * synchronised. No runtime tool writes that file, and the ledger keeps only the manifest's hashes,
+ * so it cannot be rebuilt later; the writer's own `manifestMatchesLedger` proves it on apply.
+ * It acquires nothing and registers no source and no record release.
+ */
+export const REGISTRATION_BASE_STEPS = Object.freeze(["COVERAGE_SYNC", "REGISTER_GOVERNED_RELEASE", "WRITE_CANONICAL_MANIFEST"]);
+export const CANONICAL_MANIFEST_RELATIVE = path.join("operations", "catalog-control.json");
+
+export async function prepareRegistrationBase({
+  stateRoot, runtimeRoot, ledger, invoke, governance, control, releaseBundle, releaseBinding, appSnapshotCommit,
+  fullCustody, now = new Date(), maxBundleAgeSeconds = MAX_BUNDLE_AGE_SECONDS,
+}) {
+  if (!COMMIT.test(appSnapshotCommit || "")) fail("APP_SNAPSHOT_COMMIT_REQUIRED");
+  if (typeof invoke !== "function") fail("RUNTIME_INVOKER_REQUIRED");
+  if (!plain(governance) || typeof control?.canonicalJson !== "function") fail("RUNTIME_MODULES_REQUIRED");
+  if (!ledger?.db) fail("PILOT_LEDGER_REQUIRED");
+  for (const [name, value] of [["releaseBundle", releaseBundle], ["releaseBinding", releaseBinding]]) {
+    if (typeof value !== "string" || !fs.existsSync(value)) fail("PREPARATION_INPUT_MISSING", name);
+  }
+  const root = assertIsolatedFromFullCustody(stateRoot, fullCustody);
+  // A base is laid before any registration: a root with a registered (fact-bearing) source or a
+  // registered record release is past this step, and re-laying it would deactivate its sources.
+  const registered = ledger.db.prepare("SELECT source_id, registry_json FROM sources WHERE active=1").all()
+    .filter((row) => { try { return (JSON.parse(row.registry_json).facts || []).length > 0; } catch { return true; } });
+  if (registered.length > 0) fail("REGISTRATION_BASE_ALREADY_REGISTERED", registered.map((row) => row.source_id).join(","));
+  // `record-control-summary` is written only by a record-release registration (sync-record-release).
+  if (ledger.getMeta("record-control-summary") !== null) fail("REGISTRATION_BASE_ALREADY_PREPARED");
+  const completed = [];
+  const trustArgs = ["--release-bundle", releaseBundle, "--release-binding", releaseBinding,
+    "--expected-app-commit", appSnapshotCommit, "--max-bundle-age-seconds", String(maxBundleAgeSeconds)];
+
+  completed.push("COVERAGE_SYNC");
+  const coverage = await invoke([path.join(runtimeRoot, "run.mjs"), "--coverage-sync", ...trustArgs]);
+  if (coverage?.status !== 0) fail("COVERAGE_SYNC_FAILED", String(coverage?.stderr || "").trim().slice(0, 400));
+
+  completed.push("REGISTER_GOVERNED_RELEASE");
+  const governedRelease = governance.readGovernedReleaseBundle({
+    bundleRoot: releaseBundle, bindingReceiptPath: releaseBinding,
+    expectedAppCommit: appSnapshotCommit, maxBundleAgeMs: maxBundleAgeSeconds * 1000, trustedNow: now,
+  });
+  const manifest = { ...governance.buildGovernedWatcherManifest(governedRelease).manifest, sources: [] };
+  ledger.syncManifest(manifest);
+  governance.registerGovernedRelease(ledger, governedRelease);
+
+  completed.push("WRITE_CANONICAL_MANIFEST");
+  const operations = path.join(root, "operations");
+  fs.mkdirSync(operations, { recursive: true, mode: 0o700 });
+  const manifestPath = path.join(root, CANONICAL_MANIFEST_RELATIVE);
+  const body = control.canonicalJson(manifest) + "\n";
+  const temporary = manifestPath + ".tmp-" + process.pid;
+  fs.writeFileSync(temporary, body, { mode: 0o600, flag: "wx" });
+  fs.renameSync(temporary, manifestPath);
+  return Object.freeze({
+    schemaVersion: 1, type: "pilot-registration-base-receipt", stateRoot: root, appSnapshotCommit,
+    preparedAt: now.toISOString(), steps: Object.freeze([...completed]), releaseId: governedRelease.releaseId,
+    manifestPath, manifestSha256: control.sha256Hex(Buffer.from(body)), activeSources: 0,
+    acquisition: "NONE",
+  });
+}
+
+/**
  * Steps in the exact order the harness runs them. Each names what it is for, so a failure
  * reports which prerequisite was not met rather than a runtime error from three layers down.
  */
@@ -76,11 +144,17 @@ export async function prepareScopedPilotStateRoot({
   releaseBundle, releaseBinding, recordReleaseDirectory, appSnapshotCommit,
   fullCustody, sources = null, now = new Date(),
   maxBundleAgeSeconds = MAX_BUNDLE_AGE_SECONDS, maxRecordReleaseAgeSeconds = MAX_RECORD_RELEASE_AGE_SECONDS,
+  pilotCohort = null, boundedPilot = null,
 }) {
   if (!COMMIT.test(appSnapshotCommit || "")) fail("APP_SNAPSHOT_COMMIT_REQUIRED");
   if (typeof invoke !== "function") fail("RUNTIME_INVOKER_REQUIRED");
   if (!plain(governance) || !plain(recordControl) || !plain(boundedCampaign)) fail("RUNTIME_MODULES_REQUIRED");
   if (!ledger?.db) fail("PILOT_LEDGER_REQUIRED");
+  // G3: both or neither. With them, the root is synchronised to exactly the cohort.
+  if ((pilotCohort === null) !== (boundedPilot === null)
+    || (pilotCohort !== null && (typeof pilotCohort.pilotCohortManifest !== "function" || !plain(boundedPilot)))) {
+    fail("PILOT_COHORT_INPUTS_INVALID");
+  }
   for (const [name, value] of [["releaseBundle", releaseBundle], ["releaseBinding", releaseBinding],
     ["recordReleaseDirectory", recordReleaseDirectory]]) {
     if (typeof value !== "string" || !fs.existsSync(value)) fail("PREPARATION_INPUT_MISSING", name);
@@ -123,9 +197,14 @@ export async function prepareScopedPilotStateRoot({
 
   // 4 — the discovery overlay, then bounded-source preservation. Without the preservation the
   // overlay drops the registered bounded cohort and the scoped run has nothing to select.
+  // G3 (an isolated pilot root): the runtime's own `pilotCohortManifest` — the overlay as a gate,
+  // preservation, then exactly the cohort's sources — the same bytes the scoped run and the anchor
+  // capture synchronise to, so neither ever re-synchronises the root to another source set.
   step("APPLY_DISCOVERY_OVERLAY");
-  const overlaid = recordControl.applyRegisteredCatalogRecordDiscoveryOverlay(ledger, governedManifest).manifest;
-  const preserved = boundedCampaign.preserveRegisteredBoundedSources(ledger, overlaid);
+  const preserved = pilotCohort
+    ? pilotCohort.pilotCohortManifest(ledger, governedManifest, boundedPilot).manifest
+    : boundedCampaign.preserveRegisteredBoundedSources(ledger,
+      recordControl.applyRegisteredCatalogRecordDiscoveryOverlay(ledger, governedManifest).manifest);
   ledger.syncManifest(preserved);
   governance.registerGovernedRelease(ledger, governedRelease);
 

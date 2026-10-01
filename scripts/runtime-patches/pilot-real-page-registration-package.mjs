@@ -14,7 +14,7 @@ export const REVIEWED_CANDIDATE_SHA256 = "7949f6b3524112ff0fbdebeae027fb4290b331
 export const REVIEWED_GATEWAY_SHA256 = "97122b0450d783307d67f5a72e9c84d4590b06cda86b39cfc531df2db5b40050";
 const INPUTS = Object.freeze([
   ["scripts/runtime-patches/pilot-real-page-registration.mjs", "lib/pilot-real-page-registration.mjs",
-    "93e58d32ae33053670eca21f43802a5abebd28bc6b2ec5775de16adf363805a3"],
+    "b8f1e792c275322e2cd347c965de85f40c1cf9e59dcfbdbeaf277536a3db172a"],
   ["scripts/freshness-pilot-proof-spec.mjs", "lib/pilot-proof-spec.mjs",
     "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86"],
   ["catalog/pilot-real-page-registration.json", "lib/pilot-registration-policy.json",

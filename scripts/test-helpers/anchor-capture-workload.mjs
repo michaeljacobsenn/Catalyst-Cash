@@ -10,6 +10,7 @@
 // ledger requires of any caller: a transport that follows redirects internally would report one
 // start for three round trips.
 import http from "node:http";
+import { spawnSync } from "node:child_process";
 
 const mode = process.argv[2] || "requests";
 const base = process.argv[3];
@@ -63,6 +64,13 @@ try {
         request.end();
       });
     }
+  } else if (mode === "grandchild") {
+    // `count` requests here, then a `node` grandchild (inheriting NODE_OPTIONS, so the preload)
+    // makes `count` more: the two processes must share one start allowance.
+    for (let index = 0; index < count; index += 1) await once(`${base}/parent-${index}`);
+    const child = spawnSync(process.execPath, [process.argv[1], "requests", base, String(count)], { encoding: "utf8" });
+    process.stderr.write(child.stderr || "");
+    if (child.status !== 0) throw Object.assign(new Error("grandchild exited " + child.status), { code: "GRANDCHILD_FAILED" });
   } else if (mode === "interrupt") {
     // Consumption is written before the transport runs, so a process killed mid-request
     // overcounts rather than undercounts. The parent kills this process during the hang.

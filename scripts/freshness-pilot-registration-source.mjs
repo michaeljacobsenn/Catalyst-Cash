@@ -46,7 +46,9 @@ export function readPilotRegistrationPolicy(file = PILOT_REGISTRATION_POLICY_FIL
 
 /** A deterministic id: the P3b journal key includes it, so a rerun reaches the same attempt. */
 export function pilotRegistrationSourceId({ recordId, sourceUrl }) {
-  return SOURCE_ID_PREFIX + sha256(canonical({ policy: PILOT_REGISTRATION_POLICY_SHA256, recordId, sourceUrl })).slice(0, 48);
+  // The record and URL only, matching the runtime's reviewed-page module (the policy version is
+  // bound separately by the packet's registrationPolicyHash).
+  return SOURCE_ID_PREFIX + sha256(canonical({ recordId, sourceUrl })).slice(0, 48);
 }
 
 /**

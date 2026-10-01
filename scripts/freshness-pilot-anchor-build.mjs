@@ -18,6 +18,8 @@
 //     see `assertAnchorCaptureMetered` below and `09-CAPTURE-INDEPENDENCE-…` §1c.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
@@ -441,6 +443,52 @@ export async function renewPilotAnchor({
 
 /** Where the capturing child records that it installed accounting. */
 export const ACCOUNTING_PROOF_VARIABLE = "CATALYST_ANCHOR_ACCOUNTING_PROOF";
+/** The capture's start allowance (G3): the child refuses start N+1 before it is admitted or sent. */
+export const MAXIMUM_STARTS_VARIABLE = "CATALYST_ANCHOR_MAXIMUM_STARTS";
+/** The run gate's own ceiling; an anchor allowance can only be at or below it. */
+export const ANCHOR_MAXIMUM_STARTS_CEILING = 40;
+/** Cap refusals are appended beside the proof, so every process of the child can record one. */
+export const capRefusalPath = (proofPath) => path.resolve(proofPath) + ".refusals.jsonl";
+
+export function parseAnchorMaximumStarts(value) {
+  const text = String(value ?? "");
+  const starts = /^[1-9]\d*$/u.test(text) ? Number(text) : NaN;
+  if (!Number.isSafeInteger(starts) || starts > ANCHOR_MAXIMUM_STARTS_CEILING) fail("ANCHOR_MAXIMUM_STARTS_INVALID");
+  return starts;
+}
+
+/**
+ * The second, process-wide pre-spend layer (G3). Installed over the runtime's accounting, so it is
+ * the outermost wrapper of every HTTP entry point: a start beyond the allowance is refused here,
+ * before the accounting appends a START and before any socket, DNS lookup, redirect hop or retry.
+ *
+ * The count is the ledger's own, re-read at each start, less the opening count the child's first
+ * process recorded in its proof; so a worker thread or a `node` grandchild shares one allowance
+ * with the entry process instead of starting a fresh one. The run gate's journaled request limit
+ * is the first layer; this one also covers anything that reaches the network outside that gate.
+ */
+export function installAnchorStartCap({ installation, maximumStarts, openingStarts, proofPath }) {
+  if (!installation || typeof installation.state !== "function") fail("ANCHOR_START_CAP_ACCOUNTING_REQUIRED");
+  if (!Number.isSafeInteger(openingStarts) || openingStarts < 0) fail("ANCHOR_START_CAP_OPENING_INVALID");
+  const allowance = parseAnchorMaximumStarts(maximumStarts);
+  const refusals = capRefusalPath(proofPath);
+  const check = (transport) => {
+    const spent = installation.state().starts - openingStarts;
+    if (spent < allowance) return;
+    const detail = { type: "ANCHOR_START_CAP_REFUSED", at: new Date().toISOString(), pid: process.pid, transport, spent, maximumStarts: allowance };
+    fs.appendFileSync(refusals, JSON.stringify(detail) + "\n", { mode: 0o600 });
+    throw Object.assign(new Error(`anchor start cap: ANCHOR_START_CAP_REACHED: start ${spent + 1} exceeds the allowance of ${allowance}`),
+      { code: "ANCHOR_START_CAP_REACHED" });
+  };
+  for (const [scheme, module] of [["https", https], ["http", http]]) {
+    const accountedRequest = module.request, accountedGet = module.get;
+    module.request = function cappedRequest(...args) { check(`${scheme}.request`); return accountedRequest.apply(module, args); };
+    module.get = function cappedGet(...args) { check(`${scheme}.get`); return accountedGet.apply(module, args); };
+  }
+  const accountedFetch = globalThis.fetch;
+  globalThis.fetch = async function cappedFetch(...args) { check("fetch"); return accountedFetch.apply(globalThis, args); };
+  return Object.freeze({ maximumStarts: allowance, openingStarts });
+}
 
 /**
  * Write the proof that accounting was installed, at install time.

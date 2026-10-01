@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, lastJsonDocument,
-  normalizePilotCaptureResult, productionCaptureAttempt, readPilotEnvironmentDescriptor, recordJudgeCustody,
+  normalizePilotCaptureResult, productionCaptureAttempt, productionCaptureCommand, readPilotEnvironmentDescriptor, recordJudgeCustody,
   resolveRecordJudgeCredentialReference, verifiedHostEvidence,
 } from "./freshness-pilot-environment.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
@@ -204,13 +204,34 @@ function renewalRoot({ descriptor: descriptorOverrides = {}, config: configOverr
       currentDirectory: path.join(f.stateRoot, "pilot-anchors", "current"), maxRecordReleaseAgeSeconds: 600 },
     guidance: { contractVersion: "catalog-record-pilot-guidance-v1", controlContractHash: "1".repeat(64), enforcementBundleHash: "2".repeat(64) },
     proofSpec: writeProofSpec(root),
-    capture: { timeoutMs: 60_000 },
+    capture: { timeoutMs: 60_000, ...writeBoundedPilotManifest(root) },
     scopedRun: { selectionRoot: root, selectorModule: path.join(root, "selector.mjs"), timeoutMs: 30_000 },
     acceptance: { anchorDayGrant: 14, scopedDayGrant: 20, eligibleRecordCoverageFloor: 1, scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" },
     ...descriptorOverrides };
   writeProtected(path.join(root, ANCHOR_RENEWAL_CONFIG), config);
   writeProtected(path.join(root, PILOT_ENVIRONMENT_FILE), descriptor);
   return { root, config: readAnchorRenewalConfiguration(root), descriptor, ledgerPath };
+}
+
+/**
+ * The bounded pilot manifest the anchor capture runs over (G3): exactly the fixture's cohort, one
+ * group per source, canonical under the runtime's own `hashJson`, as the successor tool writes it.
+ */
+function boundedPilotManifestBody({ records = f.selectedRecords, snapshot = SNAPSHOT } = {}) {
+  const url = (record) => f.sources.find((source) => source.facts.some((fact) => fact.factId === record.recordId)).urls[0].url;
+  const selectedRecords = records.map((record) => ({ recordId: record.recordId, surfaceId: record.surfaceId, sourceUrl: url(record),
+    sourceHost: new URL(url(record)).hostname }));
+  return { schemaVersion: 1, type: "option-b-supervised-pilot-package", applicationSnapshotCommit: snapshot,
+    policy: { globalRecordDenominator: 339, selectedTargetCount: selectedRecords.length, currentEligibleRecordCount: 0,
+      currentUnavailableRecordCount: 339, rotatingDemonstration: "WITHHELD" }, operationallyReady: false, selectedRecords,
+    sourceGroups: selectedRecords.map((record, index) => ({ index, sourceUrl: record.sourceUrl, sourceHost: record.sourceHost,
+      recordIds: [record.recordId], nominalStarts: 1, maximumStarts: 2 })) };
+}
+function writeBoundedPilotManifest(root, body = boundedPilotManifestBody(), name = "bounded-pilot-manifest.json") {
+  const manifest = { ...body, manifestDigest: f.control.hashJson(body) };
+  const file = path.join(root, name);
+  fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+  return { boundedPilotManifest: file, boundedPilotDigest: manifest.manifestDigest };
 }
 
 /** The fixture's own reviewed-for-its-wording spec, written where a descriptor can pin it. */
@@ -294,6 +315,30 @@ describe("binding refuses a missing or mismatched input before anything is claim
     expect(spent(space)).toEqual(NOTHING_SPENT);
   });
 
+  it("a capture manifest that is not the pinned, canonical, snapshot-bound manifest of exactly the cohort (G3)", async () => {
+    const base = renewalRoot();
+    const refused = async (capture, code) => {
+      const space = renewalRoot({ descriptor: { capture: { ...base.descriptor.capture, ...capture } } });
+      await expect(bindAnchorRenewalEnvironment({ config: space.config, root: space.root })).rejects.toMatchObject({ code });
+      expect(spent(space)).toEqual(NOTHING_SPENT);
+    };
+    await refused({ boundedPilotDigest: "d".repeat(64) }, "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
+    await refused({ boundedPilotManifest: path.join(base.root, "absent.json") }, "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
+    // Edited after its digest was taken.
+    const edited = path.join(base.root, "edited.json");
+    fs.writeFileSync(edited, JSON.stringify({ ...JSON.parse(fs.readFileSync(base.descriptor.capture.boundedPilotManifest, "utf8")), operationallyReady: true }));
+    await refused({ boundedPilotManifest: edited }, "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
+    // A symlink to the real manifest is not the manifest.
+    const linked = path.join(base.root, "linked.json");
+    fs.symlinkSync(base.descriptor.capture.boundedPilotManifest, linked);
+    await refused({ boundedPilotManifest: linked }, "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
+    await refused(writeBoundedPilotManifest(base.root, boundedPilotManifestBody({ snapshot: "f".repeat(40) }), "other-snapshot.json"),
+      "PILOT_CAPTURE_MANIFEST_UNVERIFIED");
+    // Canonical and pinned, but not the cohort: one record fewer.
+    await refused(writeBoundedPilotManifest(base.root, boundedPilotManifestBody({ records: f.selectedRecords.slice(0, 1) }), "subset.json"),
+      "PILOT_CAPTURE_MANIFEST_NOT_COHORT");
+  });
+
   it("a state root with no registered pilot plan: the verified runtime opens the ledger and refuses before custody or capture", async () => {
     const space = renewalRoot();
     const ledgerBefore = fs.readFileSync(path.join(f.stateRoot, "catalog-control.sqlite"));
@@ -372,7 +417,7 @@ describe("the production capture and the composed day's bound steps", () => {
 const pick = (names) => Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]));
 fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(),
   env: pick(["CATALOG_CONTROL_HEARTBEAT_URL", "CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE", "CC_REPO", "WATCHER_STATE_DIR",
-    "CC_ACQUISITION_LEDGER", "CATALYST_ANCHOR_CAMPAIGN", "CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256",
+    "CC_ACQUISITION_LEDGER", "CATALYST_ANCHOR_CAMPAIGN", "CATALYST_ANCHOR_MAXIMUM_STARTS", "CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256",
     "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256"]) }));
 process.exitCode = Number(process.env.RECORDING_EXIT || 0);\n`);
     const space = renewalRoot({ descriptor: { runtime: { root: runtime, rootHash: sealedRuntimeHash, applicationCheckout: path.resolve(HERE, "..") } } });
@@ -385,12 +430,16 @@ process.exitCode = Number(process.env.RECORDING_EXIT || 0);\n`);
       expect(result.status, result.stderr).toBe(0);
       expect(result.proof).toMatchObject({ type: "anchor-child-accounting-proof" });
       const seen = JSON.parse(fs.readFileSync(record, "utf8"));
+      // G3: the bounded anchor FULL over exactly the cohort manifest, with the configuration's allowance.
       expect(seen.argv).toEqual(["--release-bundle", space.descriptor.governedRelease.bundle, "--release-binding", space.descriptor.governedRelease.binding,
-        "--expected-app-commit", SNAPSHOT, "--max-bundle-age-seconds", "600"]);
+        "--expected-app-commit", SNAPSHOT, "--max-bundle-age-seconds", "600",
+        "--pilot-anchor-manifest", space.descriptor.capture.boundedPilotManifest, "--pilot-anchor-digest", space.descriptor.capture.boundedPilotDigest,
+        "--maximum-starts", "4"]);
+      expect(seen.argv).toEqual([...productionCaptureCommand({ descriptor: space.descriptor, config: space.config })]);
       expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(runtime));
       expect(seen.env).toEqual({ CATALOG_CONTROL_HEARTBEAT_URL: null, CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE: null,
         CC_REPO: space.descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: f.stateRoot, CC_ACQUISITION_LEDGER: space.ledgerPath,
-        CATALYST_ANCHOR_CAMPAIGN: "pilot-record-anchor-capture", ...space.descriptor.watcherEnvironment });
+        CATALYST_ANCHOR_CAMPAIGN: "pilot-record-anchor-capture", CATALYST_ANCHOR_MAXIMUM_STARTS: "4", ...space.descriptor.watcherEnvironment });
       // A FULL run that exits 4 without publishing anything new stays a failed capture.
       process.env.RECORDING_EXIT = "4";
       const four = await productionCaptureAttempt({ descriptor: space.descriptor, config: space.config, ledger: f.ledger, journalRoot })();

@@ -42,7 +42,9 @@ function harness({ sources = [sourceRow("paypal", [PAYPAL]), sourceRow("onepay",
       maxRecordReleaseAgeSeconds: 604_800 },
     guidance: { ...GUIDANCE },
     scopedRun: { selectionRoot: path.join(dir, "selection"), selectorModule: path.join(dir, "selector.mjs"), timeoutMs: 60_000 },
+    capture: { timeoutMs: 60_000, boundedPilotManifest: manifestFile, boundedPilotDigest: "e".repeat(64) },
   };
+  const boundedPilot = { manifestDigest: "e".repeat(64), read: "by-the-runtime" };
   const ledger = { close: vi.fn(), db: { prepare: () => ({ all: () => sources }) } };
   const prepare = vi.fn(async (options) => ({ stateRoot: options.stateRoot, steps: ["COVERAGE_SYNC"], registeredRecordRelease: { ready: true, reasonCodes: [] } }));
   const writeRelease = vi.fn((directory) => { fs.mkdirSync(directory, { recursive: true }); return directory; });
@@ -54,6 +56,8 @@ function harness({ sources = [sourceRow("paypal", [PAYPAL]), sourceRow("onepay",
     "lib/record-control.mjs": { readRegisteredCatalogRecordWatchPlan: vi.fn(() => { if (!registered) throw new Error("none"); return registered; }) },
     "lib/bounded-campaign.mjs": { id: "bounded" },
     "lib/record-denominator-reconciliation.mjs": { RECORD_DENOMINATOR_RECONCILIATION_VERSION: "v-test" },
+    "lib/bounded-pilot.mjs": { readBoundedPilotManifest: vi.fn(() => boundedPilot) },
+    "lib/pilot-cohort-manifest.mjs": { pilotCohortManifest: vi.fn() },
   };
   const dependencies = {
     readDescriptor: vi.fn(() => descriptor),
@@ -69,7 +73,7 @@ function harness({ sources = [sourceRow("paypal", [PAYPAL]), sourceRow("onepay",
     fullCustody: path.join(dir, "full-custody"),
     ...overrides,
   };
-  return { dir, descriptor, dependencies, ledger, prepare, writeRelease, spawn, modules };
+  return { dir, descriptor, dependencies, ledger, prepare, writeRelease, spawn, modules, boundedPilot };
 }
 
 vi.mock("./freshness-pilot-plan-projection.mjs", async (importOriginal) => ({
@@ -99,6 +103,12 @@ describe("G2 pilot state-root command", () => {
     expect(call.governance).toBe(h.modules["lib/governed-release.mjs"]);
     expect(call.sources.map((source) => source.sourceId).sort()).toEqual(["onepay", "paypal"]);
     expect(call.releaseBundle).toBe(h.descriptor.governedRelease.bundle);
+    // G3: step 4 synchronises through the staged runtime's own cohort manifest, over the bounded
+    // manifest exactly as the runtime reads it.
+    expect(call.pilotCohort).toBe(h.modules["lib/pilot-cohort-manifest.mjs"]);
+    expect(call.boundedPilot).toBe(h.boundedPilot);
+    expect(h.modules["lib/bounded-pilot.mjs"].readBoundedPilotManifest).toHaveBeenCalledWith(h.descriptor.capture.boundedPilotManifest,
+      h.descriptor.capture.boundedPilotDigest, SNAPSHOT);
     const directory = h.writeRelease.mock.calls[0][0];
     expect(path.dirname(directory)).toBe(path.join(h.descriptor.stateRoot, "pilot-anchors"));
     expect(path.basename(directory)).toMatch(/^bootstrap-2026-10-01T120000000Z$/u);
@@ -109,6 +119,17 @@ describe("G2 pilot state-root command", () => {
     expect(h.dependencies.verifyStage).toHaveBeenCalledWith(h.descriptor.scopedRun.selectorModule, path.join(h.dir, "stage"));
     expect(h.dependencies.buildAppPlan).toHaveBeenCalledWith({ root: h.dependencies.checkoutRoot, generatedAt: "2026-10-01T12:00:00.000Z" });
     expect(h.ledger.close).toHaveBeenCalled();
+  });
+
+  it("refuses a capture manifest that is not the stage's, or that the runtime does not read, before writing anything (G3)", async () => {
+    const other = harness();
+    other.descriptor.capture.boundedPilotDigest = "d".repeat(64);
+    await expect(run(other)).rejects.toMatchObject({ code: "PILOT_CAPTURE_MANIFEST_NOT_STAGED" });
+    writtenNothing(other);
+    const unread = harness();
+    unread.modules["lib/bounded-pilot.mjs"].readBoundedPilotManifest.mockImplementation(() => { throw new Error("BOUNDED_PILOT_MANIFEST_DIGEST_MISMATCH"); });
+    await expect(run(unread)).rejects.toMatchObject({ code: "PILOT_CAPTURE_MANIFEST_UNVERIFIED" });
+    writtenNothing(unread);
   });
 
   it("re-bootstraps only a root that already has a registered release, and prepares only one that has none", async () => {

@@ -33,7 +33,7 @@ import {
   REGISTRATION_CAPTURE_AUTHORIZATIONS, captureReviewedRegistration, installAdmittedTransportGuard, reconcileRegistrationJournal,
   REGISTRATION_RECOVERY_WINDOW_MS, recoverInterruptedRegistrationAttempt, registrationAttemptKey, registrationAttemptStatus,
 } from "./freshness-pilot-registration-capture.mjs";
-import { createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
+import { createDisposableNativeRewards, registrationCaptureTemplate } from "./test-helpers/disposable-native-rewards.mjs";
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
 const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
@@ -96,7 +96,7 @@ const pacing = { wait: async (milliseconds) => { waits.push(milliseconds); }, cl
 const capture = async (acquisitionLedgerPath, authorizations, journal = fs.mkdtempSync(path.join(tmp, "journal-"))) => ({
   journal,
   run: async () => captureReviewedRegistration({ ingress: await f.native("lib/candidate-capture.mjs"), runtimeLedger: f.ledger,
-    source: f.sources[0], url: URL_, registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath, journalDirectory: journal,
+    source: registrationCaptureTemplate(f.sources[0]), url: URL_, registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath, journalDirectory: journal,
     authorizations, clock, pacing }),
 });
 const attemptIdFor = (approvalReference) => registrationAttemptKey({ sourceId: f.sources[0].sourceId, url: URL_,
@@ -261,7 +261,7 @@ describe("the registration path cannot start a transport without admission", () 
   it("the runtime ingress refuses a capture with no request scheduler, before DNS", async () => {
     const ingress = await f.native("lib/candidate-capture.mjs");
     const ledger = ledgerAt("no-scheduler.jsonl", 0);
-    const { error, seen } = await withNetwork([{ bytes: r1.bytes }], ledger, () => ingress.captureCandidateSource(f.ledger, f.sources[0],
+    const { error, seen } = await withNetwork([{ bytes: r1.bytes }], ledger, () => ingress.captureCandidateSource(f.ledger, registrationCaptureTemplate(f.sources[0]),
       { role: "PRIMARY", url: URL_, registrationPolicyHash: POLICY_HASH }));
     expect(error).toMatchObject({ code: "CANDIDATE_REQUEST_ADMISSION_REQUIRED" });
     expect(seen).toEqual([]);
@@ -269,7 +269,7 @@ describe("the registration path cannot start a transport without admission", () 
 
   it("the runtime's own capture tool, which passes no scheduler, refuses", async () => {
     const sourceFile = path.join(tmp, "tool-source.json");
-    fs.writeFileSync(sourceFile, JSON.stringify(f.sources[0]));
+    fs.writeFileSync(sourceFile, JSON.stringify(registrationCaptureTemplate(f.sources[0])));
     const stateDirectory = fs.mkdtempSync(path.join(tmp, "tool-state-"));
     const result = await promisify(execFile)(process.execPath, [path.join(f.runtimeRoot, "tools/capture-candidate.mjs"),
       "--input", sourceFile, "--role", "PRIMARY", "--url", URL_],
@@ -282,7 +282,7 @@ describe("the registration path cannot start a transport without admission", () 
     const ledger = ledgerAt(name + ".jsonl", 0);
     const journal = fs.mkdtempSync(path.join(tmp, "journal-" + name + "-"));
     const outcome = await withNetwork([{ bytes: r1.bytes }], ledger, () => captureReviewedRegistration({ ingress: { captureCandidateSource: rogue },
-      runtimeLedger: f.ledger, source: f.sources[0], url: URL_, registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath: ledger,
+      runtimeLedger: f.ledger, source: registrationCaptureTemplate(f.sources[0]), url: URL_, registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath: ledger,
       journalDirectory: journal, authorizations: [grant(name)], clock, pacing }));
     return { ...outcome, ledger };
   };
@@ -377,7 +377,7 @@ describe("bypass elsewhere is detectable, and stops further captures", () => {
     expect((await withNetwork([{ bytes: r1.bytes }], ledger, first.run)).result).toMatchObject({ startsAdmitted: 1 });
     // A process outside the entrypoint drives the ingress with a scheduler of its own: no START is written.
     const ingress = await f.native("lib/candidate-capture.mjs");
-    const bypass = await withNetwork([{ bytes: r1.bytes }], ledger, () => ingress.captureCandidateSource(f.ledger, f.sources[0],
+    const bypass = await withNetwork([{ bytes: r1.bytes }], ledger, () => ingress.captureCandidateSource(f.ledger, registrationCaptureTemplate(f.sources[0]),
       { role: "PRIMARY", url: URL_, registrationPolicyHash: POLICY_HASH, requestScheduler: (_host, run) => run() }));
     expect(bypass.result?.receiptHash).toMatch(/^[a-f0-9]{64}$/u);
     expect(acquisitionState(ledger).starts).toBe(1);
@@ -418,10 +418,10 @@ describe("an interrupted attempt is recovered only from its own evidence", () =>
     try { return await run(childLedger); } finally { childLedger.close(); }
   };
   const captureOn = async (runtimeLedger, acquisitionLedgerPath, authorizations, journalDirectory) => captureReviewedRegistration({
-    ingress: await f.native("lib/candidate-capture.mjs"), runtimeLedger, source: f.sources[0], url: URL_, registrationPolicyHash: POLICY_HASH,
+    ingress: await f.native("lib/candidate-capture.mjs"), runtimeLedger, source: registrationCaptureTemplate(f.sources[0]), url: URL_, registrationPolicyHash: POLICY_HASH,
     acquisitionLedgerPath, journalDirectory, authorizations, clock, pacing });
   const bypassOn = async (runtimeLedger, ledger, bytes) => (await withNetwork([{ bytes }], ledger, async () => (await f.native("lib/candidate-capture.mjs"))
-    .captureCandidateSource(runtimeLedger, f.sources[0], { role: "PRIMARY", url: URL_, registrationPolicyHash: POLICY_HASH,
+    .captureCandidateSource(runtimeLedger, registrationCaptureTemplate(f.sources[0]), { role: "PRIMARY", url: URL_, registrationPolicyHash: POLICY_HASH,
       requestScheduler: (_host, run) => run() }))).result.receiptHash;
   const receiptRows = (runtimeLedger) => runtimeLedger.db.prepare(
     "SELECT receipt_hash AS receiptHash, content_hash AS contentHash FROM candidate_capture_receipts ORDER BY rowid").all();
@@ -779,7 +779,7 @@ describe("the transport guard on a real TLS connection (loopback, TEST certifica
 
 function runChild({ acquisitionLedgerPath, journalDirectory, grant: childGrant, mode, goFile = null,
   stateRoot = fs.mkdtempSync(path.join(tmp, "child-state-")) }) {
-  const env = { ...process.env, REGISTRATION_CHILD: JSON.stringify({ runtimeRoot: f.runtimeRoot, stateRoot, source: f.sources[0], url: URL_,
+  const env = { ...process.env, REGISTRATION_CHILD: JSON.stringify({ runtimeRoot: f.runtimeRoot, stateRoot, source: registrationCaptureTemplate(f.sources[0]), url: URL_,
     registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath, journalDirectory, grant: childGrant, pageBase64: r1.bytes.toString("base64"),
     observedAt: r1.observedAt, mode, goFile }) };
   return new Promise((resolve) => {

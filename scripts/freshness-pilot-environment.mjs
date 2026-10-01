@@ -142,8 +142,10 @@ export function readPilotEnvironmentDescriptor(root) {
   if (!exactKeys(d.proofSpec, ["file", "sha256"]) || !absolute(d.proofSpec.file) || !HASH.test(d.proofSpec.sha256 || "")) {
     invalid("proofSpec");
   }
-  if (!exactKeys(d.capture, ["timeoutMs"]) || !Number.isSafeInteger(d.capture.timeoutMs) || d.capture.timeoutMs < 1000
-    || d.capture.timeoutMs > 3_600_000) invalid("capture");
+  // G3: the capture is the runtime's bounded anchor FULL over exactly the bounded pilot manifest's cohort.
+  if (!exactKeys(d.capture, ["boundedPilotDigest", "boundedPilotManifest", "timeoutMs"]) || !Number.isSafeInteger(d.capture.timeoutMs)
+    || d.capture.timeoutMs < 1000 || d.capture.timeoutMs > 3_600_000 || !absolute(d.capture.boundedPilotManifest)
+    || !HASH.test(d.capture.boundedPilotDigest || "")) invalid("capture");
   if (!exactKeys(d.scopedRun, ["selectionRoot", "selectorModule", "timeoutMs"]) || !absolute(d.scopedRun.selectionRoot)
     || !absolute(d.scopedRun.selectorModule) || !Number.isSafeInteger(d.scopedRun.timeoutMs) || d.scopedRun.timeoutMs < 1000
     || d.scopedRun.timeoutMs > 3_600_000) invalid("scopedRun");
@@ -278,6 +280,37 @@ export function normalizePilotCaptureResult(result, { ledger, latestBefore }) {
     note: "the FULL run's remote heartbeat is not configured for the pilot, by design; the attempt was committed and published" };
 }
 
+function readCaptureManifest(descriptor, hashJson) {
+  const file = descriptor.capture.boundedPilotManifest;
+  let manifest;
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("not a regular file");
+    manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) { fail("PILOT_CAPTURE_MANIFEST_UNVERIFIED", String(error?.message || error).slice(0, 300)); }
+  const { manifestDigest, ...body } = plain(manifest) ? manifest : {};
+  if (manifestDigest !== descriptor.capture.boundedPilotDigest || hashJson(body) !== manifestDigest
+    || manifest.applicationSnapshotCommit !== descriptor.appSnapshotCommit || manifest.type !== "option-b-supervised-pilot-package"
+    || !Array.isArray(manifest.selectedRecords) || !Array.isArray(manifest.sourceGroups)) {
+    fail("PILOT_CAPTURE_MANIFEST_UNVERIFIED", "digest, canonical body, snapshot or shape");
+  }
+  return manifest;
+}
+
+/**
+ * The production capture's command line (G3): the staged runtime's anchor FULL over the bounded
+ * pilot manifest's cohort, with the configuration's start allowance. Pure, so the qualification
+ * runs exactly this argv against the real runtime.
+ */
+export function productionCaptureCommand({ descriptor, config }) {
+  return Object.freeze(["--release-bundle", descriptor.governedRelease.bundle, "--release-binding", descriptor.governedRelease.binding,
+    "--expected-app-commit", descriptor.appSnapshotCommit,
+    "--max-bundle-age-seconds", String(descriptor.governedRelease.maxBundleAgeSeconds),
+    "--pilot-anchor-manifest", descriptor.capture.boundedPilotManifest,
+    "--pilot-anchor-digest", descriptor.capture.boundedPilotDigest,
+    "--maximum-starts", String(config.maximumStarts)]);
+}
+
 /**
  * The production capture: the staged runtime's FULL run through the metered launcher. Exported so
  * its command line and environment can be qualified against a recording runtime (review F3); the
@@ -294,11 +327,9 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
       runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath,
       proofPath: path.join(journalRoot, `accounting-proof-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}.json`),
       entry: path.join(runtimeRoot, "run.mjs"),
-      args: ["--release-bundle", descriptor.governedRelease.bundle, "--release-binding", descriptor.governedRelease.binding,
-        "--expected-app-commit", descriptor.appSnapshotCommit,
-        "--max-bundle-age-seconds", String(descriptor.governedRelease.maxBundleAgeSeconds)],
+      args: [...productionCaptureCommand({ descriptor, config })],
       watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
-      cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited,
+      cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
     })();
     return normalizePilotCaptureResult(result, { ledger, latestBefore });
   };
@@ -454,6 +485,16 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     host: await runtimeImport(descriptor.runtime.root, "lib/host-attestation.mjs"),
     reconciliation: await runtimeImport(descriptor.runtime.root, "lib/record-denominator-reconciliation.mjs"),
   };
+  // The bounded pilot manifest the anchor capture runs over, held to the descriptor's cohort before
+  // anything is claimed or spent. `run.mjs` reads it again with the runtime's own reader (the
+  // authoritative check); this is the early refusal: the pinned digest over its canonical body, the
+  // snapshot, and the cohort's records, hosts and source count.
+  const boundedPilot = readCaptureManifest(descriptor, modules.control.hashJson);
+  if (JSON.stringify(boundedPilot.selectedRecords.map((record) => record.recordId).sort()) !== JSON.stringify([...descriptor.cohort.recordIds].sort())
+    || JSON.stringify(sortedUnique(boundedPilot.sourceGroups.map((group) => bareHost(group.sourceHost)))) !== JSON.stringify(cohortHosts)
+    || boundedPilot.sourceGroups.length !== config.expectedSourceCount) {
+    fail("PILOT_CAPTURE_MANIFEST_NOT_COHORT", "the bounded pilot manifest's records, hosts or source count differ from the cohort");
+  }
   const policies = trustPolicies(descriptor.watcherEnvironment);
   let ledger;
   try {
@@ -505,6 +546,12 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     }
     if (config.expectedSourceCount !== cohortSourceIds.length) {
       fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", `expectedSourceCount ${config.expectedSourceCount}, registered cohort sources ${cohortSourceIds.length}`);
+    }
+    // G3: the pilot root's registry is exactly the cohort, so the anchor FULL fetches nothing else.
+    // The capture itself refuses an extra active source before any request; refusing here as well
+    // keeps the day from being claimed for a capture that would refuse.
+    if (JSON.stringify(sources.map((source) => source.sourceId)) !== JSON.stringify(cohortSourceIds)) {
+      fail("PILOT_REGISTRY_NOT_COHORT", `${sources.length} active registered sources, ${cohortSourceIds.length} in the cohort`);
     }
     // Where each cohort fact is printed is the reviewed spec the descriptor pins. A record it does
     // not cover would be captured and then refused at assembly, so it refuses here, before the

@@ -174,7 +174,7 @@ async function scenario({ signingPath, delegation = null, roleKeys = null, roleK
       captures += 1;
       const result = await anchorCaptureAttempt({ runtimeRoot: accountingRuntime, stateRoot: f.stateRoot, ledgerPath,
         proofPath: path.join(root, `accounting-proof-${captures}.json`), entry: WORKLOAD,
-        args: ["requests", base, String(captureRequests)], cwd: HERE, timeoutMs: 30_000 })();
+        args: ["requests", base, String(captureRequests)], cwd: HERE, timeoutMs: 30_000, maximumStarts: config.maximumStarts })();
       if (result.status !== 0) return result;
       for (let index = 0; index < publishes; index += 1) {
         const at = new Date(Math.max(Date.now(), Date.parse(published?.at ?? 0) + 1)).toISOString();

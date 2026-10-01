@@ -22,6 +22,7 @@
 // changed rate must refuse with the values actually observed; an unrendered insertion must leave
 // the extract byte-identical and read the same values. The historical version-2 reader is run on
 // the same bytes and its verdict recorded beside it, so the cases it read wrongly are named.
+import { layGovernedRegistrationBase } from "./test-helpers/governed-pilot-release.mjs";
 import crypto from "node:crypto";
 import dnsPromises from "node:dns/promises";
 import { EventEmitter } from "node:events";
@@ -46,7 +47,15 @@ import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-re
 import {
   createDisposableNativeRewards, disposableAnchorAssemblyInputs, disposableRecordJudgeSigner, prepareDisposableNativeRegistry,
   publishDisposableFullAttempt,
+  registrationCaptureTemplate,
 } from "./test-helpers/disposable-native-rewards.mjs";
+
+// The production order (G1-R): lay the governed registration base (G2a) on the fixture root, then
+// register through the reviewed schema-2 route.
+const governedRegistry = async (f, now, options) => {
+  await layGovernedRegistrationBase(f, { snapshot: SNAPSHOT, now });
+  return prepareDisposableNativeRegistry(f, now, options);
+};
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
 const SNAPSHOT = "e".repeat(40);
@@ -290,7 +299,7 @@ describe("registration: the production ingress reads the page as the daily reade
   afterAll(() => f?.cleanup());
   it.each(CASES)("%s", async (label, modify, _renders, _deviation, daily) => {
     const bytes = modify(r1.bytes);
-    const run = ingress(f, bytes, r1.observedAt)({ source: f.sources[0], sourceUrl: f.sources[0].urls[0], registrationPolicyHash: sha256(POLICY_BYTES) });
+    const run = ingress(f, bytes, r1.observedAt)({ source: registrationCaptureTemplate(f.sources[0]), sourceUrl: f.sources[0].urls[0], registrationPolicyHash: sha256(POLICY_BYTES) });
     // The reviewed page registers only when what it renders is unchanged: the same extract, one title.
     // A second <title> element refuses on its own; so does anything the interpretation refuses.
     const registers = daily.sameExtract === true && !label.includes("<title/>") && !daily.code;
@@ -308,7 +317,7 @@ describe("daily: a later FULL capture of the modified page, through the anchor b
   const outcomes = [];
   beforeAll(async () => {
     f = await fixture(r2.observedAt, r1.bytes, r2.bytes);
-    authority = await prepareDisposableNativeRegistry(f, r2.observedAt, { registrationIngress: ingress(f, r1.bytes, r1.observedAt) });
+    authority = await governedRegistry(f, r2.observedAt, { registrationIngress: ingress(f, r1.bytes, r1.observedAt) });
     reviewedExtract = sha256(f.html.deriveCatalogRecordHtmlProofExtract({ captureBytes: r2.bytes }));
   }, 300_000);
   afterAll(() => {

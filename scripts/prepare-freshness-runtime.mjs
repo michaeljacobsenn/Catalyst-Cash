@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
+import { applyPilotAnchorCapturePatch } from './runtime-patches/pilot-anchor-capture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE_HASH = "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32";
@@ -109,6 +110,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
   const recordProof = applyRecordProofRenderedPatch(candidateRoot);
   // Every daily capture is then read through the one shared HTML5 interpretation (S3b).
   const sourceVisibleHtml = await applySourceVisibleHtmlLayer(candidateRoot, nodeModules === null ? undefined : { nodeModules });
+  // The isolated pilot root's bounded anchor capture and cohort-only registry (G3, Option A).
+  const pilotAnchorCapture = applyPilotAnchorCapturePatch(candidateRoot);
   if (exactTuple) {
     verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
     const content = JSON.stringify(exactTuple, null, 2) + "\n";

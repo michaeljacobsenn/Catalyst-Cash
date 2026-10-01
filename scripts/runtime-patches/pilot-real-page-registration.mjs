@@ -138,8 +138,8 @@ function reviewedPageMatches(reviewed, bytePolicy, bytes) {
 
 /** The deterministic id a reviewed record registers under. */
 export function reviewedRegistrationSourceId(reviewed) {
-  return SOURCE_ID_PREFIX + sha256(canonicalJson({ policy: POLICY_SHA256, recordId: reviewed.recordId,
-    sourceUrl: reviewed.sourceUrl })).slice(0, 48);
+  // The record and URL only: the policy version is bound separately by registrationPolicyHash.
+  return SOURCE_ID_PREFIX + sha256(canonicalJson({ recordId: reviewed.recordId, sourceUrl: reviewed.sourceUrl })).slice(0, 48);
 }
 
 // The capture takes the template (attestation evidence not yet known); the gateway sees the
@@ -197,7 +197,8 @@ export function verifyGovernedRegistrationContract(ledger, surfaceIds, contractE
   for (const surfaceId of surfaceIds) {
     const surface = ledger.surfaceSnapshot(surfaceId);
     const policy = ledger.surfaceReviewPolicy(surfaceId);
-    if (!surface?.active || !policy || policy.releaseId !== releaseId || policy.contractCanonicalHash !== contractHash
+    // `surfaceSnapshot` returns only an active surface's row, with its activity in the manifest.
+    if (!surface || surface.manifest?.active !== true || !policy || policy.releaseId !== releaseId || policy.contractCanonicalHash !== contractHash
       || surface.manifest?.inventoryHash !== policy.coverageUnitHash) {
       fail("REGISTRATION_GOVERNED_RELEASE_NOT_CURRENT");
     }
