@@ -64,7 +64,6 @@ import { runPilotStateRootPreparation } from "./freshness-pilot-state-root-comma
 import { registrationEnvironment } from "./freshness-pilot-source-registration.mjs";
 import { captureReviewedRegistration } from "./freshness-pilot-registration-capture.mjs";
 import { PILOT_REGISTRATION_POLICY_SHA256 } from "./freshness-pilot-registration-source.mjs";
-import { FULL_RECORD_RELEASE_CUSTODY } from "./freshness-record-release-candidate.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
