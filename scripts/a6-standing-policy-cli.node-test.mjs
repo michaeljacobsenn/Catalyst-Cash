@@ -38,7 +38,9 @@ function ok(args) {
   return JSON.parse(fs.readFileSync(JSON.parse(result.stdout).output, "utf8"));
 }
 
-test("standing-core → standing-review → standing-judge → standing-assemble, then core → review → judge → assemble", { skip: !RUNTIME }, async () => {
+test("standing-core → standing-review → standing-judge → standing-assemble, then core → review → judge → assemble", async () => {
+  // Only the exact lane runs this file, and it always stages the candidate runtime: a missing one is a harness fault.
+  assert.ok(RUNTIME, "CC_WATCHER_RUNTIME (the staged candidate runtime) is required");
   const runtime = fs.realpathSync(RUNTIME);
   const integrity = await import(pathToFileURL(path.join(runtime, "lib/runtime-package-integrity.mjs")).href);
   const runtimeRootHash = integrity.verifyRuntimePackageIntegrity({ root: runtime }).rootHash;
@@ -119,7 +121,12 @@ test("standing-core → standing-review → standing-judge → standing-assemble
       "--reviewer-packet", file("draft-reviewer.json"), "--judge-packet", file("draft-judge.json"), "--output", file("draft-request.json")]);
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /a6_standing_invalid/);
-    assert.ok(crypto.createHash("sha256").update(fs.readFileSync(file("issuance-policy.json"))).digest("hex"));
+    // The written policy differs from the draft only by its signed standing policy.
+    const { standingPolicy: _signed, ...rest } = policy;
+    const { standingPolicy: _placeholder, ...draftRest } = draft;
+    assert.deepEqual(rest, draftRest);
+    assert.notEqual(crypto.createHash("sha256").update(JSON.stringify(policy.standingPolicy)).digest("hex"),
+      crypto.createHash("sha256").update(JSON.stringify(draft.standingPolicy)).digest("hex"));
   } finally {
     const writable = (target) => {
       const stat = fs.lstatSync(target);

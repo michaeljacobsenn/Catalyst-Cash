@@ -116,6 +116,34 @@ describe("A6 capture standing policy: production operator tooling", () => {
       .rejects.toThrow();
   });
 
+  it("defaults each authorization's expiry to the window end, so nothing lapses before the last day", async () => {
+    const f = await fixture();
+    const { reviewerAuthorization, judgeAuthorization } = await signAll(f);
+    expect([reviewerAuthorization.expiresAt, judgeAuthorization.expiresAt]).toEqual([f.core.windowEnd, f.core.windowEnd]);
+  });
+
+  it("assemble defers to the shipped validator: an authorization that has expired by assembly is refused", async () => {
+    const f = await fixture();
+    const reviewerAuthorization = await createA6StandingRoleAuthorization({ policy: f.draft, core: f.core, role: "reviewer",
+      context: contextFor(f.draft, f.material, "reviewer"), expiresAt: at(HOUR).toISOString(), now: NOW });
+    const judgeAuthorization = await createA6StandingRoleAuthorization({ policy: f.draft, core: f.core, role: "judge",
+      context: contextFor(f.draft, f.material, "judge"), reviewerAuthorization, now: NOW });
+    await expect(assembleA6StandingPolicy({ policy: f.draft, core: f.core, reviewerAuthorization, judgeAuthorization, now: at(2 * HOUR) }))
+      .rejects.toThrow(/refused by the shipped validator \(a6_standing_role_binding_invalid\)/);
+    // And the judge will not countersign a reviewer authorization that is no longer valid.
+    await expect(createA6StandingRoleAuthorization({ policy: f.draft, core: f.core, role: "judge", context: contextFor(f.draft, f.material, "judge"),
+      reviewerAuthorization, now: at(2 * HOUR) })).rejects.toThrow(/reviewer standing authorization is not currently valid/);
+  });
+
+  it("reads the owner only from an exact scoped-run configuration, under the bridge's own owner rule", () => {
+    const build = (scopedRun) => buildA6StandingCore({ policyId: "x", scopedRun, windowStart: at(-HOUR).toISOString(), windowEnd: at(HOUR).toISOString(), maxRenewals: 6 });
+    const { timeoutMs: _missing, ...missing } = SCOPED_RUN;
+    for (const bad of [missing, { ...SCOPED_RUN, extra: true }, { ...SCOPED_RUN, type: "scoped-run" }, { ...SCOPED_RUN, owner: "a".repeat(161) }]) {
+      expect(() => build(bad)).toThrow(/scoped-run configuration is invalid/);
+    }
+    expect(build({ ...SCOPED_RUN, owner: "a".repeat(160) }).ownerPrincipalId).toHaveLength(160);
+  });
+
   it("the CLI writes the core from a protected scoped-run file and the complete policy from protected inputs, write-once", async () => {
     const f = await fixture();
     const { reviewerAuthorization, judgeAuthorization } = await signAll(f);

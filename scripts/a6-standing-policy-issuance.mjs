@@ -23,6 +23,8 @@ import { assertRoleContext } from "./a6-authority-issuance.mjs";
 
 const fail = (reason) => { throw new TypeError("A6 standing policy: " + reason); };
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+// The bridge's own owner rule (freshness-maintenance-bridge.mjs `TOKEN`): an owner it would refuse is refused here.
+const OWNER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CORE_KEYS = ["capabilities", "localOccurrence", "maxCatchupsPerOccurrence", "maxRenewals", "ownerEpoch",
   "ownerPrincipalId", "policyId", "schemaVersion", "timezone", "type", "windowEnd", "windowStart"];
 const SCOPED_RUN_KEYS = ["schemaVersion", "type", "maintenanceRoot", "owner", "epoch", "policyFile", "nativeReleaseDirectory",
@@ -61,7 +63,7 @@ export function validateA6StandingCore(core) {
 
 export function scopedRunOwner(scopedRun) {
   if (sortedKeys(scopedRun) !== [...SCOPED_RUN_KEYS].sort().join("|") || scopedRun.schemaVersion !== 1
-    || scopedRun.type !== "production-scoped-run" || !ID.test(scopedRun.owner || "")
+    || scopedRun.type !== "production-scoped-run" || !OWNER.test(scopedRun.owner || "")
     || !Number.isSafeInteger(scopedRun.epoch) || scopedRun.epoch < 1) fail("scoped-run configuration is invalid");
   return { ownerPrincipalId: scopedRun.owner, ownerEpoch: scopedRun.epoch };
 }
@@ -110,6 +112,13 @@ export async function createA6StandingRoleAuthorization({ policy: policyInput, c
   let nonce;
   if (role === "judge") {
     await verifyRoleAuthorization(reviewerAuthorization, { core, policy, role: "reviewer" });
+    // Countersign only a reviewer authorization that is itself currently valid and inside the window.
+    const reviewerIssued = iso(reviewerAuthorization.issuedAt);
+    const reviewerExpires = iso(reviewerAuthorization.expiresAt);
+    if (reviewerIssued === null || reviewerExpires === null || reviewerIssued < Date.parse(core.windowStart)
+      || reviewerExpires > Date.parse(core.windowEnd) || reviewerIssued > issued + 300_000 || issued >= reviewerExpires) {
+      fail("reviewer standing authorization is not currently valid");
+    }
     nonce = reviewerBinding(reviewerAuthorization);
   } else {
     if (reviewerAuthorization !== null) fail("the reviewer signs first and alone");
