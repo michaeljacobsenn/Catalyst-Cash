@@ -42,7 +42,9 @@ function isHash(value) {
 }
 
 function readPinnedHistoricalBytes(root, pin, commit) {
-  const git = (args, encoding) => execFileSync("git", args, { cwd: root, encoding, stdio: ["ignore", "pipe", "ignore"] });
+  // Replace refs are ignored so a refusal names the real cause; the sha256 below is what carries integrity.
+  const git = (args, encoding) => execFileSync("git", args, { cwd: root, encoding, stdio: ["ignore", "pipe", "ignore"],
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_NO_REPLACE_OBJECTS: "1" } });
   let bytes = null;
   try {
     if (git(["rev-parse", "--verify", `${commit}^{commit}`], "utf8").trim() !== commit) return null;

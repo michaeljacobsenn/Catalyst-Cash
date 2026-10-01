@@ -14,7 +14,7 @@ export async function handleHealthRoute({
   cors,
   buildHeaders,
   DEFAULTS,
-  getCatalogControlReadiness = async () => ({ ready: true, errors: [] }),
+  getCatalogControlReadiness,
   getCatalogControlLiveReadiness = loadCatalogControlLiveReadiness,
   getCatalogServingReadiness = loadCatalogServingReadiness,
 }) {

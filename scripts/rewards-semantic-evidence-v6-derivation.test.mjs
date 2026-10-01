@@ -114,6 +114,31 @@ describe("corrected v6 derivation", () => {
     expect(() => loadPinnedParentInputs(fixtureRoot())).toThrow("V6_PARENT_INPUT_PIN_FAILED: public/data/catalog.json");
   });
 
+  it("still refuses when the current REWARDS_CATALOG contract drifts from the one the parent artifact recorded, and only then", () => {
+    // The working-tree contract is still current input to the audit's targets and validator; a REWARDS_CATALOG
+    // drift must refuse, while other surfaces (e.g. the G0 census additions) may change.
+    const contractPath = path.join(ROOT, "catalog/surface-contract.json");
+    const realRead = fs.readFileSync;
+    const withContract = (mutate, run) => {
+      const contract = JSON.parse(realRead.call(fs, contractPath, "utf8")); mutate(contract);
+      const spy = vi.spyOn(fs, "readFileSync").mockImplementation((file, ...rest) =>
+        (path.resolve(String(file)) === contractPath ? (rest[0] ? JSON.stringify(contract) : Buffer.from(JSON.stringify(contract))) : realRead.call(fs, file, ...rest)));
+      try { return run(); } finally { spy.mockRestore(); }
+    };
+    const artifactBytes = fs.readFileSync(ARTIFACT_PATH); const artifact = JSON.parse(artifactBytes);
+    // The parent's own targets, from the sandboxed historical v5 worker, exactly as the derivation passes them.
+    const historicalTargets = historicalWorker(artifact).targets;
+    const validate = () => validatePinnedParentSnapshot({ artifact, artifactBytes, ...loadPinnedParentInputs(ROOT), historicalTargets });
+    const drifted = (drift) => withContract((contract) => drift(contract.surfaces.find((surface) => surface.id === "REWARDS_CATALOG")), validate);
+    // The validator now reports the surface-contract drift, which is outside the parent's exact expected-error set.
+    expect(() => drifted((surface) => { surface.reviewNote = "drifted"; })).toThrow("V6_PARENT_VALIDATOR_ERRORS_UNEXPECTED");
+    expect(() => drifted((surface) => { surface.freshness.tightDays += 1; })).toThrow("V6_PARENT_VALIDATOR_ERRORS_UNEXPECTED");
+    // Control: the substitution itself, with no change, is accepted.
+    expect(() => withContract(() => {}, validate)).not.toThrow();
+    expect(() => withContract((contract) => { contract.surfaces.find((surface) => surface.id !== "REWARDS_CATALOG").owner = "someone-else"; }, validate))
+      .not.toThrow();
+  });
+
   it("binds parent object identity to exact trusted bytes", () => {
     const artifactBytes = fs.readFileSync(ARTIFACT_PATH); const artifact = JSON.parse(artifactBytes); const altered = structuredClone(artifact); altered.generatedAt = "2026-01-01T00:00:00.000Z";
     expect(() => validatePinnedParentSnapshot({ artifact: altered, artifactBytes, ...loadPinnedParentInputs(ROOT), historicalTargets: buildRewardsEvidenceTargets(JSON.parse(fs.readFileSync(CATALOG_PATH))) })).toThrow("V6_PARENT_ARTIFACT_OBJECT_BYTES_MISMATCH");

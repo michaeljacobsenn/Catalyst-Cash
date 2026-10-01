@@ -1,6 +1,5 @@
 import { getMissingCatalogReadinessWorkerBindings } from "../lib/runtimeConfig.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
-
 import {
   ACTIONABLE_COUNT_KEYS,
   ADAPTER_STATUS_COUNT_KEYS,
@@ -20,6 +19,11 @@ import {
 } from "./catalogControlSchema.js";
 import { hasExactKeys, isPlainRecord } from "./catalogControlValidation.js";
 import { getStorageSchemaErrors } from "./catalogControlStorageSchema.js";
+import { catalogRecordControlBindingFromEnv, validateCatalogRecordControlBinding } from "./catalogRecordControlBinding.js";
+import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
 
 export const REQUIRED_STORAGE_COLUMNS = Object.freeze({
   catalog_control_runs: Object.freeze([
@@ -112,11 +116,6 @@ export const CATALOG_CONTROL_RUN_SELECT_COLUMNS = [
   "adapter_current", "adapter_currentness_blocker_count", "adapter_status_counts_json",
   "counts_json", "currentness_json", "payload_json",
 ].join(", ");
-import { catalogRecordControlBindingFromEnv, validateCatalogRecordControlBinding } from "./catalogRecordControlBinding.js";
-import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
-import {
-  ACTIVE_CATALOG_SIGNING_KEY_ID,
-} from "../../../shared/catalogSigningKeys.js";
 
 const MAX_COUNTER = 10_000_000;
 const CATALOG_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{80,4096}$/;
