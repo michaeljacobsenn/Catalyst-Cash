@@ -384,6 +384,10 @@ describe("two-card pilot: the production authority path through seven days (virt
     { groups: [8, 8], retries: { 3: [1, 0] }, exhaustedOn: null },
     { groups: [8, 8], retries: { 2: [1, 0], 5: [1, 0] }, exhaustedOn: 7 },
     { groups: [14, 14], retries: { 1: [1, 1], 2: [1, 1], 3: [1, 1], 4: [1, 1], 5: [1, 1], 6: [1, 1], 7: [1, 1] }, exhaustedOn: null },
+    // One transient failure costs a burst of up to 4 attempts (3 extra starts; secure-transport under admission).
+    { groups: [8, 8], retries: { 3: [3, 0] }, exhaustedOn: 6 },
+    { groups: [10, 10], retries: { 3: [3, 0] }, exhaustedOn: null },
+    { groups: [10, 10], retries: { 3: [3, 0], 5: [1, 0] }, exhaustedOn: 7 },
   ])("allocation $groups with retries $retries is exhausted on day $exhaustedOn", async ({ groups, retries, exhaustedOn }) => {
     const f = await prepare({ futureGroupStarts: groups });
     await report(f, { attemptId: "attempt-R", completedAt: new Date(R + 3 * HOUR) });
