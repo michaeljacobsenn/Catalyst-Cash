@@ -113,6 +113,15 @@ describe("record-judge signing custody: a credential reference, resolved by the 
         decision: ack.decision, issuedAt: ack.approvedAt, trustStore: JSON.parse(fs.readFileSync(f.trust.trustPolicy.trustStorePath, "utf8")),
         verificationTime: new Date(ack.approvedAt) })).toThrow();
     }
+    // The control packet the judge signs names the governed release, so scoped capture liveness can pin
+    // the release to the configured policy: exactly the v2 packet for this release, and not another's.
+    const { officialHostHashJson } = await f.native("lib/official-host-role-auth.mjs");
+    const packetFor = (releaseBindingHash) => officialHostHashJson({ schemaVersion: 2, type: "scoped-pilot-anchor-renewal-control",
+      appSnapshotCommit: SNAPSHOT, stateRoot: f.stateRoot, releaseBindingHash, proofAttemptId: published.attempt.attemptId });
+    for (const ack of acknowledgements) {
+      expect(ack.controlPacketCanonicalHash).toBe(packetFor("4".repeat(64)));
+      expect(ack.controlPacketCanonicalHash).not.toBe(packetFor("5".repeat(64)));
+    }
     // The key never appears in what the signer returns.
     const credential = JSON.parse(fs.readFileSync(f.trust.provisioned.judgeSigningCredentialPath, "utf8"));
     expect(JSON.stringify(acknowledgements)).not.toContain(credential.privateKeyPkcs8Base64);

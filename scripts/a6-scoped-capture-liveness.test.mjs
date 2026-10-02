@@ -79,6 +79,54 @@ describe("scoped capture liveness: every guard, isolated", () => {
       .toBe("a6_capture_liveness_judge_receipt_time_invalid");
   });
 
+  it("refuses approvals signed after the judge key's validity ended", async () => {
+    const f = await fixture();
+    const ended = { ...f.policy, roleKeys: { ...f.policy.roleKeys, judge: { ...f.policy.roleKeys.judge, validUntil: f.now.toISOString() } } };
+    expect(await refusal(verifyScopedCaptureLiveness(await f.report({}, ended), { policy: ended, now: f.now })))
+      .toBe("a6_capture_liveness_judge_receipt_time_invalid");
+  });
+
+  it("refuses a judge receipt that outlives one judge-receipt lifetime (60 min)", async () => {
+    const f = await fixture();
+    const long = (receipt) => ({ ...receipt, expiresAt: new Date(Date.parse(receipt.issuedAt) + 61 * MINUTE).toISOString() });
+    expect(await refusal(verifyScopedCaptureLiveness(await f.report({ receiptTransform: long }), { policy: f.policy, now: f.now })))
+      .toBe("a6_capture_liveness_judge_receipt_time_invalid");
+  });
+
+  it("refuses a validly signed receipt from another actor or for another capability", async () => {
+    const f = await fixture();
+    for (const change of [{ actor: "catalog-maintenance-reviewer" }, { capability: "APPROVE_OFFICIAL_HOST" }]) {
+      const altered = (receipt) => ({ ...receipt, ...change });
+      expect(await refusal(verifyScopedCaptureLiveness(await f.report({ receiptTransform: altered }), { policy: f.policy, now: f.now })), JSON.stringify(change))
+        .toBe("a6_capture_liveness_judge_receipt_invalid");
+    }
+  });
+
+  it("refuses a validly signed decision other than APPROVED", async () => {
+    const f = await fixture();
+    const rejected = (ack) => ({ ...ack, decision: "REJECTED" });
+    expect(await refusal(verifyScopedCaptureLiveness(await f.report({ ackTransform: rejected }), { policy: f.policy, now: f.now })))
+      .toBe("a6_capture_liveness_acknowledgement_invalid");
+  });
+
+  it("refuses approvals made more than five minutes after the reported completion", async () => {
+    const f = await fixture();
+    const completedAt = new Date(f.now.getTime() - 20 * MINUTE).toISOString();
+    const approvedAt = new Date(f.now.getTime() - 14 * MINUTE).toISOString();
+    expect(await refusal(verifyScopedCaptureLiveness(await f.report({ completedAt, approvedAt }), { policy: f.policy, now: f.now })))
+      .toBe("a6_capture_liveness_acknowledgement_time_invalid");
+    const withinSkew = new Date(f.now.getTime() - 16 * MINUTE).toISOString();
+    await expect(verifyScopedCaptureLiveness(await f.report({ completedAt, approvedAt: withinSkew }), { policy: f.policy, now: f.now }))
+      .resolves.toMatchObject({ attemptId: "attempt-guard" });
+  });
+
+  it("refuses a consistent report signed by a key that is not the policy's judge key", async () => {
+    const f = await fixture();
+    const impostor = { credentialId: f.policy.roleKeys.judge.credentialId, privateKey: crypto.generateKeyPairSync("ed25519").privateKey };
+    expect(await refusal(verifyScopedCaptureLiveness(await f.report({ judge: impostor }), { policy: f.policy, now: f.now })))
+      .toBe("a6_capture_liveness_judge_signature_invalid");
+  });
+
   it("refuses approvals signed for another governed release", async () => {
     const f = await fixture();
     expect(await refusal(verifyScopedCaptureLiveness(await f.report({ releaseBindingHash: "e".repeat(64) }), { policy: f.policy, now: f.now })))

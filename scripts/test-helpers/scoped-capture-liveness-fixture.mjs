@@ -38,8 +38,13 @@ export function semanticProofOf(binding) {
     sourceAuthority: binding.sourceAuthority, sources: binding.sources.map((source) => ({ ...source })), assertions: structuredClone(binding.assertions) };
 }
 
-/** The acknowledgement the production signer would return for `binding`. */
-export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit, stateRoot, releaseBindingHash, judge }) {
+/**
+ * The acknowledgement the production signer would return for `binding`. `ackTransform` and
+ * `receiptTransform` alter the ack or the receipt before they are hashed and signed, so a guard
+ * test can present one wrong property under a valid signature.
+ */
+export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit, stateRoot, releaseBindingHash, judge,
+  ackTransform = (ack) => ack, receiptTransform = (receipt) => receipt }) {
   const semanticProofHash = hashJson(semanticProofOf(binding));
   const proofSourceId = binding.sources[0].sourceId;
   const controlPacketCanonicalHash = hashJson({ schemaVersion: 2, type: "scoped-pilot-anchor-renewal-control", appSnapshotCommit, stateRoot,
@@ -51,20 +56,20 @@ export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt
   const assignment = { schemaVersion: 1, type: "catalog-record-judge-proof-assignment", surfaceId: binding.surfaceId, recordId: binding.recordId,
     recordValueHash: binding.recordValueHash, proofTargetHash: binding.proofTargetHash, semanticProofHash, judgeProofPackageCanonicalHash,
     controlCandidateCanonicalHash, controlPacketCanonicalHash, proofType: "SAME_SOURCE_OBSERVATION", proofAttemptId: attemptId, proofSourceId };
-  const ack = { schemaVersion: 4, type: "catalog-record-judge-ack", eventId, surfaceId: binding.surfaceId, recordId: binding.recordId,
+  const ack = ackTransform({ schemaVersion: 4, type: "catalog-record-judge-ack", eventId, surfaceId: binding.surfaceId, recordId: binding.recordId,
     recordContractHash: sha256("contract"), recordValueHash: binding.recordValueHash, proofTargetHash: binding.proofTargetHash, semanticProofHash,
     judgeProofPackageCanonicalHash, recordJudgeAssignmentCanonicalHash: hashJson(assignment), controlCandidateCanonicalHash, controlPacketCanonicalHash,
     proofType: "SAME_SOURCE_OBSERVATION", proofAttemptId: attemptId, proofSourceId,
     contentHashes: sortedUnique(binding.sources.map((source) => source.contentHash)),
     officialHostApprovalHashes: sortedUnique(binding.sources.map((source) => source.officialHostApprovalHash)),
-    eventScopeHash: null, judge: "catalog-maintenance-judge", decision: "APPROVED", approvedAt };
+    eventScopeHash: null, judge: "catalog-maintenance-judge", decision: "APPROVED", approvedAt });
   const { eventScopeHash: _pending, ...scopeFields } = ack;
   ack.eventScopeHash = hashJson({ schemaVersion: 1, type: "catalog-record-judge-event-scope",
     ...Object.fromEntries(EVENT_SCOPE_FIELDS.map((name) => [name, scopeFields[name]])) });
-  const receiptCore = { schemaVersion: 1, type: "catalog-authenticated-role-receipt", credentialId: judge.credentialId, actor: "catalog-maintenance-judge",
-    capability: "APPROVE_CATALOG_RECORD", eventIds: [eventId], eventScopeHash: ack.eventScopeHash, subjectHash: hashJson(ack), decision: "APPROVED",
+  const receiptCore = receiptTransform({ schemaVersion: 1, type: "catalog-authenticated-role-receipt", credentialId: judge.credentialId, actor: "catalog-maintenance-judge",
+    capability: "APPROVE_CATALOG_RECORD", eventIds: [eventId], eventScopeHash: ack.eventScopeHash, subjectHash: hashJson(ack), decision: ack.decision,
     issuedAt: approvedAt, expiresAt: new Date(Date.parse(approvedAt) + 30 * 60_000).toISOString(),
-    nonce: crypto.randomBytes(18).toString("base64url"), signatureAlgorithm: "Ed25519" };
+    nonce: crypto.randomBytes(18).toString("base64url"), signatureAlgorithm: "Ed25519" });
   const signingBytes = Buffer.concat([Buffer.from("CATALYST_CATALOG_RECORD_JUDGE_ACK_V1", "utf8"), Buffer.from([0]),
     Buffer.from(hashJson(receiptCore), "hex")]);
   const signedBase = { ...ack, authenticatedApproverReceipt: { ...receiptCore,
@@ -74,11 +79,11 @@ export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt
 
 /** A SUCCEEDED report for `policy` (the Worker's configured policy) and the manifest's source groups. */
 export async function testCaptureLivenessReport({ policy, policyHash, sourceGroups, attemptId, completedAt, judge, tag = "a",
-  approvedAt = completedAt, bindingTransform = (binding) => binding, releaseBindingHash = policy.releaseBindingHash }) {
+  approvedAt = completedAt, bindingTransform = (binding) => binding, releaseBindingHash = policy.releaseBindingHash, ackTransform, receiptTransform }) {
   const bindings = testBindings(sourceGroups, { tag }).map(bindingTransform);
   const records = bindings.map((binding, index) => ({ recordId: binding.recordId, semanticProof: semanticProofOf(binding),
     acknowledgement: testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit: policy.appSnapshotCommit,
-      stateRoot: policy.stateRoot, releaseBindingHash, judge }) }));
+      stateRoot: policy.stateRoot, releaseBindingHash, judge, ackTransform, receiptTransform }) }));
   return { schemaVersion: 1, type: "a6-scoped-capture-liveness-report", scope: policy.scope, policyHash, releaseBindingHash: policy.releaseBindingHash,
     appSnapshotCommit: policy.appSnapshotCommit, stateRoot: policy.stateRoot, attemptId, outcome: "SUCCEEDED", completedAt,
     sourceGroups: structuredClone(sourceGroups), records, failure: null };

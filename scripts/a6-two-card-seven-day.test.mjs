@@ -31,6 +31,7 @@ import { A6_AUTHORITY_CONTROL_PATH, a6UnsignedAuthorityHash, verifySignedA6Autho
 import { admitA6PilotStart } from "../shared/a6PilotAllocation.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { loadCatalogControlLiveReadiness } from "../worker/src/routes/catalogControlLiveReadiness.js";
+import { scopedCaptureLivenessReady } from "../worker/src/routes/catalogControlCaptureLiveness.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
 import { AUTH_TOKEN, CONTROL_TOKEN, makePolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -325,6 +326,14 @@ describe("two-card pilot: the production authority path through seven days (virt
         endpoint: CAPTURE_LIVENESS_ENDPOINT, now: completedAt }), name).rejects.toThrow(/LOCAL_VERIFICATION_FAILED/);
       expect((await raw(body)).error, name).toBe(code);
     }
+    // A structurally perfect report, every hash consistent, signed by a key that is not the policy's judge key:
+    // only the signature check can refuse it.
+    const impostor = { credentialId: f.judge.credentialId, privateKey: crypto.generateKeyPairSync("ed25519").privateKey };
+    const forged = await testCaptureLivenessReport({ policy: f.policy, policyHash: f.policyHash, sourceGroups: MANIFEST.sourceGroups,
+      attemptId: "attempt-forged", completedAt: completedAt.toISOString(), judge: impostor });
+    await expect(postScopedCaptureLivenessReport({ report: forged, policy: f.policy, token: LIVENESS_TOKEN, fetchImpl: f.fetchImpl,
+      endpoint: CAPTURE_LIVENESS_ENDPOINT, now: completedAt })).rejects.toThrow(/judge_signature_invalid/);
+    expect(await raw(forged)).toMatchObject({ error: "a6_capture_liveness_judge_signature_invalid" });
     expect(f.sql.prepare("SELECT COUNT(*) AS n FROM catalog_control_capture_liveness").get().n).toBe(0);
     expect(await raw(good)).toMatchObject({ ok: true, duplicate: false });
     expect(await raw(good)).toMatchObject({ ok: true, duplicate: true });
@@ -342,6 +351,40 @@ describe("two-card pilot: the production authority path through seven days (virt
     ten.env.CATALOG_A6_ISSUANCE_POLICY_JSON = JSON.stringify({ ...ten.policy, scope: "EXACT_TEN_RECORD_CAPTURE" });
     expect(await report(ten, { attemptId: "attempt-ten", completedAt: new Date(R + 3 * HOUR) }).catch((error) => ({ status: "REFUSED", error: String(error) })))
       .toMatchObject({ status: "REFUSED" });
+  });
+
+  it("the route bounds failed reports, readiness honours the configured staleness, and the token is separate", async () => {
+    const f = await prepare();
+    const now = new Date(R + 3 * HOUR);
+    at(now);
+    const post = async (body, env = f.env) => {
+      const request = new Request(CAPTURE_LIVENESS_ENDPOINT, { method: "POST", body: JSON.stringify(body),
+        headers: { Authorization: `Bearer ${LIVENESS_TOKEN}`, "Content-Type": "application/json" } });
+      const response = await handleCatalogControlRoute({ request, url: new URL(CAPTURE_LIVENESS_ENDPOINT), env });
+      return { status: response.status, ...(await response.json()) };
+    };
+    // A failure needs no judge, but it is still bound to this policy, to the present and to freshness:
+    // a far-future FAILED report would otherwise block every later success.
+    const failed = (overrides) => ({ ...testFailedLivenessReport({ policy: f.policy, policyHash: f.policyHash, attemptId: "attempt-failed",
+      completedAt: now.toISOString() }), ...overrides });
+    expect(await post(failed({ completedAt: new Date(R + 30 * 24 * HOUR).toISOString() })))
+      .toMatchObject({ status: 422, error: "a6_capture_liveness_from_the_future" });
+    expect(await post(failed({ policyHash: "f".repeat(64) }))).toMatchObject({ status: 422, error: "a6_capture_liveness_policy_mismatch" });
+    expect(await post(failed({ completedAt: new Date(R - 28 * HOUR).toISOString() }))).toMatchObject({ status: 422, error: "a6_capture_liveness_stale" });
+    expect(f.sql.prepare("SELECT COUNT(*) AS n FROM catalog_control_capture_liveness").get().n).toBe(0);
+
+    // Readiness uses CATALOG_CONTROL_STALE_HOURS, as full-controller liveness does.
+    await report(f, { attemptId: "attempt-R", completedAt: now });
+    const later = new Date(now.getTime() + 2 * HOUR);
+    expect(await scopedCaptureLivenessReady(f.env, f.policy, later)).toMatchObject({ ready: true });
+    expect(await scopedCaptureLivenessReady({ ...f.env, CATALOG_CONTROL_STALE_HOURS: "1" }, f.policy, later))
+      .toMatchObject({ ready: false, reason: "a6_capture_liveness_stale" });
+
+    // The liveness token must differ from the scoped-report and compiler-delivery tokens.
+    for (const name of ["CATALOG_CONTROL_SCOPED_REPORT_TOKEN", "CATALOG_A6_COMPILER_DELIVERY_TOKEN"]) {
+      expect(await post(failed({}), { ...f.env, [name]: LIVENESS_TOKEN }), name)
+        .toMatchObject({ status: 503, error: "a6_capture_liveness_not_configured" });
+    }
   });
 
   it("caps renewals at the standing policy's maxRenewals", async () => {

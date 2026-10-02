@@ -5,7 +5,8 @@
 // What the authenticated reporter attests (its own bearer token, CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN),
 // and nothing else rests on its word: the outcome; for a FAILED report its attempt id, completion time
 // and stop code (a failure can only withdraw readiness); and the completion time of a success, which
-// must fall within one judge-receipt lifetime (60 min) after every approval it reports.
+// must fall between 5 minutes before (clock skew) and 60 minutes after (one judge-receipt lifetime)
+// every approval it reports.
 // What the official record judge signs (policy judge key, existing APPROVE_CATALOG_RECORD capability,
 // Ed25519 over the runtime's domain-separated receipt digest) and the Worker recomputes and pins to
 // its own configured policy: the control packet (snapshot, state root, governed release binding hash,
