@@ -453,7 +453,7 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   const outcomes = fs.readdirSync(path.join(f.stateRoot, "pilot-anchor-renewal", "anchor-days")).filter((name) => name.endsWith(".outcome.json"));
   assert.equal(outcomes.length, 1);
   const livenessReport = await reporter.buildScopedCaptureLivenessReport({ stateRoot: f.stateRoot, civilDate: outcomes[0].slice(0, 10),
-    policy: livenessPolicy, sourceGroups: pilot.sourceGroups });
+    policy: livenessPolicy, sourceGroups: pilot.sourceGroups, releaseDirectories: [descriptor.anchors.currentDirectory] });
   assert.equal(livenessReport.outcome, "SUCCEEDED");
   assert.equal(livenessReport.attemptId, latest.attempt_id);
   assert.deepEqual(livenessReport.records.map((entry) => entry.recordId).sort(), [...cohort].sort());

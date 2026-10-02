@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
 import { scopedCaptureLivenessAllowed, verifyScopedCaptureLiveness } from "../shared/a6ScopedCaptureLiveness.js";
 import { civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
+import { readPilotEnvironmentDescriptor } from "./freshness-pilot-environment.mjs";
 import { readCredentialReference } from "./freshness-notification-credential.mjs";
 
 export const CAPTURE_LIVENESS_ENDPOINT = "https://api.catalystcash.app/api/admin/catalog-control/capture-liveness";
@@ -57,11 +58,30 @@ function semanticProofOf(binding) {
     assertions: structuredClone(binding.assertions) };
 }
 
+// The day's release, found by identity: after registration it is moved from staging into the
+// directory the scoped run reads, and a later day's promotion renames it aside. Only a directory
+// whose manifest names the receipt's own release id and bundle hash is accepted.
+function locateRelease(receipt, searchDirectories) {
+  const candidates = [receipt.directory];
+  for (const directory of searchDirectories) {
+    candidates.push(directory);
+    const parent = path.dirname(directory);
+    const prefix = path.basename(directory) + ".superseded-";
+    try { for (const name of fs.readdirSync(parent)) if (name.startsWith(prefix)) candidates.push(path.join(parent, name)); } catch { /* absent parent: nothing to search */ }
+  }
+  for (const candidate of candidates) {
+    let manifest = null;
+    try { manifest = JSON.parse(fs.readFileSync(path.join(candidate, "manifest.json"), "utf8")); } catch { continue; }
+    if (manifest?.releaseId === receipt.releaseId && manifest?.bundleCanonicalHash === receipt.bundleCanonicalHash) return candidate;
+  }
+  return fail("RELEASE_NOT_FOUND", `release ${receipt.releaseId} is in none of ${candidates.length} candidate directories`);
+}
+
 /**
  * The report for one civil day's renewal outcome. `policy` is the issuance policy the Worker is
  * configured with; `sourceGroups` the pilot manifest's (they must hash to the policy's).
  */
-export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, policy: policyInput, sourceGroups }) {
+export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, policy: policyInput, sourceGroups, releaseDirectories = [] }) {
   const policy = validateA6IssuancePolicy(policyInput);
   if (!scopedCaptureLivenessAllowed(policy)) fail("SCOPE_NOT_APPROVED");
   const days = path.join(stateRoot, RENEWAL_JOURNAL_DIRECTORY, "anchor-days");
@@ -75,8 +95,10 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
     const attemptId = TOKEN.test(outcome.meteredAttemptId || "") ? outcome.meteredAttemptId : `anchor-failed-${civilDate}`;
     return { ...common, attemptId, outcome: "FAILED", completedAt: claim.claimedAt, sourceGroups: null, records: [], failure: { stoppedAt } };
   }
-  const directory = outcome.receipt?.directory;
-  if (typeof directory !== "string" || !path.isAbsolute(directory)) fail("OUTCOME_RECEIPT_INVALID");
+  const receipt = outcome.receipt;
+  if (typeof receipt?.directory !== "string" || !path.isAbsolute(receipt.directory) || typeof receipt.releaseId !== "string"
+    || typeof receipt.bundleCanonicalHash !== "string") fail("OUTCOME_RECEIPT_INVALID");
+  const directory = locateRelease(receipt, releaseDirectories);
   const bridge = readProtectedJson(path.join(directory, "receipt-bridge.json"), "receipt bridge", { private: false });
   const acknowledgements = embeddedArtifact(bridge, "judge-acknowledgements.json");
   const bindings = embeddedArtifact(bridge, "receipt-bindings.json");
@@ -121,8 +143,9 @@ async function main(argv) {
   const config = readAnchorRenewalConfiguration(path.resolve(values["--renewal-root"]));
   const policy = validateA6IssuancePolicy(readProtectedJson(path.resolve(values["--policy"]), "issuance policy"));
   const manifest = JSON.parse(fs.readFileSync(path.resolve(values["--manifest"]), "utf8"));
+  const descriptor = readPilotEnvironmentDescriptor(path.resolve(values["--renewal-root"]));
   const report = await buildScopedCaptureLivenessReport({ stateRoot: config.stateRoot, civilDate: values["--civil-date"] || civilDateOf(new Date()),
-    policy, sourceGroups: manifest.sourceGroups });
+    policy, sourceGroups: manifest.sourceGroups, releaseDirectories: [descriptor.anchors.currentDirectory] });
   if (values["--dry-run"]) {
     if (report.outcome === "SUCCEEDED") await verifyScopedCaptureLiveness(report, { policy });
     return { dryRun: true, outcome: report.outcome, attemptId: report.attemptId, completedAt: report.completedAt };
