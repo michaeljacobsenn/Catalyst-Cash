@@ -77,7 +77,7 @@ function rolePolicyBinding(context) {
   };
 }
 
-export function assertRoleContext(policy, role, context) {
+function assertRoleContext(policy, role, context) {
   if (a6AuthorityInternals.canonical(policy.roleKeys[role])
     !== a6AuthorityInternals.canonical(rolePolicyBinding(context))) {
     fail(role + " credential differs from the exact policy trust-store binding");

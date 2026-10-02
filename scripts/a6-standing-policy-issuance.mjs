@@ -1,32 +1,38 @@
-// Production operator tooling for the A6 capture standing policy.
+// Production operator tooling for the A6 capture standing policy (schema 2).
 //
 // A schema-2 issuance policy carries `standingPolicy`: the standing terms (owner, daily window,
-// renewal cap) plus one reviewer and one judge `AUTHORIZE_CAPTURE_STANDING_POLICY` Ed25519
-// authorization over their canonical hash. Every authority built from the policy embeds it, and
-// it is re-verified at assemble, by the Worker on issue and on every supersede, and by the runtime
-// at admission (`shared/a6CaptureStandingPolicy.js`). Until now only test support produced it.
+// renewal cap), the exact binding to the policy's scope and release, the two scoped standing role
+// keys, and one reviewer and one judge AUTHORIZE_CAPTURE_STANDING_POLICY Ed25519 authorization over
+// their canonical hash. It is re-verified at assemble, by the Worker on issue and on every
+// supersede, and by the runtime at admission (`shared/a6CaptureStandingPolicy.js`).
 //
-// Three steps, mirroring the per-authority review → judge → assemble flow:
-//   core      the unsigned standing terms; owner and epoch are read from the protected
-//             `scoped-run.json`, because admission requires them to match it exactly;
-//   authorize one role signs, with its own credential loaded through the verified runtime's role
-//             tooling and checked against the policy's exact role key and trust store (the same
-//             custody as `review`/`judge`); the judge signs only over a verified reviewer
-//             authorization and binds its nonce to it, as role packets do;
-//   assemble  the two authorizations are verified with the shipped validator and the complete
-//             policy is written. Nothing here holds a private key beyond the signing call.
+//   core      the unsigned terms: owner and epoch from the protected `scoped-run.json` (admission
+//             requires them to match it), the binding read from the draft policy, the role keys
+//             from the scoped standing trust file pinned by hash;
+//   authorize one role signs with its scoped standing credential, loaded under the standing
+//             custody rules (`a6-standing-credential.mjs`) and required to be exactly the key the
+//             core pins; the judge signs only over a currently valid reviewer authorization and
+//             binds its nonce to it;
+//   assemble  the shipped validator decides; the complete policy is written.
+// Official-host keys are never used here: they do not carry this capability.
 import crypto from "node:crypto";
 
-import { a6AuthorityInternals, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
-import { standingCoreHash, standingSigningBytes, validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
-import { assertRoleContext } from "./a6-authority-issuance.mjs";
+import { validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import {
+  a6StandingPolicyBinding,
+  STANDING_CAPABILITY,
+  standingCoreHash,
+  standingReviewerBindingNonce,
+  standingSigningBytes,
+  validateA6CaptureStandingPolicy,
+} from "../shared/a6CaptureStandingPolicy.js";
 
 const fail = (reason) => { throw new TypeError("A6 standing policy: " + reason); };
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 // The bridge's own owner rule (freshness-maintenance-bridge.mjs `TOKEN`): an owner it would refuse is refused here.
 const OWNER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-const CORE_KEYS = ["capabilities", "localOccurrence", "maxCatchupsPerOccurrence", "maxRenewals", "ownerEpoch",
-  "ownerPrincipalId", "policyId", "schemaVersion", "timezone", "type", "windowEnd", "windowStart"];
+const CORE_KEYS = ["binding", "capabilities", "localOccurrence", "maxCatchupsPerOccurrence", "maxRenewals", "ownerEpoch",
+  "ownerPrincipalId", "policyId", "roleKeys", "schemaVersion", "timezone", "type", "windowEnd", "windowStart"];
 const SCOPED_RUN_KEYS = ["schemaVersion", "type", "maintenanceRoot", "owner", "epoch", "policyFile", "nativeReleaseDirectory",
   "endpoint", "reportCredentialRef", "timeoutMs"];
 const ROLE = Object.freeze({ reviewer: "REVIEWER", judge: "JUDGE" });
@@ -37,21 +43,16 @@ function iso(value) {
   const parsed = Date.parse(value);
   return typeof value === "string" && Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
 }
-const reviewerBinding = (authorization) => Buffer.from(
-  crypto.createHash("sha256").update(a6AuthorityInternals.canonical(authorization)).digest("hex"), "hex").toString("base64url");
 
 function draftPolicy(policyInput) {
   const policy = validateA6IssuancePolicy(policyInput);
   if (policy.schemaVersion !== 2) fail("a standing policy belongs only to a schema-2 issuance policy");
-  const { reviewer, judge } = policy.roleKeys;
-  if (reviewer.credentialId === judge.credentialId || reviewer.principalId === judge.principalId
-    || reviewer.publicKeySpkiBase64 === judge.publicKeySpkiBase64) fail("reviewer and judge must be distinct credentials and principals");
   return policy;
 }
 
 export function validateA6StandingCore(core) {
-  if (sortedKeys(core) !== [...CORE_KEYS].sort().join("|") || core.schemaVersion !== 1 || core.type !== "a6-capture-standing-policy"
-    || !ID.test(core.policyId || "") || !ID.test(core.ownerPrincipalId || "") || !Number.isSafeInteger(core.ownerEpoch) || core.ownerEpoch < 1
+  if (sortedKeys(core) !== [...CORE_KEYS].sort().join("|") || core.schemaVersion !== 2 || core.type !== "a6-capture-standing-policy"
+    || !ID.test(core.policyId || "") || !OWNER.test(core.ownerPrincipalId || "") || !Number.isSafeInteger(core.ownerEpoch) || core.ownerEpoch < 1
     || core.timezone !== "America/New_York" || core.localOccurrence !== "09:00" || core.maxCatchupsPerOccurrence !== 1
     || !Number.isSafeInteger(core.maxRenewals) || core.maxRenewals < 1
     || JSON.stringify(core.capabilities) !== JSON.stringify(["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"])) fail("standing core is invalid");
@@ -68,9 +69,16 @@ export function scopedRunOwner(scopedRun) {
   return { ownerPrincipalId: scopedRun.owner, ownerEpoch: scopedRun.epoch };
 }
 
-export function buildA6StandingCore({ policyId, scopedRun, windowStart, windowEnd, maxRenewals }) {
+/** `standingRoleKeys` are the policy entries a pinned standing trust file yields (`standingPolicyRoleKeys`). */
+export async function buildA6StandingCore({ policyId, scopedRun, policy: policyInput, standingRoleKeys, windowStart, windowEnd, maxRenewals }) {
+  const policy = draftPolicy(policyInput);
+  for (const [role, principal] of [["reviewer", policy.roles.reviewerPrincipalId], ["judge", policy.roles.judgePrincipalId]]) {
+    if (standingRoleKeys?.[role]?.principalId !== principal || standingRoleKeys[role].capability !== STANDING_CAPABILITY) {
+      fail(role + " standing key must belong to the policy's " + role + " principal and carry only the standing capability");
+    }
+  }
   return validateA6StandingCore({
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "a6-capture-standing-policy",
     policyId,
     ...scopedRunOwner(scopedRun),
@@ -81,28 +89,39 @@ export function buildA6StandingCore({ policyId, scopedRun, windowStart, windowEn
     capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"],
     windowStart,
     windowEnd,
+    binding: await a6StandingPolicyBinding(policy),
+    roleKeys: { reviewer: { ...standingRoleKeys.reviewer }, judge: { ...standingRoleKeys.judge } },
   });
 }
 
-async function verifyRoleAuthorization(authorization, { core, policy, role }) {
-  const key = policy.roleKeys[role];
+async function verifyRoleAuthorization(authorization, { core, role }) {
+  const key = core.roleKeys[role];
   const { signatureBase64, ...unsigned } = authorization || {};
-  if (authorization?.role !== ROLE[role] || authorization.capability !== "AUTHORIZE_CAPTURE_STANDING_POLICY"
+  if (authorization?.role !== ROLE[role] || authorization.capability !== STANDING_CAPABILITY
     || authorization.policyId !== core.policyId || authorization.standingCoreHash !== await standingCoreHash(core)
     || authorization.credentialId !== key.credentialId || authorization.principalId !== key.principalId
     || typeof signatureBase64 !== "string"
     || !crypto.verify(null, Buffer.from(await standingSigningBytes(unsigned)),
       crypto.createPublicKey({ key: Buffer.from(key.publicKeySpkiBase64, "base64"), format: "der", type: "spki" }),
-      Buffer.from(signatureBase64, "base64"))) fail(role + " standing authorization does not verify against the policy role key");
+      Buffer.from(signatureBase64, "base64"))) fail(role + " standing authorization does not verify against the pinned standing key");
 }
 
+/** `context` comes from `loadA6StandingSigningContext` for the trust file the core pins. */
 export async function createA6StandingRoleAuthorization({ policy: policyInput, core: coreInput, role, context,
   reviewerAuthorization = null, expiresAt = null, now = new Date() }) {
   if (!Object.hasOwn(ROLE, role)) fail("role must be reviewer or judge");
   const policy = draftPolicy(policyInput);
   const core = validateA6StandingCore(coreInput);
-  assertRoleContext(policy, role, context);
-  const key = policy.roleKeys[role];
+  const key = core.roleKeys[role];
+  // The credential must be exactly the scoped key the core pins, for this role.
+  if (context?.role !== role || context.roleKey?.credentialId !== key.credentialId
+    || context.roleKey.publicKeySpkiBase64 !== key.publicKeySpkiBase64 || context.roleKey.trustStoreSha256 !== key.trustStoreSha256
+    || context.trustedKey?.capability !== STANDING_CAPABILITY) fail(role + " credential is not the pinned scoped standing key");
+  for (const official of [policy.roleKeys.reviewer, policy.roleKeys.judge]) {
+    if (official.credentialId === key.credentialId || official.publicKeySpkiBase64 === key.publicKeySpkiBase64) {
+      fail("an official-host key cannot sign a standing authorization");
+    }
+  }
   const issued = now.getTime();
   const expires = expiresAt === null ? Date.parse(core.windowEnd) : iso(expiresAt);
   if (!Number.isFinite(issued) || expires === null || issued < Date.parse(core.windowStart) || expires <= issued
@@ -111,24 +130,24 @@ export async function createA6StandingRoleAuthorization({ policy: policyInput, c
   }
   let nonce;
   if (role === "judge") {
-    await verifyRoleAuthorization(reviewerAuthorization, { core, policy, role: "reviewer" });
+    await verifyRoleAuthorization(reviewerAuthorization, { core, role: "reviewer" });
     // Countersign only a reviewer authorization that is itself currently valid and inside the window.
     const reviewerIssued = iso(reviewerAuthorization.issuedAt);
     const reviewerExpires = iso(reviewerAuthorization.expiresAt);
     if (reviewerIssued === null || reviewerExpires === null || reviewerIssued < Date.parse(core.windowStart)
-      || reviewerExpires > Date.parse(core.windowEnd) || reviewerIssued > issued + 300_000 || issued >= reviewerExpires) {
+      || reviewerExpires > Date.parse(core.windowEnd) || reviewerIssued > issued || issued >= reviewerExpires) {
       fail("reviewer standing authorization is not currently valid");
     }
-    nonce = reviewerBinding(reviewerAuthorization);
+    nonce = await standingReviewerBindingNonce(reviewerAuthorization);
   } else {
     if (reviewerAuthorization !== null) fail("the reviewer signs first and alone");
     nonce = crypto.randomBytes(18).toString("base64url");
   }
   const unsigned = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "a6-capture-standing-role-authorization",
     role: ROLE[role],
-    capability: "AUTHORIZE_CAPTURE_STANDING_POLICY",
+    capability: STANDING_CAPABILITY,
     policyId: core.policyId,
     standingCoreHash: await standingCoreHash(core),
     credentialId: key.credentialId,
@@ -140,7 +159,7 @@ export async function createA6StandingRoleAuthorization({ policy: policyInput, c
   };
   const authorization = { ...unsigned,
     signatureBase64: crypto.sign(null, Buffer.from(await standingSigningBytes(unsigned)), context.privateKey).toString("base64") };
-  await verifyRoleAuthorization(authorization, { core, policy, role });
+  await verifyRoleAuthorization(authorization, { core, role });
   return authorization;
 }
 
@@ -148,11 +167,8 @@ export async function assembleA6StandingPolicy({ policy: policyInput, core: core
   now = new Date() }) {
   const policy = draftPolicy(policyInput);
   const core = validateA6StandingCore(coreInput);
-  await verifyRoleAuthorization(reviewerAuthorization, { core, policy, role: "reviewer" });
-  await verifyRoleAuthorization(judgeAuthorization, { core, policy, role: "judge" });
-  if (judgeAuthorization.nonce !== reviewerBinding(reviewerAuthorization)) fail("judge authorization is not bound to the exact reviewer authorization");
   const standingPolicy = { ...core, reviewerAuthorization, judgeAuthorization };
-  try { await validateA6CaptureStandingPolicy(standingPolicy, { roleKeys: policy.roleKeys, now }); }
+  try { await validateA6CaptureStandingPolicy(standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys, now }); }
   catch (error) { fail("assembled standing policy is refused by the shipped validator (" + String(error?.message || error) + ")"); }
   return validateA6IssuancePolicy({ ...policy, standingPolicy });
 }

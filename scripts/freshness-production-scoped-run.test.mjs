@@ -17,7 +17,7 @@ import { initializeOutbox, outboxStatus } from "./freshness-notification-outbox.
 import { initializeScopedOccurrenceState, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { makeAuthority, makePolicy, makeStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
+import { makeAuthority, makePolicy, makeStandingPolicy, signTestStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
@@ -60,6 +60,8 @@ async function fixture({ now = NOW, validForMs, mode = null } = {}) {
   const standingPolicy = await makeStandingPolicy(material, { now: new Date(NOW) });
   const policy = await makePolicy(material, { standingPolicy, now: new Date(NOW) });
   policy.stateRoot = stateRoot; policy.ledgerPath = ledgerPath; policy.allocation.ledgerPath = ledgerPath;
+  // The standing policy binds the allocation (schema 2), so it is signed over the policy as finally edited.
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW) });
   const unsigned = { ...(await makeAuthority(material, policy, new Date(NOW), validForMs ? { validForMs } : {})), ...(mode ? { mode } : {}) };
   const authority = await signCatalogEnvelope(unsigned, { keyId: KEY_ID, privateKeyPkcs8: material.appPrivateKeyPkcs8 });
   const authorityBytes = Buffer.from(JSON.stringify(authority));

@@ -42,6 +42,7 @@ import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6A
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { getA6AuthorityReadiness } from "./catalogControlA6AuthorityReadiness.js";
 import { handleCatalogControlScopedOccurrenceRoute } from "./catalogControlScopedOccurrence.js";
+import { handleCatalogControlCaptureLivenessRoute } from "./catalogControlCaptureLiveness.js";
 
 export {
   flushCatalogControlAlerts,
@@ -226,6 +227,8 @@ export async function handleCatalogControlRoute({
 }) {
   const scopedOccurrenceResponse = await handleCatalogControlScopedOccurrenceRoute({ request, url, env });
   if (scopedOccurrenceResponse) return scopedOccurrenceResponse;
+  const captureLivenessResponse = await handleCatalogControlCaptureLivenessRoute({ request, url, env, workerLog });
+  if (captureLivenessResponse) return captureLivenessResponse;
   const compilerDeliveryResponse = await handleCatalogControlCompilerDeliveryRoute({
     request, url, env, workerLog,
   });

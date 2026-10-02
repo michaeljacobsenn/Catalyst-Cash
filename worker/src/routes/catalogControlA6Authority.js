@@ -22,6 +22,8 @@ import {
   parseBoundedHours,
   readRequestPayload,
 } from "./catalogControlSchema.js";
+import { scopedCaptureLivenessAllowed } from "../../../shared/a6ScopedCaptureLiveness.js";
+import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
 
 function loadPolicy(env) {
   const encoded = String(env?.CATALOG_A6_ISSUANCE_POLICY_JSON || "").trim();
@@ -29,6 +31,15 @@ function loadPolicy(env) {
     throw new TypeError("a6_authority_policy_not_configured");
   }
   return validateA6IssuancePolicy(JSON.parse(encoded));
+}
+
+// For the approved two-card scope only, verified scoped capture liveness may stand in for the
+// heartbeat-derived terms (captureReady, releaseBindingCurrent). Every other check — configuration
+// readiness, the capture release binding, the signer, the role and standing authorizations — is
+// unchanged, and full-controller readiness is never consulted or altered by it.
+export async function captureLivenessAlternative(env, policy, now = new Date()) {
+  if (!scopedCaptureLivenessAllowed(policy)) return false;
+  return (await scopedCaptureLivenessReady(env, policy, now)).ready === true;
 }
 
 function hasCaptureReleaseBinding(env, policy) {
@@ -51,6 +62,7 @@ export function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "C
     CATALOG_ADMIN_TOKEN: env?.CATALOG_ADMIN_TOKEN,
     CATALOG_A6_AUTHORITY_CONTROL_TOKEN: env?.CATALOG_A6_AUTHORITY_CONTROL_TOKEN,
     CATALOG_A6_AUTHORITY_TOKEN: env?.CATALOG_A6_AUTHORITY_TOKEN,
+    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: env?.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN,
     CATALOG_CONTROL_HEARTBEAT_TOKEN: env?.CATALOG_CONTROL_HEARTBEAT_TOKEN,
     CATALOG_CONTROL_STATUS_TOKEN: env?.CATALOG_CONTROL_STATUS_TOKEN,
     DISCORD_BOT_TOKEN: env?.DISCORD_BOT_TOKEN,
@@ -235,7 +247,7 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27),
       expectedCatalogControlBindingFromEnv(env),
     );
-    if (!readiness.ready || !evaluation.captureReady) {
+    if (!readiness.ready || !(evaluation.captureReady || (await captureLivenessAlternative(env, policy)))) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
@@ -272,6 +284,7 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
 export const catalogControlA6AuthorityInternals = Object.freeze({
    areAuthorityTokensSeparated,
    enforceAuthorityRateLimit,
+   captureLivenessAlternative,
    hasCaptureReleaseBinding,
    hasCurrentReleaseBinding,
   loadPolicy,

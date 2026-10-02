@@ -20,6 +20,7 @@ import {
 } from "./a6-authority-issuance.mjs";
 import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { assembleA6StandingPolicy, buildA6StandingCore, createA6StandingRoleAuthorization } from "./a6-standing-policy-issuance.mjs";
+import { loadA6StandingSigningContext, provisionA6StandingCredentials, readStandingTrust } from "./a6-standing-credential.mjs";
 
 const MAX_JSON_BYTES = 64 * 1024;
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -92,8 +93,8 @@ function parseArgs(args) {
   return { command, values };
 }
 
-async function roleContext(values, policy, role, flags = ["--runtime", "--policy", "--authority-core", "--credential", "--output"]) {
-  for (const flag of flags) {
+async function roleContext(values, policy, role) {
+  for (const flag of ["--runtime", "--policy", "--authority-core", "--credential", "--output"]) {
     if (!values[flag]) fail("missing " + flag);
   }
   const runtime = fs.realpathSync(values["--runtime"]);
@@ -242,14 +243,26 @@ export async function runA6AuthorityCli(args) {
       ...outputs,
     });
   }
-  // The capture standing policy (see a6-standing-policy-issuance.mjs): core → standing-review →
-  // standing-judge → standing-assemble, which writes the complete schema-2 issuance policy.
+  // The capture standing policy (see a6-standing-policy-issuance.mjs and a6-standing-credential.mjs):
+  // standing-provision (scoped keys; production use is a separately authorized custody action) →
+  // standing-core → standing-review → standing-judge → standing-assemble, which writes the policy.
+  if (command === "standing-provision") {
+    requireFlags(values, ["--directory", "--reviewer-principal", "--judge-principal", "--valid-from", "--valid-until"]);
+    const provisioned = provisionA6StandingCredentials({ directory: path.resolve(values["--directory"]),
+      reviewerPrincipalId: values["--reviewer-principal"], judgePrincipalId: values["--judge-principal"],
+      validFrom: values["--valid-from"], validUntil: values["--valid-until"] });
+    return { trustFile: provisioned.trustFilePath, trustStoreSha256: provisioned.trustStoreSha256 };
+  }
   if (command === "standing-core") {
-    requireFlags(values, ["--policy-id", "--scoped-run", "--window-start", "--window-end", "--max-renewals", "--output"]);
+    requireFlags(values, ["--policy", "--policy-id", "--scoped-run", "--standing-trust", "--standing-trust-sha256",
+      "--window-start", "--window-end", "--max-renewals", "--output"]);
     if (!/^[1-9][0-9]{0,3}$/.test(values["--max-renewals"])) fail("--max-renewals must be a positive integer");
-    return writeNew(values["--output"], buildA6StandingCore({
+    const { roleKeys } = readStandingTrust(path.resolve(values["--standing-trust"]), values["--standing-trust-sha256"]);
+    return writeNew(values["--output"], await buildA6StandingCore({
       policyId: values["--policy-id"],
       scopedRun: readJson(values["--scoped-run"]),
+      policy: readJson(values["--policy"]),
+      standingRoleKeys: roleKeys,
       windowStart: values["--window-start"],
       windowEnd: values["--window-end"],
       maxRenewals: Number(values["--max-renewals"]),
@@ -257,11 +270,14 @@ export async function runA6AuthorityCli(args) {
   }
   if (command === "standing-review" || command === "standing-judge") {
     const role = command === "standing-review" ? "reviewer" : "judge";
-    const policy = validateA6IssuancePolicy(readJson(values["--policy"] || fail("missing --policy")));
-    const context = await roleContext(values, policy, role, ["--runtime", "--policy", "--standing-core", "--credential", "--output"]);
+    requireFlags(values, ["--policy", "--standing-core", "--standing-trust", "--credential", "--output"]);
+    const core = readJson(values["--standing-core"]);
+    const pinned = core?.roleKeys?.[role]?.trustStoreSha256 || fail("standing core does not pin a " + role + " key");
+    const context = loadA6StandingSigningContext({ role, credentialPath: path.resolve(values["--credential"]),
+      trustFilePath: path.resolve(values["--standing-trust"]), expectedTrustSha256: pinned });
     return writeNew(values["--output"], await createA6StandingRoleAuthorization({
-      policy,
-      core: readJson(values["--standing-core"]),
+      policy: readJson(values["--policy"]),
+      core,
       role,
       context,
       reviewerAuthorization: role === "judge"

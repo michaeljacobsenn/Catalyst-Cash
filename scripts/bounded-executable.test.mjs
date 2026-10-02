@@ -8,6 +8,7 @@ import * as ledger from './acquisition-grant-ledger.mjs';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { offlineRoot, request, seed, campaignFixture, native, OFFLINE_SOURCE_LEDGER } from './test-helpers/bounded-offline.mjs';
+import { signTestStandingPolicy } from './test-helpers/a6-standing-test-signer.mjs';
 
 // The disposable ledger's baseline (431 for the historical manifest's lane, 453 for the two-record successor's).
 const B = ledger.readAcquisitionLedger(OFFLINE_SOURCE_LEDGER).starts;
@@ -76,25 +77,7 @@ test("signed physical-prefix checkpoint tolerates valid BROWSER rows without reb
 });
 test('generated runtime requires a signed standing policy and allocation for schema-3 authority', async t => {
   const f = await campaignFixture(t);
-  const standing = await native('lib/a6-capture-standing-policy.mjs');
   const now = new Date();
-  const core = {
-    schemaVersion: 1, type: 'a6-capture-standing-policy', policyId: 'offline-standing-policy',
-    ownerPrincipalId: 'offline-controller', ownerEpoch: 1,
-    windowStart: f.config.validFrom, windowEnd: f.config.validUntil,
-    timezone: 'America/New_York', localOccurrence: '09:00', maxCatchupsPerOccurrence: 1, maxRenewals: 1,
-    capabilities: ['CAPTURE_EXACT_COHORT', 'REPORT_SCOPED_OUTCOME'], reviewerAuthorization: null, judgeAuthorization: null,
-  };
-  const standingHash = await standing.standingCoreHash(core);
-  for (const role of ['reviewer', 'judge']) {
-    const key = f.roleAuthority.standingRoleKeys[role];
-    const authorization = { schemaVersion: 1, type: 'a6-capture-standing-role-authorization',
-      role: role.toUpperCase(), capability: 'AUTHORIZE_CAPTURE_STANDING_POLICY', policyId: core.policyId,
-      standingCoreHash: standingHash, credentialId: key.credentialId, principalId: key.principalId,
-      signatureAlgorithm: 'Ed25519', nonce: role + '-standing-nonce-0001', issuedAt: f.config.validFrom, expiresAt: f.config.validUntil };
-    core[role + 'Authorization'] = { ...authorization,
-      signatureBase64: crypto.sign(null, await standing.standingSigningBytes(authorization), f.roleAuthority.standingSigners[role]).toString('base64') };
-  }
   const allocation = { schemaVersion: 2, type: 'a6-pilot-start-allocation', allocationId: 'offline-schema3-allocation',
     appSnapshotCommit: f.config.appSnapshotCommit, manifestDigest: f.config.manifestDigest, runtimeRootHash: f.config.runtimeRootHash,
     selectionHash: f.config.selectionHash, sourceGroupsHash: f.config.sourceGroupsHash, releaseBindingHash: f.config.releaseBindingHash,
@@ -102,6 +85,9 @@ test('generated runtime requires a signed standing policy and allocation for sch
     ledgerPrefixRecords: B, ledgerPrefixStarts: B, globalConsumedStarts: B, pilotConsumedStarts: 0, groupConsumedStarts: Array(f.pilot.sourceGroups.length).fill(0),
     futurePilotStarts: 5 * f.pilot.sourceGroups.length, futureGroupStarts: Array(f.pilot.sourceGroups.length).fill(5),
     choiceARemainingStarts: CHOICE_A(f.pilot.sourceGroups.length), reserveStarts: 31, globalCeiling: 600 };
+  // Schema 2: scoped standing keys (never the official-host keys) bound to this exact authority.
+  const core = await signTestStandingPolicy({ ...f.config, allocation }, { windowStart: f.config.validFrom, windowEnd: f.config.validUntil,
+    maxRenewals: 1, owner: 'offline-controller', policyId: 'offline-standing-policy' });
   const schema3 = await f.sign({ ...f.config, schemaVersion: 3, standingPolicy: core, allocation });
   const authorization = await native('lib/bounded-pilot-authorization.mjs');
   await authorization.verifyBoundedPilotAuthorization(schema3, { offline: true, now });

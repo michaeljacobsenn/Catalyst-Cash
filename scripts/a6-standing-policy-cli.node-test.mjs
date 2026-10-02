@@ -76,28 +76,43 @@ test("standing-core → standing-review → standing-judge → standing-assemble
     const windowStart = new Date(Date.now() - 60_000).toISOString();
     const windowEnd = new Date(Date.now() + 8 * 86_400_000).toISOString();
 
-    const core = ok(["standing-core", "--policy-id", "two-card-standing-cli-test", "--scoped-run", file("scoped-run.json"),
-      "--window-start", windowStart, "--window-end", windowEnd, "--max-renewals", "6", "--output", file("standing-core.json")]);
-    assert.deepEqual([core.ownerPrincipalId, core.ownerEpoch, core.maxRenewals], ["catalystcash-mac-cycle", 1, 6]);
-    const role = (command, who, extra = []) => ["--runtime", runtime, "--policy", file("draft-policy.json"), "--standing-core", file("standing-core.json"),
-      "--credential", credential[who], ...extra, "--output", file(`${command}.json`)];
+    // Scoped standing credentials, provisioned by the production command (TEST keys, disposable directory).
+    const standingDirectory = path.join(work, "standing-keys");
+    const provision = cli(["standing-provision", "--directory", standingDirectory, "--reviewer-principal", roleKeys.reviewer.principalId,
+      "--judge-principal", roleKeys.judge.principalId, "--valid-from", new Date(Date.now() - 120_000).toISOString(),
+      "--valid-until", new Date(Date.now() + 9 * 86_400_000).toISOString()]);
+    assert.equal(provision.status, 0, provision.stderr);
+    const { trustFile, trustStoreSha256 } = JSON.parse(provision.stdout).output;
+    const standingCredential = { reviewer: path.join(standingDirectory, "a6-standing-reviewer-signing-credential.json"),
+      judge: path.join(standingDirectory, "a6-standing-judge-signing-credential.json") };
 
-    // Role separation, enforced by the commands themselves before anything is signed.
-    assert.match(cli(["standing-judge", ...role("standing-judge-early", "judge")]).stderr, /requires --reviewer-authorization/);
-    assert.match(cli(["standing-review", ...role("standing-review-wrong", "judge")]).stderr, /credential|HOST_SIGNING/);
+    const core = ok(["standing-core", "--policy", file("draft-policy.json"), "--policy-id", "two-card-standing-cli-test", "--scoped-run", file("scoped-run.json"),
+      "--standing-trust", trustFile, "--standing-trust-sha256", trustStoreSha256,
+      "--window-start", windowStart, "--window-end", windowEnd, "--max-renewals", "6", "--output", file("standing-core.json")]);
+    assert.deepEqual([core.ownerPrincipalId, core.ownerEpoch, core.maxRenewals, core.schemaVersion], ["catalystcash-mac-cycle", 1, 6, 2]);
+    assert.notEqual(core.roleKeys.judge.publicKeySpkiBase64, roleKeys.judge.publicKeySpkiBase64);
+    const role = (command, credentialPath, extra = []) => ["--policy", file("draft-policy.json"), "--standing-core", file("standing-core.json"),
+      "--standing-trust", trustFile, "--credential", credentialPath, ...extra, "--output", file(`${command}.json`)];
+
+    // Role separation and scoped custody, enforced by the commands themselves before anything is signed.
+    assert.match(cli(["standing-judge", ...role("standing-judge-early", standingCredential.judge)]).stderr, /requires --reviewer-authorization/);
+    assert.match(cli(["standing-review", ...role("standing-review-wrong", standingCredential.judge)]).stderr, /PATH_UNSAFE/);
+    // An official-host credential can never sign a standing authorization.
+    assert.match(cli(["standing-review", ...role("standing-review-official", credential.reviewer)]).stderr, /PATH_UNSAFE/);
     assert.equal(fs.existsSync(file("standing-review-wrong.json")), false);
 
-    const reviewer = ok(["standing-review", ...role("standing-review", "reviewer")]);
+    const reviewer = ok(["standing-review", ...role("standing-review", standingCredential.reviewer)]);
     assert.equal(reviewer.role, "REVIEWER");
-    assert.match(cli(["standing-judge", ...role("standing-judge-wrong", "reviewer", ["--reviewer-authorization", file("standing-review.json")])]).stderr,
-      /credential|HOST_SIGNING/);
-    const judge = ok(["standing-judge", ...role("standing-judge", "judge", ["--reviewer-authorization", file("standing-review.json")])]);
+    assert.match(cli(["standing-judge", ...role("standing-judge-wrong", standingCredential.reviewer, ["--reviewer-authorization", file("standing-review.json")])]).stderr,
+      /PATH_UNSAFE/);
+    const judge = ok(["standing-judge", ...role("standing-judge", standingCredential.judge, ["--reviewer-authorization", file("standing-review.json")])]);
     assert.equal(judge.role, "JUDGE");
     const policy = ok(["standing-assemble", "--policy", file("draft-policy.json"), "--standing-core", file("standing-core.json"),
       "--reviewer-authorization", file("standing-review.json"), "--judge-authorization", file("standing-judge.json"), "--output", file("issuance-policy.json")]);
-    await validateA6CaptureStandingPolicy(policy.standingPolicy, { roleKeys: policy.roleKeys });
+    await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
     // Write-once: the same output path cannot be overwritten with different bytes.
-    assert.notEqual(cli(["standing-core", "--policy-id", "other-policy", "--scoped-run", file("scoped-run.json"), "--window-start", windowStart,
+    assert.notEqual(cli(["standing-core", "--policy", file("draft-policy.json"), "--policy-id", "other-policy", "--scoped-run", file("scoped-run.json"),
+      "--standing-trust", trustFile, "--standing-trust-sha256", trustStoreSha256, "--window-start", windowStart,
       "--window-end", windowEnd, "--max-renewals", "6", "--output", file("standing-core.json")]).status, 0);
 
     // The policy the commands wrote carries an authority through the production commands.

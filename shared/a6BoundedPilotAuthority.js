@@ -289,7 +289,7 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
     || !exact(authority.roleAuthorizations, ["judge", "reviewer"])) fail("request_invalid");
   if (policy.schemaVersion === 2) {
     if (authority.schemaVersion !== 3 || canonical(authority.standingPolicy) !== canonical(policy.standingPolicy)) fail("standing_policy_invalid");
-    await validateA6CaptureStandingPolicy(policy.standingPolicy, { roleKeys: policy.roleKeys, now });
+    await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys, now });
   } else if (authority.schemaVersion !== 2) fail("request_invalid");
   if (authority.authorityEpoch === 1) {
     if (authority.supersedes !== null) fail("supersession_invalid");

@@ -52,7 +52,7 @@ import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
-import { standingCoreHash, standingSigningBytes } from "../shared/a6CaptureStandingPolicy.js";
+import { signTestStandingPolicy } from "./test-helpers/a6-standing-test-signer.mjs";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -81,23 +81,6 @@ async function keyPair(keyId) {
   return { publicKey, sign };
 }
 
-async function signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil }) {
-  const core = { schemaVersion: 1, type: "a6-capture-standing-policy", policyId: "environment-standing-policy",
-    ownerPrincipalId: owner, ownerEpoch: 1, windowStart: validFrom, windowEnd: validUntil,
-    timezone: "America/New_York", localOccurrence: "09:00", maxCatchupsPerOccurrence: 1, maxRenewals: 1,
-    capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"], reviewerAuthorization: null, judgeAuthorization: null };
-  const hash = await standingCoreHash(core);
-  for (const role of ["reviewer", "judge"]) {
-    const key = roleAuthority.standingRoleKeys[role];
-    const authorization = { schemaVersion: 1, type: "a6-capture-standing-role-authorization",
-      role: role.toUpperCase(), capability: "AUTHORIZE_CAPTURE_STANDING_POLICY", policyId: core.policyId,
-      standingCoreHash: hash, credentialId: key.credentialId, principalId: key.principalId,
-      signatureAlgorithm: "Ed25519", nonce: role + "-environment-standing-nonce-01", issuedAt: validFrom, expiresAt: validUntil };
-    core[role + "Authorization"] = { ...authorization,
-      signatureBase64: crypto.sign(null, await standingSigningBytes(authorization), roleAuthority.standingSigners[role]).toString("base64") };
-  }
-  return core;
-}
 
 test("the production environment, loaded from the verified snapshot checkout, drives renewal, registration, scoped processing and acceptance for one pilot day — and a qualification day does not count", async (t) => {
   assert.equal(process.env.OPTION_B_EXACT_TUPLE, "true", "exact governed harness required");
@@ -164,7 +147,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     ledgerPath: h.ledgerPath, ledgerPrefixSha256: sha256(ledgerPrefix), ledgerPrefixRecords: baseline + groups, ledgerPrefixStarts: baseline + groups,
     globalConsumedStarts: baseline + groups, pilotConsumedStarts: groups, groupConsumedStarts: Array(groups).fill(1),
     futurePilotStarts: 4 * groups, futureGroupStarts: Array(groups).fill(4), choiceARemainingStarts: 569 - baseline - 5 * groups, reserveStarts: 31, globalCeiling: 600 };
-  const standingPolicy = await signedStandingPolicy(roleAuthority, { owner, validFrom, validUntil });
+  let standingPolicy = { pending: true };
   const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope,
     appSnapshotCommit: pilot.applicationSnapshotCommit, manifestDigest: pilot.manifestDigest, runtimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
@@ -179,6 +162,9 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     watcherEnvironment, standingPolicy, allocation,
     budget: { baselineStarts: baseline + groups, choiceARemainingStarts: 569 - baseline - 5 * groups, globalCeiling: 600, pilotMaxStarts: 4 * groups, reserveStarts: 31, sourceGroupMaxStarts: 4 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
+  // Schema 2: scoped standing keys (never the official-host keys), bound to this exact policy.
+  standingPolicy = await signTestStandingPolicy(policy, { owner, windowStart: validFrom, windowEnd: validUntil, maxRenewals: 1, policyId: "environment-standing-policy" });
+  policy.standingPolicy = standingPolicy;
   const shared = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", lifecycleId, authorityId: lifecycleId + "-e1",
     authorityEpoch: 1, supersedes: null, scope, allocation, standingPolicy, closedAggregates: true,
     selectionAllowed: true, revoked: false, manifestDigest: pilot.manifestDigest, appSnapshotCommit: pilot.applicationSnapshotCommit,

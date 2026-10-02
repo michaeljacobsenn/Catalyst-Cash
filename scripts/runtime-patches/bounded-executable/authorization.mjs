@@ -152,8 +152,10 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
   if (authority.roles.reviewerPrincipalId !== trustStore.reviewer.principalId
     || authority.roles.judgePrincipalId !== trustStore.approver.principalId
     || !exact(authority.roleAuthorizations, ['judge', 'reviewer'])) fail('role trust principals invalid');
+  // The standing keys are the ones the Worker-signed authority carries in its standing policy;
+  // the official-host keys are passed only so a standing key can never be one of them.
   if (authority.schemaVersion === 3) await validateA6CaptureStandingPolicy(authority.standingPolicy, {
-    roleKeys: { reviewer: trustStore.reviewer, judge: trustStore.approver }, now,
+    subject: authority, officialRoleKeys: { reviewer: trustStore.reviewer, judge: trustStore.approver }, now,
   });
   verifyRoleAuthorization(authority.roleAuthorizations.reviewer, { authority, trustedKey: trustStore.reviewer,
     role: 'REVIEWER', actor: 'catalog-independent-safety-net', capability: 'REVIEW_OFFICIAL_HOST', now, restoreOnly });

@@ -8,7 +8,6 @@ import {
   a6IssuancePolicyHash,
 } from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
-import { standingCoreHash, standingSigningBytes } from "../../../shared/a6CaptureStandingPolicy.js";
 import { RateLimiter } from "../lib/aiQuota.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 
@@ -83,35 +82,26 @@ export async function signingMaterial() {
   };
 }
 
-export async function makeStandingPolicy(material, { now = new Date(), windowBeforeMs = 60 * 60_000, windowAfterMs = 60 * 60_000, maxRenewals = 8 } = {}) {
-  const windowStart = new Date(now.getTime() - windowBeforeMs).toISOString();
-  const windowEnd = new Date(now.getTime() + windowAfterMs).toISOString();
-  const standing = {
-    schemaVersion: 1, type: "a6-capture-standing-policy", policyId: "test-standing-policy",
-    ownerPrincipalId: "controller-owner", ownerEpoch: 1, windowStart, windowEnd,
-    timezone: "America/New_York", localOccurrence: "09:00", maxCatchupsPerOccurrence: 1, maxRenewals,
-    capabilities: ["CAPTURE_EXACT_COHORT", "REPORT_SCOPED_OUTCOME"], reviewerAuthorization: null, judgeAuthorization: null,
-  };
-  const hash = await standingCoreHash(standing);
-  for (const [role, principalId, credentialId, key] of [
-    ["reviewer", "reviewer-principal", "reviewer-credential", material.reviewer.privateKey],
-    ["judge", "judge-principal", "judge-credential", material.judge.privateKey],
-  ]) {
-    const core = { schemaVersion: 1, type: "a6-capture-standing-role-authorization",
-      role: role.toUpperCase(), capability: "AUTHORIZE_CAPTURE_STANDING_POLICY", policyId: standing.policyId,
-      standingCoreHash: hash, credentialId, principalId, signatureAlgorithm: "Ed25519",
-      nonce: role + "-standing-nonce-0001", issuedAt: windowStart, expiresAt: windowEnd };
-    standing[role + "Authorization"] = { ...core,
-      signatureBase64: toBase64(await webcrypto.subtle.sign("Ed25519", key, await standingSigningBytes(core))) };
-  }
-  return standing;
+// A standing policy is bound to the policy it belongs to (schema 2), so it can only be signed once
+// that policy exists. `makeStandingPolicy` therefore returns a request that `makePolicy` fulfils.
+const TEST_STANDING = Symbol("test-standing-policy-request");
+export async function makeStandingPolicy(_material, options = {}) {
+  return { [TEST_STANDING]: options };
 }
+
+export { signTestStandingPolicy } from "../../../scripts/test-helpers/a6-standing-test-signer.mjs";
+import { signTestStandingPolicy } from "../../../scripts/test-helpers/a6-standing-test-signer.mjs";
 
 // `now` must be the same clock the caller gives makeStandingPolicy/makeAuthority: the role
 // keys are valid for ±24 h around it, and a standing authorization issued at a fixed test
 // instant stops satisfying `issued >= key.validFrom` one day later if the keys float on
 // the real clock instead.
 export async function makePolicy(material, { standingPolicy = null, now = new Date() } = {}) {
+  const request = standingPolicy && standingPolicy[TEST_STANDING];
+  if (request) {
+    const policy = await makePolicy(material, { standingPolicy: { pending: true }, now });
+    return { ...policy, standingPolicy: await signTestStandingPolicy(policy, { now, ...request }) };
+  }
   const keyValidFrom = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
   const keyValidUntil = new Date(now.getTime() + 24 * 60 * 60_000).toISOString();
   return {
