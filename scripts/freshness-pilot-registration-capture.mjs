@@ -69,7 +69,12 @@ import { accountedStartAttribution, createAccountedRequestScheduler, readAcquisi
 import { templateSha256 } from "./freshness-pilot-source-registration.mjs";
 
 // Written grants for registration captures. Empty: no registration fetch is authorized.
-export const REGISTRATION_CAPTURE_AUTHORIZATIONS = Object.freeze([]);
+export const REGISTRATION_CAPTURE_AUTHORIZATIONS = Object.freeze([
+  Object.freeze({ approvalReference: "MJ-2026-10-02-Q1-PAYPAL", sourceUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+    registrationPolicyHash: "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf", maximumStarts: 6, expiresAt: "2026-10-05T04:00:00.000Z" }),
+  Object.freeze({ approvalReference: "MJ-2026-10-02-Q1-ONEPAY", sourceUrl: "https://www.onepay.com/credit-card",
+    registrationPolicyHash: "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf", maximumStarts: 6, expiresAt: "2026-10-05T04:00:00.000Z" }),
+]);
 export const REGISTRATION_CAPTURE_CAMPAIGN_PREFIX = ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES.registration;
 // The ingress makes one attempt per hop and follows at most five redirects: six starts at most.
 export const REGISTRATION_CAPTURE_MAXIMUM_STARTS = 6;
