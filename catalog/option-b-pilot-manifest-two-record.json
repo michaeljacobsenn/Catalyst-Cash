@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "type": "option-b-supervised-pilot-package",
-  "preparedAt": "2026-10-01T12:02:43.673Z",
-  "applicationSnapshotCommit": "78ba730698f922cc08e25a7e2b2bff0940c12ab1",
+  "preparedAt": "2026-10-02T00:44:50.839Z",
+  "applicationSnapshotCommit": "5969e12b08ea2239cf7a929556d448088151a988",
   "applicationSnapshot": {
-    "baseCommit": "78ba730698f922cc08e25a7e2b2bff0940c12ab1",
+    "baseCommit": "5969e12b08ea2239cf7a929556d448088151a988",
     "overlayFiles": {
       "src/modules/cardIncentiveRecommendation.ts": "993e44be9c2f45674f1e2be084463c45a66d0dfec91fc6a2b218d12f86f7eac5"
     },
-    "overlayDigest": "130760ea85f26cbd3a2820fcbee7ad017895394baeda04137fc5585168875369"
+    "overlayDigest": "55dde48b5a577cc1f8d08a9127bfaba486e15bc3ef19d659efcbc924f573f4a1"
   },
   "deliveryTarget": "LOCAL_SUPERVISED_PILOT_ADMISSION",
   "excludedDeliveryTargets": [
@@ -380,7 +380,7 @@
     "executableWatcherPatchSha256": "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa",
     "executableWatcherInputs": {
       "scripts/runtime-patches/bounded-executable/campaign.mjs": "e43ba7a856a1cc5edeef859c1ebdd2e5d85b13bd5c7998c25eb27c9bed3b4ced",
-      "scripts/runtime-patches/bounded-executable/authorization.mjs": "fd427dba44f5541e92254cce5ba90ee51520286fa5634d5f2275da32987e098a",
+      "scripts/runtime-patches/bounded-executable/authorization.mjs": "45748b6caae20bdb915175b62f2a86489fffc7edae6ece937aa21f4e52304fcc",
       "scripts/runtime-patches/bounded-executable/revocation-floor.mjs": "a91482aea15c9a4402ece6f1651e0a6825db7e3695cf31ea44688b01d7417130",
       "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
       "shared/catalogSigningKeys.js": "f1124009dd273baacfbcfa1656ffd6ebf3f37f2f8624834ee012e9431b806ca1",
@@ -389,7 +389,7 @@
       "shared/a6PilotAllocation.js": "468bfe952148dce6570837f70ea6214b38639d86e1e221ab818114498e4962e2",
       "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
       "scripts/a6-bounded-watcher-admission.mjs": "5de7c956faeed5506d51431b2c2c718798a2f8929d2e1d73ab9a9635a0ca618d",
-      "shared/a6CaptureStandingPolicy.js": "bec30df9dc646eddbf9a12600880395881bf2f4e387cc83a8099d586c6b1ef11",
+      "shared/a6CaptureStandingPolicy.js": "595e5c667373b0d63d582d8cf9ad81aa69f7c539048c27d503ac72f19bcdcf3c",
       "scripts/runtime-patches/bounded-executable/offline-network.mjs": "fe94427507ea1d0b333666605a68ad9622e5e273c178c215b73e4a4852a45cf7"
     },
     "watchPlanRecordContractHash": "8242fe6cccbf6988489dc30e44f9835593164569a4cccbaed6494d5755062953",
@@ -447,5 +447,5 @@
     "A record whose source changed carries no retained native preparation; its native proof is the governed capture at admission.",
     "The successor's inputs are explicit and verified: basis manifest (commit, sha256), applied corrections, census sha256, ledger baseline (starts, prefix sha256)."
   ],
-  "manifestDigest": "f8fe592b383880ffaa73f4bd3e74a0b9d7debeebd3d3669f3b9d1494d94b996e"
+  "manifestDigest": "061d6a89ea341bf3b3dd3227aaf8b4480aedfa0d78e9fa94a55a8a55c638bd4a"
 }
