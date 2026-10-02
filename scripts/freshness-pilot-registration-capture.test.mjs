@@ -113,10 +113,16 @@ beforeAll(async () => {
 afterAll(() => { f?.cleanup(); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
 describe("no grant, no request", () => {
-  it("the repository records no registration grant, and without one nothing is journalled, admitted or sent", async () => {
-    expect(REGISTRATION_CAPTURE_AUTHORIZATIONS).toEqual([]);
+  it("the repository records exactly Michael's two approved grants (2026-10-02), and without a grant nothing is journalled, admitted or sent", async () => {
+    expect(REGISTRATION_CAPTURE_AUTHORIZATIONS).toEqual([
+      { approvalReference: "MJ-2026-10-02-Q1-PAYPAL", sourceUrl: URL_, registrationPolicyHash: POLICY_HASH, maximumStarts: 6,
+        expiresAt: "2026-10-05T04:00:00.000Z" },
+      { approvalReference: "MJ-2026-10-02-Q1-ONEPAY", sourceUrl: "https://www.onepay.com/credit-card", registrationPolicyHash: POLICY_HASH,
+        maximumStarts: 6, expiresAt: "2026-10-05T04:00:00.000Z" },
+    ]);
+    expect(Object.isFrozen(REGISTRATION_CAPTURE_AUTHORIZATIONS) && REGISTRATION_CAPTURE_AUTHORIZATIONS.every(Object.isFrozen)).toBe(true);
     const ledger = ledgerAt("unauthorized.jsonl", 0);
-    const { run, journal } = await capture(ledger, REGISTRATION_CAPTURE_AUTHORIZATIONS);
+    const { run, journal } = await capture(ledger, []);
     const { error, seen } = await withNetwork([{ bytes: r1.bytes }], ledger, run);
     expect(error).toMatchObject({ code: "REGISTRATION_CAPTURE_UNAUTHORIZED" });
     expect(seen).toEqual([]);
