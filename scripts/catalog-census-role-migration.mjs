@@ -19,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v37.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v38.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +207,21 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  // v38.1 (C1: the two-card pilot's scoped capture liveness — its approved scope and the report, judge-receipt and
+  // semantic-source key sets — and the A6 capture standing policy schema 2's scoped standing credentials — the
+  // standing capability, the pinned role-key key set and the new standing keys — all owned by APP_RUNTIME_CONFIG as
+  // deterministic authorization protocol policy, as the A6 standing policy and pilot scopes are; additions and value
+  // mappings only) chains to the immutable v37.1 head, with its source reproduced at eee1a054, whose census equals
+  // the v37.1 target.
+  "catalog-census-role-migration-v38.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v37.1.json",
+    rawSha256: "eacc0698dafe1083641133545ecc0b8424b9752cebf4664d55fc4eb5d9b975ff",
+    artifactCanonicalHash: "ef4357a8ebf5ed04dfdb7faeb0e9e74add764da15611e3c698641da5b508b12d",
+    retainedAtCommit: "eee1a05426d1d732160ed7e6d339189d93b28070",
+    sourceCommit: "eee1a05426d1d732160ed7e6d339189d93b28070",
+    surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    surfaceContractSha256: "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a",
+  }),
   // v37.1 (G0: the live 764b0b00 Worker's parity signals — the six record-control binding vars, the market
   // per-IP limit and the signing-key pin probe, owned as the live lineage owns them — plus the pinned catalog
   // signing key rotated to catalog-p256-2026-07-30; additions and value mappings only) chains to the immutable

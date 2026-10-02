@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
   reproduceExactCatalogCensusSource,
@@ -15,7 +14,7 @@ import {
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
-import { buildCatalogFloorMigrationAuthorization, runSurfaceInventoryFloorCheck } from "./catalog-surface-floors.mjs";
+import { buildCatalogFloorMigrationAuthorization } from "./catalog-surface-floors.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V37_PATH = "catalog/census-role-migration-v37.1.json";
@@ -56,8 +55,9 @@ function selfHash(artifact) {
 }
 
 describe("v37.1 chained migration for live Worker parity (G0)", () => {
-  it("is the chain head and pins the byte-identical v36.1 predecessor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V37_PATH);
+  // v38.1 is now the chain head; the current-census authorization assertions moved
+  // to catalog-census-v38-capture-liveness.test.mjs with the head.
+  it("pins the byte-identical v36.1 predecessor", () => {
     expect(V37.schemaVersion).toBe(6);
     expect(chainPolicyFor(V37.migrationId)).toEqual({ artifactPath: V36_PATH, rawSha256: crypto.createHash("sha256").update(V36_RAW).digest("hex"),
       artifactCanonicalHash: V36.artifactCanonicalHash, retainedAtCommit: SOURCE_COMMIT, sourceCommit: SOURCE_COMMIT,
@@ -98,15 +98,11 @@ describe("v37.1 chained migration for live Worker parity (G0)", () => {
     expect(validate(selfHash(relabelled))).not.toEqual([]);
   });
 
-  it("requires the exact source at migration and floor authorization gates", () => {
+  it("requires the exact source at the floor authorization gate and refuses a substituted source", () => {
     const exact = reproduceExactCatalogCensusSource({ artifact: V37, root: ROOT });
     expect(exact.error).toBeUndefined();
-    const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath: V37_PATH });
-    expect(result.ok).toBe(true);
-    expect(validate(V37, result.summary, { sourceSummary: exact.sourceSummary, sourceSummaryRawBytes: exact.sourceSummaryRawBytes, sourceInputs: exact.sourceInputs })).toEqual([]);
+    expect(validate(V37, null, { sourceSummary: exact.sourceSummary, sourceSummaryRawBytes: exact.sourceSummaryRawBytes, sourceInputs: exact.sourceInputs })).toEqual([]);
     expect(buildCatalogFloorMigrationAuthorization({ artifact: V37, predecessorArtifact: V36, predecessorRawBytes: V36_RAW, resolveChainedArtifact, root: ROOT }))
-      .toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
-    expect(runSurfaceInventoryFloorCheck({ root: ROOT, migrationArtifactPath: V37_PATH }).migrationAuthorization)
       .toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
     const substituted = structuredClone(V37);
     substituted.sourceSnapshot.inventoryHash = "0".repeat(64);

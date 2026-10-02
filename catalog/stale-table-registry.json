@@ -197,6 +197,28 @@
     },
     {
       "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "ROLE_KEY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing role-key key set (each scoped standing credential the policy pins: capability, credential, principal, public key, trust store and validity) is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "STANDING_CAPABILITY",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 capture standing capability name that every pinned standing key and standing authorization must declare (and the official-host keys never carry) is a deterministic authorization protocol value governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
       "binding": "STANDING_KEYS",
       "kind": "table",
       "scope": "auto",
@@ -215,6 +237,50 @@
       "surface": "APP_RUNTIME_CONFIG",
       "reason": "The approved A6 pilot capture scopes (each a name, its exact record identities, authorization decision, campaign namespace and committed manifest file) are deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; they name which catalog records a bounded pilot may capture and contain no external catalog fact.",
       "reviewedAt": "2026-09-30",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "RECEIPT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness record-judge receipt key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "REPORT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness report key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "SCOPED_CAPTURE_LIVENESS_SCOPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The approved scoped capture-liveness scopes (the approved pilot scopes whose A6 issue and supersede checks may accept scoped capture liveness in place of full-controller liveness) are deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; they name which approved pilot scope may use it and contain no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "SEMANTIC_SOURCE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness semantic-proof source key set (the hashes and URL a record-judge acknowledgement binds for each source) is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; the source values themselves are recomputed from the registered sources and the key set contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
