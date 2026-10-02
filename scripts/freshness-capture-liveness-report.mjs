@@ -29,11 +29,13 @@ const fail = (code, detail = "") => {
   throw error;
 };
 
-function readProtectedJson(file, label) {
+// Private inputs (the outcome, claim and policy) must be 0600-style; the release's receipt bridge is
+// written world-readable by the release writer and is trusted for its signatures, not its mode.
+function readProtectedJson(file, label, { private: privateFile = true } = {}) {
   let stat;
   try { stat = fs.lstatSync(file); } catch { fail("INPUT_MISSING", label); }
-  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 || stat.size < 2 || stat.size > 4 * 1024 * 1024) {
-    fail("INPUT_UNPROTECTED", label + " must be a private regular file");
+  if (!stat.isFile() || stat.isSymbolicLink() || (privateFile && (stat.mode & 0o077) !== 0) || stat.size < 2 || stat.size > 4 * 1024 * 1024) {
+    fail("INPUT_UNPROTECTED", label + (privateFile ? " must be a private regular file" : " must be a regular file"));
   }
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { fail("INPUT_INVALID", label); }
 }
@@ -75,7 +77,7 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
   }
   const directory = outcome.receipt?.directory;
   if (typeof directory !== "string" || !path.isAbsolute(directory)) fail("OUTCOME_RECEIPT_INVALID");
-  const bridge = readProtectedJson(path.join(directory, "receipt-bridge.json"), "receipt bridge");
+  const bridge = readProtectedJson(path.join(directory, "receipt-bridge.json"), "receipt bridge", { private: false });
   const acknowledgements = embeddedArtifact(bridge, "judge-acknowledgements.json");
   const bindings = embeddedArtifact(bridge, "receipt-bindings.json");
   if (!Array.isArray(acknowledgements) || !Array.isArray(bindings) || acknowledgements.length !== bindings.length) fail("RECEIPT_BRIDGE_INCOMPLETE");

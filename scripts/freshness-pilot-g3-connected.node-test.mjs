@@ -71,6 +71,10 @@ import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { signTestStandingPolicy } from "./test-helpers/a6-standing-test-signer.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { verifyScopedCaptureLiveness } from "../shared/a6ScopedCaptureLiveness.js";
+import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
+import { scopedCaptureLivenessReady } from "../worker/src/routes/catalogControlCaptureLiveness.js";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -438,6 +442,37 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   assert.equal(scoped.execution.runtimeRoot, stagedRuntime);
   assert.equal(scoped.compiled.reportCapability.fullAnchor.nativeReleaseId, receipt.anchorReceipt.releaseId);
   assert.equal(scoped.compiled.accounting.selectedRecordCount, cohort.length);
+
+  // ================= scoped capture liveness, from this real renewal =================
+  // The real production record-judge signer (runtime custody, TEST trust) signed this day's
+  // acknowledgements. The production reporter builds the report from the renewal's durable outcome
+  // and release; the Worker's verifier and route must accept exactly that, for a two-card policy
+  // bound to this renewal's state root — the cross-check the Worker-level fixture cannot give.
+  const livenessPolicy = { ...policy, stateRoot: f.stateRoot };
+  const reporter = await import(pathToFileURL(path.join(cleanCheckout, "scripts/freshness-capture-liveness-report.mjs")).href);
+  const outcomes = fs.readdirSync(path.join(f.stateRoot, "pilot-anchor-renewal", "anchor-days")).filter((name) => name.endsWith(".outcome.json"));
+  assert.equal(outcomes.length, 1);
+  const livenessReport = await reporter.buildScopedCaptureLivenessReport({ stateRoot: f.stateRoot, civilDate: outcomes[0].slice(0, 10),
+    policy: livenessPolicy, sourceGroups: pilot.sourceGroups });
+  assert.equal(livenessReport.outcome, "SUCCEEDED");
+  assert.equal(livenessReport.attemptId, latest.attempt_id);
+  assert.deepEqual(livenessReport.records.map((entry) => entry.recordId).sort(), [...cohort].sort());
+  await verifyScopedCaptureLiveness(livenessReport, { policy: livenessPolicy });
+  await assert.rejects(verifyScopedCaptureLiveness({ ...livenessReport, attemptId: "another-attempt" }, { policy: livenessPolicy }),
+    /acknowledgement_invalid|acknowledgement_binding_invalid/);
+  const livenessDb = new DatabaseSync(":memory:");
+  for (const name of fs.readdirSync(path.join(ROOT, "worker/migrations")).filter((file) => file.endsWith(".sql")).sort()) {
+    livenessDb.exec(fs.readFileSync(path.join(ROOT, "worker/migrations", name), "utf8"));
+  }
+  const livenessEnv = { CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: "l".repeat(48), CATALOG_A6_ISSUANCE_POLICY_JSON: JSON.stringify(livenessPolicy),
+    DB: { prepare(query) { let args = []; const statement = { bind(...values) { args = values; return statement; },
+      async first() { return livenessDb.prepare(query).get(...args) ?? null; },
+      async run() { return { meta: { changes: Number(livenessDb.prepare(query).run(...args).changes) } }; } }; return statement; } } };
+  const posted = await reporter.postScopedCaptureLivenessReport({ report: livenessReport, policy: livenessPolicy, token: "l".repeat(48),
+    endpoint: reporter.CAPTURE_LIVENESS_ENDPOINT, fetchImpl: async (url, init) => handleCatalogControlRoute({
+      request: new Request(url, { method: init.method, headers: init.headers, body: init.body }), url: new URL(url), env: livenessEnv }) });
+  assert.deepEqual([posted.status, posted.httpStatus], ["ACCEPTED", 201], JSON.stringify(posted));
+  assert.equal((await scopedCaptureLivenessReady(livenessEnv, livenessPolicy)).ready, true);
 
   // ================= the same production capture, network denied =================
   const denied = await preparePilotRoot({ label: "denied", ...common });
