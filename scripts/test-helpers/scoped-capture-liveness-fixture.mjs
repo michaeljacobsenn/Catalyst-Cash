@@ -39,10 +39,11 @@ export function semanticProofOf(binding) {
 }
 
 /** The acknowledgement the production signer would return for `binding`. */
-export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit, stateRoot, judge }) {
+export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit, stateRoot, releaseBindingHash, judge }) {
   const semanticProofHash = hashJson(semanticProofOf(binding));
   const proofSourceId = binding.sources[0].sourceId;
-  const controlPacketCanonicalHash = hashJson({ schemaVersion: 1, type: "scoped-pilot-anchor-renewal-control", appSnapshotCommit, stateRoot, proofAttemptId: attemptId });
+  const controlPacketCanonicalHash = hashJson({ schemaVersion: 2, type: "scoped-pilot-anchor-renewal-control", appSnapshotCommit, stateRoot,
+    releaseBindingHash, proofAttemptId: attemptId });
   const controlCandidateCanonicalHash = hashJson({ schemaVersion: 1, type: "catalog-control-proof-candidate", controlPacketCanonicalHash,
     proofAttemptId: attemptId, proofSourceId });
   const judgeProofPackageCanonicalHash = sha256("proof-package:" + binding.recordId + attemptId);
@@ -72,11 +73,12 @@ export function testJudgeAcknowledgement({ binding, index, attemptId, approvedAt
 }
 
 /** A SUCCEEDED report for `policy` (the Worker's configured policy) and the manifest's source groups. */
-export async function testCaptureLivenessReport({ policy, policyHash, sourceGroups, attemptId, completedAt, judge, tag = "a" }) {
-  const bindings = testBindings(sourceGroups, { tag });
+export async function testCaptureLivenessReport({ policy, policyHash, sourceGroups, attemptId, completedAt, judge, tag = "a",
+  approvedAt = completedAt, bindingTransform = (binding) => binding, releaseBindingHash = policy.releaseBindingHash }) {
+  const bindings = testBindings(sourceGroups, { tag }).map(bindingTransform);
   const records = bindings.map((binding, index) => ({ recordId: binding.recordId, semanticProof: semanticProofOf(binding),
-    acknowledgement: testJudgeAcknowledgement({ binding, index, attemptId, approvedAt: completedAt, appSnapshotCommit: policy.appSnapshotCommit,
-      stateRoot: policy.stateRoot, judge }) }));
+    acknowledgement: testJudgeAcknowledgement({ binding, index, attemptId, approvedAt, appSnapshotCommit: policy.appSnapshotCommit,
+      stateRoot: policy.stateRoot, releaseBindingHash, judge }) }));
   return { schemaVersion: 1, type: "a6-scoped-capture-liveness-report", scope: policy.scope, policyHash, releaseBindingHash: policy.releaseBindingHash,
     appSnapshotCommit: policy.appSnapshotCommit, stateRoot: policy.stateRoot, attemptId, outcome: "SUCCEEDED", completedAt,
     sourceGroups: structuredClone(sourceGroups), records, failure: null };

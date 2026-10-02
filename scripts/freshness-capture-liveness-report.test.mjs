@@ -34,7 +34,7 @@ async function renewedDay({ promoteTo = "current" } = {}) {
   const judge = { credentialId: policy.roleKeys.judge.credentialId, privateKey: crypto.KeyObject.from(material.judge.privateKey) };
   const bindings = testBindings(MANIFEST.sourceGroups);
   const acknowledgements = bindings.map((binding, index) => testJudgeAcknowledgement({ binding, index, attemptId, approvedAt: generatedAt,
-    appSnapshotCommit: policy.appSnapshotCommit, stateRoot, judge }));
+    appSnapshotCommit: policy.appSnapshotCommit, stateRoot, releaseBindingHash: policy.releaseBindingHash, judge }));
   const staged = path.join(stateRoot, "pilot-anchors", "staging", attemptId);
   const current = path.join(stateRoot, "pilot-anchors", "current");
   const releaseDir = promoteTo === "current" ? current : `${current}.superseded-20261003T120000Z-abcd1234`;
@@ -74,12 +74,17 @@ describe("capture-liveness reporter", () => {
     fs.writeFileSync(manifest, JSON.stringify({ releaseId: "another-release", bundleCanonicalHash: "b".repeat(64) }));
     await expect(buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,
       sourceGroups: MANIFEST.sourceGroups, releaseDirectories: [day.current] })).rejects.toThrow(/RELEASE_NOT_FOUND/);
+    const { releaseId } = JSON.parse(fs.readFileSync(path.join(day.days, day.civilDate + ".outcome.json"), "utf8")).receipt;
+    fs.writeFileSync(manifest, JSON.stringify({ releaseId, bundleCanonicalHash: "c".repeat(64) }));
+    await expect(buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,
+      sourceGroups: MANIFEST.sourceGroups, releaseDirectories: [day.current] })).rejects.toThrow(/RELEASE_NOT_FOUND/);
     const outcomeFile = path.join(day.days, day.civilDate + ".outcome.json");
     fs.rmSync(outcomeFile);
     writePrivate(outcomeFile, { schemaVersion: 1, type: "pilot-anchor-renewal-report", civilDate: day.civilDate, status: "FAILED",
       stoppedAt: "ANCHOR_CAPTURE_FAILED", meteredAttemptId: null });
     await expect(buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,
       sourceGroups: MANIFEST.sourceGroups })).resolves.toMatchObject({ outcome: "FAILED", attemptId: `anchor-failed-${day.civilDate}`,
-      failure: { stoppedAt: "ANCHOR_CAPTURE_FAILED" } });
+      failure: { stoppedAt: "ANCHOR_CAPTURE_FAILED" },
+      completedAt: JSON.parse(fs.readFileSync(path.join(day.days, day.civilDate + ".claim.json"), "utf8")).claimedAt });
   });
 });

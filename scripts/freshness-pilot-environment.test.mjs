@@ -80,7 +80,7 @@ afterAll(() => {
 const judge = () => ({ credentialRef: "file:" + f.trust.provisioned.judgeSigningCredentialPath,
   credentialId: f.trust.keys[1].credentialId, principalId: f.trust.keys[1].principalId });
 const custodyFor = (overrides = {}) => recordJudgeCustody({ runtimeRoot: f.runtimeRoot, ...judge(),
-  trustPolicy: f.trust.trustPolicy, stateRoot: f.stateRoot, appSnapshotCommit: SNAPSHOT, ...overrides });
+  trustPolicy: f.trust.trustPolicy, stateRoot: f.stateRoot, appSnapshotCommit: SNAPSHOT, releaseBindingHash: "4".repeat(64), ...overrides });
 
 describe("record-judge signing custody: a credential reference, resolved by the runtime's own loader", () => {
   it("signs every binding of a real anchor, and the accepted reader authenticates the release", async () => {
@@ -150,7 +150,7 @@ describe("record-judge signing custody: a credential reference, resolved by the 
     const other = await provisionedHostTrust({ native: f.native, root: path.join(tmp, "other-trust-" + crypto.randomUUID().slice(0, 8)), stateRoot: otherState });
     const foreign = await recordJudgeCustody({ runtimeRoot: f.runtimeRoot, credentialRef: "file:" + other.provisioned.judgeSigningCredentialPath,
       credentialId: other.keys[1].credentialId, principalId: other.keys[1].principalId, trustPolicy: other.trustPolicy,
-      stateRoot: otherState, appSnapshotCommit: SNAPSHOT });
+      stateRoot: otherState, appSnapshotCommit: SNAPSHOT, releaseBindingHash: "4".repeat(64) });
     const at = new Date(Date.now() + 1000).toISOString();
     f.setLedgerNow(at);
     const published = await publishDisposableFullAttempt(f, { now: at, authority, retrievalStaggerMs: 5 });

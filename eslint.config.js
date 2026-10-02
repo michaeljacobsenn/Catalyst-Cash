@@ -113,6 +113,8 @@ export default [
     // union of those globals. Without a block here it resolves none of them and every
     // platform builtin reads as undefined.
     files: ["shared/**/*.js"],
+    plugins: { "unused-imports": unusedImports },
+    rules: { ...sharedUnusedImportRules },
     languageOptions: {
       globals: {
         ...globals.browser,

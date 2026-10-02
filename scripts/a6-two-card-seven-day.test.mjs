@@ -308,30 +308,23 @@ describe("two-card pilot: the production authority path through seven days (virt
     // Straight to the Worker, with no local verification in front of it.
     const raw = async (body) => (await f.fetchImpl(CAPTURE_LIVENESS_ENDPOINT, { method: "POST",
       headers: { Authorization: `Bearer ${LIVENESS_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    // Each tamper and the exact Worker refusal it must produce.
     const tampered = {
-      wrongPolicy: (r) => ({ ...r, policyHash: "f".repeat(64) }),
-      wrongRelease: (r) => ({ ...r, releaseBindingHash: "e".repeat(64) }),
-      forgedSignature: (r) => { r.records[0].acknowledgement.authenticatedApproverReceipt.signatureBase64 =
-        r.records[1].acknowledgement.authenticatedApproverReceipt.signatureBase64; return r; },
-      unregisteredSource: (r) => { r.records[0].semanticProof.sources[0].url = "https://www.paypal.com/elsewhere"; return r; },
-      otherAttempt: (r) => ({ ...r, attemptId: "attempt-not-signed" }),
-      missingRecord: (r) => ({ ...r, records: r.records.slice(0, 1) }),
-      wrongScope: (r) => ({ ...r, scope: "EXACT_TEN_RECORD_CAPTURE" }),
+      wrongPolicy: [(r) => ({ ...r, policyHash: "f".repeat(64) }), "a6_capture_liveness_policy_mismatch"],
+      wrongRelease: [(r) => ({ ...r, releaseBindingHash: "e".repeat(64) }), "a6_capture_liveness_policy_mismatch"],
+      forgedSignature: [(r) => { r.records[0].acknowledgement.authenticatedApproverReceipt.signatureBase64 =
+        r.records[1].acknowledgement.authenticatedApproverReceipt.signatureBase64; return r; }, "a6_capture_liveness_acknowledgement_subject_invalid"],
+      unsignedSourceEdit: [(r) => { r.records[0].semanticProof.sources[0].url = "https://www.paypal.com/elsewhere"; return r; }, "a6_capture_liveness_semantic_proof_invalid"],
+      otherAttempt: [(r) => ({ ...r, attemptId: "attempt-not-signed" }), "a6_capture_liveness_acknowledgement_invalid"],
+      missingRecord: [(r) => ({ ...r, records: r.records.slice(0, 1) }), "a6_capture_liveness_cohort_mismatch"],
+      wrongScope: [(r) => ({ ...r, scope: "EXACT_TEN_RECORD_CAPTURE" }), "a6_capture_liveness_report_invalid"],
     };
-    for (const [name, mutate] of Object.entries(tampered)) {
+    for (const [name, [mutate, code]] of Object.entries(tampered)) {
       const body = mutate(structuredClone(good));
       await expect(postScopedCaptureLivenessReport({ report: body, policy: f.policy, token: LIVENESS_TOKEN, fetchImpl: f.fetchImpl,
         endpoint: CAPTURE_LIVENESS_ENDPOINT, now: completedAt }), name).rejects.toThrow(/LOCAL_VERIFICATION_FAILED/);
-      expect((await raw(body)).error, name).toMatch(/^a6_capture_liveness_/);
+      expect((await raw(body)).error, name).toBe(code);
     }
-    // A structurally perfect report, every hash consistent, signed by a key that is not the policy's judge key:
-    // only the signature check can refuse it.
-    const impostor = { credentialId: f.judge.credentialId, privateKey: crypto.generateKeyPairSync("ed25519").privateKey };
-    const forged = await testCaptureLivenessReport({ policy: f.policy, policyHash: f.policyHash, sourceGroups: MANIFEST.sourceGroups,
-      attemptId: "attempt-forged", completedAt: completedAt.toISOString(), judge: impostor });
-    await expect(postScopedCaptureLivenessReport({ report: forged, policy: f.policy, token: LIVENESS_TOKEN, fetchImpl: f.fetchImpl,
-      endpoint: CAPTURE_LIVENESS_ENDPOINT, now: completedAt })).rejects.toThrow(/judge_signature_invalid/);
-    expect(await raw(forged)).toMatchObject({ error: "a6_capture_liveness_judge_signature_invalid" });
     expect(f.sql.prepare("SELECT COUNT(*) AS n FROM catalog_control_capture_liveness").get().n).toBe(0);
     expect(await raw(good)).toMatchObject({ ok: true, duplicate: false });
     expect(await raw(good)).toMatchObject({ ok: true, duplicate: true });

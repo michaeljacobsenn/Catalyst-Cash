@@ -2,23 +2,23 @@
 // the approved two-card pilot only, in place of full-controller liveness (a `fullRun` heartbeat).
 // It never feeds full-controller liveness, the dead-man monitor, /health or public publication.
 //
-// What the authenticated reporter attests (bearer token of its own, CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN):
-//   that the supervised daily anchor renewal for this scope ran under this policy and release, with
-//   this outcome, completing at this time — and, for a failure, the stop code.
-// What the Worker independently verifies, for a SUCCEEDED report, against its own configured policy:
-//   - scope is an approved scoped-liveness scope and equals the policy's; the policy hash is the
-//     Worker's own hash of the configured policy; release binding, snapshot and state root equal it;
-//   - the source groups hash to the policy's `sourceGroupsHash`, and name exactly the scope's records;
-//   - for every cohort record, one record-judge acknowledgement signed by the policy's own judge key
-//     under that key's existing APPROVE_CATALOG_RECORD capability (Ed25519 over the runtime's
-//     domain-separated receipt digest); its event-scope, subject, assignment, control-candidate
-//     and control-packet hashes are recomputed — the control packet from the policy's own snapshot
-//     and state root and the report's attempt, so the approval is bound to that attempt;
-//   - the semantic proof the judge signed is recomputed from the report and its sources are the
-//     policy's registered source URL for that record, with the signed content and host-approval hashes;
-//   - freshness: approvals within the receipt lifetime and the report's completion, not in the future,
-//     and less than `maxAgeMs` old at the time of use.
-// A supplied hash is never accepted on its own: every hash above is recomputed or signed.
+// What the authenticated reporter attests (its own bearer token, CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN),
+// and nothing else rests on its word: the outcome; for a FAILED report its attempt id, completion time
+// and stop code (a failure can only withdraw readiness); and the completion time of a success, which
+// must fall within one judge-receipt lifetime (60 min) after every approval it reports.
+// What the official record judge signs (policy judge key, existing APPROVE_CATALOG_RECORD capability,
+// Ed25519 over the runtime's domain-separated receipt digest) and the Worker recomputes and pins to
+// its own configured policy: the control packet (snapshot, state root, governed release binding hash,
+// attempt), hence the attempt and the release; the record id and the APPROVED decision for every
+// cohort record; the event scope, subject, assignment and control candidate; and the semantic proof
+// whose sources must be the policy's registered source URL for the record (source groups hashed to the
+// policy's sourceGroupsHash). Freshness is checked at every use (`maxAgeMs`, default 27 h).
+// Signed by the judge but deliberately not pinned here (they are the record's content, not liveness):
+// the registry entry, record value, record contract, content and host-approval hashes.
+// The policy hash is the Worker's own hash of its configured policy, never the reporter's.
+// Limit: a failure withdraws readiness only once it is reported. A failed anchor whose report is never
+// posted leaves the last success usable until it ages out (`maxAgeMs`), so the operator procedure
+// requires the day's report to be ACCEPTED before the next issue or supersede.
 import { a6IssuancePolicyHash } from "./a6BoundedPilotAuthority.js";
 import { a6PilotScope } from "./a6PilotScopes.js";
 
@@ -131,8 +131,8 @@ async function verifyRecord(entry, { policy, attemptId, group, completedMs }) {
     || ack.judge !== RECORD_JUDGE_ACTOR || ack.decision !== "APPROVED" || ack.proofAttemptId !== attemptId || ack.proofType !== "SAME_SOURCE_OBSERVATION"
     || !Array.isArray(ack.contentHashes) || !Array.isArray(ack.officialHostApprovalHashes)) fail("acknowledgement_invalid");
   // Every derived hash is recomputed; the control packet from the Worker's own policy.
-  const controlPacketCanonicalHash = await hashJson({ schemaVersion: 1, type: "scoped-pilot-anchor-renewal-control",
-    appSnapshotCommit: policy.appSnapshotCommit, stateRoot: policy.stateRoot, proofAttemptId: attemptId });
+  const controlPacketCanonicalHash = await hashJson({ schemaVersion: 2, type: "scoped-pilot-anchor-renewal-control",
+    appSnapshotCommit: policy.appSnapshotCommit, stateRoot: policy.stateRoot, releaseBindingHash: policy.releaseBindingHash, proofAttemptId: attemptId });
   const controlCandidateCanonicalHash = await hashJson({ schemaVersion: 1, type: "catalog-control-proof-candidate",
     controlPacketCanonicalHash, proofAttemptId: attemptId, proofSourceId: ack.proofSourceId });
   const assignment = { schemaVersion: 1, type: "catalog-record-judge-proof-assignment", surfaceId: ack.surfaceId, recordId: ack.recordId,

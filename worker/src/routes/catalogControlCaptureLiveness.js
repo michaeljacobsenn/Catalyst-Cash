@@ -19,7 +19,7 @@ import {
 } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../../../shared/a6BoundedPilotAuthority.js";
 import { areAuthorityTokensSeparated } from "./catalogControlA6Authority.js";
-import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
+import { isAuthorized, jsonResponse, parseBoundedHours, readRequestPayload } from "./catalogControlSchema.js";
 
 const LIVENESS_PATH = "/api/admin/catalog-control/capture-liveness";
 const TABLE = "catalog_control_capture_liveness";
@@ -33,7 +33,10 @@ function configuredPolicy(env) {
 
 function livenessToken(env) {
   const token = String(env?.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN || "").trim();
-  return /^[^\s]{43,512}$/.test(token) && areAuthorityTokensSeparated(env, token, "CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN") ? token : null;
+  // Separated from every authority/admin token, and from the two other scoped-pilot credentials.
+  const others = [env?.CATALOG_CONTROL_SCOPED_REPORT_TOKEN, env?.CATALOG_A6_COMPILER_DELIVERY_TOKEN].map((value) => String(value || "").trim());
+  return /^[^\s]{43,512}$/.test(token) && areAuthorityTokensSeparated(env, token, "CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN")
+    && others.every((other) => !other || other !== token) ? token : null;
 }
 
 async function sha256Hex(text) {
@@ -55,7 +58,9 @@ export async function scopedCaptureLivenessReady(env, policy, now = new Date()) 
       "ORDER BY completed_at DESC, received_at DESC LIMIT 1",
     ).bind(policy.scope, policyHash).first();
     if (!latest) return { ready: false, reason: "a6_capture_liveness_missing" };
-    const verified = await verifyScopedCaptureLiveness(JSON.parse(latest.payload_json), { policy, now });
+    // The same staleness bound full-controller liveness uses (CATALOG_CONTROL_STALE_HOURS, default 27 h).
+    const maxAgeMs = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27) * 60 * 60_000;
+    const verified = await verifyScopedCaptureLiveness(JSON.parse(latest.payload_json), { policy, now, maxAgeMs });
     return { ready: true, reason: null, attemptId: verified.attemptId, completedAt: verified.completedAt };
   } catch (error) {
     return { ready: false, reason: codeOf(error) };

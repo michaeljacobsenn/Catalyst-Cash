@@ -10,6 +10,9 @@ const targets = [
   // package's to fix), but a shared module the Worker imports at runtime must not claim coverage
   // from a gate that never looked at it. Files are listed individually as they are brought in.
   "shared/catalogEmailNotice.js",
+  "shared/a6BoundedPilotAuthority.js",
+  "shared/a6CaptureStandingPolicy.js",
+  "shared/a6ScopedCaptureLiveness.js",
   "playwright.config.ts",
   "playwright.config.js",
   "eslint.config.js",

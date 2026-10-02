@@ -1,7 +1,9 @@
-// Scoped credentials for the A6 capture standing policy, under the same custody model as the
-// runtime's official-host role keys: a private 0700 directory holding a pinned trust file, one
-// 0600 single-link credential file per role beside it, and a provisioning receipt that names both
-// identities and key fingerprints. A credential is usable only when its file sits beside the trust
+// Scoped credentials for the A6 capture standing policy, on the pattern of the runtime's official-host
+// role keys: a private 0700 directory holding a pinned trust file, one 0600 single-link credential
+// file per role beside it, and a provisioning receipt that names both identities and key
+// fingerprints. It is weaker than the runtime's loader in three stated ways: no excluded-root check
+// on the directory, no canonical-bytes check of the files, and both roles' keys share one directory
+// (as the official-host keys already do), so separation rests on the operator account's protection. A credential is usable only when its file sits beside the trust
 // file the caller pinned by hash, the receipt agrees, the private key derives the pinned public key,
 // and the key is live.
 //

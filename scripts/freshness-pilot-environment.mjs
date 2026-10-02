@@ -371,8 +371,11 @@ function productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope 
     });
     const proofSourceId = binding.sources[0].sourceId;
     const proofType = "SAME_SOURCE_OBSERVATION";
-    const controlPacketCanonicalHash = hash({ schemaVersion: 1, type: "scoped-pilot-anchor-renewal-control",
-      appSnapshotCommit: scope.appSnapshotCommit, stateRoot: scope.stateRoot, proofAttemptId });
+    // The control packet binds the attempt to the renewal's snapshot, state root and the governed
+    // release it captured under, so the judge's signature covers the release too (scoped capture
+    // liveness verifies it against the configured policy's releaseBindingHash).
+    const controlPacketCanonicalHash = hash({ schemaVersion: 2, type: "scoped-pilot-anchor-renewal-control",
+      appSnapshotCommit: scope.appSnapshotCommit, stateRoot: scope.stateRoot, releaseBindingHash: scope.releaseBindingHash, proofAttemptId });
     const controlCandidateCanonicalHash = hash({ schemaVersion: 1, type: "catalog-control-proof-candidate",
       controlPacketCanonicalHash, proofAttemptId, proofSourceId });
     const eventId = ("pilot-anchor-" + sha256(proofAttemptId).slice(0, 24) + "-" + String(index)).slice(0, 128);
@@ -419,7 +422,8 @@ const pickScope = (fields) => Object.fromEntries(EVENT_SCOPE_FIELDS.map((name) =
  * the renewal hands each binding to; the key never leaves the runtime's key object.
  */
 export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentialId, principalId, trustPolicy, stateRoot,
-  appSnapshotCommit, now = new Date() }) {
+  appSnapshotCommit, releaseBindingHash, now = new Date() }) {
+  if (!/^[a-f0-9]{64}$/.test(releaseBindingHash || "")) fail("RECORD_JUDGE_CUSTODY_REFUSED", "the governed release binding hash is required");
   const [auth, tooling, proofAuth] = await Promise.all(["lib/official-host-role-auth.mjs", "lib/authenticated-role-tooling.mjs",
     "lib/record-release-proof-auth.mjs"].map((name) => runtimeImport(runtimeRoot, name)));
   const credentialPath = resolveRecordJudgeCredentialReference(credentialRef);
@@ -435,7 +439,7 @@ export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentia
     fail("RECORD_JUDGE_KEY_NOT_LIVE", "the pinned record-judge key is outside its validity window");
   }
   return Object.freeze({ credentialId, principalId,
-    sign: productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope: { appSnapshotCommit, stateRoot } }) });
+    sign: productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope: { appSnapshotCommit, stateRoot, releaseBindingHash } }) });
 }
 
 /**
@@ -582,7 +586,8 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     // Record-judge custody: the runtime's own loader, over the referenced file.
     const custody = await recordJudgeCustody({ runtimeRoot: descriptor.runtime.root, credentialRef: descriptor.recordJudge.credentialRef,
       credentialId: descriptor.recordJudge.credentialId, principalId: descriptor.recordJudge.principalId,
-      trustPolicy: policies.officialHostTrustPolicy, stateRoot: descriptor.stateRoot, appSnapshotCommit: descriptor.appSnapshotCommit });
+      trustPolicy: policies.officialHostTrustPolicy, stateRoot: descriptor.stateRoot, appSnapshotCommit: descriptor.appSnapshotCommit,
+      releaseBindingHash: crypto.createHash("sha256").update(fs.readFileSync(descriptor.governedRelease.binding)).digest("hex") });
 
     const queries = runtimeLedgerQueries(ledger);
     const journalRoot = path.join(descriptor.stateRoot, "pilot-anchor-renewal", "capture-proofs");
