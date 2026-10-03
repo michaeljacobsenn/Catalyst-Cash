@@ -85,6 +85,12 @@ it("specializes only disposable contract and selector for the new application/so
   const manifest = deriveDisposableManifest(original, { exactTuple: f.tuple, executablePatchHash: "b".repeat(64), executableWatcherInputs: {} });
   expect(manifest.applicationSnapshotCommit).toBe(f.commit);
   expect(original.applicationSnapshotCommit).not.toBe(f.commit);
+  const baseline = fs.realpathSync(new URL("./test-fixtures/approved-ledger-prefix-431.jsonl", import.meta.url));
+  const portable = deriveDisposableManifest(original, { exactTuple: f.tuple, executablePatchHash: "b".repeat(64), executableWatcherInputs: {} }, { ledgerPath: baseline });
+  expect(portable.accounting.ledgerPath).toBe(baseline);
+  expect(portable.accounting.baselineLedgerHash).toBe(original.accounting.baselineLedgerHash);
+  expect(original.accounting.ledgerPath).not.toBe(baseline);
+  expect(() => deriveDisposableManifest(original, { exactTuple: f.tuple, executablePatchHash: "b".repeat(64), executableWatcherInputs: {} }, { ledgerPath: fs.realpathSync(new URL("./test-fixtures/approved-ledger-prefix-453.jsonl", import.meta.url)) })).toThrow("disposable ledger differs");
   const contract = buildDisposableContract({ source: new URL("./option-b-installation-contract.mjs", import.meta.url), rootHash: candidate, exactTuple: f.tuple, manifestDigest: manifest.manifestDigest });
   expect(contract.content).toContain(`pilotSnapshot: '${f.commit}'`);
   const selector = buildDisposableSelector({ source: new URL("./option-b-protected-selection.mjs", import.meta.url), rootHash: candidate, manifestDigest: manifest.manifestDigest, exactTuple: f.tuple });

@@ -56,7 +56,7 @@ import { signTestStandingPolicy } from "./test-helpers/a6-standing-test-signer.m
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { OFFLINE_SOURCE_LEDGER } from "./test-helpers/bounded-offline.mjs";
 import { A6_PILOT_SCOPES, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 // As in bounded-paired-entry: the protected selector hands the child an environment without
@@ -94,7 +94,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   const { verifyRuntimePackageIntegrity } = await native("lib/runtime-package-integrity.mjs");
   const runtimeRootHash = verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash;
   const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot: frozenApp, candidateRoot,
-    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple },
+    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple, ledgerPath: process.env.OPTION_B_DISPOSABLE_LEDGER },
   { moduleURL: process.env.OPTION_B_SELECTION_MODULE });
   const h = offlineRoot(t);
   const stage = await stageScopedQualification(qualification, { output: path.join(h.root, "stage"),
@@ -275,7 +275,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
       return { mode: "OFFLINE_PAIRED_QUALIFICATION", outcome: scoped.outcome };
     },
   };
-  const approvedBefore = fs.statSync(APPROVED_ACQUISITION_LEDGER);
+  const approvedBefore = fs.statSync(OFFLINE_SOURCE_LEDGER);
 
   const receipt = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
 
@@ -464,7 +464,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
     bound.close();
   }
 
-  const approvedAfter = fs.statSync(APPROVED_ACQUISITION_LEDGER);
+  const approvedAfter = fs.statSync(OFFLINE_SOURCE_LEDGER);
   assert.deepEqual([approvedAfter.size, approvedAfter.mtimeMs], [approvedBefore.size, approvedBefore.mtimeMs], "the approved ledger was never written");
   console.log(JSON.stringify({ exactTuple: exactTuple.digest, stageHash: stage.selectionHash, runtimeRootHash,
     checkout: receipt.environment, anchor: { releaseId: receipt.anchorReceipt.releaseId, bindings: receipt.anchorReceipt.bindingCount,

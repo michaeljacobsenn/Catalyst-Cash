@@ -103,7 +103,7 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
   });
 }
 
-export function deriveDisposableManifest(original, tuple) {
+export function deriveDisposableManifest(original, tuple, { ledgerPath = null } = {}) {
   const { manifestDigest: originalDigest, ...body } = structuredClone(original);
   // The roster is exactly one approved scope. A historical manifest is the ten-record scope at the 431 baseline; a
   // successor manifest names its scope and an explicit baseline its own validator checks against the ledger.
@@ -138,6 +138,18 @@ export function deriveDisposableManifest(original, tuple) {
   if (!successor) {
     body.inputs.executableWatcherPatchSha256 = tuple.executablePatchHash;
     body.inputs.executableWatcherInputs = tuple.executableWatcherInputs;
+  }
+  if (ledgerPath !== null) {
+    // Rebind only an inactive exact qualification's read-only accounting source,
+    // authenticated against the original approved baseline. Production pins stay untouched.
+    if (!tuple.exactTuple || tuple.exactTuple.mode !== "LOCAL_SYNTHETIC_PREP"
+      || tuple.exactTuple.enabled !== false || tuple.exactTuple.transport !== "SYNTHETIC_ONLY"
+      || typeof ledgerPath !== "string" || !path.isAbsolute(ledgerPath)
+      || fs.realpathSync(ledgerPath) !== ledgerPath || !fs.lstatSync(ledgerPath).isFile()
+      || sha256(fs.readFileSync(ledgerPath)) !== body.accounting.baselineLedgerHash) {
+      fail("disposable ledger differs from authenticated inactive baseline");
+    }
+    body.accounting.ledgerPath = ledgerPath;
   }
   return Object.freeze({ ...body, manifestDigest: canonicalHash(body) });
 }

@@ -186,7 +186,7 @@ try {
   for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
     await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary });
   }
-  const disposableManifest = deriveDisposableManifest(manifest, tuple);
+  const disposableManifest = deriveDisposableManifest(manifest, tuple, exactSnapshot ? { ledgerPath: fs.realpathSync(disposableLedger) } : {});
   const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");
   const manifestBytes = JSON.stringify(disposableManifest, null, 2) + "\n";
   scanGenerated("catalog/disposable-option-b-pilot-manifest.json", manifestBytes);

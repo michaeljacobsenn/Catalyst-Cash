@@ -71,7 +71,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   const runtimeRootHash = verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash;
   // Pins come only from the exact tuple this harness generated, never from request JSON.
   const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot: frozenApp, candidateRoot,
-    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple },
+    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple, ledgerPath: process.env.OPTION_B_DISPOSABLE_LEDGER },
   { moduleURL: process.env.OPTION_B_SELECTION_MODULE });
   assert.equal(qualification.evidence.tupleDigest, exactTuple.digest);
   const h = offlineRoot(t);

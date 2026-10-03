@@ -27,7 +27,7 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
   // Clone before any await. Neither adjacent receipts nor module exports establish trust.
   const pinned = structuredClone(pins);
   const { implementationRoot, applicationRoot, candidateRoot, runtimeRootHash, manifestDigest,
-    originalManifest, manifestFile, exactTuple } = pinned ?? {};
+    originalManifest, manifestFile, exactTuple, ledgerPath = null } = pinned ?? {};
   if (!exactTuple || !/^[a-f0-9]{64}$/.test(exactTuple.digest)
     || !/^[a-f0-9]{64}$/.test(runtimeRootHash) || !/^[a-f0-9]{64}$/.test(manifestDigest)) fail("SCOPED_QUALIFICATION_INDEPENDENT_PINS_REQUIRED");
   for (const root of [implementationRoot, applicationRoot, candidateRoot]) directory(root);
@@ -44,7 +44,7 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
     verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot, runtimeRoot: candidateRoot });
     const reviewed = await verifyReviewedCandidate({ candidateRoot, implementationRoot, applicationRoot, exactTuple });
     if (reviewed.rootHash !== runtimeRootHash) fail("SCOPED_QUALIFICATION_RUNTIME_CHANGED");
-    const manifest = deriveDisposableManifest(originalManifest, reviewed);
+    const manifest = deriveDisposableManifest(originalManifest, reviewed, { ledgerPath });
     if (manifest.manifestDigest !== manifestDigest || typeof manifestFile !== "string"
       || path.resolve(manifestFile) !== manifestFile) fail("SCOPED_QUALIFICATION_MANIFEST_CHANGED");
     const manifestBytes = regular(path.dirname(manifestFile), path.basename(manifestFile));

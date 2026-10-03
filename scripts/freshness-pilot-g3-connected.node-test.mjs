@@ -78,7 +78,7 @@ import { scopedCaptureLivenessReady } from "../worker/src/routes/catalogControlC
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { OFFLINE_SOURCE_LEDGER } from "./test-helpers/bounded-offline.mjs";
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 process.env.TMPDIR = "/tmp";
@@ -272,14 +272,14 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
     t.skip("the decisive connected test runs with the two-record manifest; the ten-record lane keeps its own environment test");
     return;
   }
-  const approvedBefore = sha256(fs.readFileSync(APPROVED_ACQUISITION_LEDGER));
+  const approvedBefore = sha256(fs.readFileSync(OFFLINE_SOURCE_LEDGER));
   const originalManifestName = process.env.OPTION_B_ORIGINAL_MANIFEST || "catalog/option-b-pilot-manifest.json";
   const originalManifest = JSON.parse(fs.readFileSync(path.join(ROOT, originalManifestName), "utf8"));
   const exactTuple = resolveExactTuple(pilot.localMaintenanceTuple, candidateRoot);
   const { verifyRuntimePackageIntegrity } = await native("lib/runtime-package-integrity.mjs");
   const runtimeRootHash = verifyRuntimePackageIntegrity({ root: candidateRoot }).rootHash;
   const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot: frozenApp, candidateRoot,
-    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple },
+    runtimeRootHash, manifestDigest: pilot.manifestDigest, originalManifest, manifestFile, exactTuple, ledgerPath: process.env.OPTION_B_DISPOSABLE_LEDGER },
   { moduleURL: process.env.OPTION_B_SELECTION_MODULE });
   const h = offlineRoot(t);
   const stage = await stageScopedQualification(qualification, { output: path.join(h.root, "stage"),
@@ -542,5 +542,5 @@ test("G2a → TEST G1 → G2 → the real staged anchor command → assembly →
   assert.equal(ledgerRows(plainLog).length, 0, "plain FULL looked up and sent nothing");
 
   // The approved acquisition ledger was never written.
-  assert.equal(sha256(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)), approvedBefore);
+  assert.equal(sha256(fs.readFileSync(OFFLINE_SOURCE_LEDGER)), approvedBefore);
 });
