@@ -363,7 +363,7 @@ async function selectRewardsCatalog(root) {
 async function selectRotatingCategories(root) {
   const { REWARDS_CATALOG } = await importRootModule(root, "src/modules/rewardsCatalog.js");
   const records = [];
-  const excluded = [];
+  const excluded = {};
   for (const [cardKey, rules] of Object.entries(REWARDS_CATALOG)) {
     if (rules?.abstract === true) continue;
     const { rotatingCalendar } = canonicalRewardsRecordParts(REWARDS_CATALOG, cardKey);
@@ -371,13 +371,14 @@ async function selectRotatingCategories(root) {
     for (const [quarter, terms] of Object.entries(rotatingCalendar)) {
       const recordId = `rotating:${normalizeIdentity(cardKey)}:${quarter}`;
       if (terms?.status === "tba" && Array.isArray(terms.categories) && terms.categories.length === 0) {
-        excluded.push(recordId);
+        const cohortId = `unannounced-${quarter.toLowerCase()}-rotating-slots`;
+        (excluded[cohortId] ||= []).push(recordId);
       } else {
         records.push(makeRecord(recordId, { cardKey, quarter, ...terms }));
       }
     }
   }
-  return selectorResult(records, { "unannounced-2026-q4-rotating-slots": excluded });
+  return selectorResult(records, excluded);
 }
 
 async function selectSubscriptionSavingsProviders(root) {
