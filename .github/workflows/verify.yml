@@ -121,6 +121,9 @@ jobs:
           if-no-files-found: ignore
 
   freshness-kernel-qualification:
+    env:
+      # Exact rejected historical bytes; preservation alone grants no authority.
+      CC_V6_REJECTED_PROTOTYPE: ${{ github.workspace }}/scripts/fixtures/rewards-v6-historical/rejected-prototype.json
     # Only the affected freshness lane, not the full app/e2e/build suite. Private
     # repository macOS minutes are billable at the account's applicable rate.
     runs-on: macos-14

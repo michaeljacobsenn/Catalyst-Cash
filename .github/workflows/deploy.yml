@@ -2,7 +2,8 @@ name: Deploy Site to GitHub Pages
 
 # Deployment consumes only a commit that Verify itself completed successfully.
 # It is never triggered by a push directly: a push to main starts Verify, and
-# only a successful Verify run releases the exact SHA that it verified.
+# only a successful Verify run may release the exact SHA that it verified.
+# Publication also requires explicit repository opt-in; an absent variable denies it.
 on:
   workflow_run:
     workflows: ["Verify"]
@@ -22,6 +23,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_branch == 'main'
+      && vars.ENABLE_VERIFIED_PAGES_DEPLOY == 'true'
     permissions:
       contents: write
     steps:
