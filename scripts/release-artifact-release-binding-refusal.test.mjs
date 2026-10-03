@@ -21,10 +21,9 @@ import { releaseBindingFingerprint } from "./worker-release-binding.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = fs.readFileSync(path.join(ROOT, "worker/wrangler.release.toml"), "utf8");
 const ATTEMPT = "attempt-binding-refusal-01";
-const UNRESOLVED_PROBLEMS = [
-  "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
-  "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
-];
+// The fixture roots carry no Worker source, so the accepted baseline's exact source-inventory
+// comparison cannot pass in them: the real (unmocked) binding refuses.
+const UNREVIEWED_SOURCE_PROBLEMS = ["WORKER_CANDIDATE_SOURCE_UNREADABLE"];
 const STALE_FINGERPRINT = "0".repeat(64);
 
 let root;
@@ -138,14 +137,45 @@ describe("Worker artifact release binding refusal", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses the historical baseline before any artifact staging occurs", () => {
+  it("refuses a release whose Worker source is not the reviewed source before any artifact staging occurs", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "release-binding-refusal-"));
     seedAttempt();
 
     expect(() => stageWorkerArtifact({ root, attemptId: ATTEMPT })).toThrow(
-      /RELEASE_BINDING_INVALID: BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED/,
+      /RELEASE_BINDING_INVALID: WORKER_CANDIDATE_SOURCE_UNREADABLE/,
     );
     expect(fs.existsSync(stagingDirFor(root, ATTEMPT))).toBe(false);
+  });
+
+  it("refuses the genuine reviewed source with one byte changed before any artifact staging occurs", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "release-binding-refusal-"));
+    // The sources go in first, so the fixture's bundle and attempt are computed over them and
+    // the only refusal left is the release binding's.
+    for (const relative of ["public/data/catalog.json", "shared", "worker/src"]) {
+      fs.cpSync(path.join(ROOT, relative), path.join(root, relative), { recursive: true });
+    }
+    const changed = path.join(root, "worker/src/index.js");
+    fs.writeFileSync(changed, fs.readFileSync(changed, "utf8") + "\n");
+    seedAttempt();
+
+    expect(() => stageWorkerArtifact({ root, attemptId: ATTEMPT })).toThrow(
+      /RELEASE_BINDING_INVALID: WORKER_SOURCE_DIFF_NOT_REVIEWED, WORKER_SOURCE_INVENTORY_NOT_REVIEWED/,
+    );
+    expect(fs.existsSync(stagingDirFor(root, ATTEMPT))).toBe(false);
+  });
+
+  it("refuses a publish while the accepted baseline is preparation-only, before verifying or invoking anything", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "release-binding-refusal-"));
+    seedAttempt();
+    seedCompleteStagedFixture(releaseBindingFingerprint());
+    const before = fs.readFileSync(path.join(root, ".release-attestations/published.json"), "utf8");
+    const run = vi.fn();
+
+    const outcome = consumeStagedArtifact({ root, attemptId: ATTEMPT, mode: "publish", run });
+
+    expect(outcome).toEqual({ ok: false, consumed: false, stage: "SCOPE", problems: ["WORKER_BASELINE_SCOPE_PREPARATION_ONLY"] });
+    expect(run).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(root, ".release-attestations/published.json"), "utf8")).toBe(before);
   });
 
   it.each([
@@ -161,7 +191,7 @@ describe("Worker artifact release binding refusal", () => {
 
     expect(outcome).toMatchObject({ ok: false, consumed: false, stage: "VERIFICATION" });
     expect(outcome.problems).toHaveLength(1);
-    expect(outcome.problems[0]).toBe(`release binding is invalid: ${UNRESOLVED_PROBLEMS.join(", ")}`);
+    expect(outcome.problems[0]).toBe(`release binding is invalid: ${UNREVIEWED_SOURCE_PROBLEMS.join(", ")}`);
     expect(run).not.toHaveBeenCalled();
   });
 });

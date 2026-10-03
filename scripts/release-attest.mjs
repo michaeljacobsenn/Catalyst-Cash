@@ -38,6 +38,7 @@ import {
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { verifyLane } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
+import { releaseReadinessFor, renderReleaseReadinessRefusal } from "./worker-release-readiness.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -132,6 +133,14 @@ function main() {
   if (!RELEASE_DESTINATIONS[destination].authorizedActors.includes(actor)) {
     console.error(`${actor} is not authorized to publish ${destination}.`);
     process.exit(2);
+  }
+  // The release binding is checked before anything else, read-only, with the same
+  // validator stage and consume enforce: a binding that cannot pass must not cost
+  // a full set of lanes first.
+  const readiness = releaseReadinessFor(destination);
+  if (!readiness.ok) {
+    console.error(renderReleaseReadinessRefusal(destination, readiness));
+    process.exit(1);
   }
 
   const dirty = parsePorcelainZ(git(["status", "--porcelain", "-z"]));

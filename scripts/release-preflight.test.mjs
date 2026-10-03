@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Generic reservation and ledger semantics, exercised on the Worker destination. The Worker's
+// production reservation guard (preparation-only scope, then a fresh authenticated live read)
+// is mocked open here ONLY; it is proven unmocked in worker-release-live-observation.test.mjs
+// and, with the real command wrapper, in release-preflight-worker-reserve.test.mjs.
+vi.mock("./worker-release-baseline-205.mjs", async (importOriginal) => ({ ...(await importOriginal()), workerBaselinePublishProblems: () => [] }));
+vi.mock("./worker-release-live-observation.mjs", async (importOriginal) => ({ ...(await importOriginal()), liveReleaseCheck: () => ({ ok: true, problems: [] }) }));
 
 import os from "node:os";
 

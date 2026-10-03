@@ -35,6 +35,9 @@ import { stagedConfigFrom, workerArtifactContract } from "./release-artifact-con
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
 import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
+import { releaseReadinessFor, renderReleaseReadinessRefusal } from "./worker-release-readiness.mjs";
+import { workerBaselinePublishProblems } from "./worker-release-baseline-205.mjs";
+import { liveReleaseCheck } from "./worker-release-live-observation.mjs";
 
 export { RELEASE_DESTINATIONS, computeDestinationContentHash };
 
@@ -638,6 +641,17 @@ export function reserveAttestation({
   // caller measured before waiting for it.
   currentFacts = () => gatherPreflightFacts({ root, destination, attestationDir }),
 } = {}) {
+  // A Worker reservation is enforced here, where the ledger is written, before the lock (so a
+  // refusal leaves even the ledger directory untouched): the pinned baseline's scope first
+  // (offline; a preparation-only baseline refuses without authentication or network work),
+  // then one fresh authenticated read-only observation of the live Worker against the pins.
+  // Neither can be supplied or skipped by a caller.
+  if (destination === "worker") {
+    const scope = workerBaselinePublishProblems();
+    if (scope.length > 0) throw new Error(`WORKER_RESERVATION_REFUSED: ${scope.join(", ")}`);
+    const live = liveReleaseCheck({ root });
+    if (!live.ok) throw new Error(`WORKER_RESERVATION_REFUSED: ${live.problems.join(", ")}`);
+  }
   const ledgerPath = path.join(attestationDir, "published.json");
   return withLedgerLock(attestationDir, () => {
     const ledger = readLedger(ledgerPath);
@@ -856,7 +870,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const flags = args.filter((value) => value.startsWith("--"));
   const positional = args.filter((value) => !value.startsWith("--"));
-  const modes = ["check", "reserve", "confirm", "abandon"];
+  const modes = ["readiness", "check", "reserve", "confirm", "abandon"];
   const mode = modes.includes(positional[0]) ? positional[0] : "check";
   const destination = modes.includes(positional[0]) ? positional[1] : positional[0];
   const attemptFlag = flags.find((value) => value.startsWith("--attempt="));
@@ -882,6 +896,30 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       : abandonAttempt({ destination, attemptId });
     console.error(`Publish ${mode === "confirm" ? "confirmed" : "abandoned"} in ${settled.ledgerPath} for attempt ${settled.attemptId}`);
   } else {
+    // Read-only and first: no facts are gathered (no bundle is resolved) and no
+    // reservation is written for a release whose binding cannot pass.
+    const readiness = releaseReadinessFor(destination);
+    if (!readiness.ok) {
+      console.error(renderReleaseReadinessRefusal(destination, readiness));
+      process.exit(1);
+    }
+    if (mode === "readiness") {
+      console.error(readiness.applicable
+        ? `Release binding ready for ${destination}.`
+        : `No release binding applies to ${destination}.`);
+      process.exit(0);
+    }
+    // A cheap, offline early refusal: a preparation-only baseline refuses before any fact is
+    // gathered or any bundle resolved. The binding enforcement itself (scope, then the one fresh
+    // authenticated live read) belongs to reserveAttestation, where the ledger is written.
+    if (mode === "reserve" && destination === "worker") {
+      const scope = workerBaselinePublishProblems();
+      if (scope.length > 0) {
+        console.error(["Refusing the worker reservation: the baseline is accepted for preparation and review only.",
+          ...scope.map((problem) => `  ${problem}`)].join("\n"));
+        process.exit(1);
+      }
+    }
     const facts = gatherPreflightFacts({ destination });
     const result = evaluateReleasePreflight(facts);
     // The report goes to stderr so `reserve` can emit the attempt id, and

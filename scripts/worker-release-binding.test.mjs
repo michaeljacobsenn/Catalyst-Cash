@@ -56,9 +56,10 @@ function bindingMutation(mutator) {
 
 describe("Controller-owned Worker release binding", () => {
   it("keeps the no-vars configuration and Wrangler keep-vars consumption checks active while source and module provenance refuse", () => {
-    const result = validateWorkerReleaseBinding({ configToml: config, argv: publishArgv });
+    // The September 15 record is rejected history: refused by identity, its findings kept.
+    const result = validateWorkerReleaseBinding({ configToml: config, argv: publishArgv, baseline: PRODUCTION_WORKER_BASELINE });
     expect(result).toMatchObject({ ok: false });
-    expect(result.problems).toEqual(expect.arrayContaining(UNRESOLVED_PROBLEMS));
+    expect(result.problems).toEqual(["BASELINE_HISTORICAL_REJECTED", ...UNRESOLVED_PROBLEMS]);
     expect(result.problems).not.toContain("BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED");
     expect(config).not.toMatch(/^\s*\[vars\]\s*$/m);
     expect(publishArgv.filter((value) => value === WORKER_KEEP_VARS_FLAG)).toHaveLength(1);
@@ -205,15 +206,13 @@ describe("Controller-owned Worker release binding", () => {
       expect(result.ok).toBe(false);
       expect(result.problems).toContain("BASELINE_NOT_AUTHENTICATED_PRODUCTION_RECORD");
     }
-    const result = validateWorkerReleaseBinding({
-      configToml: config,
-      argv: publishArgv,
-      verified: true,
-      baselineFingerprint: STALE_FINGERPRINT,
-      moduleIdentityHash: "a".repeat(64),
-    });
-    expect(result.ok).toBe(false);
-    expect(result.problems).toEqual(expect.arrayContaining(UNRESOLVED_PROBLEMS));
+    const flags = { verified: true, baselineFingerprint: STALE_FINGERPRINT, moduleIdentityHash: "a".repeat(64) };
+    const historical = validateWorkerReleaseBinding({ configToml: config, argv: publishArgv, baseline: PRODUCTION_WORKER_BASELINE, ...flags });
+    expect(historical.ok).toBe(false);
+    expect(historical.problems).toEqual(["BASELINE_HISTORICAL_REJECTED", ...UNRESOLVED_PROBLEMS]);
+    // The accepted successor's result does not move with caller flags either.
+    expect(validateWorkerReleaseBinding({ configToml: config, argv: publishArgv, ...flags }))
+      .toEqual(validateWorkerReleaseBinding({ configToml: config, argv: publishArgv }));
   });
 
   it("reports the specific vars, invocation, resource, provenance-hash, and inventory diagnostics", () => {

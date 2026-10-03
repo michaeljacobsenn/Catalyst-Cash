@@ -1,10 +1,21 @@
 // Release binding contract for the Controller-owned production Worker.
 //
-// This records the September 15 historical production observations without
-// treating them as sufficient release provenance. A later authorized preflight
-// must compare authenticated exact inventories before it can reserve a release.
+// PRODUCTION_WORKER_BASELINE records the September 15 historical production observations.
+// It is kept byte for byte as REJECTED history: its source and module provenance were never
+// resolved, and its entrypoint/config hashes and section comparison belong to that rejected
+// record. The validator refuses it by identity.
+//
+// The accepted successor is WORKER_205_RECOVERY_BASELINE (worker-release-baseline-205.mjs):
+// evidence class LOCAL_RECEIPT_REPRODUCED_BUILD, for successor preparation and review only.
+// It is the default, admitted only by identity, and checked against the checkout's exact
+// source inventory. A reservation additionally needs a fresh authenticated live observation
+// (worker-release-live-observation.mjs) and a baseline scope that allows publishing.
 
 import crypto from "node:crypto";
+
+import { WORKER_205_RECOVERY_BASELINE, validateRecoveryBaseline } from "./worker-release-baseline-205.mjs";
+
+export { WORKER_205_RECOVERY_BASELINE };
 
 export const WORKER_RELEASE_CONFIG_PATH = "worker/wrangler.release.toml";
 export const WORKER_RELEASE_CONFIG_NAME = "wrangler.toml";
@@ -191,11 +202,11 @@ function validateBindingInventory(bindings, problems) {
   if (!exact) problem(problems, "BASELINE_BINDING_INVENTORY_DRIFT");
 }
 
-export function releaseBindingFingerprint(baseline = PRODUCTION_WORKER_BASELINE) {
+export function releaseBindingFingerprint(baseline = WORKER_205_RECOVERY_BASELINE) {
   return sha256(JSON.stringify(baseline));
 }
 
-export function validateWorkerReleaseBinding({ configToml, argv, baseline = PRODUCTION_WORKER_BASELINE } = {}) {
+export function validateWorkerReleaseBinding({ configToml, argv, baseline = WORKER_205_RECOVERY_BASELINE, root } = {}) {
   const problems = [];
   const config = String(configToml || "");
   const command = Array.isArray(argv) ? argv : [];
@@ -213,16 +224,24 @@ export function validateWorkerReleaseBinding({ configToml, argv, baseline = PROD
   ]) {
     if (!config.includes(expected)) problem(problems, `CONFIG_MISSING:${expected}`);
   }
-  if (!SHA256.test(baseline.worker?.activeEntrypointSha256) || !SHA256.test(baseline.worker?.activeConfigSha256)) {
-    problem(problems, "BASELINE_PROVENANCE_HASH_INVALID");
+  if (baseline === WORKER_205_RECOVERY_BASELINE) {
+    problems.push(...validateRecoveryBaseline({ root, baseline }));
+  } else {
+    // Rejected history, and any other object: refused, with the original findings of the
+    // September 15 record kept exactly as they were (an object that is not that record also
+    // gets BASELINE_NOT_AUTHENTICATED_PRODUCTION_RECORD from the identity check below).
+    if (baseline === PRODUCTION_WORKER_BASELINE) problem(problems, "BASELINE_HISTORICAL_REJECTED");
+    if (!SHA256.test(baseline?.worker?.activeEntrypointSha256) || !SHA256.test(baseline?.worker?.activeConfigSha256)) {
+      problem(problems, "BASELINE_PROVENANCE_HASH_INVALID");
+    }
+    validateBindingInventory(baseline?.bindings, problems);
+    const sections = baseline?.sourceSectionComparison;
+    if (sections?.active !== 97 || sections?.retained !== 97 || sections?.byteIdentical !== 72
+      || sections?.changed !== RELEASE_COMPATIBILITY_SURFACES.retained.length
+      || sections?.added !== RELEASE_COMPATIBILITY_SURFACES.added.length || sections?.removed !== 0) {
+      problem(problems, "BASELINE_SECTION_COMPARISON_DRIFT");
+    }
+    validateHistoricalBaseline(baseline, problems);
   }
-  validateBindingInventory(baseline.bindings, problems);
-  const sections = baseline.sourceSectionComparison;
-  if (sections?.active !== 97 || sections?.retained !== 97 || sections?.byteIdentical !== 72
-    || sections?.changed !== RELEASE_COMPATIBILITY_SURFACES.retained.length
-    || sections?.added !== RELEASE_COMPATIBILITY_SURFACES.added.length || sections?.removed !== 0) {
-    problem(problems, "BASELINE_SECTION_COMPARISON_DRIFT");
-  }
-  validateHistoricalBaseline(baseline, problems);
   return { ok: problems.length === 0, problems, baselineFingerprint: releaseBindingFingerprint(baseline) };
 }

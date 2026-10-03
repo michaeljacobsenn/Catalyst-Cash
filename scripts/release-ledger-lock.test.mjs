@@ -234,6 +234,8 @@ describe("release lock ownership safety", () => {
     expect(fs.readFileSync(ledgerPath, "utf8")).toBe(bytes);
   });
 
+  // Generic attempt and nonce semantics, on the site destination: these child processes cannot
+  // be mocked, and a Worker reservation now refuses on the baseline's preparation-only scope.
   it("retains attempt and nonce semantics through overlapping reserve and exact confirmation", async () => {
     const facts = {
       head: "a".repeat(40), actualContentHash: "b".repeat(64), worktreeDirtyPaths: [],
@@ -244,7 +246,7 @@ describe("release lock ownership safety", () => {
       attestation: { verifiedAt: "2026-09-06T00:00:00.000Z", actor: "isolated-test", nonce: "isolated-nonce-one" },
     };
     const results = await together(["one", "two"].map((name) => ({
-      mode: "reserve", args: { destination: "worker", now: "2026-09-06T00:00:00.000Z",
+      mode: "reserve", args: { destination: "site", now: "2026-09-06T00:00:00.000Z",
         facts: { ...facts, attestation: { ...facts.attestation, nonce: `isolated-nonce-${name}` } } },
     })));
     expect(results.filter((entry) => !entry.error)).toHaveLength(1);
@@ -253,12 +255,12 @@ describe("release lock ownership safety", () => {
     const attemptId = results.find((entry) => entry.result).result.attemptId;
     const ledgerPath = path.join(directory, "published.json");
     const pending = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-    expect(pending.published.worker.pending.attemptId).toBe(attemptId);
+    expect(pending.published.site.pending.attemptId).toBe(attemptId);
     expect(pending.consumedNonces).toHaveLength(1);
-    const [confirmed] = await together([{ mode: "confirm", args: { destination: "worker", attemptId, facts } }]);
+    const [confirmed] = await together([{ mode: "confirm", args: { destination: "site", attemptId, facts } }]);
     expect(confirmed.error).toBeUndefined();
     const completed = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-    expect(completed.published.worker).toMatchObject({ state: "CONFIRMED", attemptId });
+    expect(completed.published.site).toMatchObject({ state: "CONFIRMED", attemptId });
     expect(completed.consumedNonces).toEqual(pending.consumedNonces);
   });
 });

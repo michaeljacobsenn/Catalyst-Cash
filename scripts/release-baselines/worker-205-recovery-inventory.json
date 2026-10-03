@@ -1,0 +1,1116 @@
+{
+  "bindingInventory": {
+    "plainTextNames": [
+      "ALLOWED_ORIGIN",
+      "AUDIT_LOG_RETENTION_DAYS",
+      "CATALOG_CONTROL_ADAPTER_BLOCKED_COUNT",
+      "CATALOG_CONTROL_ADAPTER_CURRENT",
+      "CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT",
+      "CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT",
+      "CATALOG_CONTROL_ADAPTER_RESOLUTION_BYTES_HASH",
+      "CATALOG_CONTROL_ADAPTER_RESOLUTION_CANONICAL_HASH",
+      "CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT",
+      "CATALOG_CONTROL_ADAPTER_STATUS",
+      "CATALOG_CONTROL_ALERT_REPEAT_HOURS",
+      "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT",
+      "CATALOG_CONTROL_ARTIFACT_COUNT",
+      "CATALOG_CONTROL_ARTIFACT_INDEX_CANONICAL_HASH",
+      "CATALOG_CONTROL_BUNDLE_MANIFEST_BYTES_HASH",
+      "CATALOG_CONTROL_BUNDLE_MANIFEST_CANONICAL_HASH",
+      "CATALOG_CONTROL_CENSUS_BYTES_HASH",
+      "CATALOG_CONTROL_CENSUS_CANONICAL_HASH",
+      "CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_BYTES_HASH",
+      "CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_CANONICAL_HASH",
+      "CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_BYTES_HASH",
+      "CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_CANONICAL_HASH",
+      "CATALOG_CONTROL_COMPONENT_COUNT",
+      "CATALOG_CONTROL_CONTRACT_BYTES_HASH",
+      "CATALOG_CONTROL_CONTRACT_CANONICAL_HASH",
+      "CATALOG_CONTROL_COVERAGE_EXPORT_BYTES_HASH",
+      "CATALOG_CONTROL_COVERAGE_EXPORT_CANONICAL_HASH",
+      "CATALOG_CONTROL_LEDGER_RESOLUTION_BYTES_HASH",
+      "CATALOG_CONTROL_LEDGER_RESOLUTION_CANONICAL_HASH",
+      "CATALOG_CONTROL_MAX_ATTEMPTS_PER_EPOCH",
+      "CATALOG_CONTROL_PROMOTED_MANIFEST_BYTES_HASH",
+      "CATALOG_CONTROL_PROMOTION_MANIFEST_CANONICAL_HASH",
+      "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH",
+      "CATALOG_CONTROL_RELEASE_ID",
+      "CATALOG_CONTROL_RELEASE_VERIFIED_AT",
+      "CATALOG_CONTROL_STALE_HOURS",
+      "CATALOG_CONTROL_SURFACE_COUNT",
+      "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+      "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+      "CATALOG_RECORD_CONTROL_CONTRACT_HASH",
+      "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+      "CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",
+      "CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
+      "CATALOG_RECORD_CONTROL_RELEASE_ID",
+      "CATALOG_SIGNING_KEY_ID",
+      "GATING_MODE",
+      "PUBLIC_CATALOG_SOURCE_URL",
+      "REQUIRE_AUDIT_IDENTITY",
+      "REQUIRE_HOUSEHOLD_IDENTITY",
+      "REQUIRE_PLAID_IDENTITY",
+      "REQUIRE_REFERRAL_IDENTITY"
+    ],
+    "resources": [
+      {
+        "name": "CF_VERSION_METADATA",
+        "type": "version_metadata"
+      },
+      {
+        "database_id": "624abdaa-25bd-432a-a12b-39e2dbd7530e",
+        "id": "624abdaa-25bd-432a-a12b-39e2dbd7530e",
+        "name": "DB",
+        "type": "d1"
+      },
+      {
+        "class_name": "RateLimiter",
+        "name": "RATE_LIMITER",
+        "namespace_id": "69dc987a794e43218a4935577ad0a9b1",
+        "type": "durable_object_namespace"
+      }
+    ],
+    "secretNames": [
+      "ADMIN_TOKEN",
+      "AI_ROUTING_JSON",
+      "AMPLITUDE_API_KEY",
+      "APP_CONFIG_JSON",
+      "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+      "CATALOG_CONTROL_STATUS_TOKEN",
+      "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+      "CATALOG_SIGNING_SECRET",
+      "DISCORD_APPLICATION_ID",
+      "DISCORD_BOT_TOKEN",
+      "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+      "DISCORD_GUILD_ID",
+      "DISCORD_PUBLIC_KEY",
+      "DISCORD_SUBSCRIPTION_WEBHOOK_URL",
+      "GOOGLE_API_KEY",
+      "IDENTITY_SESSION_SECRET",
+      "LOGO_DEV_TOKEN",
+      "OPENAI_API_KEY",
+      "PLAID_CLIENT_ID",
+      "PLAID_SECRET",
+      "PLAID_UNLIMITED_EXCHANGE_ACTOR_IDS",
+      "RC_API_KEY",
+      "REVENUECAT_SECRET_KEY",
+      "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+      "UNLIMITED_ACTOR_IDS"
+    ]
+  },
+  "moduleManifest": {
+    "byteLength": 1758469,
+    "canonicalHash": "79ef1688644e2e849f14dbfbb47c9bbc3ca7583c1af652421c6deeb58a82110e",
+    "fileCount": 1,
+    "files": [
+      {
+        "byteLength": 1758469,
+        "bytesHash": "b10a0023132d3288d526b3711e5f76344dbd7d42bf39e65f8777b2132a57bd3c",
+        "path": "worker-build/index.js"
+      }
+    ],
+    "roots": [
+      "worker-build/index.js"
+    ]
+  },
+  "overlayManifest": {
+    "byteLength": 8087,
+    "canonicalHash": "a74647d08ad4a87463cdb1ddc14e25b1d01ecb1b569b61577942bff87c9276f8",
+    "fileCount": 2,
+    "files": [
+      {
+        "byteLength": 2510,
+        "bytesHash": "e716f992d8da3c2df2363ad01f5cf90979569bb4dc9201092a9bbcf477f0fb4c",
+        "path": "catalog/evidence/catalog-control-release-binding.json"
+      },
+      {
+        "byteLength": 5577,
+        "bytesHash": "3d6bc0e09f02e40ed2ac17459acc8f8ef37e55f1ae575156edaae2d531114286",
+        "path": "worker/wrangler.toml"
+      }
+    ],
+    "roots": [
+      "catalog/evidence/catalog-control-release-binding.json",
+      "worker/wrangler.toml"
+    ]
+  },
+  "plainValues": {
+    "ALLOWED_ORIGIN": "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev",
+    "AUDIT_LOG_RETENTION_DAYS": "30",
+    "CATALOG_CONTROL_ADAPTER_BLOCKED_COUNT": "41",
+    "CATALOG_CONTROL_ADAPTER_CURRENT": "false",
+    "CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT": "0",
+    "CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT": "0",
+    "CATALOG_CONTROL_ADAPTER_RESOLUTION_BYTES_HASH": "72b91bb2118ccc666fcbd05dc1dc1839a4b8e0c49d902826329e1483d6690017",
+    "CATALOG_CONTROL_ADAPTER_RESOLUTION_CANONICAL_HASH": "04455123a3a407009d5191fb47d9ba3113b29d4357b2ee21505665a4c00458d0",
+    "CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT": "0",
+    "CATALOG_CONTROL_ADAPTER_STATUS": "BLOCKED",
+    "CATALOG_CONTROL_ALERT_REPEAT_HOURS": "24",
+    "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT": "764b0b00475b8d644c08b888cc823a4969291d1a",
+    "CATALOG_CONTROL_ARTIFACT_COUNT": "90",
+    "CATALOG_CONTROL_ARTIFACT_INDEX_CANONICAL_HASH": "846a443b322bcd8e605fbfba9afd719765e89451c700b32f4cac5e8830b97639",
+    "CATALOG_CONTROL_BUNDLE_MANIFEST_BYTES_HASH": "317993598f36c6543b8f9129ebac762a5f2e103ed3d4bef585726a562787c3b4",
+    "CATALOG_CONTROL_BUNDLE_MANIFEST_CANONICAL_HASH": "f15cf0e49e3e2c4da044243269716fdc9b48644f461747f8cc696b921b341c5c",
+    "CATALOG_CONTROL_CENSUS_BYTES_HASH": "f80ec010a60c4b5d0e08fdf6fd4992c906e711a83d0ca9192835138764bff904",
+    "CATALOG_CONTROL_CENSUS_CANONICAL_HASH": "5aa3659364d5cbd9969b2fef5a451de4b77905201dde2477535eeb5e65d001de",
+    "CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_BYTES_HASH": "225a5a5bb8148e538972126e15d51c14e85e93e31928114deb2b06163a79921f",
+    "CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_CANONICAL_HASH": "087fe9647c1462709ed8e9cd732a78206a1f46420647ae9d9c855f8632dada5a",
+    "CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_BYTES_HASH": "138ecb64e53343ec9fc2529bdbbdc3610dc13330c80c2cf065c54434c4da7601",
+    "CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_CANONICAL_HASH": "1404aca748d79cea10c1d712efcbcf5de08b754eaccf1fdca08c51358789066d",
+    "CATALOG_CONTROL_COMPONENT_COUNT": "1638",
+    "CATALOG_CONTROL_CONTRACT_BYTES_HASH": "7118a9c52f79fff7c12f5584c48273232465f2e2fd1180db12676de956412dbb",
+    "CATALOG_CONTROL_CONTRACT_CANONICAL_HASH": "e24649fcd756d660c665660b000da6e6fd1ac16e06bf85104383badbfc61c3fe",
+    "CATALOG_CONTROL_COVERAGE_EXPORT_BYTES_HASH": "e7fff2f0ce3816de64978bcffeaa122eaab39aedc3b09e5c749e6a966a20656b",
+    "CATALOG_CONTROL_COVERAGE_EXPORT_CANONICAL_HASH": "f6d37ef3d433166ee27972b8b7aeecf2e9e6d8fe2fe42f3a171a46d6deffad19",
+    "CATALOG_CONTROL_LEDGER_RESOLUTION_BYTES_HASH": "cc6e9f166db848271861057bdb8f36bb86124cd0de845048e022c0807d4a5951",
+    "CATALOG_CONTROL_LEDGER_RESOLUTION_CANONICAL_HASH": "2c0de4180f8d8cc2e074a132171049942c52cd97d698704ee5f6c2ad148b67aa",
+    "CATALOG_CONTROL_MAX_ATTEMPTS_PER_EPOCH": "8",
+    "CATALOG_CONTROL_PROMOTED_MANIFEST_BYTES_HASH": "079b9d3de91cd7f08c46cdf8f057b4d414c9f2a877070861f481728425051c7c",
+    "CATALOG_CONTROL_PROMOTION_MANIFEST_CANONICAL_HASH": "3e686d1e2cf213a9be4ace6f7717fa2c70f11100df5b1a149c0844ad99f97efc",
+    "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH": "495b97532135bacb3c9e9b9e0b79c3948a836fb2abbf55bdec2f6cadcab27b7b",
+    "CATALOG_CONTROL_RELEASE_ID": "catalog-20260802T034055Z-764b0b00",
+    "CATALOG_CONTROL_RELEASE_VERIFIED_AT": "2026-08-02T03:40:55.000Z",
+    "CATALOG_CONTROL_STALE_HOURS": "27",
+    "CATALOG_CONTROL_SURFACE_COUNT": "41",
+    "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH": "e18addf777bf15b96b30a554064269558ceac92bc5ae805bf4a364ef8ea122a0",
+    "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH": "27c07a0971f549750491f6f948c85d358e01aa9f66c39bf11b12440c007b352f",
+    "CATALOG_RECORD_CONTROL_CONTRACT_HASH": "0469d66088cd99749470d821134dcb9e9e922a2613f74bb6b6ce9e0975692434",
+    "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH": "66ec6558f75c2dcb4aa5006415fd5bc64f63744c8781b74406b04ead55480446",
+    "CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH": "b1fbd5f696d03ae352df81cb8012eaf5dfe7fe9a5b9aa4da4ad1e53205c82d23",
+    "CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH": "c1f2ae4f62fa6d0d7678dafbf5848933276ec6bab347228b31edd9169c07a4c1",
+    "CATALOG_RECORD_CONTROL_RELEASE_ID": "catalog-record-bootstrap-20260802T122540Z-764b0b00",
+    "CATALOG_SIGNING_KEY_ID": "catalog-p256-2026-07-30",
+    "GATING_MODE": "live",
+    "PUBLIC_CATALOG_SOURCE_URL": "https://catalystcash.app/data/catalog.json",
+    "REQUIRE_AUDIT_IDENTITY": "true",
+    "REQUIRE_HOUSEHOLD_IDENTITY": "true",
+    "REQUIRE_PLAID_IDENTITY": "true",
+    "REQUIRE_REFERRAL_IDENTITY": "true"
+  },
+  "provenance": "Derived from the retained production deployment binding (canonical bca443977f83783cd028c109956041519b30a66561230afec5d65c8fa7a026f1), the retained deployed wrangler.toml [vars] (sha256 3d6bc0e09f02e40ed2ac17459acc8f8ef37e55f1ae575156edaae2d531114286) and the authenticated version-205 bindings read 2026-10-03T01:20:58Z. Inputs to the pinned baseline, not authority on their own.",
+  "schemaVersion": 1,
+  "sourceManifest": {
+    "byteLength": 2816289,
+    "canonicalHash": "2f46987186926379200c424bd2ba60c613e3c4aadd31ffa714572e2fbafb3ab1",
+    "fileCount": 182,
+    "files": [
+      {
+        "byteLength": 534327,
+        "bytesHash": "026236660077760ad3a91f58a825a48b048c86691ee0f18f2b5fb6f5c56d807a",
+        "path": "public/data/catalog.json"
+      },
+      {
+        "byteLength": 1090,
+        "bytesHash": "6fd090d6ca576e86265c453d840a1721991a27d5121b90871dc8dbb577ea92a6",
+        "path": "shared/automaticGuidanceCurrency.js"
+      },
+      {
+        "byteLength": 1288,
+        "bytesHash": "5fd16049ee550002ef54c2b34a115ef2681db68ad29e5e90dcf9341df61d16cc",
+        "path": "shared/automaticGuidanceCurrency.test.js"
+      },
+      {
+        "byteLength": 7702,
+        "bytesHash": "85a2d31153f5f1f93b334e3dc00986552b014eaa173af04df5389cfac64fa5b0",
+        "path": "shared/catalogEnvelopeSignature.js"
+      },
+      {
+        "byteLength": 6494,
+        "bytesHash": "40a1e767809cee987df022c132c27b2cf4e08132efbf44d3977cb11449409ffd",
+        "path": "shared/catalogEnvelopeSignature.test.js"
+      },
+      {
+        "byteLength": 7404,
+        "bytesHash": "74ffea6770524e87ca46c287801882cd1e7e48b0939e05313c7b9b6782d62c19",
+        "path": "shared/catalogPolicySources.test.js"
+      },
+      {
+        "byteLength": 300,
+        "bytesHash": "f1124009dd273baacfbcfa1656ffd6ebf3f37f2f8624834ee012e9431b806ca1",
+        "path": "shared/catalogSigningKeys.js"
+      },
+      {
+        "byteLength": 2191,
+        "bytesHash": "d5fe46f149c4939a7dd77b63be3514c5898895adf9641d2e1cc5b0b57f4585cb",
+        "path": "shared/categorizationMetrics.js"
+      },
+      {
+        "byteLength": 1510,
+        "bytesHash": "14e1752a408f31c58ae5d086cb3f7a0397b869fe35d0e59697097b343184d507",
+        "path": "shared/categorizationMetrics.test.js"
+      },
+      {
+        "byteLength": 3502,
+        "bytesHash": "bd44b16ed1e81731830b2bd7cd56abd3853a06c24afbdafdbeb2acae1c0493dd",
+        "path": "shared/decisionSnapshot.js"
+      },
+      {
+        "byteLength": 11543,
+        "bytesHash": "f0a8a17cc4a1a04536e9ba943c8849ac8d157e93d12fa637da1f92938a4f4acf",
+        "path": "shared/financialIntelligence.test.js"
+      },
+      {
+        "byteLength": 7854,
+        "bytesHash": "aec878ff10b6d87f7ec63536197aaf746a60dfc94a759a375fdd9efd03e9792c",
+        "path": "shared/financialPolicy.js"
+      },
+      {
+        "byteLength": 9352,
+        "bytesHash": "45754ee1edc53d4df28990bf142b086dd6975dfe443eea276ae60cd19fe7375e",
+        "path": "shared/financialSafetySupportResources.js"
+      },
+      {
+        "byteLength": 11841,
+        "bytesHash": "08498ddfa2d580d97712b464f31666e341e456a3045639e6c5916fa2e2304628",
+        "path": "shared/financialScenarios.js"
+      },
+      {
+        "byteLength": 6796,
+        "bytesHash": "6234a600df16211fac9c57e48affef8de17bcb04a46128adbac94912971356fe",
+        "path": "shared/funnelEventContract.js"
+      },
+      {
+        "byteLength": 3190,
+        "bytesHash": "5551e1edb60592fef56e4d71c78380c807f3166b6fac9fe79fffcda147ccc83f",
+        "path": "shared/funnelEventContract.test.js"
+      },
+      {
+        "byteLength": 8769,
+        "bytesHash": "ee667f79a99acd0377096b9050382a083a8c85d8a8040f7dd589cb21dd39f68a",
+        "path": "shared/idleCashRatePolicy.js"
+      },
+      {
+        "byteLength": 10740,
+        "bytesHash": "756dbcb93801662013429a6bef64145765afbd18deb8bb56d5eaef3b8869dfea",
+        "path": "shared/merchantIdentity.js"
+      },
+      {
+        "byteLength": 8067,
+        "bytesHash": "308451819bb1991a316bb7444d7bdc174ade9cc220324850593ef15cfabe1ea4",
+        "path": "shared/merchantIdentity.test.js"
+      },
+      {
+        "byteLength": 1207,
+        "bytesHash": "9ce34d8bb005ee6be2248d7a6ca4ba2291a3dcbe699cea32315228e0f18701a7",
+        "path": "shared/merchantIdentityRules.js"
+      },
+      {
+        "byteLength": 4381,
+        "bytesHash": "ebbc245d4e4198b1aba55267d5d29a1f187441e8dc6456eb8e8cde49c73938c1",
+        "path": "shared/merchantIdentityRules.test.js"
+      },
+      {
+        "byteLength": 19604,
+        "bytesHash": "440e6e5010a3f5199c514009fb5f024b04bc53afa07c750859632d310b526928",
+        "path": "shared/merchantIdentityRulesBundled.js"
+      },
+      {
+        "byteLength": 386,
+        "bytesHash": "27245354dbe13dd140f6b546a84763a3b05efb178b4a31997577220c8839b60a",
+        "path": "shared/merchantIdentityRulesOta.js"
+      },
+      {
+        "byteLength": 503,
+        "bytesHash": "cbe608d5e41220b144f256d1b9cd4d8f6cbbdca9b238a3a1bf44a2c1ec00c220",
+        "path": "shared/onboardingIntentLabels.js"
+      },
+      {
+        "byteLength": 29859,
+        "bytesHash": "8e8c73b3b8fd9f6da6ca1784df8cbc70753bb393928df03f312025941d9852d1",
+        "path": "shared/otaDataSections.js"
+      },
+      {
+        "byteLength": 10129,
+        "bytesHash": "69af2c9b34791ba7ca0e15d23435c26cc9d6eafabeb30416a0721160a3f633c4",
+        "path": "shared/otaDataSections.test.js"
+      },
+      {
+        "byteLength": 11975,
+        "bytesHash": "8dae6490427413bfc61e104d759d25bc92d6aaaa6cd8ba5357c5a4daef911e85",
+        "path": "shared/recordCurrentness.js"
+      },
+      {
+        "byteLength": 9411,
+        "bytesHash": "4fdca43d2b5597466002a2c00070bbbf4c9bc18781bc8e8c0f66020a55071ea5",
+        "path": "shared/recordCurrentness.test.js"
+      },
+      {
+        "byteLength": 4986,
+        "bytesHash": "604905c1a856ce5baaaeb860538b0c6edb8ad2528ee3c0a6520dc5a474ffbf56",
+        "path": "shared/recordCurrentnessRuntime.js"
+      },
+      {
+        "byteLength": 3988,
+        "bytesHash": "4d6b481cf6a05098134fa37322cedb71a396df6d06b8739cdd3e7f820116d20f",
+        "path": "shared/recordCurrentnessRuntime.test.js"
+      },
+      {
+        "byteLength": 24494,
+        "bytesHash": "4ac46991e8d1f844d01199d31509352a444af1fde02fc27e28df19116b301c89",
+        "path": "shared/recurringDetection/index.js"
+      },
+      {
+        "byteLength": 6894,
+        "bytesHash": "8e150900192ebc6abdf5bed694433eb53948b32596dae9577ef2afbe2642fdde",
+        "path": "shared/recurringDetection/index.test.js"
+      },
+      {
+        "byteLength": 1662,
+        "bytesHash": "2229b546f007a23667a4effd24f2104c812d822d09e5454b3cc9e51b5b3acfb8",
+        "path": "shared/retirementPublicBenefitPolicy.js"
+      },
+      {
+        "byteLength": 3509,
+        "bytesHash": "04980d073380c96d56257bb48487400889887fe028bf7ae903aa242e1077dd7b",
+        "path": "shared/untrustedFinancialData.js"
+      },
+      {
+        "byteLength": 10709,
+        "bytesHash": "55062c37d38bd7c4fda43fc5723361e71c40445c47eb6210f0cb699000fce276",
+        "path": "worker/src/chatPromptBuilders.cards.test.js"
+      },
+      {
+        "byteLength": 3601,
+        "bytesHash": "44dbae4f7fb8a4b05778459a774ecdb675c6438fe4bb4cc8afcf9a18fb40f753",
+        "path": "worker/src/chatPromptBuilders.financialIntegrity.test.js"
+      },
+      {
+        "byteLength": 124592,
+        "bytesHash": "6ffeb46a4a217fab6d9cff82ca46c4f62da71f3c94884b3c61c356616a8626b3",
+        "path": "worker/src/chatPromptBuilders.js"
+      },
+      {
+        "byteLength": 2200,
+        "bytesHash": "c67c7211a15a96c7d2349d40ff3216cb8af2460ded5b3dc161791a13695207a6",
+        "path": "worker/src/chatPromptBuilders.personalization.test.js"
+      },
+      {
+        "byteLength": 3476,
+        "bytesHash": "5b6625dd6a56eb54d9222d1e7c79a20b2d2eb1f7e0b08d591a2cfdfa044e0e51",
+        "path": "worker/src/chatPromptBuilders.rewards.test.js"
+      },
+      {
+        "byteLength": 38241,
+        "bytesHash": "9258686f3daf0709471f7f06a5d137abcd4c579830272656fb253644da1186a0",
+        "path": "worker/src/chatPromptBuilders.test.js"
+      },
+      {
+        "byteLength": 22142,
+        "bytesHash": "150135c0b75d4427d3b21cd78be612a0dfab86354ce7b2ea0aa0bcb9d565b4b1",
+        "path": "worker/src/chatSafety.js"
+      },
+      {
+        "byteLength": 4067,
+        "bytesHash": "9fe24d127ab6b5e7784e9ed7d211c203ee7de34342b38328ba5efcfd5bf0dcd3",
+        "path": "worker/src/chatSafety.test.js"
+      },
+      {
+        "byteLength": 8044,
+        "bytesHash": "d719e57c53f3a02a3bcff27f45185952eff67496d9b0cca052d9ebbbc4ccba0c",
+        "path": "worker/src/index.js"
+      },
+      {
+        "byteLength": 346262,
+        "bytesHash": "376f966e789e4a55fe076b2584bb2a79c7ea0a7d3b00333e67823ab016984730",
+        "path": "worker/src/index.test.js"
+      },
+      {
+        "byteLength": 10759,
+        "bytesHash": "3dcd044522bdc968c1972da427bcea9b9e3c64b4ffc1083bc554f2c24461fa9f",
+        "path": "worker/src/lib/aiQuota.js"
+      },
+      {
+        "byteLength": 2133,
+        "bytesHash": "a0fc0e84fe20ef9d77234a9c968a0a493a1083baad10808312a97a59b11de05e",
+        "path": "worker/src/lib/aiQuota.test.js"
+      },
+      {
+        "byteLength": 7908,
+        "bytesHash": "c02a041226ec773d8f2ae4bdf8069008ed6993a3a36df0dcba8696a3ba126ce7",
+        "path": "worker/src/lib/aiRouting.js"
+      },
+      {
+        "byteLength": 6952,
+        "bytesHash": "d6252d37ba1ceefbbe76eda17b4c392e5c95d416221080199971bbde13573437",
+        "path": "worker/src/lib/aiRouting.test.js"
+      },
+      {
+        "byteLength": 4537,
+        "bytesHash": "fe52403ed435da42b22b6aeabda0ffc10454420ddd2183acbb8b69bf169f8f11",
+        "path": "worker/src/lib/amplitude.js"
+      },
+      {
+        "byteLength": 6393,
+        "bytesHash": "448f1ff816d4983fce787450f983a6fe832ee9a2c1668c32974f7b9b4301bf3a",
+        "path": "worker/src/lib/amplitude.test.js"
+      },
+      {
+        "byteLength": 23048,
+        "bytesHash": "90c10d00d17c9f521b0c9f05f589d437b775cd1e97fd3bebced590d200686743",
+        "path": "worker/src/lib/appConfig.js"
+      },
+      {
+        "byteLength": 4506,
+        "bytesHash": "8ea16eaba23e25b503865a4964058af23406a2d9f6a1016064ebcf3f800dadc6",
+        "path": "worker/src/lib/appConfig.test.js"
+      },
+      {
+        "byteLength": 5157,
+        "bytesHash": "68c6b997dc97bec24f578fe690b6e4decedb605767910467220f46fc46f6d1e1",
+        "path": "worker/src/lib/appleIdentity.js"
+      },
+      {
+        "byteLength": 21847,
+        "bytesHash": "ff0e93bf77cd5b2d9706a2c73be0daf66b237b6ff11114fb8caa07e59c92f242",
+        "path": "worker/src/lib/auditDecisionRules.js"
+      },
+      {
+        "byteLength": 15230,
+        "bytesHash": "11a3b55c03fea443bbef99e90dad6c28894641ff796c5051737848ec2ed569d9",
+        "path": "worker/src/lib/auditDecisionRules.test.js"
+      },
+      {
+        "byteLength": 16088,
+        "bytesHash": "e834c96fe3d206f742c6cef09a0225e6b23a2bd5ce73348cd7fa8f0819d35544",
+        "path": "worker/src/lib/auditFallbacks.js"
+      },
+      {
+        "byteLength": 8564,
+        "bytesHash": "e05852246401b236f9bdb8a45334424502e138ddbf644bba511c8c67d338c962",
+        "path": "worker/src/lib/auditLogStore.js"
+      },
+      {
+        "byteLength": 4401,
+        "bytesHash": "81131dcd199501318ce90a1781410bd56e9557b3a3f930b4f1728f086ecc420f",
+        "path": "worker/src/lib/auditLogStore.test.js"
+      },
+      {
+        "byteLength": 13358,
+        "bytesHash": "cab7c0b61b62bc9daf75477dbb181f77bda5712ae938f3d449eaca0320f7d696",
+        "path": "worker/src/lib/auditPrompting.js"
+      },
+      {
+        "byteLength": 4997,
+        "bytesHash": "f11bde31def2e6fcc5c7e1e1a215c837c68d5eb8ef4375be4ddfd868274c31f3",
+        "path": "worker/src/lib/auditPrompting.test.js"
+      },
+      {
+        "byteLength": 2801,
+        "bytesHash": "db3a7fdd9e2c846b12fa2567ee4ef0372dfff1aa3e3a6f42cae540aca33df4d5",
+        "path": "worker/src/lib/auditStructuredJson.js"
+      },
+      {
+        "byteLength": 7252,
+        "bytesHash": "db665f875ec6c72ecac4d949533f9d497806082b02312717d0ae545ea395310e",
+        "path": "worker/src/lib/brandResolution.js"
+      },
+      {
+        "byteLength": 10202,
+        "bytesHash": "9bf818cad33eec9ad314cc8df8f5c3a3b432cee87bdf44a95b4113ffe1053d16",
+        "path": "worker/src/lib/cardAnnualFeeSafety.js"
+      },
+      {
+        "byteLength": 5133,
+        "bytesHash": "7a6214a91e69d67de51c82cc072df92b85b0f99c550128d780a979757e63c516",
+        "path": "worker/src/lib/cardAnnualFeeSafety.test.js"
+      },
+      {
+        "byteLength": 1187,
+        "bytesHash": "f1a92a6412f70a6ec37537cd7bddcc6e98da742dee754355caaca4c67ebd0009",
+        "path": "worker/src/lib/catalogSourceIntegrity.js"
+      },
+      {
+        "byteLength": 15546,
+        "bytesHash": "e50ca13c1e96e1a0fde99f33ed52dfb5423dd50dba6b1d5155aad417782389ba",
+        "path": "worker/src/lib/chatOutputGuardrails.js"
+      },
+      {
+        "byteLength": 7323,
+        "bytesHash": "5f67bdcff8a0244adbc350341804898626345dc14518da2084b2b6824841930c",
+        "path": "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
+      },
+      {
+        "byteLength": 2758,
+        "bytesHash": "c008dfd3adc9499b5a29f249000db4dbd3d100bef74e1d93eedc252e8bb14012",
+        "path": "worker/src/lib/chatOutputGuardrails.test.js"
+      },
+      {
+        "byteLength": 1197,
+        "bytesHash": "e30262ba081389e4b1261c02f0da46ce801552d81e32ca2a3c68da3e0e38cb5a",
+        "path": "worker/src/lib/competitiveNotificationRules.js"
+      },
+      {
+        "byteLength": 2723,
+        "bytesHash": "55656dcc13a5bfef7f8a84eccce70ab8d2e037b959ec1cc89dc56b054c18dba6",
+        "path": "worker/src/lib/householdSecurity.js"
+      },
+      {
+        "byteLength": 1977,
+        "bytesHash": "6d586b7758264ea93598dd7854685e5add89b4ca0d074f32dbcedfdfc300ae51",
+        "path": "worker/src/lib/http.js"
+      },
+      {
+        "byteLength": 1556,
+        "bytesHash": "b40b1f7dbfb043e66dcea0d7c33503716a35eaebdc732deb2ed876ce210f9ee4",
+        "path": "worker/src/lib/http.test.js"
+      },
+      {
+        "byteLength": 30661,
+        "bytesHash": "589423d7bcd04492ed43eb63fd72a2a193f73066ef95d1bf640b5aa75515344d",
+        "path": "worker/src/lib/identitySession.js"
+      },
+      {
+        "byteLength": 3473,
+        "bytesHash": "45f459a6fe4eddddc63d4a21e02f5538185ed7ed392e6f2f1a181b8b6b514287",
+        "path": "worker/src/lib/idleCashRatePolicy.js"
+      },
+      {
+        "byteLength": 2062,
+        "bytesHash": "935098ba68696dd4b2fb35992f97456780c8b6c3f19b7c22fb898c47d84e45d7",
+        "path": "worker/src/lib/idleCashRatePolicy.test.js"
+      },
+      {
+        "byteLength": 166,
+        "bytesHash": "ce7052aac73f9d665d77bb09ea91cdef42a403bbd2f54732d98f3a7b36f6e204",
+        "path": "worker/src/lib/json.js"
+      },
+      {
+        "byteLength": 486,
+        "bytesHash": "0dace2e5630cae430edbfc08798fa11605e2cd2f659277f2f18a5a849a5c70af",
+        "path": "worker/src/lib/json.test.js"
+      },
+      {
+        "byteLength": 2815,
+        "bytesHash": "a87db8dbf65c60eb89a4b11382959ed9ec39e57b9849db46475a75cdea9a2033",
+        "path": "worker/src/lib/observability.js"
+      },
+      {
+        "byteLength": 767,
+        "bytesHash": "7d584147f77d6d353e1d1a1c73a6d9d24e588c3eca614f3f8c473e0fa6d3a96b",
+        "path": "worker/src/lib/observability.test.js"
+      },
+      {
+        "byteLength": 7657,
+        "bytesHash": "07eade8ec04e3b507a49831613b60e58b8b39cbb4c83a60b16565cc2a56d91b8",
+        "path": "worker/src/lib/plaidCache.js"
+      },
+      {
+        "byteLength": 1448,
+        "bytesHash": "98cac555719600ae3021c24dc2bc1df1b72bcc4293909fc34bf7958c0a6b4c6c",
+        "path": "worker/src/lib/plaidCachePayloads.test.js"
+      },
+      {
+        "byteLength": 1762,
+        "bytesHash": "a3d4e024548d1ed9cd6a176094d3795ea8f0974e56b14ca2cfe8a9af6282e68f",
+        "path": "worker/src/lib/plaidCacheTimestamps.test.js"
+      },
+      {
+        "byteLength": 2217,
+        "bytesHash": "0f43c0dc2931f91468d9d900f3563ca6e8d1c88ac08ceb393f652526f16693ff",
+        "path": "worker/src/lib/plaidConfig.js"
+      },
+      {
+        "byteLength": 6174,
+        "bytesHash": "d0701b6a11b480234a09dcd93151ff54b352dbd9b97c49f31f9f142fd1e7584b",
+        "path": "worker/src/lib/plaidCooldowns.js"
+      },
+      {
+        "byteLength": 2855,
+        "bytesHash": "e6e93ad11af02b59c5471d228d4bab5da911087ac6d5593b1ada7aa3fd74b27e",
+        "path": "worker/src/lib/plaidCooldowns.test.js"
+      },
+      {
+        "byteLength": 1375,
+        "bytesHash": "7fd757832616e8adc599c4422abfec48a269306bda6a5530b812277570b227a0",
+        "path": "worker/src/lib/plaidFreeTransactionPreview.js"
+      },
+      {
+        "byteLength": 1435,
+        "bytesHash": "2dcc8a768f4ac23fbfe284c277d57cf89315b87dc392306e1ba4a2cb542a5cdf",
+        "path": "worker/src/lib/plaidFreeTransactionPreview.test.js"
+      },
+      {
+        "byteLength": 4657,
+        "bytesHash": "fc753f3d776efaf371dfe5c115170009a1db430540502c8a745cf1b496d57095",
+        "path": "worker/src/lib/plaidLink.js"
+      },
+      {
+        "byteLength": 1028,
+        "bytesHash": "18fe51064d6d4f70734eaecb3b91c695e2b8e9cff3b88da7948c3022b7145088",
+        "path": "worker/src/lib/plaidLink.test.js"
+      },
+      {
+        "byteLength": 10213,
+        "bytesHash": "097f075eada05fa5b83edbc2c920a9c80d61ec8e9722fc45cfde02b46d41b6bf",
+        "path": "worker/src/lib/plaidLinkAttempts.js"
+      },
+      {
+        "byteLength": 3683,
+        "bytesHash": "10511d91b6c73900b396f61a41c715e5f64d7fb8772ed5e40c27ba45370c9a77",
+        "path": "worker/src/lib/plaidLinkAttempts.test.js"
+      },
+      {
+        "byteLength": 54202,
+        "bytesHash": "cab303fd9822e3699292622a6f532f65142edb4672357f2dc72404d869c88d9c",
+        "path": "worker/src/lib/plaidRoi.js"
+      },
+      {
+        "byteLength": 7840,
+        "bytesHash": "5e97c1a4b629f60c9a8a82e3d293633da363d2c638519bb18399e641d739078a",
+        "path": "worker/src/lib/plaidSync.js"
+      },
+      {
+        "byteLength": 716,
+        "bytesHash": "dc7ba759c7f96ac4df72ab80da86bb049798bd132a10d72f92d9f70dc61e2f30",
+        "path": "worker/src/lib/plaidTransactionSnapshotStatus.js"
+      },
+      {
+        "byteLength": 12134,
+        "bytesHash": "21374399aeb1a54486b07ee553336289cd5ef0228928bdcc4bf9aa21374427f7",
+        "path": "worker/src/lib/providerClients.js"
+      },
+      {
+        "byteLength": 4898,
+        "bytesHash": "90e94d0ad931441f06a35d396c7df3f234224ba9f73603d0b121aa1ce0e3eb17",
+        "path": "worker/src/lib/providerClients.test.js"
+      },
+      {
+        "byteLength": 2781,
+        "bytesHash": "31e25fd11a1b009155a7fa14be1e93e12b77ac662531d1f84d7ccdc7e9ed78ae",
+        "path": "worker/src/lib/quota.js"
+      },
+      {
+        "byteLength": 680,
+        "bytesHash": "9c6389c86158f16430dbbd92945c060716a50751fc6280b4aae8e423d6cbeaa5",
+        "path": "worker/src/lib/requestIdentity.js"
+      },
+      {
+        "byteLength": 3866,
+        "bytesHash": "db76167d07305413d4e718ab4eba819b37f8e7797510f567fd80914eaba280de",
+        "path": "worker/src/lib/revenueCat.js"
+      },
+      {
+        "byteLength": 3646,
+        "bytesHash": "0a0b2b80c0307cf6f374536b9cd54955a310c05aa19930fa793e40bffa4ac362",
+        "path": "worker/src/lib/rotatingCategoriesConfig.js"
+      },
+      {
+        "byteLength": 2511,
+        "bytesHash": "5280851862019e9e7735fbb7e234bfc9aa94f6209905ff7b662d4a1fef2c3ca3",
+        "path": "worker/src/lib/rotatingCategoriesConfig.test.js"
+      },
+      {
+        "byteLength": 2985,
+        "bytesHash": "dc117a195267e9f1f1a13cb575f4412de53da235a9a946c56b2c1b733970fb97",
+        "path": "worker/src/lib/runtimeConfig.js"
+      },
+      {
+        "byteLength": 4455,
+        "bytesHash": "1ef0a9bc19bc3316e72103096590d95ea2e5aca574e0ed4cc00e59c2a5b8e111",
+        "path": "worker/src/lib/runtimeConfig.test.js"
+      },
+      {
+        "byteLength": 17938,
+        "bytesHash": "eaf4b2d89d6da8149ab87eb171caf3a8b6e886ae588dc4a385691829cb248152",
+        "path": "worker/src/lib/subscriptionSavingsAi.js"
+      },
+      {
+        "byteLength": 3984,
+        "bytesHash": "dc2c0ed600ed91dd7e93846b68f62dbbb512f800ca652ac6f17030121dc27161",
+        "path": "worker/src/lib/subscriptionSavingsFoundation.catalogTrust.test.js"
+      },
+      {
+        "byteLength": 76543,
+        "bytesHash": "6a51b5dcdf4c2343ea8de52f2b0033aeab91955841c7f81e96cec108f92fdfb6",
+        "path": "worker/src/lib/subscriptionSavingsFoundation.js"
+      },
+      {
+        "byteLength": 29234,
+        "bytesHash": "bfc3f8e5f7f0c1b10d16529a4e7da57c80f8c4fa4b2bf10ee3c655c64ee75dad",
+        "path": "worker/src/lib/subscriptionSavingsFoundation.test.js"
+      },
+      {
+        "byteLength": 13524,
+        "bytesHash": "e1d8ccd77105395ad1cde23a43474dcd54beb768ce6a68343fad6b8f45b1098d",
+        "path": "worker/src/lib/subscriptionSavingsGoldenReviewer.js"
+      },
+      {
+        "byteLength": 2945,
+        "bytesHash": "5d1b741f04511bf80660396a581caf79c5964dfb6098815a81cc9112885ff8af",
+        "path": "worker/src/lib/subscriptionSavingsGoldenReviewer.test.js"
+      },
+      {
+        "byteLength": 1247,
+        "bytesHash": "72e9d9b47f36e8fae5f6bc382b01920a14385e8a57ca5a0f73f5da6be4069a7c",
+        "path": "worker/src/lib/unlimitedActor.js"
+      },
+      {
+        "byteLength": 2103,
+        "bytesHash": "ae7f317df4746c655a0d0e60fc4b2cdb49591c773a3bea83bef335130d8cda73",
+        "path": "worker/src/lib/unlimitedActor.test.js"
+      },
+      {
+        "byteLength": 11589,
+        "bytesHash": "5ab5635abf48d0af20412f56d810272f6eb40a4a436dbd12ce673b7e59298f1c",
+        "path": "worker/src/lib/usageRoi.js"
+      },
+      {
+        "byteLength": 4403,
+        "bytesHash": "ab72e44583f189f8dd3881aee36841cfaff3aaf0448357e0065e6db82a0d6d34",
+        "path": "worker/src/lib/usageRoi.test.js"
+      },
+      {
+        "byteLength": 48067,
+        "bytesHash": "dc60a6c79261aa6ef902c606faac28506580a48ee1cd1e44ee895a4c9c67e01d",
+        "path": "worker/src/promptBuilders.js"
+      },
+      {
+        "byteLength": 15187,
+        "bytesHash": "707eecba2fdfdc096c62f4b11516626fb5a5597b47f846d16cfe948fb26ee028",
+        "path": "worker/src/promptBuilders.test.js"
+      },
+      {
+        "byteLength": 6036,
+        "bytesHash": "f7580a5cf6b15e0ab802167cfc2978290ef85c536de88a1e07000ddcf9d8098a",
+        "path": "worker/src/promptSupport.js"
+      },
+      {
+        "byteLength": 1105,
+        "bytesHash": "f4b26698c3cc6d730134c37da11627e3990858f007c824dd1607f64440316198",
+        "path": "worker/src/promptSupport.test.js"
+      },
+      {
+        "byteLength": 16848,
+        "bytesHash": "49d9ff30c1b4dc33770ff7f7b27a0a7620ebf4e4e086523da12752097eacce00",
+        "path": "worker/src/prompts/auditCompaction.js"
+      },
+      {
+        "byteLength": 8593,
+        "bytesHash": "29299c6b510717fa6aa5a1bca651b06b160894e6f556b7f308a97ceba3d75a6b",
+        "path": "worker/src/prompts/auditContextBlocks.js"
+      },
+      {
+        "byteLength": 2594,
+        "bytesHash": "b4e5538e3117241ce7ba7f8d11a962b0bbdda733df81c2f458671492aa4ef748",
+        "path": "worker/src/prompts/auditContextBlocks.test.js"
+      },
+      {
+        "byteLength": 14242,
+        "bytesHash": "43681ed314f40190f2ffe9c5dda00877f89e89aa01228121053c4ef53d68296e",
+        "path": "worker/src/prompts/auditOutputContract.js"
+      },
+      {
+        "byteLength": 8261,
+        "bytesHash": "20c25cdd97b7a4a5c302ba1fd295da54669e598fa7adb94cf8038283a163f351",
+        "path": "worker/src/prompts/auditOutputContract.test.js"
+      },
+      {
+        "byteLength": 11123,
+        "bytesHash": "41ce762ccad7e75e2c67f70e2e454c88fefcd9b9cd1cefd192deaae407341c3e",
+        "path": "worker/src/prompts/auditSections.js"
+      },
+      {
+        "byteLength": 3843,
+        "bytesHash": "2523f39b0d811b5a60ec50f1410d4f719fcf4c88d93741218b7a73caafd8c8ac",
+        "path": "worker/src/prompts/cardRetentionSection.js"
+      },
+      {
+        "byteLength": 4401,
+        "bytesHash": "3539c7aa5e3b3c323690bcfdfc858f52de8088fd7f5e1a107b73e321c534beea",
+        "path": "worker/src/prompts/financialDoctrine.invariants.test.js"
+      },
+      {
+        "byteLength": 14007,
+        "bytesHash": "c13b275e1e5aed2ecbf96829f00cf2bfea25f48bc589ad2ae1926fbca13736e1",
+        "path": "worker/src/prompts/financialDoctrine.js"
+      },
+      {
+        "byteLength": 1836,
+        "bytesHash": "4d4c72fd5d84837c73487cdee94e1a6b5234dc8469206c2b98189f56a723b5d9",
+        "path": "worker/src/prompts/moneyFeelingTone.js"
+      },
+      {
+        "byteLength": 1290,
+        "bytesHash": "e15282ddef1a43f76bfff408710ef517173c6bcdd7f23a5e4e0484f8450e1014",
+        "path": "worker/src/prompts/moneyFeelingTone.test.js"
+      },
+      {
+        "byteLength": 12353,
+        "bytesHash": "5aa60997cb60baaed049768abd01651f96b17e5d3744b1182c6aae71e36b49a7",
+        "path": "worker/src/prompts/rewardsDecisionData.js"
+      },
+      {
+        "byteLength": 9016,
+        "bytesHash": "1dfbc1dde483f2e44afe96c5faf4089ba4fd0fa2938ba73a99155686a6f16419",
+        "path": "worker/src/prompts/rewardsDecisionData.test.js"
+      },
+      {
+        "byteLength": 1530,
+        "bytesHash": "ce61947ddefbc717de14614dbde4a99ef9c013c4d15d585b8937bda74c6b0eb0",
+        "path": "worker/src/prompts/utilityOutputContracts.js"
+      },
+      {
+        "byteLength": 36614,
+        "bytesHash": "1347995546b65428a513e79dcd0335ee788cc65410b9ee8998c2d2ad7e8bd4ed",
+        "path": "worker/src/routes/aiRoutes.js"
+      },
+      {
+        "byteLength": 7534,
+        "bytesHash": "de189e392d2dd4ac38944ad2f165777093d920758941589ab522273d66564273",
+        "path": "worker/src/routes/aiRoutes.sonnetExperiment.test.js"
+      },
+      {
+        "byteLength": 6801,
+        "bytesHash": "10a2c3c9a44ef532857cc66a834586870fa866a655adfbcdd75fd54fe3c9dee4",
+        "path": "worker/src/routes/brandAssetRoutes.js"
+      },
+      {
+        "byteLength": 10678,
+        "bytesHash": "4cf3539017ce56cc0580b2da4fb2c3871931b3688abf3837d6c8c8b3967593a1",
+        "path": "worker/src/routes/brandAssetRoutes.test.js"
+      },
+      {
+        "byteLength": 17280,
+        "bytesHash": "4b388a0add86fb6c08970db1e8fc603b02d178150a74d6612a5e0004aa93d3e9",
+        "path": "worker/src/routes/catalogControlAlerts.js"
+      },
+      {
+        "byteLength": 8830,
+        "bytesHash": "b1deeaa680b41b96a6a278af2006000d76bc955e64e3dabf19bc8028898e954b",
+        "path": "worker/src/routes/catalogControlBlockedRelease.test.js"
+      },
+      {
+        "byteLength": 5978,
+        "bytesHash": "08e8b68a8ee4b948e76eae37573a27ade651e106368d7faaad1fcbeeae014ecf",
+        "path": "worker/src/routes/catalogControlContract.js"
+      },
+      {
+        "byteLength": 9308,
+        "bytesHash": "29ec12e083dd40d8e5b0baf5ebcc0703a5a146c93297d8fbe8cb4adfacef4383",
+        "path": "worker/src/routes/catalogControlCurrentness.js"
+      },
+      {
+        "byteLength": 4706,
+        "bytesHash": "80b96e9be40c3c53b88c61d0f89ed0549e49be52523a61aa948fc862353d50e0",
+        "path": "worker/src/routes/catalogControlCurrentness.test.js"
+      },
+      {
+        "byteLength": 13289,
+        "bytesHash": "56095496fc2c98ba28d906edc3e76a2aaa68a1e442aca24b3097e1dcf306182e",
+        "path": "worker/src/routes/catalogControlD1TestSupport.js"
+      },
+      {
+        "byteLength": 1843,
+        "bytesHash": "730cb7a9d91671dc618f02ae1b793966e8a97ffefef141a3f57985b68e2fb80f",
+        "path": "worker/src/routes/catalogControlLiveReadiness.js"
+      },
+      {
+        "byteLength": 18510,
+        "bytesHash": "a5dc343d039a363d80cea705be07f960d1f11a1484e72e540b9df177ed50c958",
+        "path": "worker/src/routes/catalogControlLiveStatus.js"
+      },
+      {
+        "byteLength": 13231,
+        "bytesHash": "ba29db59721041553cd6728491df7fb42fc940d2b3aa79950de6593aceddcdf7",
+        "path": "worker/src/routes/catalogControlMonitor.test.js"
+      },
+      {
+        "byteLength": 23386,
+        "bytesHash": "972ba5de3ada486ab82d44a7157035e59aa42acaeb2f978d2f08e44ca59b82c0",
+        "path": "worker/src/routes/catalogControlReadiness.js"
+      },
+      {
+        "byteLength": 5390,
+        "bytesHash": "3be1d80e90f3e6f66678370a20c57db3ea55df6f0fbe87fe4bb15f57fe00c88a",
+        "path": "worker/src/routes/catalogControlReadiness.test.js"
+      },
+      {
+        "byteLength": 13483,
+        "bytesHash": "500211e4520a08cd1343d98d5b7ef89c44f73f31bf000cf80f4702dd5e2057a7",
+        "path": "worker/src/routes/catalogControlRoutes.js"
+      },
+      {
+        "byteLength": 24907,
+        "bytesHash": "5e6ea83cdc6c24b09d612124367dc02332161ebb493ae33d287ee4d39e4726a3",
+        "path": "worker/src/routes/catalogControlRoutes.test.js"
+      },
+      {
+        "byteLength": 3325,
+        "bytesHash": "d89a1cc47c2eefea2bfebd1fb99401b400f4d2a10638a1662986d4ebfe08fbff",
+        "path": "worker/src/routes/catalogControlScheduled.js"
+      },
+      {
+        "byteLength": 4698,
+        "bytesHash": "d184ef4fd65711373c3f0d692c99eb5af2113dbe04141bc8f0818c0ffc2304ca",
+        "path": "worker/src/routes/catalogControlScheduled.test.js"
+      },
+      {
+        "byteLength": 13856,
+        "bytesHash": "d592b4c68fe5dbee7aa5c4207fe1a55ccf84b1d5e24da120f73166b7726a9748",
+        "path": "worker/src/routes/catalogControlSchema.js"
+      },
+      {
+        "byteLength": 15329,
+        "bytesHash": "82f725ae06edfcba633ec4d8c7994e6eac0ca45d0b12ddc5b15eca35373026ea",
+        "path": "worker/src/routes/catalogControlSchema.test.js"
+      },
+      {
+        "byteLength": 3867,
+        "bytesHash": "6602a92eeead27ed86ba0012d091faac3167c30e89cb4c2715e54dc519d6b69b",
+        "path": "worker/src/routes/catalogControlSecurity.js"
+      },
+      {
+        "byteLength": 17621,
+        "bytesHash": "439d7107905c30370b69ff9c5ba3de115b083ce075fa0a0820e5c1a8d28a0df9",
+        "path": "worker/src/routes/catalogControlTestSupport.js"
+      },
+      {
+        "byteLength": 1149,
+        "bytesHash": "5cd2062b58ac3b6fb7b5eea4637e2a4892823e02dd33853a2873555fcde23c90",
+        "path": "worker/src/routes/catalogControlValidation.js"
+      },
+      {
+        "byteLength": 17371,
+        "bytesHash": "3784dd49740a8e4207387014617a63f0beba78552b8af54d80d8f1d3b931ed47",
+        "path": "worker/src/routes/catalogRoutes.js"
+      },
+      {
+        "byteLength": 29309,
+        "bytesHash": "ed1ca860d33021934d9ba6cb621ec0a675f7d40c290dfa3ee1dcedfde564eb89",
+        "path": "worker/src/routes/catalogRoutes.test.js"
+      },
+      {
+        "byteLength": 6033,
+        "bytesHash": "ade899ed73cc02306b9fbb37e4809b4b4f2c7e2d1efc43775f28d1438d5f9872",
+        "path": "worker/src/routes/catalogRuntimeValidity.js"
+      },
+      {
+        "byteLength": 5881,
+        "bytesHash": "2b6746b2099f1aaae5ca529bdb0ba4670a9549454bedd0862cd354af3e2ae20a",
+        "path": "worker/src/routes/catalogRuntimeValidity.test.js"
+      },
+      {
+        "byteLength": 10372,
+        "bytesHash": "d7aed962111ec1c31465432f94b208eda8f3849a810670fab7d9f5aeb5979a92",
+        "path": "worker/src/routes/discordRoutes.js"
+      },
+      {
+        "byteLength": 5710,
+        "bytesHash": "ad9aac55843194e3237fe2527d018d26721916fede803f81fb18cd8507c755b5",
+        "path": "worker/src/routes/discordRoutes.test.js"
+      },
+      {
+        "byteLength": 9727,
+        "bytesHash": "893226fce934dcfe7c35298fad15ff7138507338de9e253748c6d49c3eb18cba",
+        "path": "worker/src/routes/householdRoutes.js"
+      },
+      {
+        "byteLength": 11394,
+        "bytesHash": "c39dd48bc03a36dc02cdaf8b5893c5bd3708ecb1a1781930e308004e2dc3821d",
+        "path": "worker/src/routes/marketRoutes.js"
+      },
+      {
+        "byteLength": 12896,
+        "bytesHash": "6db0fb6e213c0ab21ca3aa8508ce4546e05567f67379adee2aaa112b6abf9a9a",
+        "path": "worker/src/routes/marketRoutes.test.js"
+      },
+      {
+        "byteLength": 19785,
+        "bytesHash": "d2781bc48fb786b015df786678eb4d4692a3e2d26775637b91f28804efd5312b",
+        "path": "worker/src/routes/plaidConnectionRoutes.js"
+      },
+      {
+        "byteLength": 19201,
+        "bytesHash": "23bdb719cca31ecf9e98b308e531a0b360d4317f1b0ef1e00b532da1626a643b",
+        "path": "worker/src/routes/plaidDataRoutes.js"
+      },
+      {
+        "byteLength": 1740,
+        "bytesHash": "74c2953d19b2116512934874cb4b0634e2d6e60a2aca93b000c486b12b8c9bb4",
+        "path": "worker/src/routes/plaidLinkAttemptRoutes.js"
+      },
+      {
+        "byteLength": 2694,
+        "bytesHash": "423bc22ceeed9c7445e453e114b7db7f82d0838ce750b6ae22c44bdcc41930da",
+        "path": "worker/src/routes/plaidRoutes.js"
+      },
+      {
+        "byteLength": 26982,
+        "bytesHash": "65f2bc4a930383f2ff0ed44a2bd41dd70e6ed2fdadc6126f63743514683e93dd",
+        "path": "worker/src/routes/plaidSyncRoutes.js"
+      },
+      {
+        "byteLength": 1047,
+        "bytesHash": "e59a73c942e00de86fbc0462d9e61758036fd3c7cf5fd6ecd4309b3928de9d6f",
+        "path": "worker/src/routes/plaidSyncRoutes.test.js"
+      },
+      {
+        "byteLength": 12518,
+        "bytesHash": "3f9eb466941bbf4e8a7479604911ec3939de16cf29aba14137f50676067e5bf8",
+        "path": "worker/src/routes/plaidWebhookRoutes.js"
+      },
+      {
+        "byteLength": 40647,
+        "bytesHash": "53a4f9d653ef7ca1071dd4959f48fe697e954e0d57a326dfefad99f846eda0fb",
+        "path": "worker/src/routes/referralRoutes.js"
+      },
+      {
+        "byteLength": 46915,
+        "bytesHash": "befbc222cb3017fa60d3448a430b6d2dd7094b43f70d1d58bd63f73ba9586a95",
+        "path": "worker/src/routes/referralRoutes.test.js"
+      },
+      {
+        "byteLength": 18783,
+        "bytesHash": "f752d0987e8b8821ab649ea0e62fcec5911396b40c9a35e21393b209048d98f2",
+        "path": "worker/src/routes/revenueCatWebhookRoutes.js"
+      },
+      {
+        "byteLength": 23935,
+        "bytesHash": "367820f27ee359cb6d1f1047d8a145958bc986595a88793163038887f3934ce3",
+        "path": "worker/src/routes/revenueCatWebhookRoutes.test.js"
+      },
+      {
+        "byteLength": 43003,
+        "bytesHash": "901595b93ca3bf39b6945e28a179fa1e8ce0f485f60a96f8c94a69bedde8c763",
+        "path": "worker/src/routes/systemRoutes.js"
+      },
+      {
+        "byteLength": 9952,
+        "bytesHash": "92b462214b81fc6e2ed2ccca6f33c82a2b8f954c0b39d70047a73dd7ab6ac4ed",
+        "path": "worker/src/routes/systemRoutes.test.js"
+      },
+      {
+        "byteLength": 15163,
+        "bytesHash": "28e8cbf4ff272dc86af95578d2a754ba80e0d03c4ba8eddded03320db1d8064f",
+        "path": "worker/src/routes/telemetryRoutes.delivery.test.js"
+      },
+      {
+        "byteLength": 28927,
+        "bytesHash": "4ade02383f2f7a286f4a28fe79cf028c72fd7e5823c80180b1b301a1b04761f3",
+        "path": "worker/src/routes/telemetryRoutes.js"
+      },
+      {
+        "byteLength": 14836,
+        "bytesHash": "85bea518197b50df4beda4039298a1cfac677a8060f36d262593c507e548e3dd",
+        "path": "worker/src/routes/telemetryRoutes.test.js"
+      },
+      {
+        "byteLength": 7898,
+        "bytesHash": "33abcc5dc1af8033d9b755452cd9295fcb2b17a892f85e853970cba8a12be5d5",
+        "path": "worker/src/routes/trialRoutes.js"
+      },
+      {
+        "byteLength": 6652,
+        "bytesHash": "2fb17fb19e1b8fdd644bcdca71059a6a4ff17c802674c5e16e6ebc125d71bc45",
+        "path": "worker/src/routes/trialRoutes.test.js"
+      }
+    ],
+    "roots": [
+      "public/data/catalog.json",
+      "shared",
+      "worker/src"
+    ]
+  },
+  "type": "worker-205-recovery-inventory"
+}

@@ -1,0 +1,3203 @@
+{
+  "version": "catalog-record-bootstrap-20260802T122540Z-764b0b00",
+  "generatedAt": "2026-08-02T12:25:40.246Z",
+  "reviewedAt": "2026-07-18T23:58:32.000Z",
+  "schemaVersion": 2,
+  "VALUATIONS_METADATA": {
+    "CHASE_UR": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 2.05,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "AMEX_MR": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 2,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "CAPITAL_ONE": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 1.85,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "CITI_TYP": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 1.9,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "BILT": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "CASH": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "ONEKEY_CASH": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://creditcards.wellsfargo.com/compare-one-key-credit-cards/",
+      "methodology": "OneKeyCash is modeled at its nominal eligible-booking value, not as cash; redemption is restricted to Expedia, Hotels.com, and Vrbo."
+    },
+    "DELTA_SKYMILES": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "UNITED_MILES": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "AA_AADVANTAGE": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "SOUTHWEST_RR": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "HILTON_HONORS": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 0.4,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "MARRIOTT_BONVOY": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 0.8,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "HYATT_POINTS": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 1.6,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "CHOICE_POINTS": {
+      "reviewedAt": "2026-07-13",
+      "source": "Catalyst Cash conservative practical-average default, discounted below published upper-bound valuations; official redemption structure: https://www.choicehotels.com/choice-privileges/redeem-points"
+    },
+    "IHG_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "JETBLUE_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "ALASKA_MILES": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "AEROPLAN": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "AVIOS": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "WYNDHAM": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "AMTRAK_POINTS": {
+      "reviewedAt": "2026-07-13",
+      "source": "Catalyst Cash conservative practical-average default from Amtrak's published 2,500 points for a $25 gift card floor: https://www.amtrak.com/guestrewards/ways-to-redeem"
+    },
+    "WELLS_FARGO": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "DISCOVER": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "BOFA_POINTS": {
+      "reviewedAt": "2026-05-25",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default awaiting a current approved benchmark."
+    },
+    "FLYING_BLUE": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 1.55,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "EMIRATES_SKYWARDS": {
+      "reviewedAt": "2026-07-26",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      "benchmarkCentsPerPoint": 1.2,
+      "benchmarkLabel": "TPG July 2026",
+      "methodology": "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default."
+    },
+    "MILES_AND_MORE": {
+      "reviewedAt": "2026-07-26",
+      "source": null,
+      "evidenceStatus": "EVIDENCE_DEBT",
+      "methodology": "Catalyst Cash practical-average default excluded from evidence-gated recommendations because the current TPG monthly valuation page does not publish a Miles & More value."
+    },
+    "AMTRAK_GUEST_REWARDS": {
+      "reviewedAt": "2026-07-10",
+      "source": "https://www.thepointcalculator.com/us/amtrak-guest-rewards-points/amtrak-guest-points-value/"
+    }
+  },
+  "CARD_ART": {
+    "1.67% Cash/Back Visa": {
+      "slug": "1-67-cash-back-visa",
+      "path": "/img/card-art/1-67-cash-back-visa.e3242fb16f56.webp",
+      "retinaPath": "/img/card-art/1-67-cash-back-visa.fccc69ead21d@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#3463A3",
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "AAA Daily Advantage Visa Signature Credit Card": {
+      "slug": "aaa-daily-advantage-visa-signature-credit-card",
+      "path": "/img/card-art/aaa-daily-advantage-visa-signature-credit-card.3a923739c822.webp",
+      "retinaPath": "/img/card-art/aaa-daily-advantage-visa-signature-credit-card.683ce8189b78@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#142948",
+      "source": "https://cluballiance.aaa.com/money/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "AAA Travel Advantage Visa Signature Credit Card": {
+      "slug": "aaa-travel-advantage-visa-signature-credit-card",
+      "path": "/img/card-art/aaa-travel-advantage-visa-signature-credit-card.f7ade1c241cb.webp",
+      "retinaPath": "/img/card-art/aaa-travel-advantage-visa-signature-credit-card.8f14e8b4fc75@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#0D5D9F",
+      "source": "https://cluballiance.aaa.com/money/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Aer Lingus Visa Signature": {
+      "slug": "aer-lingus-visa-signature",
+      "path": "/img/card-art/aer-lingus-visa-signature.cb1007722d44.webp",
+      "retinaPath": "/img/card-art/aer-lingus-visa-signature.1b063e7bbb78@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#116470",
+      "source": "https://estore.aerlingus.com/en-US/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Aeroplan": {
+      "slug": "aeroplan",
+      "path": "/img/card-art/aeroplan.abcdffe5629a.webp",
+      "retinaPath": "/img/card-art/aeroplan.2d02e817e223@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#53565B",
+      "source": "https://media.chase.com/news/air-canada-chase-aeroplan-credit-card",
+      "sourcedAt": "2026-07-09"
+    },
+    "Air France KLM Visa Signature Credit Card": {
+      "slug": "air-france-klm-visa-signature-credit-card",
+      "path": "/img/card-art/air-france-klm-visa-signature-credit-card.ac9b1b5dc02f.webp",
+      "retinaPath": "/img/card-art/air-france-klm-visa-signature-credit-card.0f437be22b96@2x.webp",
+      "bundled": false,
+      "aspect": 1.592,
+      "orientation": "landscape",
+      "accent": "#41454F",
+      "source": "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Alaska Airlines Visa Business card": {
+      "slug": "alaska-airlines-visa-business-card",
+      "path": "/img/card-art/alaska-airlines-visa-business-card.422320d1db95.webp",
+      "retinaPath": "/img/card-art/alaska-airlines-visa-business-card.95f992d62b13@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#687179",
+      "source": "https://news.alaskaair.com/images-videos/atmos-rewards-press-kit/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Alaska Airlines Visa Signature credit card": {
+      "slug": "alaska-airlines-visa-signature-credit-card",
+      "path": "/img/card-art/alaska-airlines-visa-signature-credit-card.a98f7e990709.webp",
+      "retinaPath": "/img/card-art/alaska-airlines-visa-signature-credit-card.0148836ce443@2x.webp",
+      "bundled": false,
+      "aspect": 1.59,
+      "orientation": "landscape",
+      "accent": "#213459",
+      "source": "https://www.alaskaair.com/atmosrewards/content/credit-cards/visa-ascent",
+      "sourcedAt": "2026-07-09"
+    },
+    "Amazon Business Card": {
+      "slug": "amazon-business-card",
+      "path": "/img/card-art/amazon-business-card.3c7e75e2ff9f.webp",
+      "retinaPath": "/img/card-art/amazon-business-card.3c7e75e2ff9f@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#63798B",
+      "source": "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Amazon Store Card": {
+      "slug": "amazon-store-card",
+      "path": "/img/card-art/amazon-store-card.bd9f607b3ce3.webp",
+      "retinaPath": "/img/card-art/amazon-store-card.7f0ad270ec1f@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#D4CDC6",
+      "source": "https://www.amazon.com/dp/B008A0GNA8",
+      "sourcedAt": "2026-07-09"
+    },
+    "Amazon Visa": {
+      "slug": "amazon-visa",
+      "path": "/img/card-art/amazon-visa.d3ef3a570716.webp",
+      "retinaPath": "/img/card-art/amazon-visa.d3ef3a570716@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#BDBEBF",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+      "sourcedAt": "2026-07-09"
+    },
+    "American Airlines AAdvantage MileUp Card": {
+      "slug": "american-airlines-aadvantage-mileup-card",
+      "path": "/img/card-art/american-airlines-aadvantage-mileup-card.5c243135dd8c.webp",
+      "retinaPath": "/img/card-art/american-airlines-aadvantage-mileup-card.05d32e100045@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#1F7A85",
+      "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "sourcedAt": "2026-07-19"
+    },
+    "American Express Blue Business Cash Card": {
+      "slug": "american-express-blue-business-cash-card",
+      "path": "/img/card-art/american-express-blue-business-cash-card.b749e5261c37.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#3E608A",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/65147/",
+      "sourcedAt": "2026-07-22"
+    },
+    "American Express Blue Business Plus Card": {
+      "slug": "american-express-blue-business-plus-card",
+      "path": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3.webp",
+      "retinaPath": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#415B80",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/30214/",
+      "sourcedAt": "2026-07-09"
+    },
+    "American Express Blue Cash Everyday Card": {
+      "slug": "american-express-blue-cash-everyday-card",
+      "path": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928.webp",
+      "retinaPath": "/img/card-art/american-express-blue-cash-everyday-card.60cac6601928@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#407DBC",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
+      "sourcedAt": "2026-07-08"
+    },
+    "American Express Blue Cash Preferred Card": {
+      "slug": "american-express-blue-cash-preferred-card",
+      "path": "/img/card-art/american-express-blue-cash-preferred-card.bbe02a249642.webp",
+      "retinaPath": "/img/card-art/american-express-blue-cash-preferred-card.bbe02a249642@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#2D3951",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/",
+      "sourcedAt": "2026-07-08"
+    },
+    "American Express Business Gold Card": {
+      "slug": "american-express-business-gold-card",
+      "path": "/img/card-art/american-express-business-gold-card.cc810d006406.webp",
+      "retinaPath": "/img/card-art/american-express-business-gold-card.bfd1513229c6@2x.webp",
+      "bundled": false,
+      "aspect": 1.581,
+      "orientation": "landscape",
+      "accent": "#D5C8AD",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-gold-card-amex/65184/",
+      "sourcedAt": "2026-07-09"
+    },
+    "American Express Business Green Rewards Card": {
+      "slug": "american-express-business-green-rewards-card",
+      "path": "/img/card-art/american-express-business-green-rewards-card.9ace5889d767.webp",
+      "retinaPath": "/img/card-art/american-express-business-green-rewards-card.9ace5889d767@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#A4BFA7",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-green-card-amex/44391/",
+      "sourcedAt": "2026-07-09"
+    },
+    "American Express Gold Credit Card": {
+      "slug": "american-express-gold-credit-card",
+      "path": "/img/card-art/american-express-gold-credit-card.a87a64c65b1a.webp",
+      "retinaPath": "/img/card-art/american-express-gold-credit-card.a87a64c65b1a@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#B7A665",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
+      "sourcedAt": "2026-07-08"
+    },
+    "American Express Graphite Business Cash Unlimited Card": {
+      "slug": "american-express-graphite-business-cash-unlimited-card",
+      "path": "/img/card-art/american-express-graphite-business-cash-unlimited-card.f94af819f6b1.webp",
+      "bundled": false,
+      "aspect": 1.575,
+      "orientation": "landscape",
+      "accent": "#4F5D68",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/45094/",
+      "sourcedAt": "2026-07-13"
+    },
+    "American Express Green Card": {
+      "slug": "american-express-green-card",
+      "path": "/img/card-art/american-express-green-card.e0fed27d75dd.webp",
+      "retinaPath": "/img/card-art/american-express-green-card.e0fed27d75dd@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#A5C1A8",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/green/",
+      "sourcedAt": "2026-07-08"
+    },
+    "American Express Platinum Card for Schwab": {
+      "slug": "american-express-platinum-card-for-schwab",
+      "path": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#BEC0C2",
+      "source": "https://www.schwab.com/credit-cards/platinum-card",
+      "sourcedAt": "2026-07-10"
+    },
+    "Amtrak Guest Rewards Preferred Mastercard": {
+      "slug": "amtrak-guest-rewards-preferred-mastercard",
+      "path": "/img/card-art/amtrak-guest-rewards-preferred-mastercard.bfbfe9842e37.webp",
+      "retinaPath": "/img/card-art/amtrak-guest-rewards-preferred-mastercard.35b674b7bf1a@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#185C7E",
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "sourcedAt": "2026-07-19"
+    },
+    "Apple Card": {
+      "slug": "apple-card",
+      "path": "/img/card-art/apple-card.211b2be41253.webp",
+      "retinaPath": "/img/card-art/apple-card.5d99a26c0566@2x.webp",
+      "bundled": false,
+      "aspect": 1.59,
+      "orientation": "landscape",
+      "accent": "#E0B493",
+      "source": "https://support.apple.com/guide/apple-card-web-servicing/welcome/web",
+      "sourcedAt": "2026-07-09"
+    },
+    "AT&T Points Plus Card From Citi": {
+      "slug": "att-points-plus-card-from-citi",
+      "path": "/img/card-art/att-points-plus-card-from-citi.047ae5398675.webp",
+      "retinaPath": "/img/card-art/att-points-plus-card-from-citi.b1553b5c40ab@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#33B8E9",
+      "source": "https://about.att.com/blogs/2026/att-points-plus-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Atmos Rewards Summit Visa Infinite Credit Card": {
+      "slug": "atmos-rewards-summit-visa-infinite-credit-card",
+      "path": "/img/card-art/atmos-rewards-summit-visa-infinite-credit-card.b27b96d12bdf.webp",
+      "retinaPath": "/img/card-art/atmos-rewards-summit-visa-infinite-credit-card.02d8584f77a1@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#252627",
+      "source": "https://news.alaskaair.com/images-videos/atmos-rewards-press-kit/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Bank of America Customized Cash Rewards credit card": {
+      "slug": "bank-of-america-customized-cash-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-customized-cash-rewards-credit-card.e06ddfad292e.webp",
+      "retinaPath": "/img/card-art/bank-of-america-customized-cash-rewards-credit-card.3503ac5ad332@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#B12530",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Premium Rewards credit card": {
+      "slug": "bank-of-america-premium-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-premium-rewards-credit-card.99e41a93dcf1.webp",
+      "retinaPath": "/img/card-art/bank-of-america-premium-rewards-credit-card.93abcb0c05f7@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#3D3E3F",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Premium Rewards Elite credit card": {
+      "slug": "bank-of-america-premium-rewards-elite-credit-card",
+      "path": "/img/card-art/bank-of-america-premium-rewards-elite-credit-card.ca76de1a5a1d.webp",
+      "retinaPath": "/img/card-art/bank-of-america-premium-rewards-elite-credit-card.31eab8f428d3@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#302C2D",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Travel Rewards credit card": {
+      "slug": "bank-of-america-travel-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-travel-rewards-credit-card.ffbbce53f3dc.webp",
+      "retinaPath": "/img/card-art/bank-of-america-travel-rewards-credit-card.53ee72a2364b@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#194A8B",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Unlimited Cash Rewards credit card": {
+      "slug": "bank-of-america-unlimited-cash-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-unlimited-cash-rewards-credit-card.1f80931be908.webp",
+      "retinaPath": "/img/card-art/bank-of-america-unlimited-cash-rewards-credit-card.a4bf39f7992a@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#9F9FA2",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Cash Back Credit Card": {
+      "slug": "becu-cash-back-credit-card",
+      "path": "/img/card-art/becu-cash-back-credit-card.c79ae23755f2.webp",
+      "retinaPath": "/img/card-art/becu-cash-back-credit-card.d132cb7c7d9a@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#157682",
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Low Rate Credit Card": {
+      "slug": "becu-low-rate-credit-card",
+      "path": "/img/card-art/becu-low-rate-credit-card.7e0ec6aedda3.webp",
+      "retinaPath": "/img/card-art/becu-low-rate-credit-card.d838d5809db7@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#464748",
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourcedAt": "2026-07-11"
+    },
+    "Bilt World Elite Mastercard": {
+      "slug": "bilt-world-elite-mastercard",
+      "path": "/img/card-art/bilt-world-elite-mastercard.3b15e8e7c358.webp",
+      "retinaPath": "/img/card-art/bilt-world-elite-mastercard.00a319fab48a@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#2F2F2F",
+      "source": "https://newsroom.wf.com/news-releases/news-details/2022/Wells-Fargo-Partners-with-Bilt-Rewards-and-Mastercard-to-Issue-the-First-Credit-Card-that-Earns-Points-on-Rent-payments-without-the-Transaction-Fee/default.aspx",
+      "sourcedAt": "2026-07-09"
+    },
+    "Bread Cashback American Express Credit Card": {
+      "slug": "bread-cashback-american-express-credit-card",
+      "path": "/img/card-art/bread-cashback-american-express-credit-card.645c00b5d1f2.webp",
+      "retinaPath": "/img/card-art/bread-cashback-american-express-credit-card.356a634e8983@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#294763",
+      "source": "https://www.americanexpress.com/en-us/network/breadfinancial/credit-cards/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Bread Rewards American Express Credit Card": {
+      "slug": "bread-rewards-american-express-credit-card",
+      "path": "/img/card-art/bread-rewards-american-express-credit-card.24b1392f28d3.webp",
+      "retinaPath": "/img/card-art/bread-rewards-american-express-credit-card.b89696b68d72@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#4B95AB",
+      "source": "https://www.americanexpress.com/en-us/network/breadfinancial/credit-cards/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Brex Card": {
+      "slug": "brex-card",
+      "path": "/img/card-art/brex-card.86e69c17ef18.webp",
+      "retinaPath": "/img/card-art/brex-card.8619c4da4f1e@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#1F1D21",
+      "source": "https://www.brex.com/product",
+      "sourcedAt": "2026-07-10"
+    },
+    "British Airways Visa Signature": {
+      "slug": "british-airways-visa-signature",
+      "path": "/img/card-art/british-airways-visa-signature.2b3817ad5d8b.webp",
+      "retinaPath": "/img/card-art/british-airways-visa-signature.978cf51f1636@2x.webp",
+      "bundled": false,
+      "aspect": 1.592,
+      "orientation": "landscape",
+      "accent": "#1C273F",
+      "source": "https://www.britishairways.com/content/en/us/the-british-airways-club/avios/collecting-avios/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Business Advantage Customized Cash Rewards Mastercard": {
+      "slug": "business-advantage-customized-cash-rewards-mastercard",
+      "path": "/img/card-art/business-advantage-customized-cash-rewards-mastercard.916e521e4d00.webp",
+      "retinaPath": "/img/card-art/business-advantage-customized-cash-rewards-mastercard.c34c6ea35e90@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#B62F41",
+      "source": "https://www.bankofamerica.com/smallbusiness/credit-cards/products/cash-rewards-business-credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Business Advantage Travel Rewards World Mastercard": {
+      "slug": "business-advantage-travel-rewards-world-mastercard",
+      "path": "/img/card-art/business-advantage-travel-rewards-world-mastercard.987a54c2404d.webp",
+      "retinaPath": "/img/card-art/business-advantage-travel-rewards-world-mastercard.cf1295fcc665@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#344F87",
+      "source": "https://www.bankofamerica.com/smallbusiness/credit-cards/products/travel-rewards-business-credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Business Advantage Unlimited Cash Rewards Mastercard": {
+      "slug": "business-advantage-unlimited-cash-rewards-mastercard",
+      "path": "/img/card-art/business-advantage-unlimited-cash-rewards-mastercard.9546624a1e7f.webp",
+      "retinaPath": "/img/card-art/business-advantage-unlimited-cash-rewards-mastercard.cc9782a20af7@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#918D8E",
+      "source": "https://www.bankofamerica.com/smallbusiness/credit-cards/products/unlimited-cash-rewards-business-credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Capital One Spark Classic for Business": {
+      "slug": "capital-one-spark-classic-for-business",
+      "path": "/img/card-art/capital-one-spark-classic-for-business.03c94e27705a.webp",
+      "retinaPath": "/img/card-art/capital-one-spark-classic-for-business.949a702197f9@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#B48F63",
+      "source": "https://www.capitalone.com/small-business/credit-cards/no-annual-fee/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Carnival World Mastercard": {
+      "slug": "carnival-world-mastercard",
+      "path": "/img/card-art/carnival-world-mastercard.305aa972aa21.webp",
+      "retinaPath": "/img/card-art/carnival-world-mastercard.595ee20e0eb8@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#5C737A",
+      "source": "https://www.prnewswire.com/news-releases/barclays-and-carnival-renew-long-term-partnership-agreement-301585894.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Cash Magnet Card": {
+      "slug": "cash-magnet-card",
+      "path": "/img/card-art/cash-magnet-card.ca48f3492f55.webp",
+      "retinaPath": "/img/card-art/cash-magnet-card.ca48f3492f55@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#BEBFC1",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/cash-magnet/",
+      "sourcedAt": "2026-07-09"
+    },
+    "cashRewards Credit Card": {
+      "slug": "navy-federal-cashrewards-credit-card",
+      "path": "/img/card-art/navy-federal-cashrewards-credit-card.b5d3aa708fd4.webp",
+      "retinaPath": "/img/card-art/navy-federal-cashrewards-credit-card.62428d2a5eba@2x.webp",
+      "bundled": false,
+      "aspect": 1.581,
+      "orientation": "landscape",
+      "accent": "#63914A",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Freedom Flex": {
+      "slug": "chase-freedom-flex",
+      "path": "/img/card-art/chase-freedom-flex.a7ab4c2b574d.webp",
+      "retinaPath": "/img/card-art/chase-freedom-flex.b12a45a4f345@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#2699CA",
+      "source": "https://www.chase.com/personal/credit-cards/freedom/flex",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Freedom Rise": {
+      "slug": "chase-freedom-rise",
+      "path": "/img/card-art/chase-freedom-rise.ba6aef520940.webp",
+      "retinaPath": "/img/card-art/chase-freedom-rise.e75d4b4df4bf@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#20597E",
+      "source": "https://www.chase.com/personal/credit-cards/freedom/rise",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Freedom Unlimited": {
+      "slug": "chase-freedom-unlimited",
+      "path": "/img/card-art/chase-freedom-unlimited.5dc1893eb8b6.webp",
+      "retinaPath": "/img/card-art/chase-freedom-unlimited.5bb9d12c491a@2x.webp",
+      "bundled": true,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#174870",
+      "source": "https://www.chase.com/personal/credit-cards/freedom/unlimited",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Sapphire Preferred": {
+      "slug": "chase-sapphire-preferred",
+      "path": "/img/card-art/chase-sapphire-preferred.d0bf140a985b.webp",
+      "retinaPath": "/img/card-art/chase-sapphire-preferred.26d2744c7836@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#0F365A",
+      "source": "https://www.chase.com/sapphire-cards/personal/preferred",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Sapphire Reserve": {
+      "slug": "chase-sapphire-reserve",
+      "path": "/img/card-art/chase-sapphire-reserve.4618de394343.webp",
+      "retinaPath": "/img/card-art/chase-sapphire-reserve.4618de394343@2x.webp",
+      "bundled": false,
+      "aspect": 1.575,
+      "orientation": "landscape",
+      "accent": "#1D2331",
+      "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
+      "sourcedAt": "2026-07-08"
+    },
+    "Chase Slate Edge": {
+      "slug": "chase-slate-edge",
+      "path": "/img/card-art/chase-slate-edge.7bbfd1ed1d8d.webp",
+      "retinaPath": "/img/card-art/chase-slate-edge.3a21a427241d@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#326B89",
+      "source": "https://www.chase.com/personal/credit-cards/slate/slate-edge",
+      "sourcedAt": "2026-07-19"
+    },
+    "Choice Privileges Mastercard": {
+      "slug": "choice-privileges-mastercard",
+      "path": "/img/card-art/choice-privileges-mastercard.4f7e9f11a9cd.webp",
+      "retinaPath": "/img/card-art/choice-privileges-mastercard.7b21d1191d13@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#F48339",
+      "source": "https://investor.choicehotels.com/news/news-details/2023/Choice-Hotels-International-Announces-New-Choice-Privileges-Select-Mastercard-with-Limited-Time-90000-Bonus-Point-Offer-Accelerated-Earn-on-Everyday-Categories/default.aspx",
+      "sourcedAt": "2026-07-09"
+    },
+    "Choice Privileges Select Mastercard": {
+      "slug": "choice-privileges-select-mastercard",
+      "path": "/img/card-art/choice-privileges-select-mastercard.f226bba3070a.webp",
+      "retinaPath": "/img/card-art/choice-privileges-select-mastercard.342121b4a8e4@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#484547",
+      "source": "https://investor.choicehotels.com/news/news-details/2023/Choice-Hotels-International-Announces-New-Choice-Privileges-Select-Mastercard-with-Limited-Time-90000-Bonus-Point-Offer-Accelerated-Earn-on-Everyday-Categories/default.aspx",
+      "sourcedAt": "2026-07-09"
+    },
+    "Citi / AAdvantage Business World Elite Mastercard": {
+      "slug": "citi-aadvantage-business-world-elite-mastercard",
+      "path": "/img/card-art/citi-aadvantage-business-world-elite-mastercard.83277c0f60e6.webp",
+      "retinaPath": "/img/card-art/citi-aadvantage-business-world-elite-mastercard.43aa88ce655d@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#808485",
+      "source": "https://www.citi.com/credit-cards/view-all-credit-cards?intc=old_to_new_vac_202508",
+      "sourcedAt": "2026-07-09"
+    },
+    "Citi / AAdvantage Executive World Elite Mastercard": {
+      "slug": "citi-aadvantage-executive-world-elite-mastercard",
+      "path": "/img/card-art/citi-aadvantage-executive-world-elite-mastercard.ca668c1bfe2e.webp",
+      "retinaPath": "/img/card-art/citi-aadvantage-executive-world-elite-mastercard.dde5d36f17d9@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#595A5A",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citi / AAdvantage Globe Mastercard": {
+      "slug": "citi-aadvantage-globe-mastercard",
+      "path": "/img/card-art/citi-aadvantage-globe-mastercard.a988e69a997e.webp",
+      "retinaPath": "/img/card-art/citi-aadvantage-globe-mastercard.8c6d39f5b198@2x.webp",
+      "bundled": false,
+      "aspect": 1.592,
+      "orientation": "landscape",
+      "accent": "#39474D",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citi Custom Cash Card": {
+      "slug": "citi-custom-cash-card",
+      "path": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef.webp",
+      "retinaPath": "/img/card-art/citi-custom-cash-card.f5a0ca07f0ef@2x.webp",
+      "bundled": false,
+      "aspect": 1.594,
+      "orientation": "landscape",
+      "accent": "#1C73A8",
+      "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
+      "sourcedAt": "2026-07-08"
+    },
+    "Citi Diamond Preferred Card": {
+      "slug": "citi-diamond-preferred-card",
+      "path": "/img/card-art/citi-diamond-preferred-card.056c2b8fce47.webp",
+      "retinaPath": "/img/card-art/citi-diamond-preferred-card.53509811bbe0@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#34312F",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citi Double Cash Credit Card": {
+      "slug": "citi-double-cash-credit-card",
+      "path": "/img/card-art/citi-double-cash-credit-card.745a796520e5.webp",
+      "retinaPath": "/img/card-art/citi-double-cash-credit-card.745a796520e5@2x.webp",
+      "bundled": false,
+      "aspect": 1.594,
+      "orientation": "landscape",
+      "accent": "#236878",
+      "source": "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
+      "sourcedAt": "2026-07-08"
+    },
+    "Citi Strata Card": {
+      "slug": "citi-strata-card",
+      "path": "/img/card-art/citi-strata-card.30289bd88bb2.webp",
+      "retinaPath": "/img/card-art/citi-strata-card.e73279fa2042@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#C3C8CD",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citi Strata Elite Card": {
+      "slug": "citi-strata-elite-card",
+      "path": "/img/card-art/citi-strata-elite-card.1201cb30ec60.webp",
+      "retinaPath": "/img/card-art/citi-strata-elite-card.6bae2984a0f2@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#383838",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citi Strata Premier Card": {
+      "slug": "citi-strata-premier-card",
+      "path": "/img/card-art/citi-strata-premier-card.68e41c6c416a.webp",
+      "retinaPath": "/img/card-art/citi-strata-premier-card.b2f9f16469d0@2x.webp",
+      "bundled": false,
+      "aspect": 1.594,
+      "orientation": "landscape",
+      "accent": "#7A797E",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citizens Bank Platinum Card": {
+      "slug": "citizens-bank-platinum-card",
+      "path": "/img/card-art/citizens-bank-platinum-card.4c96e5055f64.webp",
+      "retinaPath": "/img/card-art/citizens-bank-platinum-card.d18a564d8cce@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#448E3A",
+      "source": "https://www.citizensbank.com/credit-cards/amp.aspx",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citizens Cash Back Plus World Mastercard": {
+      "slug": "citizens-cash-back-plus-world-mastercard",
+      "path": "/img/card-art/citizens-cash-back-plus-world-mastercard.5af11bdb8ba4.webp",
+      "retinaPath": "/img/card-art/citizens-cash-back-plus-world-mastercard.4dc0be674def@2x.webp",
+      "bundled": false,
+      "aspect": 1.591,
+      "orientation": "landscape",
+      "accent": "#26402A",
+      "source": "https://www.citizensbank.com/credit-cards/summit.aspx",
+      "sourcedAt": "2026-07-10"
+    },
+    "Citizens Clear Value Mastercard": {
+      "slug": "citizens-clear-value-mastercard",
+      "path": "/img/card-art/citizens-clear-value-mastercard.dbe3e04d084d.webp",
+      "retinaPath": "/img/card-art/citizens-clear-value-mastercard.256ed8d81ca4@2x.webp",
+      "bundled": false,
+      "aspect": 1.591,
+      "orientation": "landscape",
+      "accent": "#125C2D",
+      "source": "https://www.citizensbank.com/credit-cards/spring.aspx",
+      "sourcedAt": "2026-07-10"
+    },
+    "Delta SkyMiles Blue American Express Card": {
+      "slug": "delta-skymiles-blue-american-express-card",
+      "path": "/img/card-art/delta-skymiles-blue-american-express-card.7646307d3c74.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-blue-american-express-card.7646307d3c74@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#1371AF",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-blue-american-express-card/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Delta SkyMiles Gold American Express Card": {
+      "slug": "delta-skymiles-gold-american-express-card",
+      "path": "/img/card-art/delta-skymiles-gold-american-express-card.3c878127b9ed.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-gold-american-express-card.3c878127b9ed@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#B79D67",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
+      "sourcedAt": "2026-07-08"
+    },
+    "Delta SkyMiles Gold Business American Express Card": {
+      "slug": "delta-skymiles-gold-business-american-express-card",
+      "path": "/img/card-art/delta-skymiles-gold-business-american-express-card.a991db0fd093.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-gold-business-american-express-card.6054b89255bb@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#B69C67",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-gold/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Delta SkyMiles Platinum American Express Card": {
+      "slug": "delta-skymiles-platinum-american-express-card",
+      "path": "/img/card-art/delta-skymiles-platinum-american-express-card.2acf7cda0974.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-platinum-american-express-card.2acf7cda0974@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#A9AFB0",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-platinum-american-express-card/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Delta SkyMiles Platinum Business American Express Card": {
+      "slug": "delta-skymiles-platinum-business-american-express-card",
+      "path": "/img/card-art/delta-skymiles-platinum-business-american-express-card.5e8595ff3557.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-platinum-business-american-express-card.7c9e80b767f1@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#A8AEAF",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-platinum/44232/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Delta SkyMiles Reserve American Express Card": {
+      "slug": "delta-skymiles-reserve-american-express-card",
+      "path": "/img/card-art/delta-skymiles-reserve-american-express-card.611ecea07b48.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-reserve-american-express-card.611ecea07b48@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#42515B",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-reserve-american-express-card/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Delta SkyMiles Reserve Business American Express Card": {
+      "slug": "delta-skymiles-reserve-business-american-express-card",
+      "path": "/img/card-art/delta-skymiles-reserve-business-american-express-card.c06e82123b1a.webp",
+      "retinaPath": "/img/card-art/delta-skymiles-reserve-business-american-express-card.586a1810e02f@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#43525B",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-reserve/44327/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Cash Back": {
+      "slug": "discover-it-cash-back",
+      "path": "/img/card-art/discover-it-cash-back.13d063ba4cfc.webp",
+      "retinaPath": "/img/card-art/discover-it-cash-back.2e0518ec6fb2@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#5FA3BF",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Chrome": {
+      "slug": "discover-it-chrome",
+      "path": "/img/card-art/discover-it-chrome.2b1b54e20169.webp",
+      "retinaPath": "/img/card-art/discover-it-chrome.531eeac38979@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#A9A8A8",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Miles": {
+      "slug": "discover-it-miles",
+      "path": "/img/card-art/discover-it-miles.1441ed17040f.webp",
+      "retinaPath": "/img/card-art/discover-it-miles.d9537282ca31@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#1E67B9",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Secured": {
+      "slug": "discover-it-secured",
+      "path": "/img/card-art/discover-it-secured.a10118d0b24f.webp",
+      "retinaPath": "/img/card-art/discover-it-secured.469e5a16827c@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#555658",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Student Cash Back": {
+      "slug": "discover-it-student-cash-back",
+      "path": "/img/card-art/discover-it-student-cash-back.7ca8617fdc68.webp",
+      "retinaPath": "/img/card-art/discover-it-student-cash-back.40f290845d94@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#A6ACC5",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover it Student Chrome": {
+      "slug": "discover-it-student-chrome",
+      "path": "/img/card-art/discover-it-student-chrome.7ca8617fdc68.webp",
+      "retinaPath": "/img/card-art/discover-it-student-chrome.40f290845d94@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#A6ACC5",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Discover NHL Credit Card": {
+      "slug": "discover-nhl-credit-card",
+      "path": "/img/card-art/discover-nhl-credit-card.ad31cabea322.webp",
+      "retinaPath": "/img/card-art/discover-nhl-credit-card.12baeff5040e@2x.webp",
+      "bundled": false,
+      "aspect": 1.444,
+      "orientation": "landscape",
+      "accent": "#999A9A",
+      "source": "https://www.discover.com/credit-cards/cash-back/nhl-card/",
+      "sourcedAt": "2026-07-16"
+    },
+    "Disney Inspire Visa": {
+      "slug": "disney-inspire-visa",
+      "path": "/img/card-art/disney-inspire-visa.dadd91ec18d4.webp",
+      "retinaPath": "/img/card-art/disney-inspire-visa.341f8d580276@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#8B6E7C",
+      "source": "https://disneyrewards.com/credit-card-designs/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Disney Premier Visa": {
+      "slug": "disney-premier-visa",
+      "path": "/img/card-art/disney-premier-visa.71b02b3e6f09.webp",
+      "retinaPath": "/img/card-art/disney-premier-visa.9d3bd95db622@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#D6B545",
+      "source": "https://disneyrewards.com/credit-card-designs/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Disney Visa": {
+      "slug": "disney-visa",
+      "path": "/img/card-art/disney-visa.146eea8b2851.webp",
+      "retinaPath": "/img/card-art/disney-visa.9fcd01a9c810@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#4F6743",
+      "source": "https://disneyrewards.com/credit-card-designs/",
+      "sourcedAt": "2026-07-09"
+    },
+    "DoorDash Rewards Mastercard": {
+      "slug": "doordash-rewards-mastercard",
+      "path": "/img/card-art/doordash-rewards-mastercard.bff145109710.webp",
+      "retinaPath": "/img/card-art/doordash-rewards-mastercard.bff145109710@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#CACCCB",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/doordash",
+      "sourcedAt": "2026-07-09"
+    },
+    "Emirates Skywards Premium World Elite Mastercard": {
+      "slug": "emirates-skywards-premium-world-elite-mastercard",
+      "path": "/img/card-art/emirates-skywards-premium-world-elite-mastercard.816d6a77f372.webp",
+      "retinaPath": "/img/card-art/emirates-skywards-premium-world-elite-mastercard.0927dadc0c41@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#B49B88",
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Emirates Skywards Rewards World Elite Mastercard": {
+      "slug": "emirates-skywards-rewards-world-elite-mastercard",
+      "path": "/img/card-art/emirates-skywards-rewards-world-elite-mastercard.4b21090f32a4.webp",
+      "retinaPath": "/img/card-art/emirates-skywards-rewards-world-elite-mastercard.69bb213ea0bc@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#9D8A8B",
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Evergreen by FNBO Business Credit Card": {
+      "slug": "evergreen-by-fnbo-business-credit-card",
+      "path": "/img/card-art/evergreen-by-fnbo-business-credit-card.d358ef1e3826.webp",
+      "retinaPath": "/img/card-art/evergreen-by-fnbo-business-credit-card.40d878fa4165@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#1B221F",
+      "source": "https://www.fnbo.com/small-business/credit-cards/evergreen",
+      "sourcedAt": "2026-07-09"
+    },
+    "Everyday Rewards+ Card": {
+      "slug": "everyday-rewards-plus-card",
+      "path": "/img/card-art/everyday-rewards-plus-card.f039d221bbf7.webp",
+      "retinaPath": "/img/card-art/everyday-rewards-plus-card.28a55522613f@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#8EAE99",
+      "source": "https://www.associatedbank.com/personal/credit-cards-and-payments/credit-cards/visa-rewards-credit-card",
+      "sourcedAt": "2026-07-10"
+    },
+    "Fidelity Rewards Visa Signature Card": {
+      "slug": "fidelity-rewards-visa-signature-card",
+      "path": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d.webp",
+      "retinaPath": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d@2x.webp",
+      "bundled": true,
+      "aspect": 1.59,
+      "orientation": "landscape",
+      "accent": "#335935",
+      "source": "https://www.fidelity.com/spend-save/visa-signature-card",
+      "sourcedAt": "2026-07-09"
+    },
+    "Fifth Third Preferred Cash/Back Card": {
+      "slug": "fifth-third-preferred-cash-back-card",
+      "path": "/img/card-art/fifth-third-preferred-cash-back-card.f84913ebb6fc.webp",
+      "retinaPath": "/img/card-art/fifth-third-preferred-cash-back-card.335ff0520720@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#6197A9",
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-preferred-cash-back.html",
+      "sourcedAt": "2026-07-19"
+    },
+    "FNBO Evergreen Rewards Visa Card": {
+      "slug": "fnbo-evergreen-rewards-visa-card",
+      "path": "/img/card-art/fnbo-evergreen-rewards-visa-card.689065ce0d17.webp",
+      "retinaPath": "/img/card-art/fnbo-evergreen-rewards-visa-card.0174f93c5cb6@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#345045",
+      "source": "https://www.fnbo.com/personal-banking/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "FNBO Getaway Rewards Visa Card": {
+      "slug": "fnbo-getaway-rewards-visa-card",
+      "path": "/img/card-art/fnbo-getaway-rewards-visa-card.2fa6d35964bc.webp",
+      "retinaPath": "/img/card-art/fnbo-getaway-rewards-visa-card.0428497a298d@2x.webp",
+      "bundled": false,
+      "aspect": 1.59,
+      "orientation": "landscape",
+      "accent": "#2B7B57",
+      "source": "https://www.fnbo.com/personal-banking/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Frontier Airlines World Mastercard": {
+      "slug": "frontier-airlines-world-mastercard",
+      "path": "/img/card-art/frontier-airlines-world-mastercard.8c70cd5e6fc8.webp",
+      "retinaPath": "/img/card-art/frontier-airlines-world-mastercard.f542f55559c8@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#1F472B",
+      "source": "https://www.flyfrontier.com/frontiermiles",
+      "sourcedAt": "2026-07-09"
+    },
+    "Gemini Credit Card": {
+      "slug": "gemini-credit-card",
+      "path": "/img/card-art/gemini-credit-card.d5846beac35b.webp",
+      "retinaPath": "/img/card-art/gemini-credit-card.5988588d3391@2x.webp",
+      "bundled": false,
+      "aspect": 1.581,
+      "orientation": "landscape",
+      "accent": "#CF6217",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/categories/no-annual-fee.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "GO REWARDS Credit Card": {
+      "slug": "go-rewards-credit-card",
+      "path": "/img/card-art/go-rewards-credit-card.9e5f4ac88803.webp",
+      "retinaPath": "/img/card-art/go-rewards-credit-card.2e1c4e88ef15@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#0D81C3",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards/go-rewards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hawaiian Airlines Business Mastercard": {
+      "slug": "hawaiian-airlines-business-mastercard",
+      "path": "/img/card-art/hawaiian-airlines-business-mastercard.f64326e6fbb7.webp",
+      "retinaPath": "/img/card-art/hawaiian-airlines-business-mastercard.190a6e1d30cf@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#B5B1B1",
+      "source": "https://www.prnewswire.com/news-releases/barclays-hawaiian-airlines-introduce-new-hawaiian-airlines-credit-cards-300678226.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hawaiian Airlines World Elite Mastercard": {
+      "slug": "hawaiian-airlines-world-elite-mastercard",
+      "path": "/img/card-art/hawaiian-airlines-world-elite-mastercard.993600b77fab.webp",
+      "retinaPath": "/img/card-art/hawaiian-airlines-world-elite-mastercard.5a31cbf514a6@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#5A8F7E",
+      "source": "https://www.prnewswire.com/news-releases/barclays-renews-long-standing-partnership-with-hawaiian-airlines-302207272.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hilton Honors American Express Aspire Card": {
+      "slug": "hilton-honors-american-express-aspire-card",
+      "path": "/img/card-art/hilton-honors-american-express-aspire-card.eaf83c104f86.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-aspire-card.eaf83c104f86@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#1B395B",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors-aspire/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hilton Honors American Express Business Card": {
+      "slug": "hilton-honors-american-express-business-card",
+      "path": "/img/card-art/hilton-honors-american-express-business-card.354f74cc6dbe.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-business-card.354f74cc6dbe@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#1A4F95",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/hilton-honors/30215/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hilton Honors American Express Card": {
+      "slug": "hilton-honors-american-express-card",
+      "path": "/img/card-art/hilton-honors-american-express-card.3a890a89c952.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-card.3a890a89c952@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#EFF3F7",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Hilton Honors American Express Surpass Card": {
+      "slug": "hilton-honors-american-express-surpass-card",
+      "path": "/img/card-art/hilton-honors-american-express-surpass-card.a795686e54f4.webp",
+      "retinaPath": "/img/card-art/hilton-honors-american-express-surpass-card.a795686e54f4@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#294971",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/hilton-honors-surpass/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Holland America Line Rewards Visa Card": {
+      "slug": "holland-america-line-rewards-visa-card",
+      "path": "/img/card-art/holland-america-line-rewards-visa-card.b221962b51dd.webp",
+      "retinaPath": "/img/card-art/holland-america-line-rewards-visa-card.209a2594fa81@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#5385A8",
+      "source": "https://www.prnewswire.com/news-releases/barclays-and-carnival-renew-long-term-partnership-agreement-301585894.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "HSBC Elite Credit Card": {
+      "slug": "hsbc-elite-credit-card",
+      "path": "/img/card-art/hsbc-elite-credit-card.5154a59d2267.webp",
+      "retinaPath": "/img/card-art/hsbc-elite-credit-card.2aea222110d1@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#151515",
+      "source": "https://www.us.hsbc.com/credit-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "HSBC Premier Credit Card": {
+      "slug": "hsbc-premier-credit-card",
+      "path": "/img/card-art/hsbc-premier-credit-card.b90c6b70a1fb.webp",
+      "retinaPath": "/img/card-art/hsbc-premier-credit-card.ec52ba6cf03b@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#573360",
+      "source": "https://www.us.hsbc.com/credit-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Iberia Visa Signature": {
+      "slug": "iberia-visa-signature",
+      "path": "/img/card-art/iberia-visa-signature.d28f1e9d27ab.webp",
+      "retinaPath": "/img/card-art/iberia-visa-signature.c5b81166fb9b@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#B92531",
+      "source": "https://www.chase.com/personal/credit-cards/iberia",
+      "sourcedAt": "2026-07-19"
+    },
+    "IHG One Rewards Premier": {
+      "slug": "ihg-one-rewards-premier",
+      "path": "/img/card-art/ihg-one-rewards-premier.71d6f0699508.webp",
+      "retinaPath": "/img/card-art/ihg-one-rewards-premier.0585f6f303a6@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#758D99",
+      "source": "https://www.ihg.com/onerewards/content/us/en/creditcard",
+      "sourcedAt": "2026-07-09"
+    },
+    "IHG One Rewards Premier Business": {
+      "slug": "ihg-one-rewards-premier-business",
+      "path": "/img/card-art/ihg-one-rewards-premier-business.3e26210e984a.webp",
+      "retinaPath": "/img/card-art/ihg-one-rewards-premier-business.47a2d9c0263b@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#0F3B4D",
+      "source": "https://www.ihg.com/onerewards/content/us/en/creditcard",
+      "sourcedAt": "2026-07-09"
+    },
+    "IHG One Rewards Traveler": {
+      "slug": "ihg-one-rewards-traveler",
+      "path": "/img/card-art/ihg-one-rewards-traveler.86bff8e7e287.webp",
+      "retinaPath": "/img/card-art/ihg-one-rewards-traveler.86bff8e7e287@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#D1D1D1",
+      "source": "https://creditcards.chase.com/travel-credit-cards/ihg-rewards-club/traveler",
+      "sourcedAt": "2026-07-09"
+    },
+    "Ink Business Cash": {
+      "slug": "ink-business-cash",
+      "path": "/img/card-art/ink-business-cash.0c1707905f31.webp",
+      "retinaPath": "/img/card-art/ink-business-cash.4a7e9aa9588b@2x.webp",
+      "bundled": false,
+      "aspect": 1.58,
+      "orientation": "landscape",
+      "accent": "#6D7379",
+      "source": "https://www.chase.com/digital/digital-payments/accepted-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Ink Business Preferred": {
+      "slug": "ink-business-preferred",
+      "path": "/img/card-art/ink-business-preferred.bba069d77547.webp",
+      "retinaPath": "/img/card-art/ink-business-preferred.e3723758aa68@2x.webp",
+      "bundled": false,
+      "aspect": 1.58,
+      "orientation": "landscape",
+      "accent": "#162544",
+      "source": "https://www.chase.com/digital/digital-payments/accepted-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Ink Business Premier": {
+      "slug": "ink-business-premier",
+      "path": "/img/card-art/ink-business-premier.2ff4f22f2e89.webp",
+      "retinaPath": "/img/card-art/ink-business-premier.021efc7919e3@2x.webp",
+      "bundled": false,
+      "aspect": 1.58,
+      "orientation": "landscape",
+      "accent": "#161E30",
+      "source": "https://www.chase.com/digital/digital-payments/accepted-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Ink Business Unlimited": {
+      "slug": "ink-business-unlimited",
+      "path": "/img/card-art/ink-business-unlimited.8945322c6987.webp",
+      "retinaPath": "/img/card-art/ink-business-unlimited.8ee78d63dc1c@2x.webp",
+      "bundled": false,
+      "aspect": 1.58,
+      "orientation": "landscape",
+      "accent": "#474D53",
+      "source": "https://www.chase.com/digital/digital-payments/accepted-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Instacart Mastercard": {
+      "slug": "instacart-mastercard",
+      "path": "/img/card-art/instacart-mastercard.a5d50ce08ded.webp",
+      "retinaPath": "/img/card-art/instacart-mastercard.a5d50ce08ded@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#173B29",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/instacart",
+      "sourcedAt": "2026-07-09"
+    },
+    "JetBlue Business Card": {
+      "slug": "jetblue-business-card",
+      "path": "/img/card-art/jetblue-business-card.63b0ded42747.webp",
+      "retinaPath": "/img/card-art/jetblue-business-card.eea5509cc8ad@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#173057",
+      "source": "https://www.jetblue.com/trueblue/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "JetBlue Card": {
+      "slug": "jetblue-card",
+      "path": "/img/card-art/jetblue-card.5745c8a99bfb.webp",
+      "retinaPath": "/img/card-art/jetblue-card.7d027d80fd3f@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#194381",
+      "source": "https://www.jetblue.com/trueblue/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "JetBlue Plus Card": {
+      "slug": "jetblue-plus-card",
+      "path": "/img/card-art/jetblue-plus-card.a6da2d58e46d.webp",
+      "retinaPath": "/img/card-art/jetblue-plus-card.e2cbe481ec8b@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#162F57",
+      "source": "https://www.jetblue.com/trueblue/credit-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Lowe's Business Rewards Card": {
+      "slug": "lowes-business-rewards-card",
+      "path": "/img/card-art/lowes-business-rewards-card.3fbd9fe259be.webp",
+      "retinaPath": "/img/card-art/lowes-business-rewards-card.517a61213d2e@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#273669",
+      "source": "https://www.synchrony.com/contenthub/newsroom/synchrony-expands-partnership-with-lowes.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Marriott Bonvoy Bevy American Express Card": {
+      "slug": "marriott-bonvoy-bevy-american-express-card",
+      "path": "/img/card-art/marriott-bonvoy-bevy-american-express-card.88f2339f9d37.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-bevy-american-express-card.88f2339f9d37@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#606263",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-bevy/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Marriott Bonvoy Bold": {
+      "slug": "marriott-bonvoy-bold",
+      "path": "/img/card-art/marriott-bonvoy-bold.04346dbedaf8.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-bold.b5b1a67d4979@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#7789A0",
+      "source": "https://media.chase.com/news/chase-and-marriott-bonvoy-bold-card-press-release",
+      "sourcedAt": "2026-07-09"
+    },
+    "Marriott Bonvoy Boundless": {
+      "slug": "marriott-bonvoy-boundless",
+      "path": "/img/card-art/marriott-bonvoy-boundless.64579044458e.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-boundless.64579044458e@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#324766",
+      "source": "https://creditcards.chase.com/travel-credit-cards/marriott-bonvoy",
+      "sourcedAt": "2026-07-09"
+    },
+    "Marriott Bonvoy Bountiful": {
+      "slug": "marriott-bonvoy-bountiful",
+      "path": "/img/card-art/marriott-bonvoy-bountiful.aac74180c6fc.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-bountiful.aac74180c6fc@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#2E3E4E",
+      "source": "https://creditcards.chase.com/travel-credit-cards/marriott-bonvoy",
+      "sourcedAt": "2026-07-09"
+    },
+    "Marriott Bonvoy Brilliant American Express Card": {
+      "slug": "marriott-bonvoy-brilliant-american-express-card",
+      "path": "/img/card-art/marriott-bonvoy-brilliant-american-express-card.f5785173e0a1.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-brilliant-american-express-card.f5785173e0a1@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#252525",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-brilliant/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Marriott Bonvoy Business American Express Card": {
+      "slug": "marriott-bonvoy-business-american-express-card",
+      "path": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570.webp",
+      "retinaPath": "/img/card-art/marriott-bonvoy-business-american-express-card.70a17fcd8570@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#8D9DB0",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/amex-marriott-bonvoy-business-credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Max Cash Preferred Card": {
+      "slug": "max-cash-preferred-card",
+      "path": "/img/card-art/max-cash-preferred-card.36df06391e1f.webp",
+      "retinaPath": "/img/card-art/max-cash-preferred-card.df915064046b@2x.webp",
+      "bundled": false,
+      "aspect": 0.635,
+      "orientation": "portrait",
+      "accent": "#BBCCA0",
+      "source": "https://www.associatedbank.com/personal/credit-cards-and-payments/credit-cards/visa-max-cash-credit-card",
+      "sourcedAt": "2026-07-10"
+    },
+    "More Rewards American Express Card": {
+      "slug": "more-rewards-american-express-card",
+      "path": "/img/card-art/more-rewards-american-express-card.09ff14fc23b1.webp",
+      "retinaPath": "/img/card-art/more-rewards-american-express-card.3e236fb38363@2x.webp",
+      "bundled": false,
+      "aspect": 1.59,
+      "orientation": "landscape",
+      "accent": "#0E4F7B",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Morgan Stanley Platinum Card from American Express": {
+      "slug": "morgan-stanley-platinum-card-from-american-express",
+      "path": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#BEC0C2",
+      "source": "https://global.americanexpress.com/card-benefits/view-all/morgan-stanley-platinum-card",
+      "sourcedAt": "2026-07-10"
+    },
+    "My Best Buy Credit Cards": {
+      "slug": "my-best-buy-credit-cards",
+      "path": "/img/card-art/my-best-buy-credit-cards.e56853166fc5.webp",
+      "retinaPath": "/img/card-art/my-best-buy-credit-cards.a5e94744985e@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#124594",
+      "source": "https://www.bestbuy.com/site/financing-rewards/my-best-buy-visa/pcmcat748300389631.c?id=pcmcat748300389631",
+      "sourcedAt": "2026-07-10"
+    },
+    "My GM Rewards Card": {
+      "slug": "my-gm-rewards-card",
+      "path": "/img/card-art/my-gm-rewards-card.4014a778f8be.webp",
+      "retinaPath": "/img/card-art/my-gm-rewards-card.1c338550220f@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#E8E8E6",
+      "source": "https://news.gm.com/home.detail.html/Pages/news/us/en/2025/may/0520-GM-enhances-loyalty-program-unveils-GM-Rewards-Mastercard-Barclays.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "nRewards Secured Credit Card": {
+      "slug": "navy-federal-nrewards-secured-credit-card",
+      "path": "/img/card-art/navy-federal-nrewards-secured-credit-card.a2b00cd5235e.webp",
+      "retinaPath": "/img/card-art/navy-federal-nrewards-secured-credit-card.a82fe19d8e10@2x.webp",
+      "bundled": false,
+      "aspect": 1.57,
+      "orientation": "landscape",
+      "accent": "#527E43",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "One Key Card": {
+      "slug": "one-key-card",
+      "path": "/img/card-art/one-key-card.3be0e3860b72.webp",
+      "retinaPath": "/img/card-art/one-key-card.148cdceb77df@2x.webp",
+      "bundled": false,
+      "aspect": 0.638,
+      "orientation": "portrait",
+      "accent": "#2E335A",
+      "source": "https://www.expedia.com/one-key-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "One Key+ Card": {
+      "slug": "one-key-plus-card",
+      "path": "/img/card-art/one-key-plus-card.6b82b194285f.webp",
+      "retinaPath": "/img/card-art/one-key-plus-card.3be874e1b92e@2x.webp",
+      "bundled": false,
+      "aspect": 0.636,
+      "orientation": "portrait",
+      "accent": "#313132",
+      "source": "https://www.expedia.com/one-key-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "OnePay CashRewards World Mastercard": {
+      "slug": "onepay-cashrewards-world-mastercard",
+      "path": "/img/card-art/onepay-cashrewards-world-mastercard.7d3f47aacd51.webp",
+      "retinaPath": "/img/card-art/onepay-cashrewards-world-mastercard.7fb6f995182a@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#254261",
+      "source": "https://www.onepay.com/credit-card",
+      "sourcedAt": "2026-07-11"
+    },
+    "PenFed Platinum Rewards Visa Signature": {
+      "slug": "penfed-platinum-rewards-visa-signature",
+      "path": "/img/card-art/penfed-platinum-rewards-visa-signature.c80519692a1f.webp",
+      "retinaPath": "/img/card-art/penfed-platinum-rewards-visa-signature.69b1aaad870c@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#A5B2C7",
+      "source": "https://www.penfed.org/credit-cards/platinum-rewards-visa",
+      "sourcedAt": "2026-07-10"
+    },
+    "Platinum Credit Card": {
+      "slug": "navy-federal-platinum-credit-card",
+      "path": "/img/card-art/navy-federal-platinum-credit-card.cd3ca259ee08.webp",
+      "retinaPath": "/img/card-art/navy-federal-platinum-credit-card.e2be2caf13af@2x.webp",
+      "bundled": false,
+      "aspect": 1.574,
+      "orientation": "landscape",
+      "accent": "#7E888F",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Platinum Mastercard": {
+      "slug": "platinum-mastercard",
+      "path": "/img/card-art/platinum-mastercard.6a9c688f9529.webp",
+      "retinaPath": "/img/card-art/platinum-mastercard.c691f0cc459a@2x.webp",
+      "bundled": false,
+      "aspect": 1.608,
+      "orientation": "landscape",
+      "accent": "#253754",
+      "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/categories/no-annual-fee.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "PNC Spend Wise Visa Credit Card": {
+      "slug": "pnc-spend-wise-visa-credit-card",
+      "path": "/img/card-art/pnc-spend-wise-visa-credit-card.ffe344a993eb.webp",
+      "retinaPath": "/img/card-art/pnc-spend-wise-visa-credit-card.05834f0bf637@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#0B426B",
+      "source": "https://www.pnc.com/en/personal-banking/banking/credit-cards/benefits/pnc-visa.html",
+      "sourcedAt": "2026-07-19"
+    },
+    "Prime Visa": {
+      "slug": "prime-visa",
+      "path": "/img/card-art/prime-visa.5ffaf478cd06.webp",
+      "retinaPath": "/img/card-art/prime-visa.5ffaf478cd06@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#13243B",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Princess Cruises Rewards Visa Card": {
+      "slug": "princess-cruises-rewards-visa-card",
+      "path": "/img/card-art/princess-cruises-rewards-visa-card.b8e029dc808f.webp",
+      "retinaPath": "/img/card-art/princess-cruises-rewards-visa-card.f785ee98ec36@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#364870",
+      "source": "https://www.princess.com/faq/additional-faq/princess-visa-card",
+      "sourcedAt": "2026-07-09"
+    },
+    "Quicksilver Cash Rewards": {
+      "slug": "quicksilver-cash-rewards",
+      "path": "/img/card-art/quicksilver-cash-rewards.1b4da788153d.webp",
+      "retinaPath": "/img/card-art/quicksilver-cash-rewards.837d4784168b@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#788490",
+      "source": "https://www.capitalone.com/credit-cards/quicksilver/",
+      "sourcedAt": "2026-07-09"
+    },
+    "QuicksilverOne Cash Rewards": {
+      "slug": "quicksilverone-cash-rewards",
+      "path": "/img/card-art/quicksilverone-cash-rewards.1e289aadbf2f.webp",
+      "retinaPath": "/img/card-art/quicksilverone-cash-rewards.1e289aadbf2f@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#7991A5",
+      "source": "https://www.capitalone.com/credit-cards/quicksilverone/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Ramp Card": {
+      "slug": "ramp-card",
+      "path": "/img/card-art/ramp-card.f2ebedfd6645.webp",
+      "retinaPath": "/img/card-art/ramp-card.d4a64bd8d4a0@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#373636",
+      "source": "https://ramp.com/corporate-cards",
+      "sourcedAt": "2026-07-09"
+    },
+    "Royal ONE Plus Visa Signature Credit Card": {
+      "slug": "royal-one-plus-visa-signature-credit-card",
+      "path": "/img/card-art/royal-one-plus-visa-signature-credit-card.269d82d76680.webp",
+      "retinaPath": "/img/card-art/royal-one-plus-visa-signature-credit-card.48026f2287af@2x.webp",
+      "bundled": false,
+      "aspect": 1.599,
+      "orientation": "landscape",
+      "accent": "#383A3D",
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourcedAt": "2026-07-13"
+    },
+    "Royal ONE Visa Signature Credit Card": {
+      "slug": "royal-one-visa-signature-credit-card",
+      "path": "/img/card-art/royal-one-visa-signature-credit-card.2e6f78cd5bc0.webp",
+      "retinaPath": "/img/card-art/royal-one-visa-signature-credit-card.fcdc28ad37a4@2x.webp",
+      "bundled": false,
+      "aspect": 1.603,
+      "orientation": "landscape",
+      "accent": "#24467E",
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourcedAt": "2026-07-13"
+    },
+    "Sapphire Reserve for Business": {
+      "slug": "sapphire-reserve-for-business",
+      "path": "/img/card-art/sapphire-reserve-for-business.1b3991efbbf3.webp",
+      "retinaPath": "/img/card-art/sapphire-reserve-for-business.5a1e633be96c@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#323A52",
+      "source": "https://www.visa.com/en-us/card-finder/credit-card/business",
+      "sourcedAt": "2026-07-10"
+    },
+    "Savor Cash Rewards": {
+      "slug": "savor-cash-rewards",
+      "path": "/img/card-art/savor-cash-rewards.0380bb0ff455.webp",
+      "retinaPath": "/img/card-art/savor-cash-rewards.0380bb0ff455@2x.webp",
+      "bundled": false,
+      "aspect": 1.596,
+      "orientation": "landscape",
+      "accent": "#A04833",
+      "source": "https://www.capitalone.com/credit-cards/savor/",
+      "sourcedAt": "2026-07-08"
+    },
+    "SavorOne Cash Rewards": {
+      "slug": "capital-one-savorone-cash-rewards",
+      "path": "/img/card-art/capital-one-savorone-cash-rewards.462919e158bf.webp",
+      "retinaPath": "/img/card-art/capital-one-savorone-cash-rewards.6d20a109f169@2x.webp",
+      "bundled": true,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#A04933",
+      "source": "https://www.capitalone.com/credit-cards/savorone/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Signify Business Cash Card by Wells Fargo": {
+      "slug": "signify-business-cash-card-by-wells-fargo",
+      "path": "/img/card-art/signify-business-cash-card-by-wells-fargo.3e7d27d4903e.webp",
+      "retinaPath": "/img/card-art/signify-business-cash-card-by-wells-fargo.707a018d7e06@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#413939",
+      "source": "https://newsroom.wf.com/news-releases/news-details/2024/Wells-Fargo-Launches-Signify-Business-Cash-Mastercard/default.aspx",
+      "sourcedAt": "2026-07-09"
+    },
+    "Slate": {
+      "slug": "slate",
+      "path": "/img/card-art/slate.44b595a2f9f5.webp",
+      "retinaPath": "/img/card-art/slate.b7c38731fdba@2x.webp",
+      "bundled": false,
+      "aspect": 1.58,
+      "orientation": "landscape",
+      "accent": "#185884",
+      "source": "https://www.chase.com/digital/digital-payments/accepted-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Sofi Credit Card": {
+      "slug": "sofi-credit-card",
+      "path": "/img/card-art/sofi-credit-card.a02133dc3568.webp",
+      "retinaPath": "/img/card-art/sofi-credit-card.fb6f727cd4a0@2x.webp",
+      "bundled": false,
+      "aspect": 1.577,
+      "orientation": "landscape",
+      "accent": "#43A9C1",
+      "source": "https://www.sofi.com/credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Southwest Rapid Rewards Performance Business": {
+      "slug": "southwest-rapid-rewards-performance-business",
+      "path": "/img/card-art/southwest-rapid-rewards-performance-business.11864f68132e.webp",
+      "retinaPath": "/img/card-art/southwest-rapid-rewards-performance-business.4f2c400aed34@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#343132",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/business-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Southwest Rapid Rewards Plus": {
+      "slug": "southwest-rapid-rewards-plus",
+      "path": "/img/card-art/southwest-rapid-rewards-plus.7efd740cab1e.webp",
+      "retinaPath": "/img/card-art/southwest-rapid-rewards-plus.26f74dc702c6@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#7F858C",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Southwest Rapid Rewards Premier": {
+      "slug": "southwest-rapid-rewards-premier",
+      "path": "/img/card-art/southwest-rapid-rewards-premier.b5b41c8199a9.webp",
+      "retinaPath": "/img/card-art/southwest-rapid-rewards-premier.970af2509218@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#273A6D",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Southwest Rapid Rewards Premier Business": {
+      "slug": "southwest-rapid-rewards-premier-business",
+      "path": "/img/card-art/southwest-rapid-rewards-premier-business.ea3893cb0d16.webp",
+      "retinaPath": "/img/card-art/southwest-rapid-rewards-premier-business.8f8aa2b1d233@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#454243",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/business-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Southwest Rapid Rewards Priority": {
+      "slug": "southwest-rapid-rewards-priority",
+      "path": "/img/card-art/southwest-rapid-rewards-priority.bc72e1aa0c45.webp",
+      "retinaPath": "/img/card-art/southwest-rapid-rewards-priority.e268cde452b6@2x.webp",
+      "bundled": false,
+      "aspect": 1.588,
+      "orientation": "landscape",
+      "accent": "#32416A",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Spark Cash Plus": {
+      "slug": "spark-cash-plus",
+      "path": "/img/card-art/spark-cash-plus.6cb2aed30d43.webp",
+      "retinaPath": "/img/card-art/spark-cash-plus.462e3f33c06f@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#0D492D",
+      "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Spark Cash Select": {
+      "slug": "spark-cash-select",
+      "path": "/img/card-art/spark-cash-select.6cb2aed30d43.webp",
+      "retinaPath": "/img/card-art/spark-cash-select.462e3f33c06f@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#0D492D",
+      "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Spark Miles for Business": {
+      "slug": "spark-miles-for-business",
+      "path": "/img/card-art/spark-miles-for-business.4835c8f3b833.webp",
+      "retinaPath": "/img/card-art/spark-miles-for-business.fa7d6be95d7c@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#0C2547",
+      "source": "https://www.capitalone.com/small-business/credit-cards/venture-business/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Spark Miles Select": {
+      "slug": "spark-miles-select",
+      "path": "/img/card-art/spark-miles-select.4835c8f3b833.webp",
+      "retinaPath": "/img/card-art/spark-miles-select.fa7d6be95d7c@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#0C2547",
+      "source": "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
+      "sourcedAt": "2026-07-09"
+    },
+    "T-Mobile Visa": {
+      "slug": "t-mobile-visa",
+      "path": "/img/card-art/t-mobile-visa.0185e347dd50.webp",
+      "retinaPath": "/img/card-art/t-mobile-visa.ffc6ec6272c7@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#35192D",
+      "source": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "sourcedAt": "2026-07-19"
+    },
+    "TD Business Solutions Credit Card": {
+      "slug": "td-business-solutions-credit-card",
+      "path": "/img/card-art/td-business-solutions-credit-card.d54ce226a206.webp",
+      "retinaPath": "/img/card-art/td-business-solutions-credit-card.966be808eb35@2x.webp",
+      "bundled": false,
+      "aspect": 1.593,
+      "orientation": "landscape",
+      "accent": "#929694",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/business-solutions-credit-card",
+      "sourcedAt": "2026-07-09"
+    },
+    "TD Cash Credit Card": {
+      "slug": "td-cash-credit-card",
+      "path": "/img/card-art/td-cash-credit-card.4e6fa1dac4de.webp",
+      "retinaPath": "/img/card-art/td-cash-credit-card.ccadd64790a6@2x.webp",
+      "bundled": false,
+      "aspect": 1.593,
+      "orientation": "landscape",
+      "accent": "#1F482A",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/cash-card",
+      "sourcedAt": "2026-07-09"
+    },
+    "TD Double Up Credit Card": {
+      "slug": "td-double-up-credit-card",
+      "path": "/img/card-art/td-double-up-credit-card.2716ce3191b0.webp",
+      "retinaPath": "/img/card-art/td-double-up-credit-card.4ea87a05512c@2x.webp",
+      "bundled": false,
+      "aspect": 1.593,
+      "orientation": "landscape",
+      "accent": "#1D9254",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/double-up",
+      "sourcedAt": "2026-07-09"
+    },
+    "The Business Platinum Card from American Express": {
+      "slug": "the-business-platinum-card-from-american-express",
+      "path": "/img/card-art/the-business-platinum-card-from-american-express.a84286d37170.webp",
+      "retinaPath": "/img/card-art/the-business-platinum-card-from-american-express.a84286d37170@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#B5B7B9",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-platinum-credit-card-amex/64285/",
+      "sourcedAt": "2026-07-09"
+    },
+    "The Platinum Card from American Express": {
+      "slug": "the-platinum-card-from-american-express",
+      "path": "/img/card-art/the-platinum-card-from-american-express.d111921454e0.webp",
+      "retinaPath": "/img/card-art/the-platinum-card-from-american-express.d111921454e0@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#B9B6B4",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/platinum/",
+      "sourcedAt": "2026-07-09"
+    },
+    "The Plum Card": {
+      "slug": "the-plum-card",
+      "path": "/img/card-art/the-plum-card.19e63b16fba3.webp",
+      "retinaPath": "/img/card-art/the-plum-card.19e63b16fba3@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#7A3247",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/",
+      "sourcedAt": "2026-07-10"
+    },
+    "The Ritz-Carlton Credit Card": {
+      "slug": "the-ritz-carlton-credit-card",
+      "path": "/img/card-art/the-ritz-carlton-credit-card.c6c905212d30.webp",
+      "retinaPath": "/img/card-art/the-ritz-carlton-credit-card.77416e800321@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#0B0B0B",
+      "source": "https://www.chase.com/personal/credit-cards/ritz-carlton-routable-aau",
+      "sourcedAt": "2026-07-19"
+    },
+    "Travel Rewards+ Card": {
+      "slug": "travel-rewards-plus-card",
+      "path": "/img/card-art/travel-rewards-plus-card.b0d1764a2788.webp",
+      "retinaPath": "/img/card-art/travel-rewards-plus-card.27d29e9961dc@2x.webp",
+      "bundled": false,
+      "aspect": 0.632,
+      "orientation": "portrait",
+      "accent": "#8AA8A7",
+      "source": "https://www.associatedbank.com/personal/credit-cards-and-payments/credit-cards/visa-travel-rewards-credit-card",
+      "sourcedAt": "2026-07-10"
+    },
+    "Truist Enjoy Beyond": {
+      "slug": "truist-enjoy-beyond",
+      "path": "/img/card-art/truist-enjoy-beyond.d613409802ca.webp",
+      "retinaPath": "/img/card-art/truist-enjoy-beyond.bdb1b11db950@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#4A4743",
+      "source": "https://www.truist.com/credit-cards/enjoy-beyond",
+      "sourcedAt": "2026-07-09"
+    },
+    "Truist Enjoy Cash": {
+      "slug": "truist-enjoy-cash",
+      "path": "/img/card-art/truist-enjoy-cash.5e2c5eac6786.webp",
+      "retinaPath": "/img/card-art/truist-enjoy-cash.bbffd68ecf6c@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#3D2B54",
+      "source": "https://www.truist.com/credit-cards/enjoy-cash",
+      "sourcedAt": "2026-07-09"
+    },
+    "Truist Enjoy Travel": {
+      "slug": "truist-enjoy-travel",
+      "path": "/img/card-art/truist-enjoy-travel.043049d676fd.webp",
+      "retinaPath": "/img/card-art/truist-enjoy-travel.5eeed0423b67@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#787B7F",
+      "source": "https://www.truist.com/credit-cards/enjoy-travel",
+      "sourcedAt": "2026-07-09"
+    },
+    "Truist Future": {
+      "slug": "truist-future",
+      "path": "/img/card-art/truist-future.7162ddb1e2d4.webp",
+      "retinaPath": "/img/card-art/truist-future.bd3a4e4bfdb4@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#A8A8AB",
+      "source": "https://www.truist.com/credit-cards/future",
+      "sourcedAt": "2026-07-09"
+    },
+    "Truly Simple Visa": {
+      "slug": "truly-simple-visa",
+      "path": "/img/card-art/truly-simple-visa.59885186d286.webp",
+      "retinaPath": "/img/card-art/truly-simple-visa.aabbb450f50a@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#33A5C8",
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Altitude Connect Visa Signature Card": {
+      "slug": "us-bank-altitude-connect-visa-signature-card",
+      "path": "/img/card-art/us-bank-altitude-connect-visa-signature-card.e027db1bc368.webp",
+      "retinaPath": "/img/card-art/us-bank-altitude-connect-visa-signature-card.a57236b64b0d@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#456FD9",
+      "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Altitude Go Secured Card": {
+      "slug": "us-bank-altitude-go-secured-card",
+      "path": "/img/card-art/us-bank-altitude-go-secured-card.bb7024086099.webp",
+      "retinaPath": "/img/card-art/us-bank-altitude-go-secured-card.0f662ad4cfd3@2x.webp",
+      "bundled": false,
+      "aspect": 0.629,
+      "orientation": "portrait",
+      "accent": "#ED4B65",
+      "source": "https://www.usbank.com/credit-cards/altitude-go-secured-visa-credit-card.html",
+      "sourcedAt": "2026-07-11"
+    },
+    "U.S. Bank Altitude Go Visa Signature Card": {
+      "slug": "us-bank-altitude-go-visa-signature-card",
+      "path": "/img/card-art/us-bank-altitude-go-visa-signature-card.cd37858bf95e.webp",
+      "retinaPath": "/img/card-art/us-bank-altitude-go-visa-signature-card.e6678b5ea3fa@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#EC4B65",
+      "source": "https://www.usbank.com/credit-cards/altitude-go-visa-signature-credit-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Business Altitude Connect World Elite Mastercard": {
+      "slug": "us-bank-business-altitude-connect-world-elite-mastercard",
+      "path": "/img/card-art/us-bank-business-altitude-connect-world-elite-mastercard.6178358cdbca.webp",
+      "retinaPath": "/img/card-art/us-bank-business-altitude-connect-world-elite-mastercard.d08a7c45d1ef@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#263B85",
+      "source": "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Business Altitude Power World Elite Mastercard": {
+      "slug": "us-bank-business-altitude-power-world-elite-mastercard",
+      "path": "/img/card-art/us-bank-business-altitude-power-world-elite-mastercard.67b302ddfbb5.webp",
+      "retinaPath": "/img/card-art/us-bank-business-altitude-power-world-elite-mastercard.f09685e1ab74@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#555E69",
+      "source": "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-power-credit-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Business Leverage Visa Signature Card": {
+      "slug": "us-bank-business-leverage-visa-signature-card",
+      "path": "/img/card-art/us-bank-business-leverage-visa-signature-card.f79e12df22a2.webp",
+      "retinaPath": "/img/card-art/us-bank-business-leverage-visa-signature-card.14b869f7d5da@2x.webp",
+      "bundled": false,
+      "aspect": 0.629,
+      "orientation": "portrait",
+      "accent": "#396849",
+      "source": "https://www.usbank.com/business-banking/business-credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Cash+ Visa Signature Card": {
+      "slug": "us-bank-cash-plus-visa-signature-card",
+      "path": "/img/card-art/us-bank-cash-plus-visa-signature-card.cba102f3f44f.webp",
+      "retinaPath": "/img/card-art/us-bank-cash-plus-visa-signature-card.ac04fb38aa06@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#D7D6DC",
+      "source": "https://www.usbank.com/credit-cards/benefits.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Shield Visa Card": {
+      "slug": "us-bank-shield-visa-card",
+      "path": "/img/card-art/us-bank-shield-visa-card.06abb6145837.webp",
+      "retinaPath": "/img/card-art/us-bank-shield-visa-card.60fa1cb2a420@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#DADBDC",
+      "source": "https://www.usbank.com/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "U.S. Bank Smartly Visa Signature Card": {
+      "slug": "us-bank-smartly-visa-signature-card",
+      "path": "/img/card-art/us-bank-smartly-visa-signature-card.407a8218db21.webp",
+      "retinaPath": "/img/card-art/us-bank-smartly-visa-signature-card.6220012479ca@2x.webp",
+      "bundled": false,
+      "aspect": 0.63,
+      "orientation": "portrait",
+      "accent": "#131013",
+      "source": "https://www.usbank.com/credit-cards/bank-smartly-visa-signature-credit-card.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Business": {
+      "slug": "united-business",
+      "path": "/img/card-art/united-business.5f766a4f3e61.webp",
+      "retinaPath": "/img/card-art/united-business.ff44e6ad6f3d@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#194063",
+      "source": "https://cardmembers.united.com/UnitedBusiness",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Club Business": {
+      "slug": "united-club-business",
+      "path": "/img/card-art/united-club-business.7ce84da21414.webp",
+      "retinaPath": "/img/card-art/united-club-business.655c7a4a610b@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#303133",
+      "source": "https://cardmembers.united.com/ClubBusiness",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Club Infinite": {
+      "slug": "united-club-infinite",
+      "path": "/img/card-art/united-club-infinite.fa9d8ac9df33.webp",
+      "retinaPath": "/img/card-art/united-club-infinite.fa9d8ac9df33@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#2D2D2F",
+      "source": "https://creditcards.chase.com/travel-credit-cards/united",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Explorer": {
+      "slug": "united-explorer",
+      "path": "/img/card-art/united-explorer.8d47f8b68573.webp",
+      "retinaPath": "/img/card-art/united-explorer.8d47f8b68573@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#203A60",
+      "source": "https://creditcards.chase.com/travel-credit-cards/united",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Gateway": {
+      "slug": "united-gateway",
+      "path": "/img/card-art/united-gateway.28da53f4e5cb.webp",
+      "retinaPath": "/img/card-art/united-gateway.28da53f4e5cb@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#94A1A7",
+      "source": "https://creditcards.chase.com/travel-credit-cards/united",
+      "sourcedAt": "2026-07-09"
+    },
+    "United Quest": {
+      "slug": "united-quest",
+      "path": "/img/card-art/united-quest.ae6d8d085124.webp",
+      "retinaPath": "/img/card-art/united-quest.ae6d8d085124@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#432850",
+      "source": "https://creditcards.chase.com/travel-credit-cards/united",
+      "sourcedAt": "2026-07-09"
+    },
+    "USAA Cashback Rewards Plus American Express": {
+      "slug": "usaa-cashback-rewards-plus-american-express",
+      "path": "/img/card-art/usaa-cashback-rewards-plus-american-express.30cd9e9d8d76.webp",
+      "retinaPath": "/img/card-art/usaa-cashback-rewards-plus-american-express.c1d7e6fa2d4c@2x.webp",
+      "bundled": false,
+      "aspect": 1.572,
+      "orientation": "landscape",
+      "accent": "#3A465B",
+      "source": "https://www.usaa.com/banking/credit-cards-public/cash-back/rewards-plus/",
+      "sourcedAt": "2026-07-09"
+    },
+    "USAA Rate Advantage Visa Platinum": {
+      "slug": "usaa-rate-advantage-visa-platinum",
+      "path": "/img/card-art/usaa-rate-advantage-visa-platinum.9503abeb89dc.webp",
+      "retinaPath": "/img/card-art/usaa-rate-advantage-visa-platinum.0290dcdc335f@2x.webp",
+      "bundled": false,
+      "aspect": 1.572,
+      "orientation": "landscape",
+      "accent": "#425A7F",
+      "source": "https://www.usaa.com/banking/credit-cards-public/low-interest/rate-advantage/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Varo Believe Secured Credit Card": {
+      "slug": "varo-believe-secured-credit-card",
+      "path": "/img/card-art/varo-believe-secured-credit-card.8b033e7650b9.webp",
+      "retinaPath": "/img/card-art/varo-believe-secured-credit-card.9a584a680fe0@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#8259B6",
+      "source": "https://www.visa.com/en-us/card-finder/credit-card/personal",
+      "sourcedAt": "2026-07-10"
+    },
+    "Venmo Credit Card": {
+      "slug": "venmo-credit-card",
+      "path": "/img/card-art/venmo-credit-card.dec293d3840a.webp",
+      "retinaPath": "/img/card-art/venmo-credit-card.66418ba95fc9@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#2E5DAC",
+      "source": "https://venmo.com/about/creditcard",
+      "sourcedAt": "2026-07-10"
+    },
+    "Venture Rewards": {
+      "slug": "venture-rewards",
+      "path": "/img/card-art/venture-rewards.a258458ddf64.webp",
+      "retinaPath": "/img/card-art/venture-rewards.a06e60e3d93e@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#0D2546",
+      "source": "https://www.capitalone.com/credit-cards/venture/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Venture X Business": {
+      "slug": "venture-x-business",
+      "path": "/img/card-art/venture-x-business.eb95a87bd5f7.webp",
+      "retinaPath": "/img/card-art/venture-x-business.6b6fbbba1222@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#103450",
+      "source": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Venture X Rewards": {
+      "slug": "venture-x-rewards",
+      "path": "/img/card-art/venture-x-rewards.68293ecca5d5.webp",
+      "retinaPath": "/img/card-art/venture-x-rewards.c1917409ad08@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#0F3450",
+      "source": "https://www.capitalone.com/credit-cards/venture-x/",
+      "sourcedAt": "2026-07-08"
+    },
+    "VentureOne Rewards": {
+      "slug": "ventureone-rewards",
+      "path": "/img/card-art/ventureone-rewards.a35a932a2cbd.webp",
+      "retinaPath": "/img/card-art/ventureone-rewards.71ead67d9513@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#0B3D76",
+      "source": "https://www.capitalone.com/credit-cards/ventureone/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Verizon Visa Card": {
+      "slug": "verizon-visa-card",
+      "path": "/img/card-art/verizon-visa-card.c985bdd086bf.webp",
+      "retinaPath": "/img/card-art/verizon-visa-card.cf772f83950f@2x.webp",
+      "bundled": false,
+      "aspect": 1.593,
+      "orientation": "landscape",
+      "accent": "#131316",
+      "source": "https://www.verizon.com/products-perks/banking-cards/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Visa Signature Flagship Rewards Credit Card": {
+      "slug": "navy-federal-visa-signature-flagship-rewards-credit-card",
+      "path": "/img/card-art/navy-federal-visa-signature-flagship-rewards-credit-card.04d11d15a31f.webp",
+      "retinaPath": "/img/card-art/navy-federal-visa-signature-flagship-rewards-credit-card.210515ae6f46@2x.webp",
+      "bundled": false,
+      "aspect": 1.566,
+      "orientation": "landscape",
+      "accent": "#202020",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
+      "sourcedAt": "2026-07-09"
+    },
+    "Wells Fargo Active Cash Card": {
+      "slug": "wells-fargo-active-cash-card",
+      "path": "/img/card-art/wells-fargo-active-cash-card.8c2b0b8d0a8a.webp",
+      "retinaPath": "/img/card-art/wells-fargo-active-cash-card.8c2b0b8d0a8a@2x.webp",
+      "bundled": false,
+      "aspect": 1.581,
+      "orientation": "landscape",
+      "accent": "#8C6767",
+      "source": "https://creditcards.wellsfargo.com/active-cash-credit-card/",
+      "sourcedAt": "2026-07-08"
+    },
+    "Wells Fargo Attune Card": {
+      "slug": "wells-fargo-attune-card",
+      "path": "/img/card-art/wells-fargo-attune-card.0314dc4414f6.webp",
+      "retinaPath": "/img/card-art/wells-fargo-attune-card.b49875019c41@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#AE5C6E",
+      "source": "https://newsroom.wf.com/news-releases/news-details/2024/Wells-Fargo-Introduces-the-New-Attune-World-Elite-Mastercard/default.aspx",
+      "sourcedAt": "2026-07-09"
+    },
+    "Wells Fargo Autograph Card": {
+      "slug": "wells-fargo-autograph-card",
+      "path": "/img/card-art/wells-fargo-autograph-card.df7ea474d54d.webp",
+      "retinaPath": "/img/card-art/wells-fargo-autograph-card.df7ea474d54d@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#77355D",
+      "source": "https://creditcards.wellsfargo.com/autograph-visa-credit-card",
+      "sourcedAt": "2026-07-08"
+    },
+    "World of Hyatt": {
+      "slug": "world-of-hyatt",
+      "path": "/img/card-art/world-of-hyatt.8dba1cbcf198.webp",
+      "retinaPath": "/img/card-art/world-of-hyatt.8dba1cbcf198@2x.webp",
+      "bundled": false,
+      "aspect": 1.597,
+      "orientation": "landscape",
+      "accent": "#A8ABAE",
+      "source": "https://creditcards.chase.com/travel-credit-cards/world-of-hyatt",
+      "sourcedAt": "2026-07-09"
+    },
+    "World of Hyatt Business": {
+      "slug": "world-of-hyatt-business",
+      "path": "/img/card-art/world-of-hyatt-business.94aac2d3c6d5.webp",
+      "retinaPath": "/img/card-art/world-of-hyatt-business.84f82ae889b0@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#494F55",
+      "source": "https://world.hyatt.com/content/gp/en/rewards/hyatt-credit-card.html",
+      "sourcedAt": "2026-07-10"
+    },
+    "Wyndham Rewards Earner Business Card": {
+      "slug": "wyndham-rewards-earner-business-card",
+      "path": "/img/card-art/wyndham-rewards-earner-business-card.8b21b5a0daab.webp",
+      "retinaPath": "/img/card-art/wyndham-rewards-earner-business-card.8239e4ec5cfc@2x.webp",
+      "bundled": false,
+      "aspect": 1.577,
+      "orientation": "landscape",
+      "accent": "#23326D",
+      "source": "https://www.wyndhamrewardscreditcard.com/earner-business-card/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Wyndham Rewards Earner Card": {
+      "slug": "wyndham-rewards-earner-card",
+      "path": "/img/card-art/wyndham-rewards-earner-card.2dd7672183aa.webp",
+      "retinaPath": "/img/card-art/wyndham-rewards-earner-card.eeecaa87b3fd@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#3398CE",
+      "source": "https://www.wyndhamrewardscreditcard.com/",
+      "sourcedAt": "2026-07-09"
+    },
+    "Wyndham Rewards Earner Plus Card": {
+      "slug": "wyndham-rewards-earner-plus-card",
+      "path": "/img/card-art/wyndham-rewards-earner-plus-card.605549fa06dc.webp",
+      "retinaPath": "/img/card-art/wyndham-rewards-earner-plus-card.fcde8ac652a3@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#325992",
+      "source": "https://www.wyndhamrewardscreditcard.com/",
+      "sourcedAt": "2026-07-09"
+    },
+    "X1 Card": {
+      "slug": "x1-card",
+      "path": "/img/card-art/x1-card.09da25c116fb.webp",
+      "retinaPath": "/img/card-art/x1-card.e52cf02a89f9@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#D0D0D0",
+      "source": "https://x1creditcard.com/",
+      "sourcedAt": "2026-07-10"
+    }
+  },
+  "REWARDS_EVIDENCE": {
+    "algorithmVersion": "rewards-semantic-evidence-v4",
+    "freshnessSlaDays": 1,
+    "generatedAt": "2026-08-01T19:28:49.955Z",
+    "rows": {
+      "Alliant Cashback Visa Signature Credit Card": {
+        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
+        "contentHash": "e817c95d9d82f5858075ded7665a5c92aed54f683d3df8f4a82c341a2a4ad047",
+        "evidenceCaptureHash": "c04434db51b3e16a491fd6da0fb7a0b3a3eb9bd5c28132e67ae448dcf856c476",
+        "observedAt": "2026-08-01T19:27:59.066Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Alliant Visa Signature Card"
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-26",
+          "notes": "Unlimited 1.5% cash back on all eligible purchases per billing cycle. The former 2.5% checking-balance tier and $10,000 billing-cycle cap no longer apply.",
+          "source": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf"
+        },
+        "rowFactHash": "065a4bb9f3f5201617e3ec0933115ee9e43936ec65238435040a2f26759552a5",
+        "sourcePolicyHash": "de3b5156bbffa528ecf94cc59c49a106524c8466cd8d92cc66c605bfd2d7d91a"
+      },
+      "American Airlines AAdvantage MileUp Card": {
+        "claimSetHash": "b729585c273982dd01182da7aed4b7599ef3bf3bdab1dad9c64b48a594fc29c9",
+        "contentHash": "8f23457f2e100d176b69b9feb97a8c6e0d196f1d5ae7bf3451581681bccd597b",
+        "evidenceCaptureHash": "9c532ff2263fd921192be6b821e91c0ee27c3f67c2a9d2d2740fb2e93b1238aa",
+        "observedAt": "2026-08-01T19:28:01.747Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:travel",
+          "rate:catch-all",
+          "rate:groceries"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Citi AAdvantage MileUp Card",
+            "Citi AAdvantage MileUp"
+          ],
+          "bonusRules": [
+            {
+              "categories": [
+                "travel"
+              ],
+              "directOnly": true,
+              "merchantBrands": [
+                "american_airlines"
+              ],
+              "merchantTypes": [
+                "airline"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "catch-all": 1,
+          "currency": "AA_AADVANTAGE",
+          "groceries": 2,
+          "lastReviewed": "2026-07-10",
+          "notes": "2x at grocery stores and on eligible American Airlines purchases; 1x otherwise.",
+          "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card"
+        },
+        "rowFactHash": "2f502dcb6c6b275be7ecbc8828f9e550762fb1ebb302856ddf79658e435964dc",
+        "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847"
+      },
+      "American Express Blue Business Cash Card": {
+        "claimSetHash": "27e209843b0565eeafce0ad71ce7c85de756aea72053dd30768cd7b5e5980f73",
+        "contentHash": "30db74a11aa69ef66c7114abf1432173904399082dc0537a470b9531d4282a57",
+        "evidenceCaptureHash": "935f83d3d54b57952d9f44228f53c4e98d8e12575e07d2e45b0c9f91385f2e79",
+        "observedAt": "2026-08-01T19:28:04.733Z",
+        "provedClaimIds": [
+          "annual-fee",
+          "cap:catch-all",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "annualFee": 0,
+          "capPeriods": {
+            "catch-all": "year"
+          },
+          "caps": {
+            "catch-all": 50000
+          },
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-22",
+          "notes": "2% on first $50k/yr in purchases, then 1%.",
+          "source": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/"
+        },
+        "rowFactHash": "ff495c334fbb93f615fd025aeb20c2f73d21e6056668feca8715ca56a84a74ca",
+        "sourcePolicyHash": "8c66615aa85b5aaacdbd7f87a1b188315f4dd80cc121998f45593cfbafaa356f"
+      },
+      "American Express Blue Business Plus Card": {
+        "claimSetHash": "0ed1a2ba75e0cfc104961b2b80843ed4eac0618d19843d05a62c9e2a3977bc5b",
+        "contentHash": "b11ba93cc932b21188acf11e8cc58ecf229939387110895f2dfac810db745fb1",
+        "evidenceCaptureHash": "355574bdb7ef403d402d96dad7a096fedb04d9d612cdc6555775d46a6a43dcf3",
+        "observedAt": "2026-08-01T19:28:08.563Z",
+        "provedClaimIds": [
+          "annual-fee",
+          "cap:catch-all",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "annualFee": 0,
+          "capPeriods": {
+            "catch-all": "year"
+          },
+          "caps": {
+            "catch-all": 50000
+          },
+          "catch-all": 2,
+          "currency": "AMEX_MR",
+          "lastReviewed": "2026-07-22",
+          "notes": "2x on first $50k/yr in purchases, then 1x.",
+          "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/"
+        },
+        "rowFactHash": "fe75a3b5d34f85429000ef3a1fc95e3e31662372bfec0c03e8ec8410bb43469c",
+        "sourcePolicyHash": "797873d36dc1bf949bae4b73ed26c553c23df323c60d1f00599f1125f15e4d1b"
+      },
+      "American Express Graphite Business Cash Unlimited Card": {
+        "claimSetHash": "f4ba72f9a28de3a165c94d0479f4eef97b0907a839e9a57d909374224cc9fdf9",
+        "contentHash": "c398a7532ba8301d1aa7e77a108ef5acff45bdfec6fd0db18ca313491abf8ba7",
+        "evidenceCaptureHash": "dfd930c31065c956bceead3f7bb3bbee70207e58fd41d8be417468d88056abf0",
+        "observedAt": "2026-08-01T19:28:12.253Z",
+        "provedClaimIds": [
+          "annual-fee",
+          "bonus:0:category:0:travel",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "annualFee": 295,
+          "bonusRules": [
+            {
+              "categories": [
+                "travel"
+              ],
+              "merchantTypes": [
+                "airline",
+                "hotel"
+              ],
+              "multiplier": 5,
+              "portalOnly": true,
+              "portalPrograms": [
+                "amex_travel"
+              ]
+            }
+          ],
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-22",
+          "notes": "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases.",
+          "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/"
+        },
+        "rowFactHash": "7928f56c9b6b2398f26a8dd719a5e2b6ebf1fe7ac21a6a74a91e9b067c208825",
+        "sourcePolicyHash": "9194b74e06a6dec9175d242b1c2b8eef4eb3b08ecd80def2d5a34c20294aa1f7"
+      },
+      "BECU Cash Back Credit Card": {
+        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
+        "contentHash": "cc11134f81db51f510f0bb804f192fcf1578becde3efebd7b1b1f3a56060b7ed",
+        "evidenceCaptureHash": "258e09da70c501a21db70ad3c3f880e0df87a5cc664a698d76f0449fdccf2f3d",
+        "observedAt": "2026-08-01T19:28:15.950Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "BECU Visa Cash Back Card"
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 1.5% cash back on eligible purchases.",
+          "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card"
+        },
+        "rowFactHash": "4c502d321e6c3f9bfe3931e9fd3097482a8b08af4f3d9258d240e5a17f5d5bcf",
+        "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392"
+      },
+      "Costco Anywhere Visa Business Card by Citi": {
+        "claimSetHash": "ad1822b5f98a141449ba5ab3bba685623901f750e61939db4e08d44ad54de2d7",
+        "contentHash": "a992dcf005b0c590dfe97e528bac7fa1eafe872c01fef1cb612ffe2d482cb410",
+        "evidenceCaptureHash": "1b369f2c179f1601d008787d643ca9281612d6c071a4c20f5cecfce50947e6dc",
+        "observedAt": "2026-08-01T19:28:19.291Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:gas",
+          "bonus:1:merchantBrand:0:costco",
+          "cap:gas",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas",
+          "rate:travel"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "capKey": "gas",
+              "categories": [
+                "gas"
+              ],
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 5
+            },
+            {
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "capPeriods": {
+            "gas": "year"
+          },
+          "caps": {
+            "gas": 7000
+          },
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 3,
+          "gas": 4,
+          "lastReviewed": "2026-07-18",
+          "notes": "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise.",
+          "source": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+          "travel": 3
+        },
+        "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
+        "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38"
+      },
+      "Costco Anywhere Visa Card by Citi": {
+        "claimSetHash": "ad1822b5f98a141449ba5ab3bba685623901f750e61939db4e08d44ad54de2d7",
+        "contentHash": "ea4b64ee9c253a8c8ef0cec26ec10bb84aa27b38096bbca86658ca495a94538d",
+        "evidenceCaptureHash": "9a7b3c0c76fcd3db4908b9be1c69cd833b79ab61f2c0204b145df4ad9153bd46",
+        "observedAt": "2026-08-01T19:28:22.278Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:gas",
+          "bonus:1:merchantBrand:0:costco",
+          "cap:gas",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas",
+          "rate:travel"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "capKey": "gas",
+              "categories": [
+                "gas"
+              ],
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 5
+            },
+            {
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "capPeriods": {
+            "gas": "year"
+          },
+          "caps": {
+            "gas": 7000
+          },
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 3,
+          "gas": 4,
+          "lastReviewed": "2026-07-18",
+          "notes": "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise.",
+          "source": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+          "travel": 3
+        },
+        "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
+        "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a"
+      },
+      "FNBO Evergreen Rewards Visa Card": {
+        "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
+        "contentHash": "2c7cbccab2373474d47f00c1477c3000d82ad160fdb8529276018698e443e1b2",
+        "evidenceCaptureHash": "cde53089dd8e844ce7be7d091bc0275a9e94a485a07c0947716d9a674ed61729",
+        "observedAt": "2026-08-01T19:28:25.340Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Evergreen by FNBO Credit Card"
+          ],
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 2% cash back on eligible purchases.",
+          "source": "https://www.fnbo.com/personal-banking/credit-cards"
+        },
+        "rowFactHash": "f343c35145365e31adbbe9279c9810e25e879720ec244ff74be753953c23390b",
+        "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c"
+      },
+      "L.L.Bean Mastercard": {
+        "claimSetHash": "6fd7a67bace1e4b0a7e38cbca67b9bbf19f78e1d3844b5e0adfaa666bd63ab38",
+        "contentHash": "7ae7d1e9736830ed9450d07144617028df9bb61f5e663b77ebcc9a81f3cde130",
+        "evidenceCaptureHash": "1e214b9efb0913dd944664b4167aa3f1dda33bd978febe916e224507db56355d",
+        "observedAt": "2026-08-01T19:28:28.208Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:llbean",
+          "rate:catch-all",
+          "rate:dining"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "LL Bean Mastercard",
+            "Citi LL Bean Mastercard"
+          ],
+          "bonusRules": [
+            {
+              "merchantBrands": [
+                "llbean"
+              ],
+              "multiplier": 4
+            }
+          ],
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 2,
+          "lastReviewed": "2026-07-10",
+          "notes": "4% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases.",
+          "source": "https://www.citi.com/credit-cards/citi-llbean-credit-card"
+        },
+        "rowFactHash": "a3b71b4bc4d9c8ea818384401a20a819e4104f8b2b4863c9441ab8d440e6d60b",
+        "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958"
+      },
+      "OnePay CashRewards World Mastercard": {
+        "claimSetHash": "a3281e9fab650c499577e088cadb6a5a26de682cfe59057d0865a3269b635d6b",
+        "contentHash": "ad18d4b15d0b36ae9f3f5ed4453b2b0218c27fc36783f84c6d3076a122cad833",
+        "evidenceCaptureHash": "068b4fb256515e4cb99c8a4a77b9e0ea04b097d44b645ddc4c44b02cf1622f60",
+        "observedAt": "2026-08-01T19:28:31.135Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:walmart",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "OnePay Walmart Mastercard",
+            "OnePay Walmart Credit Card"
+          ],
+          "bonusRules": [
+            {
+              "merchantBrands": [
+                "walmart"
+              ],
+              "multiplier": 3
+            }
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 3% cash back at Walmart and 1.5% elsewhere. Eligible Walmart+ members earn 5% at Walmart; the catalog models the unconditional 3% Walmart rate. Issued by Synchrony, not Wells Fargo.",
+          "source": "https://www.onepay.com/credit-card"
+        },
+        "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
+        "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747"
+      },
+      "PayPal Cashback Mastercard": {
+        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
+        "contentHash": "d5240350537ca583485e3312b649a4f881e5bf5944c0ebf8a2ab0fc919e0d39f",
+        "evidenceCaptureHash": "1af799ded11553e364584ba7adc5588e21c4000ffca599e8b8e29fc5f037ec27",
+        "observedAt": "2026-08-01T19:28:34.314Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-18",
+          "notes": "1.5% on eligible purchases. PayPal checkout earns 3%, but Catalyst does not apply that rate automatically because transaction data cannot reliably distinguish eligible checkout purchases from excluded PayPal activity.",
+          "source": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+        },
+        "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
+        "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc"
+      },
+      "Prime Business Card": {
+        "claimSetHash": "26e5c6a858c9a4e83b8cd02d662d46f4c4da334ab5276234470848e86670d568",
+        "contentHash": "6ff987bc7eb82c1b5b4bfc535fb9aea8d1979ed38a6dd229321a97ee677ea0bb",
+        "evidenceCaptureHash": "1b6e13b56c95c3f83afcc3fba5e49b8982bde1641fc0b3a3cfb0857e2733518d",
+        "observedAt": "2026-08-01T19:28:38.070Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:amazon",
+          "bonus:0:merchantBrand:1:aws",
+          "bonus:0:merchantBrand:2:wholefoods",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Prime Business World Elite Mastercard"
+          ],
+          "bonusRules": [
+            {
+              "capKey": "amazon_business",
+              "merchantBrands": [
+                "amazon",
+                "aws",
+                "wholefoods"
+              ],
+              "multiplier": 5
+            }
+          ],
+          "caps": {
+            "amazon_business": {
+              "amount": 150000,
+              "period": "year"
+            }
+          },
+          "catch-all": 1,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-18",
+          "notes": "Current U.S. Bank Prime Business Card terms: 5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market on the first $150,000 each calendar year, then 1%; 1% otherwise. The separate 2% top-three-spend and 5% U.S. Bank Travel Center features are not automatically modeled because current transaction data cannot identify those conditions safely.",
+          "source": "https://www.usbank.com/business-banking/business-credit-cards/amazon-business-credit-cards.html"
+        },
+        "rowFactHash": "2dd6d1d0ac5d1fb82129a28e3a69d525155c68e0cf1579aaa238351bc4bccf32",
+        "sourcePolicyHash": "f1d26b96fd06f7e44b47208a15072eca569bf848f2df356a4c4a1196611f978f"
+      },
+      "Synchrony Premier World Mastercard": {
+        "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
+        "contentHash": "3135d4ae0450a0515648d9882891b320112bf92c893693762acde5bd2c0bcf12",
+        "evidenceCaptureHash": "673d38babff29eddd8eccca645a7cdbf26963f5a0319cd6c3358c3a23f83a256",
+        "observedAt": "2026-08-01T19:28:41.058Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-26",
+          "notes": "Unlimited 2% cash back on eligible purchases.",
+          "source": "https://www.synchrony.com/financing/synchrony-mastercards"
+        },
+        "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
+        "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e"
+      },
+      "T-Mobile Visa": {
+        "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
+        "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+        "evidenceCaptureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+        "observedAt": "2026-08-01T19:28:43.704Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "T-Mobile Visa Signature",
+            "T Mobile Visa",
+            "T Mobile Visa Signature"
+          ],
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-18",
+          "notes": "2% in T-Mobile Rewards on eligible purchases. Qualifying phones, devices, and accessories at T-Mobile earn 5%, but Catalyst does not apply that rate automatically because merchant and MCC data cannot distinguish them safely from excluded wireless service, fees, prepaid service, or equipment-installment payments.",
+          "source": "https://www.capitalone.com/credit-cards/t-mobile/"
+        },
+        "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+        "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa"
+      },
+      "Upgrade Cash Rewards Visa": {
+        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
+        "contentHash": "1892f0e6575064e557adf418120ca412beb8ec938b0ac5d6dfcfba84acfae1c6",
+        "evidenceCaptureHash": "512e2eefa512b29389ed73d219f93e07810b549fc0fa335db8a805ff2b073d45",
+        "observedAt": "2026-08-01T19:28:46.322Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 1.5% cash back on eligible purchases when those purchases are repaid.",
+          "source": "https://www.upgrade.com/upgrade-card/cash-rewards/"
+        },
+        "rowFactHash": "ad54b4ef310d123db0afc757e1855618a685d350b7a0b66e9474049b304ca78b",
+        "sourcePolicyHash": "2feb89e7828cbc6b024989d7901b50e7510449906b3e44ba1176bceca66b56fd"
+      }
+    },
+    "schemaVersion": 2,
+    "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7"
+  },
+  "RECORD_CURRENTNESS": {
+    "schemaVersion": 1,
+    "type": "catalog-record-currentness",
+    "recordMetricVersion": "catalog-external-records-v4",
+    "releaseId": "catalog-record-bootstrap-20260802T122540Z-764b0b00",
+    "appSnapshotCommit": "764b0b00475b8d644c08b888cc823a4969291d1a",
+    "generatedAt": "2026-08-02T12:25:40.246Z",
+    "expiresAt": "2026-08-03T12:25:40.246Z",
+    "recordContractHash": "d59f3c736f213e21acacc4dd28a778fbc1df4abc6db0d5b76a6fbff2f43155f4",
+    "evidenceRowsHash": "683299bdf81412b040a9e40451ec880a9f046361486aa482fef030838f87fb7b",
+    "nonExternalMaintenanceContractHash": "6d3a9156191ee0264bbc776aae39c8ba9f55f29c9ad350d44929b9ef245770f6",
+    "sections": [
+      {
+        "payloadKey": "CANCELLATION_LINKS",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "CANCELLATION_LINKS",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 202,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 202,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 202,
+        "current": false
+      },
+      {
+        "payloadKey": "FINANCIAL_POLICY_CATALOG",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 3,
+            "evidenceHash": null
+          },
+          {
+            "surfaceId": "TAX_POLICY_TABLES",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 70,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 73,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 73,
+        "current": false
+      },
+      {
+        "payloadKey": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 8,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 8,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 8,
+        "current": false
+      },
+      {
+        "payloadKey": "IDLE_CASH_RATE_POLICY",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "IDLE_CASH_RATE_POLICY",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 2,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 2,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 2,
+        "current": false
+      },
+      {
+        "payloadKey": "LOYALTY_PROGRAMS",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "LOYALTY_PROGRAMS",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 25,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 25,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 25,
+        "current": false
+      },
+      {
+        "payloadKey": "MERCHANT_DATABASE",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "MERCHANT_DATABASE",
+            "maintenanceClass": "DETERMINISTIC_POLICY",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 0,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 0,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 0,
+        "current": false
+      },
+      {
+        "payloadKey": "MERCHANT_IDENTITY_RULES",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "MERCHANT_IDENTITY_RULES",
+            "maintenanceClass": "DETERMINISTIC_POLICY",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 0,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 0,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 0,
+        "current": false
+      },
+      {
+        "payloadKey": "NEGOTIATION_TEMPLATES",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "NEGOTIATION_TEMPLATES",
+            "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 0,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 0,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 0,
+        "current": false
+      },
+      {
+        "payloadKey": "PUBLIC_CARD_INCENTIVES",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "PUBLIC_CARD_INCENTIVES",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 7,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 7,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 7,
+        "current": false
+      },
+      {
+        "payloadKey": "PUBLIC_OFFERS",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "PUBLIC_OFFERS",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 105,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 105,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 105,
+        "current": false
+      },
+      {
+        "payloadKey": "PUBLIC_WELCOME_BONUSES",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "PUBLIC_WELCOME_BONUSES",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 138,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 138,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 138,
+        "current": false
+      },
+      {
+        "payloadKey": "REWARDS_CATALOG",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "REWARDS_CATALOG",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 324,
+            "evidenceHash": null
+          },
+          {
+            "surfaceId": "ROTATING_CATEGORIES",
+            "maintenanceClass": "EXTERNAL_RECORD",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 15,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 339,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 339,
+        "current": false
+      },
+      {
+        "payloadKey": "VALUATIONS",
+        "payloadPresent": false,
+        "payloadValueHash": null,
+        "surfaceStates": [
+          {
+            "surfaceId": "VALUATIONS",
+            "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+            "current": false,
+            "verifiedRecords": 0,
+            "recordDenominator": 0,
+            "evidenceHash": null
+          }
+        ],
+        "recordDenominator": 0,
+        "receiptBackedRecordCount": 0,
+        "withheldRecordCount": 0,
+        "current": false
+      }
+    ]
+  }
+}

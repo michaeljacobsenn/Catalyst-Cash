@@ -98,7 +98,7 @@
     "ios": "ALLOW_MISSING_REVENUECAT_KEY=1 npm run sync && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "ios:native": "npm run sync:native && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "sync:site": "node scripts/sync-site.cjs",
-    "deploy:worker": "node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && node scripts/release-artifact.mjs stage worker --attempt=\"$RELEASE_ATTEMPT_ID\" && npm run db:migration:status -- --strict && node scripts/release-artifact.mjs consume worker --attempt=\"$RELEASE_ATTEMPT_ID\" --publish && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
+    "deploy:worker": "node scripts/release-preflight.mjs readiness worker && node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && node scripts/release-artifact.mjs stage worker --attempt=\"$RELEASE_ATTEMPT_ID\" && npm run db:migration:status -- --strict && node scripts/release-artifact.mjs consume worker --attempt=\"$RELEASE_ATTEMPT_ID\" --publish && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
     "release:artifact:verify": "node scripts/release-artifact.mjs verify worker",
     "deploy:site": "npm run sync:site && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve site) && npx wrangler pages deploy site --project-name=catalystcash && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm site",
     "deploy": "npm run deploy:worker && npm run deploy:site",

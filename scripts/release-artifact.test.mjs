@@ -7,22 +7,28 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// These tests exercise staging and consumption mechanics in fixture roots that hold only a
+// release configuration and a built bundle. The release binding is the real successor
+// validation, unchanged, but its exact source-inventory comparison reads the genuine checkout
+// (the fixture roots carry no Worker source). The unmocked refusal is pinned separately
+// (release-artifact-release-binding-refusal.test.mjs and the child-process case below).
 vi.mock("./worker-release-binding.mjs", async (importOriginal) => {
   const actual = await importOriginal();
+  const { fileURLToPath: toPath } = await import("node:url");
+  const repositoryRoot = toPath(new URL("..", import.meta.url));
   return {
     ...actual,
     validateWorkerReleaseBinding(input) {
-      const result = actual.validateWorkerReleaseBinding(input);
-      const unresolvedProblems = new Set([
-        "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
-        "BASELINE_EXACT_BINDING_INVENTORY_UNRESOLVED",
-        "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
-      ]);
-      const problems = result.problems.filter((problem) => !unresolvedProblems.has(problem));
-      return { ...result, ok: problems.length === 0, problems };
+      return actual.validateWorkerReleaseBinding({ ...input, root: repositoryRoot });
     },
   };
 });
+// Generic reservation and ledger semantics, exercised on the Worker destination. The Worker's
+// production reservation guard (preparation-only scope, then a fresh authenticated live read)
+// is mocked open here ONLY; it is proven unmocked in worker-release-live-observation.test.mjs
+// and, with the real command wrapper, in release-preflight-worker-reserve.test.mjs.
+vi.mock("./worker-release-baseline-205.mjs", async (importOriginal) => ({ ...(await importOriginal()), workerBaselinePublishProblems: () => [] }));
+vi.mock("./worker-release-live-observation.mjs", async (importOriginal) => ({ ...(await importOriginal()), liveReleaseCheck: () => ({ ok: true, problems: [] }) }));
 
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";

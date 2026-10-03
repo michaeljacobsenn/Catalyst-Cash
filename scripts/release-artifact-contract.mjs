@@ -70,6 +70,21 @@ export function stagedConfigFrom(sourceToml, contract = workerArtifactContract()
   return String(sourceToml).replace(MAIN_LINE, `main = "${contract.entrypoint}"`);
 }
 
+/**
+ * The exact invocation, so a caller cannot quietly deploy something else.
+ *
+ * Lives beside the contract rather than in the artifact module so the early
+ * release-binding readiness check (preflight, attester) can evaluate the same
+ * argv the stage and consume guards do without importing the artifact module,
+ * which itself imports the preflight.
+ */
+export function workerPublishArgv({ mode = "dry-run", outDir = null } = {}) {
+  const argv = ["deploy", "--no-bundle", "--config", CONFIG_NAME, "--keep-vars"];
+  if (mode === "dry-run") argv.push("--dry-run", "--outdir", outDir || "emitted");
+  else if (mode !== "publish") throw new Error(`INVALID_PUBLISH_MODE: ${mode}`);
+  return argv;
+}
+
 /** Named settings, for the manifest to show what was bound. */
 export function describeConfig(toml) {
   const described = {};

@@ -69,13 +69,15 @@ import {
   describeConfig,
   stagedConfigFrom,
   workerArtifactContract,
+  workerPublishArgv,
 } from "./release-artifact-contract.mjs";
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
 import { RESERVED_CONFIG_PIN_VERSION, activeReleaseAttempt } from "./release-preflight.mjs";
 import { validateWorkerReleaseBinding } from "./worker-release-binding.mjs";
+import { workerBaselinePublishProblems } from "./worker-release-baseline-205.mjs";
 
-export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract };
+export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract, workerPublishArgv };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTRACT = workerArtifactContract();
@@ -256,6 +258,7 @@ export function stageWorkerArtifact({
   const releaseBinding = validateWorkerReleaseBinding({
     configToml: stagedConfig,
     argv: workerPublishArgv({ mode: "publish" }),
+    root,
   });
   if (!releaseBinding.ok) {
     throw new Error(`RELEASE_BINDING_INVALID: ${releaseBinding.problems.join(", ")}`);
@@ -464,6 +467,7 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
     const releaseBinding = validateWorkerReleaseBinding({
       configToml: stagedConfig,
       argv: workerPublishArgv({ mode: "publish" }),
+      root,
     });
     if (!releaseBinding.ok) add(`release binding is invalid: ${releaseBinding.problems.join(", ")}`);
     else if (manifest.config?.releaseBindingFingerprint !== releaseBinding.baselineFingerprint) {
@@ -542,14 +546,6 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   return { ok: problems.length === 0, problems, manifest, stagingDir, verifiedAt: now };
 }
 
-/** The exact invocation, so a caller cannot quietly deploy something else. */
-export function workerPublishArgv({ mode = "dry-run", outDir = null } = {}) {
-  const argv = ["deploy", "--no-bundle", "--config", CONFIG_NAME, "--keep-vars"];
-  if (mode === "dry-run") argv.push("--dry-run", "--outdir", outDir || "emitted");
-  else if (mode !== "publish") throw new Error(`INVALID_PUBLISH_MODE: ${mode}`);
-  return argv;
-}
-
 /**
  * Verify, then hand the artifact to the tool.
  *
@@ -564,6 +560,12 @@ export function consumeStagedArtifact({
   mode = "dry-run",
   run = spawnSync,
 } = {}) {
+  // A publish needs a baseline whose scope allows it. The successor baseline is accepted for
+  // preparation and review only, so a real publish refuses here, before anything runs.
+  if (mode === "publish") {
+    const scopeProblems = workerBaselinePublishProblems();
+    if (scopeProblems.length > 0) return { ok: false, consumed: false, stage: "SCOPE", problems: scopeProblems };
+  }
   const verification = verifyStagedArtifact({ root, attemptId });
   if (!verification.ok) {
     return { ok: false, consumed: false, stage: "VERIFICATION", problems: verification.problems };
