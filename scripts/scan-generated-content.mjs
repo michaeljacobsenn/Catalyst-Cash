@@ -10,16 +10,16 @@ export function scanGeneratedContent(fileName, content) {
   try {
     const file = path.join(directory, path.basename(fileName));
     fs.writeFileSync(file, content, { flag: "wx", mode: 0o600 });
-    let bytes;
+    let report;
     try {
-      bytes = execFileSync("trestle", ["scan", file, "--skip-vcs-ignored=false",
+      const bytes = execFileSync("trestle", ["scan", file, "--skip-vcs-ignored=false",
         "--auto-excludes=false", "--output-format=json"], { stdio: ["ignore", "pipe", "pipe"] });
+      report = JSON.parse(bytes.toString("utf8"));
     } catch {
       throw new Error(`generated file scan failed: ${fileName}`);
     }
-    const report = JSON.parse(bytes.toString("utf8"));
-    if (report.summary?.scannedFileCount !== 1 || report.summary?.totalCount !== 0
-      || report.diagnostics?.length || report.findings?.length) {
+    if (report?.summary?.scannedFileCount !== 1 || report?.summary?.totalCount !== 0
+      || report?.diagnostics?.length || report?.findings?.length) {
       throw new Error(`generated file scan failed: ${fileName}`);
     }
     return report.summary;

@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
@@ -19,6 +22,19 @@ describe("generated content secret scanning", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe("generated file scan failed: scripts/proposed.js");
     expect(String(error)).not.toContain(synthetic);
+  });
+
+  it("redacts malformed successful scanner output", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "scanner-output-proof-"));
+    const marker = "PRIVATE_SCANNER_OUTPUT";
+    try {
+      fs.writeFileSync(path.join(directory, "trestle"), `#!/bin/sh\nprintf '%s' '${marker}'\n`, { mode: 0o700 });
+      vi.stubEnv("PATH", directory);
+      let error;
+      try { scanGeneratedContent("proposed.json", "{}\n"); } catch (caught) { error = caught; }
+      expect(error?.message).toBe("generated file scan failed: proposed.json");
+      expect(String(error)).not.toContain(marker);
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   });
 
   it("fails closed when the genuine scanner is unavailable", () => {
