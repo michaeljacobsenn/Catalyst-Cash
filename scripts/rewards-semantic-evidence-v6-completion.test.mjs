@@ -19,6 +19,8 @@ const DERIVATION = pathToFileURL(path.join(ROOT, "scripts/rewards-semantic-evide
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const NO_NETWORK_PROFILE = "(version 1) (allow default) (deny network*)";
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest("hex");
+const retainedInputEnv = () => process.env.CC_V6_REJECTED_PROTOTYPE
+  ? { CC_V6_REJECTED_PROTOTYPE: process.env.CC_V6_REJECTED_PROTOTYPE } : {};
 
 function worker(artifact) {
   const artifactBytes = Buffer.from(JSON.stringify(artifact)); const catalogBytes = fs.readFileSync(CATALOG_PATH);
@@ -28,7 +30,7 @@ function worker(artifact) {
 }
 function writerChild(action, output, trustedBase = path.dirname(output)) {
   const program = `import fs from "node:fs"; import { buildV6CandidateFromRetainedState, writeV6CandidatePartition } from ${JSON.stringify(DERIVATION)}; const [action, output, trustedBase] = process.argv.slice(1); const partition = buildV6CandidateFromRetainedState(); try { if (action === "existing") fs.mkdirSync(output); if (action === "cleanup") fs.writeFileSync = () => { throw new Error("fixture write failure"); }; if (action === "traversal") partition.files.push({ relative: "../escape.json", content: "{}\\n" }); writeV6CandidatePartition({ output, partition, trustedBase }); console.log("UNEXPECTED_SUCCESS"); } catch (error) { console.error(error.code || error.message); }`;
-  return spawnSync(process.execPath, ["--input-type=module", "-e", program, action, output, trustedBase], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH } });
+  return spawnSync(process.execPath, ["--input-type=module", "-e", program, action, output, trustedBase], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH, ...retainedInputEnv() } });
 }
 
 describe("v6 completion regressions", () => {
@@ -65,7 +67,7 @@ describe("v6 completion regressions", () => {
   }, 90_000);
 
   it("streams the complete large manifest through the ordinary CLI and rejects a forged marker outside sandbox-exec", () => {
-    const normal = spawnSync(process.execPath, ["scripts/rewards-semantic-evidence-v6-derivation.mjs", "--print-manifest"], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH } });
+    const normal = spawnSync(process.execPath, ["scripts/rewards-semantic-evidence-v6-derivation.mjs", "--print-manifest"], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH, ...retainedInputEnv() } });
     const expected = JSON.stringify(buildV6CandidateFromRetainedState().manifest, null, 2) + "\n";
     expect(normal.status).toBe(0); expect(Buffer.byteLength(normal.stdout)).toBeGreaterThan(65_536); expect(JSON.parse(normal.stdout).inventory).toMatchObject({ rawEvaluationDeltaCount: 183, effectiveSemanticDeltaCount: 0 }); expect(normal.stdout).toBe(expected);
     const forged = spawnSync(process.execPath, ["scripts/rewards-semantic-evidence-v6-derivation.mjs", "--print-manifest"], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH, V6_CLI_NETWORK_SANDBOX: "macos-sandbox-exec-deny-network" } });

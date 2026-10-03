@@ -167,7 +167,8 @@ describe("corrected v6 derivation", () => {
   }, HISTORICAL_TIMEOUT_MS);
 
   it("refuses repository output in a real subprocess without creating it", () => {
-    const destination = path.join(ROOT, "candidate"); const result = spawnSync(process.execPath, ["scripts/rewards-semantic-evidence-v6-derivation.mjs", "--write", destination], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH } });
+    const destination = path.join(ROOT, "candidate"); const result = spawnSync(process.execPath, ["scripts/rewards-semantic-evidence-v6-derivation.mjs", "--write", destination], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { PATH: process.env.PATH,
+      ...(process.env.CC_V6_REJECTED_PROTOTYPE ? { CC_V6_REJECTED_PROTOTYPE: process.env.CC_V6_REJECTED_PROTOTYPE } : {}) } });
     expect(result.status).not.toBe(0); expect(result.stderr).toContain("V6_OUTPUT_ROOT_UNSAFE_OR_EXISTS"); expect(fs.existsSync(destination)).toBe(false);
   }, HISTORICAL_TIMEOUT_MS);
 });

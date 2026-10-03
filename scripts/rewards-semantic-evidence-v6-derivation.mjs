@@ -109,6 +109,13 @@ function requireBehavioralNetworkSandbox() {
 function historicalWorkerCommand() {
   const workerArgs = ["--experimental-vm-modules", "scripts/rewards-semantic-evidence-v6-historical-worker.mjs", "--stdin-snapshot"];
   if (process.platform !== "darwin" || !fs.existsSync(SANDBOX_EXEC)) fail("V6_NO_NETWORK_SANDBOX_UNAVAILABLE");
+  // The CLI has already entered the native sandbox. macOS refuses a second
+  // sandbox_apply; authenticate inherited denial before using its child process.
+  // A caller-supplied marker cannot substitute for the behavioral proof.
+  if (process.env.V6_CLI_NETWORK_SANDBOX === "macos-sandbox-exec-deny-network") {
+    requireBehavioralNetworkSandbox();
+    return { file: process.execPath, args: workerArgs, sandboxed: true };
+  }
   return { file: SANDBOX_EXEC, args: ["-p", NO_NETWORK_SANDBOX_PROFILE, process.execPath, ...workerArgs], sandboxed: true };
 }
 
@@ -130,8 +137,8 @@ function historicalResult(root, artifactBytes, catalogBytes) {
   return { profile: value.parentProfile, targets: new Map(value.targets.map((target) => [target.cardName, target])), evaluations: new Map(Object.entries(value.evaluations)) };
 }
 
-function stage1Preservation() {
-  const prototypePath = path.join(QA_ROOT, REJECTED_PROTOTYPE_NAME); const bytes = readRegularBytes(prototypePath);
+export function stage1Preservation() {
+  const prototypePath = process.env.CC_V6_REJECTED_PROTOTYPE || path.join(QA_ROOT, REJECTED_PROTOTYPE_NAME); const bytes = readRegularBytes(prototypePath);
   if (sha256(bytes) !== REJECTED_PROTOTYPE_SHA256) fail("V6_REJECTED_PROTOTYPE_PRESERVATION_INVALID");
   return { rejectedPrototype: { path: prototypePath, sha256: REJECTED_PROTOTYPE_SHA256, byteLength: bytes.length } };
 }
@@ -221,7 +228,8 @@ async function runCli() {
   if (process.env.V6_CLI_NETWORK_SANDBOX !== "macos-sandbox-exec-deny-network") {
     if (process.platform !== "darwin" || !fs.existsSync(SANDBOX_EXEC)) fail("V6_NO_NETWORK_SANDBOX_UNAVAILABLE");
     const child = spawn(SANDBOX_EXEC, ["-p", NO_NETWORK_SANDBOX_PROFILE, process.execPath, process.argv[1], ...process.argv.slice(2)], {
-      cwd: ROOT, env: { PATH: process.env.PATH, V6_CLI_NETWORK_SANDBOX: "macos-sandbox-exec-deny-network" }, stdio: ["ignore", "pipe", "pipe"],
+      cwd: ROOT, env: { PATH: process.env.PATH, V6_CLI_NETWORK_SANDBOX: "macos-sandbox-exec-deny-network",
+        ...(process.env.CC_V6_REJECTED_PROTOTYPE ? { CC_V6_REJECTED_PROTOTYPE: process.env.CC_V6_REJECTED_PROTOTYPE } : {}) }, stdio: ["ignore", "pipe", "pipe"],
     });
     const [status] = await Promise.all([
       once(child, "close").then(([code]) => code),

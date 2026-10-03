@@ -24,7 +24,8 @@ const loopbackFixtures = new Set([
 const sandboxTests = tests.filter((name) => !loopbackFixtures.has(name));
 // These tests launch their own native sandbox and also prove refusal outside it.
 const semanticSandboxProofs = ["scripts/rewards-semantic-evidence-v6-completion.test.mjs",
-  "scripts/rewards-semantic-evidence-v6-derivation.test.mjs"];
+  "scripts/rewards-semantic-evidence-v6-derivation.test.mjs",
+  "scripts/rewards-semantic-evidence-v6-preservation.test.mjs"];
 const preparedEnv = { ...process.env,
   CC_QUALIFIED_RUNTIME: fs.realpathSync(process.env.CC_QUALIFIED_RUNTIME),
   CC_WATCHER_RUNTIME: fs.realpathSync(process.env.CC_WATCHER_RUNTIME) };
