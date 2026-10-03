@@ -24,11 +24,11 @@ describe("generated content secret scanning", () => {
     expect(String(error)).not.toContain(synthetic);
   });
 
-  it("redacts malformed successful scanner output", () => {
+  it.each(["PRIVATE_SCANNER_OUTPUT", JSON.stringify({ summary: { scannedFileCount: 1, totalCount: 0 }, diagnostics: "PRIVATE_SCANNER_OUTPUT" })])("redacts and refuses malformed successful scanner output %#", (output) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "scanner-output-proof-"));
     const marker = "PRIVATE_SCANNER_OUTPUT";
     try {
-      fs.writeFileSync(path.join(directory, "trestle"), `#!/bin/sh\nprintf '%s' '${marker}'\n`, { mode: 0o700 });
+      fs.writeFileSync(path.join(directory, "trestle"), `#!/bin/sh\nprintf '%s' '${output}'\n`, { mode: 0o700 });
       vi.stubEnv("PATH", directory);
       let error;
       try { scanGeneratedContent("proposed.json", "{}\n"); } catch (caught) { error = caught; }

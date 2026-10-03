@@ -18,7 +18,10 @@ export function scanGeneratedContent(fileName, content) {
     } catch {
       throw new Error(`generated file scan failed: ${fileName}`);
     }
-    if (report?.summary?.scannedFileCount !== 1 || report?.summary?.totalCount !== 0
+    if (!report || typeof report !== "object" || Array.isArray(report)
+      || !Array.isArray(report.diagnostics)
+      || (report.findings !== undefined && !Array.isArray(report.findings))
+      || report.summary?.scannedFileCount !== 1 || report?.summary?.totalCount !== 0
       || report?.diagnostics?.length || report?.findings?.length) {
       throw new Error(`generated file scan failed: ${fileName}`);
     }
