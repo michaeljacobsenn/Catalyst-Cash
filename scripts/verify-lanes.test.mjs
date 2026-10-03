@@ -201,7 +201,7 @@ describe("verify workflow cannot drift from the lane definition", () => {
   });
 
   it("keeps a finite measured ceiling for the complete hosted verification job", () => {
-    expect(VERIFY_WORKFLOW).toMatch(/verify:\n\s+runs-on: ubuntu-latest\n(?:\s+#.*\n){3}\s+timeout-minutes: 60/);
+    expect(VERIFY_WORKFLOW).toMatch(/verify:\n\s+runs-on: ubuntu-latest\n(?:\s+#.*\n){3}\s+timeout-minutes: 120/);
   });
 });
 
