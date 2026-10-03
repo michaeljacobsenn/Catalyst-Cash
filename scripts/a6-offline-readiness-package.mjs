@@ -264,9 +264,10 @@ export async function buildA6OfflineDocuments(options) {
 }
 
 export async function writeA6OfflinePackage(options) {
-  const output = path.resolve(options.output), parent = canonicalDirectory(path.dirname(output));
+  const output = path.resolve(options.output);
   if (fs.existsSync(output) || ['Library', '.config', '.codex', 'Prompts', '.roo'].some(part => output.split(path.sep).includes(part))
     || output.startsWith(REPOSITORY + path.sep) || output === REPOSITORY) fail('new unprotected QA output required');
+  const parent = canonicalDirectory(path.dirname(output));
   for (const input of [options.candidateRoot, options.priorRuntime, options.frozenApp, options.webBuild].filter(Boolean)) {
     const root = canonicalDirectory(input);
     if (output === root || output.startsWith(root + path.sep) || root.startsWith(output + path.sep)) fail('output overlaps input');

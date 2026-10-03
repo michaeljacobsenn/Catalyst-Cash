@@ -11,7 +11,13 @@ export default mergeConfig(viteConfig, defineConfig({ test: {
   exclude: [...configDefaults.exclude,
     "scripts/bounded-entry.test.mjs", "scripts/bounded-executable.test.mjs",
     "scripts/bounded-native-intake.test.mjs", "scripts/bounded-offline-role.test.mjs", "scripts/bounded-selection.test.mjs",
-    "scripts/bounded-scoped-compiler.test.mjs", "scripts/bounded-scoped-provenance.test.mjs"],
+    "scripts/bounded-scoped-compiler.test.mjs", "scripts/bounded-scoped-provenance.test.mjs",
+    // These retained-history proofs require the real macOS network sandbox.
+    // The supported-host CI qualification runs both; Linux must not fake it.
+    ...(process.platform !== "darwin" ? [
+      "scripts/rewards-semantic-evidence-v6-completion.test.mjs",
+      "scripts/rewards-semantic-evidence-v6-derivation.test.mjs",
+    ] : [])],
   // Hosted Linux exceeded five seconds in two process-heavy release checks.
   // Keep a finite ceiling; explicit per-test limits and assertions are unchanged.
   testTimeout: process.platform === "linux" ? 15_000 : 5_000,

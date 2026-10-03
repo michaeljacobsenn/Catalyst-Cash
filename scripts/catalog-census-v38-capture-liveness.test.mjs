@@ -127,5 +127,7 @@ describe("v38.1 chained migration for scoped capture liveness and the A6 standin
       fs.writeFileSync(artifactPath, JSON.stringify(substituted, null, 2) + "\n");
       expect(runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath })).toMatchObject({ ok: false });
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
-  }, 240_000);
+  // Hosted Linux exhausted the 240s ceiling while retaining every assertion.
+  // Keep a finite host-specific ceiling for the unchanged full-source proof.
+  }, process.platform === "linux" ? 600_000 : 240_000);
 });

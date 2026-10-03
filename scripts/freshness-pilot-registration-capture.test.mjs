@@ -785,11 +785,12 @@ describe("the transport guard on a real TLS connection (loopback, TEST certifica
 
 function runChild({ acquisitionLedgerPath, journalDirectory, grant: childGrant, mode, goFile = null,
   stateRoot = fs.mkdtempSync(path.join(tmp, "child-state-")) }) {
-  const env = { ...process.env, REGISTRATION_CHILD: JSON.stringify({ runtimeRoot: f.runtimeRoot, stateRoot, source: registrationCaptureTemplate(f.sources[0]), url: URL_,
+  const input = JSON.stringify({ runtimeRoot: f.runtimeRoot, stateRoot, source: registrationCaptureTemplate(f.sources[0]), url: URL_,
     registrationPolicyHash: POLICY_HASH, acquisitionLedgerPath, journalDirectory, grant: childGrant, pageBase64: r1.bytes.toString("base64"),
-    observedAt: r1.observedAt, mode, goFile }) };
+    observedAt: r1.observedAt, mode, goFile });
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["scripts/test-helpers/registration-capture-child.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["scripts/test-helpers/registration-capture-child.mjs"], { env: process.env, stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.end(input);
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });

@@ -5,7 +5,7 @@
 // its receipt, a kill after the receipt commit and before the outcome, and two processes contending
 // for the last start of a grant.
 //
-// Input (env REGISTRATION_CHILD, JSON): runtimeRoot, stateRoot, source, url, registrationPolicyHash,
+// Input (stdin, JSON): runtimeRoot, stateRoot, source, url, registrationPolicyHash,
 // acquisitionLedgerPath, journalDirectory, grant, pageBase64, observedAt, mode ("kill-at-request" |
 // "kill-before-commit" | "kill-at-outcome" | "normal"), goFile (optional barrier).
 import dnsPromises from "node:dns/promises";
@@ -17,7 +17,7 @@ import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { captureReviewedRegistration } from "../freshness-pilot-registration-capture.mjs";
 
-const input = JSON.parse(process.env.REGISTRATION_CHILD);
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const page = Buffer.from(input.pageBase64, "base64");
 const requests = [];
 dnsPromises.lookup = async () => [{ address: "93.184.216.34", family: 4 }];

@@ -124,7 +124,10 @@ jobs:
     # Only the affected freshness lane, not the full app/e2e/build suite. Private
     # repository macOS minutes are billable at the account's applicable rate.
     runs-on: macos-14
-    timeout-minutes: 15
+    # Exact native qualification measured 7.1 minutes locally before the
+    # additional kernel and admitted-loopback proofs. Keep all assertions and
+    # allow a finite supported-host ceiling for the complete lane.
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
