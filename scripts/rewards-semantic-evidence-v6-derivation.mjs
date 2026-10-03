@@ -169,8 +169,11 @@ function canonicalExistingDirectory(directory) {
 }
 
 function checkedOutputRoot(output, trustedBase = null) {
-  const base = canonicalExistingDirectory(trustedBase || QA_ROOT); const expected = path.join(base, ALLOWED_OUTPUT_NAME); const resolved = path.resolve(output);
-  if (resolved !== expected || resolved === ROOT || resolved.startsWith(ROOT + path.sep) || fs.existsSync(resolved)) fail("V6_OUTPUT_ROOT_UNSAFE_OR_EXISTS");
+  const resolved = path.resolve(output);
+  // Repository output is forbidden independently of any external QA directory.
+  if (resolved === ROOT || resolved.startsWith(ROOT + path.sep)) fail("V6_OUTPUT_ROOT_UNSAFE_OR_EXISTS");
+  const base = canonicalExistingDirectory(trustedBase || QA_ROOT); const expected = path.join(base, ALLOWED_OUTPUT_NAME);
+  if (resolved !== expected || fs.existsSync(resolved)) fail("V6_OUTPUT_ROOT_UNSAFE_OR_EXISTS");
   return resolved;
 }
 
