@@ -9,7 +9,6 @@ import { createExactTuple, verifyExactLauncher, linkExistingTestDependencies } f
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TRESTLE_BATCH = "/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are-the-new-native-gpt/outputs/opencode-upgrade/trestle_batch_proposed.py";
 const FULL_PLIST_HASH = "3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd";
 const LEDGER_PREFIX_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
 const LEDGER_BASELINE_HASH = "8e92a932c4e795b78884d17fd7dd6f99404d07cf1f020bc2d9f1ca5ff8794519";
@@ -47,13 +46,6 @@ function run(label, executable, args, env, cwd = ROOT) {
   const child = spawnSync(executable, args, { cwd, env, stdio: "inherit" });
   if (child.error) throw child.error;
   if (child.status !== 0) throw new Error(`${label} failed with exit ${child.status}`);
-}
-
-function scanGenerated(fileName, content) {
-  const input = JSON.stringify({ files: [{ file_name: fileName, content }] });
-  const result = execFileSync("python3", [TRESTLE_BATCH, "--cwd", ROOT], { input, encoding: "utf8" });
-  const report = JSON.parse(result);
-  if (!report.ok || report.scans?.some(scan => !scan.clean)) throw new Error(`generated file scan failed: ${fileName}`);
 }
 
 async function expectRefusal(action, pattern, label) {
@@ -147,6 +139,7 @@ if (process.argv.includes("--preflight-only")) {
   console.log(JSON.stringify({ status: "EXACT_LAUNCHER_VERIFIED", sourceCommit, applicationSnapshotCommit: snapshot, inputDigest: launcherBinding.digest, dependentArtifactsCreated: false }));
   process.exit(0);
 }
+const { scanGeneratedContent: scanGenerated } = await import("./scan-generated-content.mjs");
 const retainedOutput = process.env.OPTION_B_QUALIFICATION_OUTPUT;
 if (retainedOutput && fs.existsSync(retainedOutput)) throw new Error("qualification output must be new");
 if (retainedOutput) fs.mkdirSync(retainedOutput, { mode: 0o700 });

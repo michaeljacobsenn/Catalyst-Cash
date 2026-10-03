@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { scanGeneratedContent } from "./scan-generated-content.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotAnchorCapturePatch } from './runtime-patches/pilot-anchor-capture.mjs';
@@ -115,8 +116,7 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
   if (exactTuple) {
     verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot: ROOT });
     const content = JSON.stringify(exactTuple, null, 2) + "\n";
-    const report = JSON.parse(execFileSync("python3", ["/Users/michaeljacobsen/Documents/Codex/2026-09-16/you-are-the-new-native-gpt/outputs/opencode-upgrade/trestle_batch_proposed.py", "--cwd", candidateRoot], { input: JSON.stringify({ files: [{ file_name: "lib/local-maintenance-inputs.json", content }] }), encoding: "utf8" }));
-    if (!report.ok || report.scans?.some(scan => !scan.clean)) fail("EXACT_INPUT_SCAN_FAILED");
+    scanGeneratedContent("lib/local-maintenance-inputs.json", content);
     fs.writeFileSync(path.join(candidateRoot, "lib/local-maintenance-inputs.json"), content, { flag: "wx", mode: 0o600 });
     execFileSync("trestle", ["scan", path.join(candidateRoot, "lib/local-maintenance-inputs.json")], { stdio: "pipe" });
   }

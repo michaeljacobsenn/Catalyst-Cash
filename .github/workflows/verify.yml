@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install pinned offline secret scanner
+        run: bash scripts/install-ci-trestle.sh
+
       - name: Prepare manifest-bound test runtime
         run: |
           node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
@@ -134,6 +137,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install pinned offline secret scanner
+        run: bash scripts/install-ci-trestle.sh
       - name: Prepare manifest-bound test runtime
         run: |
           node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
@@ -143,7 +148,10 @@ jobs:
           OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime
           OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base
           OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json
-        run: npm run test:bounded-governed
+        run: |
+          export OPTION_B_EXACT_SOURCE_COMMIT="$(git rev-parse HEAD)"
+          export OPTION_B_EXACT_APPLICATION_COMMIT="$(node --input-type=module -e 'import fs from "node:fs"; console.log(JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST, "utf8")).applicationSnapshotCommit)')"
+          npm run test:bounded-governed
       - name: Prove the host kernel boundary
         run: npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs
       - name: Qualify freshness under kernel network denial
