@@ -160,5 +160,7 @@ jobs:
           npm run test:bounded-governed
       - name: Prove the host kernel boundary
         run: npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs
+      - name: Install Chromium for native HTML proofs
+        run: node ./node_modules/playwright/cli.js install chromium
       - name: Qualify freshness under kernel network denial
         run: node scripts/qualify-freshness-ci.mjs
