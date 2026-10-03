@@ -149,8 +149,11 @@ jobs:
           OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base
           OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json
         run: |
+          # The inactive CI tuple qualifies the application actually under review.
+          # Historical manifest pins remain untouched; disposable pins are sealed
+          # to this exact checkout by the governed runner.
           export OPTION_B_EXACT_SOURCE_COMMIT="$(git rev-parse HEAD)"
-          export OPTION_B_EXACT_APPLICATION_COMMIT="$(node --input-type=module -e 'import fs from "node:fs"; console.log(JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST, "utf8")).applicationSnapshotCommit)')"
+          export OPTION_B_EXACT_APPLICATION_COMMIT="$OPTION_B_EXACT_SOURCE_COMMIT"
           npm run test:bounded-governed
       - name: Prove the host kernel boundary
         run: npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs
