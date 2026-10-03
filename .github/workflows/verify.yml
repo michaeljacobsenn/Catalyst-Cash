@@ -17,10 +17,10 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # Exact hosted evidence at 2bf68bae reached 45:15 after completing the unit
-    # suite and 37/51 critical browser checks. Sixty minutes is a measured,
-    # finite ceiling for the unchanged blocking lanes.
-    timeout-minutes: 60
+    # Hosted run 37142348854 at 9f4495e8 reached sixty minutes while the
+    # unchanged unit suite was still progressing. Keep a finite two-hour
+    # execution ceiling so every unit, browser and catalog gate can report.
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
