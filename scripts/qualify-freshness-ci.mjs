@@ -22,8 +22,9 @@ const loopbackFixtures = new Set([
   "scripts/freshness-pilot-registration-capture.test.mjs",
 ]);
 const sandboxTests = tests.filter((name) => !loopbackFixtures.has(name));
-sandboxTests.push("scripts/rewards-semantic-evidence-v6-completion.test.mjs",
-  "scripts/rewards-semantic-evidence-v6-derivation.test.mjs");
+// These tests launch their own native sandbox and also prove refusal outside it.
+const semanticSandboxProofs = ["scripts/rewards-semantic-evidence-v6-completion.test.mjs",
+  "scripts/rewards-semantic-evidence-v6-derivation.test.mjs"];
 const preparedEnv = { ...process.env,
   CC_QUALIFIED_RUNTIME: fs.realpathSync(process.env.CC_QUALIFIED_RUNTIME),
   CC_WATCHER_RUNTIME: fs.realpathSync(process.env.CC_WATCHER_RUNTIME) };
@@ -40,4 +41,7 @@ for (const output of [result.stdoutPath, result.stderrPath]) {
 const loopback = spawnSync(process.execPath,
   [entry, "run", "--reporter=default", ...tests.filter((name) => loopbackFixtures.has(name))],
   { cwd: root, env: preparedEnv, stdio: "inherit" });
-process.exitCode = result.exitCode === 0 && loopback.status === 0 ? 0 : 1;
+const semantic = spawnSync(process.execPath,
+  [entry, "run", "--reporter=default", ...semanticSandboxProofs],
+  { cwd: root, env: preparedEnv, stdio: "inherit" });
+process.exitCode = result.exitCode === 0 && loopback.status === 0 && semantic.status === 0 ? 0 : 1;
