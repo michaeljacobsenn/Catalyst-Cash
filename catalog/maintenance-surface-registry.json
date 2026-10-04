@@ -272,19 +272,6 @@
             "rotating:discover-nhl-credit-card:2026-Q4"
           ],
           "expectedIdHash": "5c202956b8fc81ba4110d335ffc1527b517964b9bd78d3373576a38525b59136"
-        },
-        {
-          "cohortId": "unannounced-2027-q1-rotating-slots",
-          "ownerSurfaceId": "ROTATING_CATEGORIES",
-          "reason": "Empty issuer slots explicitly marked TBA represent unannounced quarter capacity, not current external records.",
-          "recordIds": [
-            "rotating:chase-freedom:2027-Q1",
-            "rotating:chase-freedom-flex:2027-Q1",
-            "rotating:discover-it-cash-back:2027-Q1",
-            "rotating:discover-it-student-cash-back:2027-Q1",
-            "rotating:discover-nhl-credit-card:2027-Q1"
-          ],
-          "expectedIdHash": "7315c7a8efe2b0b59d1e62384d531ddfe81b817b05c04e227bfafeacf00515c2"
         }
       ],
       "tombstones": []

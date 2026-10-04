@@ -146,9 +146,6 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rotating-categories-v1"].records).toHaveLength(15);
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
       .toHaveLength(5);
-    expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2027-q1-rotating-slots"])
-      .toEqual(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"]
-        .map((recordId) => recordId.replace("2026-Q4", "2027-Q1")));
     expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
     // 134 active rows plus six retained tombstones: the 2026-09-11 supersession of
     // the Sapphire Preferred and Hyatt Business offers retired two more ids.
