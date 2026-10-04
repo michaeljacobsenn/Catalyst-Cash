@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import {
-  CATALOG_REFRESH_GRANT_ID, currentRewardsAcquisitionGrant, enforceCatalogRefreshAdmission,
+  CATALOG_REFRESH_BATCH_CEILING, CATALOG_REFRESH_GRANT_ID, currentRewardsAcquisitionGrant, enforceCatalogRefreshAdmission,
   knownRewardsAcquisitionGrant, rewardsAcquisitionGrantErrors,
 } from "./catalog-refresh-grant-policy.mjs";
 
@@ -24,9 +24,9 @@ describe("approved bounded catalog source-refresh authority", () => {
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(baseline);
     expect(knownRewardsAcquisitionGrant("caller-invented-grant")).toBe(false);
   });
-  it("requires an exact host and refuses the first-batch boundary before admission", () => {
+  it("requires an exact host and refuses the reviewed tranche boundary before admission", () => {
     expect(() => enforceCatalogRefreshAdmission(APPROVED_ACQUISITION_LEDGER, { starts: 453, records }, null)).toThrow(expect.objectContaining({ code: "ACQUISITION_HOST_REQUIRED" }));
-    expect(() => enforceCatalogRefreshAdmission(APPROVED_ACQUISITION_LEDGER, { starts: 513, records }, "www.chase.com")).toThrow(expect.objectContaining({ code: "ACQUISITION_BATCH_CEILING_REACHED" }));
+    expect(() => enforceCatalogRefreshAdmission(APPROVED_ACQUISITION_LEDGER, { starts: CATALOG_REFRESH_BATCH_CEILING, records }, "www.chase.com")).toThrow(expect.objectContaining({ code: "ACQUISITION_BATCH_CEILING_REACHED" }));
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(baseline);
   });
   it("refuses a second rapid admission and allows a paced first admission", () => {

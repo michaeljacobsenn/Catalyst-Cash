@@ -6,7 +6,7 @@ import {
 } from "./acquisition-approved-extension.mjs";
 
 export const CATALOG_REFRESH_GRANT_ID = "approved-catalog-refresh-1250-20261004";
-export const CATALOG_REFRESH_BATCH_CEILING = 513; // 453 retained + first approved 60-start batch.
+export const CATALOG_REFRESH_BATCH_CEILING = 713; // Reviewed 513-start batch + next bounded 200-start tranche.
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const chain = () => validateSuccessorGrants(RECORDED_SUCCESSOR_GRANTS);
@@ -27,7 +27,7 @@ export function enforceCatalogRefreshAdmission(ledgerPath, committed, hostname) 
   if (resolveApprovedLedgerGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(ledgerPath) }).grantId !== CATALOG_REFRESH_GRANT_ID) return;
   const grant = chain().find(row => row.grantId === CATALOG_REFRESH_GRANT_ID);
   const records = committed.records.slice(grant.baselineLines).filter(row => row.type === "START");
-  if (committed.starts >= CATALOG_REFRESH_BATCH_CEILING) fail("ACQUISITION_BATCH_CEILING_REACHED", "approved first batch of 60 starts is complete");
+  if (committed.starts >= CATALOG_REFRESH_BATCH_CEILING) fail("ACQUISITION_BATCH_CEILING_REACHED", "reviewed operational tranche ceiling is reached");
   const host = String(hostname || "").toLowerCase().replace(/\.$/u, "");
   if (!host) fail("ACQUISITION_HOST_REQUIRED", "approved source refresh requires an exact host");
   const sameHost = records.filter(row => row.host === host);
