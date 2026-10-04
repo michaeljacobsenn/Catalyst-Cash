@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T16:02:53.013Z",
+  "generatedAt": "2026-10-04T16:13:40.780Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -13,9 +13,9 @@
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 23,
+      "ACCESS_RESTRICTED": 24,
       "BROKEN": 1,
-      "REACHABLE": 113
+      "REACHABLE": 112
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -1219,7 +1219,7 @@
       "aliases": [
         "24 hour fitness"
       ],
-      "observedAt": "2026-09-11T00:18:27.090Z",
+      "observedAt": "2026-10-04T16:13:21.100Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1236,8 +1236,8 @@
       "aliases": [
         "alltrails"
       ],
-      "observedAt": "2026-09-11T00:18:27.310Z",
-      "method": "GET",
+      "observedAt": "2026-10-04T16:13:22.619Z",
+      "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 403,
@@ -1254,11 +1254,11 @@
         "kindle",
         "kindle unlimited"
       ],
-      "observedAt": "2026-09-11T00:18:27.471Z",
+      "observedAt": "2026-10-04T16:13:22.832Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ax/claim",
       "finalHost": "www.amazon.com",
       "redirectCount": 2,
@@ -1275,7 +1275,7 @@
         "prime",
         "prime video"
       ],
-      "observedAt": "2026-09-11T00:18:27.572Z",
+      "observedAt": "2026-10-04T16:13:25.153Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1294,11 +1294,11 @@
       "aliases": [
         "amazon music"
       ],
-      "observedAt": "2026-09-11T00:18:27.703Z",
+      "observedAt": "2026-10-04T16:13:27.259Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ap/signin",
       "finalHost": "www.amazon.com",
       "redirectCount": 1,
@@ -1312,7 +1312,7 @@
       "aliases": [
         "amc+"
       ],
-      "observedAt": "2026-09-11T00:18:28.173Z",
+      "observedAt": "2026-10-04T16:13:28.789Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1329,11 +1329,11 @@
       "aliases": [
         "audible"
       ],
-      "observedAt": "2026-09-11T00:18:28.276Z",
+      "observedAt": "2026-10-04T16:13:29.151Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ap/signin",
       "finalHost": "www.amazon.com",
       "redirectCount": 1,
@@ -1348,17 +1348,16 @@
         "bark box",
         "barkbox"
       ],
-      "observedAt": "2026-09-11T00:18:28.428Z",
+      "observedAt": "2026-10-04T16:13:30.844Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://bark.co/account/login",
-      "finalHost": "bark.co",
-      "redirectCount": 1,
+      "httpStatus": 403,
+      "finalUrl": "https://www.barkbox.com/account",
+      "finalHost": "www.barkbox.com",
+      "redirectCount": 0,
       "redirectHosts": [
-        "www.barkbox.com",
-        "bark.co"
+        "www.barkbox.com"
       ]
     },
     {
@@ -1366,17 +1365,18 @@
       "aliases": [
         "beachbody"
       ],
-      "observedAt": "2026-09-11T00:18:28.456Z",
+      "observedAt": "2026-10-04T16:13:31.136Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://shop.bodi.com/products/bodi-subscription",
-      "finalHost": "shop.bodi.com",
-      "redirectCount": 1,
+      "finalUrl": "https://www.bodi.com/products/bodi-subscription",
+      "finalHost": "www.bodi.com",
+      "redirectCount": 2,
       "redirectHosts": [
         "www.beachbodyondemand.com",
-        "shop.bodi.com"
+        "shop.bodi.com",
+        "www.bodi.com"
       ]
     },
     {
@@ -1384,7 +1384,7 @@
       "aliases": [
         "betterhelp"
       ],
-      "observedAt": "2026-09-11T00:18:28.763Z",
+      "observedAt": "2026-10-04T16:13:33.098Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1402,7 +1402,7 @@
       "aliases": [
         "birchbox"
       ],
-      "observedAt": "2026-09-11T00:18:28.886Z",
+      "observedAt": "2026-10-04T16:13:33.855Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1419,7 +1419,7 @@
       "aliases": [
         "blue apron"
       ],
-      "observedAt": "2026-09-11T00:18:29.163Z",
+      "observedAt": "2026-10-04T16:13:34.866Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1436,7 +1436,7 @@
       "aliases": [
         "britbox"
       ],
-      "observedAt": "2026-09-11T00:18:29.203Z",
+      "observedAt": "2026-10-04T16:13:35.310Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1456,7 +1456,7 @@
       "aliases": [
         "canva"
       ],
-      "observedAt": "2026-09-11T00:18:29.206Z",
+      "observedAt": "2026-10-04T16:13:37.436Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1492,7 +1492,7 @@
       "aliases": [
         "chegg"
       ],
-      "observedAt": "2026-09-11T00:18:30.057Z",
+      "observedAt": "2026-10-04T16:13:38.489Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1527,7 +1527,7 @@
       "aliases": [
         "coursera"
       ],
-      "observedAt": "2026-09-11T00:18:30.060Z",
+      "observedAt": "2026-10-04T16:13:39.011Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1545,7 +1545,7 @@
       "aliases": [
         "crunchyroll"
       ],
-      "observedAt": "2026-09-11T00:18:30.060Z",
+      "observedAt": "2026-10-04T16:13:40.266Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
