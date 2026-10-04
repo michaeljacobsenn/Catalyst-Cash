@@ -2,12 +2,12 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v6",
   "catalogVersion": "2026-09-11.1",
-  "generatedAt": "2026-10-04T15:04:52.299Z",
-  "rewardsCatalogHash": "3d839b7cca8dd96267bc2c7beb98c8e7d5653e334ce23c972cedbf026aaeec9a",
+  "generatedAt": "2026-10-04T18:27:45.049Z",
+  "rewardsCatalogHash": "0a3aa42a5616355029c27470d612b579e49bd620490d48ba06b382737201074f",
   "targetContext": {
     "schemaVersion": 1,
-    "catalogSha256": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
-    "catalogGitBlob": "260e7cd22286ae48fea78b66d9cad1fc481cb68c"
+    "catalogSha256": "ab170afb449afd098f38c1c3affddce01199a88727c64b5f9181ea0b21ce3005",
+    "catalogGitBlob": "c80cc3c919e05762489d87e2623390091e992b60"
   },
   "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7",
   "sourceRegistryHash": "46003503f43b00dbc80797ab367f1bf43525fa33510ad52f42fda89adeaf17f7",
@@ -536,7 +536,7 @@
       "sourceOrigin": "PUBLIC_WELCOME_BONUSES_EXACT_RAW_NAME",
       "candidateSource": "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
       "exactRawName": "Chase Freedom Flex",
-      "bonusId": "bonus:chase-freedom-flex-200-500-90",
+      "bonusId": "bonus:chase-freedom-flex-250-500-90",
       "urlPolicyStatus": "ALLOWED",
       "semanticStatus": "NOT_OBSERVED",
       "proposal": {
@@ -1335,7 +1335,7 @@
       "sourceOrigin": "PUBLIC_WELCOME_BONUSES_EXACT_RAW_NAME",
       "candidateSource": "https://creditcards.chase.com/business-credit-cards/ink/cash",
       "exactRawName": "Ink Business Cash",
-      "bonusId": "bonus:chase-ink-business-cash-1000-8000-120",
+      "bonusId": "bonus:chase-ink-business-cash-750-6000-90",
       "urlPolicyStatus": "ALLOWED",
       "semanticStatus": "NOT_OBSERVED",
       "proposal": {
@@ -1369,7 +1369,7 @@
       "sourceOrigin": "PUBLIC_WELCOME_BONUSES_EXACT_RAW_NAME",
       "candidateSource": "https://creditcards.chase.com/business-credit-cards/ink/unlimited",
       "exactRawName": "Ink Business Unlimited",
-      "bonusId": "bonus:chase-ink-business-unlimited-1000-8000-120",
+      "bonusId": "bonus:chase-ink-business-unlimited-750-6000-90",
       "urlPolicyStatus": "ALLOWED",
       "semanticStatus": "NOT_OBSERVED",
       "proposal": {
@@ -1998,7 +1998,7 @@
       "sourceOrigin": "PUBLIC_WELCOME_BONUSES_EXACT_RAW_NAME",
       "candidateSource": "https://www.capitalone.com/credit-cards/savor/",
       "exactRawName": "Savor Cash Rewards",
-      "bonusId": "bonus:capital-one-savor-250-500-90",
+      "bonusId": "bonus:capital-one-savor-200-500-90",
       "urlPolicyStatus": "ALLOWED",
       "semanticStatus": "NOT_OBSERVED",
       "proposal": {
@@ -2865,7 +2865,7 @@
       "sourceOrigin": "PUBLIC_WELCOME_BONUSES_EXACT_RAW_NAME",
       "candidateSource": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
       "exactRawName": "Wells Fargo Active Cash Card",
-      "bonusId": "bonus:wells-fargo-active-cash-200-500-90",
+      "bonusId": "bonus:wells-fargo-active-cash-100-500-90",
       "urlPolicyStatus": "ALLOWED",
       "semanticStatus": "NOT_OBSERVED",
       "proposal": {
@@ -2996,7 +2996,7 @@
       "promotionPolicy": "Candidate evidence never mutates or promotes a catalog row automatically"
     }
   ],
-  "catalogDebtHash": "6a2756237caf2211dcff3bcab71016dc7b808953c871feb0192961d9b9144877",
+  "catalogDebtHash": "b6630d2b8800d34d26dc31d74c6dce4e94e92228742d87b3d1d014e720f99a6f",
   "retainedCatalogDebt": [
     {
       "cardName": "AAA Daily Advantage Visa Signature Credit Card",
@@ -6820,11 +6820,11 @@
       "cohort": "PROMOTED_VERIFIED",
       "sourceOrigin": "CATALOG_ROW",
       "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
-      "claimSetHash": "a15bd85aa004445b47b3b279a42cd8521c43d33f34feef556aaab29f1a6680a5",
-      "rowFactHash": "0d3e81fd0fa447aad326f912453165343ab00e376d274dc536d45a234f109de7",
+      "claimSetHash": "cb5e2802990344620c26c625f0c2490c56194512e507a77671bfe97eda48cc56",
+      "rowFactHash": "47e09fea5a6e51a19f594daf83d8d4f9ecfd2beaea946dadb07014e3b2ac4456",
       "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
       "algorithmVersion": "rewards-semantic-evidence-v6",
-      "observedAt": "2026-10-04T15:02:14.590Z",
+      "observedAt": "2026-10-04T18:27:46.469Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
@@ -6834,8 +6834,8 @@
         "www.citi.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 417343,
-      "etag": "W/\"65dcb-jbSfWJ+xE8KrzSONHQVPja0DvXc\"",
+      "contentBytes": 417336,
+      "etag": "W/\"65dc4-zPtcvZ79ygHPUNW1KSkS69ax1x0\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -6884,6 +6884,12 @@
           "matchedValueToken": "5%",
           "excerpt": "5% at l.l.bean",
           "excerptHash": "57daa3aac99dfdd5406ce3ffba86d5715c5b40c4b8879626b1370944e18d1943",
+          "denominationProof": {
+            "phrase": "bean bucks",
+            "basis": "IN_BLOCK",
+            "excerpt": "bean mastercard earn bean bucks everywhere you shop 2",
+            "excerptHash": "7ca00a86fdd1df5427f8512ef8b3b18400b1eb485a5f06343b6aefbe34c28428"
+          },
           "evidenceBlockHash": "d6d5be77eff2f8066f329f181250901c2344674b8e45fbefce30f775770053dc"
         },
         {
@@ -6893,6 +6899,12 @@
           "matchedValueToken": "1%",
           "excerpt": "1% all other purchases",
           "excerptHash": "ffb8ac9820f95ef2058b2276604ebf3132591132d0f9974d71b1c7fd76a6005f",
+          "denominationProof": {
+            "phrase": "bean bucks",
+            "basis": "IN_BLOCK",
+            "excerpt": "bean mastercard earn bean bucks everywhere you shop 2",
+            "excerptHash": "7ca00a86fdd1df5427f8512ef8b3b18400b1eb485a5f06343b6aefbe34c28428"
+          },
           "evidenceBlockHash": "4750adabf9c27fc8e6fe0b808cd3cd52016167c9709eea5511b925fcd572ec89"
         },
         {
@@ -6902,6 +6914,12 @@
           "matchedValueToken": "2%",
           "excerpt": "2% at restaurants",
           "excerptHash": "1a3d0cfa3fcfd185bc6c38ded41b97d950b7f0ae8d05d77ab37deac42f572ac5",
+          "denominationProof": {
+            "phrase": "bean bucks",
+            "basis": "IN_BLOCK",
+            "excerpt": "bean mastercard earn bean bucks everywhere you shop 2",
+            "excerptHash": "7ca00a86fdd1df5427f8512ef8b3b18400b1eb485a5f06343b6aefbe34c28428"
+          },
           "evidenceBlockHash": "1c0c8fedb070d436550312eb8c56e4093773e3bbda4298aec22e1a7ead38234c"
         }
       ],
@@ -6911,23 +6929,23 @@
         "grantId": "approved-catalog-refresh-1250-20261004",
         "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
         "test": false,
-        "campaign": "rewards-evidence-acquisition/v1:dcf20717e02a0156d4527916f8386dda",
-        "runNonce": "dcf20717e02a0156d4527916f8386dda",
-        "attemptId": "3d1eb18b2ea7b14fb03fb5106da5c96a",
+        "campaign": "rewards-evidence-acquisition/v1:f92f34254af925dc9929190811eae828",
+        "runNonce": "f92f34254af925dc9929190811eae828",
+        "attemptId": "3e91724f9c047a496269cb8ffc9943c8",
         "timeoutMs": 8000,
         "starts": [
           {
             "type": "START",
-            "at": "2026-10-04T15:02:14.436Z",
-            "campaign": "rewards-evidence-acquisition/v1:dcf20717e02a0156d4527916f8386dda",
+            "at": "2026-10-04T18:27:46.224Z",
+            "campaign": "rewards-evidence-acquisition/v1:f92f34254af925dc9929190811eae828",
             "host": "www.citi.com",
-            "transport": "accounted:3d1eb18b2ea7b14fb03fb5106da5c96a:1"
+            "transport": "accounted:3e91724f9c047a496269cb8ffc9943c8:1"
           }
         ],
         "baseline": {
-          "starts": 463,
-          "byteLength": 65143,
-          "prefixSha256": "86aa75e8c902824571af76b9ea8cbeec1255bbd6eb6870ad6a58bc5237a935d2"
+          "starts": 791,
+          "byteLength": 120092,
+          "prefixSha256": "c44d03bb1feffb89105c5ac881f5fe5ee277e7b1a2450921e3624fd87c825c2f"
         }
       }
     },
@@ -7695,11 +7713,11 @@
       "cohort": "PROMOTED_VERIFIED",
       "sourceOrigin": "CATALOG_ROW",
       "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
-      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
-      "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+      "claimSetHash": "ba69ccb9b080a5ae9aeff1f91a594fa2fcf17a0c3969f0ffb188e49fe3230b2d",
+      "rowFactHash": "3a7ebb9a0826b07dc6a4db91c4d6542f538bff0906eb2f4023e7c0912eca0328",
       "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
       "algorithmVersion": "rewards-semantic-evidence-v6",
-      "observedAt": "2026-10-04T15:04:59.873Z",
+      "observedAt": "2026-10-04T18:27:48.484Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
@@ -7759,6 +7777,12 @@
           "matchedValueToken": "2%",
           "excerpt": "capital one t-mobile visa earn 2% in rewards on every purchase, every day and 5% in rewards on t-mobile purchases",
           "excerptHash": "6c2737171255c0b42f028c7776466e5554ab0409ce676769d2ce099081854263",
+          "denominationProof": {
+            "phrase": "in rewards",
+            "basis": "AFTER_RATE",
+            "excerpt": "2% in rewards",
+            "excerptHash": "e6cea4efb04149d684230b02a3400099c0b5ca865fc00863b44bbac09fcc833f"
+          },
           "evidenceBlockHash": "c4fb150df9b401a282c0c0d14f923e3eedb3ec299c6f5715dbc251d9b2f9a217"
         }
       ],
@@ -7768,28 +7792,28 @@
         "grantId": "approved-catalog-refresh-1250-20261004",
         "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
         "test": false,
-        "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
-        "runNonce": "bde836c13c669fa2e9d837432b8a4d61",
-        "attemptId": "ea92817f58a7599d535a42b4eea5384b",
+        "campaign": "rewards-evidence-acquisition/v1:f92f34254af925dc9929190811eae828",
+        "runNonce": "f92f34254af925dc9929190811eae828",
+        "attemptId": "893ecb7d8cb9091f14224ffec9ee16df",
         "timeoutMs": 8000,
         "starts": [
           {
             "type": "START",
-            "at": "2026-10-04T15:04:59.418Z",
-            "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+            "at": "2026-10-04T18:27:48.236Z",
+            "campaign": "rewards-evidence-acquisition/v1:f92f34254af925dc9929190811eae828",
             "host": "www.capitalone.com",
-            "transport": "accounted:ea92817f58a7599d535a42b4eea5384b:1"
+            "transport": "accounted:893ecb7d8cb9091f14224ffec9ee16df:1"
           }
         ],
         "baseline": {
-          "starts": 470,
-          "byteLength": 66635,
-          "prefixSha256": "ff9c51fa9cacacba63b423ebcfaef93636eecd1e462a1eda07f1b3a85324e994"
+          "starts": 792,
+          "byteLength": 120300,
+          "prefixSha256": "606f4a15e94f03e247297ad2393556bedc0e8a44a6c400561a39e8bc2c59b8f8"
         }
       }
     }
   ],
-  "observationsHash": "3ef954d5d3176fe62e779446a8b4ac6091f3dd1e13adc30e9a9f435357753aef",
+  "observationsHash": "e63d1edf5e7fd23cc009ec4e2f4e25d0e69a8cc343db53448dbda94617945e50",
   "reconciliationPolicy": {
     "schemaVersion": 5,
     "parserSourceIdentity": {
@@ -8061,8 +8085,8 @@
   },
   "predecessorReference": {
     "schemaVersion": 2,
-    "parentArtifactHash": "340981a672dcc4d0c14ae88437b2022e11d93d8f6362f6ca56199737df9aeb76",
-    "parentByteLength": 3734811
+    "parentArtifactHash": "3eabf8506a7a9fb6d39cae84e1d7575fb53d8a6394da97a0f962d5915af24f77",
+    "parentByteLength": 3763853
   },
   "retainedHistory": [
     {
@@ -19785,6 +19809,134 @@
     },
     {
       "schemaVersion": 1,
+      "disposition": "REPLACED_BY_NEW_OBSERVATION",
+      "archivedAt": "2026-10-04T18:27:45.049Z",
+      "parentArtifactHash": "3eabf8506a7a9fb6d39cae84e1d7575fb53d8a6394da97a0f962d5915af24f77",
+      "parentObservationHash": "7c9304039c38a1bcb4ec25603412378fd17cb04214ec4479ed5357a3a28a12a3",
+      "currentTargetHash": "39165131d8cffc3b9f5f089a39ad9695df8b5ddddea21e690a85de1997510864",
+      "observation": {
+        "cardName": "L.L.Bean Mastercard",
+        "cohort": "PROMOTED_VERIFIED",
+        "sourceOrigin": "CATALOG_ROW",
+        "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+        "claimSetHash": "a15bd85aa004445b47b3b279a42cd8521c43d33f34feef556aaab29f1a6680a5",
+        "rowFactHash": "0d3e81fd0fa447aad326f912453165343ab00e376d274dc536d45a234f109de7",
+        "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
+        "algorithmVersion": "rewards-semantic-evidence-v6",
+        "observedAt": "2026-10-04T15:02:14.590Z",
+        "fetchStatus": "OK",
+        "httpStatus": 200,
+        "finalUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+        "finalHost": "www.citi.com",
+        "redirectCount": 0,
+        "redirectHosts": [
+          "www.citi.com"
+        ],
+        "contentType": "text/html; charset=utf-8",
+        "contentBytes": 417343,
+        "etag": "W/\"65dcb-jbSfWJ+xE8KrzSONHQVPja0DvXc\"",
+        "lastModified": null,
+        "evidenceCapture": {
+          "format": "normalized-json-gzip-base64-v1",
+          "captureVersion": "rewards-normalized-capture-v3",
+          "uncompressedBytes": 16978,
+          "captureHash": "7382fb25b1749841339e89d5cd2b638a39c0a58443085e97466a63d0417e0867",
+          "payload": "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"
+        },
+        "semanticStatus": "VERIFIED",
+        "semanticReason": null,
+        "contentHash": "61bfe21e6c02c2da9ae006b0dfcfc86b2e3345da1d4c4632a182316398b27ebf",
+        "normalizedTextLength": 3321,
+        "normalizedBlockCount": 45,
+        "identityProof": {
+          "status": "PROVED",
+          "expectedTerms": [
+            "l.l.bean"
+          ],
+          "matchedTerms": [
+            "l.l.bean"
+          ],
+          "minimumTerms": 1,
+          "requiresExactPhrase": true,
+          "exactPhraseProof": {
+            "status": "PROVED",
+            "phrase": "l.l.bean mastercard",
+            "matchedPhrase": "l.l.bean mastercard",
+            "aliasUsed": false,
+            "excerpt": "l.l.bean mastercard | citi.com l.l.bean mastercard | no annual fee 1",
+            "excerptHash": "9960115bd8bf9b1f05c5c0f8069464717787865aa66c10261eec9e68f3d01dbb"
+          },
+          "termResults": [
+            {
+              "term": "l.l.bean",
+              "status": "PROVED",
+              "excerpt": "l.l.bean mastercard | citi.com l.l.bean mastercard | no annual fee 1",
+              "excerptHash": "9960115bd8bf9b1f05c5c0f8069464717787865aa66c10261eec9e68f3d01dbb"
+            }
+          ]
+        },
+        "claimResults": [
+          {
+            "claimId": "bonus:0:merchantBrand:0:llbean",
+            "status": "PROVED",
+            "matchedAnchor": "l.l.bean",
+            "matchedValueToken": "5%",
+            "excerpt": "5% at l.l.bean",
+            "excerptHash": "57daa3aac99dfdd5406ce3ffba86d5715c5b40c4b8879626b1370944e18d1943",
+            "evidenceBlockHash": "d6d5be77eff2f8066f329f181250901c2344674b8e45fbefce30f775770053dc"
+          },
+          {
+            "claimId": "rate:catch-all",
+            "status": "PROVED",
+            "matchedAnchor": "all other purchases",
+            "matchedValueToken": "1%",
+            "excerpt": "1% all other purchases",
+            "excerptHash": "ffb8ac9820f95ef2058b2276604ebf3132591132d0f9974d71b1c7fd76a6005f",
+            "evidenceBlockHash": "4750adabf9c27fc8e6fe0b808cd3cd52016167c9709eea5511b925fcd572ec89"
+          },
+          {
+            "claimId": "rate:dining",
+            "status": "PROVED",
+            "matchedAnchor": "restaurants",
+            "matchedValueToken": "2%",
+            "excerpt": "2% at restaurants",
+            "excerptHash": "1a3d0cfa3fcfd185bc6c38ded41b97d950b7f0ae8d05d77ab37deac42f572ac5",
+            "evidenceBlockHash": "1c0c8fedb070d436550312eb8c56e4093773e3bbda4298aec22e1a7ead38234c"
+          }
+        ],
+        "acquisition": {
+          "schemaVersion": 1,
+          "kind": "ACCOUNTED_ACQUISITION_V1",
+          "grantId": "approved-catalog-refresh-1250-20261004",
+          "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
+          "test": false,
+          "campaign": "rewards-evidence-acquisition/v1:dcf20717e02a0156d4527916f8386dda",
+          "runNonce": "dcf20717e02a0156d4527916f8386dda",
+          "attemptId": "3d1eb18b2ea7b14fb03fb5106da5c96a",
+          "timeoutMs": 8000,
+          "starts": [
+            {
+              "type": "START",
+              "at": "2026-10-04T15:02:14.436Z",
+              "campaign": "rewards-evidence-acquisition/v1:dcf20717e02a0156d4527916f8386dda",
+              "host": "www.citi.com",
+              "transport": "accounted:3d1eb18b2ea7b14fb03fb5106da5c96a:1"
+            }
+          ],
+          "baseline": {
+            "starts": 463,
+            "byteLength": 65143,
+            "prefixSha256": "86aa75e8c902824571af76b9ea8cbeec1255bbd6eb6870ad6a58bc5237a935d2"
+          }
+        }
+      },
+      "promotion": {
+        "attemptId": "3e91724f9c047a496269cb8ffc9943c8",
+        "startsSha256": "8726008c994d6a9c1e7f0436af93e4304515e8c4db0f13b22efa04fed298e426"
+      }
+    },
+    {
+      "schemaVersion": 1,
       "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
       "archivedAt": "2026-10-04T15:01:39.289Z",
       "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
@@ -24765,6 +24917,116 @@
     },
     {
       "schemaVersion": 1,
+      "disposition": "REPLACED_BY_NEW_OBSERVATION",
+      "archivedAt": "2026-10-04T18:27:45.049Z",
+      "parentArtifactHash": "3eabf8506a7a9fb6d39cae84e1d7575fb53d8a6394da97a0f962d5915af24f77",
+      "parentObservationHash": "efcd79789945c81a2c482d9584f41bf048400d37d1a166a5891912fca3fe3f19",
+      "currentTargetHash": "a5d270f484466bed7db37d9508a85c82bcba074e2dc55770adc120c5b5dca279",
+      "observation": {
+        "cardName": "T-Mobile Visa",
+        "cohort": "PROMOTED_VERIFIED",
+        "sourceOrigin": "CATALOG_ROW",
+        "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+        "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+        "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+        "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
+        "algorithmVersion": "rewards-semantic-evidence-v6",
+        "observedAt": "2026-10-04T15:04:59.873Z",
+        "fetchStatus": "OK",
+        "httpStatus": 200,
+        "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+        "finalHost": "www.capitalone.com",
+        "redirectCount": 0,
+        "redirectHosts": [
+          "www.capitalone.com"
+        ],
+        "contentType": "text/html",
+        "contentBytes": 813626,
+        "etag": "W/\"833ba34bd13ddec1a8719f4cafbeb423\"",
+        "lastModified": "Sat, 03 Oct 2026 16:31:53 GMT",
+        "evidenceCapture": {
+          "format": "normalized-json-gzip-base64-v1",
+          "captureVersion": "rewards-normalized-capture-v3",
+          "uncompressedBytes": 40970,
+          "captureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+          "payload": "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"
+        },
+        "semanticStatus": "VERIFIED",
+        "semanticReason": null,
+        "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+        "normalizedTextLength": 7784,
+        "normalizedBlockCount": 116,
+        "identityProof": {
+          "status": "PROVED",
+          "expectedTerms": [
+            "t-mobile"
+          ],
+          "matchedTerms": [
+            "t-mobile"
+          ],
+          "minimumTerms": 1,
+          "requiresExactPhrase": true,
+          "exactPhraseProof": {
+            "status": "PROVED",
+            "phrase": "t-mobile visa",
+            "matchedPhrase": "t-mobile visa",
+            "aliasUsed": false,
+            "excerpt": "t-mobile visa credit card | capital one | credit cards checking savings auto business commercial benefits tools",
+            "excerptHash": "bb1cf5d974f720297e62753125af01940c4a8d5ab3066b1f55ae57ce015426dd"
+          },
+          "termResults": [
+            {
+              "term": "t-mobile",
+              "status": "PROVED",
+              "excerpt": "t-mobile visa credit card | capital one | credit cards checking savings auto business commercial benefits tools",
+              "excerptHash": "bb1cf5d974f720297e62753125af01940c4a8d5ab3066b1f55ae57ce015426dd"
+            }
+          ]
+        },
+        "claimResults": [
+          {
+            "claimId": "rate:catch-all",
+            "status": "PROVED",
+            "matchedAnchor": "every purchase",
+            "matchedValueToken": "2%",
+            "excerpt": "capital one t-mobile visa earn 2% in rewards on every purchase, every day and 5% in rewards on t-mobile purchases",
+            "excerptHash": "6c2737171255c0b42f028c7776466e5554ab0409ce676769d2ce099081854263",
+            "evidenceBlockHash": "c4fb150df9b401a282c0c0d14f923e3eedb3ec299c6f5715dbc251d9b2f9a217"
+          }
+        ],
+        "acquisition": {
+          "schemaVersion": 1,
+          "kind": "ACCOUNTED_ACQUISITION_V1",
+          "grantId": "approved-catalog-refresh-1250-20261004",
+          "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
+          "test": false,
+          "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+          "runNonce": "bde836c13c669fa2e9d837432b8a4d61",
+          "attemptId": "ea92817f58a7599d535a42b4eea5384b",
+          "timeoutMs": 8000,
+          "starts": [
+            {
+              "type": "START",
+              "at": "2026-10-04T15:04:59.418Z",
+              "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+              "host": "www.capitalone.com",
+              "transport": "accounted:ea92817f58a7599d535a42b4eea5384b:1"
+            }
+          ],
+          "baseline": {
+            "starts": 470,
+            "byteLength": 66635,
+            "prefixSha256": "ff9c51fa9cacacba63b423ebcfaef93636eecd1e462a1eda07f1b3a85324e994"
+          }
+        }
+      },
+      "promotion": {
+        "attemptId": "893ecb7d8cb9091f14224ffec9ee16df",
+        "startsSha256": "92e87d595891d5904ab81d4a79ef724572c40ed1bbf401c25f9f55c0dafac7ed"
+      }
+    },
+    {
+      "schemaVersion": 1,
       "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
       "archivedAt": "2026-10-04T15:01:39.289Z",
       "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
@@ -28854,7 +29116,7 @@
       }
     }
   ],
-  "retainedHistoryHash": "d93bf0b1b0b8bbe8b6e86e85e0b9bcd532b9c15f0736079fa6d5c2d1e4203df6",
+  "retainedHistoryHash": "7a8512c0b3134fde267513bba2bc22367fc66fbf17b1a5030545dd78cb84adbe",
   "policyDebt": [],
   "policyDebtHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "retainedResolutions": [
@@ -28894,9 +29156,9 @@
   ],
   "retainedResolutionsHash": "0f623078d02a5431b76fc83ded41cb9e24f72623ec141370a7dc94e70c739d74",
   "accounting": {
-    "parentObservationCount": 12,
+    "parentObservationCount": 15,
     "currentObservationCount": 15,
-    "retainedHistoryCount": 220,
+    "retainedHistoryCount": 222,
     "policyDebtCount": 0,
     "missingCurrentTargetCount": 309,
     "missingCurrentTargetCardNames": [
@@ -29251,8 +29513,8 @@
     },
     {
       "cardName": "L.L.Bean Mastercard",
-      "disposition": "CURRENT",
-      "retained": false
+      "disposition": "REPLACED_BY_NEW_OBSERVATION",
+      "retained": true
     },
     {
       "cardName": "OnePay CashRewards World Mastercard",
@@ -29276,18 +29538,18 @@
     },
     {
       "cardName": "Southwest Rapid Rewards Priority",
-      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
+      "disposition": "CURRENT",
       "retained": false
     },
     {
       "cardName": "Synchrony Premier World Mastercard",
-      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
+      "disposition": "CURRENT",
       "retained": false
     },
     {
       "cardName": "T-Mobile Visa",
-      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
-      "retained": false
+      "disposition": "REPLACED_BY_NEW_OBSERVATION",
+      "retained": true
     }
   ],
   "summary": {
@@ -29299,7 +29561,7 @@
     "semanticallyVerifiedCandidateDebtCount": 0,
     "unmatchedDebtCount": 104,
     "observedRowCount": 15,
-    "fetchedThisRun": 3,
+    "fetchedThisRun": 2,
     "replayedThisRun": 0
   }
 }
