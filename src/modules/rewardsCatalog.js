@@ -29,6 +29,7 @@ import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
 export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
+
 const CARD_CATALOG_ALIASES = {
   "amazon prime rewards visa signature": "Prime Visa",
   "amazon prime visa": "Prime Visa",
@@ -80,7 +81,6 @@ const BOFA_CUSTOMIZED_CASH_CATEGORIES = ["gas", "online_shopping", "dining", "tr
 const US_BANK_CASH_PLUS_CATEGORIES = ["utilities", "streaming", "transit", "drugstores", "gas", "groceries", "dining", "online_shopping"];
 const DEFAULT_ROTATING_REWARD_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "home_improvement", "streaming", "wholesale_clubs", "drugstores"];
 const DEFAULT_HIGHEST_SPEND_CATEGORIES = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "streaming", "drugstores", "home_improvement", "utilities", "shipping"];
-const unannouncedRotatingQuarter = () => ({ categories: [], status: "tba" });
 const asList = (value) => Array.isArray(value) ? value : [value];
 const travelBrandTypeBonus = (merchantBrands, merchantTypes, multiplier, extra = {}) => ({ categories: ["travel"], merchantBrands: asList(merchantBrands), merchantTypes: asList(merchantTypes), ...extra, multiplier });
 const airlineBonus = (merchantBrands, multiplier) => travelBrandTypeBonus(merchantBrands, "airline", multiplier);
@@ -730,7 +730,7 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, public transit directly, and select live entertainment directly. United Way donations are issuer-specific and not a broad reward category.",
       },
-      "2026-Q4": unannouncedRotatingQuarter(), "2027-Q1": unannouncedRotatingQuarter(),
+      "2026-Q4": { categories: [], status: "tba" }, "2027-Q1": { categories: [], status: "tba" },
     },
     lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
@@ -758,7 +758,7 @@ export let REWARDS_CATALOG = {
       "2026-Q1": { categories: ["dining"], source: "https://media.chase.com/news/chase-freedom-2026-q1-categories", verifiedAt: "2025-12-15" },
       "2026-Q2": { categories: ["online_shopping", "groceries"], source: "https://media.chase.com/news/chase-freedom-2026-q2-categories", verifiedAt: "2026-03-16" },
       "2026-Q3": { categories: ["gas", "transit", "entertainment"], source: "https://media.chase.com/news/chase-freedom-2026-q3-categories", verifiedAt: "2026-07-10" },
-      "2026-Q4": unannouncedRotatingQuarter(), "2027-Q1": unannouncedRotatingQuarter(),
+      "2026-Q4": { categories: [], status: "tba" }, "2027-Q1": { categories: [], status: "tba" },
     },
     source: "https://media.chase.com/news/chase-freedom-2026-q3-categories",
     lastReviewed: "2026-07-10",
@@ -1618,7 +1618,7 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
       },
-      "2026-Q4": unannouncedRotatingQuarter(), "2027-Q1": unannouncedRotatingQuarter(),
+      "2026-Q4": { categories: [], status: "tba" }, "2027-Q1": { categories: [], status: "tba" },
     },
     lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
@@ -1645,7 +1645,7 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
       },
-      "2026-Q4": unannouncedRotatingQuarter(), "2027-Q1": unannouncedRotatingQuarter(),
+      "2026-Q4": { categories: [], status: "tba" }, "2027-Q1": { categories: [], status: "tba" },
     },
     lastReviewed: "2026-07-02",
     notes: "Same as Discover it Cash Back. 5% rotating quarterly categories."
@@ -1686,7 +1686,7 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
       },
-      "2026-Q4": unannouncedRotatingQuarter(), "2027-Q1": unannouncedRotatingQuarter(),
+      "2026-Q4": { categories: [], status: "tba" }, "2027-Q1": { categories: [], status: "tba" },
     },
     lastReviewed: "2026-07-02"
   },
