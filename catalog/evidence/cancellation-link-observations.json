@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-09-12T03:10:49.781Z",
+  "generatedAt": "2026-10-04T15:23:06.451Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
-    "concurrency": 3,
+    "concurrency": 1,
     "observationUnit": "unique-url",
     "freshnessSlaDays": 7,
     "successPolicy": "HTTP status is recorded, not assumed to prove an authenticated cancellation flow"
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 19,
+      "ACCESS_RESTRICTED": 20,
       "BROKEN": 1,
-      "REACHABLE": 116,
+      "REACHABLE": 115,
       "REDIRECT_LIMIT": 1
     },
     "cancellationFlowProof": {
@@ -29,7 +29,7 @@
         "adobe",
         "adobe creative cloud"
       ],
-      "observedAt": "2026-07-27T08:15:17.797Z",
+      "observedAt": "2026-10-04T15:23:03.862Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -46,7 +46,7 @@
       "aliases": [
         "grammarly"
       ],
-      "observedAt": "2026-09-11T00:18:16.106Z",
+      "observedAt": "2026-10-04T15:23:04.399Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -710,7 +710,7 @@
       "aliases": [
         "lifetime fitness"
       ],
-      "observedAt": "2026-07-27T08:15:15.387Z",
+      "observedAt": "2026-10-04T15:22:59.689Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -828,15 +828,16 @@
       "aliases": [
         "mcafee"
       ],
-      "observedAt": "2026-07-27T08:15:15.455Z",
+      "observedAt": "2026-10-04T15:23:00.304Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://myaccount.mcafee.com/",
+      "finalUrl": "https://myaccount.mcafee.com/v2/",
       "finalHost": "myaccount.mcafee.com",
-      "redirectCount": 0,
+      "redirectCount": 1,
       "redirectHosts": [
+        "myaccount.mcafee.com",
         "myaccount.mcafee.com"
       ]
     },
@@ -1025,7 +1026,7 @@
         "espn plus",
         "espn+"
       ],
-      "observedAt": "2026-07-27T08:15:15.914Z",
+      "observedAt": "2026-10-04T15:23:01.295Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1164,7 +1165,7 @@
       "aliases": [
         "simplisafe"
       ],
-      "observedAt": "2026-07-27T08:15:16.494Z",
+      "observedAt": "2026-10-04T15:23:01.770Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1509,7 +1510,7 @@
         "chewy",
         "chewy autoship"
       ],
-      "observedAt": "2026-07-27T08:15:16.713Z",
+      "observedAt": "2026-10-04T15:23:02.278Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2180,7 +2181,7 @@
       "aliases": [
         "peloton"
       ],
-      "observedAt": "2026-07-27T08:15:17.197Z",
+      "observedAt": "2026-10-04T15:23:03.010Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2470,17 +2471,16 @@
       "aliases": [
         "tonal"
       ],
-      "observedAt": "2026-07-27T08:00:13.036Z",
+      "observedAt": "2026-10-04T15:22:58.047Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://shopify.com/authentication/87937679642/login",
+      "finalUrl": "https://shopify.com/authentication/87937679642/oauth/authorize",
       "finalHost": "shopify.com",
-      "redirectCount": 3,
+      "redirectCount": 2,
       "redirectHosts": [
         "www.tonal.com",
-        "shopify.com",
         "shopify.com",
         "shopify.com"
       ]
@@ -2508,11 +2508,11 @@
       "aliases": [
         "ymca"
       ],
-      "observedAt": "2026-07-27T08:00:13.299Z",
+      "observedAt": "2026-10-04T15:22:59.493Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://www.ymca.org/",
       "finalHost": "www.ymca.org",
       "redirectCount": 0,
