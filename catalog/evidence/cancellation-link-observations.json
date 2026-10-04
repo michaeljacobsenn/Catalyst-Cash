@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T15:38:04.221Z",
+  "generatedAt": "2026-10-04T16:00:30.668Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -13,10 +13,9 @@
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 20,
+      "ACCESS_RESTRICTED": 21,
       "BROKEN": 1,
-      "REACHABLE": 115,
-      "REDIRECT_LIMIT": 1
+      "REACHABLE": 115
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -69,14 +68,22 @@
         "xbox",
         "xbox game pass"
       ],
-      "observedAt": "2026-09-11T00:18:18.346Z",
-      "method": "HEAD",
-      "reachability": "REDIRECT_LIMIT",
+      "observedAt": "2026-10-04T16:00:25.517Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": null,
-      "finalUrl": null,
-      "finalHost": null,
-      "errorClass": "Error"
+      "httpStatus": 200,
+      "finalUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+      "finalHost": "login.microsoftonline.com",
+      "redirectCount": 5,
+      "redirectHosts": [
+        "account.microsoft.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "account.microsoft.com",
+        "account.microsoft.com",
+        "login.microsoftonline.com"
+      ]
     },
     {
       "url": "https://account.noom.com/",
@@ -173,7 +180,7 @@
         "uber one",
         "uber pass"
       ],
-      "observedAt": "2026-09-11T00:18:16.607Z",
+      "observedAt": "2026-10-04T16:00:08.050Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -192,7 +199,7 @@
         "intuit turbotax",
         "turbotax"
       ],
-      "observedAt": "2026-09-11T00:18:16.790Z",
+      "observedAt": "2026-10-04T16:00:08.742Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -210,7 +217,7 @@
       "aliases": [
         "shopify"
       ],
-      "observedAt": "2026-09-11T00:18:16.953Z",
+      "observedAt": "2026-10-04T16:00:10.791Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -227,7 +234,7 @@
       "aliases": [
         "dashlane"
       ],
-      "observedAt": "2026-09-11T00:18:17.067Z",
+      "observedAt": "2026-10-04T16:00:11.311Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -244,8 +251,8 @@
       "aliases": [
         "whoop"
       ],
-      "observedAt": "2026-09-11T00:18:17.098Z",
-      "method": "GET",
+      "observedAt": "2026-10-04T16:00:11.773Z",
+      "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 403,
@@ -277,7 +284,7 @@
         "icloud+",
         "tinder"
       ],
-      "observedAt": "2026-09-11T00:18:17.159Z",
+      "observedAt": "2026-10-04T16:00:12.295Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -297,7 +304,7 @@
         "hbo max",
         "max"
       ],
-      "observedAt": "2026-09-11T00:18:17.166Z",
+      "observedAt": "2026-10-04T16:00:14.631Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -316,7 +323,7 @@
         "sirius xm",
         "siriusxm"
       ],
-      "observedAt": "2026-09-11T00:18:17.445Z",
+      "observedAt": "2026-10-04T16:00:15.458Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -334,7 +341,7 @@
       "aliases": [
         "bitdefender"
       ],
-      "observedAt": "2026-09-11T00:18:17.446Z",
+      "observedAt": "2026-10-04T16:00:16.587Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -351,7 +358,7 @@
       "aliases": [
         "chatgpt"
       ],
-      "observedAt": "2026-09-11T00:18:17.663Z",
+      "observedAt": "2026-10-04T16:00:17.130Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -370,11 +377,11 @@
       "aliases": [
         "classpass"
       ],
-      "observedAt": "2026-09-11T00:18:17.673Z",
-      "method": "GET",
-      "reachability": "BROKEN",
+      "observedAt": "2026-10-04T16:00:18.733Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 404,
+      "httpStatus": 403,
       "finalUrl": "https://classpass.com/account/membership",
       "finalHost": "classpass.com",
       "redirectCount": 0,
@@ -387,7 +394,7 @@
       "aliases": [
         "claude"
       ],
-      "observedAt": "2026-09-11T00:18:17.720Z",
+      "observedAt": "2026-10-04T16:00:19.090Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -406,7 +413,7 @@
         "wall street journal",
         "wsj"
       ],
-      "observedAt": "2026-09-11T00:18:17.905Z",
+      "observedAt": "2026-10-04T16:00:20.165Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -442,7 +449,7 @@
         "nintendo",
         "nintendo switch online"
       ],
-      "observedAt": "2026-09-11T00:18:18.113Z",
+      "observedAt": "2026-10-04T16:00:20.730Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -459,7 +466,7 @@
       "aliases": [
         "github copilot"
       ],
-      "observedAt": "2026-09-11T00:18:18.120Z",
+      "observedAt": "2026-10-04T16:00:21.249Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -567,11 +574,11 @@
       "aliases": [
         "hinge"
       ],
-      "observedAt": "2026-09-11T00:18:18.231Z",
-      "method": "HEAD",
-      "reachability": "ACCESS_RESTRICTED",
+      "observedAt": "2026-10-04T16:00:22.185Z",
+      "method": "GET",
+      "reachability": "BROKEN",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
+      "httpStatus": 404,
       "finalUrl": "https://help.hinge.co/hc/en-us/articles/360012065853",
       "finalHost": "help.hinge.co",
       "redirectCount": 1,
@@ -602,7 +609,7 @@
       "aliases": [
         "wix"
       ],
-      "observedAt": "2026-09-11T00:18:18.292Z",
+      "observedAt": "2026-10-04T16:00:24.257Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -620,16 +627,15 @@
       "aliases": [
         "medium"
       ],
-      "observedAt": "2026-09-11T00:18:18.723Z",
-      "method": "GET",
-      "reachability": "REACHABLE",
+      "observedAt": "2026-10-04T16:00:29.188Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://medium.com/m/signin",
+      "httpStatus": 403,
+      "finalUrl": "https://medium.com/me/settings/membership",
       "finalHost": "medium.com",
-      "redirectCount": 1,
+      "redirectCount": 0,
       "redirectHosts": [
-        "medium.com",
         "medium.com"
       ]
     },
@@ -639,7 +645,7 @@
         "crunch",
         "crunch fitness"
       ],
-      "observedAt": "2026-09-11T00:18:19.315Z",
+      "observedAt": "2026-10-04T16:00:29.621Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
