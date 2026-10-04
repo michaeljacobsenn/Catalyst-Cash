@@ -5,7 +5,7 @@
 // admission (`admitBoundedWatcherStart`). The only thing this file supplies is a disposable
 // successor chain and a controllable clock, bound through the module's own
 // `ceilingsForLedgerUnder` factory — the exact function the production binding is built from —
-// because the recorded chain is, correctly, empty. Nothing here touches the operational ledger.
+// while the production recorded successor remains separate. Nothing here touches the operational ledger.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -77,11 +77,11 @@ function successor(bytes, overrides = {}) {
 const startRow = (at = iso(Date.now()), campaign = "offline-global") =>
   JSON.stringify({ type: "START", at, campaign, host: "www.citi.com", transport: "offline-test-consumption" }) + "\n";
 
-describe("the recorded chain is empty: the live allowance is exactly the approved 600", () => {
-  it("records no successor, so the canonical ledger resolves to the approved extension", () => {
-    expect(RECORDED_SUCCESSOR_GRANTS).toEqual([]);
+describe("a disposable empty chain retains the approved predecessor ceiling", () => {
+  it("keeps the production approved successor distinct from the disposable empty chain", () => {
+    expect(RECORDED_SUCCESSOR_GRANTS).toMatchObject([{ grantId: "approved-catalog-refresh-1250-20261004", requestStarts: 1250 }]);
     const bytes = fs.readFileSync(FIXTURE_431);
-    const grant = resolveApprovedLedgerGrant(bytes);
+    const grant = resolveApprovedLedgerGrant(bytes, { successors: [] });
     expect(grant).toMatchObject({ grantId: APPROVED_EXTENSION_GRANT_ID, expiresAt: null,
       ceilings: { requestStarts: 600, browserSeconds: 1800 }, lapsed: [] });
   });

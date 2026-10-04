@@ -1,5 +1,5 @@
 // The approval-time generator for a successor grant record, over the retained 431-start history.
-// Nothing here records a grant: the recorded chain stays empty, and every record built here is a
+// Nothing here records a grant: the production approved record stays unchanged, and every record built here is a
 // disposable one checked by the same resolver the admission paths use.
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -23,7 +23,7 @@ describe("the successor grant record, computed at approval and never applied", (
     expect(resolveApprovedLedgerGrant(bytes, { successors: [record], now: new Date(approvedAt) }).ceilings.requestStarts).toBe(678);
     expect(sourceLine).toContain('"requestStarts":678');
     // The live chain is untouched.
-    expect(RECORDED_SUCCESSOR_GRANTS).toEqual([]);
+    expect(RECORDED_SUCCESSOR_GRANTS).toMatchObject([{ grantId: "approved-catalog-refresh-1250-20261004", requestStarts: 1250 }]);
   });
 
   it("expires at the earlier of the last cycle's civil midnight and 45 days", () => {

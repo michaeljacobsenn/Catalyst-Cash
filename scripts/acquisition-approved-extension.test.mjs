@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acquisitionState, installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 import { APPROVED_ACQUISITION_LEDGER, acquisitionCeilingsForLedger, validateApprovedHistoricalPrefix, validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 
@@ -11,12 +11,17 @@ function retainedLedgerBytes() {
   return fs.readFileSync(APPROVED_LEDGER_FIXTURE);
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-04T14:00:00.000Z")); // Historical 600-grant qualification, before successor approval.
+});
 let directory;
 let accounting;
 afterEach(() => {
   accounting?.restore();
   accounting = null;
   vi.restoreAllMocks();
+  vi.useRealTimers();
   if (directory) fs.rmSync(directory, { recursive: true, force: true });
   directory = null;
 });

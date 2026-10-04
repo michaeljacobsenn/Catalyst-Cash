@@ -15,13 +15,13 @@
 // One local system clock supplies START times, observation times and the wall clock; a clock set
 // back against earlier ledger records is detected, nothing more.
 
+import { currentRewardsAcquisitionGrant, knownRewardsAcquisitionGrant, rewardsAcquisitionGrantErrors } from "./catalog-refresh-grant-policy.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-
 import { ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES, installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
-import { APPROVED_ACQUISITION_LEDGER, APPROVED_EXTENSION_GRANT_ID } from "./acquisition-approved-extension.mjs";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import {
   accountedStartAttribution, acquisitionState, createAccountedRequestScheduler, currentAccountedAdmission, readAcquisitionLedger,
 } from "./acquisition-grant-ledger.mjs";
@@ -29,7 +29,6 @@ import {
 // promotion authority is minted only around the real fetch and judged only by the real validator,
 // never by functions a caller supplies. Nothing here runs at module evaluation.
 import { fetchRewardsEvidenceObservation, validateRewardsEvidenceArtifact } from "./catalog-rewards-evidence-audit.mjs";
-
 export const REWARDS_ACQUISITION_CAMPAIGN_PREFIX = ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES.rewardsEvidence;
 export const REWARDS_ACQUISITION_KIND = "ACCOUNTED_ACQUISITION_V1";
 // One card's chain: the fetch follows at most four redirects, so five admissions at most.
@@ -142,7 +141,7 @@ export function rewardsAcquisitionBlockErrors(observation, { expectedTimeoutMs =
   if (block.test) {
     if (!TEST_GRANT.test(block.grantId || "")) errors.push("ACQUISITION_GRANT_INVALID");
     if (!acceptTestAcquisition) errors.push("ACQUISITION_TEST_NOT_ACCEPTED");
-  } else if (block.grantId !== APPROVED_EXTENSION_GRANT_ID || block.ledgerIdentity !== REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY) {
+  } else if (!knownRewardsAcquisitionGrant(block.grantId) || block.ledgerIdentity !== REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY) {
     errors.push("ACQUISITION_GRANT_INVALID");
   }
   const starts = block.starts;
@@ -225,7 +224,7 @@ export function verifyRewardsAcquisitionAgainstLedger(block, { ledgerPath, accep
     if (block.ledgerIdentity !== sha256(resolved)) errors.push("ACQUISITION_LEDGER_IDENTITY_MISMATCH");
   } else {
     if (resolved !== realpathOrNull(APPROVED_ACQUISITION_LEDGER)) errors.push("ACQUISITION_LEDGER_NOT_APPROVED");
-    if (block.ledgerIdentity !== REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY || block.grantId !== APPROVED_EXTENSION_GRANT_ID) {
+    if (block.ledgerIdentity !== REWARDS_ACQUISITION_PRODUCTION_LEDGER_IDENTITY || !knownRewardsAcquisitionGrant(block.grantId)) {
       errors.push("ACQUISITION_GRANT_INVALID");
     }
   }
@@ -250,6 +249,7 @@ export function verifyRewardsAcquisitionAgainstLedger(block, { ledgerPath, accep
     }
     if (Number.isFinite(at)) latestAt = Math.max(latestAt, at);
   }
+  errors.push(...rewardsAcquisitionGrantErrors(block, bytes));
   if (canonicalJson(attributed) !== canonicalJson(block.starts)) errors.push("ACQUISITION_LEDGER_ATTRIBUTION_MISMATCH");
   return [...new Set(errors)];
 }
@@ -366,7 +366,7 @@ export async function runAccountedRewardsAcquisition({ preflight, selected, maxS
     throw fail("ACQUISITION_PRODUCTION_LEDGER_REFUSED", "production runs only against the approved ledger, never under a test runner");
   }
   const testMode = test !== null;
-  const grantId = testMode ? "TEST:" + test.label : APPROVED_EXTENSION_GRANT_ID;
+  const grantId = testMode ? "TEST:" + test.label : currentRewardsAcquisitionGrant(ledgerPath);
   const pacer = createRunPacer();
   const attempts = new WeakMap();
   const fetched = [];

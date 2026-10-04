@@ -53,6 +53,7 @@
 // one** — nothing here instruments a browser, so a recorded zero means no
 // caller reported any, never that no browser ran.
 
+import { enforceCatalogRefreshAdmission, transportHostOf } from "./catalog-refresh-grant-policy.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -467,8 +468,7 @@ export function installAcquisitionAccounting({
           throw fail("ACQUISITION_CEILING_REACHED",
             `grant ceiling of ${ceilings.requestStarts} request starts is exhausted`);
         }
-        // Caller annotation first; this module's authoritative fields last, so
-        // they cannot be overwritten however the annotation is spelled.
+        enforceCatalogRefreshAdmission(resolved, committed, detail.host);
         appendRecord(resolved, {
           ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
           type: START,
@@ -481,27 +481,15 @@ export function installAcquisitionAccounting({
     }
   };
 
-  const hostOf = (input, options) => {
-    if (typeof input === "string" || input instanceof URL) {
-      try {
-        return new URL(String(input)).hostname;
-      } catch {
-        return null;
-      }
-    }
-    return (typeof options === "object" ? options?.hostname : null)
-      ?? (typeof input === "object" ? input?.hostname : null) ?? null;
-  };
-
   for (const [scheme, module] of [["https", https], ["http", http]]) {
     module.request = function countedRequest(input, options, callback) {
-      admit({ host: hostOf(input, options), transport: `${scheme}.request` });
+      admit({ host: transportHostOf(input, options), transport: `${scheme}.request` });
       return realRequest[scheme].call(module, input, options, callback);
     };
     // Node's `get` calls the module-local `request`, not the exported property,
     // so patching `request` alone leaves `get` uncounted.
     module.get = function countedGet(input, options, callback) {
-      admit({ host: hostOf(input, options), transport: `${scheme}.get` });
+      admit({ host: transportHostOf(input, options), transport: `${scheme}.get` });
       return realGet[scheme].call(module, input, options, callback);
     };
   }
@@ -729,6 +717,7 @@ export function createAccountedRequestScheduler({
         if (committed.starts >= current.requestStarts) {
           throw fail("ACQUISITION_CEILING_REACHED", `grant ceiling of ${current.requestStarts} request starts is exhausted`);
         }
+        enforceCatalogRefreshAdmission(resolved, committed, hostname);
         appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, host: hostname,
           transport: accountedStartAttribution(attemptId, admitted + 1) });
       });

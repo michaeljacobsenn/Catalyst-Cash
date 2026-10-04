@@ -31,13 +31,28 @@ const EXTENDED = Object.freeze({ requestStarts: 600, browserSeconds: 1800 });
  *
  * Successor grants are recorded here, in reviewed code, and nowhere else — not in an argument,
  * an environment variable or a file a caller can write — so no caller can raise a ceiling by
- * configuration. **None is recorded**: the live allowance is exactly the approved 600.
+ * configuration. The approved 2026-10-04 bounded catalog refresh successor is recorded below.
  */
 export const ORIGINAL_GRANT_ID = "original-300";
 export const APPROVED_EXTENSION_GRANT_ID = "approved-extension-600-20260910";
 export const SUCCESSOR_GRANT_TYPE = "acquisition-successor-grant";
 export const MAX_SUCCESSOR_WINDOW_MS = 45 * 86_400_000;
-export const RECORDED_SUCCESSOR_GRANTS = Object.freeze([]);
+export const RECORDED_SUCCESSOR_GRANTS = Object.freeze([
+  Object.freeze({
+    "schemaVersion": 1,
+    "type": "acquisition-successor-grant",
+    "grantId": "approved-catalog-refresh-1250-20261004",
+    "predecessorGrantId": "approved-extension-600-20260910",
+    "requestStarts": 1250,
+    "browserSeconds": 1800,
+    "approvedAt": "2026-10-04T14:43:50.503Z",
+    "effectiveFrom": "2026-10-04T14:43:50.503Z",
+    "expiresAt": "2026-10-07T14:45:00.000Z",
+    "baselineLines": 453,
+    "baselineSha256": "3600cc290dba6567dfcb4d2eec27c7c2366201f3279eed7dbaa5f849b7683134",
+    "approvalReference": "Direct user approval: request_user_input_async call_nMQQkO2eogH6XdyWoiK5Wx18; Approve bounded source refresh; received by parent /root and relayed 2026-10-04."
+  }),
+]);
 
 const SUCCESSOR_KEYS = [
   "approvalReference", "approvedAt", "baselineLines", "baselineSha256", "browserSeconds",
