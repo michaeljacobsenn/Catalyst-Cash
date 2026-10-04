@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v6",
   "catalogVersion": "2026-09-11.1",
-  "generatedAt": "2026-10-04T15:01:39.289Z",
+  "generatedAt": "2026-10-04T15:04:52.299Z",
   "rewardsCatalogHash": "3d839b7cca8dd96267bc2c7beb98c8e7d5653e334ce23c972cedbf026aaeec9a",
   "targetContext": {
     "schemaVersion": 1,
@@ -3006,7 +3006,7 @@
       "exactRawName": "AAA Daily Advantage Visa Signature Credit Card",
       "bonusId": "bonus:aaa-daily-advantage-100-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3023,7 +3023,7 @@
       "exactRawName": "AAA Travel Advantage Visa Signature Credit Card",
       "bonusId": "bonus:aaa-travel-advantage-100-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3091,7 +3091,7 @@
       "exactRawName": "Alaska Airlines Visa Business card",
       "bonusId": "bonus:bofa-atmos-business-70000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3108,7 +3108,7 @@
       "exactRawName": "Alaska Airlines Visa Signature credit card",
       "bonusId": "bonus:bofa-atmos-ascent-70000-2500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3193,7 +3193,7 @@
       "exactRawName": "Bank of America Premium Rewards credit card",
       "bonusId": "bonus:bofa-premium-rewards-60000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3210,7 +3210,7 @@
       "exactRawName": "Bank of America Premium Rewards Elite credit card",
       "bonusId": "bonus:bofa-premium-rewards-elite-75000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3227,7 +3227,7 @@
       "exactRawName": "Bank of America Travel Rewards credit card",
       "bonusId": "bonus:bofa-travel-rewards-25000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3312,7 +3312,7 @@
       "exactRawName": "British Airways Visa Signature",
       "bonusId": "bonus:chase-british-airways-75000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3329,7 +3329,7 @@
       "exactRawName": "Business Advantage Customized Cash Rewards Mastercard",
       "bonusId": "bonus:bofa-business-advantage-customized-cash-500-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3346,7 +3346,7 @@
       "exactRawName": "Business Advantage Unlimited Cash Rewards Mastercard",
       "bonusId": "bonus:bofa-business-advantage-unlimited-cash-500-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3414,7 +3414,7 @@
       "exactRawName": "cashRewards Credit Card",
       "bonusId": "bonus:navy-federal-cashrewards-250-2500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "VERIFIED",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3431,7 +3431,7 @@
       "exactRawName": "Chase Freedom Flex",
       "bonusId": "bonus:chase-freedom-flex-200-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3465,7 +3465,7 @@
       "exactRawName": "Chase Freedom Unlimited",
       "bonusId": "bonus:chase-freedom-unlimited-200-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3482,7 +3482,7 @@
       "exactRawName": "Chase Sapphire Reserve",
       "bonusId": "bonus:chase-sapphire-reserve-100000-6000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3499,7 +3499,7 @@
       "exactRawName": "Choice Privileges Mastercard",
       "bonusId": "bonus:wells-fargo-choice-60000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3516,7 +3516,7 @@
       "exactRawName": "Choice Privileges Select Mastercard",
       "bonusId": "bonus:wells-fargo-choice-select-60000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3533,7 +3533,7 @@
       "exactRawName": "Citi / AAdvantage Business World Elite Mastercard",
       "bonusId": "bonus:citi-aadvantage-business-65000-4000-120",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3567,7 +3567,7 @@
       "exactRawName": "Citi Double Cash Credit Card",
       "bonusId": "bonus:citi-double-cash-200-1500-180",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3618,7 +3618,7 @@
       "exactRawName": "Citi Strata Elite Card",
       "bonusId": "bonus:citi-strata-elite-75000-6000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3856,7 +3856,7 @@
       "exactRawName": "Disney Inspire Visa",
       "bonusId": "bonus:chase-disney-inspire-200-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3873,7 +3873,7 @@
       "exactRawName": "Disney Premier Visa",
       "bonusId": "bonus:chase-disney-premier-100-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -3890,7 +3890,7 @@
       "exactRawName": "Disney Visa",
       "bonusId": "bonus:chase-disney-visa-50-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4094,7 +4094,7 @@
       "exactRawName": "Hilton Honors American Express Business Card",
       "bonusId": "bonus:amex-hilton-business-130000-8000-180",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4111,7 +4111,7 @@
       "exactRawName": "Holland America Line Rewards Visa Card",
       "bonusId": "bonus:barclays-holland-america-20000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4162,7 +4162,7 @@
       "exactRawName": "Iberia Visa Signature",
       "bonusId": "bonus:chase-iberia-75000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4179,7 +4179,7 @@
       "exactRawName": "IHG One Rewards Premier",
       "bonusId": "bonus:chase-ihg-premier-140000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4196,7 +4196,7 @@
       "exactRawName": "IHG One Rewards Premier Business",
       "bonusId": "bonus:chase-ihg-premier-business-140000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4213,7 +4213,7 @@
       "exactRawName": "IHG One Rewards Traveler",
       "bonusId": "bonus:chase-ihg-traveler-80000-2000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4230,7 +4230,7 @@
       "exactRawName": "Ink Business Cash",
       "bonusId": "bonus:chase-ink-business-cash-1000-8000-120",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4247,7 +4247,7 @@
       "exactRawName": "Ink Business Premier",
       "bonusId": "bonus:chase-ink-business-premier-1000-10000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4264,7 +4264,7 @@
       "exactRawName": "Ink Business Unlimited",
       "bonusId": "bonus:chase-ink-business-unlimited-1000-8000-120",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4315,7 +4315,7 @@
       "exactRawName": "JetBlue Card",
       "bonusId": "bonus:barclays-jetblue-10000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4400,7 +4400,7 @@
       "exactRawName": "Marriott Bonvoy Bold",
       "bonusId": "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4417,7 +4417,7 @@
       "exactRawName": "Marriott Bonvoy Boundless",
       "bonusId": "bonus:chase-marriott-bonvoy-boundless-125000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4434,7 +4434,7 @@
       "exactRawName": "Marriott Bonvoy Bountiful",
       "bonusId": "bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4485,7 +4485,7 @@
       "exactRawName": "More Rewards American Express Card",
       "bonusId": "bonus:navy-federal-more-rewards-20000-2000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4587,7 +4587,7 @@
       "exactRawName": "PenFed Power Cash Rewards Visa Signature",
       "bonusId": "bonus:penfed-power-cash-100-1500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4740,7 +4740,7 @@
       "exactRawName": "Princess Cruises Rewards Visa Card",
       "bonusId": "bonus:barclays-princess-20000-princess-points-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4876,7 +4876,7 @@
       "exactRawName": "Sapphire Reserve for Business",
       "bonusId": "bonus:chase-sapphire-reserve-business-200000-30000-180",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4893,7 +4893,7 @@
       "exactRawName": "Savor Cash Rewards",
       "bonusId": "bonus:capital-one-savor-250-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4927,7 +4927,7 @@
       "exactRawName": "Signify Business Cash Card by Wells Fargo",
       "bonusId": "bonus:wells-fargo-signify-business-cash-500-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4961,7 +4961,7 @@
       "exactRawName": "Southwest Rapid Rewards Performance Business",
       "bonusId": "bonus:chase-southwest-performance-business-80000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -4978,7 +4978,7 @@
       "exactRawName": "Southwest Rapid Rewards Premier Business",
       "bonusId": "bonus:chase-southwest-premier-business-60000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5063,7 +5063,7 @@
       "exactRawName": "TD Business Solutions Credit Card",
       "bonusId": "bonus:td-business-solutions-400-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5080,7 +5080,7 @@
       "exactRawName": "TD Cash Credit Card",
       "bonusId": "bonus:td-cash-200-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5284,7 +5284,7 @@
       "exactRawName": "U.S. Bank Altitude Connect Visa Signature Card",
       "bonusId": "bonus:us-bank-altitude-connect-20000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5301,7 +5301,7 @@
       "exactRawName": "U.S. Bank Altitude Go Visa Signature Card",
       "bonusId": "bonus:us-bank-altitude-go-20000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5369,7 +5369,7 @@
       "exactRawName": "U.S. Bank Business Leverage Visa Signature Card",
       "bonusId": "bonus:us-bank-business-leverage-60000-6000-120",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5403,7 +5403,7 @@
       "exactRawName": "U.S. Bank Cash+ Visa Signature Card",
       "bonusId": "bonus:us-bank-cash-plus-250-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5454,7 +5454,7 @@
       "exactRawName": "U.S. Bank Shopper Cash Rewards Visa Signature Card",
       "bonusId": "bonus:us-bank-shopper-cash-250-2000-120",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5488,7 +5488,7 @@
       "exactRawName": "United Business",
       "bonusId": "bonus:chase-united-business-100000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5505,7 +5505,7 @@
       "exactRawName": "United Club Business",
       "bonusId": "bonus:chase-united-club-business-100000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5522,7 +5522,7 @@
       "exactRawName": "United Club Infinite",
       "bonusId": "bonus:chase-united-club-infinite-80000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5539,7 +5539,7 @@
       "exactRawName": "United Explorer",
       "bonusId": "bonus:chase-united-explorer-50000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5556,7 +5556,7 @@
       "exactRawName": "United Gateway",
       "bonusId": "bonus:chase-united-gateway-30000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5573,7 +5573,7 @@
       "exactRawName": "United Quest",
       "bonusId": "bonus:chase-united-quest-60000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5675,7 +5675,7 @@
       "exactRawName": "Venture Rewards",
       "bonusId": "bonus:capital-one-venture-75000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5692,7 +5692,7 @@
       "exactRawName": "Venture X Rewards",
       "bonusId": "bonus:capital-one-venture-x-75000-4000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5726,7 +5726,7 @@
       "exactRawName": "Verizon Visa Card",
       "bonusId": "bonus:verizon-visa-150-1500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5743,7 +5743,7 @@
       "exactRawName": "Visa Signature Flagship Rewards Credit Card",
       "bonusId": "bonus:navy-federal-flagship-35000-3500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5760,7 +5760,7 @@
       "exactRawName": "Wells Fargo Active Cash Card",
       "bonusId": "bonus:wells-fargo-active-cash-200-500-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5794,7 +5794,7 @@
       "exactRawName": "Wells Fargo Autograph Card",
       "bonusId": "bonus:wells-fargo-autograph-20000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5828,7 +5828,7 @@
       "exactRawName": "World of Hyatt",
       "bonusId": "bonus:chase-world-of-hyatt-45000-5000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5845,7 +5845,7 @@
       "exactRawName": "Wyndham Rewards Earner Business Card",
       "bonusId": "bonus:barclays-wyndham-earner-business-45000-3000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5862,7 +5862,7 @@
       "exactRawName": "Wyndham Rewards Earner Card",
       "bonusId": "bonus:barclays-wyndham-earner-30000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5879,7 +5879,7 @@
       "exactRawName": "Wyndham Rewards Earner Plus Card",
       "bonusId": "bonus:barclays-wyndham-earner-plus-45000-1000-90",
       "urlPolicyStatus": "ALLOWED",
-      "semanticStatus": "EVIDENCE_DEBT",
+      "semanticStatus": "NOT_OBSERVED",
       "proposal": {
         "category": "WATCHER_MISS",
         "owner": "catalog-daily-investigator",
@@ -5889,7 +5889,7 @@
       "promotionPolicy": "Candidate evidence never mutates or promotes a catalog row automatically"
     }
   ],
-  "retainedCatalogDebtHash": "7f3a2956e488a3338e4391bf2ebac25077550a6dd98c9b5b3c4d4bd6f2dfa3fe",
+  "retainedCatalogDebtHash": "6a2756237caf2211dcff3bcab71016dc7b808953c871feb0192961d9b9144877",
   "observations": [
     {
       "cardName": "Alliant Cashback Visa Signature Credit Card",
@@ -7442,9 +7442,354 @@
           "prefixSha256": "94eb1f687b2525a8e154ebfa96fac2cd0d2e25a98a014ca9846eb0ceeec13e0d"
         }
       }
+    },
+    {
+      "cardName": "Southwest Rapid Rewards Priority",
+      "cohort": "PROMOTED_VERIFIED",
+      "sourceOrigin": "CATALOG_ROW",
+      "sourceUrl": "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+      "claimSetHash": "890ee4c2d316493675aec115e6b309a0e68c8b1071a070eb7e9d59437548b670",
+      "rowFactHash": "a0c17e51545e8bfe9765708e7791b2b8d986950c835ee1c62a83fbb38eaee207",
+      "sourcePolicyHash": "251b7566c96dc6fff9948502a8fabb201f99b56c9ae817cdf1eb33167a568b14",
+      "algorithmVersion": "rewards-semantic-evidence-v6",
+      "observedAt": "2026-10-04T15:04:55.764Z",
+      "fetchStatus": "OK",
+      "httpStatus": 200,
+      "finalUrl": "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+      "finalHost": "creditcards.chase.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "creditcards.chase.com"
+      ],
+      "contentType": "text/html;charset=utf-8",
+      "contentBytes": 193095,
+      "etag": "\"2df92-65ccf9f2d047c\"",
+      "lastModified": "Thu, 01 Oct 2026 23:17:38 GMT",
+      "evidenceCapture": {
+        "format": "normalized-json-gzip-base64-v1",
+        "captureVersion": "rewards-normalized-capture-v3",
+        "uncompressedBytes": 170719,
+        "captureHash": "0f0ba75e474866f1120ff2e961d1d38ed97735605c1b20c3fd1fa5b32786a70b",
+        "payload": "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"
+      },
+      "semanticStatus": "VERIFIED",
+      "semanticReason": null,
+      "contentHash": "a4c07bbe5205097995e4473a2e097228a4223df474471fb8664ad74de5556ee1",
+      "normalizedTextLength": 47602,
+      "normalizedBlockCount": 228,
+      "identityProof": {
+        "status": "PROVED",
+        "expectedTerms": [
+          "southwest",
+          "rapid",
+          "priority"
+        ],
+        "matchedTerms": [
+          "southwest",
+          "rapid",
+          "priority"
+        ],
+        "minimumTerms": 3,
+        "requiresExactPhrase": false,
+        "exactPhraseProof": {
+          "status": "PROVED",
+          "phrase": "southwest rapid rewards priority",
+          "matchedPhrase": "southwest rapid rewards priority",
+          "aliasUsed": false,
+          "excerpt": "southwest rapid rewards priority | earn",
+          "excerptHash": "a84c76d1180298c5f7370d757b62a23ff3a2ac17ced56b2329d91f02afd8e7f5"
+        },
+        "termResults": [
+          {
+            "term": "southwest",
+            "status": "PROVED",
+            "excerpt": "southwest rapid rewards priority | earn",
+            "excerptHash": "a84c76d1180298c5f7370d757b62a23ff3a2ac17ced56b2329d91f02afd8e7f5"
+          },
+          {
+            "term": "rapid",
+            "status": "PROVED",
+            "excerpt": "southwest rapid rewards priority | earn",
+            "excerptHash": "a84c76d1180298c5f7370d757b62a23ff3a2ac17ced56b2329d91f02afd8e7f5"
+          },
+          {
+            "term": "priority",
+            "status": "PROVED",
+            "excerpt": "southwest rapid rewards priority | earn",
+            "excerptHash": "a84c76d1180298c5f7370d757b62a23ff3a2ac17ced56b2329d91f02afd8e7f5"
+          }
+        ]
+      },
+      "claimResults": [
+        {
+          "claimId": "bonus:0:category:0:travel",
+          "status": "PROVED",
+          "matchedAnchor": "airlines",
+          "matchedValueToken": "4 x",
+          "excerpt": "plus, earn 4 x points on southwest airlines purchases and 2 x points at gas stations and restaurants",
+          "excerptHash": "9ab468e822b310ea8eb12bc223de2627aafb4fb251641c45f6211fa09d6f5693",
+          "evidenceBlockHash": "2a5c5ca1afdbeffbacde46f2ab86450b30d580281164ca6a9139e5c259858014"
+        },
+        {
+          "claimId": "rate:catch-all",
+          "status": "PROVED",
+          "matchedAnchor": "all other purchases",
+          "matchedValueToken": "1 point",
+          "excerpt": "earn 1 point for each dollar spent on all other purchases",
+          "excerptHash": "e29470c4d5710e00af90519876cf9969aa4688aa718e5936fd2bcd63eb3c67c8",
+          "evidenceBlockHash": "8cc76c52e7662aa78491f495a7f07cc1533268ff8029fa316449ed78cfa2826f"
+        },
+        {
+          "claimId": "rate:dining",
+          "status": "PROVED",
+          "matchedAnchor": "restaurants",
+          "matchedValueToken": "2 x",
+          "excerpt": "plus, earn 4 x points on southwest airlines purchases and 2 x points at gas stations and restaurants",
+          "excerptHash": "9ab468e822b310ea8eb12bc223de2627aafb4fb251641c45f6211fa09d6f5693",
+          "evidenceBlockHash": "2a5c5ca1afdbeffbacde46f2ab86450b30d580281164ca6a9139e5c259858014"
+        },
+        {
+          "claimId": "rate:gas",
+          "status": "PROVED",
+          "matchedAnchor": "gas",
+          "matchedValueToken": "2 x",
+          "excerpt": "plus, earn 4 x points on southwest airlines purchases and 2 x points at gas stations and restaurants",
+          "excerptHash": "9ab468e822b310ea8eb12bc223de2627aafb4fb251641c45f6211fa09d6f5693",
+          "evidenceBlockHash": "2a5c5ca1afdbeffbacde46f2ab86450b30d580281164ca6a9139e5c259858014"
+        }
+      ],
+      "acquisition": {
+        "schemaVersion": 1,
+        "kind": "ACCOUNTED_ACQUISITION_V1",
+        "grantId": "approved-catalog-refresh-1250-20261004",
+        "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
+        "test": false,
+        "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+        "runNonce": "bde836c13c669fa2e9d837432b8a4d61",
+        "attemptId": "02f45e45997d3cabedea07547c07ab29",
+        "timeoutMs": 8000,
+        "starts": [
+          {
+            "type": "START",
+            "at": "2026-10-04T15:04:55.396Z",
+            "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+            "host": "creditcards.chase.com",
+            "transport": "accounted:02f45e45997d3cabedea07547c07ab29:1"
+          }
+        ],
+        "baseline": {
+          "starts": 468,
+          "byteLength": 66205,
+          "prefixSha256": "02a31c7af130e1bcb2ad1596e317c79188e24989ca75c63e603ca1217bf96140"
+        }
+      }
+    },
+    {
+      "cardName": "Synchrony Premier World Mastercard",
+      "cohort": "PROMOTED_VERIFIED",
+      "sourceOrigin": "CATALOG_ROW",
+      "sourceUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+      "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
+      "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e",
+      "algorithmVersion": "rewards-semantic-evidence-v6",
+      "observedAt": "2026-10-04T15:04:57.688Z",
+      "fetchStatus": "OK",
+      "httpStatus": 200,
+      "finalUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
+      "finalHost": "www.synchrony.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.synchrony.com"
+      ],
+      "contentType": "text/html; charset=UTF-8",
+      "contentBytes": 143115,
+      "etag": null,
+      "lastModified": "Thu, 01 Oct 2026 05:19:55 GMT",
+      "evidenceCapture": {
+        "format": "normalized-json-gzip-base64-v1",
+        "captureVersion": "rewards-normalized-capture-v3",
+        "uncompressedBytes": 74226,
+        "captureHash": "ed673c12976e22274388fbde190d9edad4892704368846a7035f584624c99830",
+        "payload": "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"
+      },
+      "semanticStatus": "VERIFIED",
+      "semanticReason": null,
+      "contentHash": "d27c9d35c62dab5105c01b850dad9a5206fae106008a817f4025025756ab5289",
+      "normalizedTextLength": 10192,
+      "normalizedBlockCount": 252,
+      "identityProof": {
+        "status": "PROVED",
+        "expectedTerms": [
+          "synchrony",
+          "premier"
+        ],
+        "matchedTerms": [
+          "synchrony",
+          "premier"
+        ],
+        "minimumTerms": 2,
+        "requiresExactPhrase": false,
+        "exactPhraseProof": {
+          "status": "PROVED",
+          "phrase": "synchrony premier world mastercard",
+          "matchedPhrase": "synchrony premier world mastercard",
+          "aliasUsed": false,
+          "excerpt": "synchrony premier world mastercard | synchrony premier world mastercard",
+          "excerptHash": "625c81943e2aeb8d1958991ce1720c6fd99d6de06ddf622e9d9260d60cc8127c"
+        },
+        "termResults": [
+          {
+            "term": "synchrony",
+            "status": "PROVED",
+            "excerpt": "synchrony premier world mastercard | synchrony premier world mastercard",
+            "excerptHash": "625c81943e2aeb8d1958991ce1720c6fd99d6de06ddf622e9d9260d60cc8127c"
+          },
+          {
+            "term": "premier",
+            "status": "PROVED",
+            "excerpt": "synchrony premier world mastercard | synchrony premier world mastercard",
+            "excerptHash": "625c81943e2aeb8d1958991ce1720c6fd99d6de06ddf622e9d9260d60cc8127c"
+          }
+        ]
+      },
+      "claimResults": [
+        {
+          "claimId": "rate:catch-all",
+          "status": "PROVED",
+          "matchedAnchor": "every purchase",
+          "matchedValueToken": "2%",
+          "excerpt": "enjoy the extraordinary reward of earning 2% cash back on every purchase",
+          "excerptHash": "bd3ab332dcd46bca1b17e7839f88c9def99598b8a5a9b49a90f959af8fd03dc9",
+          "evidenceBlockHash": "3c64d004c624ce4190247a3ed810330afdd9746a5dd61e95532ce806383b9499"
+        }
+      ],
+      "acquisition": {
+        "schemaVersion": 1,
+        "kind": "ACCOUNTED_ACQUISITION_V1",
+        "grantId": "approved-catalog-refresh-1250-20261004",
+        "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
+        "test": false,
+        "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+        "runNonce": "bde836c13c669fa2e9d837432b8a4d61",
+        "attemptId": "e626035c632808f7858827f0777f8092",
+        "timeoutMs": 8000,
+        "starts": [
+          {
+            "type": "START",
+            "at": "2026-10-04T15:04:57.407Z",
+            "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+            "host": "www.synchrony.com",
+            "transport": "accounted:e626035c632808f7858827f0777f8092:1"
+          }
+        ],
+        "baseline": {
+          "starts": 469,
+          "byteLength": 66422,
+          "prefixSha256": "9a855c400cfd55eb715632d26cea1eae0df5e3b5227ed90c0d62c7cd2bb31762"
+        }
+      }
+    },
+    {
+      "cardName": "T-Mobile Visa",
+      "cohort": "PROMOTED_VERIFIED",
+      "sourceOrigin": "CATALOG_ROW",
+      "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+      "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+      "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
+      "algorithmVersion": "rewards-semantic-evidence-v6",
+      "observedAt": "2026-10-04T15:04:59.873Z",
+      "fetchStatus": "OK",
+      "httpStatus": 200,
+      "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "finalHost": "www.capitalone.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.capitalone.com"
+      ],
+      "contentType": "text/html",
+      "contentBytes": 813626,
+      "etag": "W/\"833ba34bd13ddec1a8719f4cafbeb423\"",
+      "lastModified": "Sat, 03 Oct 2026 16:31:53 GMT",
+      "evidenceCapture": {
+        "format": "normalized-json-gzip-base64-v1",
+        "captureVersion": "rewards-normalized-capture-v3",
+        "uncompressedBytes": 40970,
+        "captureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+        "payload": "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"
+      },
+      "semanticStatus": "VERIFIED",
+      "semanticReason": null,
+      "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+      "normalizedTextLength": 7784,
+      "normalizedBlockCount": 116,
+      "identityProof": {
+        "status": "PROVED",
+        "expectedTerms": [
+          "t-mobile"
+        ],
+        "matchedTerms": [
+          "t-mobile"
+        ],
+        "minimumTerms": 1,
+        "requiresExactPhrase": true,
+        "exactPhraseProof": {
+          "status": "PROVED",
+          "phrase": "t-mobile visa",
+          "matchedPhrase": "t-mobile visa",
+          "aliasUsed": false,
+          "excerpt": "t-mobile visa credit card | capital one | credit cards checking savings auto business commercial benefits tools",
+          "excerptHash": "bb1cf5d974f720297e62753125af01940c4a8d5ab3066b1f55ae57ce015426dd"
+        },
+        "termResults": [
+          {
+            "term": "t-mobile",
+            "status": "PROVED",
+            "excerpt": "t-mobile visa credit card | capital one | credit cards checking savings auto business commercial benefits tools",
+            "excerptHash": "bb1cf5d974f720297e62753125af01940c4a8d5ab3066b1f55ae57ce015426dd"
+          }
+        ]
+      },
+      "claimResults": [
+        {
+          "claimId": "rate:catch-all",
+          "status": "PROVED",
+          "matchedAnchor": "every purchase",
+          "matchedValueToken": "2%",
+          "excerpt": "capital one t-mobile visa earn 2% in rewards on every purchase, every day and 5% in rewards on t-mobile purchases",
+          "excerptHash": "6c2737171255c0b42f028c7776466e5554ab0409ce676769d2ce099081854263",
+          "evidenceBlockHash": "c4fb150df9b401a282c0c0d14f923e3eedb3ec299c6f5715dbc251d9b2f9a217"
+        }
+      ],
+      "acquisition": {
+        "schemaVersion": 1,
+        "kind": "ACCOUNTED_ACQUISITION_V1",
+        "grantId": "approved-catalog-refresh-1250-20261004",
+        "ledgerIdentity": "4a9fc9ae890213e0f3f93f497dcbcd6b58b8ae6f3e491333401de99fbfc661ea",
+        "test": false,
+        "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+        "runNonce": "bde836c13c669fa2e9d837432b8a4d61",
+        "attemptId": "ea92817f58a7599d535a42b4eea5384b",
+        "timeoutMs": 8000,
+        "starts": [
+          {
+            "type": "START",
+            "at": "2026-10-04T15:04:59.418Z",
+            "campaign": "rewards-evidence-acquisition/v1:bde836c13c669fa2e9d837432b8a4d61",
+            "host": "www.capitalone.com",
+            "transport": "accounted:ea92817f58a7599d535a42b4eea5384b:1"
+          }
+        ],
+        "baseline": {
+          "starts": 470,
+          "byteLength": 66635,
+          "prefixSha256": "ff9c51fa9cacacba63b423ebcfaef93636eecd1e462a1eda07f1b3a85324e994"
+        }
+      }
     }
   ],
-  "observationsHash": "c730612bd59903ebd441c50486cedf87972e305d068c1a24164ecba0ad04439a",
+  "observationsHash": "3ef954d5d3176fe62e779446a8b4ac6091f3dd1e13adc30e9a9f435357753aef",
   "reconciliationPolicy": {
     "schemaVersion": 5,
     "parserSourceIdentity": {
@@ -7712,59 +8057,12 @@
       },
       "sourceHash": "c892af610a4b1ac2c315813c4ac8da08033c6fefecd1b1177077eaa9aa8b246f"
     },
-    "semanticProfiles": [
-      {
-        "profileId": "COSTCO_V5_TO_V6_EXACT_DERIVATIVE",
-        "status": "DERIVATIVE_PARSER_BINDING_ONLY",
-        "mappings": [
-          {
-            "cardName": "Costco Anywhere Visa Business Card by Citi",
-            "disposition": "EXACT_DERIVATIVE",
-            "historical": {
-              "algorithmVersion": "rewards-semantic-evidence-v5",
-              "cardName": "Costco Anywhere Visa Business Card by Citi",
-              "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
-              "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
-              "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38",
-              "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card"
-            },
-            "current": {
-              "algorithmVersion": "rewards-semantic-evidence-v6",
-              "cardName": "Costco Anywhere Visa Business Card by Citi",
-              "claimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
-              "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
-              "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38",
-              "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card"
-            }
-          },
-          {
-            "cardName": "Costco Anywhere Visa Card by Citi",
-            "disposition": "EXACT_DERIVATIVE",
-            "historical": {
-              "algorithmVersion": "rewards-semantic-evidence-v5",
-              "cardName": "Costco Anywhere Visa Card by Citi",
-              "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
-              "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
-              "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
-              "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"
-            },
-            "current": {
-              "algorithmVersion": "rewards-semantic-evidence-v6",
-              "cardName": "Costco Anywhere Visa Card by Citi",
-              "claimSetHash": "ba8c650c86e7c5a4d36642012f7be5eb18f88b0dc88305b6b4d675e17d0795fb",
-              "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
-              "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
-              "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"
-            }
-          }
-        ]
-      }
-    ]
+    "semanticProfiles": []
   },
   "predecessorReference": {
     "schemaVersion": 2,
-    "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
-    "parentByteLength": 3239448
+    "parentArtifactHash": "340981a672dcc4d0c14ae88437b2022e11d93d8f6362f6ca56199737df9aeb76",
+    "parentByteLength": 3734811
   },
   "retainedHistory": [
     {
@@ -28559,12 +28857,48 @@
   "retainedHistoryHash": "d93bf0b1b0b8bbe8b6e86e85e0b9bcd532b9c15f0736079fa6d5c2d1e4203df6",
   "policyDebt": [],
   "policyDebtHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "retainedResolutions": [
+    {
+      "schemaVersion": 1,
+      "cardName": "Southwest Rapid Rewards Priority",
+      "attemptId": "02f45e45997d3cabedea07547c07ab29",
+      "startsSha256": "8ab500cae3f7cf3b1971c80ba1b453c9b459ab5f389b87e0f5ad2e15c938079d",
+      "history": {
+        "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+        "parentObservationHash": "6b62cca61c4837a30d06465bf6c236487ba97cef919b17e5d7b50b9ec0f00d89"
+      },
+      "resolvedAt": "2026-10-04T15:04:52.299Z"
+    },
+    {
+      "schemaVersion": 1,
+      "cardName": "Synchrony Premier World Mastercard",
+      "attemptId": "e626035c632808f7858827f0777f8092",
+      "startsSha256": "f850e261e5f7e61fd53f9d3aeaf241f47541f7eedb3bc04068d7b581a8cc7e20",
+      "history": {
+        "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+        "parentObservationHash": "4191dd9e7af2c80b5b658033d3933e13f759bc627b1f7237a9bc87efff78b6cc"
+      },
+      "resolvedAt": "2026-10-04T15:04:52.299Z"
+    },
+    {
+      "schemaVersion": 1,
+      "cardName": "T-Mobile Visa",
+      "attemptId": "ea92817f58a7599d535a42b4eea5384b",
+      "startsSha256": "c5fc13e9b277c0792838e80dd939af2df8261fd3226320416e8b78b87c5b74f8",
+      "history": {
+        "parentArtifactHash": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+        "parentObservationHash": "72300adef3d05bff0d3ea6e7d4608b5bfb0f429207e1de77963180d2fc38d1fc"
+      },
+      "resolvedAt": "2026-10-04T15:04:52.299Z"
+    }
+  ],
+  "retainedResolutionsHash": "0f623078d02a5431b76fc83ded41cb9e24f72623ec141370a7dc94e70c739d74",
   "accounting": {
-    "parentObservationCount": 220,
-    "currentObservationCount": 12,
+    "parentObservationCount": 12,
+    "currentObservationCount": 15,
     "retainedHistoryCount": 220,
     "policyDebtCount": 0,
-    "missingCurrentTargetCount": 312,
+    "missingCurrentTargetCount": 309,
     "missingCurrentTargetCardNames": [
       "1.67% Cash/Back Visa",
       "AAA Daily Advantage Visa Signature Credit Card",
@@ -28801,14 +29135,11 @@
       "Southwest Rapid Rewards Performance Business",
       "Southwest Rapid Rewards Premier",
       "Southwest Rapid Rewards Premier Business",
-      "Southwest Rapid Rewards Priority",
       "Spark Cash Plus",
       "Spark Cash Select",
       "Spark Miles Select",
       "Spark Miles for Business",
       "Stand By Me Visa",
-      "Synchrony Premier World Mastercard",
-      "T-Mobile Visa",
       "TD Business Solutions Credit Card",
       "TD Cash Credit Card",
       "TD Clear Credit Card",
@@ -28879,1120 +29210,96 @@
       "cashRewards Credit Card",
       "nRewards Secured Credit Card"
     ],
-    "dispositionCount": 220
+    "dispositionCount": 15,
+    "retainedResolutionCount": 3
   },
   "dispositions": [
     {
-      "cardName": "1.67% Cash/Back Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "AAA Daily Advantage Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "AAA Travel Advantage Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "AT&T Points Plus Card From Citi",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Aer Lingus Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Aeroplan",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Air France KLM Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Alaska Airlines Visa Business card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Alaska Airlines Visa Signature credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
       "cardName": "Alliant Cashback Visa Signature Credit Card",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Allways Rewards Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amazon Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amazon Business Prime Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amazon Store Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "American Airlines AAdvantage MileUp Card",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Blue Business Cash Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Blue Business Plus Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Blue Cash Everyday Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Blue Cash Preferred Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Business Gold Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Gold Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "American Express Graphite Business Cash Unlimited Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amex EveryDay Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amex EveryDay Preferred Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amtrak Guest Rewards Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Amtrak Guest Rewards Preferred Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Andrews FCU Titanium Rewards Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Apple Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Apple FCU Platinum",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Apple FCU Signature Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Atmos Rewards Summit Visa Infinite Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "BECU Cash Back Credit Card",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "BECU Low Rate Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "BMO Cash Back Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "BMO Wealth Management Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "BP Rewards Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bank of America Customized Cash Rewards credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bank of America Premium Rewards Elite credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bank of America Premium Rewards credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bank of America Travel Rewards credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bank of America Unlimited Cash Rewards credit card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bilt Blue Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bilt Obsidian Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bilt Palladium Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Bilt World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "BlockFi Rewards Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "British Airways Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Business Advantage Customized Cash Rewards Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Business Advantage Travel Rewards World Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Business Advantage Unlimited Cash Rewards Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Capital One Spark Classic for Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Freedom",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Freedom Flex",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Freedom Unlimited",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Sapphire Preferred",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Sapphire Reserve",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chase Slate Edge",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Chime Credit Builder Visa Secured Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Choice Privileges Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Choice Privileges Select Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi / AAdvantage Business World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi / AAdvantage Executive World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi / AAdvantage Globe Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi / AAdvantage Platinum Select World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Custom Cash Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Double Cash Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Prestige Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Strata Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Strata Elite Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citi Strata Premier Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citizens Cash Back Plus World Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Citizens Clear Value Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Costco Anywhere Visa Business Card by Citi",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Costco Anywhere Visa Card by Citi",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Blue American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Gold American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Gold Business American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Platinum American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Platinum Business American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Reserve American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Delta SkyMiles Reserve Business American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Disney Inspire Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Disney Premier Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Disney Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Emirates Skywards Premium World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Emirates Skywards Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Exxon Mobil Smart Card+ Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "FNBO Evergreen Rewards Visa Card",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "FNBO Getaway Rewards Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Fifth Third 1% Cash/Back Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Fifth Third Preferred Cash/Back Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Fifth Third Private Bank Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "First Citizens Rewards Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "First Citizens Smart Option Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Fred Meyer Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Fry's Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Harris Teeter Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Hilton Honors American Express Aspire Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Hilton Honors American Express Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Hilton Honors American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Hilton Honors American Express Surpass Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Holland America Line Rewards Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Huntington Cashback Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Huntington Voice Business Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Huntington Voice Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Huntington Voice Rewards Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "IHG One Rewards Premier",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "IHG One Rewards Premier Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "IHG One Rewards Traveler",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Iberia Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Ink Business Cash",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Ink Business Preferred",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Ink Business Premier",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Ink Business Unlimited",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "JetBlue Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "KeyBank Business Rewards Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "KeyBank Key2More Rewards Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "KeyBank Latitude Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "King Soopers Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Kroger Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "L.L.Bean Mastercard",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Lowe's Advantage Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Lowe's Business Rewards Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "M&T Business Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "M&T Visa Credit Card with Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "M&T Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Mariano's Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Marriott Bonvoy Bevy American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Marriott Bonvoy Bold",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Marriott Bonvoy Boundless",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Marriott Bonvoy Bountiful",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Marriott Bonvoy Brilliant American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Menards BIG Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Miles & More World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Mission Lane Cash Back Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Mission Lane Visa Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "More Rewards American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "My Best Buy Credit Cards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "MyLowe's Pro Rewards American Express Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Nexo Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Norwegian Cruise Line World Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "One Key Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "One Key+ Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "OnePay CashRewards World Mastercard",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "PNC Spend Wise Visa Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "PayPal Cashback Mastercard",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "PenFed Power Cash Rewards Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Pick 'n Save Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Platinum Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Priceline VIP Rewards Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Prime Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Prime Visa",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Princess Cruises Rewards Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Quicksilver Cash Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Ralphs Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Regions Cash Rewards Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Regions Life Visa Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Regions Prestige Visa Signature",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Royal ONE Plus Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Royal ONE Visa Signature Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Santander Sphere",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Santander Ultimate Cash Back",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Sapphire Reserve for Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Savor Cash Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "SchoolsFirst FCU Inspire Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "SchoolsFirst FCU Rewards Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Signify Business Cash Card by Wells Fargo",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Smith's Rewards World Elite Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "SoFi Smart Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Sofi Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Southwest Rapid Rewards Performance Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Southwest Rapid Rewards Plus",
-      "disposition": "REPLACED_BY_NEW_OBSERVATION",
-      "retained": true
-    },
-    {
-      "cardName": "Southwest Rapid Rewards Premier",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Southwest Rapid Rewards Premier Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "CURRENT",
+      "retained": false
     },
     {
       "cardName": "Southwest Rapid Rewards Priority",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Spark Cash Plus",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Spark Cash Select",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
+      "retained": false
     },
     {
       "cardName": "Synchrony Premier World Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
+      "retained": false
     },
     {
       "cardName": "T-Mobile Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "TD Business Solutions Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "TD Cash Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "TD Double Up Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "TSC Store Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "TSC Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "The Business Platinum Card from American Express",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "The Platinum Card from American Express",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "The Plum Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Altitude Connect Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Altitude Go Secured Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Altitude Go Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Amazon Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Business Leverage Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Cash+ Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Shopper Cash Rewards Visa Signature Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "U.S. Bank Triple Cash Rewards Visa Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Club Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Club Infinite",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Explorer",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Gateway",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "United Quest",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Upgrade Cash Rewards Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Upgrade Triple Cash Rewards Visa",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Venture Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Venture X Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Venture X Rewards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Verizon Visa Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Visa Signature Flagship Rewards Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Walgreens Mastercard",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wayfair's Credit Cards",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wells Fargo Active Cash Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wells Fargo Autograph Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wells Fargo Autograph Journey Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "World of Hyatt",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "World of Hyatt Business",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wyndham Rewards Earner Business Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wyndham Rewards Earner Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "Wyndham Rewards Earner Plus Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "X1 Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
-    },
-    {
-      "cardName": "cashRewards Credit Card",
-      "disposition": "SEMANTIC_SUCCESSOR_REQUIRED",
-      "retained": true
+      "disposition": "RESOLVED_FROM_RETAINED_HISTORY",
+      "retained": false
     }
   ],
   "summary": {
     "totalRowCount": 324,
     "promotedRowCount": 154,
-    "verifiedPromotedCount": 12,
-    "promotedDebtCount": 142,
+    "verifiedPromotedCount": 15,
+    "promotedDebtCount": 139,
     "exactCandidateDebtCount": 66,
     "semanticallyVerifiedCandidateDebtCount": 0,
     "unmatchedDebtCount": 104,
-    "observedRowCount": 12,
-    "fetchedThisRun": 12,
+    "observedRowCount": 15,
+    "fetchedThisRun": 3,
     "replayedThisRun": 0
   }
 }
