@@ -12,131 +12,99 @@ import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
   {
-    "id": "bofa-customized-cash-200-1000-90-bonus-review",
-    "cardName": "Bank of America Customized Cash Rewards credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
+    "id": "citi-aadvantage-business-65000-4000-120-bonus-review",
+    "cardName": "Citi / AAdvantage Business World Elite Mastercard",
+    "url": "https://www.citi.com/credit-cards/citi-aadvantage-business-credit-card",
     "hosts": [
-      "www.bankofamerica.com"
+      "www.citi.com"
     ]
   },
   {
-    "id": "bofa-unlimited-cash-200-1000-90-bonus-review",
-    "cardName": "Bank of America Unlimited Cash Rewards credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/unlimited-cash-back-credit-card/",
+    "id": "citi-aadvantage-mileup-15000-500-90-bonus-review",
+    "cardName": "American Airlines AAdvantage MileUp Card",
+    "url": "https://creditcards.aa.com/credit-cards/citi-mileup-card-american-airlines-direct/",
     "hosts": [
-      "www.bankofamerica.com"
+      "creditcards.aa.com"
     ]
   },
   {
-    "id": "bofa-premium-rewards-60000-4000-90-bonus-review",
-    "cardName": "Bank of America Premium Rewards credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
+    "id": "barclays-wyndham-earner-business-45000-3000-90-bonus-review",
+    "cardName": "Wyndham Rewards Earner Business Card",
+    "url": "https://www.wyndhamrewardscreditcard.com/earner-business-card/",
     "hosts": [
-      "www.bankofamerica.com"
+      "www.wyndhamrewardscreditcard.com"
     ]
   },
   {
-    "id": "bofa-travel-rewards-25000-1000-90-bonus-review",
-    "cardName": "Bank of America Travel Rewards credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/travel-rewards-credit-card/",
+    "id": "barclays-emirates-premium-70000-3000-90-bonus-review",
+    "cardName": "Emirates Skywards Premium World Elite Mastercard",
+    "url": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-premium-world-elite-mastercard/",
     "hosts": [
-      "www.bankofamerica.com"
+      "cards.barclaycardus.com"
     ]
   },
   {
-    "id": "bofa-premium-rewards-elite-75000-5000-90-bonus-review",
-    "cardName": "Bank of America Premium Rewards Elite credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/",
+    "id": "barclays-emirates-rewards-40000-3000-90-bonus-review",
+    "cardName": "Emirates Skywards Rewards World Elite Mastercard",
+    "url": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-rewards-world-elite-mastercard/",
     "hosts": [
-      "www.bankofamerica.com"
+      "cards.barclaycardus.com"
     ]
   },
   {
-    "id": "wells-fargo-active-cash-200-500-90-bonus-review",
-    "cardName": "Wells Fargo Active Cash Card",
-    "url": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
+    "id": "barclays-princess-20000-princess-points-1000-90-bonus-review",
+    "cardName": "Princess Cruises Rewards Visa Card",
+    "url": "https://cards.barclaycardus.com/banking/credit-card/princess/visa-signature/co-brand-partner-site/fa2c9fe2-570f-4194-83e3-8db3ed2700b7?referrerid=PCLFAQ",
     "hosts": [
-      "www.wellsfargo.com"
+      "cards.barclaycardus.com"
     ]
   },
   {
-    "id": "wells-fargo-autograph-20000-1000-90-bonus-review",
-    "cardName": "Wells Fargo Autograph Card",
-    "url": "https://www.wellsfargo.com/credit-cards/autograph-visa/terms/",
+    "id": "barclays-holland-america-20000-1000-90-bonus-review",
+    "cardName": "Holland America Line Rewards Visa Card",
+    "url": "https://www.hollandamerica.com/en/us/cruise-deals/deals-card-configuration/VISACC",
     "hosts": [
-      "www.wellsfargo.com"
+      "www.hollandamerica.com"
     ]
   },
   {
-    "id": "wells-fargo-autograph-journey-60000-4000-90-bonus-review",
-    "cardName": "Wells Fargo Autograph Journey Card",
-    "url": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
+    "id": "barclays-jetblue-10000-1000-90-bonus-review",
+    "cardName": "JetBlue Card",
+    "url": "https://cards.barclaycardus.com/banking/cards/jetblue-card/",
     "hosts": [
-      "www.wellsfargo.com"
+      "cards.barclaycardus.com"
     ]
   },
   {
-    "id": "wells-fargo-signify-business-cash-500-5000-90-bonus-review",
-    "cardName": "Signify Business Cash Card by Wells Fargo",
-    "url": "https://www.wellsfargo.com/biz/business-credit/credit-cards/signify-business-cash-credit-card-terms-conditions/",
+    "id": "aaa-daily-advantage-100-1000-90-bonus-review",
+    "cardName": "AAA Daily Advantage Visa Signature Credit Card",
+    "url": "https://www.ace.aaa.com/financial/aaa-credit-card/daily-advantage-card.html",
     "hosts": [
-      "www.wellsfargo.com"
+      "www.ace.aaa.com"
     ]
   },
   {
-    "id": "bofa-business-advantage-unlimited-cash-500-5000-90-bonus-review",
-    "cardName": "Business Advantage Unlimited Cash Rewards Mastercard",
-    "url": "https://business.bankofamerica.com/en/credit-cards",
+    "id": "aaa-travel-advantage-100-1000-90-bonus-review",
+    "cardName": "AAA Travel Advantage Visa Signature Credit Card",
+    "url": "https://www.hoosier.aaa.com/financial/visa-credit-card",
     "hosts": [
-      "business.bankofamerica.com"
+      "www.hoosier.aaa.com"
     ]
   },
   {
-    "id": "bofa-atmos-ascent-70000-2500-90-bonus-review",
-    "cardName": "Alaska Airlines Visa Signature credit card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-credit-card/",
+    "id": "penfed-power-cash-100-1500-90-bonus-review",
+    "cardName": "PenFed Power Cash Rewards Visa Signature",
+    "url": "https://www.penfed.org/credit-cards",
     "hosts": [
-      "www.bankofamerica.com"
+      "www.penfed.org"
     ]
   },
   {
-    "id": "bofa-air-france-klm-50000-2000-90-bonus-review",
-    "cardName": "Air France KLM Visa Signature Credit Card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+    "id": "verizon-visa-150-1500-90-bonus-review",
+    "cardName": "Verizon Visa Card",
+    "url": "https://www.verizon.com/financial-services/verizon-visa-card/",
     "hosts": [
-      "www.bankofamerica.com"
-    ]
-  },
-  {
-    "id": "bofa-allways-30000-1500-90-bonus-review",
-    "cardName": "Allways Rewards Visa Card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/allegiant-credit-card/",
-    "hosts": [
-      "www.bankofamerica.com"
-    ]
-  },
-  {
-    "id": "bofa-ncl-20000-1000-90-bonus-review",
-    "cardName": "Norwegian Cruise Line World Mastercard",
-    "url": "https://www.bankofamerica.com/credit-cards/products/norwegian-cruise-lines-credit-card/",
-    "hosts": [
-      "www.bankofamerica.com"
-    ]
-  },
-  {
-    "id": "bofa-royal-one-30000-1500-90-bonus-review",
-    "cardName": "Royal ONE Visa Signature Credit Card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
-    "hosts": [
-      "www.bankofamerica.com"
-    ]
-  },
-  {
-    "id": "bofa-royal-one-plus-60000-2500-90-bonus-review",
-    "cardName": "Royal ONE Plus Visa Signature Credit Card",
-    "url": "https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/",
-    "hosts": [
-      "www.bankofamerica.com"
+      "www.verizon.com"
     ]
   }
 ];

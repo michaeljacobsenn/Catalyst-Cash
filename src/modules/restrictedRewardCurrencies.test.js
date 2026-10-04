@@ -39,14 +39,14 @@ describe("restricted reward programs", () => {
     for (const name of ["L.L.Bean Visa", "Capital One Quicksilver", "T-Mobile", "Costco Anywhere Visa Card by Citi"]) {
       expect(restrictedRewardCurrencyForCard(name, "CASH")).toBeNull();
     }
-    // Each program names real catalog rows that still carry CASH (their receipt binds it).
+    // Each program names the source-corrected catalog currency bound by its current receipt.
     const named = Object.entries(RESTRICTED_REWARD_CURRENCIES).flatMap(([program, { cardKeys }]) => cardKeys.map((key) => [key, program]));
     expect(named).toEqual([[LLBEAN, "LLBEAN_BEAN_BUCKS"], [TMOBILE, "TMOBILE_REWARDS"]]);
     // Every program names at least one card, and no card is named by two programs.
     for (const { cardKeys } of Object.values(RESTRICTED_REWARD_CURRENCIES)) expect(cardKeys.length).toBeGreaterThan(0);
     expect(new Set(named.map(([key]) => key)).size).toBe(named.length);
     for (const [key, program] of named) {
-      expect(REWARDS_CATALOG[key].currency).toBe("CASH");
+      expect(REWARDS_CATALOG[key].currency).toBe(program);
       expect(isRestrictedRewardCurrency(program)).toBe(true);
       expect(getResolvedCatalogCard(key).rules.currency).toBe(program);
     }
@@ -56,9 +56,13 @@ describe("restricted reward programs", () => {
     expect(isRestrictedRewardCurrency("ONEKEY_CASH")).toBe(false);
   });
 
-  it("leave the raw catalog rows and the bound evidence receipt untouched", () => {
+  it("bind the receipt to the corrected program and refuse a raw cash reclassification", () => {
     expect(validateRewardsEvidenceReceipt(getActiveRewardsEvidenceReceipt(), REWARDS_CATALOG)).toBe(true);
-    expect(getActiveRewardsEvidenceReceipt().rows[LLBEAN].resolvedRow.currency).toBe("CASH");
+    expect(getActiveRewardsEvidenceReceipt().rows[LLBEAN].resolvedRow.currency).toBe("LLBEAN_BEAN_BUCKS");
+    expect(getActiveRewardsEvidenceReceipt().rows[TMOBILE].resolvedRow.currency).toBe("TMOBILE_REWARDS");
+    expect(validateRewardsEvidenceReceipt(getActiveRewardsEvidenceReceipt(), { ...REWARDS_CATALOG,
+      [LLBEAN]: { ...REWARDS_CATALOG[LLBEAN], currency: "CASH" },
+    })).toBe(false);
   });
 
   it("are shown at face value with the restriction, never as cash back or points", () => {
