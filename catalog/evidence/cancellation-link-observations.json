@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T16:13:40.780Z",
+  "generatedAt": "2026-10-04T16:19:29.990Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -1562,7 +1562,7 @@
       "aliases": [
         "dazn"
       ],
-      "observedAt": "2026-09-11T00:18:30.334Z",
+      "observedAt": "2026-10-04T16:19:18.902Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1579,7 +1579,7 @@
       "aliases": [
         "deezer"
       ],
-      "observedAt": "2026-09-11T00:18:30.414Z",
+      "observedAt": "2026-10-04T16:19:19.369Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1597,7 +1597,7 @@
       "aliases": [
         "discovery+"
       ],
-      "observedAt": "2026-09-11T00:18:30.743Z",
+      "observedAt": "2026-10-04T16:19:20.333Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1616,7 +1616,7 @@
         "disney plus",
         "disney+"
       ],
-      "observedAt": "2026-09-11T00:18:30.745Z",
+      "observedAt": "2026-10-04T16:19:21.211Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1634,7 +1634,7 @@
       "aliases": [
         "dollar shave club"
       ],
-      "observedAt": "2026-09-11T00:18:30.912Z",
+      "observedAt": "2026-10-04T16:19:22.161Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1653,7 +1653,7 @@
       "aliases": [
         "dropbox"
       ],
-      "observedAt": "2026-09-11T00:18:30.988Z",
+      "observedAt": "2026-10-04T16:19:23.990Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1671,7 +1671,7 @@
       "aliases": [
         "duolingo"
       ],
-      "observedAt": "2026-09-11T00:18:31.287Z",
+      "observedAt": "2026-10-04T16:19:24.861Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1690,7 +1690,7 @@
         "ea play",
         "electronic arts"
       ],
-      "observedAt": "2026-09-11T00:18:31.383Z",
+      "observedAt": "2026-10-04T16:19:25.313Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1707,7 +1707,7 @@
       "aliases": [
         "equinox"
       ],
-      "observedAt": "2026-09-11T00:18:31.689Z",
+      "observedAt": "2026-10-04T16:19:26.299Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1728,7 +1728,7 @@
       "aliases": [
         "esporta"
       ],
-      "observedAt": "2026-09-11T00:18:31.822Z",
+      "observedAt": "2026-10-04T16:19:28.592Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
