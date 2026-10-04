@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T15:28:06.906Z",
+  "generatedAt": "2026-10-04T15:38:04.221Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -134,7 +134,7 @@
       "aliases": [
         "ring"
       ],
-      "observedAt": "2026-09-11T00:18:16.527Z",
+      "observedAt": "2026-10-04T15:38:01.972Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -152,7 +152,7 @@
       "aliases": [
         "tidal"
       ],
-      "observedAt": "2026-09-11T00:18:16.596Z",
+      "observedAt": "2026-10-04T15:38:02.655Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",

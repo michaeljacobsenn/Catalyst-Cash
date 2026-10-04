@@ -11,8 +11,12 @@ import { fetchRewardsEvidenceObservation, stableHash } from "./catalog-rewards-e
 import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
-  { id: "chase-q4-alternate", cardName: "Chase Freedom Flex", url: "https://www.chase.com/personal/credit-cards/freedom/freedomflex", hosts: ["creditcards.chase.com", "www.chase.com", "chase.com"] },
-  { id: "discover-q4-alternate", cardName: "Discover it Cash Back", url: "https://www.discover.com/credit-cards/card-smarts/what-are-discover-cash-back-bonus-categories/", hosts: ["www.discover.com", "discover.com"] },
+  { id: "chase-q4-news", cardName: "Chase Freedom Flex",
+    url: "https://media.chase.com/news/chase-freedom-2026-q4-categories",
+    hosts: ["media.chase.com", "www.chase.com", "chase.com"] },
+  { id: "discover-q4-program-alternate", cardName: "Discover it Cash Back",
+    url: "https://www.discover.com/credit-cards/cashback-bonus/cashback-calendar.html",
+    hosts: ["www.discover.com", "discover.com"] },
 ];
 const directory = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/source-quarter-research";
 if (currentRewardsAcquisitionGrant(APPROVED_ACQUISITION_LEDGER) !== CATALOG_REFRESH_GRANT_ID) throw new Error("approved source-refresh grant is not active");
@@ -25,7 +29,7 @@ for (const source of sources) {
   try {
     const target = { cardName: source.cardName, cohort: "RESEARCH_ONLY", sourceOrigin: "APPROVED_QUARTER_PROGRAM_RESEARCH",
       sourceUrl: source.url, allowedHosts: source.hosts, claims: [], claimSetHash: stableHash([]),
-      rowFactHash: stableHash({ quarter: "2026-Q4", program: source.id }), sourcePolicyHash: stableHash(source) };
+      rowFactHash: stableHash({ campaign: "approved-quarter-review", program: source.id }), sourcePolicyHash: stableHash(source) };
     const observation = await fetchRewardsEvidenceObservation(target, 8000, { accounted: {
       hop: (host, run) => scheduler(host, () => run(Date.now() + 8000)),
       transportScope: async run => {
