@@ -6,7 +6,7 @@ import {
 } from "./acquisition-approved-extension.mjs";
 
 export const CATALOG_REFRESH_GRANT_ID = "approved-catalog-refresh-1250-20261004";
-export const CATALOG_REFRESH_BATCH_CEILING = 713; // Reviewed 513-start batch + next bounded 200-start tranche.
+export const CATALOG_REFRESH_BATCH_CEILING = 913; // Reviewed exact 709-start snapshot + bounded 204-start tranche.
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const chain = () => validateSuccessorGrants(RECORDED_SUCCESSOR_GRANTS);
