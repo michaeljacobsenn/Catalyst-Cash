@@ -6814,10 +6814,6 @@
         "2026-Q4": {
           "categories": [],
           "status": "tba"
-        },
-        "2027-Q1": {
-          "categories": [],
-          "status": "tba"
         }
       },
       "lastReviewed": "2026-07-02",
@@ -6879,10 +6875,6 @@
           "verifiedAt": "2026-07-10"
         },
         "2026-Q4": {
-          "categories": [],
-          "status": "tba"
-        },
-        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
@@ -9178,10 +9170,6 @@
         "2026-Q4": {
           "categories": [],
           "status": "tba"
-        },
-        "2027-Q1": {
-          "categories": [],
-          "status": "tba"
         }
       },
       "lastReviewed": "2026-07-02",
@@ -9226,10 +9214,6 @@
           "notes": "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel."
         },
         "2026-Q4": {
-          "categories": [],
-          "status": "tba"
-        },
-        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
@@ -9300,10 +9284,6 @@
           "notes": "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel."
         },
         "2026-Q4": {
-          "categories": [],
-          "status": "tba"
-        },
-        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
