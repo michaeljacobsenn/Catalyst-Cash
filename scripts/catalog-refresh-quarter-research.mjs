@@ -12,75 +12,21 @@ import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
   {
-    "id": "capital-one-ventureone-business-50000-4500-90-bonus-review",
-    "cardName": "VentureOne Business",
-    "url": "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
+    "id": "citi-aadvantage-platinum-select-80000-3500-120-bonus-review",
+    "cardName": "Citi / AAdvantage Platinum Select World Elite Mastercard",
+    "url": "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard",
     "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
+      "www.citi.com",
+      "citi.com"
     ]
   },
   {
-    "id": "capital-one-spark-cash-1000-10000-90-bonus-review",
-    "cardName": "Spark Cash",
-    "url": "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
+    "id": "citi-aadvantage-executive-70000-7000-90-bonus-review",
+    "cardName": "Citi / AAdvantage Executive World Elite Mastercard",
+    "url": "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard",
     "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "capital-one-spark-cash-select-750-6000-90-bonus-review",
-    "cardName": "Spark Cash Select",
-    "url": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
-    "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "capital-one-spark-cash-plus-2000-30000-90-bonus-review",
-    "cardName": "Spark Cash Plus",
-    "url": "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/",
-    "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "capital-one-venture-x-business-150000-30000-90-bonus-review",
-    "cardName": "Venture X Business",
-    "url": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
-    "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "capital-one-savor-250-500-90-bonus-review",
-    "cardName": "Savor Cash Rewards",
-    "url": "https://www.capitalone.com/credit-cards/savor/",
-    "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "capital-one-quicksilver-200-500-90-bonus-review",
-    "cardName": "Quicksilver Cash Rewards",
-    "url": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
-    "hosts": [
-      "www.capitalone.com",
-      "capitalone.com"
-    ]
-  },
-  {
-    "id": "amex-platinum-175000-12000-180-bonus-review",
-    "cardName": "The Platinum Card from American Express",
-    "url": "https://www.americanexpress.com/us/credit-cards/card/platinum/",
-    "hosts": [
-      "www.americanexpress.com",
-      "americanexpress.com"
+      "www.citi.com",
+      "citi.com"
     ]
   }
 ];
