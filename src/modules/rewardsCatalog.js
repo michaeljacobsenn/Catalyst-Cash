@@ -29,7 +29,27 @@ import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
 export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
-
+const unannouncedRotatingQuarter = () => ({ categories: [], status: "tba" });
+const discoverRotatingCalendar = () => ({
+  "2026-Q1": {
+    categories: ["groceries", "wholesale_clubs", "streaming"],
+    source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+    verifiedAt: "2026-04-14",
+  },
+  "2026-Q2": {
+    categories: ["dining", "home_improvement"],
+    source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+    verifiedAt: "2026-04-14",
+  },
+  "2026-Q3": {
+    categories: ["gas", "transit", "drugstores"],
+    source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
+    verifiedAt: "2026-07-02",
+    notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
+  },
+  "2026-Q4": unannouncedRotatingQuarter(),
+  "2027-Q1": unannouncedRotatingQuarter(),
+});
 const CARD_CATALOG_ALIASES = {
   "amazon prime rewards visa signature": "Prime Visa",
   "amazon prime visa": "Prime Visa",
@@ -730,10 +750,10 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, public transit directly, and select live entertainment directly. United Way donations are issuer-specific and not a broad reward category.",
       },
-      "2026-Q4": { categories: [], status: "tba" },
+      "2026-Q4": { categories: ["groceries"], source: "https://media.chase.com/news/chase-freedom-2026-q4-categories", verifiedAt: "2026-10-04", notes: "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target. Dining can earn 7% with the permanent dining offer but is not automatically modeled; American Red Cross donations are not a broad category." }, "2027-Q1": unannouncedRotatingQuarter(),
     },
     lastReviewed: "2026-07-02",
-    notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
+    notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). Q4 2026 dining can earn 7% but its additional quarterly stacking is not automatically modeled. 3x dining/drugstores. Chase Travel portal bookings earn 5x."
   },
   "Chase Freedom Rise": {
     currency: "CHASE_UR",
@@ -758,7 +778,7 @@ export let REWARDS_CATALOG = {
       "2026-Q1": { categories: ["dining"], source: "https://media.chase.com/news/chase-freedom-2026-q1-categories", verifiedAt: "2025-12-15" },
       "2026-Q2": { categories: ["online_shopping", "groceries"], source: "https://media.chase.com/news/chase-freedom-2026-q2-categories", verifiedAt: "2026-03-16" },
       "2026-Q3": { categories: ["gas", "transit", "entertainment"], source: "https://media.chase.com/news/chase-freedom-2026-q3-categories", verifiedAt: "2026-07-10" },
-      "2026-Q4": { categories: [], status: "tba" },
+      "2026-Q4": { categories: ["groceries", "dining"], source: "https://media.chase.com/news/chase-freedom-2026-q4-categories", verifiedAt: "2026-10-04", notes: "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target; American Red Cross donations are not a broad category." }, "2027-Q1": unannouncedRotatingQuarter(),
     },
     source: "https://media.chase.com/news/chase-freedom-2026-q3-categories",
     lastReviewed: "2026-07-10",
@@ -1545,7 +1565,7 @@ export let REWARDS_CATALOG = {
     notes: "Saves 10 cents per gallon on regular, mid-grade, and diesel fuel or 12 cents per gallon on Synergy Supreme+; also 5% back on the first $1,200 per year of qualifying non-fuel station purchases. Per-gallon savings and fuel-versus-store item detail cannot be converted safely to a universal percentage, so no automatic rate is modeled."
   },
   "L.L.Bean Mastercard": {
-    currency: "CASH", dining: 2, "catch-all": 1,
+    currency: "LLBEAN_BEAN_BUCKS", dining: 2, "catch-all": 1,
     aliases: ["LL Bean Mastercard", "Citi LL Bean Mastercard"],
     bonusRules: [{ merchantBrands: ["llbean"], multiplier: 5 }],
     source: "https://www.citi.com/credit-cards/citi-llbean-credit-card",
@@ -1601,25 +1621,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
   },
@@ -1628,25 +1630,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02",
     notes: "Same as Discover it Cash Back. 5% rotating quarterly categories."
   },
@@ -1669,25 +1653,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02"
   },
 

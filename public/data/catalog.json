@@ -3480,7 +3480,7 @@
       "rewardCurrency": "CHASE_UR",
       "spendRequired": 6000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
       "cardMatchers": [
         {
@@ -3525,7 +3525,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
       "cardMatchers": [
         {
@@ -3539,15 +3539,16 @@
       "notes": "Public Chase page showed $200 after $500 in 3 months. Verify 24-month product bonus limits."
     },
     {
-      "id": "bonus:chase-freedom-flex-200-500-90",
+      "id": "bonus:chase-freedom-flex-250-500-90",
+      "supersedesId": "bonus:chase-freedom-flex-200-500-90",
       "issuer": "Chase",
       "cardName": "Chase Freedom Flex",
       "title": "Freedom Flex Cash Bonus",
-      "rewardAmount": 200,
+      "rewardAmount": 250,
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
       "cardMatchers": [
         {
@@ -3558,7 +3559,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed $200 after $500 in 3 months. Verify current offer details."
+      "notes": "Public Chase page showed $250 after $500 in purchases in the first 3 months. Current holders and prior recipients within 24 months are excluded; verify eligibility."
     },
     {
       "id": "bonus:chase-ink-business-preferred-100000-8000-90",
@@ -3652,15 +3653,16 @@
       "notes": "Public Chase page showed a $200 statement credit after $1,000 in purchases in the first 3 months. This is the spend-based portion of the current $500 cardmember offer."
     },
     {
-      "id": "bonus:chase-ink-business-cash-1000-8000-120",
+      "id": "bonus:chase-ink-business-cash-750-6000-90",
+      "supersedesId": "bonus:chase-ink-business-cash-1000-8000-120",
       "issuer": "Chase",
       "cardName": "Ink Business Cash",
       "title": "Ink Business Cash Bonus",
-      "rewardAmount": 1000,
+      "rewardAmount": 750,
       "rewardCurrency": "CASH",
-      "spendRequired": 8000,
-      "spendWindowDays": 120,
-      "verifiedAt": "2026-07-01",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/business-credit-cards/ink/cash",
       "cardMatchers": [
         {
@@ -3670,18 +3672,19 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed $1,000 cash back after $8,000 in purchases in the first 4 months. Purchase APR was 0% introductory for 12 months, then 16.74%-24.74% variable. Business-card eligibility applies."
+      "notes": "Public Chase page showed $750 cash back after $6,000 in purchases in the first 3 months. Prior ownership of this card or another Chase business card without an annual fee may affect bonus eligibility."
     },
     {
-      "id": "bonus:chase-ink-business-unlimited-1000-8000-120",
+      "id": "bonus:chase-ink-business-unlimited-750-6000-90",
+      "supersedesId": "bonus:chase-ink-business-unlimited-1000-8000-120",
       "issuer": "Chase",
       "cardName": "Ink Business Unlimited",
       "title": "Ink Business Unlimited Bonus",
-      "rewardAmount": 1000,
+      "rewardAmount": 750,
       "rewardCurrency": "CASH",
-      "spendRequired": 8000,
-      "spendWindowDays": 120,
-      "verifiedAt": "2026-07-01",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/business-credit-cards/ink/unlimited",
       "cardMatchers": [
         {
@@ -3691,7 +3694,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed $1,000 cash back after $8,000 in purchases in the first 4 months. Purchase APR was 0% introductory for 12 months, then 16.74%-24.74% variable. Business-card eligibility applies."
+      "notes": "Public Chase page showed $750 cash back after $6,000 in purchases in the first 3 months. Prior ownership of this card or another Chase business card without an annual fee may affect bonus eligibility."
     },
     {
       "id": "bonus:chase-ink-business-premier-1000-10000-90",
@@ -3702,7 +3705,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/business-credit-cards/ink/premier",
       "cardMatchers": [
         {
@@ -3723,7 +3726,7 @@
       "rewardCurrency": "CHASE_UR",
       "spendRequired": 30000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-06-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/business-credit-cards/sapphire/reserve",
       "cardMatchers": [
         {
@@ -3833,7 +3836,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/credit-cards/venture/",
       "cardMatchers": [
         {
@@ -3855,7 +3858,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-27",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/venture-business/",
       "cardMatchers": [
         {
@@ -3877,7 +3880,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 4500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-27",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
       "cardMatchers": [
         {
@@ -3899,7 +3902,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-27",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
       "cardMatchers": [
         {
@@ -3921,7 +3924,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 6000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-27",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
       "cardMatchers": [
         {
@@ -3943,7 +3946,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 30000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-01",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/",
       "cardMatchers": [
         {
@@ -3965,7 +3968,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 30000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
       "cardMatchers": [
         {
@@ -3979,15 +3982,16 @@
       "notes": "Public Capital One page showed 150,000 miles after $30,000 in 3 months. Business-card eligibility applies."
     },
     {
-      "id": "bonus:capital-one-savor-250-500-90",
+      "id": "bonus:capital-one-savor-200-500-90",
+      "supersedesId": "bonus:capital-one-savor-250-500-90",
       "issuer": "Capital One",
       "cardName": "Savor Cash Rewards",
       "title": "Savor Cash Bonus",
-      "rewardAmount": 250,
+      "rewardAmount": 200,
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/credit-cards/savor/",
       "cardMatchers": [
         {
@@ -3998,7 +4002,7 @@
           ]
         }
       ],
-      "notes": "Public Capital One page showed $250 after $500 in 3 months for eligible Savor primary account holders (raised from $200; re-verified 2026-07-08)."
+      "notes": "Public Capital One page showed $200 after $500 in purchases in the first 3 months for eligible Savor primary account holders applying through that page."
     },
     {
       "id": "bonus:capital-one-quicksilver-200-500-90",
@@ -4009,7 +4013,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
       "cardMatchers": [
         {
@@ -4431,7 +4435,7 @@
       "rewardCurrency": "CITI_TYP",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-08",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html",
       "cardMatchers": [
         {
@@ -4769,15 +4773,16 @@
       "notes": "Public Bank of America product page showed 75,000 online bonus points after $5,000 in purchases in the first 90 days."
     },
     {
-      "id": "bonus:wells-fargo-active-cash-200-500-90",
+      "id": "bonus:wells-fargo-active-cash-100-500-90",
+      "supersedesId": "bonus:wells-fargo-active-cash-200-500-90",
       "issuer": "Wells Fargo",
       "cardName": "Wells Fargo Active Cash Card",
       "title": "Active Cash Cash Rewards Bonus",
-      "rewardAmount": 200,
+      "rewardAmount": 100,
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
       "cardMatchers": [
         {
@@ -4788,7 +4793,7 @@
           ]
         }
       ],
-      "notes": "Public Wells Fargo terms showed a $200 cash rewards bonus after $500 in purchases in the first 3 months."
+      "notes": "Public Wells Fargo terms showed a $100 cash rewards bonus after $500 in purchases in the first 3 months."
     },
     {
       "id": "bonus:wells-fargo-autograph-20000-1000-90",
@@ -4799,7 +4804,7 @@
       "rewardCurrency": "WELLS_FARGO",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.wellsfargo.com/credit-cards/autograph-visa/terms/",
       "cardMatchers": [
         {
@@ -4822,7 +4827,7 @@
       "rewardCurrency": "WELLS_FARGO",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
       "cardMatchers": [
         {
@@ -4844,7 +4849,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.wellsfargo.com/biz/business-credit/credit-cards/signify-business-cash-credit-card-terms-conditions/",
       "cardMatchers": [
         {
@@ -6812,12 +6817,20 @@
           "notes": "Models gas stations and EV charging as gas, public transit directly, and select live entertainment directly. United Way donations are issuer-specific and not a broad reward category."
         },
         "2026-Q4": {
+          "categories": [
+            "groceries"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q4-categories",
+          "verifiedAt": "2026-10-04",
+          "notes": "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target. Dining can earn 7% with the permanent dining offer but is not automatically modeled; American Red Cross donations are not a broad category."
+        },
+        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
       },
       "lastReviewed": "2026-07-02",
-      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
+      "notes": "5% rotating quarterly categories (up to $1,500/quarter, activation required). Q4 2026 dining can earn 7% but its additional quarterly stacking is not automatically modeled. 3x dining/drugstores. Chase Travel portal bookings earn 5x."
     },
     "Chase Freedom Rise": {
       "currency": "CHASE_UR",
@@ -6875,6 +6888,15 @@
           "verifiedAt": "2026-07-10"
         },
         "2026-Q4": {
+          "categories": [
+            "groceries",
+            "dining"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q4-categories",
+          "verifiedAt": "2026-10-04",
+          "notes": "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target; American Red Cross donations are not a broad category."
+        },
+        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
@@ -8318,7 +8340,7 @@
       "notes": "Legacy American Express product through August 13, 2026: 3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market up to the issuer cap; 2% at U.S. restaurants and gas stations; and 1% otherwise. The separate 2% direct-wireless feature is not automatically modeled."
     },
     "T-Mobile Visa": {
-      "currency": "CASH",
+      "currency": "TMOBILE_REWARDS",
       "catch-all": 2,
       "aliases": [
         "T-Mobile Visa Signature",
@@ -9013,7 +9035,7 @@
       "notes": "Saves 10 cents per gallon on regular, mid-grade, and diesel fuel or 12 cents per gallon on Synergy Supreme+; also 5% back on the first $1,200 per year of qualifying non-fuel station purchases. Per-gallon savings and fuel-versus-store item detail cannot be converted safely to a universal percentage, so no automatic rate is modeled."
     },
     "L.L.Bean Mastercard": {
-      "currency": "CASH",
+      "currency": "LLBEAN_BEAN_BUCKS",
       "dining": 2,
       "catch-all": 1,
       "aliases": [
@@ -9170,6 +9192,10 @@
         "2026-Q4": {
           "categories": [],
           "status": "tba"
+        },
+        "2027-Q1": {
+          "categories": [],
+          "status": "tba"
         }
       },
       "lastReviewed": "2026-07-02",
@@ -9214,6 +9240,10 @@
           "notes": "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel."
         },
         "2026-Q4": {
+          "categories": [],
+          "status": "tba"
+        },
+        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }
@@ -9284,6 +9314,10 @@
           "notes": "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel."
         },
         "2026-Q4": {
+          "categories": [],
+          "status": "tba"
+        },
+        "2027-Q1": {
           "categories": [],
           "status": "tba"
         }

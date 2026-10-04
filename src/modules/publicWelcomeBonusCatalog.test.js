@@ -304,7 +304,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       rewardCurrency: "CITI_TYP",
       spendRequired: 4000,
       spendWindowDays: 90,
-      verifiedAt: "2026-07-08",
+      verifiedAt: "2026-10-04",
     });
 
     const disneyMatches = getBrowseablePublicWelcomeBonusesForCards([

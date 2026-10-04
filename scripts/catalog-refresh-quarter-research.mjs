@@ -12,12 +12,131 @@ import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
   {
-    "id": "citi-att-points-plus-200-1000-90-bonus-review",
-    "cardName": "AT&T Points Plus Card From Citi",
-    "url": "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card",
+    "id": "bofa-customized-cash-200-1000-90-bonus-review",
+    "cardName": "Bank of America Customized Cash Rewards credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
     "hosts": [
-      "www.citi.com",
-      "citi.com"
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-unlimited-cash-200-1000-90-bonus-review",
+    "cardName": "Bank of America Unlimited Cash Rewards credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/unlimited-cash-back-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-premium-rewards-60000-4000-90-bonus-review",
+    "cardName": "Bank of America Premium Rewards credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-travel-rewards-25000-1000-90-bonus-review",
+    "cardName": "Bank of America Travel Rewards credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/travel-rewards-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-premium-rewards-elite-75000-5000-90-bonus-review",
+    "cardName": "Bank of America Premium Rewards Elite credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "wells-fargo-active-cash-200-500-90-bonus-review",
+    "cardName": "Wells Fargo Active Cash Card",
+    "url": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
+    "hosts": [
+      "www.wellsfargo.com"
+    ]
+  },
+  {
+    "id": "wells-fargo-autograph-20000-1000-90-bonus-review",
+    "cardName": "Wells Fargo Autograph Card",
+    "url": "https://www.wellsfargo.com/credit-cards/autograph-visa/terms/",
+    "hosts": [
+      "www.wellsfargo.com"
+    ]
+  },
+  {
+    "id": "wells-fargo-autograph-journey-60000-4000-90-bonus-review",
+    "cardName": "Wells Fargo Autograph Journey Card",
+    "url": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
+    "hosts": [
+      "www.wellsfargo.com"
+    ]
+  },
+  {
+    "id": "wells-fargo-signify-business-cash-500-5000-90-bonus-review",
+    "cardName": "Signify Business Cash Card by Wells Fargo",
+    "url": "https://www.wellsfargo.com/biz/business-credit/credit-cards/signify-business-cash-credit-card-terms-conditions/",
+    "hosts": [
+      "www.wellsfargo.com"
+    ]
+  },
+  {
+    "id": "bofa-business-advantage-unlimited-cash-500-5000-90-bonus-review",
+    "cardName": "Business Advantage Unlimited Cash Rewards Mastercard",
+    "url": "https://business.bankofamerica.com/en/credit-cards",
+    "hosts": [
+      "business.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-atmos-ascent-70000-2500-90-bonus-review",
+    "cardName": "Alaska Airlines Visa Signature credit card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-air-france-klm-50000-2000-90-bonus-review",
+    "cardName": "Air France KLM Visa Signature Credit Card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-allways-30000-1500-90-bonus-review",
+    "cardName": "Allways Rewards Visa Card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/allegiant-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-ncl-20000-1000-90-bonus-review",
+    "cardName": "Norwegian Cruise Line World Mastercard",
+    "url": "https://www.bankofamerica.com/credit-cards/products/norwegian-cruise-lines-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-royal-one-30000-1500-90-bonus-review",
+    "cardName": "Royal ONE Visa Signature Credit Card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
+    ]
+  },
+  {
+    "id": "bofa-royal-one-plus-60000-2500-90-bonus-review",
+    "cardName": "Royal ONE Plus Visa Signature Credit Card",
+    "url": "https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/",
+    "hosts": [
+      "www.bankofamerica.com"
     ]
   }
 ];
