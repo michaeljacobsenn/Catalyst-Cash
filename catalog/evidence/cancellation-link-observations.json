@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T16:00:30.668Z",
+  "generatedAt": "2026-10-04T16:02:53.013Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -13,9 +13,9 @@
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 21,
+      "ACCESS_RESTRICTED": 23,
       "BROKEN": 1,
-      "REACHABLE": 115
+      "REACHABLE": 113
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -663,7 +663,7 @@
       "aliases": [
         "mubi"
       ],
-      "observedAt": "2026-09-11T00:18:19.326Z",
+      "observedAt": "2026-10-04T16:02:29.315Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -682,7 +682,7 @@
       "aliases": [
         "1password"
       ],
-      "observedAt": "2026-09-11T00:18:19.565Z",
+      "observedAt": "2026-10-04T16:02:30.556Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -699,7 +699,7 @@
       "aliases": [
         "kaspersky"
       ],
-      "observedAt": "2026-09-11T00:18:19.642Z",
+      "observedAt": "2026-10-04T16:02:31.052Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -733,7 +733,7 @@
       "aliases": [
         "malwarebytes"
       ],
-      "observedAt": "2026-09-11T00:18:19.672Z",
+      "observedAt": "2026-10-04T16:02:34.600Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -750,21 +750,16 @@
       "aliases": [
         "nordvpn"
       ],
-      "observedAt": "2026-09-11T00:18:23.637Z",
-      "method": "GET",
+      "observedAt": "2026-10-04T16:02:34.818Z",
+      "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 403,
-      "finalUrl": "https://nordaccount.com/account/select",
-      "finalHost": "nordaccount.com",
-      "redirectCount": 5,
+      "finalUrl": "https://my.nordaccount.com/dashboard/nordvpn/",
+      "finalHost": "my.nordaccount.com",
+      "redirectCount": 0,
       "redirectHosts": [
-        "my.nordaccount.com",
-        "my.nordaccount.com",
-        "my.nordaccount.com",
-        "auth.nordaccount.com",
-        "nordaccount.com",
-        "nordaccount.com"
+        "my.nordaccount.com"
       ]
     },
     {
@@ -772,16 +767,15 @@
       "aliases": [
         "norton"
       ],
-      "observedAt": "2026-09-11T00:18:23.641Z",
+      "observedAt": "2026-10-04T16:02:35.280Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://my.norton.com/Errors/Home/404",
+      "httpStatus": 403,
+      "finalUrl": "https://my.norton.com/extspa/subscriptions",
       "finalHost": "my.norton.com",
-      "redirectCount": 1,
+      "redirectCount": 0,
       "redirectHosts": [
-        "my.norton.com",
         "my.norton.com"
       ]
     },
@@ -790,7 +784,7 @@
       "aliases": [
         "surfshark"
       ],
-      "observedAt": "2026-09-11T00:18:23.641Z",
+      "observedAt": "2026-10-04T16:02:35.815Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -813,7 +807,7 @@
         "google ai",
         "google ai pro"
       ],
-      "observedAt": "2026-09-11T00:18:25.024Z",
+      "observedAt": "2026-10-04T16:02:38.027Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -853,7 +847,7 @@
         "new york times",
         "nytimes"
       ],
-      "observedAt": "2026-09-11T00:18:25.589Z",
+      "observedAt": "2026-10-04T16:02:40.524Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -872,7 +866,7 @@
         "google one",
         "google storage"
       ],
-      "observedAt": "2026-09-11T00:18:25.592Z",
+      "observedAt": "2026-10-04T16:02:41.727Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -891,11 +885,11 @@
       "aliases": [
         "openai"
       ],
-      "observedAt": "2026-09-11T00:18:25.933Z",
+      "observedAt": "2026-10-04T16:02:43.113Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://platform.openai.com/settings/organization/billing",
       "finalHost": "platform.openai.com",
       "redirectCount": 0,
@@ -908,7 +902,7 @@
       "aliases": [
         "quizlet"
       ],
-      "observedAt": "2026-09-11T00:18:26.036Z",
+      "observedAt": "2026-10-04T16:02:43.573Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -925,7 +919,7 @@
       "aliases": [
         "hulu"
       ],
-      "observedAt": "2026-09-11T00:18:26.062Z",
+      "observedAt": "2026-10-04T16:02:44.090Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -943,7 +937,7 @@
       "aliases": [
         "slack"
       ],
-      "observedAt": "2026-09-11T00:18:26.114Z",
+      "observedAt": "2026-10-04T16:02:46.182Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -962,7 +956,7 @@
         "playstation plus",
         "ps plus"
       ],
-      "observedAt": "2026-09-11T00:18:26.316Z",
+      "observedAt": "2026-10-04T16:02:46.791Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1118,7 +1112,7 @@
       "aliases": [
         "tubi"
       ],
-      "observedAt": "2026-09-11T00:18:26.607Z",
+      "observedAt": "2026-10-04T16:02:47.902Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1136,7 +1130,7 @@
       "aliases": [
         "youtube tv"
       ],
-      "observedAt": "2026-09-11T00:18:26.649Z",
+      "observedAt": "2026-10-04T16:02:49.100Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1153,7 +1147,7 @@
       "aliases": [
         "zoom"
       ],
-      "observedAt": "2026-09-11T00:18:26.740Z",
+      "observedAt": "2026-10-04T16:02:49.299Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1188,7 +1182,7 @@
       "aliases": [
         "webflow"
       ],
-      "observedAt": "2026-09-11T00:18:26.793Z",
+      "observedAt": "2026-10-04T16:02:50.466Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1206,7 +1200,7 @@
       "aliases": [
         "google workspace"
       ],
-      "observedAt": "2026-09-11T00:18:27.062Z",
+      "observedAt": "2026-10-04T16:02:51.397Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
