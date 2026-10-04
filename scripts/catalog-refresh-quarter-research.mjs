@@ -11,25 +11,23 @@ import { fetchRewardsEvidenceObservation, stableHash } from "./catalog-rewards-e
 import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
-  { id: "chase-q4-news", cardName: "Chase Freedom Flex",
-    url: "https://media.chase.com/news/chase-freedom-2026-q4-categories",
-    hosts: ["media.chase.com", "www.chase.com", "chase.com"] },
-  { id: "discover-q4-program-alternate", cardName: "Discover it Cash Back",
-    url: "https://www.discover.com/credit-cards/cashback-bonus/cashback-calendar.html",
-    hosts: ["www.discover.com", "discover.com"] },
+  { id: "chase-ink-unlimited-bonus", cardName: "Ink Business Unlimited", url: "https://creditcards.chase.com/business-credit-cards/ink/unlimited", hosts: ["creditcards.chase.com", "www.chase.com", "chase.com"] },
+  { id: "chase-ink-premier-bonus", cardName: "Ink Business Premier", url: "https://creditcards.chase.com/business-credit-cards/ink/premier", hosts: ["creditcards.chase.com", "www.chase.com", "chase.com"] },
+  { id: "chase-reserve-business-bonus", cardName: "Chase Sapphire Reserve for Business", url: "https://creditcards.chase.com/business-credit-cards/sapphire/reserve", hosts: ["creditcards.chase.com", "www.chase.com", "chase.com"] },
+  { id: "capital-venture-x-bonus", cardName: "Venture X Rewards", url: "https://www.capitalone.com/credit-cards/venture-x/", hosts: ["www.capitalone.com", "capitalone.com"] },
 ];
-const directory = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/source-quarter-research";
+const directory = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/source-bonus-research";
 if (currentRewardsAcquisitionGrant(APPROVED_ACQUISITION_LEDGER) !== CATALOG_REFRESH_GRANT_ID) throw new Error("approved source-refresh grant is not active");
 fs.mkdirSync(directory, { recursive: true });
 for (const source of sources) {
   const attemptId = crypto.randomBytes(16).toString("hex");
   const scheduler = createAccountedRequestScheduler({ ledgerPath: APPROVED_ACQUISITION_LEDGER,
     campaign: ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES.rewardsEvidence + "quarter-research-" + attemptId,
-    attemptId, maximumStarts: 5 });
+    attemptId, maximumStarts: 1 });
   try {
     const target = { cardName: source.cardName, cohort: "RESEARCH_ONLY", sourceOrigin: "APPROVED_QUARTER_PROGRAM_RESEARCH",
       sourceUrl: source.url, allowedHosts: source.hosts, claims: [], claimSetHash: stableHash([]),
-      rowFactHash: stableHash({ campaign: "approved-quarter-review", program: source.id }), sourcePolicyHash: stableHash(source) };
+      rowFactHash: stableHash({ campaign: "approved-bonus-review", program: source.id }), sourcePolicyHash: stableHash(source) };
     const observation = await fetchRewardsEvidenceObservation(target, 8000, { accounted: {
       hop: (host, run) => scheduler(host, () => run(Date.now() + 8000)),
       transportScope: async run => {
