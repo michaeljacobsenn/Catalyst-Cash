@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   buildCatalogRecordCensus,
+  buildRotatingCategoriesSelector,
   deriveExternalRecordRows,
   extractCatalogRecordSelectors,
   validateCatalogRecordResults,
@@ -143,15 +144,16 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rewards-catalog-v1"].records).toHaveLength(324);
     expect(selectorResults["rewards-catalog-v1"].exclusions["abstract-rewards-family-template"])
       .toHaveLength(1);
-    expect(selectorResults["rotating-categories-v1"].records).toHaveLength(15);
+    expect(selectorResults["rotating-categories-v1"].records).toHaveLength(17);
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
-      .toHaveLength(5);
+      .toEqual(["rotating:discover-it-cash-back:2026-Q4", "rotating:discover-it-student-cash-back:2026-Q4", "rotating:discover-nhl-credit-card:2026-Q4"]);
+    expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2027-q1-rotating-slots"])
+      .toEqual(["rotating:chase-freedom-flex:2027-Q1", "rotating:chase-freedom:2027-Q1", "rotating:discover-it-cash-back:2027-Q1", "rotating:discover-it-student-cash-back:2027-Q1", "rotating:discover-nhl-credit-card:2027-Q1"]);
     expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
-    // 134 active rows plus six retained tombstones: the 2026-09-11 supersession of
-    // the Sapphire Preferred and Hyatt Business offers retired two more ids.
-    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(140);
+    // The source-backed successor retains 134 active rows and eleven immutable retired IDs.
+    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(145);
     expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
-      .toHaveLength(6);
+      .toHaveLength(11);
     expect(selectorResults["plaid-cost-access-v1"].tombstones["retired-plaid-incidents"])
       .toEqual(["plaid-incident:KI756737"]);
     expect(selectorResults["plaid-cost-access-v1"].records.find(
@@ -206,5 +208,30 @@ describe("record-level catalog census", () => {
       selectorResults,
     });
     expect(validation.errors).toContain("SURFACE_CONTRACT_MAINTENANCE_REGISTRY_DRIFT");
+  });
+});
+
+
+describe("rotating quarter cohort extraction", () => {
+  const calendar = terms => ({ "Chase Freedom": { rotatingCalendar: terms } });
+  const pending = { status: "tba", categories: [] };
+  it("omits an empty Q4 cohort once all its records are announced", () => {
+    const selected = buildRotatingCategoriesSelector(calendar({ "2026-Q4": { categories: ["dining"] } }));
+    expect(selected.records).toHaveLength(1);
+    expect(selected.exclusions).toEqual({});
+  });
+  it.each(["2026-Q5", "2026-q4", "next-quarter", "2026-Q4-extra"])("rejects malformed quarter %s before assigning a cohort", quarter => {
+    expect(() => buildRotatingCategoriesSelector(calendar({ [quarter]: pending }))).toThrow("ROTATING_QUARTER_ID_INVALID");
+  });
+  it("does not authorize a syntactically valid future cohort absent from the registry", async () => {
+    const real = await realExtraction();
+    const changed = structuredClone(real.selectorResults);
+    const future = buildRotatingCategoriesSelector(calendar({ "2099-Q1": pending }));
+    changed["rotating-categories-v1"].exclusions = {
+      ...changed["rotating-categories-v1"].exclusions, ...future.exclusions,
+    };
+    const result = validateCatalogRecordResults({ root: ROOT, contract: CONTRACT,
+      registry: real.registry, selectorResults: changed });
+    expect(result.errors.some(error => error.includes("2099-q1"))).toBe(true);
   });
 });

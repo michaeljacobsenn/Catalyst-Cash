@@ -18,7 +18,7 @@ import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const PINS = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/typed-record-adapter-pins.json"), "utf8"),
+  fs.readFileSync(path.join(ROOT, JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/maintenance-surface-registry.json"), "utf8")).typedRecordAdapterPinsPath), "utf8"),
 );
 let cachedRecords;
 

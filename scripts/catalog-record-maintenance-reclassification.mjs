@@ -1,3 +1,4 @@
+import { auditAdoptedRecordActivations } from "./catalog-record-refresh-authorization.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -188,6 +189,7 @@ export async function auditRecordMaintenanceReclassification({
   artifact = null,
   selectorResults = null,
   adoptedSupersessions = undefined,
+  adoptedActivations = undefined,
 } = {}) {
   const resolvedRegistry = registry || readJson(root, DEFAULT_REGISTRY_PATH);
   const artifactPath = resolvedRegistry.maintenanceReclassificationPath;
@@ -288,7 +290,13 @@ export async function auditRecordMaintenanceReclassification({
     ...(adoptedSupersessions === undefined ? {} : { adopted: adoptedSupersessions }),
   });
   errors.push(...supersessions.errors);
-  const chainedTargetRecordCount = targetRecordCount - supersessions.replacementRecordCount;
+  const activations = auditAdoptedRecordActivations({
+    registry: resolvedRegistry, selectorResults: selectorResults || (await loadSelectorResults(root)),
+    adoptedSupersessions: supersessions.adopted, readFile: relative => fs.readFileSync(path.join(root, relative)),
+    ...(adoptedActivations === undefined ? {} : { adopted: adoptedActivations }),
+  });
+  errors.push(...activations.errors);
+  const chainedTargetRecordCount = targetRecordCount - supersessions.replacementRecordCount - activations.activatedRecordCount;
   if (!isPlainObject(reconciliation)
     || !exactKeys(reconciliation, RECONCILIATION_KEYS)
     || reconciliation.sourceSurfaceCount !== SOURCE_SURFACE_COUNT
@@ -313,6 +321,7 @@ export async function auditRecordMaintenanceReclassification({
     reclassifiedUnitCount,
     sourceExternalRecordCount: SOURCE_EXTERNAL_RECORD_COUNT,
     targetExternalRecordCount: targetRecordCount,
+    activations,
     supersessions: {
       adopted: supersessions.adopted,
       artifacts: supersessions.artifacts,

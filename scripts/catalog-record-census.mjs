@@ -1,3 +1,5 @@
+import { buildRotatingCategoriesSelector } from "./catalog-rotating-record-selector.mjs";
+export { buildRotatingCategoriesSelector };
 import fs from "node:fs";
 import { register } from "node:module";
 import path from "node:path";
@@ -362,23 +364,9 @@ async function selectRewardsCatalog(root) {
 
 async function selectRotatingCategories(root) {
   const { REWARDS_CATALOG } = await importRootModule(root, "src/modules/rewardsCatalog.js");
-  const records = [];
-  const excluded = [];
-  for (const [cardKey, rules] of Object.entries(REWARDS_CATALOG)) {
-    if (rules?.abstract === true) continue;
-    const { rotatingCalendar } = canonicalRewardsRecordParts(REWARDS_CATALOG, cardKey);
-    if (!rotatingCalendar) continue;
-    for (const [quarter, terms] of Object.entries(rotatingCalendar)) {
-      const recordId = `rotating:${normalizeIdentity(cardKey)}:${quarter}`;
-      if (terms?.status === "tba" && Array.isArray(terms.categories) && terms.categories.length === 0) {
-        excluded.push(recordId);
-      } else {
-        records.push(makeRecord(recordId, { cardKey, quarter, ...terms }));
-      }
-    }
-  }
-  return selectorResult(records, { "unannounced-2026-q4-rotating-slots": excluded });
+  return buildRotatingCategoriesSelector(REWARDS_CATALOG, { normalizeIdentity, makeRecord });
 }
+
 
 async function selectSubscriptionSavingsProviders(root) {
   const { SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED } = await importRootModule(
@@ -449,6 +437,13 @@ const SELECTOR_IMPLEMENTATIONS = Object.freeze({
   "subscription-provider-catalog-v1": selectSubscriptionSavingsProviders,
   "tax-policy-records-v1": selectTaxPolicyRecords,
 });
+
+// Exact historical selector replay uses the same extractor as the current census.
+export async function extractCatalogRecordSelector({ root = DEFAULT_ROOT, selectorId } = {}) {
+  const implementation = SELECTOR_IMPLEMENTATIONS[selectorId];
+  if (!implementation) throw new TypeError("unknown catalog record selector");
+  return implementation(root);
+}
 
 function surfaceMap(registry) {
   return new Map((registry.surfaces || []).map((surface) => [surface.surfaceId, surface]));

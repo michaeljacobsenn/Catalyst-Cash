@@ -494,10 +494,10 @@
           Catalyst Cash is built around local-first storage. The app keeps your core financial records on your device.
           When you use AI features, the app sends scrubbed prompts through the Catalyst Cash backend proxy to
           the selected model provider. Your raw financial payloads are not stored on our servers. The backend
-          logs a short scrubbed excerpt of the AI response (up to 600 characters) for service reliability;
-          this fragment never contains account numbers, balances, or other raw financial data.
+          logs a short response excerpt (up to 600 characters) for service reliability after redacting
+          common account-number, Social Security number, and money-amount patterns.
         </p>
-        <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-04-23</div>
+        <div class="meta">Effective date: 2026-03-05 | Last updated: 2026-10-04</div>
 
         <div class="summary-grid">
           <div class="summary-card">
@@ -540,8 +540,8 @@
             <ul>
               <li>When you run an audit or AskAI chat, the app sends a scrubbed request through the Catalyst Cash backend proxy.</li>
               <li>The proxy forwards the request to the selected provider such as OpenAI or Google.</li>
-              <li>Your raw financial payload is not stored on our servers. A short scrubbed excerpt of the AI
-                response (up to 600 characters, no account numbers or balances) is logged for service reliability
+              <li>Your raw financial payload is not stored on our servers. A short response excerpt
+                (up to 600 characters, with common sensitive-number patterns redacted) is logged for service reliability
                 analysis and automatically purged on a rolling basis.</li>
             </ul>
           </div>

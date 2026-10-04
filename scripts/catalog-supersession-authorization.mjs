@@ -1,3 +1,5 @@
+import { V39_ID, validateCensusRefreshAuthorization } from "./catalog-census-refresh-authorization.mjs";
+import { V19_3_ID, validateRefreshSupersessionAuthorization } from "./catalog-record-refresh-authorization.mjs";
 // Fixed authorization for the reviewed v19.2 / v28.1 transition, not adoption.
 // Historical selector: 2f915b2086bec225038de466e14dfd37cb00adba.
 // Census source: d7c0829e57cc6f97b36f4e7a9fe6634412ad0c69.
@@ -134,6 +136,7 @@ function sameSet(actual, expected) {
   return Array.isArray(actual) && stable(actual.map(stable).sort()) === stable(expected.map(stable).sort());
 }
 export function validateRecordSupersessionAuthorization(artifact) {
+  if (artifact?.supersessionId === V19_3_ID) return validateRefreshSupersessionAuthorization(artifact);
   const errors = [];
   if (artifact?.supersessionId !== "catalog-record-supersession-v19.2") return ["RECORD_SUPERSESSION_AUTHORIZATION_UNKNOWN"];
   if (stable(artifact.selector) !== stable(RECORD_SELECTOR)) errors.push("RECORD_SUPERSESSION_HISTORICAL_SELECTOR_BINDING_MISMATCH");
@@ -242,6 +245,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === V39_ID) return validateCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === "catalog-census-role-migration-v29.1") {
     return artifact.artifactCanonicalHash === "3cab6792974dbd04059eed07bc8c857a24285f489f56e7f51ebc1b933e764cc3"
       && artifact.schemaVersion === 4

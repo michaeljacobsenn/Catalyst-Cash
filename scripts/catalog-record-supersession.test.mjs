@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { auditRecordMaintenanceReclassification } from "./catalog-record-maintenance-reclassification.mjs";
+import { readCompletePredecessorSelector } from "./catalog-record-refresh-authorization.mjs";
 import { extractCatalogRecordSelectors } from "./catalog-record-census.mjs";
 import {
   ADOPTED_RECORD_SUPERSESSIONS,
@@ -23,11 +24,16 @@ const V19_2_POLICY = RECORD_SUPERSESSION_CHAIN[V19_2];
 const V19_1_RAW = fs.readFileSync(path.join(ROOT, V19_2_POLICY.predecessorArtifactPath));
 const V19_1 = JSON.parse(V19_1_RAW.toString("utf8"));
 const V19_2_ARTIFACT = JSON.parse(fs.readFileSync(path.join(ROOT, V19_2_POLICY.artifactPath), "utf8"));
-const REGISTRY = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/maintenance-surface-registry.json"), "utf8"));
+const HISTORICAL = readCompletePredecessorSelector(relative => fs.readFileSync(path.join(ROOT, relative)));
+const REGISTRY = HISTORICAL.registry;
 
 let cachedSelectors;
 async function selectors() {
-  cachedSelectors ||= (await extractCatalogRecordSelectors({ root: ROOT })).selectorResults;
+  cachedSelectors ||= {
+    ...(await extractCatalogRecordSelectors({ root: ROOT })).selectorResults,
+    "public-welcome-bonuses-v1": HISTORICAL.selectorResult,
+    "rotating-categories-v1": HISTORICAL.rotatingSelectorResult,
+  };
   return cachedSelectors;
 }
 
@@ -49,19 +55,19 @@ async function validateReal(mutate = (artifact) => artifact, selectorMutate = (r
   });
 }
 
-describe("record supersession chain (prepared, not adopted)", () => {
+describe("record supersession chain and immutable historical replay", () => {
   it("credits the denominator only with adopted supersessions, and exactly by their replacement identities", async () => {
     // Before adoption the chain is empty and contributes nothing; after adoption
     // the credit equals the artifact's replacement identities. Both states must
     // read consistently, so the test derives its expectation from the chain.
-    const adoptedCount = ADOPTED_RECORD_SUPERSESSIONS.length;
-    expect(adoptedCount).toBeLessThanOrEqual(1);
+    const expectedPairs = ADOPTED_RECORD_SUPERSESSIONS.flatMap(id =>
+      JSON.parse(fs.readFileSync(path.join(ROOT, RECORD_SUPERSESSION_CHAIN[id].artifactPath))).supersessions);
     const totals = adoptedSupersessionTotals({ root: ROOT });
-    expect(totals).toEqual(adoptedCount === 0
-      ? { retiredRecordCount: 0, replacementRecordCount: 0 }
-      : { retiredRecordCount: 2, replacementRecordCount: 2 });
-    expect(adoptedExternalRecordCount({ root: ROOT, base: 2024 })).toBe(2024 + totals.replacementRecordCount);
-    const audit = auditAdoptedRecordSupersessions({ root: ROOT, registry: REGISTRY, selectorResults: await selectors() });
+    expect(totals).toEqual({ retiredRecordCount: expectedPairs.length, replacementRecordCount: expectedPairs.length });
+    expect(adoptedExternalRecordCount({ root: ROOT, base: 2024, activations: [] }))
+      .toBe(2024 + totals.replacementRecordCount);
+    const current = await extractCatalogRecordSelectors({ root: ROOT });
+    const audit = auditAdoptedRecordSupersessions({ root: ROOT, ...current });
     expect(audit.errors).toEqual([]);
     expect(audit.replacementRecordCount).toBe(totals.replacementRecordCount);
     expect(audit.adopted).toEqual([...ADOPTED_RECORD_SUPERSESSIONS]);
@@ -96,8 +102,8 @@ describe("record supersession chain (prepared, not adopted)", () => {
   });
 
   it("is idempotent and passes the reclassification identity only under a disposable adoption", async () => {
-    const adopted = await auditRecordMaintenanceReclassification({ root: ROOT, adoptedSupersessions: [V19_2] });
-    const again = await auditRecordMaintenanceReclassification({ root: ROOT, adoptedSupersessions: [V19_2] });
+    const adopted = await auditRecordMaintenanceReclassification({ root: ROOT, registry: REGISTRY, selectorResults: await selectors(), adoptedActivations: [], adoptedSupersessions: [V19_2] });
+    const again = await auditRecordMaintenanceReclassification({ root: ROOT, registry: REGISTRY, selectorResults: await selectors(), adoptedActivations: [], adoptedSupersessions: [V19_2] });
     expect(adopted.errors).toEqual([]);
     expect(adopted.supersessions).toEqual({
       adopted: [V19_2],
@@ -107,7 +113,7 @@ describe("record supersession chain (prepared, not adopted)", () => {
     expect(adopted.targetExternalRecordCount).toBe(2026);
     expect(V19_1.reconciliation.targetExternalRecordCount).toBe(2024);
     expect(JSON.stringify(again)).toBe(JSON.stringify(adopted));
-    const unadopted = await auditRecordMaintenanceReclassification({ root: ROOT, adoptedSupersessions: [] });
+    const unadopted = await auditRecordMaintenanceReclassification({ root: ROOT, registry: REGISTRY, selectorResults: await selectors(), adoptedActivations: [], adoptedSupersessions: [] });
     expect(unadopted.errors).toEqual(["MAINTENANCE_RECLASSIFICATION_NO_LOSS_RECONCILIATION_INVALID"]);
     expect(unadopted.supersessions.replacementRecordCount).toBe(0);
   });

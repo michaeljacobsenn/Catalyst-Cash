@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +15,7 @@ const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 202
 // Each retired record stays as a tombstone: one lifecycle assertion, two evidence
 // debt codes and a discovery-required watch state per retired identity.
 const RETIRED = adoptedSupersessionTotals({ root: ROOT }).retiredRecordCount;
+const ACTIVATED = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/record-activation-v19.4.json"), "utf8")).activatedRecordIds.length;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 let cachedPlan;
 
@@ -35,19 +37,24 @@ describe("catalog record watch plan", () => {
       externalSurfaceCount: 19,
       recordCount: EXTERNAL_RECORD_COUNT,
       counts: {
-        watchableRecordCount: 927,
+        watchableRecordCount: 927 + ACTIVATED,
         sourceDiscoveryDebtCount: 1097 + RETIRED,
         evidenceDebtRecordCount: 1210 + RETIRED,
         tombstoneCount: 5 + RETIRED,
         // 10401 at v19.1 + 2 monetary facts added by the accepted Southwest
         // Priority correction (gas, dining) + one lifecycle assertion per tombstone.
-        requiredAssertionCount: 10403 + RETIRED,
+        requiredAssertionCount: 10403 + RETIRED + 11,
         monetaryAssertionCount: 1747,
-        lifecycleAssertionCount: 1504 + RETIRED,
-        sourceCandidateCount: 1035,
-        uniqueSourceUrlCount: 480,
+        lifecycleAssertionCount: 1504 + RETIRED + ACTIVATED,
+        sourceCandidateCount: 1035 + ACTIVATED,
+        uniqueSourceUrlCount: 481,
       },
     });
+    const activated = plan.records.filter(record => record.recordId.endsWith(":2026-Q4"));
+    expect(activated.map(record => [record.recordId, record.requiredAssertions.length]).sort()).toEqual([
+      ["rotating:chase-freedom-flex:2026-Q4", 5], ["rotating:chase-freedom:2026-Q4", 6],
+    ]);
+    expect(new Set(activated.flatMap(record => record.sourceCandidates.map(source => source.url))).size).toBe(1);
     expect(plan.surfaceSummaries).toHaveLength(19);
     expect(plan.surfaceSummaries.reduce((sum, surface) =>
       sum + surface.recordDenominator, 0)).toBe(EXTERNAL_RECORD_COUNT);

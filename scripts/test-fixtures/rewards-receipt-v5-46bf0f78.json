@@ -1,0 +1,477 @@
+{
+  "sourceCommit": "46bf0f78472f621fc86e01442db9c40a64593e36",
+  "sourceRawSha256": "1ed08dd3999b9c5ec62a9a9987fec0a7e70d322aacaf1b9ab3ebc3dba3a5afe3",
+  "receipt": {
+    "algorithmVersion": "rewards-semantic-evidence-v5",
+    "freshnessSlaDays": 1,
+    "generatedAt": "2026-09-12T11:28:09.003Z",
+    "rows": {
+      "Alliant Cashback Visa Signature Credit Card": {
+        "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+        "contentHash": "e817c95d9d82f5858075ded7665a5c92aed54f683d3df8f4a82c341a2a4ad047",
+        "evidenceCaptureHash": "c04434db51b3e16a491fd6da0fb7a0b3a3eb9bd5c28132e67ae448dcf856c476",
+        "observedAt": "2026-09-12T02:08:05.521Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Alliant Visa Signature Card"
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-26",
+          "notes": "Unlimited 1.5% cash back on all eligible purchases per billing cycle. The former 2.5% checking-balance tier and $10,000 billing-cycle cap no longer apply.",
+          "source": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf"
+        },
+        "rowFactHash": "065a4bb9f3f5201617e3ec0933115ee9e43936ec65238435040a2f26759552a5",
+        "sourcePolicyHash": "de3b5156bbffa528ecf94cc59c49a106524c8466cd8d92cc66c605bfd2d7d91a"
+      },
+      "American Airlines AAdvantage MileUp Card": {
+        "claimSetHash": "8cdaf32e3e8d119e8c8c1b32f22e8ad4fb0d2a8d2ede59ed57c062c05e72ea8a",
+        "contentHash": "70d035aaee3f175be2d9337f1c36d664a4b2043206913ef4d7aff80764c7dcb5",
+        "evidenceCaptureHash": "437d76ff2acb8ca3456385c992219cc7fffab05cd7088fcd00f65f2c88e79bb9",
+        "observedAt": "2026-09-12T02:08:06.165Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:travel",
+          "rate:catch-all",
+          "rate:groceries"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Citi AAdvantage MileUp Card",
+            "Citi AAdvantage MileUp"
+          ],
+          "bonusRules": [
+            {
+              "categories": [
+                "travel"
+              ],
+              "directOnly": true,
+              "merchantBrands": [
+                "american_airlines"
+              ],
+              "merchantTypes": [
+                "airline"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "catch-all": 1,
+          "currency": "AA_AADVANTAGE",
+          "groceries": 2,
+          "lastReviewed": "2026-07-10",
+          "notes": "2x at grocery stores and on eligible American Airlines purchases; 1x otherwise.",
+          "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card"
+        },
+        "rowFactHash": "2f502dcb6c6b275be7ecbc8828f9e550762fb1ebb302856ddf79658e435964dc",
+        "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847"
+      },
+      "BECU Cash Back Credit Card": {
+        "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+        "contentHash": "650076140ab302536c7e30ab47de82a2b53ae74d660047e241b4a60b559133af",
+        "evidenceCaptureHash": "8fc096f40e811ded56f49a05ca7259302fc3d1b262dae46bdb7018480635e790",
+        "observedAt": "2026-09-12T02:08:11.026Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "BECU Visa Cash Back Card"
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 1.5% cash back on eligible purchases.",
+          "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card"
+        },
+        "rowFactHash": "4c502d321e6c3f9bfe3931e9fd3097482a8b08af4f3d9258d240e5a17f5d5bcf",
+        "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392"
+      },
+      "Costco Anywhere Visa Business Card by Citi": {
+        "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "contentHash": "735fd0bfe878e70b898a4dfad014cecf0bd1ef07b48cee2b5d0cf017a7e6aaf9",
+        "evidenceCaptureHash": "c29cb97a36d240985ee18a99c1c1a0c34bce34c7f745d2e1ddd0d54ec13e2ed0",
+        "observedAt": "2026-09-12T02:08:12.109Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:gas",
+          "bonus:1:merchantBrand:0:costco",
+          "cap:gas",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas",
+          "rate:travel"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "capKey": "gas",
+              "categories": [
+                "gas"
+              ],
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 5
+            },
+            {
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "capPeriods": {
+            "gas": "year"
+          },
+          "caps": {
+            "gas": 7000
+          },
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 3,
+          "gas": 4,
+          "lastReviewed": "2026-07-18",
+          "notes": "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise.",
+          "source": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+          "travel": 3
+        },
+        "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
+        "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38"
+      },
+      "Costco Anywhere Visa Card by Citi": {
+        "claimSetHash": "d71a62dfa98696d60ebab286ee4d4a4e7ba1e38e8614dcfd7f50e621ecf909d6",
+        "contentHash": "d239cc273a5485d637413b9a2b42cc03e947cf6fc949a72d6f3e667ce7f13cf6",
+        "evidenceCaptureHash": "f81da154c0850b04fe0f529774654179109dcc1db7050c39b0b08f089b0e55c2",
+        "observedAt": "2026-09-12T02:08:12.878Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:gas",
+          "bonus:1:merchantBrand:0:costco",
+          "cap:gas",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas",
+          "rate:travel"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "capKey": "gas",
+              "categories": [
+                "gas"
+              ],
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 5
+            },
+            {
+              "merchantBrands": [
+                "costco"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "capPeriods": {
+            "gas": "year"
+          },
+          "caps": {
+            "gas": 7000
+          },
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 3,
+          "gas": 4,
+          "lastReviewed": "2026-07-18",
+          "notes": "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise.",
+          "source": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+          "travel": 3
+        },
+        "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
+        "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a"
+      },
+      "FNBO Evergreen Rewards Visa Card": {
+        "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+        "contentHash": "8b66d8f82b74626d79f9d869493cf4a47bb5ff408f4c9db12dc2d9ace3504b32",
+        "evidenceCaptureHash": "e73e19baada799cae6e8012861929ade7963c71f646bec5f833e233414eb2f59",
+        "observedAt": "2026-09-12T02:08:13.542Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "Evergreen by FNBO Credit Card"
+          ],
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 2% cash back on eligible purchases.",
+          "source": "https://www.fnbo.com/personal-banking/credit-cards"
+        },
+        "rowFactHash": "f343c35145365e31adbbe9279c9810e25e879720ec244ff74be753953c23390b",
+        "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c"
+      },
+      "Ink Business Preferred": {
+        "claimSetHash": "7c66e6cb809849dafe2c1a80af8e8724be3d54ace69bc3de3c22c21464c42536",
+        "contentHash": "62beb9ac4cd3ad186021baf7cef2a23c27f24d63206653a1b531b44eeb333641",
+        "evidenceCaptureHash": "fa1ca630803a3bae85b27853b4cc75f19bd4e40e83c064cb5be6cb2d7d95dd35",
+        "observedAt": "2026-09-11T13:51:56.406Z",
+        "provedClaimIds": [
+          "rate:catch-all",
+          "rate:travel"
+        ],
+        "resolvedRow": {
+          "catch-all": 1,
+          "currency": "CHASE_UR",
+          "lastReviewed": "2026-07-27",
+          "notes": "3x on travel, shipping, internet/cable/phone, social media advertising (first $150k/yr combined).",
+          "source": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
+          "travel": 3
+        },
+        "rowFactHash": "77adb9b6532c13e438c2eac245677eecbfae9513eebda77fb18155db6d17557a",
+        "sourcePolicyHash": "325e7d356483bac12e47d4b3049e1af895fd0c651d9970db32e36970df714f42"
+      },
+      "L.L.Bean Mastercard": {
+        "claimSetHash": "a15bd85aa004445b47b3b279a42cd8521c43d33f34feef556aaab29f1a6680a5",
+        "contentHash": "f35cb55bd3426fab9b8f6b69b9b06391bbf7cc66702e3fb7d2e1c7555b1802da",
+        "evidenceCaptureHash": "04ef8de1b3d1122b2055dd3a04a172ecc22c11fff9a07473c05e6f7b776ae3d8",
+        "observedAt": "2026-09-12T02:08:14.107Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:llbean",
+          "rate:catch-all",
+          "rate:dining"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "LL Bean Mastercard",
+            "Citi LL Bean Mastercard"
+          ],
+          "bonusRules": [
+            {
+              "merchantBrands": [
+                "llbean"
+              ],
+              "multiplier": 5
+            }
+          ],
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 2,
+          "lastReviewed": "2026-09-12",
+          "notes": "5% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases.",
+          "source": "https://www.citi.com/credit-cards/citi-llbean-credit-card"
+        },
+        "rowFactHash": "0d3e81fd0fa447aad326f912453165343ab00e376d274dc536d45a234f109de7",
+        "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958"
+      },
+      "OnePay CashRewards World Mastercard": {
+        "claimSetHash": "5b8f477fbfee2d927e43d8d4e747c283ed14b9cd6e96e937f07078195bae2e49",
+        "contentHash": "2a810a57ffed3c34d29b6b85ca8dd1ba31cca4981f124dc06f21f393aefbcd7a",
+        "evidenceCaptureHash": "ec1e8660974db86de26cedbf7ef714a01fbfbf699af80a4692fbf2aa836cb9da",
+        "observedAt": "2026-09-12T02:08:14.688Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:walmart",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "OnePay Walmart Mastercard",
+            "OnePay Walmart Credit Card"
+          ],
+          "bonusRules": [
+            {
+              "merchantBrands": [
+                "walmart"
+              ],
+              "multiplier": 3
+            }
+          ],
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-10",
+          "notes": "Unlimited 3% cash back at Walmart and 1.5% elsewhere. Eligible Walmart+ members earn 5% at Walmart; the catalog models the unconditional 3% Walmart rate. Issued by Synchrony, not Wells Fargo.",
+          "source": "https://www.onepay.com/credit-card"
+        },
+        "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
+        "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747"
+      },
+      "PayPal Cashback Mastercard": {
+        "claimSetHash": "7e5859422ff80aeba7fbfaebc77696a16644fad39fa7361673bd947396aa4266",
+        "contentHash": "1477fc59f32a28c6f0453297519ee766b5a760e4f1f040281bfe5b9634e5b37a",
+        "evidenceCaptureHash": "fe9d9e993418159cc4fd0a083665f1a5c86906877ae322493f424eadc56570b0",
+        "observedAt": "2026-09-12T02:08:15.550Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "catch-all": 1.5,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-18",
+          "notes": "1.5% on eligible purchases. PayPal checkout earns 3%, but Catalyst does not apply that rate automatically because transaction data cannot reliably distinguish eligible checkout purchases from excluded PayPal activity.",
+          "source": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+        },
+        "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
+        "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc"
+      },
+      "Prime Visa": {
+        "claimSetHash": "006dc1242cd2f2ec143d3eaab731cd19baa13f89031866a6e830c908ceaa986a",
+        "contentHash": "60c9db249832d02566ab1049b702e51edeefb7157edce8560dca1410e87b62f4",
+        "evidenceCaptureHash": "d347d3f95dcb2252a0795e0a4df2ca6e6d6e5a7401e8d1259803b0535f8d65b9",
+        "observedAt": "2026-09-11T13:51:42.216Z",
+        "provedClaimIds": [
+          "bonus:0:merchantBrand:0:amazon",
+          "bonus:0:merchantBrand:1:wholefoods",
+          "bonus:1:category:0:travel",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas",
+          "rate:transit"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "merchantBrands": [
+                "amazon",
+                "wholefoods"
+              ],
+              "multiplier": 5
+            },
+            {
+              "categories": [
+                "travel"
+              ],
+              "multiplier": 5,
+              "portalOnly": true,
+              "portalPrograms": [
+                "chase_travel"
+              ]
+            }
+          ],
+          "catch-all": 1,
+          "currency": "CASH",
+          "dining": 2,
+          "gas": 2,
+          "lastReviewed": "2026-07-27",
+          "notes": "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting.",
+          "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
+          "transit": 2
+        },
+        "rowFactHash": "81015a53ce377d7105ecd608cffbcc5d0ca4b5ebae8d4194fd705b27b968bdc0",
+        "sourcePolicyHash": "d9f27c941ebbfc0636d4f5823b6462cbf3bbca5cfdd9c7671855c04865f177c1"
+      },
+      "Southwest Rapid Rewards Plus": {
+        "claimSetHash": "6f650e7267038ab748aa2440d834c07482a0ce56713290ff19537181c2faa548",
+        "contentHash": "c0aa2fc9259021312d89ca2d81da88c51b46c6a4df31ccc94bb50a61b4215780",
+        "evidenceCaptureHash": "ab06b7612cc49e21f2a151a384e7c3971cb02fcbcd4899a87f4af74a2db171f6",
+        "observedAt": "2026-09-11T13:52:07.046Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:travel",
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "categories": [
+                "travel"
+              ],
+              "merchantBrands": [
+                "southwest"
+              ],
+              "merchantTypes": [
+                "airline"
+              ],
+              "multiplier": 2
+            }
+          ],
+          "catch-all": 1,
+          "currency": "SOUTHWEST_RR",
+          "lastReviewed": "2026-07-27",
+          "notes": "2x on Southwest and Rapid Rewards hotel/car partners.",
+          "source": "https://creditcards.chase.com/travel-credit-cards/southwest/plus"
+        },
+        "rowFactHash": "a3215e482882d9df422ca6daad9e2f305be92a34abd0ba7cdd16c770af5e3998",
+        "sourcePolicyHash": "c431bbe297240ad8e071ee872e38487c59eda6951a21258a0cc60f6ecf460531"
+      },
+      "Southwest Rapid Rewards Priority": {
+        "claimSetHash": "890ee4c2d316493675aec115e6b309a0e68c8b1071a070eb7e9d59437548b670",
+        "contentHash": "9660c98e43222b930dff28f9ea77613c545dfb99e53b256974efef4508d1c57d",
+        "evidenceCaptureHash": "a68056e54c2648daeb6ebad67b0822de33b3177521505b6f175b1bf106c8d07f",
+        "observedAt": "2026-09-11T13:52:21.934Z",
+        "provedClaimIds": [
+          "bonus:0:category:0:travel",
+          "rate:catch-all",
+          "rate:dining",
+          "rate:gas"
+        ],
+        "resolvedRow": {
+          "bonusRules": [
+            {
+              "categories": [
+                "travel"
+              ],
+              "merchantBrands": [
+                "southwest"
+              ],
+              "merchantTypes": [
+                "airline"
+              ],
+              "multiplier": 4
+            }
+          ],
+          "catch-all": 1,
+          "currency": "SOUTHWEST_RR",
+          "dining": 2,
+          "gas": 2,
+          "lastReviewed": "2026-09-11",
+          "notes": "4x on Southwest Airlines purchases, 2x at gas stations and restaurants, 1x otherwise, per the official product page retained 2026-09-11 (no cap or effective-date qualifier published).",
+          "source": "https://creditcards.chase.com/travel-credit-cards/southwest/priority"
+        },
+        "rowFactHash": "a0c17e51545e8bfe9765708e7791b2b8d986950c835ee1c62a83fbb38eaee207",
+        "sourcePolicyHash": "251b7566c96dc6fff9948502a8fabb201f99b56c9ae817cdf1eb33167a568b14"
+      },
+      "Synchrony Premier World Mastercard": {
+        "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+        "contentHash": "aa68fadcb9b0c816442ab1e74435e42a89cbbf947a6b7c60d5d2aca4c3a9dcf7",
+        "evidenceCaptureHash": "dbfe946cf1a623a2729310c6a76179776f0b5d73c1ec47563c74b6d49dbc4d13",
+        "observedAt": "2026-09-12T02:08:17.424Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-26",
+          "notes": "Unlimited 2% cash back on eligible purchases.",
+          "source": "https://www.synchrony.com/financing/synchrony-mastercards"
+        },
+        "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
+        "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e"
+      },
+      "T-Mobile Visa": {
+        "claimSetHash": "4a89a31d2178742ad0e85873c761ed824caaeace1cdd98ae20d8927a778ed813",
+        "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
+        "evidenceCaptureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
+        "observedAt": "2026-09-12T02:08:17.897Z",
+        "provedClaimIds": [
+          "rate:catch-all"
+        ],
+        "resolvedRow": {
+          "aliases": [
+            "T-Mobile Visa Signature",
+            "T Mobile Visa",
+            "T Mobile Visa Signature"
+          ],
+          "catch-all": 2,
+          "currency": "CASH",
+          "lastReviewed": "2026-07-18",
+          "notes": "2% in T-Mobile Rewards on eligible purchases. Qualifying phones, devices, and accessories at T-Mobile earn 5%, but Catalyst does not apply that rate automatically because merchant and MCC data cannot distinguish them safely from excluded wireless service, fees, prepaid service, or equipment-installment payments.",
+          "source": "https://www.capitalone.com/credit-cards/t-mobile/"
+        },
+        "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
+        "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa"
+      }
+    },
+    "schemaVersion": 2,
+    "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7"
+  }
+}

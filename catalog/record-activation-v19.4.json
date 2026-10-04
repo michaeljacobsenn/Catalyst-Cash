@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-activation",
+  "activationId": "catalog-record-activation-v19.4",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-supersession-v19.3.json",
+    "rawSha256": "41b9bb535913b420edf1a404de125da316f0eb9d518e6e660b01919433ae6aa9",
+    "canonicalHash": "e93c50b8db59f8fee257813a06e41a88933a92b6ec47ebf4d9a0b1ad9bf96a70",
+    "targetExternalRecordCount": 2031
+  },
+  "selectorId": "rotating-categories-v1",
+  "surfaceId": "ROTATING_CATEGORIES",
+  "predecessorPins": {
+    "expectedCount": 15,
+    "expectedIdHash": "edbd9a876a732ad239143bb8c82304e2d0ed09712e08da03078521ec45ce7187"
+  },
+  "successorPins": {
+    "expectedCount": 17,
+    "expectedIdHash": "e362762b96515a997f1794e3b21f36d6acae15aa8d0aa10513507a7ba407ecbb"
+  },
+  "activatedRecordIds": [
+    "rotating:chase-freedom-flex:2026-Q4",
+    "rotating:chase-freedom:2026-Q4"
+  ],
+  "previouslyExcludedCohort": "unannounced-2026-q4-rotating-slots",
+  "evidence": {
+    "package": "Testing and QA/github-synchronization-20261003/source-quarter-research/chase-q4-news-72cf4ae122fc8e477c7d844f014e1d6f.json",
+    "rawSha256": "a3c93ce332751ec4e3c45d94eaf4cd865bf991dccd78702c1da8c063973788cb",
+    "captureHash": "7eb74e0e8878f01f486b817216a957a3561d5654e441e82fbd89330e179ffbef",
+    "sourceUrl": "https://media.chase.com/news/chase-freedom-2026-q4-categories"
+  },
+  "reconciliation": {
+    "sourceExternalRecordCount": 2031,
+    "activatedRecordCount": 2,
+    "targetExternalRecordCount": 2033,
+    "removedRecordCount": 0
+  },
+  "exclusions": [
+    {
+      "cohortId": "unannounced-2027-q1-rotating-slots",
+      "ownerSurfaceId": "ROTATING_CATEGORIES",
+      "reason": "Empty TBA slots are unverified calendar capacity; current-quarter coverage still refuses missing categories.",
+      "recordIds": [
+        "rotating:chase-freedom-flex:2027-Q1",
+        "rotating:chase-freedom:2027-Q1",
+        "rotating:discover-it-cash-back:2027-Q1",
+        "rotating:discover-it-student-cash-back:2027-Q1",
+        "rotating:discover-nhl-credit-card:2027-Q1"
+      ],
+      "expectedIdHash": "7315c7a8efe2b0b59d1e62384d531ddfe81b817b05c04e227bfafeacf00515c2"
+    },
+    {
+      "cohortId": "unannounced-2026-q4-rotating-slots",
+      "ownerSurfaceId": "ROTATING_CATEGORIES",
+      "reason": "Empty TBA slots are unverified calendar capacity; current-quarter coverage still refuses missing categories.",
+      "recordIds": [
+        "rotating:discover-it-cash-back:2026-Q4",
+        "rotating:discover-it-student-cash-back:2026-Q4",
+        "rotating:discover-nhl-credit-card:2026-Q4"
+      ],
+      "expectedIdHash": "b66691f0b76cbc0684b4b84bc57c94b1d95176dfa0a61f506b1fcd5acaf0fd66"
+    }
+  ],
+  "activatedRecordValueHashes": {
+    "rotating:chase-freedom-flex:2026-Q4": "be51b5964dfd2b14bd18aae0e333b174a7b69914c2056d101d3c92b91cf8abc6",
+    "rotating:chase-freedom:2026-Q4": "985c1d5fdf2acc8b2c94514ef8ef21e27819c380e138b7887e2a4aa87ea521e1"
+  },
+  "artifactCanonicalHash": "1172e500bc9b3459483e7f736f4dac6e9b6dd70e1e4f148e2c6caddaa4779b07"
+}

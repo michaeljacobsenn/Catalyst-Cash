@@ -1,3 +1,4 @@
+import { ADOPTED_RECORD_ACTIVATIONS, ACTIVATION_POLICY, V19_3_ID, readCompletePredecessorSelector } from "./catalog-record-refresh-authorization.mjs";
 // Record supersession chain for the external record census.
 //
 // The v19.1 maintenance reclassification froze a no-loss identity over the
@@ -66,6 +67,12 @@ const RECONCILIATION_KEYS = Object.freeze([
 
 // Committed chain policies. A supersession id outside this map fails closed.
 export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
+  "catalog-record-supersession-v19.3": Object.freeze({
+    artifactPath: "catalog/record-supersession-v19.3.json",
+    predecessorArtifactPath: "catalog/record-supersession-v19.2.json",
+    predecessorRawSha256: "f743f1fb5c9b702251c84a9003ca7b7496129dbe3ad3c93c2b7488437033a44e",
+    predecessorCanonicalHash: "527f3b1e6bdcfc9641335e555e0f9e62bccd08a887dc42c683d6d715917f185a",
+  }),
   "catalog-record-supersession-v19.2": Object.freeze({
     artifactPath: "catalog/record-supersession-v19.2.json",
     predecessorArtifactPath: "catalog/record-maintenance-reclassification-v19.1.json",
@@ -76,7 +83,7 @@ export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
 
 // Adopted chain, in order. Empty until an operator adopts a supersession; the
 // v19.1 identity then governs the denominator exactly as before.
-export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2"]);
+export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID]);
 
 // The external record denominator the adopted chain implies: the v19.1 target
 // plus every adopted supersession's replacement identities. Tests derive their
@@ -85,14 +92,20 @@ export function adoptedExternalRecordCount({
   root,
   base,
   adopted = ADOPTED_RECORD_SUPERSESSIONS,
+  activations = ADOPTED_RECORD_ACTIVATIONS,
   readFile = (relative) => fs.readFileSync(path.join(root, relative)),
 } = {}) {
-  return adopted.reduce((count, supersessionId) => {
+  const count = adopted.reduce((count, supersessionId) => {
     const policy = RECORD_SUPERSESSION_CHAIN[supersessionId];
     if (!policy) throw new Error(`unknown record supersession ${supersessionId}`);
     const artifact = JSON.parse(readFile(policy.artifactPath).toString("utf8"));
     return count + artifact.reconciliation.replacementRecordCount;
   }, base);
+  return activations.reduce((total, activationId) => {
+    if (activationId !== "catalog-record-activation-v19.4" || adopted.at(-1) !== V19_3_ID) throw new Error("unknown or disconnected record activation");
+    const artifact = JSON.parse(readFile(ACTIVATION_POLICY.artifactPath).toString("utf8"));
+    return total + artifact.reconciliation.activatedRecordCount;
+  }, count);
 }
 
 // Retired and replacement identity totals of the adopted chain, for tests that
@@ -337,14 +350,25 @@ export function auditAdoptedRecordSupersessions({
       break;
     }
     const selectorId = artifact?.selector?.selectorId;
+    let validationRegistry = registry;
+    let validationSelector = selectorResults?.[selectorId];
+    // Later selectors cannot redefine immutable earlier membership. Only the
+    // named, hash-pinned complete source view is accepted for this exact chain.
+    if (supersessionId === "catalog-record-supersession-v19.2" && adopted[index + 1] === V19_3_ID) {
+      try {
+        const historical = readCompletePredecessorSelector(readFile);
+        validationRegistry = historical.registry;
+        validationSelector = historical.selectorResult;
+      } catch (error) { errors.push(String(error.message)); break; }
+    }
     const result = validateRecordSupersessionArtifact({
       artifact,
       supersessionId,
       policy,
       predecessorArtifact,
       predecessorRawBytes,
-      registry,
-      selectorResult: selectorResults?.[selectorId],
+      registry: validationRegistry,
+      selectorResult: validationSelector,
     });
     errors.push(...result.errors.map((error) => `${supersessionId}:${error}`));
     if (result.errors.length > 0) break;

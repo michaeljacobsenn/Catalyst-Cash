@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-
 import crypto from "node:crypto";
+import { V39_ID, V39_CHAIN_POLICY } from "./catalog-census-refresh-authorization.mjs";
 import { execFileSync } from "node:child_process";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
 import { EVIDENCED_FACT_ADMISSION_REASON, evidencedFactAdmissionsFor, validateEvidencedFactAdmission } from "./catalog-evidenced-fact-admission.mjs";
@@ -8,7 +8,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
 import {
   buildCatalogSurfaceCensus,
   summarizeCatalogSurfaceCensus,
@@ -19,7 +18,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v38.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v39.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +206,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  [V39_ID]: V39_CHAIN_POLICY,
   // v38.1 (C1: the two-card pilot's scoped capture liveness — its approved scope and the report, judge-receipt and
   // semantic-source key sets — and the A6 capture standing policy schema 2's scoped standing credentials — the
   // standing capability, the pinned role-key key set and the new standing keys — all owned by APP_RUNTIME_CONFIG as
