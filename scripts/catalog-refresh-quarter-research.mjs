@@ -12,18 +12,9 @@ import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
 const sources = [
   {
-    "id": "citi-aadvantage-platinum-select-80000-3500-120-bonus-review",
-    "cardName": "Citi / AAdvantage Platinum Select World Elite Mastercard",
-    "url": "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard",
-    "hosts": [
-      "www.citi.com",
-      "citi.com"
-    ]
-  },
-  {
-    "id": "citi-aadvantage-executive-70000-7000-90-bonus-review",
-    "cardName": "Citi / AAdvantage Executive World Elite Mastercard",
-    "url": "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard",
+    "id": "citi-att-points-plus-200-1000-90-bonus-review",
+    "cardName": "AT&T Points Plus Card From Citi",
+    "url": "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card",
     "hosts": [
       "www.citi.com",
       "citi.com"
