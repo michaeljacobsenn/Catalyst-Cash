@@ -4616,7 +4616,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1500,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-10-05",
       "source": "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
       "cardMatchers": [
         {
@@ -4907,15 +4907,16 @@
       "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days, represented as a maximum $200 deposit-or-travel-equivalent value. Five-year product bonus limits apply."
     },
     {
-      "id": "bonus:us-bank-cash-plus-250-1000-90",
+      "id": "bonus:us-bank-cash-plus-200-1000-90",
       "issuer": "U.S. Bank",
       "cardName": "U.S. Bank Cash+ Visa Signature Card",
       "title": "Cash+ Rewards Bonus",
-      "rewardAmount": 250,
+      "rewardAmount": 200,
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:us-bank-cash-plus-250-1000-90",
       "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -4926,7 +4927,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed a $250 rewards bonus after $1,000 in eligible purchases in the first 90 days."
+      "notes": "Public U.S. Bank page showed a $200 rewards bonus after $1,000 in eligible purchases in the first 90 days."
     },
     {
       "id": "bonus:us-bank-shopper-cash-250-2000-120",
@@ -5139,15 +5140,16 @@
       "notes": "Public Chase page showed a $100 statement credit after $500 in purchases in the first 3 months. This is the spend-based portion of the current $300 cardmember offer."
     },
     {
-      "id": "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+      "id": "bonus:chase-marriott-bonvoy-bold-45000-1000-90",
       "issuer": "Chase",
       "cardName": "Marriott Bonvoy Bold",
       "title": "Marriott Bonvoy Bold Welcome Bonus",
-      "rewardAmount": 60000,
+      "rewardAmount": 45000,
       "rewardCurrency": "MARRIOTT_BONVOY",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/marriott-bonvoy/bold",
       "cardMatchers": [
         {
@@ -5158,7 +5160,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed 60,000 Marriott Bonvoy points after $1,000 in purchases in the first 3 months."
+      "notes": "Public Chase page showed 45,000 Marriott Bonvoy points after $1,000 in purchases in the first 3 months."
     },
     {
       "id": "bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
@@ -5205,15 +5207,16 @@
       "notes": "Public Chase page showed 125,000 points plus one Free Night Award after $3,000 in 3 months. The award, redeemable up to 50,000 points, is not represented in this points-only record."
     },
     {
-      "id": "bonus:chase-ihg-premier-140000-3000-90",
+      "id": "bonus:chase-ihg-premier-180000-3000-90",
       "issuer": "Chase",
       "cardName": "IHG One Rewards Premier",
       "title": "IHG Premier Welcome Bonus",
-      "rewardAmount": 140000,
+      "rewardAmount": 180000,
       "rewardCurrency": "IHG_POINTS",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-ihg-premier-140000-3000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/ihg-rewards-club/premier?iCELL=61FY",
       "cardMatchers": [
         {
@@ -5224,18 +5227,19 @@
           ]
         }
       ],
-      "notes": "Chase's product page, offer details, and guest application agreed on 140,000 points after $3,000 in 3 months. The separate 10,000 points for adding an authorized user are not represented."
+      "notes": "Public Chase product page and offer details showed 180,000 IHG One Rewards points after $3,000 in purchases in the first 3 months. The separate 10,000 points for adding an authorized user are not represented."
     },
     {
-      "id": "bonus:chase-ihg-traveler-80000-2000-90",
+      "id": "bonus:chase-ihg-traveler-125000-2000-90",
       "issuer": "Chase",
       "cardName": "IHG One Rewards Traveler",
       "title": "IHG Traveler Welcome Bonus",
-      "rewardAmount": 80000,
+      "rewardAmount": 125000,
       "rewardCurrency": "IHG_POINTS",
       "spendRequired": 2000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-ihg-traveler-80000-2000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/ihg-rewards-club/traveler?iCELL=61FY",
       "cardMatchers": [
         {
@@ -5246,7 +5250,7 @@
           ]
         }
       ],
-      "notes": "Chase's product page, offer details, and guest application agreed on 80,000 points after $2,000 in 3 months. The separate 10,000 points for adding an authorized user are not represented."
+      "notes": "Public Chase product page and offer details showed 125,000 IHG One Rewards points after $2,000 in purchases in the first 3 months. The separate 10,000 points for adding an authorized user are not represented."
     },
     {
       "id": "bonus:chase-ihg-premier-business-140000-4000-90",

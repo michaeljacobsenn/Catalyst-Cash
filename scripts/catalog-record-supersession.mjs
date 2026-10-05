@@ -1,3 +1,4 @@
+import { V19_5_ID, isActivatedSupersessionOrder, readV19_4CompleteSelector } from "./catalog-record-material-refresh-authorization.mjs";
 import { ADOPTED_RECORD_ACTIVATIONS, ACTIVATION_POLICY, V19_3_ID, readCompletePredecessorSelector } from "./catalog-record-refresh-authorization.mjs";
 // Record supersession chain for the external record census.
 //
@@ -67,6 +68,12 @@ const RECONCILIATION_KEYS = Object.freeze([
 
 // Committed chain policies. A supersession id outside this map fails closed.
 export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
+  [V19_5_ID]: Object.freeze({
+    artifactPath: "catalog/record-supersession-v19.5.json",
+    predecessorArtifactPath: "catalog/record-activation-v19.4.json",
+    predecessorRawSha256: "2625db577d6d0d53dcab7e2e74397690e08dccd1c0fb458efdf2c24857e2b85d",
+    predecessorCanonicalHash: "1172e500bc9b3459483e7f736f4dac6e9b6dd70e1e4f148e2c6caddaa4779b07",
+  }),
   "catalog-record-supersession-v19.3": Object.freeze({
     artifactPath: "catalog/record-supersession-v19.3.json",
     predecessorArtifactPath: "catalog/record-supersession-v19.2.json",
@@ -83,7 +90,7 @@ export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
 
 // Adopted chain, in order. Empty until an operator adopts a supersession; the
 // v19.1 identity then governs the denominator exactly as before.
-export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID]);
+export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID, V19_5_ID]);
 
 // The external record denominator the adopted chain implies: the v19.1 target
 // plus every adopted supersession's replacement identities. Tests derive their
@@ -102,7 +109,7 @@ export function adoptedExternalRecordCount({
     return count + artifact.reconciliation.replacementRecordCount;
   }, base);
   return activations.reduce((total, activationId) => {
-    if (activationId !== "catalog-record-activation-v19.4" || adopted.at(-1) !== V19_3_ID) throw new Error("unknown or disconnected record activation");
+    if (activationId !== "catalog-record-activation-v19.4" || !isActivatedSupersessionOrder(adopted)) throw new Error("unknown or disconnected record activation");
     const artifact = JSON.parse(readFile(ACTIVATION_POLICY.artifactPath).toString("utf8"));
     return total + artifact.reconciliation.activatedRecordCount;
   }, count);
@@ -144,7 +151,7 @@ function sortedUniqueIds(values) {
 }
 
 function predecessorCanonicalHashOf(predecessorArtifact) {
-  return predecessorArtifact?.type === "catalog-record-supersession"
+  return ["catalog-record-supersession", "catalog-record-activation"].includes(predecessorArtifact?.type)
     ? predecessorArtifact.artifactCanonicalHash
     : predecessorArtifact?.mappingCanonicalHash;
 }
@@ -333,7 +340,9 @@ export function auditAdoptedRecordSupersessions({
     }
     const expectedPredecessor = index === 0
       ? "catalog/record-maintenance-reclassification-v19.1.json"
-      : RECORD_SUPERSESSION_CHAIN[adopted[index - 1]]?.artifactPath;
+      : supersessionId === V19_5_ID && adopted[index - 1] === V19_3_ID
+        ? "catalog/record-activation-v19.4.json"
+        : RECORD_SUPERSESSION_CHAIN[adopted[index - 1]]?.artifactPath;
     if (policy.predecessorArtifactPath !== expectedPredecessor) {
       errors.push(`${supersessionId}:RECORD_SUPERSESSION_CHAIN_ORDER_INVALID`);
       break;
@@ -357,6 +366,13 @@ export function auditAdoptedRecordSupersessions({
     if (supersessionId === "catalog-record-supersession-v19.2" && adopted[index + 1] === V19_3_ID) {
       try {
         const historical = readCompletePredecessorSelector(readFile);
+        validationRegistry = historical.registry;
+        validationSelector = historical.selectorResult;
+      } catch (error) { errors.push(String(error.message)); break; }
+    }
+    if (supersessionId === V19_3_ID && adopted[index + 1] === V19_5_ID) {
+      try {
+        const historical = readV19_4CompleteSelector(readFile);
         validationRegistry = historical.registry;
         validationSelector = historical.selectorResult;
       } catch (error) { errors.push(String(error.message)); break; }

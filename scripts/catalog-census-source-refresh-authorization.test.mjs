@@ -1,3 +1,4 @@
+import { V42_CHAIN_POLICY } from "./catalog-census-material-bonus-authorization.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -9,14 +10,15 @@ const root = path.resolve(import.meta.dirname, "..");
 const read = relative => { const rawBytes = fs.readFileSync(path.join(root, relative)); return { artifact: JSON.parse(rawBytes), rawBytes }; };
 const candidate = read("catalog/census-role-migration-v41.1.json").artifact;
 const previous = read(V41_CHAIN_POLICY.artifactPath);
-const gitJson = relative => JSON.parse(execFileSync("git", ["show", V41_CHAIN_POLICY.sourceCommit + ":" + relative], {cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
+const gitJson = (relative,ref=V41_CHAIN_POLICY.sourceCommit) => JSON.parse(execFileSync("git", ["show", ref + ":" + relative], {cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
 const oldCatalog = gitJson("public/data/catalog.json");
-const currentCatalog = read("public/data/catalog.json").artifact;
+// The v41 facts remain tested against their exact committed target after newer successors.
+const currentCatalog = gitJson("public/data/catalog.json",V42_CHAIN_POLICY.sourceCommit);
 function validate(artifact = candidate, options = {}) { return validateCatalogCensusRoleMigration({artifact,predecessorArtifact:previous.artifact,predecessorRawBytes:previous.rawBytes,resolveChainedArtifact:read,...options}); }
 function rehash(artifact) { const {artifactCanonicalHash:_ignored,...base} = artifact; return {...base,artifactCanonicalHash:sha256Canonical(base)}; }
 describe("exact source-backed unchanged offers and Hinge destination successor", () => {
-  it("adopts the exact source-backed v41 head", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v41.1.json");
+  it("retains the exact source-backed v41 predecessor beneath the material successor", () => {
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v42.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V41_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
     expect(candidate.reconciliation).toMatchObject({sourceUnitCount:15715,targetUnitCount:15715,unchangedUnitCount:15639,mappedUnitCount:76,identityMappedUnitCount:10,collapsedSourceUnitCount:0,addedUnitCount:0,removedUnitCount:0});

@@ -1,3 +1,5 @@
+import { V42_ID, validateMaterialBonusCensusAuthorization } from "./catalog-census-material-bonus-authorization.mjs";
+import { V19_5_ID, validateMaterialRecordRefreshAuthorization } from "./catalog-record-material-refresh-authorization.mjs";
 import { V41_ID, validateSourceCensusRefreshAuthorization } from "./catalog-census-source-refresh-authorization.mjs";
 import { V40_ID, validatePublishedCensusRefreshAuthorization } from "./catalog-census-published-refresh-authorization.mjs";
 import { V39_ID, validateCensusRefreshAuthorization } from "./catalog-census-refresh-authorization.mjs";
@@ -138,6 +140,7 @@ function sameSet(actual, expected) {
   return Array.isArray(actual) && stable(actual.map(stable).sort()) === stable(expected.map(stable).sort());
 }
 export function validateRecordSupersessionAuthorization(artifact) {
+  if (artifact?.supersessionId === V19_5_ID) return validateMaterialRecordRefreshAuthorization(artifact);
   if (artifact?.supersessionId === V19_3_ID) return validateRefreshSupersessionAuthorization(artifact);
   const errors = [];
   if (artifact?.supersessionId !== "catalog-record-supersession-v19.2") return ["RECORD_SUPERSESSION_AUTHORIZATION_UNKNOWN"];
@@ -247,6 +250,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === V42_ID) return validateMaterialBonusCensusAuthorization(artifact);
   if (artifact.migrationId === V41_ID) return validateSourceCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === V40_ID) return validatePublishedCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === V39_ID) return validateCensusRefreshAuthorization(artifact);

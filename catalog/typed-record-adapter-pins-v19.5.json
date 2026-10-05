@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-07-28.6",
+  "surfaces": [
+    {
+      "surfaceId": "AI_PROVIDER_AND_PRICING_CATALOG",
+      "adapterId": "ai-provider-and-pricing-catalog-typed-record-v2",
+      "recordCount": 5,
+      "shapeHash": "937f989c8d5c77d28fe7106cd677ca521a963fac0f9e3d24731aaccaa1f0e544"
+    },
+    {
+      "surfaceId": "BANK_CATALOG",
+      "adapterId": "bank-catalog-typed-record-v2",
+      "recordCount": 330,
+      "shapeHash": "d37a528c2a8c7d1f15d6369b44cd795edeab57f0558a0488c0531cca6377ff41"
+    },
+    {
+      "surfaceId": "CANCELLATION_LINKS",
+      "adapterId": "cancellation-links-typed-record-v2",
+      "recordCount": 202,
+      "shapeHash": "02e473bf04dc57ff651e3f89b786f0b0e569d4e18ab799c2cac48a0374ebc119"
+    },
+    {
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "adapterId": "competitor-reference-claims-typed-record-v2",
+      "recordCount": 266,
+      "shapeHash": "7881caff25469ed31d1741339837dafc1ce124e99aded947149660270d7ee541"
+    },
+    {
+      "surfaceId": "CURRENCY_REFERENCE_DATA",
+      "adapterId": "currency-reference-data-typed-record-v2",
+      "recordCount": 28,
+      "shapeHash": "d1683f1db5d5c55a072c3fdef4e4d47e53434b43f7ef0b0b6f9fdba5bab64cb9"
+    },
+    {
+      "surfaceId": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "adapterId": "financial-safety-support-resources-typed-record-v2",
+      "recordCount": 8,
+      "shapeHash": "f21b345af1f3a030e84c820a4eca5d68922101b73dcdbb94314de1157182e0ed"
+    },
+    {
+      "surfaceId": "IDLE_CASH_RATE_POLICY",
+      "adapterId": "idle-cash-rate-policy-typed-record-v2",
+      "recordCount": 2,
+      "shapeHash": "d3c6008c5f12d2de5dba76fe6a8228a0c8f718cd9114feda20cd9d81449017ef"
+    },
+    {
+      "surfaceId": "ISSUER_BOOST_PROGRAMS",
+      "adapterId": "issuer-boost-programs-typed-record-v2",
+      "recordCount": 6,
+      "shapeHash": "86a333a347fe8bc7b2d8ccb4701d2262cedfd0a0b9c7f091dee1f95625fb4b36"
+    },
+    {
+      "surfaceId": "LOYALTY_PROGRAMS",
+      "adapterId": "loyalty-programs-typed-record-v2",
+      "recordCount": 25,
+      "shapeHash": "3c3c48771efa5c43ab463f50683ce0a4b1e201b358a8afe464b2c10ff33f04c5"
+    },
+    {
+      "surfaceId": "MARKET_QUICK_ADD_UNIVERSE",
+      "adapterId": "market-quick-add-universe-typed-record-v2",
+      "recordCount": 484,
+      "shapeHash": "457d02ba8db60b97ac0db20d06e4cc89b78cfe0a564979b9763a93a670813ac7"
+    },
+    {
+      "surfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "adapterId": "plaid-cost-and-access-policy-typed-record-v2",
+      "recordCount": 6,
+      "shapeHash": "68bf965613ad2b4e4f9f9df195f90998683c12b1e26ff20554243cdc0ab008ba"
+    },
+    {
+      "surfaceId": "PUBLIC_CARD_INCENTIVES",
+      "adapterId": "public-card-incentives-typed-record-v2",
+      "recordCount": 7,
+      "shapeHash": "1a1a810443280e3cfe8db4a4fe797b836a5412e0989ab4128bd08cb54b714341"
+    },
+    {
+      "surfaceId": "PUBLIC_OFFERS",
+      "adapterId": "public-offers-typed-record-v2",
+      "recordCount": 105,
+      "shapeHash": "ff45e3e862b5813ba5a5099a1c940e4396ac4060833282468d3372fb271f5981"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "adapterId": "public-welcome-bonuses-typed-record-v2",
+      "recordCount": 149,
+      "shapeHash": "7d0f3bc08f0f5e1e2f9284c2dcd58007486004834af103f12b7a9eaca7fcd74f"
+    },
+    {
+      "surfaceId": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "adapterId": "retirement-and-public-benefit-policy-typed-record-v2",
+      "recordCount": 3,
+      "shapeHash": "ff6be06ec031bc996d05712e00aa96634cae337c470e3f7fdaec44035b26e5ea"
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "adapterId": "rewards-catalog-typed-record-v2",
+      "recordCount": 324,
+      "shapeHash": "344d1fc05a186e70bd06f78a6fc861c22a11c20f1fea6937691ec13a3e43df93"
+    },
+    {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "adapterId": "rotating-categories-typed-record-v2",
+      "recordCount": 17,
+      "shapeHash": "bd3d71261d934bf5167f6ecb885f4388a0d213ec6743574a4d1fb0a81c6c9266"
+    },
+    {
+      "surfaceId": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG",
+      "adapterId": "subscription-savings-provider-catalog-typed-record-v2",
+      "recordCount": 0,
+      "shapeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "surfaceId": "TAX_POLICY_TABLES",
+      "adapterId": "tax-policy-tables-typed-record-v2",
+      "recordCount": 70,
+      "shapeHash": "809b21b8e190cb49b5c9fcdb607620ddca0231af593c138f78796c0e2cfbf43e"
+    }
+  ]
+}

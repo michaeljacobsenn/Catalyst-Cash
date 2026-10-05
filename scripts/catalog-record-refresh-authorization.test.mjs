@@ -1,3 +1,4 @@
+import { readV19_4CompleteSelector } from "./catalog-record-material-refresh-authorization.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -33,8 +34,9 @@ describe("exact source-backed record refresh candidate", () => {
     expect(candidate({ adopted: [] }).activatedRecordCount).toBe(0);
   });
   it("qualifies five preserved replacements and two exact previously excluded records", async () => {
-    const result = await auditRecordMaintenanceReclassification({ root, registry: selected.registry,
-      selectorResults: selected.selectorResults, adoptedSupersessions, adoptedActivations: [V19_4_ID] });
+    const source = readV19_4CompleteSelector(readFile);
+    const result = await auditRecordMaintenanceReclassification({ root, registry: source.registry,
+      selectorResults: {...selected.selectorResults,"public-welcome-bonuses-v1":source.selectorResult}, adoptedSupersessions, adoptedActivations: [V19_4_ID] });
     expect(result.errors).toEqual([]);
     expect(result.supersessions.replacementRecordCount).toBe(7); // two immutable historical pairs plus five new pairs
     expect(result.activations.activatedRecordCount).toBe(2);

@@ -1,3 +1,4 @@
+import { isActivatedSupersessionOrder } from "./catalog-record-material-refresh-authorization.mjs";
 // Exact, reviewed candidate policy. Activation adoption follows independent review of the combined chain.
 import crypto from "node:crypto";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -51,7 +52,7 @@ export function auditAdoptedRecordActivations({ registry, selectorResults, adopt
     if (artifact.activationId !== V19_4_ID || artifact.type !== "catalog-record-activation"
       || artifact.schemaVersion !== 1 || artifact.artifactCanonicalHash !== V19_4_AUTHORIZED_HASH
       || selfHash(artifact) !== V19_4_AUTHORIZED_HASH) errors.push("RECORD_ACTIVATION_EXACT_AUTHORIZATION_MISMATCH");
-    if (adoptedSupersessions?.at(-1) !== V19_3_ID
+    if (!isActivatedSupersessionOrder(adoptedSupersessions)
       || previous.artifactCanonicalHash !== V19_3_AUTHORIZED_HASH || selfHash(previous) !== V19_3_AUTHORIZED_HASH
       || rawHash(previousBytes) !== artifact.predecessorAttestation.rawSha256
       || artifact.predecessorAttestation.artifactPath !== ACTIVATION_POLICY.predecessorArtifactPath

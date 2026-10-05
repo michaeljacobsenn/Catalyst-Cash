@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { V42_ID, V42_CHAIN_POLICY } from "./catalog-census-material-bonus-authorization.mjs";
 import crypto from "node:crypto";
 import { V41_ID, V41_CHAIN_POLICY } from "./catalog-census-source-refresh-authorization.mjs";
 import { V40_ID, V40_CHAIN_POLICY } from "./catalog-census-published-refresh-authorization.mjs";
@@ -19,7 +20,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v41.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v42.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -207,6 +208,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  [V42_ID]: V42_CHAIN_POLICY,
   [V41_ID]: V41_CHAIN_POLICY,
   [V40_ID]: V40_CHAIN_POLICY,
   [V39_ID]: V39_CHAIN_POLICY,

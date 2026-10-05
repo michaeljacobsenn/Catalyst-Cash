@@ -22,7 +22,7 @@ export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
   "bonus:andrews-titanium-10000-1500-90",
   "bonus:barclays-princess-20000-1000-90",
   "bonus:us-bank-business-altitude-connect-75000-6000-180",
-  "bonus:chase-sapphire-preferred-100000-5000-90", "bonus:chase-world-of-hyatt-business-60000-5000-90", "bonus:chase-freedom-flex-200-500-90", "bonus:chase-ink-business-cash-1000-8000-120", "bonus:chase-ink-business-unlimited-1000-8000-120", "bonus:capital-one-savor-250-500-90", "bonus:wells-fargo-active-cash-200-500-90",
+  "bonus:chase-sapphire-preferred-100000-5000-90", "bonus:chase-world-of-hyatt-business-60000-5000-90", "bonus:chase-freedom-flex-200-500-90", "bonus:chase-ink-business-cash-1000-8000-120", "bonus:chase-ink-business-unlimited-1000-8000-120", "bonus:capital-one-savor-250-500-90", "bonus:wells-fargo-active-cash-200-500-90", "bonus:us-bank-cash-plus-250-1000-90", "bonus:chase-marriott-bonvoy-bold-60000-1000-90", "bonus:chase-ihg-premier-140000-3000-90", "bonus:chase-ihg-traveler-80000-2000-90",
 ]);
 const RETIRED_PUBLIC_WELCOME_BONUS_ID_SET = new Set(RETIRED_PUBLIC_WELCOME_BONUS_IDS);
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -807,7 +807,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 1500,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-13",
+    verifiedAt: "2026-10-05",
     source: "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
     cardMatchers: [{ issuer: "Citi", names: ["Citi Double Cash", "Double Cash"] }],
     notes: "Public Citi product page showed $200 after $1,500 in purchases in the first 6 months.",
@@ -982,18 +982,18 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days, represented as a maximum $200 deposit-or-travel-equivalent value. Five-year product bonus limits apply.",
   },
   {
-    id: "bonus:us-bank-cash-plus-250-1000-90",
+    id: "bonus:us-bank-cash-plus-200-1000-90",
     issuer: "US Bank",
     cardName: "U.S. Bank Cash+ Visa Signature Card",
     title: "Cash+ rewards bonus",
-    rewardAmount: 250,
+    rewardAmount: 200,
     rewardCurrency: "CASH",
     spendRequired: 1000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-13",
+    verifiedAt: "2026-10-04", supersedesId: "bonus:us-bank-cash-plus-250-1000-90",
     source: "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Cash+ Visa Signature Card", "Cash+ Visa Signature Card"] }],
-    notes: "Public U.S. Bank page showed a $250 rewards bonus after $1,000 in eligible purchases in the first 90 days.",
+    notes: "Public U.S. Bank page showed a $200 rewards bonus after $1,000 in eligible purchases in the first 90 days.",
   },
   {
     id: "bonus:us-bank-shopper-cash-250-2000-120",
