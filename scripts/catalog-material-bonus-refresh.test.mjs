@@ -9,13 +9,16 @@ import { auditAdoptedRecordSupersessions } from "./catalog-record-supersession.m
 import { buildTypedRecordAdapterAudit } from "./catalog-typed-record-adapters.mjs";
 import { V19_5_ID, V19_5_AUTHORIZED_HASH, V19_4_COMPLETE_SELECTOR } from "./catalog-record-material-refresh-authorization.mjs";
 import { V42_ID, V42_AUTHORIZED_HASH, V42_CHAIN_POLICY } from "./catalog-census-material-bonus-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, reproduceExactCatalogCensusSource, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { preflightExactCatalogCensusSourcePolicy, reproduceExactCatalogCensusSource, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { V43_CHAIN_POLICY, readV19_5CompleteSelector } from "./catalog-consolidated-bonus-authorization.mjs";
 const root=path.resolve(import.meta.dirname,"..");
 const read=relative=>fs.readFileSync(path.join(root,relative));
 const json=relative=>JSON.parse(read(relative));
 const sourceCatalog=JSON.parse(execFileSync("git",["show",V42_CHAIN_POLICY.sourceCommit+":public/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
-const current=json("public/data/catalog.json");
-const selected=await extractCatalogRecordSelectors({root});
+const current=JSON.parse(execFileSync("git",["show",V43_CHAIN_POLICY.sourceCommit+":public/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
+const historical=readV19_5CompleteSelector(read);
+const extracted=await extractCatalogRecordSelectors({root});
+const selected={...extracted,registry:historical.registry,selectorResults:{...extracted.selectorResults,"public-welcome-bonuses-v1":historical.selectorResult}};
 const adopted=["catalog-record-supersession-v19.2","catalog-record-supersession-v19.3",V19_5_ID];
 const artifact=json("catalog/census-role-migration-v42.1.json");
 const previousBytes=read(V42_CHAIN_POLICY.artifactPath);
@@ -29,8 +32,7 @@ const pairs=[
 const validate=candidate=>validateCatalogCensusRoleMigration({artifact:candidate,predecessorArtifact:previous,predecessorRawBytes:previousBytes,resolveChainedArtifact:relative=>({artifact:json(relative),rawBytes:read(relative)})});
 const rehash=candidate=>{const {artifactCanonicalHash:_ignored,...base}=candidate;return {...base,artifactCanonicalHash:sha256Canonical(base)};};
 describe("exact material bonus successor after activation",()=>{
- it("adopts the exact reviewed material successor",()=>{
-  expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v42.1.json");
+ it("retains the exact reviewed material predecessor",()=>{
   expect(artifact.migrationId).toBe(V42_ID);expect(artifact.artifactCanonicalHash).toBe(V42_AUTHORIZED_HASH);expect(validate(artifact)).toEqual([]);
   expect(artifact.identityMappings.filter(row=>row.reasons.includes("RECORD_TOMBSTONE"))).toHaveLength(4);
   expect(artifact.additions.filter(row=>row.reason==="NEW_SUPERSEDING_RECORD")).toHaveLength(4);
@@ -42,7 +44,7 @@ describe("exact material bonus successor after activation",()=>{
   expect([...target.keys()].filter(id=>!prior.has(id)).sort()).toEqual(pairs.map(row=>"bonus:"+row[1]).sort());
   for(const [oldId,newId,amount] of pairs){const before=prior.get("bonus:"+oldId);const after=target.get("bonus:"+newId);const {id:_id,rewardAmount:_amount,verifiedAt:_date,supersedesId:_supersedes,notes:_notes,...preserved}=after;const {id:_oldId,rewardAmount:_oldAmount,verifiedAt:_oldDate,notes:_oldNotes,...expected}=before;expect(preserved).toEqual(expected);expect(after).toMatchObject({rewardAmount:amount,verifiedAt:"2026-10-04",supersedesId:before.id});expect(selected.selectorResults["public-welcome-bonuses-v1"].records.find(row=>row.recordId===before.id)).toMatchObject({tombstone:true,value:{id:before.id,status:"retired"}});}
   for(const [id,row] of target)if(prior.has(id))expect(row).toEqual(id==="bonus:citi-double-cash-200-1500-180"?{...prior.get(id),verifiedAt:"2026-10-05"}:prior.get(id));
-  expect(current).toEqual(json("site/data/catalog.json"));
+  expect(current).toEqual(JSON.parse(execFileSync("git",["show",V43_CHAIN_POLICY.sourceCommit+":site/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024})));
   expect({...current,PUBLIC_WELCOME_BONUSES:sourceCatalog.PUBLIC_WELCOME_BONUSES}).toEqual(sourceCatalog);
   expect(target.get("bonus:chase-ihg-premier-business-140000-4000-90")).toEqual(prior.get("bonus:chase-ihg-premier-business-140000-4000-90"));
  });

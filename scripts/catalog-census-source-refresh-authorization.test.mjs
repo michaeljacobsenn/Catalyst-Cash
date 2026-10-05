@@ -18,7 +18,7 @@ function validate(artifact = candidate, options = {}) { return validateCatalogCe
 function rehash(artifact) { const {artifactCanonicalHash:_ignored,...base} = artifact; return {...base,artifactCanonicalHash:sha256Canonical(base)}; }
 describe("exact source-backed unchanged offers and Hinge destination successor", () => {
   it("retains the exact source-backed v41 predecessor beneath the material successor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v42.1.json");
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v43.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V41_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
     expect(candidate.reconciliation).toMatchObject({sourceUnitCount:15715,targetUnitCount:15715,unchangedUnitCount:15639,mappedUnitCount:76,identityMappedUnitCount:10,collapsedSourceUnitCount:0,addedUnitCount:0,removedUnitCount:0});

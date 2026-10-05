@@ -1,0 +1,2437 @@
+{
+  "schemaVersion": 6,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v43.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v42.1.json",
+    "rawSha256": "57af50a7f66d261e0a359db6f01dbf89779c450c2c7205c0679c2fd47eb8da0e",
+    "artifactCanonicalHash": "defdc75328f188f738f96272d1629e1b8a233ebb2e39bcea797dbdd9f93830bc",
+    "retainedAtCommit": "71b5b0ac26658f17deff4a15223acef641d2efe9",
+    "reproducedTargetSnapshotHash": "bac019285fb58d727b8b8f4be5f5e6f84de94fed3495fad7c615e23569683f58"
+  },
+  "sourceAttestation": {
+    "sourceCommit": "71b5b0ac26658f17deff4a15223acef641d2efe9",
+    "sourceSummarySha256": "425fff2d3285444b0850ec15f2ec0ddc41ddc8ca7e921df8d7598da8bad8ff87",
+    "sourceSummaryCanonicalHash": "632c9fac6327420e2a9f3564400e7532214f77732d18fa5df7159861e10dfbfe",
+    "surfaceCensusScriptSha256": "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "71b5b0ac26658f17deff4a15223acef641d2efe9",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "931f69a7522784cccd7f1d679a5ddc76cea805d5081a2a0c7df6762d7baec6e4",
+    "coverageUnitCount": 15723,
+    "coverageUnitHash": "a3339a17b17a4a384b024ffb641de6dc63a0ce7e7b2e666d1689ffbfab1d8093",
+    "factUnitCount": 2532,
+    "factUnitHash": "df1b87c19c199e754ee700ea92b5075b217fabc0fe651edb019fb5b933b9eddb",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6566,
+    "derivedUnitHash": "0e37e0e650fce966b58a90883037b2401eee0179b638d969f073e21e2da44f1d",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2532,
+      "DERIVED": 6566,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "70f6bb130ad60f5f61aba1ee2afba0f9f681f5d2ec4e4b243e41308147945633",
+    "roleBindingHash": "e41f7ef101b96c83c6244be170ee579842fbeb81184123b4134b19eb2a70fec9",
+    "unitSetHash": "3fc64b67ada714bee90fc1d05dcaa4ba7965895f8cf571f5ebc61b8944ea2eeb",
+    "baselineCanonicalHash": "defdc75328f188f738f96272d1629e1b8a233ebb2e39bcea797dbdd9f93830bc"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "71b5b0ac26658f17deff4a15223acef641d2efe9",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "f483a6a3d4d39d6cd99593b47f006fd8c3879b4bf4c2586abbc29a7b21e5bf11",
+    "coverageUnitCount": 15743,
+    "coverageUnitHash": "6d67d92ddb2c033c33d18372c8c070ad519150bcc708bf86da003ec79eac401c",
+    "factUnitCount": 2542,
+    "factUnitHash": "5dae97baf0e2db862b5473ffd22ec275f5c96cb33d6b2da395bcdca05bab10f5",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6576,
+    "derivedUnitHash": "68e6ebbc6223cda5d6a0c452da15089bc9b96b26079fd7163b9532452f38a391",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2542,
+      "DERIVED": 6576,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "a1cf8e040863d209f6c15b959a73e1be780bf4cb83e2e7b0b8c21ac2fff718fb",
+    "roleBindingHash": "f3223e7c44ffa436e15cee589c1e9430d48490033513060912217506f7371a2c",
+    "unitSetHash": "5340eb74c7f0b4a87e5dce65c35dd9fde83d6cf122398c12e9993ed4308f57c5"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15723,
+    "targetUnitCount": 15743,
+    "unchangedUnitCount": 15642,
+    "mappedUnitCount": 81,
+    "identityMappedUnitCount": 12,
+    "collapsedSourceUnitCount": 20,
+    "addedUnitCount": 40,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 3
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "public/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:9eb4ed890c3273cd3332f427ac1505574b8e8456d06996d4b1fc1bdb3ca11193",
+          "entityPath": "$/@id=bonus:citi-aadvantage-mileup-15000-500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "468cc076725a4b9321236c2b56018b9f79da4730abab16d7c30e9e1a746e8601",
+          "targetSemanticIdentityHash": "468cc076725a4b9321236c2b56018b9f79da4730abab16d7c30e9e1a746e8601",
+          "sourceValueHash": "c5c3e39eb1668e8e321fb427ce271fe3a9348a71e10a3b5008e13b6fa622f945",
+          "targetValueHash": "732defd9d01841fa9cb6c594b836eb52ae8581c5c5642f1a9be500c1b7637f82"
+        },
+        {
+          "coverageUnitId": "cu:c537ea1ecee60b09bb95096577a0e4e0b2fc921dfaa2afaeb8c01ecb394219f9",
+          "entityPath": "$/@id=bonus:barclays-wyndham-earner-business-45000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "35e2296d1ffeb6b3ae26941c550b1313401b0ac9ce4c62fc0a5ec25ee73dc91e",
+          "targetSemanticIdentityHash": "35e2296d1ffeb6b3ae26941c550b1313401b0ac9ce4c62fc0a5ec25ee73dc91e",
+          "sourceValueHash": "c439495c63bfe704563c5ec5f92c97dad4ad6fd93a1fbf0df29efa0d035b708a",
+          "targetValueHash": "643fba9d2368aec4e8ab347bf49530d310140f87295ac1f8ab019e3eab6283b2"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "site/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:413a88d84075ba493b1172c6d8747ac56275f4bfefd20f952967d330efdebc4a",
+          "entityPath": "$/@id=bonus:citi-aadvantage-mileup-15000-500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "468cc076725a4b9321236c2b56018b9f79da4730abab16d7c30e9e1a746e8601",
+          "targetSemanticIdentityHash": "468cc076725a4b9321236c2b56018b9f79da4730abab16d7c30e9e1a746e8601",
+          "sourceValueHash": "c5c3e39eb1668e8e321fb427ce271fe3a9348a71e10a3b5008e13b6fa622f945",
+          "targetValueHash": "732defd9d01841fa9cb6c594b836eb52ae8581c5c5642f1a9be500c1b7637f82"
+        },
+        {
+          "coverageUnitId": "cu:4673a2bdfa5aadb7a315575473708d036d689f8d9062b4ab3060c7920959158a",
+          "entityPath": "$/@id=bonus:barclays-wyndham-earner-business-45000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "35e2296d1ffeb6b3ae26941c550b1313401b0ac9ce4c62fc0a5ec25ee73dc91e",
+          "targetSemanticIdentityHash": "35e2296d1ffeb6b3ae26941c550b1313401b0ac9ce4c62fc0a5ec25ee73dc91e",
+          "sourceValueHash": "c439495c63bfe704563c5ec5f92c97dad4ad6fd93a1fbf0df29efa0d035b708a",
+          "targetValueHash": "643fba9d2368aec4e8ab347bf49530d310140f87295ac1f8ab019e3eab6283b2"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:0613ba6e88166fe749f111c0a02b08a08599cb7e645197c9b138bdc8a05140d2",
+          "entityPath": "$module/declaration=hasOnlyKeys",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "targetSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:09c4f7bcedf3d547302632753ab15181cef36dd39fb56c377ee90b3e38bef2fe",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "targetSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:0a4cfd5d3be5681df1ffb8b98d36f63c3b47310c37b8cdec520afbd55f590f6c",
+          "entityPath": "$module/declaration=getBundledPublicWelcomeBonusesPayloadEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "targetSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:0ed5005bfeebaa3f1d1c7a74b9f35fb96134513232d58451f6a7ab09a8edac4f",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "targetSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:0fda112f9de28293733562f02606f19b6af6574ec011ed9d971d13ee38f6bc54",
+          "entityPath": "$module/declaration=isValidRedemptionValue",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "targetSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:16b903fc432ee8a34fe3d045dfdba14960bacc428e0495554ab4176d65475907",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "targetSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:18740a7d58c028bf58a4858717edcb13806c2395740e8bcf89f8e7ca1adbfde6",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonus",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "targetSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:20555677357a5cef158c7aae6802e3f7eda80b3537eefb47997f9a02102ad056",
+          "entityPath": "$module/declaration=isValidAnnualFee",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "targetSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:360287c4071f855c5a51060af06b413bfd335351ad087e2f9bcf18f6a343daa6",
+          "entityPath": "$module/declaration=isValidStatementCredit",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "targetSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:38725a3198ad1451bba82e489b3daacae998b5c6daa9db23fcf2a30ab2f21112",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "targetSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:46f116e6e28b7448efd578e6b647926347bad70cc83f7ea308638687b9a6846e",
+          "entityPath": "$module/declaration=isIsoInstantOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "targetSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:4c5efe2063abc492fdf9368406a17b8057f4fb1fbdf6f055297922a6107816a3",
+          "entityPath": "$module/declaration=publicWelcomeBonusesEnvelopeFailure",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "targetSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:575b115fbeda4cb0b75cc4e274ff4fb44ff741aa6241fb30772d44d0d9830c6d",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusFresh",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "targetSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:62581e6ba16928a738a38ba9445581907351efe1ad1fd81b2e0637e16fa5f868",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesFromOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "targetSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:7a6aa344f6731a4fa836e21b565c1d0c871a182187884c19c9c082e2be754555",
+          "entityPath": "$module/declaration=TITLE_CASE_OVERRIDES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "targetSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:7c6336ca673b8f47ee1a931bd3405864b50e7515649a12960d3c11e2dc18bd90",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesWithBundledFallback",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "targetSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:875f89355b4ff738eac62ce4597939229321dcefee88f11dbf794a70110f6f08",
+          "entityPath": "$module/declaration=formatPublicWelcomeBonusTitle",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "targetSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:8bed045b75ce938e035eeff1a7186314bc7483178522815a8acbb43a4a271b41",
+          "entityPath": "$module/declaration=isValidSpendStages",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "targetSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:8ca97ee22a377b788218c8167271727ffa4ff984d0b1123857666a87378badf5",
+          "entityPath": "$module/declaration=SAFE_VERSION_PATTERN",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "targetSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:8cf96b236fca1868f80d6400b04afc6b77cf2e0f6c7c5bf52e7ad03c36f0dd62",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "targetSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9279a1ddbf274b35a69e12b6e2c31afdbe32e355884fa7fdf580a4a061de05a0",
+          "entityPath": "$module/declaration=copyPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "targetSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:94d43ddf3b4e165349164aa9a9f83f82850c4e2fafaf272219307c52d3b6d1bf",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "targetSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:97f9f05dfd842c10555597c6f76e2e755684756b88c08f574546ceea66e0d13d",
+          "entityPath": "$module/declaration=titleCaseWord",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "targetSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9b0116b5be67012ed4b2bc0cfaea10bbf1a1e95d5bcbb9b35460542207a33df8",
+          "entityPath": "$module/declaration=resetPublicWelcomeBonusesToBundled",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "targetSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9b2d6d545a2cf68dcb8f538d8aed9d1eddb868e4fde2a9f0bd939a01330169d8",
+          "entityPath": "$module/declaration=getBrowseablePublicWelcomeBonusesForCards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "targetSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9c7d5122d85063c26a0f0ef35eafe48b2c9fa4c202489f7523bb94e0d71df48a",
+          "entityPath": "$module/declaration=getActivePublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "targetSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9cc4048e26fbd0205c5ad2141380abc2166d43826cfac39e60a8e647ca9ab26d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "targetSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9d9429d6ff21799b93807cd07f8a84b5cdfff455370d974c0c10f914b61b4133",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesEnvelopeMetadata",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "targetSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:9e909ce6ebbcbcb8537c1ad800a9509d5894b89dc162d52fb2422a95b652fd83",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonusesPayload",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "targetSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:aaaccbc37f6a9a47213deba45e7d325310f38c21b0e12fbaf860f6662b21ed2e",
+          "entityPath": "$module/declaration=isValidSupportingSources",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "targetSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:ac2e41a93bb1f8b8082288b5296af7ad2d4dcec12f7681f7c6b4ae10768448ac",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusActive",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "targetSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:af72e3bf38791f2ceb1a196f870276bf3821c8e5fa70393e1c9ed9cf131b4529",
+          "entityPath": "$module/declaration=normalizeText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "targetSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:b8f32554306a25260df5da1b3f2592f9ab8d6823560302eba6453141c5ee2d69",
+          "entityPath": "$module/declaration=isSafeOfferText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "targetSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:bc4f409e8a92bf1e05dea50489b5d3c8d9c198ea8baec0e70d1d9e269694cd4f",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusVaultMatches",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "targetSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:bca865a5330970df757b0c5f004bfd2f65593c7d7470713ebc515b2dfade9e7d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "targetSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:c0cacf8b47593392b1318a30d6f4dbd325f5fafc0f77a3051d57219ef7f00f88",
+          "entityPath": "$module/declaration=MAX_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "targetSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:cfc56727e180e2b005715cb0342daba781cbaf45e02f6b9825276d658b90d6fa",
+          "entityPath": "$module/declaration=isIsoDateOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "targetSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:d217b3fae3e0c6bee04ff85d0a9902425c9491ce68637272cf48057f9606eda9",
+          "entityPath": "$module/declaration=isPlainObject",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "targetSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:e3531f28fcd38f3d7aeeaea961bbd91a56f65a916908218d4c5e66844d667878",
+          "entityPath": "$module/declaration=injectOTAPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "targetSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:eae53b227306a8ce30da3ada3cdd1b9e8f69d2b53631d39a1dafddaf358b67c0",
+          "entityPath": "$module/declaration=isNonNegativeNumberOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "targetSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:eb869c5f5e98c89a3b52c2f6eb768a066142676da2acb4f8c306b23ef0675cd4",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_AGE_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "targetSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:f747fedd682b841d372a90ce03dc847e153a7d36c88d397cf3eb100271f8cc2e",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "targetSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:f8a055287265b81878ead105842942bebdc967e2493e2e584f1f9444659176ab",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "targetSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:f98d2db0b33556569a7f240f04263c9f3631dd2b49a4ad5953c15391d9d6df1e",
+          "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "targetSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        },
+        {
+          "coverageUnitId": "cu:fc8b41b5400f935bed843ff38f8b65713f668c8507cdc771070a387344f03035",
+          "entityPath": "$module/declaration=isSafeUrlOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "targetSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "sourceValueHash": "8d5c394dd9eab6d060e9f758ce75455c5e00302d2521a354c09cd9d20f67583e",
+          "targetValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5723afd97e624261722e6c7004bf10c2c49f9b65142be299fe62fad583702320",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-club-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5723afd97e624261722e6c7004bf10c2c49f9b65142be299fe62fad583702320",
+        "semanticIdentityHash": "c1cdf6d306aeef56e42a99a4fc93847eff8b8f807272bd6a430f92c840b8e4be",
+        "valueHash": "ae014c5308322a9815a80706129dfc5bc3b6b2a99e5ee1d7748a3c1693f77939"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "semanticIdentityHash": "7da32c7b471bf2419148e2aad75daf7168e6310141f1de73d11ddd9c9bac41bd",
+        "valueHash": "f2adcbb09aae89dd9d302652e53e6e0545aeaed4ab8478ba870219a85a6caf56"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:60c9345a1db51ac52e3675c1a7a1a6e995b2fedf4e792c15bd6fd0b016d1fd33",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:60c9345a1db51ac52e3675c1a7a1a6e995b2fedf4e792c15bd6fd0b016d1fd33",
+        "semanticIdentityHash": "3f93de149b04510e976dcfb0660b8b68f06e5c637719b46c63ebf5566a965abc",
+        "valueHash": "9fd8db532e8e3f4aa2856ec5d8349c211747e059bf64926c4f5a38cbd4603637"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "semanticIdentityHash": "dddd10e12ce4547f2ce2fcbeecc6197318b81c535fd9615c9459c80a5194f729",
+        "valueHash": "ddb2b3cabbd5420c8c7f08f62adb5046787df7b0998635b6217ec35fe636480e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6ff22bcf8338bc390eebffb635b4dfb5f74fb72d5cecbb9cd703332714732e73",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:6ff22bcf8338bc390eebffb635b4dfb5f74fb72d5cecbb9cd703332714732e73",
+        "semanticIdentityHash": "2f6142b605ffe2047eecb9a7a6ca1a51ffcb2a6231188e15fd71623aa9366c22",
+        "valueHash": "01f8f6d6dc03e1bd739ea8cdbf580ff3e44c4c8fa957b1cd2d595272fc40cb23"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "semanticIdentityHash": "f093f6b532b679d8cb1fe6a1de93e4b1cc584bab8edb871f9e4137d88908e7aa",
+        "valueHash": "e8f6fd4cf6bff0ea4b94c096a9efcc273d87c363decfc628bab23718dc64ddc9"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:82b7cca39bcb66c4e6721ccdc5b3627fc3077a34d27b5ca2e6f342f6ad5c2772",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-explorer-50000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:82b7cca39bcb66c4e6721ccdc5b3627fc3077a34d27b5ca2e6f342f6ad5c2772",
+        "semanticIdentityHash": "4964c718c3bead483d1c8defd0912943bf85d47e3e9f61d2df1ae39ef0cec729",
+        "valueHash": "6027c493696f1a1cdd8512e4f9269d59430fad06c4f9be2c3b0dd1f65d8c56a2"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-explorer-50000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "semanticIdentityHash": "b1b2dcea0488158246a9ea4d22bb9af0f6aa254ed66242d3bf7d5a05b2babbd2",
+        "valueHash": "060a5da8d860b0a454216a26366d6cc7c5d99e7b9efa9661194c6d07a076293f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:92a151ba899bb0031d1d29816684194023f322a44f19fe971121d0e927081759",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:92a151ba899bb0031d1d29816684194023f322a44f19fe971121d0e927081759",
+        "semanticIdentityHash": "b5b6cf98a70065d92944976acd23ff766e2d628554cb6aa6d49c1c5dbc1f49fd",
+        "valueHash": "1047f22ee6c30b0aac046ed835d72e72420f74750b299437547b2b004a15c859"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "semanticIdentityHash": "30647cb787830f5a3487f0ce4d917191909aa8a8d4a6c4baf6024307c00dc89a",
+        "valueHash": "06379c746dd5db93a8f2779e14eadad30da47490a48372be7a6b96f519ceaafe"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:97895516398e4903bdf8ba27527488c9dac6f5ab8ea2cf5987cfe7e90d4bd448",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-business-solutions-400-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:97895516398e4903bdf8ba27527488c9dac6f5ab8ea2cf5987cfe7e90d4bd448",
+        "semanticIdentityHash": "f39bc17776121c9a4a6c3c4da294f108a32e8aea7ffeeb73bf0501ec378d5b87",
+        "valueHash": "c574a0c6e7fb38af5ed54d2c9e3d01d50ec7012adb3363ee9940536d5c2dd139"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:td-business-solutions-400-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "semanticIdentityHash": "b6d3d30b147791c77f62f3806f30cbd3d2d3036111e120d8e78a229c794f34e5",
+        "valueHash": "a6fb46dc9be70b009136ba391ec9aeb0cc1c804ed461b93359a6bca1304c3280"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a774707a0addf985ca00e77ee438f1cdc34aa7ed8c6d3dd45911786b5ffddae2",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-gateway-30000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a774707a0addf985ca00e77ee438f1cdc34aa7ed8c6d3dd45911786b5ffddae2",
+        "semanticIdentityHash": "2a4d5c752f944a7da8b06d7247156175c1cac754d039d323dc22348c0fd3f8fd",
+        "valueHash": "d6864756ba74eae5f62536022e9b174df3174ea7f877f89a60a3f610b7e44e5f"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-gateway-30000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "semanticIdentityHash": "1da80108f9b1aa92aa367068df44efae07c0a3209a31eb69cad27ae0c9408ba7",
+        "valueHash": "aeb41e82f909d3ecdf77be90f68223b8cceb2c956b9356799994d9ad84a9b1ec"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a842502659a6be665c131bc2607b846dd4bf99d0057754b639d588dc6a4deccb",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-quest-60000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a842502659a6be665c131bc2607b846dd4bf99d0057754b639d588dc6a4deccb",
+        "semanticIdentityHash": "2c83b702d555af9313e4f134fac1e79cb18a07edc69d55663e1787974e9fe90f",
+        "valueHash": "62f8ccbbb53c651caace9ce99fee0f965ce64aafc5cec746ae4ca6583726010d"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-quest-60000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "semanticIdentityHash": "ec0310e05ac7ccd2371ca65edc69b9c788c24448ea0dc11fd46d02d05e788e59",
+        "valueHash": "79fcb60ee44c31118f069bd10cc3b644869abf3f0a231325b9203cb13bac1181"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f6b73d183ceb286ab55cd810af79cf6baf21abfbb1c12e3835d6d3c3988ad546",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-aeroplan-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f6b73d183ceb286ab55cd810af79cf6baf21abfbb1c12e3835d6d3c3988ad546",
+        "semanticIdentityHash": "9454418303e3d4f42dbac3928f729d1c165f20b078a11a497980686c20e7542c",
+        "valueHash": "98854de63d05c71c86315c9cc06e9ed88e0c8be2054c90f3d0e7d7a582cf0298"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-aeroplan-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "semanticIdentityHash": "91ba63ee9b912ed8cdb5b3aa472f4ea35d6b66095f8a70bf0715eaef5ed2ec4c",
+        "valueHash": "6f4ad8908d1ad4e97dc599522c096699147a57624c0ad909e4ac5b3fb1e4929a"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fb2ba11d81e41febfc3c8b4d19366c38abe656cf3a01c41cd308fc50a6108327",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:fb2ba11d81e41febfc3c8b4d19366c38abe656cf3a01c41cd308fc50a6108327",
+        "semanticIdentityHash": "aa4e300fd8bac72d9caad5dc6a6c5e69e7bc8f7428350e83ae4ba17f4c170b4d",
+        "valueHash": "3db2400ea555d1ce59404cdbe24210acca42c077055bcd03a6f3a2afa5d65f40"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "semanticIdentityHash": "f69c31a9e0b52ac4b8788e0268998e7c3702dfa3da7bdddf000e6cd7be46a5a7",
+        "valueHash": "a30fa905b0fbddcdb70ed9896b0510a2201492e66fa514c4542ec074b632b9f0"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f1dc78a5b2b316bd47a38826cdce891cb9808d9f984cfaa7b1382a2d39281705",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-wyndham-earner-business-45000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f1dc78a5b2b316bd47a38826cdce891cb9808d9f984cfaa7b1382a2d39281705",
+        "semanticIdentityHash": "e0c3d359fc2d87f75cb9a9efd874b179795edf94e1f1db48095684d1582fa681",
+        "valueHash": "21cd0ca879c353e76b220d5b91c0543b3d966766d9cd08e388e69753cc32a768"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f1dc78a5b2b316bd47a38826cdce891cb9808d9f984cfaa7b1382a2d39281705",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-wyndham-earner-business-45000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f1dc78a5b2b316bd47a38826cdce891cb9808d9f984cfaa7b1382a2d39281705",
+        "semanticIdentityHash": "e0c3d359fc2d87f75cb9a9efd874b179795edf94e1f1db48095684d1582fa681",
+        "valueHash": "5600664fb44984b7adfa333e7ae79451553ae36317154f9396292b49ada43230"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Full current product source proves the unchanged base reward and purchase terms; excluded additive components and actual observation date are explicit. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f514e04e1d5d36c50b4b92adc3c869141390c25728649976f4a1717af1c7bc57",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:citi-aadvantage-mileup-15000-500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f514e04e1d5d36c50b4b92adc3c869141390c25728649976f4a1717af1c7bc57",
+        "semanticIdentityHash": "f76cdd5a89e137f1f60fda5fa837f6e243d90480a5155fe9a5f57927ef9c23a0",
+        "valueHash": "9bb473e2db2a1193b74e29f21f773e540d08227f4a2833f8a1371eccc4fde302"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f514e04e1d5d36c50b4b92adc3c869141390c25728649976f4a1717af1c7bc57",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:citi-aadvantage-mileup-15000-500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f514e04e1d5d36c50b4b92adc3c869141390c25728649976f4a1717af1c7bc57",
+        "semanticIdentityHash": "f76cdd5a89e137f1f60fda5fa837f6e243d90480a5155fe9a5f57927ef9c23a0",
+        "valueHash": "258bda4b4044446cafe83b396e75270c312ce6a4c40a1fbfc782dab45d4f1a28"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Full current product source proves the unchanged base reward and purchase terms; excluded additive components and actual observation date are explicit. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    }
+  ],
+  "collapseMappings": [
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:038441be907dcb9c3516e80f8fb12c740e7feb88c011bcee2adc66936384eb87",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:td-business-solutions-400-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "ccae6bf48f6fd0acb019637b9aa84d879fae8e36fe6277f5118e374cee337dbf",
+        "valueHash": "eaab9d8ea8832d4b675dca7accccdc755879b6ed1e25b383fbc1f371383b0b03"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:td-business-solutions-400-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "semanticIdentityHash": "b6d3d30b147791c77f62f3806f30cbd3d2d3036111e120d8e78a229c794f34e5",
+        "valueHash": "a6fb46dc9be70b009136ba391ec9aeb0cc1c804ed461b93359a6bca1304c3280"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:122263d22fe8c0d3c4bc5daaf79b4bc6ca04a749900ba8ae3b921c1d4506be97",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-aeroplan-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "d0b3ed39ed15b8120aefb1034e8eff80778e41d1e3e3e34f79093bcfbc4ad302",
+        "valueHash": "be73f79c01f18f839d7d16d2f0c79a7da8c9a1757582cf21352d9cb29d945eaf"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-aeroplan-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "semanticIdentityHash": "91ba63ee9b912ed8cdb5b3aa472f4ea35d6b66095f8a70bf0715eaef5ed2ec4c",
+        "valueHash": "6f4ad8908d1ad4e97dc599522c096699147a57624c0ad909e4ac5b3fb1e4929a"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1a049b639d49b42b8c54ac8035f05a33a468a403d882b8533284485357ef8d49",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "853cd59e0ab4f508a246925192a0ba9b8ab36d5a9d4ff93a1fb98981a7ecf27e",
+        "valueHash": "ba14b4724f217c330ff6550883031ec1086ce20b3f5b53a661a0cae147333531"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "semanticIdentityHash": "f69c31a9e0b52ac4b8788e0268998e7c3702dfa3da7bdddf000e6cd7be46a5a7",
+        "valueHash": "a30fa905b0fbddcdb70ed9896b0510a2201492e66fa514c4542ec074b632b9f0"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:26df57fa5e4c735e8db65f8edbe2e22ffe3f315e33c61567ac18600f4166b8a5",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-quest-60000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "4def4c49bcdbea6d6e5e7207fd3be953e68cd60363d46563b98c9cb21e1bafc5",
+        "valueHash": "d6854f39df55cd7d11eda02dc6e5277db9acd03f662ccb5bf2fdaa3401dde668"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-quest-60000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "semanticIdentityHash": "ec0310e05ac7ccd2371ca65edc69b9c788c24448ea0dc11fd46d02d05e788e59",
+        "valueHash": "79fcb60ee44c31118f069bd10cc3b644869abf3f0a231325b9203cb13bac1181"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3506ea6d871cc4fa14b31737dd61046fd1d522ea306ca66cd49ba2eadbaafcf0",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "5dbbd36f232637ccc754c20f70cfaf08c9c4cc9f13749feeb01d57a25a37dccb",
+        "valueHash": "9b7858d3c928733fc3186fa5dabe4a69e36679864489c51162c3619aff07b27a"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "semanticIdentityHash": "7da32c7b471bf2419148e2aad75daf7168e6310141f1de73d11ddd9c9bac41bd",
+        "valueHash": "f2adcbb09aae89dd9d302652e53e6e0545aeaed4ab8478ba870219a85a6caf56"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:37cbb13665a9f8a4eb00ecb40571e1a67ead57605f83a42ddef0b6721b864617",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "b32e77937779f37370783c917d763968aeaae198d8aa59ae8390db40e4473555",
+        "valueHash": "ad7c04e890016d481ff01053c26314c6f51100c714a8f9229d42a1ef5b818b9c"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "semanticIdentityHash": "dddd10e12ce4547f2ce2fcbeecc6197318b81c535fd9615c9459c80a5194f729",
+        "valueHash": "ddb2b3cabbd5420c8c7f08f62adb5046787df7b0998635b6217ec35fe636480e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3ef69035ce22c84833d382d5477b6f9ac4038a29e02e8edb9bf8bec258deffca",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "055ed5b3c96968fd7673922f52f36cd0db4c287a508939037ea2d215f26b34f6",
+        "valueHash": "172b2ad73be6af041ee482a6a640104bc76737ff0aed76cdb362c1ae5c42d1d3"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "semanticIdentityHash": "30647cb787830f5a3487f0ce4d917191909aa8a8d4a6c4baf6024307c00dc89a",
+        "valueHash": "06379c746dd5db93a8f2779e14eadad30da47490a48372be7a6b96f519ceaafe"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:584409b797d3a7b3c5c386ac55e7c1c9351ec769e04ff02817eb0daff1f9609a",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "5dbbd36f232637ccc754c20f70cfaf08c9c4cc9f13749feeb01d57a25a37dccb",
+        "valueHash": "9b7858d3c928733fc3186fa5dabe4a69e36679864489c51162c3619aff07b27a"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf6bc55091ece52b26d756bfc3a86172e98beb0c09ec0eb645abb3e2cf50e555",
+        "semanticIdentityHash": "7da32c7b471bf2419148e2aad75daf7168e6310141f1de73d11ddd9c9bac41bd",
+        "valueHash": "f2adcbb09aae89dd9d302652e53e6e0545aeaed4ab8478ba870219a85a6caf56"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5bc63f0049e5e44cb87430f475333da0237021fe3992af2426bc8db8845c9c3f",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "853cd59e0ab4f508a246925192a0ba9b8ab36d5a9d4ff93a1fb98981a7ecf27e",
+        "valueHash": "ba14b4724f217c330ff6550883031ec1086ce20b3f5b53a661a0cae147333531"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:fd8c4b4fc6c57a0a571e3067b585d9094cb7c84b18ab64c2eb86e7526d5681c5",
+        "semanticIdentityHash": "f69c31a9e0b52ac4b8788e0268998e7c3702dfa3da7bdddf000e6cd7be46a5a7",
+        "valueHash": "a30fa905b0fbddcdb70ed9896b0510a2201492e66fa514c4542ec074b632b9f0"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:731c81dd78d27adf6aa1a206c7a848ccd8d8067184206ea7167e34db59fe408b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-aeroplan-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "d0b3ed39ed15b8120aefb1034e8eff80778e41d1e3e3e34f79093bcfbc4ad302",
+        "valueHash": "be73f79c01f18f839d7d16d2f0c79a7da8c9a1757582cf21352d9cb29d945eaf"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-aeroplan-60000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1b1f90ce2069f9db53bc54de49844e77a8cfd962c79223df0b4a34985af85644",
+        "semanticIdentityHash": "91ba63ee9b912ed8cdb5b3aa472f4ea35d6b66095f8a70bf0715eaef5ed2ec4c",
+        "valueHash": "6f4ad8908d1ad4e97dc599522c096699147a57624c0ad909e4ac5b3fb1e4929a"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:78ce4d7836879b354ea50a3cf06a760c8ff97a9608ea32f1a858434e954a419c",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "b32e77937779f37370783c917d763968aeaae198d8aa59ae8390db40e4473555",
+        "valueHash": "ad7c04e890016d481ff01053c26314c6f51100c714a8f9229d42a1ef5b818b9c"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0578c57aba1abfe9b47a0a93d6796f40d314f373c429dc5bcbcd510f681643bc",
+        "semanticIdentityHash": "dddd10e12ce4547f2ce2fcbeecc6197318b81c535fd9615c9459c80a5194f729",
+        "valueHash": "ddb2b3cabbd5420c8c7f08f62adb5046787df7b0998635b6217ec35fe636480e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8b0d3a1b93f080835cfe6260a479dc025d5b928e0d07ceaa63e80970c0f43e63",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-explorer-50000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "394c04512fdd89767e2a2f8c7aca504905a965105e6dc326cac354ae23f675a7",
+        "valueHash": "9cc5f755ecd0c7c0ba3252d69616f20e63cfccbdde0737f4b7c532b40ed6ba74"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-explorer-50000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "semanticIdentityHash": "b1b2dcea0488158246a9ea4d22bb9af0f6aa254ed66242d3bf7d5a05b2babbd2",
+        "valueHash": "060a5da8d860b0a454216a26366d6cc7c5d99e7b9efa9661194c6d07a076293f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8b9869dc3b019d2c1b7a360c53696109a115dc9d0e4ec8d8a66ccc3787f2708d",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-gateway-30000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "42e15c5feb340e2c98f771161d841642c02b20b7c0972815d3c7cbb41c5f01e4",
+        "valueHash": "73b637b664d417c851c3c133b231ceeb902d61fa63096cdc5aeaaa72ccb6d7d1"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-gateway-30000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "semanticIdentityHash": "1da80108f9b1aa92aa367068df44efae07c0a3209a31eb69cad27ae0c9408ba7",
+        "valueHash": "aeb41e82f909d3ecdf77be90f68223b8cceb2c956b9356799994d9ad84a9b1ec"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8e7a1534da2fafb2f00a247f457cef7d2fecc1d800421a966ed18a484082f69b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-quest-60000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "4def4c49bcdbea6d6e5e7207fd3be953e68cd60363d46563b98c9cb21e1bafc5",
+        "valueHash": "d6854f39df55cd7d11eda02dc6e5277db9acd03f662ccb5bf2fdaa3401dde668"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-quest-60000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9c166bc87ea5f93260c800230550160f7daaf42c3cabdf66a265b7417a5c9b02",
+        "semanticIdentityHash": "ec0310e05ac7ccd2371ca65edc69b9c788c24448ea0dc11fd46d02d05e788e59",
+        "valueHash": "79fcb60ee44c31118f069bd10cc3b644869abf3f0a231325b9203cb13bac1181"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9ee42122f507d4dbd697a1cd452c3f6bab1e0c1e49c4107e74edb3aca3435bbe",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "fda2ce0cc3530577b06214c0d21904ff2947922561d8aeb792ecd9b54fe21a21",
+        "valueHash": "72c0599659967b2d9a0f69977b9be1eefb0234e068ae28b64d8706ee829aac66"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "semanticIdentityHash": "f093f6b532b679d8cb1fe6a1de93e4b1cc584bab8edb871f9e4137d88908e7aa",
+        "valueHash": "e8f6fd4cf6bff0ea4b94c096a9efcc273d87c363decfc628bab23718dc64ddc9"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a54237722602010252aca2f9a28ffdbbaff62ba8393d4b7b70a8ffd25da43f7a",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "055ed5b3c96968fd7673922f52f36cd0db4c287a508939037ea2d215f26b34f6",
+        "valueHash": "172b2ad73be6af041ee482a6a640104bc76737ff0aed76cdb362c1ae5c42d1d3"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-business-100000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a4c8280133d3d05e3660e6f0505e1202260a961518e60e2dfb1de09ed61e8c58",
+        "semanticIdentityHash": "30647cb787830f5a3487f0ce4d917191909aa8a8d4a6c4baf6024307c00dc89a",
+        "valueHash": "06379c746dd5db93a8f2779e14eadad30da47490a48372be7a6b96f519ceaafe"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:dcce0cac071acecbfc77e033a7d72ec92c698ae91c03dbf767d7433030b24a9b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:td-business-solutions-400-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "ccae6bf48f6fd0acb019637b9aa84d879fae8e36fe6277f5118e374cee337dbf",
+        "valueHash": "eaab9d8ea8832d4b675dca7accccdc755879b6ed1e25b383fbc1f371383b0b03"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:td-business-solutions-400-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b36a3a832d6030aee063211a16cd4f24c37e466d072c20435aee29ac437cb934",
+        "semanticIdentityHash": "b6d3d30b147791c77f62f3806f30cbd3d2d3036111e120d8e78a229c794f34e5",
+        "valueHash": "a6fb46dc9be70b009136ba391ec9aeb0cc1c804ed461b93359a6bca1304c3280"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e54492b77ab128047f967b8923dd1aeb34f01839f07dc81062a1bb82247cfe06",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-explorer-50000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "394c04512fdd89767e2a2f8c7aca504905a965105e6dc326cac354ae23f675a7",
+        "valueHash": "9cc5f755ecd0c7c0ba3252d69616f20e63cfccbdde0737f4b7c532b40ed6ba74"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-explorer-50000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:817430081f09c155de0dc86c0d27cd693fbb252e94e059692a4df4b4049075ae",
+        "semanticIdentityHash": "b1b2dcea0488158246a9ea4d22bb9af0f6aa254ed66242d3bf7d5a05b2babbd2",
+        "valueHash": "060a5da8d860b0a454216a26366d6cc7c5d99e7b9efa9661194c6d07a076293f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e6ec9143300e9e22bba41970d455efc24dd479097aadd052ff080266ac648944",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "fda2ce0cc3530577b06214c0d21904ff2947922561d8aeb792ecd9b54fe21a21",
+        "valueHash": "72c0599659967b2d9a0f69977b9be1eefb0234e068ae28b64d8706ee829aac66"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:22ef96b96b898034457be4a5dc2dd079f368dcd76864174a099202252319f5c8",
+        "semanticIdentityHash": "f093f6b532b679d8cb1fe6a1de93e4b1cc584bab8edb871f9e4137d88908e7aa",
+        "valueHash": "e8f6fd4cf6bff0ea4b94c096a9efcc273d87c363decfc628bab23718dc64ddc9"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f865430f3504f5afc56f10a20f138092c57fefb8509aa1788b62136d3d01291a",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-gateway-30000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "42e15c5feb340e2c98f771161d841642c02b20b7c0972815d3c7cbb41c5f01e4",
+        "valueHash": "73b637b664d417c851c3c133b231ceeb902d61fa63096cdc5aeaaa72ccb6d7d1"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-gateway-30000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:431c6bc21d262dd0c5b131bdcf369345726cde0256f226a3e8a78eb0916b0601",
+        "semanticIdentityHash": "1da80108f9b1aa92aa367068df44efae07c0a3209a31eb69cad27ae0c9408ba7",
+        "valueHash": "aeb41e82f909d3ecdf77be90f68223b8cceb2c956b9356799994d9ad84a9b1ec"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v43-metadata#dcdf1f9c8497fe5222f0cd6c05ead23af1da1b1c59637fc8e0b36451c7f9c889"
+    }
+  ],
+  "additions": [
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0d82ed6bba3ece5ca94a4af7e72161480aa40cef913f219854b4acd3a3cbb83a",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:td-business-solutions-400-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "63fe670898ecd40c54c47cdadb21d8e26f1bc8794856ef8a7ada186def43c3e3",
+        "valueHash": "a6fb46dc9be70b009136ba391ec9aeb0cc1c804ed461b93359a6bca1304c3280"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0e5c65567e61c6ee122a85a45568e6fc9091598ae9c61a02eb2578b1261658b7",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-quest-80000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "57e009ed234cd004f429dded2478eca40c131ad76c6528c16cdb41e453352838",
+        "valueHash": "e1d0ba8dfc237d56a0d32c0853646b86da7d5897e8693b7ad5177a69f74a4595"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:10e8facc92f76aea6cb8f371720d3e8fb70926a236bc2bf0f47bc04f88b04c4d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-gateway-30000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "123fdc246f622a8401ed94048f4a20bcc2aead6fdbccca52fc50ce4cd7877f2f",
+        "valueHash": "aeb41e82f909d3ecdf77be90f68223b8cceb2c956b9356799994d9ad84a9b1ec"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:139fb9d495a014062feb09592128521105edfc332f3d3f1661841ceb91ac30f2",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-business-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "a5c9df4b75ccd859ebb2b9087b39a426341b9c2287f72493a4477fcbd9317f61",
+        "valueHash": "8460a707e47e6f7cd158de5ccab6d0c19e121ef9fb6cf9cd939df39ef2f192ac"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:17bf16a8d7ffdc27cae2dfa5e92c8523e585f29ecae638ea9fea5a9703de5607",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-explorer-50000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "1c2ddf7ac107c07ad302983c5eab484ea4f7f1094c7c3a06529d0bf15d5e7d00",
+        "valueHash": "060a5da8d860b0a454216a26366d6cc7c5d99e7b9efa9661194c6d07a076293f"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:20e566e4c1507f4f665954c94c2907fd6acf762be020e7856bc429c5b63a2fb3",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "10a4df1326ee17eace4c61c45d100aeb731fb6ffcfdd9383aeaa13134d02ba28",
+        "valueHash": "abada283f919fa4138a319f4ebd67cb5decb6a8e48dc58e2c518cc6fe76840d5"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:244ccbb887c6bd5c63612185cc1516bd10b825579357ec3ebf0a1c1239c593be",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-ihg-business-190000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "23f587c4c985ca8f6ec0fb129d6e678faef2c07e9eef8b10ee66c315255ec49b",
+        "valueHash": "54e5411de28423776a162f417636ae8edae7cff5553952c6f047331c8b6cbe18"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:26a8eef5a5d95d15fa849bd4727e4ecd223f45462a3c4f54f02241e6c1c7d232",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-gateway-40000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9155da82aeb28b5d53b71f594518c08d4ef1ad107e45e191b4299c58a8454640",
+        "valueHash": "91c6e34d8cea8354eedf4b996ea8022de31d38b7314984fd2e4e29296db23430"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:27b13ce0bffbcaee988e2482981ff04e8c708472717685f62b15fd19186ac5f9",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-80000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e6c97d8d57ea51bb1d2a1983b72acf67a3c9ed520abb7cbd3a0a26584ae7808a",
+        "valueHash": "ebf8d88fe6d6353f57801ecbd50b483ecb100791270487df6ab1b00ba06d6fbe"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:35ea0a7747180823fc99f15af6b2bbbbc10ca14287970afab4262551f77c2320",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-explorer-70000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "f208db03ec9ddfc3a887cc45634467d842d4c3123082d1f2e7dfbb292332646a",
+        "valueHash": "311d0b3ec6e7832d419762f8af3b9d1801ab49e57319fab370aeec17fd950d2a"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3ff1390f8b9cb2cfb82ec673c8d7e49f68438c12eef8a95fa8070d7c4ca61898",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-explorer-70000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "f208db03ec9ddfc3a887cc45634467d842d4c3123082d1f2e7dfbb292332646a",
+        "valueHash": "311d0b3ec6e7832d419762f8af3b9d1801ab49e57319fab370aeec17fd950d2a"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:497f05f0c31e0406e6f0131d142af7ea02c18d7aee743f3e08a619c40d337e6d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-quest-60000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "0a3e385979ab4e82b785cdf3a956220d23df7eebadd038f93f08d3c636516570",
+        "valueHash": "79fcb60ee44c31118f069bd10cc3b644869abf3f0a231325b9203cb13bac1181"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:58f97f6e99ffbfaeee45fb52e7f2884780fdd0c8ce5e79c25bc8589c36d7e928",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-aeroplan-75000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "4087a6e1a5a1c4c32aa0aba73f4b88052263e9ae9de44d5fd10d6ac50b001f39",
+        "valueHash": "2e3629ca093b360c0c3ce8620676b6a61279ddf13a8e93ff38ce80319050baa2"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:68620291846e924170fc5f155c381bf70fdd8410a66a32c9bb0d3712f3c558b0",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "521b8b3e3161138d9d0e09a25a34394ba85a44abf314cb690742036b9b2f5fc4",
+        "valueHash": "f2adcbb09aae89dd9d302652e53e6e0545aeaed4ab8478ba870219a85a6caf56"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6ebc2e00a25062c2a07fe0853a1af69b9ba312330eb65211b6811766165639dd",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:td-business-solutions-250-1500-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "6dff1787fa27aa69658bb0e41f9633762b3325754994a28a4eff95e1cccec28c",
+        "valueHash": "5bdf69dbb5918407784799547819a10dd710e298dd36ff4167910a176aa0139e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:74c9687f04e9d6be27b5d7c4d1477f83a9e9f38bec141e16c5648e83e23a17f2",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-gateway-40000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9155da82aeb28b5d53b71f594518c08d4ef1ad107e45e191b4299c58a8454640",
+        "valueHash": "91c6e34d8cea8354eedf4b996ea8022de31d38b7314984fd2e4e29296db23430"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:84919de75bedd74ea7f4274c0cbfaa02f3a9b19822b3e23c9814e9d59f3999cf",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-80000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e6c97d8d57ea51bb1d2a1983b72acf67a3c9ed520abb7cbd3a0a26584ae7808a",
+        "valueHash": "ebf8d88fe6d6353f57801ecbd50b483ecb100791270487df6ab1b00ba06d6fbe"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:927811053e00671834ff633acbdd21af8afef307f9e9e958e0265aaa9744a957",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-southwest-premier-business-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "1e0481ad21e15ecc716cfe1f7a1199d0b66f3304146209c8fc39edaf57f2dec9",
+        "valueHash": "a30fa905b0fbddcdb70ed9896b0510a2201492e66fa514c4542ec074b632b9f0"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:98b75c4f0c2a3d99631c79f16af2c4c49dbaad9e0bc6b10c28088033fd93ad83",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-quest-80000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "57e009ed234cd004f429dded2478eca40c131ad76c6528c16cdb41e453352838",
+        "valueHash": "e1d0ba8dfc237d56a0d32c0853646b86da7d5897e8693b7ad5177a69f74a4595"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9f062a5b8d94b1f2576ed4eecb0ba841200a7e0c37bf5e314e10014782599bc8",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-aeroplan-75000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "4087a6e1a5a1c4c32aa0aba73f4b88052263e9ae9de44d5fd10d6ac50b001f39",
+        "valueHash": "2e3629ca093b360c0c3ce8620676b6a61279ddf13a8e93ff38ce80319050baa2"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b8e6b6f4a94971c037a64317288f25962c243ae94b268dbc381a12b19972faf0",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-ihg-premier-business-140000-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "c995bfafd2748f934c6dadc88c3ad3c5626a68a244eaad1a5b6cd8a6e1113a03",
+        "valueHash": "e8f6fd4cf6bff0ea4b94c096a9efcc273d87c363decfc628bab23718dc64ddc9"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bb80887bb0e8bbfe793ac7735a2a28d0f13d5ad8fc0d92a0fb30a9f7846a3bbc",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-club-infinite-80000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "3c0b201b6a04e8a9761b5879d4e6b45b38513467afd8c9ea342be6f9968ee4d2",
+        "valueHash": "ddb2b3cabbd5420c8c7f08f62adb5046787df7b0998635b6217ec35fe636480e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bec9b2d0ca6a4dd47d7a1aa526952bfa0cfc216de439e651a5d175e89e48415c",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-business-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "75a3e7ca5acb6c7dec11ebbd6c1f9c06e7fb564d12f6fb7d26504bf3e118fb2c",
+        "valueHash": "9fd03924d3403ade484cc3cfbe8a35bec3b4f01b8452fe284e880211ef1ec94e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:cd0822e02297b1d1d084e3ef0076a9ed2ce52f54b999d00b11557f3d2dfb2762",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-aeroplan-60000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "06358ab4fd41f9709ffd979b87e682ddff939c2415588bea4ac98caaad9daa3d",
+        "valueHash": "6f4ad8908d1ad4e97dc599522c096699147a57624c0ad909e4ac5b3fb1e4929a"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d09dfc146c1e58bc4e76ffb09d9411c0a3a18966b84d67f3cd8ca8b4a14095d0",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-united-business-100000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "72e559c2acf1c0cd38b222f2fa2232e09b50f2e604f4ef0ff232ab7ee3df4571",
+        "valueHash": "06379c746dd5db93a8f2779e14eadad30da47490a48372be7a6b96f519ceaafe"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:df7da33f4f3ce84796dd59685d3a8e5299bf015082826a3c02608c016d576f1b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-ihg-business-190000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "23f587c4c985ca8f6ec0fb129d6e678faef2c07e9eef8b10ee66c315255ec49b",
+        "valueHash": "54e5411de28423776a162f417636ae8edae7cff5553952c6f047331c8b6cbe18"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e513b41725d69012a09bb69f73e7165bfc795c21f6b5f166fc9abab858ed736d",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-business-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "a5c9df4b75ccd859ebb2b9087b39a426341b9c2287f72493a4477fcbd9317f61",
+        "valueHash": "8460a707e47e6f7cd158de5ccab6d0c19e121ef9fb6cf9cd939df39ef2f192ac"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e6199051a210dca5990b2bf748ac33c11e7b0e060beb834a58d411ff8b35397d",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "10a4df1326ee17eace4c61c45d100aeb731fb6ffcfdd9383aeaa13134d02ba28",
+        "valueHash": "abada283f919fa4138a319f4ebd67cb5decb6a8e48dc58e2c518cc6fe76840d5"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f6e2941c322f40f762c3d26356c322a2e7763bbc9dc3f64a0bf0e355bc5846b9",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-united-club-business-90000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "75a3e7ca5acb6c7dec11ebbd6c1f9c06e7fb564d12f6fb7d26504bf3e118fb2c",
+        "valueHash": "9fd03924d3403ade484cc3cfbe8a35bec3b4f01b8452fe284e880211ef1ec94e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fe4d373c1fa2bfe21a61587906d60a8a184a372965384526061865efdb95f0f8",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:td-business-solutions-250-1500-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "6dff1787fa27aa69658bb0e41f9633762b3325754994a28a4eff95e1cccec28c",
+        "valueHash": "5bdf69dbb5918407784799547819a10dd710e298dd36ff4167910a176aa0139e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1f002faa3076bad33cfefb73bbe9cd0ba2dcc2446d7dba27b4b59f7090b42f8e",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-club-90000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1f002faa3076bad33cfefb73bbe9cd0ba2dcc2446d7dba27b4b59f7090b42f8e",
+        "semanticIdentityHash": "5903d4e27296c04cb7ec21b611c39832b91158450c976a7c16c5ec900a150083",
+        "valueHash": "fac3c8e2219ce3f4a404d9bbfc46a9db496f243edeffb2fee1eab9d85661eb47"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1fe27b518cebb4cc1b242ebece6765e40c2521689bd6e9f482ec3581e55ea950",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-ihg-business-190000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1fe27b518cebb4cc1b242ebece6765e40c2521689bd6e9f482ec3581e55ea950",
+        "semanticIdentityHash": "41f6c622b870f54c48e188d4622dbf20aa6b43a07ad0c3e35d4848555d05b2b6",
+        "valueHash": "fbd59e7a94b901ed1b9cd2d6a532fcca44a3dcd2243507bc1f86910e143fbc15"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:36e92edfd691525b314ce1033785bd6f882863acd4ecdf1570d941ae17d93086",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-business-90000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:36e92edfd691525b314ce1033785bd6f882863acd4ecdf1570d941ae17d93086",
+        "semanticIdentityHash": "6e8951ca815caf613beb7f09358ecb06f057e98db83bd7396ecca198eb84b792",
+        "valueHash": "c663ed1eee58a26914b0dad2981cae02f9bcc24a9e1691a7d1381af8adbd9788"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:7661eecaffc9464c82271cd494405fe482f6495f54b368870cdbcbdb3f1bd646",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-explorer-70000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7661eecaffc9464c82271cd494405fe482f6495f54b368870cdbcbdb3f1bd646",
+        "semanticIdentityHash": "925630c3d248025d3c8ea959025af3798b95e9d84f4039b40fae0441ad6ec35f",
+        "valueHash": "0bd29309bbd7d3e50271a05f7b98d934e8ac27064bf10296e924a783a6ef875c"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:7d8ed47f9ea5131501ad2700861651ba38cf0c42e912fbf7c411fe5cf3070b1e",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-quest-80000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7d8ed47f9ea5131501ad2700861651ba38cf0c42e912fbf7c411fe5cf3070b1e",
+        "semanticIdentityHash": "41353634afb580e484c718e62612e949c4d8c1006e1e4f951d75edb680fd8a6a",
+        "valueHash": "e416bf06987d6ed7663cf0c54b17db9b98488fbbbcf4160484d9e4e7ff512f81"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:829d584de5fd2e786815b0b7652e63e5b76c22d5600e631fda0ff458efe4e43d",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-gateway-40000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:829d584de5fd2e786815b0b7652e63e5b76c22d5600e631fda0ff458efe4e43d",
+        "semanticIdentityHash": "e87a66be631f4d659d40dffa10cd38ed735f3ef703e2fcc078f6bdf4c393e9fa",
+        "valueHash": "50af005e0548893c93c77ba6c520b4c98327637dfac4655643657c28ca4d303b"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:938eab982e07d24d75e16204980a44165147b239354f826bc01982899ab123a8",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-united-club-business-90000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:938eab982e07d24d75e16204980a44165147b239354f826bc01982899ab123a8",
+        "semanticIdentityHash": "9e9d92a9c9d6385c4263f0ab5617b84a60e1c16c0bfa2773aa25d19c0f80c6ac",
+        "valueHash": "6a10bc9b0357141ef6af606189740d065cf3d48b2628058605081f6a86e44fcc"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ac0591222ef38f4bb64ab8112489b77bedaf128a6cb23f4309fa06e9b48c2854",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-business-solutions-250-1500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ac0591222ef38f4bb64ab8112489b77bedaf128a6cb23f4309fa06e9b48c2854",
+        "semanticIdentityHash": "edb6535ff89a269e333a73fa953f319e8874459acfddfdc43690dc77ca7e7398",
+        "valueHash": "656f6aeae3c75111fa44f5cf2b9a2302e264d4f6b803fdf60f109c18a38ca7fc"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e058ca2462a50952f833f3df7abeccfddc008a1fd2889f613998184fa812e46f",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-southwest-premier-business-80000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e058ca2462a50952f833f3df7abeccfddc008a1fd2889f613998184fa812e46f",
+        "semanticIdentityHash": "8fc5fa10d47c50b69d88a63799a6634dfed1beb4b049f3408b6eb7ef05cf044b",
+        "valueHash": "5618ff808bb0c6f7ce1ccce9dd41de957ae9a8f0d2230327ec5e0a49b2aead47"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:edb374db7d66cdaa11fd748459580299668d41d10337c3cf37a178c227b5c8ea",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-aeroplan-75000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:edb374db7d66cdaa11fd748459580299668d41d10337c3cf37a178c227b5c8ea",
+        "semanticIdentityHash": "bab20f6dd134477b72ecc5a652a76e4de26e81ce395a9e38c3e590558bf36ed8",
+        "valueHash": "2beee0fd523c427b9d7999a2db1f28a7675f6d6cabecfaa3c6075b7853488a9a"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    }
+  ],
+  "unchangedUnitSetHash": "f17e33727880144f9bb0063fd56167548bf0c6c0c939425f693a519545f9ec36",
+  "mappingCanonicalHash": "53ee74d1729097dfb21aff87164c6d805523b425da1e1d87b0f62f1050a41032",
+  "identityMappingCanonicalHash": "78a0919408991ca3a55dbea30bb224750f8f3ea7bf40f5ece7d4a7827033f567",
+  "collapseMappingCanonicalHash": "6a4b2a6fbe2cfa298d0858238d7cd589d6c53ba9c84cd23c6e4a3ee02b5841fd",
+  "additionCanonicalHash": "e407ef930e78e2adc4e5033a8eeb4f8d90a539bb68ada46336f36a7a63c3c7b2",
+  "artifactCanonicalHash": "ed319aa03475595109a8a5d47fd1486c5107732e56d746932968a12db5d504a9"
+}

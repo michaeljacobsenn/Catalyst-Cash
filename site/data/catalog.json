@@ -5253,37 +5253,41 @@
       "notes": "Public Chase product page and offer details showed 125,000 IHG One Rewards points after $2,000 in purchases in the first 3 months. The separate 10,000 points for adding an authorized user are not represented."
     },
     {
-      "id": "bonus:chase-ihg-premier-business-140000-4000-90",
+      "id": "bonus:chase-ihg-business-190000-5000-90",
       "issuer": "Chase",
-      "cardName": "IHG One Rewards Premier Business",
-      "title": "IHG Premier Business Welcome Bonus",
-      "rewardAmount": 140000,
+      "cardName": "IHG One Rewards Business",
+      "title": "IHG Business Welcome Bonus",
+      "rewardAmount": 190000,
       "rewardCurrency": "IHG_POINTS",
-      "spendRequired": 4000,
+      "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
-      "source": "https://creditcards.chase.com/travel-credit-cards/ihg",
+      "verifiedAt": "2026-10-05",
+      "supersedesId": "bonus:chase-ihg-premier-business-140000-4000-90",
+      "source": "https://creditcards.chase.com/business-credit-cards/IHG/business",
       "cardMatchers": [
         {
           "issuer": "Chase",
           "names": [
             "IHG One Rewards Premier Business",
-            "IHG Premier Business"
+            "IHG Premier Business",
+            "IHG One Rewards Business",
+            "IHG One Rewards Business Credit Card"
           ]
         }
       ],
-      "notes": "Public Chase page showed 140,000 IHG One Rewards points after $4,000 in purchases in the first 3 months."
+      "notes": "Public Chase business product page and offer details showed 190,000 IHG One Rewards points after $5,000 in purchases in the first 3 months. The separate 10,000 points for adding an employee card are not represented."
     },
     {
-      "id": "bonus:chase-aeroplan-60000-3000-90",
+      "id": "bonus:chase-aeroplan-75000-4000-90",
       "issuer": "Chase",
       "cardName": "Aeroplan",
       "title": "Aeroplan Card Welcome Bonus",
-      "rewardAmount": 60000,
+      "rewardAmount": 75000,
       "rewardCurrency": "AEROPLAN",
-      "spendRequired": 3000,
+      "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-aeroplan-60000-3000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/aircanada/aeroplan",
       "cardMatchers": [
         {
@@ -5294,7 +5298,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed 60,000 Aeroplan points after $3,000 in purchases in the first 3 months."
+      "notes": "Public Chase page and offer details showed 75,000 Aeroplan points after $4,000 in purchases in the first 3 months. This record represents only that first tier; the separate 40,000 points after $20,000 in purchases within 12 months are not represented. A 24-month cardmember-bonus exclusion applies."
     },
     {
       "id": "bonus:chase-aer-lingus-75000-5000-90",
@@ -5364,15 +5368,16 @@
       "notes": "Public Chase Avios page showed 75,000 Avios after $5,000 in purchases in the first 3 months."
     },
     {
-      "id": "bonus:chase-southwest-premier-business-60000-3000-90",
+      "id": "bonus:chase-southwest-premier-business-80000-3000-90",
       "issuer": "Chase",
       "cardName": "Southwest Rapid Rewards Premier Business",
       "title": "Southwest Premier Business Welcome Bonus",
-      "rewardAmount": 60000,
+      "rewardAmount": 80000,
       "rewardCurrency": "SOUTHWEST_RR",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-southwest-premier-business-60000-3000-90",
       "source": "https://creditcards.chase.com/business-credit-cards/southwest/premier-business",
       "cardMatchers": [
         {
@@ -5383,7 +5388,7 @@
           ]
         }
       ],
-      "notes": "Public Chase page showed 60,000 Southwest Rapid Rewards points after $3,000 in purchases in the first 3 months."
+      "notes": "Public Chase offer details showed 80,000 Southwest Rapid Rewards points after $3,000 in purchases in the first 3 months. Current cardmembers and previous cardmembers who received this business card's bonus within the last 24 months are excluded."
     },
     {
       "id": "bonus:chase-southwest-performance-business-80000-5000-90",
@@ -5522,15 +5527,16 @@
       "notes": "Bank of America showed 70,000 Atmos points after $2,500 in 90 days. The $99 Companion Fare component is not represented in this points-only record."
     },
     {
-      "id": "bonus:chase-united-explorer-50000-3000-90",
+      "id": "bonus:chase-united-explorer-70000-3000-90",
       "issuer": "Chase",
       "cardName": "United Explorer",
       "title": "United Explorer Welcome Bonus",
-      "rewardAmount": 50000,
+      "rewardAmount": 70000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-explorer-50000-3000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/united/united-explorer",
       "cardMatchers": [
         {
@@ -5542,18 +5548,19 @@
           ]
         }
       ],
-      "notes": "Chase showed 50,000 miles after $3,000 in 3 months. The separate 10,000 miles for adding an authorized user are not represented. A 24-month cardmember-bonus exclusion applies."
+      "notes": "Chase showed 70,000 miles after $3,000 in purchases in the first 3 months. The separate 10,000 miles for an authorized user are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
-      "id": "bonus:chase-united-quest-60000-4000-90",
+      "id": "bonus:chase-united-quest-80000-4000-90",
       "issuer": "Chase",
       "cardName": "United Quest",
       "title": "United Quest Welcome Bonus",
-      "rewardAmount": 60000,
+      "rewardAmount": 80000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-quest-60000-4000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/united/united-quest",
       "cardMatchers": [
         {
@@ -5565,18 +5572,19 @@
           ]
         }
       ],
-      "notes": "Chase showed 60,000 miles plus 500 PQP after $4,000 in 3 months. The PQP and separate 10,000 miles for adding an authorized user are not represented. A 24-month cardmember-bonus exclusion applies."
+      "notes": "Chase showed 80,000 miles after $4,000 in purchases in the first 3 months. The separate 500 PQP after first purchase and 10,000 miles for an authorized user are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
-      "id": "bonus:chase-united-gateway-30000-1000-90",
+      "id": "bonus:chase-united-gateway-40000-1000-90",
       "issuer": "Chase",
       "cardName": "United Gateway",
       "title": "United Gateway Welcome Bonus",
-      "rewardAmount": 30000,
+      "rewardAmount": 40000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-gateway-30000-1000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/united/united-gateway",
       "cardMatchers": [
         {
@@ -5588,18 +5596,19 @@
           ]
         }
       ],
-      "notes": "Chase showed 30,000 miles after $1,000 in 3 months. The separate 10,000 miles for adding an authorized user are not represented. A 24-month cardmember-bonus exclusion applies."
+      "notes": "Chase showed 40,000 miles after $1,000 in purchases in the first 3 months. The separate 10,000 miles for an authorized user are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
-      "id": "bonus:chase-united-club-infinite-80000-5000-90",
+      "id": "bonus:chase-united-club-90000-5000-90",
       "issuer": "Chase",
-      "cardName": "United Club Infinite",
+      "cardName": "United Club",
       "title": "United Club Welcome Bonus",
-      "rewardAmount": 80000,
+      "rewardAmount": 90000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-club-infinite-80000-5000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/united/club-infinite",
       "cardMatchers": [
         {
@@ -5608,22 +5617,24 @@
             "United Club Infinite",
             "United Club℠ Card",
             "United Club Card",
-            "United Club Visa Infinite Card"
+            "United Club Visa Infinite Card",
+            "United Club"
           ]
         }
       ],
-      "notes": "Chase showed 80,000 miles after $5,000 in 3 months. The separate 10,000 miles for adding an authorized user are not represented. A 24-month United Club cardmember-bonus exclusion applies."
+      "notes": "Chase showed 90,000 miles after $5,000 in purchases in the first 3 months. The separate 10,000 miles for an authorized user are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
-      "id": "bonus:chase-united-business-100000-5000-90",
+      "id": "bonus:chase-united-business-90000-5000-90",
       "issuer": "Chase",
       "cardName": "United Business",
       "title": "United Business Welcome Bonus",
-      "rewardAmount": 100000,
+      "rewardAmount": 90000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-business-100000-5000-90",
       "source": "https://creditcards.chase.com/business-credit-cards/united/united-business-card",
       "cardMatchers": [
         {
@@ -5635,18 +5646,19 @@
           ]
         }
       ],
-      "notes": "Chase showed 100,000 miles plus 2,000 PQP after $5,000 in 3 months. The PQP and separate 10,000 miles for adding an employee card are not represented. A 24-month cardmember-bonus exclusion applies."
+      "notes": "Chase showed 90,000 miles after $5,000 in purchases in the first 3 months. The separate 2,000 PQP and 10,000 miles for an employee card are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
-      "id": "bonus:chase-united-club-business-100000-5000-90",
+      "id": "bonus:chase-united-club-business-90000-5000-90",
       "issuer": "Chase",
       "cardName": "United Club Business",
       "title": "United Club Business Welcome Bonus",
-      "rewardAmount": 100000,
+      "rewardAmount": 90000,
       "rewardCurrency": "UNITED_MILES",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-united-club-business-100000-5000-90",
       "source": "https://creditcards.chase.com/business-credit-cards/united/united-club-business",
       "cardMatchers": [
         {
@@ -5658,7 +5670,7 @@
           ]
         }
       ],
-      "notes": "Chase showed 100,000 miles plus 2,000 PQP after $5,000 in 3 months. The PQP and separate 10,000 miles for adding an employee card are not represented. A 24-month cardmember-bonus exclusion applies."
+      "notes": "Chase showed 90,000 miles after $5,000 in purchases in the first 3 months. The separate 2,000 PQP and 10,000 miles for an employee card are not represented. A 24-month bonus exclusion applies. Chase/United may deduct bonus miles if the account is open less than six months."
     },
     {
       "id": "bonus:bofa-business-advantage-travel-50000-5000-90",
@@ -6116,15 +6128,16 @@
       "notes": "TD showed a $200 cash-back bonus after $1,500 in purchases within the first 90 days after account opening."
     },
     {
-      "id": "bonus:td-business-solutions-400-3000-90",
+      "id": "bonus:td-business-solutions-250-1500-90",
       "issuer": "TD Bank",
       "cardName": "TD Business Solutions Credit Card",
       "title": "TD Business Solutions Welcome Bonus",
-      "rewardAmount": 400,
+      "rewardAmount": 250,
       "rewardCurrency": "CASH",
-      "spendRequired": 3000,
+      "spendRequired": 1500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:td-business-solutions-400-3000-90",
       "source": "https://www.td.com/us/en/personal-banking/credit-cards/business-solutions-credit-card",
       "cardMatchers": [
         {
@@ -6135,7 +6148,7 @@
           ]
         }
       ],
-      "notes": "TD showed a $400 cash-back bonus after $3,000 in purchases within the first 90 days after account opening."
+      "notes": "Public TD Business Solutions product page showed a $250 cash-back bonus as a statement credit after $1,500 in purchases within the first 90 days after account opening."
     },
     {
       "id": "bonus:navy-federal-cashrewards-250-2500-90",
@@ -6268,7 +6281,7 @@
       "rewardCurrency": "AA_AADVANTAGE",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.aa.com/credit-cards/citi-mileup-card-american-airlines-direct/",
       "cardMatchers": [
         {
@@ -6280,7 +6293,7 @@
           ]
         }
       ],
-      "notes": "The official American Airlines and Citi application page showed 15,000 AAdvantage miles after $500 in purchases within 3 months of account opening."
+      "notes": "American Airlines showed 15,000 AAdvantage miles plus a $100 statement credit after $500 in purchases within the first 3 months. This record covers only the miles; the $100 statement credit is not represented. The disclosed 48-month bonus and conversion restrictions apply."
     },
     {
       "id": "bonus:amex-delta-blue-10000-1000-180",
@@ -6423,7 +6436,7 @@
       "rewardCurrency": "WYNDHAM",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.wyndhamrewardscreditcard.com/earner-business-card/",
       "cardMatchers": [
         {
@@ -6434,7 +6447,7 @@
           ]
         }
       ],
-      "notes": "Barclays showed 45,000 Wyndham points after $3,000 in purchases in the first 90 days. This record represents only the generic-purchase tier."
+      "notes": "Wyndham showed 45,000 points after $3,000 in purchases in the first 90 days. This record covers only the generic-purchase tier; the separate 55,000 points after $500 at Hotels by Wyndham within 180 days are not represented. Timeshare down payment purchases do not qualify."
     },
     {
       "id": "bonus:bofa-atmos-business-70000-4000-90",

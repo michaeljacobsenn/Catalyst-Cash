@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-supersession",
+  "supersessionId": "catalog-record-supersession-v19.6",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-supersession-v19.5.json",
+    "rawSha256": "b97876e470747b2bb6be7145bd899bf47617d68b1dbbbfbe30fb2ac6b40a14cf",
+    "canonicalHash": "601af0ca9b15ad2a1c079b2a86b951608212febda3a57dbd12b04ac0a4f2a0cb",
+    "targetExternalRecordCount": 2037
+  },
+  "selector": {
+    "surfaceId": "PUBLIC_WELCOME_BONUSES",
+    "selectorId": "public-welcome-bonuses-v1",
+    "tombstoneCohortId": "retired-public-welcome-bonuses",
+    "predecessorPins": {
+      "expectedCount": 149,
+      "expectedIdHash": "33763d52de0e9c09ef1ea840f2cf029cb4c77e614146aa99b1f43ab08f04ba8d",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ihg-premier-140000-3000-90",
+        "bonus:chase-ihg-traveler-80000-2000-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:us-bank-cash-plus-250-1000-90",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "624cac898795c6f73a45a09fed5ec0b420d488d2f44988dbc72083dd2278f34c"
+    },
+    "successorPins": {
+      "expectedCount": 159,
+      "expectedIdHash": "6163e140093c423e2e1252076db97b8926817834a48208faef65aa9a7a16316d",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-aeroplan-60000-3000-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ihg-premier-140000-3000-90",
+        "bonus:chase-ihg-premier-business-140000-4000-90",
+        "bonus:chase-ihg-traveler-80000-2000-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-southwest-premier-business-60000-3000-90",
+        "bonus:chase-united-business-100000-5000-90",
+        "bonus:chase-united-club-business-100000-5000-90",
+        "bonus:chase-united-club-infinite-80000-5000-90",
+        "bonus:chase-united-explorer-50000-3000-90",
+        "bonus:chase-united-gateway-30000-1000-90",
+        "bonus:chase-united-quest-60000-4000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:td-business-solutions-400-3000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:us-bank-cash-plus-250-1000-90",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "962d3613cb04a034f113c01e5b16f7a061170839ef7f7368bb6cbfbd28298c9d"
+    }
+  },
+  "supersessions": [
+    {
+      "retiredRecordId": "bonus:td-business-solutions-400-3000-90",
+      "replacementRecordId": "bonus:td-business-solutions-250-1500-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/td-business-solutions-400-3000-90-bonus-review-5d7b514d7132d75724e707a8d4c37d1a.json",
+        "sha256": "b5ab4794e902496950985e76da0a7d1c719c04121b6d305d485e04986f98acf6"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-ihg-premier-business-140000-4000-90",
+      "replacementRecordId": "bonus:chase-ihg-business-190000-5000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-ihg-business-current-official-product-4b5098564cf260d985f9babfab3adca1.json",
+        "sha256": "c921516093585da430dc9cb8d498075930bb666fe1afd54fe10a79f9515fb693"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-southwest-premier-business-60000-3000-90",
+      "replacementRecordId": "bonus:chase-southwest-premier-business-80000-3000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-southwest-premier-business-60000-3000-90-bonus-review-b42730ffba058587b5c724f7226b080b.json",
+        "sha256": "e393b559c70cb81b3c70823343ca631b039b0bfa617fe4d7550d62804525577d"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-business-100000-5000-90",
+      "replacementRecordId": "bonus:chase-united-business-90000-5000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-business-100000-5000-90-bonus-review-a5804e07f193d8a2ca07a4193b425c65.json",
+        "sha256": "ac27576312db42588820e17b06f203871cbcfb5cd79c59c626ef9390d119cf76"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-club-business-100000-5000-90",
+      "replacementRecordId": "bonus:chase-united-club-business-90000-5000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-club-business-100000-5000-90-bonus-review-d78ff2e103288d3828178f1c705e8115.json",
+        "sha256": "c1f81b75a2da91b419b1bb97c64f417b7ee4bfae41594cf3e74909323597420d"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-explorer-50000-3000-90",
+      "replacementRecordId": "bonus:chase-united-explorer-70000-3000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-explorer-50000-3000-90-bonus-review-e96b6e24b5f5254abb47edfec76118e3.json",
+        "sha256": "ee7c6a83d1027e7cde0c330e9f3afc665e1d48b86e900b3674070ed17ee6ad67"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-quest-60000-4000-90",
+      "replacementRecordId": "bonus:chase-united-quest-80000-4000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-quest-60000-4000-90-bonus-review-a5355356718dc96b158610087b090821.json",
+        "sha256": "d4f9b8b71c07e78231aa89d6fb1b2c4c24064d89d23c4cb29608f4c469af9396"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-gateway-30000-1000-90",
+      "replacementRecordId": "bonus:chase-united-gateway-40000-1000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-gateway-30000-1000-90-bonus-review-e0335407b45f554b9f2205f4e99a2c2f.json",
+        "sha256": "d1663fcd8900ac7776eb358b7499bb14185078a87f6689eaa42e25bbba15a35f"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-united-club-infinite-80000-5000-90",
+      "replacementRecordId": "bonus:chase-united-club-90000-5000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-united-club-infinite-80000-5000-90-bonus-review-dd6e1ecdd33394c8bed61b95d61f6741.json",
+        "sha256": "f0be314b53c112f8caf181c28e0ef1e54920db564dd2fa2994466dfbf03f075f"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-aeroplan-60000-3000-90",
+      "replacementRecordId": "bonus:chase-aeroplan-75000-4000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-aeroplan-60000-3000-90-bonus-review-d31afb926bb49e56406526071e7df189.json",
+        "sha256": "0f531c85167e06d5235eef412a1e2846943e7e37b47c8470734a0e812d075923"
+      }
+    }
+  ],
+  "reconciliation": {
+    "sourceExternalRecordCount": 2037,
+    "unchangedRecordCount": 2027,
+    "retiredRecordCount": 10,
+    "replacementRecordCount": 10,
+    "targetExternalRecordCount": 2047,
+    "removedRecordCount": 0
+  },
+  "artifactCanonicalHash": "f56e89978d491470a00fdf1c75b10653fcc9035a3dc33f019ea21402552fb257"
+}

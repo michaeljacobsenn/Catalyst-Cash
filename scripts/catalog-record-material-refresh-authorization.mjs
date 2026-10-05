@@ -1,5 +1,6 @@
 // Exact source-backed successor after the immutable v19.4 activation.
 import crypto from "node:crypto";
+import { V19_6_ID } from "./catalog-consolidated-bonus-authorization.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 export const V19_5_ID = "catalog-record-supersession-v19.5";
 export const V19_5_AUTHORIZED_HASH = "601af0ca9b15ad2a1c079b2a86b951608212febda3a57dbd12b04ac0a4f2a0cb";
@@ -11,6 +12,7 @@ export const V19_4_COMPLETE_SELECTOR = Object.freeze({
 export const isActivatedSupersessionOrder = adopted => [
   ["catalog-record-supersession-v19.2", "catalog-record-supersession-v19.3"],
   ["catalog-record-supersession-v19.2", "catalog-record-supersession-v19.3", V19_5_ID],
+  ["catalog-record-supersession-v19.2", "catalog-record-supersession-v19.3", V19_5_ID, V19_6_ID],
 ].some(order => JSON.stringify(order) === JSON.stringify(adopted));
 export function readV19_4CompleteSelector(readFile) {
   const bytes = readFile(V19_4_COMPLETE_SELECTOR.path);

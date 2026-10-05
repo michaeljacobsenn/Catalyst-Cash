@@ -134,12 +134,12 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       ["bonus:chase-marriott-bonvoy-boundless-125000-3000-90", "Marriott Bonvoy Boundless", 125000, "MARRIOTT_BONVOY", 3000, 90],
       ["bonus:chase-ihg-premier-180000-3000-90", "IHG One Rewards Premier", 180000, "IHG_POINTS", 3000, 90, "2026-10-04"],
       ["bonus:chase-ihg-traveler-125000-2000-90", "IHG One Rewards Traveler", 125000, "IHG_POINTS", 2000, 90, "2026-10-04"],
-      ["bonus:chase-ihg-premier-business-140000-4000-90", "IHG One Rewards Premier Business", 140000, "IHG_POINTS", 4000, 90],
-      ["bonus:chase-aeroplan-60000-3000-90", "Aeroplan", 60000, "AEROPLAN", 3000, 90],
+      ["bonus:chase-ihg-business-190000-5000-90", "IHG One Rewards Business", 190000, "IHG_POINTS", 5000, 90, "2026-10-05"],
+      ["bonus:chase-aeroplan-75000-4000-90", "Aeroplan", 75000, "AEROPLAN", 4000, 90, "2026-10-04"],
       ["bonus:chase-aer-lingus-75000-5000-90", "Aer Lingus Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
       ["bonus:chase-british-airways-75000-5000-90", "British Airways Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
       ["bonus:chase-iberia-75000-5000-90", "Iberia Visa Signature", 75000, "AVIOS", 5000, 90, "2026-09-11"],
-      ["bonus:chase-southwest-premier-business-60000-3000-90", "Southwest Rapid Rewards Premier Business", 60000, "SOUTHWEST_RR", 3000, 90],
+      ["bonus:chase-southwest-premier-business-80000-3000-90", "Southwest Rapid Rewards Premier Business", 80000, "SOUTHWEST_RR", 3000, 90, "2026-10-04"],
       ["bonus:chase-southwest-performance-business-80000-5000-90", "Southwest Rapid Rewards Performance Business", 80000, "SOUTHWEST_RR", 5000, 90, "2026-10-04"],
       ["bonus:chase-world-of-hyatt-business-70000-7000-90", "World of Hyatt Business", 70000, "HYATT_POINTS", 7000, 90, "2026-09-11"],
       ["bonus:bofa-business-advantage-unlimited-cash-500-5000-90", "Business Advantage Unlimited Cash Rewards Mastercard", 500, "CASH", 5000, 90],
@@ -342,12 +342,12 @@ describe("publicWelcomeBonusCatalog validation", () => {
   it("bundles the nine newly cleared welcome bonuses", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     const expected = [
-      ["bonus:chase-united-explorer-50000-3000-90", "Chase", 50000, "UNITED_MILES", 3000, 90],
-      ["bonus:chase-united-quest-60000-4000-90", "Chase", 60000, "UNITED_MILES", 4000, 90],
-      ["bonus:chase-united-gateway-30000-1000-90", "Chase", 30000, "UNITED_MILES", 1000, 90],
-      ["bonus:chase-united-club-infinite-80000-5000-90", "Chase", 80000, "UNITED_MILES", 5000, 90],
-      ["bonus:chase-united-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
-      ["bonus:chase-united-club-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
+      ["bonus:chase-united-explorer-70000-3000-90", "Chase", 70000, "UNITED_MILES", 3000, 90, "2026-10-04"],
+      ["bonus:chase-united-quest-80000-4000-90", "Chase", 80000, "UNITED_MILES", 4000, 90, "2026-10-04"],
+      ["bonus:chase-united-gateway-40000-1000-90", "Chase", 40000, "UNITED_MILES", 1000, 90, "2026-10-04"],
+      ["bonus:chase-united-club-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
+      ["bonus:chase-united-business-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
+      ["bonus:chase-united-club-business-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
       ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90, "2026-09-11"],
       ["bonus:citi-aadvantage-business-65000-4000-120", "Citi", 65000, "AA_AADVANTAGE", 4000, 120],
       ["bonus:chase-world-of-hyatt-45000-5000-90", "Chase", 45000, "HYATT_POINTS", 5000, 90],
@@ -371,9 +371,13 @@ describe("publicWelcomeBonusCatalog validation", () => {
       { id: "world-of-hyatt", institution: "Chase", name: "World of Hyatt® Credit Card" },
     ], new Date("2026-07-15T12:00:00Z"));
     expect(exactNameMatches.map((bonus) => bonus.id)).toEqual(expect.arrayContaining([
-      "bonus:chase-united-explorer-50000-3000-90",
       "bonus:citi-aadvantage-business-65000-4000-120",
       "bonus:chase-world-of-hyatt-45000-5000-90",
+    ]));
+    expect(getBrowseablePublicWelcomeBonusesForCards([
+      { id: "united-explorer", institution: "Chase", name: "United℠ Explorer Card" },
+    ], new Date("2026-10-05T12:00:00Z"))).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "bonus:chase-united-explorer-70000-3000-90", matchedCardId: "united-explorer" }),
     ]));
     const refreshedTravel = getBrowseablePublicWelcomeBonusesForCards([
       { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },

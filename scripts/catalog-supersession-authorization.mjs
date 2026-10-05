@@ -1,4 +1,5 @@
 import { V42_ID, validateMaterialBonusCensusAuthorization } from "./catalog-census-material-bonus-authorization.mjs";
+import { V43_ID, V19_6_ID, validateConsolidatedBonusAuthorization } from "./catalog-consolidated-bonus-authorization.mjs";
 import { V19_5_ID, validateMaterialRecordRefreshAuthorization } from "./catalog-record-material-refresh-authorization.mjs";
 import { V41_ID, validateSourceCensusRefreshAuthorization } from "./catalog-census-source-refresh-authorization.mjs";
 import { V40_ID, validatePublishedCensusRefreshAuthorization } from "./catalog-census-published-refresh-authorization.mjs";
@@ -140,6 +141,7 @@ function sameSet(actual, expected) {
   return Array.isArray(actual) && stable(actual.map(stable).sort()) === stable(expected.map(stable).sort());
 }
 export function validateRecordSupersessionAuthorization(artifact) {
+  if (artifact?.supersessionId === V19_6_ID) return validateConsolidatedBonusAuthorization(artifact);
   if (artifact?.supersessionId === V19_5_ID) return validateMaterialRecordRefreshAuthorization(artifact);
   if (artifact?.supersessionId === V19_3_ID) return validateRefreshSupersessionAuthorization(artifact);
   const errors = [];
@@ -250,6 +252,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === V43_ID) return validateConsolidatedBonusAuthorization(artifact);
   if (artifact.migrationId === V42_ID) return validateMaterialBonusCensusAuthorization(artifact);
   if (artifact.migrationId === V41_ID) return validateSourceCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === V40_ID) return validatePublishedCensusRefreshAuthorization(artifact);
