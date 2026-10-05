@@ -22,7 +22,7 @@ function rehash(artifact) {
 }
 describe("exact immutable v39 census candidate", () => {
   it("retains the independently reviewed exact v39 predecessor beneath the published successor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v40.1.json");
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v41.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V39_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
   });

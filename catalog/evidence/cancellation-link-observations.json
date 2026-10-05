@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
-  "cancellationLinksHash": "b51db35d38e293cf28361c140c19be80baea122fde0d9547acb78487e0e80caf",
-  "generatedAt": "2026-10-04T18:23:24.898Z",
+  "cancellationLinksHash": "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c",
+  "generatedAt": "2026-10-05T19:20:40.303Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
@@ -14,8 +14,7 @@
   "summary": {
     "reachability": {
       "ACCESS_RESTRICTED": 27,
-      "BROKEN": 1,
-      "REACHABLE": 109
+      "REACHABLE": 110
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -570,20 +569,19 @@
       ]
     },
     {
-      "url": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+      "url": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
       "aliases": [
         "hinge"
       ],
-      "observedAt": "2026-10-04T16:00:22.185Z",
-      "method": "GET",
-      "reachability": "BROKEN",
+      "observedAt": "2026-10-05T19:16:17.825Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 404,
-      "finalUrl": "https://help.hinge.co/hc/en-us/articles/360012065853",
+      "httpStatus": 200,
+      "finalUrl": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
       "finalHost": "help.hinge.co",
-      "redirectCount": 1,
+      "redirectCount": 0,
       "redirectHosts": [
-        "hingeapp.zendesk.com",
         "help.hinge.co"
       ]
     },

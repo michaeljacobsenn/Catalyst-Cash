@@ -22,8 +22,8 @@ function validate(artifact = candidate, options = {}) {
 }
 function rehash(artifact) { const { artifactCanonicalHash: _ignored, ...base } = artifact; return { ...base, artifactCanonicalHash: sha256Canonical(base) }; }
 describe("exact published local review successor", () => {
-  it("adopts the independently reviewed exact published successor as the head", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v40.1.json");
+  it("retains the independently reviewed published predecessor beneath the source refresh", () => {
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v41.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V40_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
     expect(candidate.reconciliation).toMatchObject({ sourceUnitCount: 15715, targetUnitCount: 15715,

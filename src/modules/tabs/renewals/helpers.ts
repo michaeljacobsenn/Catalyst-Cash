@@ -280,7 +280,7 @@ export const CANCELLATION_LINKS = {
   "linkedin premium": "https://www.linkedin.com/premium/cancel",
   "bumble": "https://apps.apple.com/account/subscriptions",
   "tinder": "https://apps.apple.com/account/subscriptions",
-  "hinge": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+  "hinge": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
   "match": "https://www.match.com/account",
   "duolingo": "https://www.duolingo.com/settings/subscription",
   "rosetta stone": "https://support.rosettastone.com/cancel-your-subscription/",

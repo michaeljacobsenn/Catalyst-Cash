@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import crypto from "node:crypto";
+import { V41_ID, V41_CHAIN_POLICY } from "./catalog-census-source-refresh-authorization.mjs";
 import { V40_ID, V40_CHAIN_POLICY } from "./catalog-census-published-refresh-authorization.mjs";
 import { V39_ID, V39_CHAIN_POLICY } from "./catalog-census-refresh-authorization.mjs";
 import { execFileSync } from "node:child_process";
@@ -18,7 +19,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v40.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v41.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -206,6 +207,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  [V41_ID]: V41_CHAIN_POLICY,
   [V40_ID]: V40_CHAIN_POLICY,
   [V39_ID]: V39_CHAIN_POLICY,
   // v38.1 (C1: the two-card pilot's scoped capture liveness — its approved scope and the report, judge-receipt and
@@ -378,13 +380,11 @@ const RUNTIME_BINDING_TRANSITION_MIGRATION_ID = "catalog-census-role-migration-v
 const CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "reproducedAtCommit"];
 const RETAINED_CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "retainedAtCommit"];
 const EXACT_SOURCE_CHAIN_POLICY_FIELDS = [...RETAINED_CHAIN_POLICY_FIELDS, "sourceCommit", "surfaceCensusScriptSha256", "surfaceContractSha256"];
-
 export function chainPolicyFor(migrationId) {
   return typeof migrationId === "string" && Object.hasOwn(MIGRATION_CHAIN_POLICIES, migrationId)
     ? MIGRATION_CHAIN_POLICIES[migrationId]
     : null;
 }
-
 // A caller may assert which policy it expects, but may never substitute one. The
 // committed map is the only authority for which predecessor a migration chains to,
 // so an asserted policy is accepted only when it is field-for-field identical to

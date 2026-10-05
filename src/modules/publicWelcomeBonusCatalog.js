@@ -1018,7 +1018,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 6000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-18",
+    verifiedAt: "2026-10-04",
     source: "https://www.usbank.com/business-banking/business-credit-cards/business-triple-cash-back-credit-card.html",
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Triple Cash Rewards Visa Business Card", "Triple Cash Rewards"] }],
     notes: "Public U.S. Bank page showed $750 cash back after $6,000 in eligible purchases within 180 days.",

@@ -129,7 +129,7 @@ export const PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS = [
     rewardCurrency: "CASH",
     spendRequired: 2000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-18",
+    verifiedAt: "2026-10-04",
     source: "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card",
     cardMatchers: [{ issuer: "BECU", names: ["BECU Cash Back Credit Card", "BECU Visa Cash Back Card"] }],
     notes: "BECU showed a $200 cash-back bonus after $2,000 in purchases in the first 3 months. Current and recent prior cardholder restrictions apply.",

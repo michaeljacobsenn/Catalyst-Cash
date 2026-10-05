@@ -177,7 +177,7 @@
     "linkedin premium": "https://www.linkedin.com/premium/cancel",
     "bumble": "https://apps.apple.com/account/subscriptions",
     "tinder": "https://apps.apple.com/account/subscriptions",
-    "hinge": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+    "hinge": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
     "match": "https://www.match.com/account",
     "duolingo": "https://www.duolingo.com/settings/subscription",
     "rosetta stone": "https://support.rosettastone.com/cancel-your-subscription/",
@@ -4959,7 +4959,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 6000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.usbank.com/business-banking/business-credit-cards/business-triple-cash-back-credit-card.html",
       "cardMatchers": [
         {
@@ -5169,7 +5169,7 @@
       "rewardCurrency": "MARRIOTT_BONVOY",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/travel-credit-cards/marriott-bonvoy/bountiful",
       "cardMatchers": [
         {
@@ -5390,7 +5390,7 @@
       "rewardCurrency": "SOUTHWEST_RR",
       "spendRequired": 5000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
       "source": "https://creditcards.chase.com/business-credit-cards/southwest/performance-business",
       "cardMatchers": [
         {
@@ -5961,7 +5961,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 2000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card",
       "cardMatchers": [
         {
@@ -6076,7 +6076,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.td.com/us/en/personal-banking/credit-cards/cash-card",
       "cardMatchers": [
         {
@@ -6098,7 +6098,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.td.com/us/en/personal-banking/credit-cards/double-up",
       "cardMatchers": [
         {
@@ -6476,7 +6476,7 @@
       "rewardCurrency": "EMIRATES_SKYWARDS",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-premium-world-elite-mastercard/",
       "cardMatchers": [
         {
@@ -6498,7 +6498,7 @@
       "rewardCurrency": "EMIRATES_SKYWARDS",
       "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-rewards-world-elite-mastercard/",
       "cardMatchers": [
         {
@@ -6575,7 +6575,7 @@
       "rewardCurrency": "JETBLUE_POINTS",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://cards.barclaycardus.com/banking/cards/jetblue-card/",
       "cardMatchers": [
         {

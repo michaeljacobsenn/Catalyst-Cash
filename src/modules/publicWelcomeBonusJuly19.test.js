@@ -6,8 +6,8 @@ describe("publicWelcomeBonusCatalog July 19, 2026 expansion", () => {
   it("bundles every source-verified active addition with stable terms", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     const expected = [
-      ["bonus:td-cash-200-1000-90", 200, "CASH", 1000, 90],
-      ["bonus:td-double-up-200-1500-90", 200, "CASH", 1500, 90],
+      ["bonus:td-cash-200-1000-90", 200, "CASH", 1000, 90, "2026-10-04"],
+      ["bonus:td-double-up-200-1500-90", 200, "CASH", 1500, 90, "2026-10-04"],
       ["bonus:td-business-solutions-400-3000-90", 400, "CASH", 3000, 90],
       ["bonus:navy-federal-cashrewards-250-2500-90", 250, "CASH", 2500, 90],
       ["bonus:navy-federal-more-rewards-20000-2000-90", 200, "CASH", 2000, 90],
@@ -23,11 +23,11 @@ describe("publicWelcomeBonusCatalog July 19, 2026 expansion", () => {
       ["bonus:barclays-wyndham-earner-plus-45000-1000-90", 45000, "WYNDHAM", 1000, 90, "2026-09-11"],
       ["bonus:barclays-wyndham-earner-business-45000-3000-90", 45000, "WYNDHAM", 3000, 90],
       ["bonus:bofa-atmos-business-70000-4000-90", 70000, "ALASKA_MILES", 4000, 90, "2026-09-11"],
-      ["bonus:barclays-emirates-premium-70000-3000-90", 70000, "EMIRATES_SKYWARDS", 3000, 90],
-      ["bonus:barclays-emirates-rewards-40000-3000-90", 40000, "EMIRATES_SKYWARDS", 3000, 90],
+      ["bonus:barclays-emirates-premium-70000-3000-90", 70000, "EMIRATES_SKYWARDS", 3000, 90, "2026-10-04"],
+      ["bonus:barclays-emirates-rewards-40000-3000-90", 40000, "EMIRATES_SKYWARDS", 3000, 90, "2026-10-04"],
       ["bonus:barclays-princess-20000-princess-points-1000-90", 20000, "PRINCESS_POINTS", 1000, 90, "2026-07-26"],
       ["bonus:barclays-holland-america-20000-1000-90", 200, "CASH", 1000, 90],
-      ["bonus:barclays-jetblue-10000-1000-90", 10000, "JETBLUE_POINTS", 1000, 90],
+      ["bonus:barclays-jetblue-10000-1000-90", 10000, "JETBLUE_POINTS", 1000, 90, "2026-10-04"],
       ["bonus:aaa-daily-advantage-100-1000-90", 100, "CASH", 1000, 90],
       ["bonus:aaa-travel-advantage-100-1000-90", 100, "CASH", 1000, 90],
       ["bonus:penfed-power-cash-100-1500-90", 100, "CASH", 1500, 90],
