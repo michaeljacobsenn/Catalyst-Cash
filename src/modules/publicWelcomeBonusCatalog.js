@@ -1033,15 +1033,10 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "US_BANK_POINTS",
     spendRequired: 6000,
     spendWindowDays: 180,
-    redemptionValue: {
-      amountUsd: 750,
-      kind: "maximum",
-      methods: ["eligible_travel", "real_time_rewards_travel", "eligible_us_bank_deposit"],
-    },
-    verifiedAt: "2026-07-26",
+    verifiedAt: "2026-10-04",
     source: "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Altitude Connect", "Business Altitude Connect"] }],
-    notes: "U.S. Bank showed 75,000 points after $6,000 in 180 days, worth up to $750 only through listed travel or eligible U.S. Bank deposit redemptions. Points are not modeled as cash.",
+    notes: "U.S. Bank showed 75,000 bonus points after $6,000 in eligible net purchases on the account owner's card within 180 days. This record retains raw issuer points; the observed offer states eligible maximum-value redemption methods without a current dollar amount.",
   },
   {
     id: "bonus:us-bank-business-leverage-60000-6000-120",

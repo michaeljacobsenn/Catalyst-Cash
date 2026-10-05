@@ -5004,16 +5004,7 @@
       "rewardCurrency": "US_BANK_POINTS",
       "spendRequired": 6000,
       "spendWindowDays": 180,
-      "redemptionValue": {
-        "amountUsd": 750,
-        "kind": "maximum",
-        "methods": [
-          "eligible_travel",
-          "real_time_rewards_travel",
-          "eligible_us_bank_deposit"
-        ]
-      },
-      "verifiedAt": "2026-07-26",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
       "cardMatchers": [
         {
@@ -5024,7 +5015,7 @@
           ]
         }
       ],
-      "notes": "U.S. Bank showed 75,000 points after $6,000 in 180 days, worth up to $750 only through listed travel or eligible U.S. Bank deposit redemptions. Points are not modeled as cash."
+      "notes": "U.S. Bank showed 75,000 bonus points after $6,000 in eligible net purchases on the account owner's card within 180 days. This record retains raw issuer points; the observed offer states eligible maximum-value redemption methods without a current dollar amount."
     },
     {
       "id": "bonus:us-bank-business-leverage-60000-6000-120",
@@ -6088,11 +6079,8 @@
       "rewardCurrency": "ANDREWS_POINTS",
       "spendRequired": 1500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-26",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.andrewsfcu.org/credit-cards/titanium-rewards-visa-signature-credit-card",
-      "supportingSources": [
-        "https://www.andrewsfcu.org/getContentAsset/a02766c7-2973-4956-b10d-217fb19cb3a9/73aabf56-e6e5-4330-95a3-5f2a270a1d2b/Titanium-Rewards-Disclosures_Final.pdf?language=en"
-      ],
       "cardMatchers": [
         {
           "issuer": "Andrews FCU",
@@ -6103,7 +6091,7 @@
           ]
         }
       ],
-      "notes": "Andrews FCU showed 10,000 bonus points after $1,500 in 90 days. Program rules do not promise a fixed cash value, so the catalog does not convert these points to cash."
+      "notes": "Andrews FCU showed 10,000 bonus points after $1,500 in total purchases within 90 days of card opening. This record retains raw issuer points and represents no dollar redemption value. The separate balance-transfer rate offer is not a welcome reward."
     },
     {
       "id": "bonus:td-cash-200-1000-90",

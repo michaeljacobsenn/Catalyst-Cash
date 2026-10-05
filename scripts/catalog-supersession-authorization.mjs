@@ -1,3 +1,4 @@
+import { V45_ID, validateReservationPointsAuthorization } from "./catalog-reservation-points-authorization.mjs";
 import { V44_ID, V19_7_ID, validateNextBonusAuthorization } from "./catalog-next-bonus-authorization.mjs";
 import { V42_ID, validateMaterialBonusCensusAuthorization } from "./catalog-census-material-bonus-authorization.mjs";
 import { V43_ID, V19_6_ID, validateConsolidatedBonusAuthorization } from "./catalog-consolidated-bonus-authorization.mjs";
@@ -254,6 +255,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === V45_ID) return validateReservationPointsAuthorization(artifact);
   if (artifact.migrationId === V44_ID) return validateNextBonusAuthorization(artifact);
   if (artifact.migrationId === V43_ID) return validateConsolidatedBonusAuthorization(artifact);
   if (artifact.migrationId === V42_ID) return validateMaterialBonusCensusAuthorization(artifact);

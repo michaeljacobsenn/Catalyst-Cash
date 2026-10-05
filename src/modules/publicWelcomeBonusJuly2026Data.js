@@ -186,10 +186,9 @@ export const PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS = [
     rewardCurrency: "ANDREWS_POINTS",
     spendRequired: 1500,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-26",
+    verifiedAt: "2026-10-04",
     source: "https://www.andrewsfcu.org/credit-cards/titanium-rewards-visa-signature-credit-card",
-    supportingSources: ["https://www.andrewsfcu.org/getContentAsset/a02766c7-2973-4956-b10d-217fb19cb3a9/73aabf56-e6e5-4330-95a3-5f2a270a1d2b/Titanium-Rewards-Disclosures_Final.pdf?language=en"],
     cardMatchers: [{ issuer: "Andrews FCU", names: ["Andrews FCU Titanium Rewards Visa Signature", "Andrews FCU Titanium Rewards", "Titanium Rewards Visa Signature"] }],
-    notes: "Andrews FCU showed 10,000 bonus points after $1,500 in 90 days. Program rules do not promise a fixed cash value, so the catalog does not convert these points to cash.",
+    notes: "Andrews FCU showed 10,000 bonus points after $1,500 in total purchases within 90 days of card opening. This record retains raw issuer points and represents no dollar redemption value. The separate balance-transfer rate offer is not a welcome reward.",
   },
 ];

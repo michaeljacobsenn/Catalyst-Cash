@@ -18,7 +18,7 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     ["bonus:keybank-business-rewards-100000-1000-60", "Keybank", 200, "CASH", 1000, 60],
     ["bonus:regions-cash-rewards-200-1000-90", "Regions Bank", 200, "CASH", 1000, 90],
     ["bonus:regions-prestige-200-1000-90", "Regions Bank", 200, "CASH", 1000, 90],
-    ["bonus:andrews-titanium-10000-andrews-points-1500-90", "Andrews Fcu", 10000, "ANDREWS_POINTS", 1500, 90, "2026-07-26"],
+    ["bonus:andrews-titanium-10000-andrews-points-1500-90", "Andrews Fcu", 10000, "ANDREWS_POINTS", 1500, 90, "2026-10-04"],
   ];
 
   for (const [id, issuer, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-18"] of expected) {
@@ -57,13 +57,11 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     rewardAmount: 75000,
     rewardCurrency: "US_BANK_POINTS",
     spendRequired: 6000,
-    verifiedAt: "2026-07-26",
-    redemptionValue: {
-      amountUsd: 750,
-      kind: "maximum",
-      methods: ["eligible_travel", "real_time_rewards_travel", "eligible_us_bank_deposit"],
-    },
+    verifiedAt: "2026-10-04",
   });
+
+  expect(byId.get("bonus:us-bank-business-altitude-connect-75000-us-bank-points-6000-180")).not.toHaveProperty("redemptionValue");
+  expect(byId.get("bonus:andrews-titanium-10000-andrews-points-1500-90")).not.toHaveProperty("supportingSources");
 
   for (const [id, verifiedAt] of [
     ["bonus:chase-ink-business-premier-1000-10000-90", "2026-10-04"],

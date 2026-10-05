@@ -53,6 +53,7 @@
 // one** — nothing here instruments a browser, so a recorded zero means no
 // caller reported any, never that no browser ran.
 
+import { admitGeneralFreshnessReservation } from "./acquisition-freshness-reservation.mjs";
 import { enforceCatalogRefreshAdmission, transportHostOf } from "./catalog-refresh-grant-policy.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
@@ -469,6 +470,7 @@ export function installAcquisitionAccounting({
             `grant ceiling of ${ceilings.requestStarts} request starts is exhausted`);
         }
         enforceCatalogRefreshAdmission(resolved, committed, detail.host);
+        admitGeneralFreshnessReservation(resolved, committed.records, campaign);
         appendRecord(resolved, {
           ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
           type: START,
@@ -718,6 +720,7 @@ export function createAccountedRequestScheduler({
           throw fail("ACQUISITION_CEILING_REACHED", `grant ceiling of ${current.requestStarts} request starts is exhausted`);
         }
         enforceCatalogRefreshAdmission(resolved, committed, hostname);
+        admitGeneralFreshnessReservation(resolved, committed.records, campaign);
         appendRecord(resolved, { type: START, at: new Date().toISOString(), campaign, host: hostname,
           transport: accountedStartAttribution(attemptId, admitted + 1) });
       });
