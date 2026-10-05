@@ -1,3 +1,4 @@
+import { V44_CHAIN_POLICY, readV19_6CompleteSelector } from "./catalog-next-bonus-authorization.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -13,8 +14,10 @@ const root=path.resolve(import.meta.dirname,"..");
 const read=p=>fs.readFileSync(path.join(root,p));
 const json=p=>JSON.parse(read(p));
 const sourceCatalog=JSON.parse(execFileSync("git",["show",V43_CHAIN_POLICY.sourceCommit+":public/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
-const current=json("public/data/catalog.json");
+const historical=readV19_6CompleteSelector(read);
+const current=JSON.parse(execFileSync("git",["show",V44_CHAIN_POLICY.sourceCommit+":public/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024}));
 const selected=await extractCatalogRecordSelectors({root});
+selected.registry=historical.registry;selected.selectorResults["public-welcome-bonuses-v1"]=historical.selectorResult;
 const adopted=["catalog-record-supersession-v19.2","catalog-record-supersession-v19.3","catalog-record-supersession-v19.5",V19_6_ID];
 const artifact=json("catalog/census-role-migration-v43.1.json");
 const previousBytes=read(V43_CHAIN_POLICY.artifactPath);
@@ -54,7 +57,7 @@ describe("consolidated exact source-backed bonus correction",()=>{
    expect(selected.selectorResults["public-welcome-bonuses-v1"].records.find(r=>r.recordId===before.id)).toMatchObject({tombstone:true,value:{id:before.id,status:"retired"}});
   }
   for(const [id,row] of byId)if(prior.has(id)){const before=prior.get(id);if(reviews.includes(id)){const {notes:_notes,verifiedAt:_date,...terms}=row;const {notes:_beforeNotes,verifiedAt:_beforeDate,...expected}=before;expect(terms).toEqual(expected);expect(row.verifiedAt).toBe("2026-10-04");}else expect(row).toEqual(before);}
-  expect(current).toEqual(json("site/data/catalog.json"));expect({...current,PUBLIC_WELCOME_BONUSES:sourceCatalog.PUBLIC_WELCOME_BONUSES}).toEqual(sourceCatalog);
+  expect(current).toEqual(JSON.parse(execFileSync("git",["show",V44_CHAIN_POLICY.sourceCommit+":site/data/catalog.json"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024})));expect({...current,PUBLIC_WELCOME_BONUSES:sourceCatalog.PUBLIC_WELCOME_BONUSES}).toEqual(sourceCatalog);
  });
  it("keeps conditional miles, status points, hotel tier and credit out of base quantities",()=>{
   for(const [,id] of pairs.filter(r=>r[0].includes("united"))){expect(byId.get("bonus:"+id).notes).toContain("10,000 miles");expect(byId.get("bonus:"+id).notes).toContain("not represented");expect(byId.get("bonus:"+id).notes).toContain("six months");}

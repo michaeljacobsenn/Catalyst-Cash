@@ -1,0 +1,2490 @@
+{
+  "schemaVersion": 6,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v44.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v43.1.json",
+    "rawSha256": "665e799fda11eecf3ff225c4da0e00b20bd920fd8a4ad5bc5b65001d4caf3c5c",
+    "artifactCanonicalHash": "ed319aa03475595109a8a5d47fd1486c5107732e56d746932968a12db5d504a9",
+    "retainedAtCommit": "bfbe9337a89029037bd7068acb3d8eeed41c76d4",
+    "reproducedTargetSnapshotHash": "943f1cc979d2d6467128ba5ca3433e8a6f0049aed1c3b3f5d8356cc235f04ad2"
+  },
+  "sourceAttestation": {
+    "sourceCommit": "bfbe9337a89029037bd7068acb3d8eeed41c76d4",
+    "sourceSummarySha256": "7491c0a09ed9189f46981c6db3330c4cde5f83a6049d8ef8c5c6450778d045a1",
+    "sourceSummaryCanonicalHash": "0256ee6802fe5f25534d773df2d0c105ace010e5f23342e9d04608cacdf3e53a",
+    "surfaceCensusScriptSha256": "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "bfbe9337a89029037bd7068acb3d8eeed41c76d4",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "f483a6a3d4d39d6cd99593b47f006fd8c3879b4bf4c2586abbc29a7b21e5bf11",
+    "coverageUnitCount": 15743,
+    "coverageUnitHash": "6d67d92ddb2c033c33d18372c8c070ad519150bcc708bf86da003ec79eac401c",
+    "factUnitCount": 2542,
+    "factUnitHash": "5dae97baf0e2db862b5473ffd22ec275f5c96cb33d6b2da395bcdca05bab10f5",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6576,
+    "derivedUnitHash": "68e6ebbc6223cda5d6a0c452da15089bc9b96b26079fd7163b9532452f38a391",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2542,
+      "DERIVED": 6576,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "a1cf8e040863d209f6c15b959a73e1be780bf4cb83e2e7b0b8c21ac2fff718fb",
+    "roleBindingHash": "f3223e7c44ffa436e15cee589c1e9430d48490033513060912217506f7371a2c",
+    "unitSetHash": "5340eb74c7f0b4a87e5dce65c35dd9fde83d6cf122398c12e9993ed4308f57c5",
+    "baselineCanonicalHash": "ed319aa03475595109a8a5d47fd1486c5107732e56d746932968a12db5d504a9"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "bfbe9337a89029037bd7068acb3d8eeed41c76d4",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "5fdb9bea744dffcfd3d67d06a3468160f54c4740425f28a8a20c2833ab0c0a36",
+    "coverageUnitCount": 15763,
+    "coverageUnitHash": "4d7c373ea3b740887f14d5cf9b5d4916fc9924bd9cb3ea4a6c03274b974b6bf8",
+    "factUnitCount": 2552,
+    "factUnitHash": "ac3eadbc2593f8b900d83d4592db0ed4d734fa424f21dfe4ca608e6156315a88",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6586,
+    "derivedUnitHash": "6d10aa61f520bccddb83059702e16aaf47bc7a0e035d4dcc6f2704433708b0f9",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2552,
+      "DERIVED": 6586,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "21653f8b551b89a8ed8b93218fe9ba59ad5d6606f2679725f2dd94999eb7051c",
+    "roleBindingHash": "48c6475ec12350c53970acfc43b66a597eb19b7247f7895917d917c97703c39e",
+    "unitSetHash": "1e08279e3602c291a465932cafa2dbe903131709724349fdc4f0c4a4d0944331"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15743,
+    "targetUnitCount": 15763,
+    "unchangedUnitCount": 15659,
+    "mappedUnitCount": 84,
+    "identityMappedUnitCount": 13,
+    "collapsedSourceUnitCount": 20,
+    "addedUnitCount": 40,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 3
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "public/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:0349a70301f787ed362bdc085c2b7ab636d6147683549e131bde6428cafff2d1",
+          "entityPath": "$/@id=bonus:navy-federal-cashrewards-250-2500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "90cb939033808c46ea37e714d3f72c80a294a7706d34ed2eb49170d90b1d4185",
+          "targetSemanticIdentityHash": "90cb939033808c46ea37e714d3f72c80a294a7706d34ed2eb49170d90b1d4185",
+          "sourceValueHash": "fd434576d9760137cd3c5f73bc6fb92c0b05f0758e3557e3cef5124fff5f8f9a",
+          "targetValueHash": "a33bad035e93e53fec6900705f1b7b9fd389377ffd96d9d50809874b02b6350b"
+        },
+        {
+          "coverageUnitId": "cu:99568a32da6855387c1ccf5f46d96437ae2eb6eafb53e5fe2199c2240a3dba68",
+          "entityPath": "$/@id=bonus:navy-federal-more-rewards-20000-2000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "84452264297030cc70bc2e6839ba7ae2fe206395ad514e1a38911897bb198277",
+          "targetSemanticIdentityHash": "84452264297030cc70bc2e6839ba7ae2fe206395ad514e1a38911897bb198277",
+          "sourceValueHash": "714b6742b09f8be976a3dbe4acd931ba997caab792181df8e1889ebb29b8919d",
+          "targetValueHash": "03d16c74e3e27cdc2cc06427e66233bbdd333603752aff04732c6e751e636a87"
+        },
+        {
+          "coverageUnitId": "cu:cc2a3674c07b142f2435be53e5fd43e4a9167070160052d326610b3cd5023115",
+          "entityPath": "$/@id=bonus:amex-delta-blue-10000-1000-180",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "654b8579c0d499431b838d7e6166c47982fafbd261a7731dd40b7dcc68cb98d6",
+          "targetSemanticIdentityHash": "654b8579c0d499431b838d7e6166c47982fafbd261a7731dd40b7dcc68cb98d6",
+          "sourceValueHash": "9394479a873f5d6d8bd1336c4d01f848a6772f90af3373832d71ddebe877ea76",
+          "targetValueHash": "011cb3a62117ad49b533b782aae53f07bc7535c67af2c4993c018846c6050817"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "site/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:14293d7fe4cc63319a367ee49162efc0795057f82b27183dbf06ef5b49a9b11b",
+          "entityPath": "$/@id=bonus:amex-delta-blue-10000-1000-180",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "654b8579c0d499431b838d7e6166c47982fafbd261a7731dd40b7dcc68cb98d6",
+          "targetSemanticIdentityHash": "654b8579c0d499431b838d7e6166c47982fafbd261a7731dd40b7dcc68cb98d6",
+          "sourceValueHash": "9394479a873f5d6d8bd1336c4d01f848a6772f90af3373832d71ddebe877ea76",
+          "targetValueHash": "011cb3a62117ad49b533b782aae53f07bc7535c67af2c4993c018846c6050817"
+        },
+        {
+          "coverageUnitId": "cu:26460895bc519a840068531a0991ddf2f5db4e8d89977e78787fc1c0f613d524",
+          "entityPath": "$/@id=bonus:navy-federal-cashrewards-250-2500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "90cb939033808c46ea37e714d3f72c80a294a7706d34ed2eb49170d90b1d4185",
+          "targetSemanticIdentityHash": "90cb939033808c46ea37e714d3f72c80a294a7706d34ed2eb49170d90b1d4185",
+          "sourceValueHash": "fd434576d9760137cd3c5f73bc6fb92c0b05f0758e3557e3cef5124fff5f8f9a",
+          "targetValueHash": "a33bad035e93e53fec6900705f1b7b9fd389377ffd96d9d50809874b02b6350b"
+        },
+        {
+          "coverageUnitId": "cu:b4776058a994fd534d1c3388a58ea178748bf88238c05da6031c599ece201836",
+          "entityPath": "$/@id=bonus:navy-federal-more-rewards-20000-2000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "84452264297030cc70bc2e6839ba7ae2fe206395ad514e1a38911897bb198277",
+          "targetSemanticIdentityHash": "84452264297030cc70bc2e6839ba7ae2fe206395ad514e1a38911897bb198277",
+          "sourceValueHash": "714b6742b09f8be976a3dbe4acd931ba997caab792181df8e1889ebb29b8919d",
+          "targetValueHash": "03d16c74e3e27cdc2cc06427e66233bbdd333603752aff04732c6e751e636a87"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:0613ba6e88166fe749f111c0a02b08a08599cb7e645197c9b138bdc8a05140d2",
+          "entityPath": "$module/declaration=hasOnlyKeys",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "targetSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:09c4f7bcedf3d547302632753ab15181cef36dd39fb56c377ee90b3e38bef2fe",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "targetSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:0a4cfd5d3be5681df1ffb8b98d36f63c3b47310c37b8cdec520afbd55f590f6c",
+          "entityPath": "$module/declaration=getBundledPublicWelcomeBonusesPayloadEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "targetSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:0ed5005bfeebaa3f1d1c7a74b9f35fb96134513232d58451f6a7ab09a8edac4f",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "targetSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:0fda112f9de28293733562f02606f19b6af6574ec011ed9d971d13ee38f6bc54",
+          "entityPath": "$module/declaration=isValidRedemptionValue",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "targetSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:16b903fc432ee8a34fe3d045dfdba14960bacc428e0495554ab4176d65475907",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "targetSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:18740a7d58c028bf58a4858717edcb13806c2395740e8bcf89f8e7ca1adbfde6",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonus",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "targetSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:20555677357a5cef158c7aae6802e3f7eda80b3537eefb47997f9a02102ad056",
+          "entityPath": "$module/declaration=isValidAnnualFee",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "targetSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:360287c4071f855c5a51060af06b413bfd335351ad087e2f9bcf18f6a343daa6",
+          "entityPath": "$module/declaration=isValidStatementCredit",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "targetSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:38725a3198ad1451bba82e489b3daacae998b5c6daa9db23fcf2a30ab2f21112",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "targetSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:46f116e6e28b7448efd578e6b647926347bad70cc83f7ea308638687b9a6846e",
+          "entityPath": "$module/declaration=isIsoInstantOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "targetSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:4c5efe2063abc492fdf9368406a17b8057f4fb1fbdf6f055297922a6107816a3",
+          "entityPath": "$module/declaration=publicWelcomeBonusesEnvelopeFailure",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "targetSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:575b115fbeda4cb0b75cc4e274ff4fb44ff741aa6241fb30772d44d0d9830c6d",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusFresh",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "targetSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:62581e6ba16928a738a38ba9445581907351efe1ad1fd81b2e0637e16fa5f868",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesFromOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "targetSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:7a6aa344f6731a4fa836e21b565c1d0c871a182187884c19c9c082e2be754555",
+          "entityPath": "$module/declaration=TITLE_CASE_OVERRIDES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "targetSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:7c6336ca673b8f47ee1a931bd3405864b50e7515649a12960d3c11e2dc18bd90",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesWithBundledFallback",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "targetSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:875f89355b4ff738eac62ce4597939229321dcefee88f11dbf794a70110f6f08",
+          "entityPath": "$module/declaration=formatPublicWelcomeBonusTitle",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "targetSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:8bed045b75ce938e035eeff1a7186314bc7483178522815a8acbb43a4a271b41",
+          "entityPath": "$module/declaration=isValidSpendStages",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "targetSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:8ca97ee22a377b788218c8167271727ffa4ff984d0b1123857666a87378badf5",
+          "entityPath": "$module/declaration=SAFE_VERSION_PATTERN",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "targetSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:8cf96b236fca1868f80d6400b04afc6b77cf2e0f6c7c5bf52e7ad03c36f0dd62",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "targetSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9279a1ddbf274b35a69e12b6e2c31afdbe32e355884fa7fdf580a4a061de05a0",
+          "entityPath": "$module/declaration=copyPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "targetSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:94d43ddf3b4e165349164aa9a9f83f82850c4e2fafaf272219307c52d3b6d1bf",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "targetSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:97f9f05dfd842c10555597c6f76e2e755684756b88c08f574546ceea66e0d13d",
+          "entityPath": "$module/declaration=titleCaseWord",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "targetSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9b0116b5be67012ed4b2bc0cfaea10bbf1a1e95d5bcbb9b35460542207a33df8",
+          "entityPath": "$module/declaration=resetPublicWelcomeBonusesToBundled",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "targetSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9b2d6d545a2cf68dcb8f538d8aed9d1eddb868e4fde2a9f0bd939a01330169d8",
+          "entityPath": "$module/declaration=getBrowseablePublicWelcomeBonusesForCards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "targetSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9c7d5122d85063c26a0f0ef35eafe48b2c9fa4c202489f7523bb94e0d71df48a",
+          "entityPath": "$module/declaration=getActivePublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "targetSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9cc4048e26fbd0205c5ad2141380abc2166d43826cfac39e60a8e647ca9ab26d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "targetSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9d9429d6ff21799b93807cd07f8a84b5cdfff455370d974c0c10f914b61b4133",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesEnvelopeMetadata",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "targetSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:9e909ce6ebbcbcb8537c1ad800a9509d5894b89dc162d52fb2422a95b652fd83",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonusesPayload",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "targetSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:aaaccbc37f6a9a47213deba45e7d325310f38c21b0e12fbaf860f6662b21ed2e",
+          "entityPath": "$module/declaration=isValidSupportingSources",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "targetSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:ac2e41a93bb1f8b8082288b5296af7ad2d4dcec12f7681f7c6b4ae10768448ac",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusActive",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "targetSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:af72e3bf38791f2ceb1a196f870276bf3821c8e5fa70393e1c9ed9cf131b4529",
+          "entityPath": "$module/declaration=normalizeText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "targetSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:b8f32554306a25260df5da1b3f2592f9ab8d6823560302eba6453141c5ee2d69",
+          "entityPath": "$module/declaration=isSafeOfferText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "targetSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:bc4f409e8a92bf1e05dea50489b5d3c8d9c198ea8baec0e70d1d9e269694cd4f",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusVaultMatches",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "targetSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:bca865a5330970df757b0c5f004bfd2f65593c7d7470713ebc515b2dfade9e7d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "targetSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:c0cacf8b47593392b1318a30d6f4dbd325f5fafc0f77a3051d57219ef7f00f88",
+          "entityPath": "$module/declaration=MAX_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "targetSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:cfc56727e180e2b005715cb0342daba781cbaf45e02f6b9825276d658b90d6fa",
+          "entityPath": "$module/declaration=isIsoDateOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "targetSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:d217b3fae3e0c6bee04ff85d0a9902425c9491ce68637272cf48057f9606eda9",
+          "entityPath": "$module/declaration=isPlainObject",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "targetSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:e3531f28fcd38f3d7aeeaea961bbd91a56f65a916908218d4c5e66844d667878",
+          "entityPath": "$module/declaration=injectOTAPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "targetSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:eae53b227306a8ce30da3ada3cdd1b9e8f69d2b53631d39a1dafddaf358b67c0",
+          "entityPath": "$module/declaration=isNonNegativeNumberOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "targetSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:eb869c5f5e98c89a3b52c2f6eb768a066142676da2acb4f8c306b23ef0675cd4",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_AGE_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "targetSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:f747fedd682b841d372a90ce03dc847e153a7d36c88d397cf3eb100271f8cc2e",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "targetSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:f8a055287265b81878ead105842942bebdc967e2493e2e584f1f9444659176ab",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "targetSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:f98d2db0b33556569a7f240f04263c9f3631dd2b49a4ad5953c15391d9d6df1e",
+          "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "targetSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        },
+        {
+          "coverageUnitId": "cu:fc8b41b5400f935bed843ff38f8b65713f668c8507cdc771070a387344f03035",
+          "entityPath": "$module/declaration=isSafeUrlOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "targetSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "sourceValueHash": "45ca4f346b8975d19ac414fad563b493202f2ba175899a170346be83f20243f3",
+          "targetValueHash": "5409d252c0c6da8312ae3965e6cf7fc587688631722f451a62361cc3a2a1ead3"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:2f63a07e71385914692f27c97ebac84c832ffc26284f2cdfa7f158168221397b",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2f63a07e71385914692f27c97ebac84c832ffc26284f2cdfa7f158168221397b",
+        "semanticIdentityHash": "f61faebb4e8f8a25b8e6ca4606690490c6041a3e4b3b97a8d942c087f54be096",
+        "valueHash": "9ac96b46710e61d099592191e3163de1ab4a21143a4aec8bcd31ca5d67ead62d"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "semanticIdentityHash": "40df42378e5790fc1cb7b87e5cc936d322b742bf78502cb4d6002087393a8290",
+        "valueHash": "6f494aba5aa12eea9a1196485aaa7413ceec34bb8ca56c78524fc1d1b81783d5"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3569c7d3c3c0f4256a60d9ce10b428d4ad50d8cd9aa3ea29cec4b120749cb371",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3569c7d3c3c0f4256a60d9ce10b428d4ad50d8cd9aa3ea29cec4b120749cb371",
+        "semanticIdentityHash": "aeef309e01d840870ce381b6d3fc04d2a355abbe22793d3372d3195ef0c7a301",
+        "valueHash": "4f84704bf8db3ee09e351d28310ca83fc99c47f0dede587de04c9940eebf52fd"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "semanticIdentityHash": "538be460702c7ab5509355fb815ad768f1835229976f9683dcaf6128aa225118",
+        "valueHash": "f22e136557de686ff7c61675ad0c5d9ab4573d19cf63bc25fcd944c7fac4e55f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:40213096ab0e48dfe1aa3cbbf740698d95299521d5878e3dddae376106b78fe5",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:40213096ab0e48dfe1aa3cbbf740698d95299521d5878e3dddae376106b78fe5",
+        "semanticIdentityHash": "e5fe76e08aece7748871cdf85eef47ff8d9edfd7deed40a89f8eacbfa0ac8095",
+        "valueHash": "0e0c27f0f5627d75437ef42dc2981e318560b03a1952ec69e99718780051bd79"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "semanticIdentityHash": "e3045969199e94b097152856ea33ca7946e066358a4a3b72d17eeb4d61d2ee4b",
+        "valueHash": "ddf8302ff1297679ef4d0784d5365ee9333679fff2e4e0238d24580fabba647d"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:71fde76088eba07e299330cc0646aff31536498afe35e4506674bb1994330da9",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:71fde76088eba07e299330cc0646aff31536498afe35e4506674bb1994330da9",
+        "semanticIdentityHash": "c5affd82a328127037146c0e87c8a0d7ce7d3f171bb858c1f6b74b43ab2333dc",
+        "valueHash": "69ad9754318089c012e7ae39103894141692e13de7bc8acd2e5cd32022de27d4"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "semanticIdentityHash": "83a0ff8d7f4caf1da36d09c23f8f823d4320e0f9fb6cb4fb0033358363a28f11",
+        "valueHash": "4707b298620c787ef2bf70ae50469875824051bd31944cfc06a3901f79805d0e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:759ccbc2aceb96d0ce1774e26d2daa36855fd7a059dc5a0ee4cdb1d3acb7dc55",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:759ccbc2aceb96d0ce1774e26d2daa36855fd7a059dc5a0ee4cdb1d3acb7dc55",
+        "semanticIdentityHash": "a56179a1fd325e28356d21fdec372c9b07648ec89c4f52a1e87db33a05be9609",
+        "valueHash": "6d51ccf0dd7b1a58d96be7b87867195e74809fb25c46e342d730339b5ddb37ae"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "semanticIdentityHash": "f347b91e9b2a543a589cc1a9d62fdf9d197c3b5454083b8966eb8bbc4bca788b",
+        "valueHash": "e1801844a573fa4daf37ed2b4b69070b17d10e4185099cbda23ddca03eb6c325"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:7c87d18e85aed34278807aeb30b466433c4e0fd7eab8422f332ec6d6164fe9f5",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7c87d18e85aed34278807aeb30b466433c4e0fd7eab8422f332ec6d6164fe9f5",
+        "semanticIdentityHash": "2c2520e324c486acf0f3c52fc71393f2ae2966320df5296feda4f51bf96cfc9e",
+        "valueHash": "9363e222e5abc474bae4ac2022d4a2ca481ba3ececa6471f9d1d85f03fa44f73"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "semanticIdentityHash": "32c3cb340c5d776966b26c6ae2cb4b99e4a2a030666602c0bb88313faf043153",
+        "valueHash": "1601cf39dc84e4d6a7756b40961295983e21fdbc5f53ef87dba57f693f16b80e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:85150c910ca8d0aeec0769874814e9440577337957bcb6228df5917548f933cb",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-2000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:85150c910ca8d0aeec0769874814e9440577337957bcb6228df5917548f933cb",
+        "semanticIdentityHash": "873e7a067753ee6ae2a3f88d7cd33eff79ad4d547a67f6193bf22a37541f95da",
+        "valueHash": "827b702b20eaccde38b600e984b69ced88fcb967ac6145b49d888f11ca6f833e"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-80000-2000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "semanticIdentityHash": "490a052725e448f85e14ccef31edc218766a62ec62c458e09b137bed6b6e30d6",
+        "valueHash": "25e6d79fd3d779aaba37c32fec16c6f379c43513a93693e7a03936685b8c7621"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a7079735eb12215b93f76f2b7ce7937779c58a7dfbc3b66e2afe8355ab229044",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a7079735eb12215b93f76f2b7ce7937779c58a7dfbc3b66e2afe8355ab229044",
+        "semanticIdentityHash": "f36a9f949618ac6501e330c189e35a0f8c09372c1f4164e1651992398413a06f",
+        "valueHash": "8a1a994ba96f1fe57433c8b7486c66e030fe3a11979af062ee97f40878f522e3"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "semanticIdentityHash": "e95a16152d2257e91312e65860593cbedea6ddf9506f4933b3d0fd570170d0e6",
+        "valueHash": "7ce28f01bc182dc4c17b1a00dfd2cf37bd7014dd94c674c7c55f0c6705ae4411"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d7f4967f08dba48fe3f580aa02526b778c6ede8a802eaa82e0f0a3eb333679ab",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d7f4967f08dba48fe3f580aa02526b778c6ede8a802eaa82e0f0a3eb333679ab",
+        "semanticIdentityHash": "0970afdea96f8c158d3dc1e53883b861dd9ca472aa98b4d938b0712d0e45d760",
+        "valueHash": "d316b93283887b88da51f9b45a300549a0567a9e69e89deff7c8a2bae2ca4b2f"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "semanticIdentityHash": "8a9bfa143977a3ef81283bbd759e08f37de29c309db9dedf7efa3060246146aa",
+        "valueHash": "41c561f10b2e365ec3801af49364443f286f55e7f8e1c191a09a5de568a637c8"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e6007b176f788a9b3b780b36b89ff45cadf5cbca61e3aa8bbf5eed9657a22a29",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e6007b176f788a9b3b780b36b89ff45cadf5cbca61e3aa8bbf5eed9657a22a29",
+        "semanticIdentityHash": "b206d3f6f83adf9fd3d64afa436983f52a1eefe0783f74bdf7bd44dfe30c607b",
+        "valueHash": "5bbd1ede81b84dc368ea82e67cf0bf8e9f710b17178ab132b630b5e90bf50a28"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "semanticIdentityHash": "c90e2e3455053c55d4ea67a11bc2d32ceb0eaacb60230df4a896b1fa7e5e5adf",
+        "valueHash": "02c0d2fcb81a050426bccfdde2c0d86a202abd40866bb302fa0fcdc52b7f9a22"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:619667a178dfd83c8819be6df14c47730cff5d15776e16c28454a5c5fa9c3dab",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-more-rewards-20000-2000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:619667a178dfd83c8819be6df14c47730cff5d15776e16c28454a5c5fa9c3dab",
+        "semanticIdentityHash": "84b92e0e06c2e330a13274c8b6288c298624d5a3a3893ae46b5627b494adce8b",
+        "valueHash": "52019d4f790da2cf7d7c2ab852e14c772e5af81ed2e84acd555418037970f418"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:619667a178dfd83c8819be6df14c47730cff5d15776e16c28454a5c5fa9c3dab",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-more-rewards-20000-2000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:619667a178dfd83c8819be6df14c47730cff5d15776e16c28454a5c5fa9c3dab",
+        "semanticIdentityHash": "84b92e0e06c2e330a13274c8b6288c298624d5a3a3893ae46b5627b494adce8b",
+        "valueHash": "a2d1b889cfbf44d68b9c260e58a8a8a3c10d111d265118dc9b6b495bff6fa069"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Full current product source proves the unchanged base reward and purchase terms; excluded additive components and actual observation date are explicit. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bf4b6e2c3239455e0c96d1ee9da0359f49efe8d8e04051058568727ca970f9cc",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-cashrewards-250-2500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf4b6e2c3239455e0c96d1ee9da0359f49efe8d8e04051058568727ca970f9cc",
+        "semanticIdentityHash": "de0576e62fa8033b0b3b3aa07edb6c11ee971237b756236269021bf4fa02013f",
+        "valueHash": "2a679ef4ff7617a37bda94158e36179992038e8ab3a02f547c438c00d9949098"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bf4b6e2c3239455e0c96d1ee9da0359f49efe8d8e04051058568727ca970f9cc",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-cashrewards-250-2500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf4b6e2c3239455e0c96d1ee9da0359f49efe8d8e04051058568727ca970f9cc",
+        "semanticIdentityHash": "de0576e62fa8033b0b3b3aa07edb6c11ee971237b756236269021bf4fa02013f",
+        "valueHash": "4aba913f434cf480540ed10b92f4c64fb35e76ed44d802b719e5f725573f7d7b"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Full current product source proves the unchanged base reward and purchase terms; excluded additive components and actual observation date are explicit. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d1196268f3314b1403a4e848b03c2e09963aa87d5f13c6c2cb06cfa99d0d236f",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-blue-10000-1000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d1196268f3314b1403a4e848b03c2e09963aa87d5f13c6c2cb06cfa99d0d236f",
+        "semanticIdentityHash": "63e72d3a0ae02a63dc0625f4ae03f401f01796ab1e9d8f5b2e197b24c70bb63d",
+        "valueHash": "17823127e0c938c17d10cb0d1d35c1fab90194fd0ae03547e01cbdc6a2962231"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d1196268f3314b1403a4e848b03c2e09963aa87d5f13c6c2cb06cfa99d0d236f",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-blue-10000-1000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d1196268f3314b1403a4e848b03c2e09963aa87d5f13c6c2cb06cfa99d0d236f",
+        "semanticIdentityHash": "63e72d3a0ae02a63dc0625f4ae03f401f01796ab1e9d8f5b2e197b24c70bb63d",
+        "valueHash": "99f8ad3c24d43458240e026c0154b2e58adb7126e41523a66723385299138573"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Full current product source proves the unchanged base reward and purchase terms; excluded additive components and actual observation date are explicit. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    }
+  ],
+  "collapseMappings": [
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1a54af350b2f48004e918fd34972a170cf7208639ef2fc4178efbaae17409bdc",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "83b17766eddda45451a86500e24409b39738d34c445625e508793ba0445a3cc8",
+        "valueHash": "84c2feb76b9599f07f704984022bd8ae6fb3da6e5c845c7184774b689f1d41e4"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "semanticIdentityHash": "e3045969199e94b097152856ea33ca7946e066358a4a3b72d17eeb4d61d2ee4b",
+        "valueHash": "ddf8302ff1297679ef4d0784d5365ee9333679fff2e4e0238d24580fabba647d"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1e900f3d146d6aae7eaa5f9bcd7dd160812322ad6b2f1477f0d16fa610e0eb84",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e06797d68261885ffb82772e00f1171653d0c9ddaa94aa8cd5494cc19c54a377",
+        "valueHash": "c5f1a87abf65bb5a280773af37fef8f4af59edda6f4194c938dce3508da2bdc0"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "semanticIdentityHash": "32c3cb340c5d776966b26c6ae2cb4b99e4a2a030666602c0bb88313faf043153",
+        "valueHash": "1601cf39dc84e4d6a7756b40961295983e21fdbc5f53ef87dba57f693f16b80e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:284290c1162574452ca968b8a7c99aeba96d5e0928b0ef2a235f7460a67fa1a4",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "3d8488fec31b0f9087ec2a886cbbc0054b244941d6d1df2eb90ff782925c9a60",
+        "valueHash": "bba8157d5362e85dab09effd40e63b4df2c4179c4c3b6680d8733f166ae0541a"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "semanticIdentityHash": "83a0ff8d7f4caf1da36d09c23f8f823d4320e0f9fb6cb4fb0033358363a28f11",
+        "valueHash": "4707b298620c787ef2bf70ae50469875824051bd31944cfc06a3901f79805d0e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:28da8ee2dbfd84d20c361b131f0eb9978bb6e9e10b6aab2ecf5ce60c90aab8bf",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-2000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9f109a6d2594205c6a834660a58e66f95df8f0cf540bdaa73082a3a091bd51ec",
+        "valueHash": "69f064ce9fbe1cfba3f1c2a7b8ae7d6aa5aa8c7b6d0b436009e0abf30d769f04"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-80000-2000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "semanticIdentityHash": "490a052725e448f85e14ccef31edc218766a62ec62c458e09b137bed6b6e30d6",
+        "valueHash": "25e6d79fd3d779aaba37c32fec16c6f379c43513a93693e7a03936685b8c7621"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:437b25c0298dd4015ed8e49e538c2811d9cff0a71d49e1bacf280d58db6ec514",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "11a6a37a765641af29b51c656e7e0106e804ce99b6753b0d7d3d23453672c893",
+        "valueHash": "11ad8fc58abd25dbcd8a0027c2643474bebc38d866ae0a5d3a9a73bf78f812ec"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "semanticIdentityHash": "e95a16152d2257e91312e65860593cbedea6ddf9506f4933b3d0fd570170d0e6",
+        "valueHash": "7ce28f01bc182dc4c17b1a00dfd2cf37bd7014dd94c674c7c55f0c6705ae4411"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:4812a12a68663828c92a3f5a22570bbd114572cffb79e05ce2916af448521f42",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "abc203dbea5445dd7302c6bd6b26d33c003868d577a8de3cbba06130b4be292e",
+        "valueHash": "a0e0f39199e944e7be062b6d07f6f75ad90dab98d39b3fce5d495d6e4cef7a91"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "semanticIdentityHash": "40df42378e5790fc1cb7b87e5cc936d322b742bf78502cb4d6002087393a8290",
+        "valueHash": "6f494aba5aa12eea9a1196485aaa7413ceec34bb8ca56c78524fc1d1b81783d5"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:696f19623555445f2dd56f1cd846f4f21c2e158b824e9cca074c1c843913e102",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "11a6a37a765641af29b51c656e7e0106e804ce99b6753b0d7d3d23453672c893",
+        "valueHash": "11ad8fc58abd25dbcd8a0027c2643474bebc38d866ae0a5d3a9a73bf78f812ec"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:40b132aca262f62bf0a8ebd9bd6f257e14b7fe30e6d82a283a54f82c31005bb7",
+        "semanticIdentityHash": "e95a16152d2257e91312e65860593cbedea6ddf9506f4933b3d0fd570170d0e6",
+        "valueHash": "7ce28f01bc182dc4c17b1a00dfd2cf37bd7014dd94c674c7c55f0c6705ae4411"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8799b7977c439491f0bc0502eb52592e385dd37a037d17cc23526d9785616f9b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e06797d68261885ffb82772e00f1171653d0c9ddaa94aa8cd5494cc19c54a377",
+        "valueHash": "c5f1a87abf65bb5a280773af37fef8f4af59edda6f4194c938dce3508da2bdc0"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a7d69a0cadecf820ae479c2e9c4cfb653b13cf4851dc82a1f0dbc1c1101ab9d4",
+        "semanticIdentityHash": "32c3cb340c5d776966b26c6ae2cb4b99e4a2a030666602c0bb88313faf043153",
+        "valueHash": "1601cf39dc84e4d6a7756b40961295983e21fdbc5f53ef87dba57f693f16b80e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8bc9b1fa6095454cf75056e932f38931800843ae9e6ff7f38bbe0a40f008aec6",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-2000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9f109a6d2594205c6a834660a58e66f95df8f0cf540bdaa73082a3a091bd51ec",
+        "valueHash": "69f064ce9fbe1cfba3f1c2a7b8ae7d6aa5aa8c7b6d0b436009e0abf30d769f04"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-80000-2000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ad971ed8e38e4402e1b89f356db5a64dbdc65e864e4bc1a90424add6715ad853",
+        "semanticIdentityHash": "490a052725e448f85e14ccef31edc218766a62ec62c458e09b137bed6b6e30d6",
+        "valueHash": "25e6d79fd3d779aaba37c32fec16c6f379c43513a93693e7a03936685b8c7621"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a44f0970fb94528f0d1a7f813d89d0e4fe7e626c987980cd110839ea421d27df",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "c68195c2a6dcaab4fd1a1f2f16a10c7d6a60ae90084c24aa81b82408a069bc7f",
+        "valueHash": "b61666744a3aec87f8dbd260b8b4d042efc800278886c43d3162f5f3bfa02230"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "semanticIdentityHash": "8a9bfa143977a3ef81283bbd759e08f37de29c309db9dedf7efa3060246146aa",
+        "valueHash": "41c561f10b2e365ec3801af49364443f286f55e7f8e1c191a09a5de568a637c8"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ab7a5801e8a9d0390927582a249323d44cf8cdd978c816d0a821dd6fea7af3f1",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "796fe3696b818df2345ab9e4affe14f17fa5c9794b0615ae702bc8369f9068bd",
+        "valueHash": "0b030b4ca09d39e3f7f1cf3d30b92f42b443e4da2395c2d1003869ca85bfff24"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "semanticIdentityHash": "f347b91e9b2a543a589cc1a9d62fdf9d197c3b5454083b8966eb8bbc4bca788b",
+        "valueHash": "e1801844a573fa4daf37ed2b4b69070b17d10e4185099cbda23ddca03eb6c325"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:be5bb11a15cddfd3db21375a328e3f5ba20155fc512d6af2ad4351672ac0cdfc",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "c68195c2a6dcaab4fd1a1f2f16a10c7d6a60ae90084c24aa81b82408a069bc7f",
+        "valueHash": "b61666744a3aec87f8dbd260b8b4d042efc800278886c43d3162f5f3bfa02230"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b1383620fa7d2cd7f9c5d58ae48f74b2f97a13e343b49d9bfd85dbbf779e673a",
+        "semanticIdentityHash": "8a9bfa143977a3ef81283bbd759e08f37de29c309db9dedf7efa3060246146aa",
+        "valueHash": "41c561f10b2e365ec3801af49364443f286f55e7f8e1c191a09a5de568a637c8"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c60cedaea7a5bb76fd5cc7c271ea6ae9894cd5ab409ce187ea3d0ae071aa2694",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "8736fe080ad8b3b1b12dd708062d1349d7a7d1732cf52460855dc055f3beb2c1",
+        "valueHash": "e951e9cccfc4a81452e49235fea08e80557e20144ec0f3a01e97096bb485577f"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "semanticIdentityHash": "538be460702c7ab5509355fb815ad768f1835229976f9683dcaf6128aa225118",
+        "valueHash": "f22e136557de686ff7c61675ad0c5d9ab4573d19cf63bc25fcd944c7fac4e55f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ebf424e643a99140686f98bd992de164c82203f3ca8d6cc04fa12e4dedf2d87c",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "3d8488fec31b0f9087ec2a886cbbc0054b244941d6d1df2eb90ff782925c9a60",
+        "valueHash": "bba8157d5362e85dab09effd40e63b4df2c4179c4c3b6680d8733f166ae0541a"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1a8838747945a44ea81399d3a4811df7dc923ead17f18ee6c5a389c8d9b101c8",
+        "semanticIdentityHash": "83a0ff8d7f4caf1da36d09c23f8f823d4320e0f9fb6cb4fb0033358363a28f11",
+        "valueHash": "4707b298620c787ef2bf70ae50469875824051bd31944cfc06a3901f79805d0e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f0384e1371da300c523d732ef6c7ef5da3fa7d954b581b18bc9e3360d26b2822",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "ba10bebd94c1cd351c6145d89f803c8c80f3a32f55cc3da7648a7d6a619cf912",
+        "valueHash": "76c6917b0a37a5eb52a9b7f6d9cdc806853577c99ac511c72eabff9e3d87da4e"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "semanticIdentityHash": "c90e2e3455053c55d4ea67a11bc2d32ceb0eaacb60230df4a896b1fa7e5e5adf",
+        "valueHash": "02c0d2fcb81a050426bccfdde2c0d86a202abd40866bb302fa0fcdc52b7f9a22"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f14a1acd6d5c53d2950a5735f0cf7ab69045f155fc97974449d23058eb29f7ea",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "8736fe080ad8b3b1b12dd708062d1349d7a7d1732cf52460855dc055f3beb2c1",
+        "valueHash": "e951e9cccfc4a81452e49235fea08e80557e20144ec0f3a01e97096bb485577f"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c13d399ffc4641b37f771098375b972c3f37329749f7bf8b2fba4c02e3b55eef",
+        "semanticIdentityHash": "538be460702c7ab5509355fb815ad768f1835229976f9683dcaf6128aa225118",
+        "valueHash": "f22e136557de686ff7c61675ad0c5d9ab4573d19cf63bc25fcd944c7fac4e55f"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f77c6f18d57e5e1ebc28f069a86c41650598827c1197ac0a975f3d285409bd50",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "ba10bebd94c1cd351c6145d89f803c8c80f3a32f55cc3da7648a7d6a619cf912",
+        "valueHash": "76c6917b0a37a5eb52a9b7f6d9cdc806853577c99ac511c72eabff9e3d87da4e"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3665305a9331fce516ab321af8a18fd876363ddff1e2d853db556207b6b08249",
+        "semanticIdentityHash": "c90e2e3455053c55d4ea67a11bc2d32ceb0eaacb60230df4a896b1fa7e5e5adf",
+        "valueHash": "02c0d2fcb81a050426bccfdde2c0d86a202abd40866bb302fa0fcdc52b7f9a22"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f8eb57e89eed27705030a5d13f277222160b23fc46d6c72e239d93b5d4e41772",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "83b17766eddda45451a86500e24409b39738d34c445625e508793ba0445a3cc8",
+        "valueHash": "84c2feb76b9599f07f704984022bd8ae6fb3da6e5c845c7184774b689f1d41e4"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:264e356f83de5b13efe7dc26c11de37b3116f2e937a0da82f5015835da9ada9f",
+        "semanticIdentityHash": "e3045969199e94b097152856ea33ca7946e066358a4a3b72d17eeb4d61d2ee4b",
+        "valueHash": "ddf8302ff1297679ef4d0784d5365ee9333679fff2e4e0238d24580fabba647d"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fd02fc7a800260a2068a97e7e4403af56d2c9f67d5cf0e86ae287e840cd89ace",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "abc203dbea5445dd7302c6bd6b26d33c003868d577a8de3cbba06130b4be292e",
+        "valueHash": "a0e0f39199e944e7be062b6d07f6f75ad90dab98d39b3fce5d495d6e4cef7a91"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5eb37802ae22526e11a9040c933f8076fa2f00c0f147249e4b25215fc89fbe9d",
+        "semanticIdentityHash": "40df42378e5790fc1cb7b87e5cc936d322b742bf78502cb4d6002087393a8290",
+        "valueHash": "6f494aba5aa12eea9a1196485aaa7413ceec34bb8ca56c78524fc1d1b81783d5"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:fe0b486699e3a6b4f1f2e3385706bb1f9cd68b93d8d885b80c7817a9b30d3468",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "796fe3696b818df2345ab9e4affe14f17fa5c9794b0615ae702bc8369f9068bd",
+        "valueHash": "0b030b4ca09d39e3f7f1cf3d30b92f42b443e4da2395c2d1003869ca85bfff24"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:21c29411413311cdeca696033083ad4397fe4ca74f20de7c3e94df1703332c4c",
+        "semanticIdentityHash": "f347b91e9b2a543a589cc1a9d62fdf9d197c3b5454083b8966eb8bbc4bca788b",
+        "valueHash": "e1801844a573fa4daf37ed2b4b69070b17d10e4185099cbda23ddca03eb6c325"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "ROLE_RECLASSIFIED",
+        "SEMANTIC_IDENTITY_CHANGED",
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "RECORD_TOMBSTONE"
+      ],
+      "rationale": "Ten complete source-backed material replacements retain each old identity as a lifecycle tombstone; no record is silently removed. evidence:material-v44-metadata#50884bcce2fcadf7a72db754560d2fa1ea6c592cd264e3ab9439a4845451bb1f"
+    }
+  ],
+  "additions": [
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:0121845614deb7564ffab8765253e49c80e4011424fa40ff24809785f83be59a",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-us-bank-points-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "db23a849f08836559f77302b6144066b42cc56bd91f329a492f4edf6e54a05f3",
+        "valueHash": "8f7f63179a126da5817890c85fc91e98db6b5c1dcc2f34acd506a4acf2b89be9"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:114058d3daa8ad006cca183be07cd10dfb28194504f5e57d7b90b08411f100a2",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-us-bank-points-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "db23a849f08836559f77302b6144066b42cc56bd91f329a492f4edf6e54a05f3",
+        "valueHash": "8f7f63179a126da5817890c85fc91e98db6b5c1dcc2f34acd506a4acf2b89be9"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:132fd66d9669c8484b4b71f88dab1f76f236a624156d2de6c6ccd1bcea821cb8",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:navy-federal-flagship-35000-3500-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "ce9223ebac331e928be3aecc3fa85fdf91f4261032cd1457f19c4cbdb522ff48",
+        "valueHash": "02c0d2fcb81a050426bccfdde2c0d86a202abd40866bb302fa0fcdc52b7f9a22"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:18d461beae4ab160111e53c4c3583330b69283a5ea78ed0a7a3750fb66daebc2",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:chase-world-of-hyatt-45000-5000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "f6ddabfaf3dac6e39cde1cdca0d09a20cb08b9ae3bdcfa4bd43a61cb2402226d",
+        "valueHash": "1601cf39dc84e4d6a7756b40961295983e21fdbc5f53ef87dba57f693f16b80e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:2e1e1df95dec212ad61a8af6393fe6347b27629588e11e1d09fa47e9c9db699d",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-us-bank-points-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9dc1243bf749ab081bf741d42e0ad333819b4195f30120523d645227e126197e",
+        "valueHash": "c1527892110e4230925d5959c4703d19b897df495124ab1297721be37dcd6f40"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3115e89c65f9f633c7362e493af407d4a1624ada768b40d6042ac6207902c676",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-100000-8000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "bbf80de66a06aa2b9f11d149119a5760e41fd5674a2398adfe84832c6733d088",
+        "valueHash": "510cccddbedb70be681d9276445eb2200c4863b252dbd1a1b0be08b274dac06d"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:4cdf414356e581104c9be0adfa24c4b936accefaeb3273010c25244fc8a1cc9e",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-business-70000-6000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "88d13a5070d8896adf6f743c39117d08cc93e57a10f2851711562dbaef3bcf66",
+        "valueHash": "f22e136557de686ff7c61675ad0c5d9ab4573d19cf63bc25fcd944c7fac4e55f"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:54efa464271be402da5b7a11d587e8c5de2a0311f4104de7e301ffbdc567445c",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-premier-500-cash-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e5cd33fc8ca3b1f3f9fe7e0373581dbfb59058444a37b08d06e1d7f70b5a3f46",
+        "valueHash": "ffa7850e3f80a5f8e12f5563c90867065d4208e861d077ed0631c8d49e360702"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6145f6f641716a360167117150dcb9f3505f393c677d7eb4689b9a321d1da4a2",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-100000-5000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "99dd332cec1582149d9cc74854a751754f69d8c8a61c3e2bc250a6d451805a38",
+        "valueHash": "7ce28f01bc182dc4c17b1a00dfd2cf37bd7014dd94c674c7c55f0c6705ae4411"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6a447d0237ee2561d1c023d66a78c9724875f46dba7447951de6317375e6f015",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-90000-6000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "37613f7538cb2b84e2b03ccda563b871244444e8af1b5af853afb18e5b223f95",
+        "valueHash": "b0c04ff71be1e3d22336921671456cf0baea613aef0c8ec07dc1901ab143f182"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6edd11cc82ea6430ec8a4bb634a00befbf2ca408cf3898c5edd7298ac7e165a5",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-30000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "f52b76ebd2de2d5221dabe91f3bf3216df2b199c4ad4e8d8f5da7545dfe33b96",
+        "valueHash": "48dfcda40ae9200dad3327352db4debac5741671445811b2b7275faa16cba5bb"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6f4a07df89a450c393a90e3337a6ee85c5ee161e887a3678cac139b039bc296e",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-100000-8000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "bbf80de66a06aa2b9f11d149119a5760e41fd5674a2398adfe84832c6733d088",
+        "valueHash": "510cccddbedb70be681d9276445eb2200c4863b252dbd1a1b0be08b274dac06d"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:75e8f2939774ede4f37713c24621c498ee7a49229c6b835840236e6e95d301a3",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-business-60000-4000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "c6e211f64fddb2d5c5384f88dc01a03e778102b7cb954b72748bbc8a38726cd6",
+        "valueHash": "ddf8302ff1297679ef4d0784d5365ee9333679fff2e4e0238d24580fabba647d"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:7aef6bb281327897a740f908d99f28f23cd06004884c72e006be9cc006fc5734",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-3000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "cbbc7b82a82e0fb5f9eb8dad441306ad0f301031c3217b1224b32cc53edbdaa3",
+        "valueHash": "2bcebf6244dffe41ffd559a37dd9f55276ab2bcb376124aa78c134d8ffdc6994"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:834b3b02d26475001e4319006b9208188e3c9816ab4afaef8b4f206b7cd7c56e",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-200000-20000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "495c29a34266e0b52de0b6e573599a733f102e9926923e5b9a4d36d8bbde6444",
+        "valueHash": "14d4c37cdf9c1f468e7147205e6a6f6144b9f874920a170eefb6c28366e9fd8d"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8b2e3decfca53cf618f9bfa7e1834cd84609f3e2f67fc9ef3f3308b33c7d21ba",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-connect-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "d52dbec12e649000a5a72d09e347c00da680edccdb156e137d26569b48097744",
+        "valueHash": "e1801844a573fa4daf37ed2b4b69070b17d10e4185099cbda23ddca03eb6c325"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8c1b44a0f7ff4679ebf274bd5d3aa7e47b39bc5037686967d7446825c8df98cd",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-90000-6000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "37613f7538cb2b84e2b03ccda563b871244444e8af1b5af853afb18e5b223f95",
+        "valueHash": "b0c04ff71be1e3d22336921671456cf0baea613aef0c8ec07dc1901ab143f182"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:8e34edd27417f140b9620b8b4ef6b79c3dbfedd5c71111388cbd9f101b92ddad",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-30000-3000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "f52b76ebd2de2d5221dabe91f3bf3216df2b199c4ad4e8d8f5da7545dfe33b96",
+        "valueHash": "48dfcda40ae9200dad3327352db4debac5741671445811b2b7275faa16cba5bb"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:97ddca1e877d8c15a6c98d36384ab944da95d6d8ba0f36387ae0616da57e2c8f",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-4000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "2dea639b42b5ea48252556bd34b316fbeefcdd51406b2da60341fff0f2e1fb6c",
+        "valueHash": "d10190d8662010930da6cebd33fddbf71b1ca9c9d10fb01e39e0ed51c459a287"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:a5688d88c061ae1219a437973fc889ff9a419ff34572398c13ce38b29d222a2a",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-us-bank-points-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "9dc1243bf749ab081bf741d42e0ad333819b4195f30120523d645227e126197e",
+        "valueHash": "c1527892110e4230925d5959c4703d19b897df495124ab1297721be37dcd6f40"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:b3b31cb7e5e57fb30f7fb250c5aaf63540b0f4d44903293a748a6217352c2738",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-reserve-business-80000-10000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "fbc1d40f3aa65d13314686edc3a574350004a34399c87ddae56f434681077718",
+        "valueHash": "4707b298620c787ef2bf70ae50469875824051bd31944cfc06a3901f79805d0e"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:bad1a71918d11d19f372e73da0fbb7a1684dc91f3932b3b0b7a2a5f6096205f0",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:us-bank-altitude-go-20000-1000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "3828a8e9b48bf8660c78da274315d947a263d29717b26d9ce9781c5f14ebd0ff",
+        "valueHash": "41c561f10b2e365ec3801af49364443f286f55e7f8e1c191a09a5de568a637c8"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c55ff6498bd7b6302b96e53ff3b6a35dc5bdb8afcae2e76002f37f75bbc197c0",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-50000-10000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "d0b1c4f9420ea229f0359a33c7fbedf83c916dc2754e20f0dc329dbf3f7fa29e",
+        "valueHash": "d1f1b88c7736bd9c7a0235dec33177ea68f1aa920830a9d5007d2e1238701b86"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:cc639d613281d675dd2019b59f5f928a488f65049122e4a08eccfc950a4b721b",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "public/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-3000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "cbbc7b82a82e0fb5f9eb8dad441306ad0f301031c3217b1224b32cc53edbdaa3",
+        "valueHash": "2bcebf6244dffe41ffd559a37dd9f55276ab2bcb376124aa78c134d8ffdc6994"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:cf06daced5ccfe2ebb4c4bcbeb837adbe5e94ed9a64ac7c082b336b6f3edc34c",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-200000-20000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "495c29a34266e0b52de0b6e573599a733f102e9926923e5b9a4d36d8bbde6444",
+        "valueHash": "14d4c37cdf9c1f468e7147205e6a6f6144b9f874920a170eefb6c28366e9fd8d"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d14955095dbedf83f5a81e9e6ef0de30d828b451c4e30bf35fbc5e0434910a0e",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-gold-80000-2000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "711e3ba48758ba51d6a2ccd9b23c5d0b0e94365bc059e274b33057110f7c200e",
+        "valueHash": "25e6d79fd3d779aaba37c32fec16c6f379c43513a93693e7a03936685b8c7621"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:dc94946f4fac2b7523c3fe33fcc1adc49803afc7121650b73de6baf4d028dc20",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-premier-500-cash-4000-90",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "e5cd33fc8ca3b1f3f9fe7e0373581dbfb59058444a37b08d06e1d7f70b5a3f46",
+        "valueHash": "ffa7850e3f80a5f8e12f5563c90867065d4208e861d077ed0631c8d49e360702"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:dfb1cb2e7098d142618c6b9f9f8f6ca840a232c94c158f4e87e4c2d845992b6f",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-50000-10000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "d0b1c4f9420ea229f0359a33c7fbedf83c916dc2754e20f0dc329dbf3f7fa29e",
+        "valueHash": "d1f1b88c7736bd9c7a0235dec33177ea68f1aa920830a9d5007d2e1238701b86"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:dfcb95bc211913fd40eeef9b9795646c119774b95087cb26a3db2cd9d575cac9",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@value=bonus:amex-delta-platinum-90000-3000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "575df4fa88645c8b2281d2f85ed178190af506399ee76ec13bb6d0b6cb7a2224",
+        "valueHash": "6f494aba5aa12eea9a1196485aaa7413ceec34bb8ca56c78524fc1d1b81783d5"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e816eb091baaf78a7fee92ca8a41117c2f361e3b5e4cce636cb6acf32a17ad16",
+        "signal": "payload:PUBLIC_WELCOME_BONUSES",
+        "origin": "site/data/catalog.json",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-4000-180",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "2dea639b42b5ea48252556bd34b316fbeefcdd51406b2da60341fff0f2e1fb6c",
+        "valueHash": "d10190d8662010930da6cebd33fddbf71b1ca9c9d10fb01e39e0ed51c459a287"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:2093c81d24fdfe4119a1f2dc4aee5fdd9db59c314daadaa23dec655f81eca06a",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-altitude-go-20000-us-bank-points-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2093c81d24fdfe4119a1f2dc4aee5fdd9db59c314daadaa23dec655f81eca06a",
+        "semanticIdentityHash": "b8775e584911a80cfb94bf167ac61bcd275eeffed373cdc165a2d9ffdd30a966",
+        "valueHash": "4aa57d6807f74842b6cad02481e87b7ab124be8158f470b24af44c1d5fb2c4a8"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:4abaaabbf712b8f260e5f694dbde0bce1ce786fa37cf2588faf6027592d44f8c",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-90000-4000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:4abaaabbf712b8f260e5f694dbde0bce1ce786fa37cf2588faf6027592d44f8c",
+        "semanticIdentityHash": "f91b8c6ae77f46a8de9cbfe2cd5b7f086521454ebde6ea1a1115e679473a24ce",
+        "valueHash": "eadc60679cc0fe86d6122bcfedb95dd6552a853b600c960e80f14d661923a047"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5456bcb15742fc60ffcde7a66ce08361e60b0054e5461ce3952dd13f2b03001d",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-gold-80000-3000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5456bcb15742fc60ffcde7a66ce08361e60b0054e5461ce3952dd13f2b03001d",
+        "semanticIdentityHash": "71698a8231784ed0d4e9913d07cb663d0e12963acffcbfb249a3a1c84c06182d",
+        "valueHash": "16f9d8e4f36f5c8e5edfd94785d6ad21fdd5032c83cd6da9aaac7b28867de65a"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:5fbacda0d6ab5bf00d48815734a086ec4d3bb552715ced909a1550064da72def",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-50000-10000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5fbacda0d6ab5bf00d48815734a086ec4d3bb552715ced909a1550064da72def",
+        "semanticIdentityHash": "8b07c40e6ffa64e4e6c5b964220ad9b756a5b7e67492fb34ef8ad0b661b740c8",
+        "valueHash": "66fed75e97c28b6fc9e0702b621c09b122f11eb4707f8ce8248345fa1e88afe3"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:60198d71c9d9519dca73a132e38c2f02d94421532475fb09407270dea51b54f2",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:navy-federal-flagship-premier-500-cash-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:60198d71c9d9519dca73a132e38c2f02d94421532475fb09407270dea51b54f2",
+        "semanticIdentityHash": "47e272a601de5a34bb17e9b470af5fe41aa23b2f56a2f0744cdbcc8fb17724a6",
+        "valueHash": "aa6e6572391b35706d8695d2e344138f7da8d782637a2c3a6547ce7ff4f1cc51"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:82834c2413d8cde80099c49d004de2e4803f9cea111d1d39548ff5de2f4f110c",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-gold-business-90000-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:82834c2413d8cde80099c49d004de2e4803f9cea111d1d39548ff5de2f4f110c",
+        "semanticIdentityHash": "d9246df65e13b3b39a886f0fe3e2e62d39679bf99014cebfba56d4bcb228aba0",
+        "valueHash": "72153ca82752283e8d9a526a49babcb01d711c641d71d0ed069e29bf3672ff32"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9849ee4dccb9e940bb03025630c1e5bd79bd9d150d0c7c508624978658dba280",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-platinum-business-100000-8000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9849ee4dccb9e940bb03025630c1e5bd79bd9d150d0c7c508624978658dba280",
+        "semanticIdentityHash": "00fba24f75579fb059e3dbbda8e082fe4ca938de54bb31aa0bb6d847dfffd16a",
+        "valueHash": "08c4ccb87985e663ea86f89c22e3271c0d5a2819af727107a7d08fb2725b4547"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:9a423f21d96aea946f79708061c6eee2225e37a50564721036bdce424df80771",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:amex-delta-reserve-business-200000-20000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9a423f21d96aea946f79708061c6eee2225e37a50564721036bdce424df80771",
+        "semanticIdentityHash": "bc85f445f11bd0cb9952c143e2565b9c9c843a645e86c03e38803e9131ef7503",
+        "valueHash": "ed8734828138b164136b182891c478ab9a085994bc09826813472e8eb45a125b"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:d78c6a0f4dba4f20400d37f642a3429fffe69eba9eceeee68eaeb2b32eee885d",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-world-of-hyatt-30000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d78c6a0f4dba4f20400d37f642a3429fffe69eba9eceeee68eaeb2b32eee885d",
+        "semanticIdentityHash": "1c7964db83fce14007c3ad8bf3d375d8a9bd27c51c6ed507299f8280b3dfeb82",
+        "valueHash": "7518e673c75e5e81ddb9faf7965e281fc3ae903f6b9531de2e617b690cd6ee5e"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    },
+    {
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:dadbb020ff037d043e49f753e7357344615e7a6b05ca27a503e1493795efb3a9",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-altitude-connect-20000-us-bank-points-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:dadbb020ff037d043e49f753e7357344615e7a6b05ca27a503e1493795efb3a9",
+        "semanticIdentityHash": "0a4026b7e495a73be44592b5de6dcd8a4d45d64e9ea09f13385724ed6a8f0381",
+        "valueHash": "1877f0ac551279affa2888a6dd52014425d29dcbc16e72c81aef6996f0cec03f"
+      },
+      "reason": "NEW_SUPERSEDING_RECORD"
+    }
+  ],
+  "unchangedUnitSetHash": "0b26f262caf7ad31197a0c0e6a985d1bbb33a69d8d0d719b2cbfdb629ccddb41",
+  "mappingCanonicalHash": "c926518316727a66c2af299919f9d73e403ba292cf70fdffffb10f00c6e26d0e",
+  "identityMappingCanonicalHash": "525e93b30f975094350eef31960f4c8aa40df1e28c1265139d7f691ac9ccc427",
+  "collapseMappingCanonicalHash": "5588af6571a54d63c28cef048989a31cbab25246919edca4c3b325b88d0a0500",
+  "additionCanonicalHash": "4d4f6d5b78878c5db87ee4cfd586076be8e220bb55b8451a28cc8810459f0159",
+  "artifactCanonicalHash": "e669278e4d1d594392f358fcd76430fcba758c2ff05190af89cb75509bdae1f4"
+}

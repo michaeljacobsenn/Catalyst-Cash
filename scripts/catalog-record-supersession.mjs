@@ -1,3 +1,4 @@
+import { V19_7_ID, V19_7_CHAIN_POLICY, readV19_6CompleteSelector } from "./catalog-next-bonus-authorization.mjs";
 import { V19_5_ID, isActivatedSupersessionOrder, readV19_4CompleteSelector } from "./catalog-record-material-refresh-authorization.mjs";
 import { V19_6_ID, V19_6_CHAIN_POLICY, readV19_5CompleteSelector } from "./catalog-consolidated-bonus-authorization.mjs";
 import { ADOPTED_RECORD_ACTIVATIONS, ACTIVATION_POLICY, V19_3_ID, readCompletePredecessorSelector } from "./catalog-record-refresh-authorization.mjs";
@@ -69,6 +70,7 @@ const RECONCILIATION_KEYS = Object.freeze([
 
 // Committed chain policies. A supersession id outside this map fails closed.
 export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
+  [V19_7_ID]: V19_7_CHAIN_POLICY,
   [V19_6_ID]: V19_6_CHAIN_POLICY,
   [V19_5_ID]: Object.freeze({
     artifactPath: "catalog/record-supersession-v19.5.json",
@@ -92,7 +94,7 @@ export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
 
 // Adopted chain, in order. Empty until an operator adopts a supersession; the
 // v19.1 identity then governs the denominator exactly as before.
-export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID, V19_5_ID, V19_6_ID]);
+export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID, V19_5_ID, V19_6_ID, V19_7_ID]);
 
 // The external record denominator the adopted chain implies: the v19.1 target
 // plus every adopted supersession's replacement identities. Tests derive their
@@ -382,6 +384,13 @@ export function auditAdoptedRecordSupersessions({
     if (supersessionId === V19_5_ID && adopted[index + 1] === V19_6_ID) {
       try {
         const historical = readV19_5CompleteSelector(readFile);
+        validationRegistry = historical.registry;
+        validationSelector = historical.selectorResult;
+      } catch (error) { errors.push(String(error.message)); break; }
+    }
+    if (supersessionId === V19_6_ID && adopted[index + 1] === V19_7_ID) {
+      try {
+        const historical = readV19_6CompleteSelector(readFile);
         validationRegistry = historical.registry;
         validationSelector = historical.selectorResult;
       } catch (error) { errors.push(String(error.message)); break; }

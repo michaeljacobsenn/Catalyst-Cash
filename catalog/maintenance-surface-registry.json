@@ -3,7 +3,7 @@
   "registryVersion": "2026-07-28.5",
   "recordMetricVersion": "catalog-external-records-v4",
   "surfaceContractPath": "catalog/surface-contract.json",
-  "typedRecordAdapterPinsPath": "catalog/typed-record-adapter-pins-v19.6.json",
+  "typedRecordAdapterPinsPath": "catalog/typed-record-adapter-pins-v19.7.json",
   "nonExternalMaintenancePoliciesPath": "catalog/non-external-maintenance-policies.json",
   "maintenanceReclassificationPath": "catalog/record-maintenance-reclassification-v19.1.json",
   "policy": {
@@ -208,14 +208,20 @@
         }
       ],
       "idStrategy": "catalog row or retained tombstone id",
-      "expectedCount": 159,
-      "expectedIdHash": "6163e140093c423e2e1252076db97b8926817834a48208faef65aa9a7a16316d",
+      "expectedCount": 169,
+      "expectedIdHash": "1e035c062be5072e152e32bffe294a3372b734d30bf88842cf614ca11833cc26",
       "exclusions": [],
       "tombstones": [
         {
           "cohortId": "retired-public-welcome-bonuses",
           "reason": "Retained lifecycle tombstones prevent silent record disappearance.",
           "recordIds": [
+            "bonus:amex-delta-gold-80000-2000-180",
+            "bonus:amex-delta-gold-business-60000-4000-180",
+            "bonus:amex-delta-platinum-90000-3000-180",
+            "bonus:amex-delta-platinum-business-70000-6000-180",
+            "bonus:amex-delta-reserve-100000-5000-180",
+            "bonus:amex-delta-reserve-business-80000-10000-180",
             "bonus:amex-gold-100000-6000-180",
             "bonus:andrews-titanium-10000-1500-90",
             "bonus:barclays-princess-20000-1000-90",
@@ -236,13 +242,17 @@
             "bonus:chase-united-explorer-50000-3000-90",
             "bonus:chase-united-gateway-30000-1000-90",
             "bonus:chase-united-quest-60000-4000-90",
+            "bonus:chase-world-of-hyatt-45000-5000-90",
             "bonus:chase-world-of-hyatt-business-60000-5000-90",
+            "bonus:navy-federal-flagship-35000-3500-90",
             "bonus:td-business-solutions-400-3000-90",
+            "bonus:us-bank-altitude-connect-20000-1000-90",
+            "bonus:us-bank-altitude-go-20000-1000-90",
             "bonus:us-bank-business-altitude-connect-75000-6000-180",
             "bonus:us-bank-cash-plus-250-1000-90",
             "bonus:wells-fargo-active-cash-200-500-90"
           ],
-          "expectedIdHash": "962d3613cb04a034f113c01e5b16f7a061170839ef7f7368bb6cbfbd28298c9d"
+          "expectedIdHash": "96de94a4728bf1ab31185480ac661611c63ad6dbb3d6f913fe69d2e0ed90cb9f"
         }
       ]
     },

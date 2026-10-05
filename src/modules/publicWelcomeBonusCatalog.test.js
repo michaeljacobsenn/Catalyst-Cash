@@ -159,7 +159,7 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
 
     expect(byId.get("bonus:chase-disney-visa-100-instant")?.instantOffer).toBe(true);
     expect(byId.get("bonus:chase-disney-premier-200-instant")?.instantOffer).toBe(true);
-    expect(byId.has("bonus:chase-world-of-hyatt-30000-3000-90")).toBe(false);
+    expect(byId.has("bonus:chase-world-of-hyatt-45000-5000-90")).toBe(false);
     expect(byId.has("bonus:chase-world-of-hyatt-business-60000-5000-90")).toBe(false);
     expect(byId.get("bonus:chase-world-of-hyatt-business-70000-7000-90")?.supersedesId).toBe("bonus:chase-world-of-hyatt-business-60000-5000-90");
     expect(byId.get("bonus:chase-sapphire-preferred-75000-5000-90")).toMatchObject({
@@ -350,7 +350,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       ["bonus:chase-united-club-business-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
       ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90, "2026-09-11"],
       ["bonus:citi-aadvantage-business-65000-4000-120", "Citi", 65000, "AA_AADVANTAGE", 4000, 120],
-      ["bonus:chase-world-of-hyatt-45000-5000-90", "Chase", 45000, "HYATT_POINTS", 5000, 90],
+      ["bonus:chase-world-of-hyatt-30000-3000-90", "Chase", 30000, "HYATT_POINTS", 3000, 90, "2026-10-04"],
     ];
 
     for (const [id, issuer, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-14"] of expected) {
@@ -372,12 +372,13 @@ describe("publicWelcomeBonusCatalog validation", () => {
     ], new Date("2026-07-15T12:00:00Z"));
     expect(exactNameMatches.map((bonus) => bonus.id)).toEqual(expect.arrayContaining([
       "bonus:citi-aadvantage-business-65000-4000-120",
-      "bonus:chase-world-of-hyatt-45000-5000-90",
     ]));
     expect(getBrowseablePublicWelcomeBonusesForCards([
       { id: "united-explorer", institution: "Chase", name: "United℠ Explorer Card" },
+      { id: "world-of-hyatt", institution: "Chase", name: "World of Hyatt® Credit Card" },
     ], new Date("2026-10-05T12:00:00Z"))).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "bonus:chase-united-explorer-70000-3000-90", matchedCardId: "united-explorer" }),
+      expect.objectContaining({ id: "bonus:chase-world-of-hyatt-30000-3000-90", matchedCardId: "world-of-hyatt" }),
     ]));
     const refreshedTravel = getBrowseablePublicWelcomeBonusesForCards([
       { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },
@@ -388,8 +389,8 @@ describe("publicWelcomeBonusCatalog validation", () => {
   it("bundles the source-verified Amex offer set", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     const expected = [
-      ["bonus:amex-delta-reserve-100000-5000-180", 100000, "DELTA_SKYMILES", 5000, 180, true],
-      ["bonus:amex-delta-platinum-90000-3000-180", 90000, "DELTA_SKYMILES", 3000, 180, true],
+      ["bonus:amex-delta-reserve-50000-10000-180", 50000, "DELTA_SKYMILES", 10000, 180, true],
+      ["bonus:amex-delta-platinum-90000-4000-180", 90000, "DELTA_SKYMILES", 4000, 180, true],
       ["bonus:amex-business-platinum-300000-20000-90", 300000, "AMEX_MR", 20000, 90, true],
       ["bonus:amex-business-gold-200000-15000-90", 200000, "AMEX_MR", 15000, 90, true],
       ["bonus:amex-blue-business-plus-15000-3000-90", 15000, "AMEX_MR", 3000, 90, undefined],
@@ -404,7 +405,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
         rewardCurrency,
         spendRequired,
         spendWindowDays,
-        verifiedAt: "2026-07-13",
+        verifiedAt: id.includes("amex-delta-") ? "2026-10-04" : "2026-07-13",
       };
       if (isVariableOffer === true) expectedOffer.isVariableOffer = true;
       expect(byId.get(id)).toMatchObject(expectedOffer);

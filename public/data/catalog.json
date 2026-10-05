@@ -4122,17 +4122,25 @@
       "notes": "Public Amex page showed an as-high-as $200 cash back offer after $2,000 in 6 months. Edit amount if your approved offer differs."
     },
     {
-      "id": "bonus:amex-delta-gold-80000-2000-180",
+      "id": "bonus:amex-delta-gold-80000-3000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Gold American Express Card",
       "title": "Delta Gold Miles Welcome Offer",
       "rewardAmount": 80000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 2000,
+      "spendRequired": 3000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-07-18",
-      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-gold-80000-2000-180",
+      "statementCredit": {
+        "amountUsd": 250,
+        "spendRequired": 3000,
+        "spendWindowDays": 180
+      },
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-personal-cards",
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -4142,20 +4150,23 @@
           ]
         }
       ],
-      "notes": "Public Amex page showed an as-high-as 80,000-mile offer after $2,000 in purchases in the first 6 months. Approved offers may vary."
+      "notes": "Delta's official gold card section showed an as-high-as 80,000-mile offer plus a $250 statement credit after $3,000 in eligible purchases in the first 6 months. Offers vary and applicants may be ineligible. Offer ends November 4, 2026."
     },
     {
-      "id": "bonus:amex-delta-reserve-100000-5000-180",
+      "id": "bonus:amex-delta-reserve-50000-10000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Reserve American Express Card",
       "title": "Delta Reserve Miles Welcome Offer",
-      "rewardAmount": 100000,
+      "rewardAmount": 50000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 5000,
+      "spendRequired": 10000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-07-13",
-      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-reserve-american-express-card/",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-reserve-100000-5000-180",
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-personal-cards",
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -4165,20 +4176,28 @@
           ]
         }
       ],
-      "notes": "Public Amex page showed an as-high-as 100,000-mile offer after $5,000 in purchases in the first 6 months. Approved offers may vary."
+      "notes": "Delta's official Reserve section showed 50,000 miles plus two round-trip Delta Comfort flight certificates after $10,000 in purchases in the first 6 months. This record covers only the miles; certificates are not represented. Offers vary and eligibility applies. Offer ends November 4, 2026."
     },
     {
-      "id": "bonus:amex-delta-platinum-90000-3000-180",
+      "id": "bonus:amex-delta-platinum-90000-4000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Platinum American Express Card",
       "title": "Delta Platinum Miles Welcome Offer",
       "rewardAmount": 90000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 3000,
+      "spendRequired": 4000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-07-13",
-      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-platinum-american-express-card/",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-platinum-90000-3000-180",
+      "statementCredit": {
+        "amountUsd": 300,
+        "spendRequired": 4000,
+        "spendWindowDays": 180
+      },
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-personal-cards",
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -4188,7 +4207,7 @@
           ]
         }
       ],
-      "notes": "Public Amex page showed an as-high-as 90,000-mile offer after $3,000 in purchases in the first 6 months. Approved offers may vary."
+      "notes": "Delta's official platinum card section showed an as-high-as 90,000-mile offer plus a $300 statement credit after $4,000 in eligible purchases in the first 6 months. Offers vary and applicants may be ineligible. Offer ends November 4, 2026."
     },
     {
       "id": "bonus:amex-hilton-honors-100000-2000-180",
@@ -4863,15 +4882,16 @@
       "notes": "Public Wells Fargo terms showed $500 cash rewards after $5,000 in qualifying purchases within 3 months."
     },
     {
-      "id": "bonus:us-bank-altitude-go-20000-1000-90",
+      "id": "bonus:us-bank-altitude-go-20000-us-bank-points-1000-90",
       "issuer": "U.S. Bank",
       "cardName": "U.S. Bank Altitude Go Visa Signature Card",
       "title": "Altitude Go Points Bonus",
-      "rewardAmount": 200,
-      "rewardCurrency": "CASH",
+      "rewardAmount": 20000,
+      "rewardCurrency": "US_BANK_POINTS",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:us-bank-altitude-go-20000-1000-90",
       "source": "https://www.usbank.com/credit-cards/altitude-go-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -4882,18 +4902,19 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days, represented as a maximum $200 deposit-equivalent value."
+      "notes": "U.S. Bank showed 20,000 bonus points after $1,000 in eligible net purchases within 90 days. This record retains raw issuer points; no current dollar redemption value is represented. Existing/previous product cardmembers who received its bonus within five years are ineligible."
     },
     {
-      "id": "bonus:us-bank-altitude-connect-20000-1000-90",
+      "id": "bonus:us-bank-altitude-connect-20000-us-bank-points-1000-90",
       "issuer": "U.S. Bank",
       "cardName": "U.S. Bank Altitude Connect Visa Signature Card",
       "title": "Altitude Connect Points Bonus",
-      "rewardAmount": 200,
-      "rewardCurrency": "CASH",
+      "rewardAmount": 20000,
+      "rewardCurrency": "US_BANK_POINTS",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:us-bank-altitude-connect-20000-1000-90",
       "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -4904,7 +4925,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days, represented as a maximum $200 deposit-or-travel-equivalent value. Five-year product bonus limits apply."
+      "notes": "U.S. Bank showed 20,000 bonus points after $1,000 in eligible net purchases within 90 days. This record retains raw issuer points; no current dollar redemption value is represented. Existing/previous product cardmembers who received its bonus within five years are ineligible."
     },
     {
       "id": "bonus:us-bank-cash-plus-200-1000-90",
@@ -5728,15 +5749,16 @@
       "notes": "Citi showed 65,000 AAdvantage miles after $4,000 in the first 4 months. A 48-month AAdvantage Business new-account-bonus exclusion applies."
     },
     {
-      "id": "bonus:chase-world-of-hyatt-45000-5000-90",
+      "id": "bonus:chase-world-of-hyatt-30000-3000-90",
       "issuer": "Chase",
       "cardName": "World of Hyatt",
       "title": "World of Hyatt Welcome Bonus",
-      "rewardAmount": 45000,
+      "rewardAmount": 30000,
       "rewardCurrency": "HYATT_POINTS",
-      "spendRequired": 5000,
+      "spendRequired": 3000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-14",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:chase-world-of-hyatt-45000-5000-90",
       "source": "https://creditcards.chase.com/travel-credit-cards/world-of-hyatt-credit-card",
       "cardMatchers": [
         {
@@ -5748,7 +5770,7 @@
           ]
         }
       ],
-      "notes": "Chase showed 45,000 points after $5,000 in 3 months. Up to 30,000 additional points from the first-6-month earning-rate boost are not represented."
+      "notes": "Chase showed 30,000 points after $3,000 in purchases in the first 3 months. The separate first-6-month earning-rate boost is not represented. A 24-month bonus exclusion applies; Chase/Hyatt may deduct points if the account is open less than six months."
     },
     {
       "id": "bonus:bofa-air-france-klm-50000-2000-90",
@@ -6162,7 +6184,7 @@
       "limitedTime": true,
       "startsAt": "2026-07-01",
       "endsAt": "2027-01-03",
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/cash-rewards.html",
       "cardMatchers": [
         {
@@ -6188,7 +6210,7 @@
       "limitedTime": true,
       "startsAt": "2026-07-01",
       "endsAt": "2027-01-03",
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/more-rewards.html",
       "cardMatchers": [
         {
@@ -6203,30 +6225,33 @@
       "notes": "Navy Federal showed 20,000 points after $2,000 in purchases within 90 days and states a $200 value, represented here as cash-equivalent value. Public application window ends January 3, 2027."
     },
     {
-      "id": "bonus:navy-federal-flagship-35000-3500-90",
+      "id": "bonus:navy-federal-flagship-premier-500-cash-4000-90",
       "issuer": "Navy Federal",
-      "cardName": "Visa Signature Flagship Rewards Credit Card",
-      "title": "Flagship Rewards Welcome Bonus",
-      "rewardAmount": 350,
+      "cardName": "Flagship Premier Visa Signature",
+      "title": "Flagship Premier Welcome Bonus",
+      "rewardAmount": 500,
       "rewardCurrency": "CASH",
-      "spendRequired": 3500,
+      "spendRequired": 4000,
       "spendWindowDays": 90,
       "limitedTime": true,
-      "startsAt": "2026-07-01",
+      "startsAt": "2026-09-10",
       "endsAt": "2027-01-03",
-      "verifiedAt": "2026-07-19",
-      "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/flagship-visa-signature.html",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:navy-federal-flagship-35000-3500-90",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards/flagship-premier-visa-signature.html",
       "cardMatchers": [
         {
           "issuer": "Navy Federal",
           "names": [
             "Visa Signature Flagship Rewards Credit Card",
             "Navy Federal Flagship Rewards Credit Card",
-            "Flagship Rewards"
+            "Flagship Rewards",
+            "Flagship Premier Visa Signature",
+            "Navy Federal Flagship Premier Visa Signature"
           ]
         }
       ],
-      "notes": "Navy Federal showed 35,000 points after $3,500 in purchases within 90 days and states a $350 value, represented here as cash-equivalent value. Public application window ends January 3, 2027."
+      "notes": "Navy Federal showed 50,000 points, explicitly a $500 value, after $4,000 in eligible purchases within 90 days, represented as cash-equivalent value. Approved applicants must apply September 10, 2026 through January 3, 2027."
     },
     {
       "id": "bonus:wells-fargo-choice-60000-1000-90",
@@ -6304,7 +6329,7 @@
       "rewardCurrency": "DELTA_SKYMILES",
       "spendRequired": 1000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
       "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-personal-cards",
       "cardMatchers": [
         {
@@ -6318,15 +6343,18 @@
       "notes": "Delta's official American Express comparison page showed 10,000 SkyMiles after $1,000 in purchases in the first 6 months."
     },
     {
-      "id": "bonus:amex-delta-gold-business-60000-4000-180",
+      "id": "bonus:amex-delta-gold-business-90000-6000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Gold Business American Express Card",
       "title": "Delta SkyMiles Gold Business Welcome Offer",
-      "rewardAmount": 60000,
+      "rewardAmount": 90000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 4000,
+      "spendRequired": 6000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-gold-business-60000-4000-180",
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
       "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
       "cardMatchers": [
         {
@@ -6337,18 +6365,21 @@
           ]
         }
       ],
-      "notes": "Delta's official American Express business-card page showed 60,000 SkyMiles after $4,000 in purchases in the first 6 months."
+      "notes": "Delta's official gold business-card section showed 90,000 SkyMiles after $6,000 in eligible purchases in the first 6 months. Offer ends November 4, 2026; no application start date is inferred."
     },
     {
-      "id": "bonus:amex-delta-platinum-business-70000-6000-180",
+      "id": "bonus:amex-delta-platinum-business-100000-8000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Platinum Business American Express Card",
       "title": "Delta SkyMiles Platinum Business Welcome Offer",
-      "rewardAmount": 70000,
+      "rewardAmount": 100000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 6000,
+      "spendRequired": 8000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-platinum-business-70000-6000-180",
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
       "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
       "cardMatchers": [
         {
@@ -6359,18 +6390,21 @@
           ]
         }
       ],
-      "notes": "Delta's official American Express business-card page showed 70,000 SkyMiles after $6,000 in purchases in the first 6 months."
+      "notes": "Delta's official platinum business-card section showed 100,000 SkyMiles after $8,000 in eligible purchases in the first 6 months. Offer ends November 4, 2026; no application start date is inferred."
     },
     {
-      "id": "bonus:amex-delta-reserve-business-80000-10000-180",
+      "id": "bonus:amex-delta-reserve-business-200000-20000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Reserve Business American Express Card",
       "title": "Delta SkyMiles Reserve Business Welcome Offer",
-      "rewardAmount": 80000,
+      "rewardAmount": 200000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 10000,
+      "spendRequired": 20000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-07-19",
+      "verifiedAt": "2026-10-04",
+      "supersedesId": "bonus:amex-delta-reserve-business-80000-10000-180",
+      "endsAt": "2026-11-04",
+      "limitedTime": true,
       "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
       "cardMatchers": [
         {
@@ -6381,7 +6415,7 @@
           ]
         }
       ],
-      "notes": "Delta's official American Express business-card page showed 80,000 SkyMiles after $10,000 in purchases in the first 6 months."
+      "notes": "Delta's official reserve business-card section showed 200,000 SkyMiles after $20,000 in eligible purchases in the first 6 months. Offer ends November 4, 2026; no application start date is inferred."
     },
     {
       "id": "bonus:barclays-wyndham-earner-30000-1000-90",

@@ -6,7 +6,7 @@ describe("publicWelcomeBonusCatalog July 2026 data", () => {
 it("bundles the source-verified 2026-07-18 refresh without retired rows", () => {
   const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
   const expected = [
-    ["bonus:amex-delta-gold-80000-2000-180", "American Express", 80000, "DELTA_SKYMILES", 2000, 180],
+    ["bonus:amex-delta-gold-80000-3000-180", "American Express", 80000, "DELTA_SKYMILES", 3000, 180, "2026-10-04"],
     ["bonus:bofa-air-france-klm-50000-2000-90", "Bank of America", 50000, "FLYING_BLUE", 2000, 90],
     ["bonus:bofa-allways-30000-1500-90", "Bank of America", 300, "CASH", 1500, 90],
     ["bonus:bofa-ncl-20000-1000-90", "Bank of America", 200, "CASH", 1000, 90],
@@ -41,12 +41,15 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
   }
 
   for (const [id, rewardAmount] of [
-    ["bonus:us-bank-altitude-go-20000-1000-90", 200],
-    ["bonus:us-bank-altitude-connect-20000-1000-90", 200],
     ["bonus:us-bank-business-leverage-60000-6000-120", 600],
     ["bonus:us-bank-business-altitude-power-75000-10000-120", 750],
   ]) {
     expect(byId.get(id)).toMatchObject({ rewardAmount, rewardCurrency: "CASH", verifiedAt: "2026-07-18" });
+  }
+
+  for (const product of ["go", "connect"]) {
+    expect(byId.get(`bonus:us-bank-altitude-${product}-20000-us-bank-points-1000-90`)).toMatchObject({rewardAmount:20000,rewardCurrency:"US_BANK_POINTS",spendRequired:1000,spendWindowDays:90,verifiedAt:"2026-10-04"});
+    expect(byId.has(`bonus:us-bank-altitude-${product}-20000-1000-90`)).toBe(false);
   }
 
   expect(byId.get("bonus:us-bank-business-altitude-connect-75000-us-bank-points-6000-180")).toMatchObject({
