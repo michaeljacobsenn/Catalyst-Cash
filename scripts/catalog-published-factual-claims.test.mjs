@@ -202,7 +202,7 @@ describe("published factual claim fail-closed audit", () => {
     ]);
     expect(result.coverageUnits[PRODUCT_CLAIMS_SURFACE_ID]).toMatchObject({
       coverageUnitCount: 804,
-      coverageUnitHash: "dace41c069e4412c8df4a2905db4231c2b5b275dce8fa2b9e67b565113859593",
+      coverageUnitHash: "58e3c4f05c25687782d10882d875044211ef76af095bf13e65cabe27137761c9",
     });
     expect(result.coverageUnits[COMPETITOR_CLAIMS_SURFACE_ID]).toMatchObject({
       coverageUnitCount: 266,

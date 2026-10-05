@@ -99,13 +99,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -2484,13 +2504,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -2749,13 +2789,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -3332,13 +3392,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {

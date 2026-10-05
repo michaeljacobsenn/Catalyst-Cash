@@ -1,3 +1,4 @@
+import { V40_ID, validatePublishedCensusRefreshAuthorization } from "./catalog-census-published-refresh-authorization.mjs";
 import { V39_ID, validateCensusRefreshAuthorization } from "./catalog-census-refresh-authorization.mjs";
 import { V19_3_ID, validateRefreshSupersessionAuthorization } from "./catalog-record-refresh-authorization.mjs";
 // Fixed authorization for the reviewed v19.2 / v28.1 transition, not adoption.
@@ -245,6 +246,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact.migrationId === V40_ID) return validatePublishedCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === V39_ID) return validateCensusRefreshAuthorization(artifact);
   if (artifact.migrationId === "catalog-census-role-migration-v29.1") {
     return artifact.artifactCanonicalHash === "3cab6792974dbd04059eed07bc8c857a24285f489f56e7f51ebc1b933e764cc3"

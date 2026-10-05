@@ -21,8 +21,8 @@ function rehash(artifact) {
   return { ...base, artifactCanonicalHash: sha256Canonical(base) };
 }
 describe("exact immutable v39 census candidate", () => {
-  it("adopts the independently reviewed exact successor as the head", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v39.1.json");
+  it("retains the independently reviewed exact v39 predecessor beneath the published successor", () => {
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v40.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V39_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
   });
