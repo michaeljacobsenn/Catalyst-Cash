@@ -52,8 +52,11 @@ function disposable(extraRows = [], mode = "partition") {
   fs.writeFileSync(path.join(root, "package.json"), '{"type":"module"}');
   return { ...f, root, ledger, binding };
 }
-async function child(f, mode = "transport", campaign = "other") {
-  const script = `import { installAcquisitionAccounting, createAccountedRequestScheduler } from ${JSON.stringify(path.join(f.root, "scripts/acquisition-grant-ledger.mjs"))};
+async function child(f, mode = "transport", campaign = "other", now = new Date(Date.parse(capacity.effectiveFrom) + 60_000).toISOString()) {
+  const script = `import { mock } from "node:test";
+    import { installAcquisitionAccounting, createAccountedRequestScheduler } from ${JSON.stringify(path.join(f.root, "scripts/acquisition-grant-ledger.mjs"))};
+    // Fixture time only. The production resolver, policy and durable ledger stay real.
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(${JSON.stringify(now)}) });
     globalThis.fetch = async () => new Response("offline");
     let handle;
     try {
@@ -93,6 +96,12 @@ describe("shared103 reservation through durable admission", () => {
   it.each(["transport", "scheduler"])("a forged programme campaign cannot unlock %s admission", async mode => {
     const f = disposable();
     expect(await child(f, mode, "approved-option-b-two-record-pilot-20260929-group-0")).toBe("ACQUISITION_RESERVATION_ATTRIBUTION_INVALID");
+    expect(fs.readFileSync(f.ledger).equals(f.bytes)).toBe(true);
+  });
+  it.each(["transport", "scheduler"])("expired %s admission remains closed after clock rollback without appending", async mode => {
+    const f = disposable(), expected = mode === "transport" ? "ACQUISITION_CEILING_REACHED" : "ACQUISITION_ALLOWANCE_UNAVAILABLE";
+    expect(await child(f, mode, "other", capacity.expiresAt)).toBe(expected);
+    expect(await child(f, mode)).toBe(expected);
     expect(fs.readFileSync(f.ledger).equals(f.bytes)).toBe(true);
   });
   it("counts exact programme attribution and refuses ambiguous attribution, torn prefix and rewritten bytes", async () => {

@@ -269,8 +269,9 @@ try {
     // The supplied manifest's name in the checkout, from which the connected tests re-derive the disposable manifest.
     OPTION_B_ORIGINAL_MANIFEST: originalManifestName,
   };
-  // Current recorded1250 authority is qualified without any legacy injection.
-  run("current production grant/reservation authority (unmocked)", process.execPath, [
+  // Current recorded1250 policy uses its real resolver and explicit fixture time,
+  // including expiry/rollback refusal; no historical grant resolver is injected.
+  run("current production grant/reservation policy (real resolver; explicit fixture clock)", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
     "scripts/catalog-refresh-grant-policy.test.mjs", "scripts/acquisition-freshness-reservation.test.mjs",
     "scripts/current-bounded-grant.test.mjs", "scripts/historical-pilot-inventory.test.mjs",
