@@ -17,7 +17,7 @@ const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
  * durable START boundary. Dependencies remain supplied by the owning ledger.
  */
 export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerLock, readAcquisitionLedger,
-  appendRecord, validateRecord, fail, startType }) {
+  appendRecord, validateRecord, fail, startType, resolveGrant = resolveApprovedLedgerGrant }) {
   function pilotLedgerBytes(resolved, qualification) {
     if (resolved !== APPROVED_ACQUISITION_LEDGER && !(qualification === true
       && resolved.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
@@ -55,7 +55,7 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
       // signed allocation says. The allocation pins a ceiling at issuance; the grant can lapse
       // after it, and a lapsed grant must close scoped admission exactly as it closes transport
       // admission. Before this, the scoped path never asked which grant was in force at all.
-      const grant = resolveApprovedLedgerGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(resolved) });
+      const grant = resolveGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(resolved) });
       if (committed.starts >= grant.ceilings.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED", `grant ${grant.grantId} ceiling of ${grant.ceilings.requestStarts} request starts is exhausted`);
       }

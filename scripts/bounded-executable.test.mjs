@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { historicalPilotNodeArgs } from './test-helpers/historical-pilot-admission.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,7 +33,7 @@ for (const [limit, scope] of [['global', 'EXACT_TEN_RECORD_CAPTURE'], ['pilot', 
   const code = `import { admitBoundedWatcherStart } from ${JSON.stringify(module)};
     try { const admission = admitBoundedWatcherStart(${JSON.stringify({ scope, ledgerPath: f.ledgerPath, groupIndex: 0, qualification: true, request: request() })}); console.log(JSON.stringify(admission)); }
     catch (e) { console.error(e.code); process.exitCode=78; }`;
-  const run = () => new Promise(resolve => { const p = spawn(process.execPath, ['--input-type=module', '--eval', code]); let output=''; p.stdout.on('data', b => output+=b); p.stderr.on('data', b => output+=b); p.on('exit', status => resolve({status, output})); });
+  const run = () => new Promise(resolve => { const p = spawn(process.execPath, historicalPilotNodeArgs(['--input-type=module', '--eval', code])); let output=''; p.stdout.on('data', b => output+=b); p.stderr.on('data', b => output+=b); p.on('exit', status => resolve({status, output})); });
   const results = await Promise.all([run(), run()]);
   assert.equal(results.filter(r => r.status === 0).length, 1, JSON.stringify(results));
   const after = ledger.readAcquisitionLedger(f.ledgerPath);
@@ -170,7 +171,7 @@ test('two recovery processes cannot complete one uncertain append twice', async 
   const module = pathToFileURL(path.resolve('scripts/acquisition-grant-ledger.mjs')).href;
   const code = `import { recoverBoundedWatcherAppend } from ${JSON.stringify(module)};
     recoverBoundedWatcherAppend(${JSON.stringify({ ledgerPath: f.ledgerPath, ownerToken: token, qualification: true })});`;
-  const run = () => new Promise(resolve => { const p = spawn(process.execPath, ['--input-type=module', '--eval', code]);
+  const run = () => new Promise(resolve => { const p = spawn(process.execPath, historicalPilotNodeArgs(['--input-type=module', '--eval', code]));
     p.on('exit', status => resolve(status)); });
   const statuses = await Promise.all([run(), run()]);
   assert.equal(statuses.filter(status => status === 0).length, 1, JSON.stringify(statuses));

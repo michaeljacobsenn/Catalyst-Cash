@@ -166,6 +166,11 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
     // reasoned debt is those two and the two held Costco cards, counted only inside the manifest's scope.
     const selectedIds = c.pilot.selectedRecords.map(record => record.recordId);
     const restrictedInScope = ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].filter(id => selectedIds.includes(id));
+    // Current synthetic facts retain both records as debt but correctly name their
+    // restricted currencies; only historical CASH rows produce the mismatch reason.
+    const currencyMismatchInScope = c.pilot.selectedRecords.filter(record => restrictedInScope.includes(record.recordId)
+      && record.requiredAssertions.some(assertion => assertion.fieldPath === '/currency' && assertion.value === 'CASH'))
+      .map(record => record.recordId).sort();
     const fixtureDebt = restrictedInScope.length + ["rewards-card:costco-anywhere-visa-business-card-by-citi",
       "rewards-card:costco-anywhere-visa-card-by-citi"].filter(id => selectedIds.includes(id)).length;
     assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: selectedIds.length,
@@ -173,7 +178,7 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       unavailableRecordCount: 339 - (selectedIds.length - fixtureDebt) },
     JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
     assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
-      .map(outcome => outcome.recordId).sort(), restrictedInScope);
+      .map(outcome => outcome.recordId).sort(), currencyMismatchInScope);
     assert.equal(compiled.nativeOutcomes.length, c.pilot.selectedRecords.length);
     assert.deepEqual(compiled.reportCapability.publicationAuthorization, false);
     assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);

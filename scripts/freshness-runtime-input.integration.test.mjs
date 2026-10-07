@@ -60,7 +60,8 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Reproduced twice.
     // Reproduced twice with the reservation/capacity and catalog admission policy dependencies.
     // Adding the byte-identical policy changes only that module and the runtime manifest.
-    outputRootHash: "8746e7cb8e869f413f06859954529c323bbf9ba3d9519f0f8e8d6940d341c7f7",
+    // Defaulted admission resolver only; twice reproduced, predecessor authority is test-only.
+    outputRootHash: "8acd7d9ef9fdeb663ed4ca1522713fd5ec7811871c3614bf7ff9d8b939f8c9d5",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

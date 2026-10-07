@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isQualifiedHistoricalManifest } from "./test-helpers/historical-pilot-admission.mjs";
 import { createExactTuple, verifyExactLauncher, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
 
 
@@ -114,6 +115,8 @@ const canonicalCandidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_
 const canonicalPriorRuntime = exactSnapshot ? priorRuntime : requiredDirectory("OPTION_B_CANONICAL_PRIOR_RUNTIME", CANONICAL_PRIOR_RUNTIME);
 const manifestPath = requiredFile("OPTION_B_MANIFEST");
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+const historicalManifest = isQualifiedHistoricalManifest(manifest);
+if (!historicalManifest) throw new Error("no authenticated historical600 fixture for this manifest; current/schema3 authority cannot use predecessor injection");
 const snapshot = exactSnapshot || manifest.applicationSnapshotCommit;
 if (sourceCommit && !/^[a-f0-9]{40}$/.test(sourceCommit)) throw new Error("invalid exact source commit");
 if (!/^[a-f0-9]{40}$/.test(snapshot)) throw new Error("invalid governed application snapshot commit");
@@ -266,14 +269,26 @@ try {
     // The supplied manifest's name in the checkout, from which the connected tests re-derive the disposable manifest.
     OPTION_B_ORIGINAL_MANIFEST: originalManifestName,
   };
+  // Current recorded1250 authority is qualified without any legacy injection.
+  run("current production grant/reservation authority (unmocked)", process.execPath, [
+    path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
+    "scripts/catalog-refresh-grant-policy.test.mjs", "scripts/acquisition-freshness-reservation.test.mjs",
+    "scripts/current-bounded-grant.test.mjs",
+  ], tupleEnv, exactSnapshot ? implementation : ROOT);
+  // The canonical431/453 manifests are historical600 fixtures. This separate lane
+  // regresses that predecessor with a confined constructor injection; its results
+  // do not qualify the current production grant or any live acquisition authority.
+  const historicalArgs = historicalManifest ? ["--experimental-test-module-mocks", "--import",
+    path.join(exactSnapshot ? implementation : ROOT, "scripts/test-helpers/historical-pilot-preload.mjs")] : [];
+  if (historicalManifest) tupleEnv.OPTION_B_HISTORICAL_REVIEWED_RUNTIME_ROOT_HASH = tuple.rootHash;
   if (exactSnapshot) {
     tupleEnv.OPTION_B_EXACT_TUPLE = "true";
     // The paired A/B connected proof needs this harness's exact pins; it is not a governed default test.
     const exactTests = ["scripts/freshness-exact-tuple-entry.node-test.mjs", "scripts/bounded-paired-entry.node-test.mjs",
       "scripts/freshness-pilot-environment-entry.node-test.mjs", "scripts/freshness-pilot-g3-connected.node-test.mjs",
-      "scripts/a6-standing-policy-cli.node-test.mjs", ...NODE_TESTS];
-    run("exact committed tuple node:test suite", process.execPath, ["--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
-  } else run("governed disposable node:test suite", process.execPath, ["--test", ...NODE_TESTS], tupleEnv);
+      "scripts/a6-standing-policy-cli.node-test.mjs", "scripts/historical-pilot-authority.node-test.mjs", ...NODE_TESTS];
+    run("historical600 regression against exact committed tuple (injected predecessor)", process.execPath, [...historicalArgs, "--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
+  } else run("historical600 disposable regression (injected predecessor)", process.execPath, [...historicalArgs, "--test", ...NODE_TESTS], tupleEnv);
   run("disposable pilot and authority suite", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
     "scripts/a6-authority-issuance.test.mjs",
