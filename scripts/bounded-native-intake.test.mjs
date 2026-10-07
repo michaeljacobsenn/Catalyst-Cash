@@ -147,7 +147,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map(target => [target.cardName, target]));
   const texts = Object.fromEntries(c.pilot.selectedRecords.map(r => [r.recordId, targets.get(r.cardName).claims.map(claim =>
     '<p>' + [...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0]].join(' ') + '</p>').join('')]));
-  const f = await createDisposableNativeRewards({ now, selected: c.pilot.selectedRecords.map(r => r.recordId), texts,
+  const f = await createDisposableNativeRewards({ now, historicalInventory: true, selected: c.pilot.selectedRecords.map(r => r.recordId), texts,
     watcherRuntimePackageRootHash: c.runtimeRootHash }); t.after(() => f.cleanup());
   let genericDebt, debtBefore;
   const bodies = Object.fromEntries(f.sources.map(source => [source.urls[0].url,
@@ -557,6 +557,7 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
         "<p>" + [...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0]].join(" ") + "</p>").join(""),
   ]));
   const f = await createDisposableNativeRewards({
+    historicalInventory: true,
     now, snapshot: pilot.applicationSnapshotCommit, selected: pilot.selectedRecords.map(record => record.recordId), texts,
     watcherRuntimePackageRootHash: c.runtimeRootHash,
   });
@@ -627,6 +628,7 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     ].join(" ") + "</p>").join(""),
   ]));
   const f = await createDisposableNativeRewards({
+    historicalInventory: true,
     now, snapshot: c.pilot.applicationSnapshotCommit, selected: c.pilot.selectedRecords.map(record => record.recordId),
     texts, watcherRuntimePackageRootHash: c.runtimeRootHash,
     adapterOverrides: { [mismatched.recordId]: "disposable-native-adapter-v1" },

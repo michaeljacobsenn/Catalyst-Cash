@@ -66,6 +66,11 @@ export function buildPilotBootstrapRecordRelease({
   catch (error) { fail("PILOT_APP_PLAN_INVALID", String(error?.message || error).slice(0, 300)); }
   const cohort = pilotCohortFromManifest(manifest);
   const { plan, projection } = projectPilotRecordWatchPlan({ appPlan, cohort, hashJson, generatedAt, identityPolicy });
+  const authorizedDenominator = manifest.policy?.globalRecordDenominator;
+  if (!Number.isSafeInteger(authorizedDenominator) || authorizedDenominator < 1
+    || plan.recordCount !== authorizedDenominator) {
+    fail("PILOT_RECORD_DENOMINATOR_DRIFTED", `${plan.recordCount} records; manifest authorizes ${authorizedDenominator}`);
+  }
   const guidance = pilotGuidance(hashJson);
   const receiptBridge = buildNativeRewardsBridgeCandidate({ generatedAt, recordContractHash: plan.recordContractHash,
     manifestId: EMPTY_BRIDGE_MANIFEST_ID,

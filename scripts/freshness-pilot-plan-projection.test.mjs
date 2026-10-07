@@ -8,7 +8,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { buildCatalogRecordWatchPlan, validateCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { historicalPilotInventoryPlan } from "./test-helpers/historical-pilot-inventory.mjs";
 import { reviewedSyntheticRecordBindings } from "./disposable-governed-tuple.mjs";
 import { createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
 import { verifyRecordReleaseCandidate } from "./freshness-record-release-candidate.mjs";
@@ -30,7 +31,9 @@ let tmp, f, appPlan, appPlanBytes, hashJson, reconciliationVersion, built;
 
 beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-plan-projection-")));
-  appPlan = await buildCatalogRecordWatchPlan({ generatedAt: NOW });
+  // This unchanged 339-authority suite regresses the pinned historical roster;
+  // historical-pilot-inventory.test.mjs separately proves current 341 refusal.
+  appPlan = historicalPilotInventoryPlan(await buildCatalogRecordWatchPlan({ generatedAt: NOW }), validateCatalogRecordWatchPlan);
   appPlanBytes = JSON.stringify(appPlan);
   // The fixture registers whatever plan its factory returns, after running the accepted
   // runtime's own `validateCatalogRecordWatchPlan` over it — so creating it at all is the

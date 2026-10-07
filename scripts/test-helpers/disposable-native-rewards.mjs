@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
-import { buildCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
+import { buildCatalogRecordWatchPlan, validateCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
+import { historicalPilotInventoryPlan } from "./historical-pilot-inventory.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "../freshness-pilot-anchor-build.mjs";
 import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
 import { validatePilotProofSpec } from "../freshness-pilot-proof-spec.mjs";
@@ -72,8 +73,10 @@ function counts(records) {
     uniqueSourceUrlCount: new Set(records.flatMap((r) => r.sourceCandidates.map((s) => s.url))).size };
 }
 
-async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOverrides = {}) {
-  const app = await buildCatalogRecordWatchPlan({ generatedAt: now });
+async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOverrides = {}, historicalInventory = false) {
+  const current = await buildCatalogRecordWatchPlan({ generatedAt: now });
+  // Only an explicitly historical fixture uses the pinned predecessor roster.
+  const app = historicalInventory ? historicalPilotInventoryPlan(current, validateCatalogRecordWatchPlan) : current;
   const records = app.records.filter((r) => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(r.surfaceId))
     .map((r) => {
       const ready = selected.includes(r.recordId);
@@ -121,7 +124,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
   });
   const base = { schemaVersion: 2, type: app.type, generatedAt: now, recordMetricVersion: app.recordMetricVersion,
     registryVersion: app.registryVersion, recordContractHash: app.recordContractHash, typedAdapterContractHash: app.typedAdapterContractHash,
-    maintainedSurfaceCount: 2, externalSurfaceCount: 2, nonExternalSurfaceCount: 0, recordCount: 339,
+    maintainedSurfaceCount: 2, externalSurfaceCount: 2, nonExternalSurfaceCount: 0, recordCount: records.length,
     counts: counts(records), surfaceSummaries, records, recordSetHash: hash(records),
     sourceUrlSetHash: hash([...new Set(records.flatMap((r) => r.sourceCandidates.map((s) => s.url)))].sort(ordered)) };
   return { ...base, planCanonicalHash: hash(base) };
@@ -130,7 +133,7 @@ async function nativePlan(now, selected, hash, sourceOverrides = {}, adapterOver
 export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   selected = ["rewards-card:quicksilver-cash-rewards"], texts = {}, sourceOverrides = {},
   recordExpiryOffsetsMs = {}, watcherRuntimePackageRootHash, adapterOverrides = {}, parent = os.tmpdir(), hostTrustFactory = null,
-  planFactory = null, realPages = {}, registrationPages = {}, proofSpecRecords = [], testReplayVerifier = true }) {
+  planFactory = null, realPages = {}, registrationPages = {}, proofSpecRecords = [], testReplayVerifier = true, historicalInventory = false }) {
   // A caller-owned parent keeps the state root inside a harness root that pins it; the
   // owner-only mode is what the paired TEST authority helper requires of an execution floor.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "option-b-native-proof-")));
@@ -179,7 +182,7 @@ export async function createDisposableNativeRewards({ now, snapshot: _snapshot,
   // `planFactory` supplies the plan from production code (the L3b projection over the real
   // catalog plan) instead of this fixture's own; the fixture then only captures and signs.
   const plan = planFactory ? await planFactory({ now, hashJson: hash })
-    : await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides);
+    : await nativePlan(now, selected, hash, sourceOverrides, adapterOverrides, historicalInventory);
   const recordControl = await native("lib/record-control.mjs");
   try {
     recordControl.validateCatalogRecordWatchPlan(plan);

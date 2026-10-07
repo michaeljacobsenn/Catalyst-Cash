@@ -206,6 +206,7 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
   assert.equal(result.binding.digest, exactTuple.digest);
   assert.deepEqual({ enabled: result.enabled, authority: result.authority }, { enabled: false, authority: "NONE" });
   const { claim, execution: selected, compiled } = result;
+  assert.ok(selected, JSON.stringify(result.outcome));
   assert.equal(selected.code, 0);
   assert.equal(selected.runtimeRoot, path.join(stage.directory, "runtime"), "the child ran from the staged sealed copy");
   for (const [key, value] of Object.entries({ admissionCanonicalHash: authenticated.admissionHash,

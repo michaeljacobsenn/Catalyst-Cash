@@ -30,6 +30,17 @@ if (process.env.OPTION_B_HISTORICAL_REVIEWED_RUNTIME_ROOT_HASH) {
   const { verifyRuntimePackageIntegrity: verifyRuntime } = await import(pathToFileURL(verifierPath).href);
   const rootHash = process.env.OPTION_B_HISTORICAL_REVIEWED_RUNTIME_ROOT_HASH;
   if (verifyRuntime({ root: process.env.OPTION_B_CANDIDATE_ROOT }).rootHash !== rootHash) throw new Error('HISTORICAL_RUNTIME_REGISTRATION_REFUSED');
+  // The explicit predecessor lane regresses its pinned 339-identity catalog as
+  // well as its 600-start grant. The unmocked current catalog remains 341.
+  const { historicalPilotInventoryPlan } = await import('./historical-pilot-inventory.mjs');
+  for (const root of new Set([app, process.env.OPTION_B_FROZEN_APP].filter(Boolean))) {
+    const planURL = pathToFileURL(path.join(root, 'scripts/catalog-record-watch-plan.mjs')).href;
+    const planModule = await import(planURL);
+    mock.module(planURL, { namedExports: { ...planModule,
+      buildCatalogRecordWatchPlan: async options => historicalPilotInventoryPlan(
+        await planModule.buildCatalogRecordWatchPlan(options), planModule.validateCatalogRecordWatchPlan),
+    } });
+  }
   const original = childProcess.spawn;
   childProcess.spawn = function (executable, args, options) {
     return original.call(this, executable, historicalRuntimeChildArgs(executable, args, options, { rootHash, verifyRuntime }), options);

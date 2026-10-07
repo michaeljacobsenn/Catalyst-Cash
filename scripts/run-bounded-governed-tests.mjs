@@ -273,7 +273,7 @@ try {
   run("current production grant/reservation authority (unmocked)", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
     "scripts/catalog-refresh-grant-policy.test.mjs", "scripts/acquisition-freshness-reservation.test.mjs",
-    "scripts/current-bounded-grant.test.mjs",
+    "scripts/current-bounded-grant.test.mjs", "scripts/historical-pilot-inventory.test.mjs",
   ], tupleEnv, exactSnapshot ? implementation : ROOT);
   // The canonical431/453 manifests are historical600 fixtures. This separate lane
   // regresses that predecessor with a confined constructor injection; its results
@@ -287,7 +287,7 @@ try {
     const exactTests = ["scripts/freshness-exact-tuple-entry.node-test.mjs", "scripts/bounded-paired-entry.node-test.mjs",
       "scripts/freshness-pilot-environment-entry.node-test.mjs", "scripts/freshness-pilot-g3-connected.node-test.mjs",
       "scripts/a6-standing-policy-cli.node-test.mjs", "scripts/historical-pilot-authority.node-test.mjs", ...NODE_TESTS];
-    run("historical600 regression against exact committed tuple (injected predecessor)", process.execPath, [...historicalArgs, "--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
+    run("historical600 grant and pinned339 catalog regression against exact committed tuple (injected predecessor)", process.execPath, [...historicalArgs, "--test", "--test-concurrency=1", ...exactTests], tupleEnv, implementation);
   } else run("historical600 disposable regression (injected predecessor)", process.execPath, [...historicalArgs, "--test", ...NODE_TESTS], tupleEnv);
   run("disposable pilot and authority suite", process.execPath, [
     path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=dot",
