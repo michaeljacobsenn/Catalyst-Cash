@@ -66,6 +66,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
     'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
     'lib/a6-pilot-allocation.mjs': 'shared/a6PilotAllocation.js',
+    'lib/a6-freshness-capacity.mjs': 'shared/a6FreshnessCapacity.js',
+    'lib/acquisition-freshness-reservation.mjs': 'scripts/acquisition-freshness-reservation.mjs',
     'lib/a6-pilot-scopes.mjs': 'shared/a6PilotScopes.js',
     'lib/a6-bounded-watcher-admission.mjs': 'scripts/a6-bounded-watcher-admission.mjs',
     'lib/a6-capture-standing-policy.mjs': 'shared/a6CaptureStandingPolicy.js',
@@ -76,6 +78,9 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     return [name, ['lib/acquisition-grant-ledger.mjs', 'lib/a6-bounded-watcher-admission.mjs'].includes(name)
       ? Buffer.from(bytes.toString('utf8').replace('../shared/a6PilotAllocation.js', './a6-pilot-allocation.mjs')
         .replace('../shared/a6PilotScopes.js', './a6-pilot-scopes.mjs'))
+      : name === 'lib/acquisition-freshness-reservation.mjs'
+        ? Buffer.from(bytes.toString('utf8').replace('../shared/a6FreshnessCapacity.js', './a6-freshness-capacity.mjs')
+          .replace('../shared/a6PilotScopes.js', './a6-pilot-scopes.mjs'))
       : name === 'lib/a6-pilot-allocation.mjs'
         ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs')) : bytes];
   }));

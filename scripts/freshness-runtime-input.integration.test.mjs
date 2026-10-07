@@ -58,7 +58,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // pre-resolution admission check of review B1), the new lib/pilot-cohort-manifest.mjs (byte-equal to
     // scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs) and the package manifest and candidate record.
     // Reproduced twice.
-    outputRootHash: "988d36002fa88c49c592d5405bd1c530f037f1ee49d508d5f55a85eccc16b749",
+    // Reproduced twice after packaging the approved general reservation guard: two new local
+    // dependencies and their manifest entries; existing runtime files are unchanged.
+    outputRootHash: "edf3b8e30d84ca0878b95aca6d418e9d675321bd99dce9fb6a4366c094a9e827",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
