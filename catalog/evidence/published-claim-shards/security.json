@@ -215,11 +215,26 @@
           "kind": "repo",
           "ref": "site/security.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/backup.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/securityKeys.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/backup.test.js",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-07",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-14",
       "status": "current"
     },
     {

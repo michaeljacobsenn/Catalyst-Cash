@@ -190,7 +190,7 @@
     {
       "canonicalPath": "site/faq.html",
       "path": "catalog/evidence/published-claim-shards/faq.json",
-      "sha256": "81403a33c973f3024965eedfd11e80772e254415aa8b071d4af4b383e2057cc3"
+      "sha256": "1d62d6b55aaf61e1ead02f7308fadf9599717d4632a0007b99cadd1f25a172df"
     },
     {
       "canonicalPath": "site/guide.html",
@@ -210,7 +210,7 @@
     {
       "canonicalPath": "site/privacy.html",
       "path": "catalog/evidence/published-claim-shards/privacy.json",
-      "sha256": "4ed8c41ad8b87062cf9bf5f5f0ddefb8ce6bc32a2ceaeb25b134c5fd38f628fc"
+      "sha256": "e2a874c06c1599fdc311445e78f7b5a8f305ad941475ac4848f6dd6e9e73ac5f"
     },
     {
       "canonicalPath": "site/ref.html",
@@ -220,7 +220,7 @@
     {
       "canonicalPath": "site/security.html",
       "path": "catalog/evidence/published-claim-shards/security.json",
-      "sha256": "4d1969f710f4c0bb34ad075dc0600064e9f9b3c698b87bcd8bb220a18e07bb3e"
+      "sha256": "e70752470117d9a49a2d533a3cebfa911f9f8fafe21d656022dc6fac5a0c9c35"
     },
     {
       "canonicalPath": "site/simple-safe-to-spend-replacement.html",
@@ -230,7 +230,7 @@
     {
       "canonicalPath": "site/terms.html",
       "path": "catalog/evidence/published-claim-shards/terms.json",
-      "sha256": "a0fbe52b009c15a9cfe08983f6e55adcaba537ab7e4c420cf98f661f9589d404"
+      "sha256": "d77789a564c41c22ca996e874ee5520cb8f0d2f4eec55086f1f2b595e324d407"
     },
     {
       "canonicalPath": "site/trust.html",
