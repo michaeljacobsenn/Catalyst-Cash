@@ -1,3 +1,4 @@
+import {V19_8_ID,V19_8_CHAIN_POLICY,readV19_7V45CompleteSelector} from "./catalog-full-owned-bonus-authorization.mjs";
 import { V19_7_ID, V19_7_CHAIN_POLICY, readV19_6CompleteSelector } from "./catalog-next-bonus-authorization.mjs";
 import { V19_5_ID, isActivatedSupersessionOrder, readV19_4CompleteSelector } from "./catalog-record-material-refresh-authorization.mjs";
 import { V19_6_ID, V19_6_CHAIN_POLICY, readV19_5CompleteSelector } from "./catalog-consolidated-bonus-authorization.mjs";
@@ -70,6 +71,7 @@ const RECONCILIATION_KEYS = Object.freeze([
 
 // Committed chain policies. A supersession id outside this map fails closed.
 export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
+  [V19_8_ID]: V19_8_CHAIN_POLICY,
   [V19_7_ID]: V19_7_CHAIN_POLICY,
   [V19_6_ID]: V19_6_CHAIN_POLICY,
   [V19_5_ID]: Object.freeze({
@@ -94,7 +96,7 @@ export const RECORD_SUPERSESSION_CHAIN = Object.freeze({
 
 // Adopted chain, in order. Empty until an operator adopts a supersession; the
 // v19.1 identity then governs the denominator exactly as before.
-export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID, V19_5_ID, V19_6_ID, V19_7_ID]);
+export const ADOPTED_RECORD_SUPERSESSIONS = Object.freeze(["catalog-record-supersession-v19.2", V19_3_ID, V19_5_ID, V19_6_ID, V19_7_ID, V19_8_ID]);
 
 // The external record denominator the adopted chain implies: the v19.1 target
 // plus every adopted supersession's replacement identities. Tests derive their
@@ -394,6 +396,9 @@ export function auditAdoptedRecordSupersessions({
         validationRegistry = historical.registry;
         validationSelector = historical.selectorResult;
       } catch (error) { errors.push(String(error.message)); break; }
+    }
+    if(supersessionId===V19_7_ID&&adopted[index+1]===V19_8_ID){
+      try{const historical=readV19_7V45CompleteSelector(readFile);validationRegistry=historical.registry;validationSelector=historical.selectorResult;}catch(error){errors.push(String(error.message));break;}
     }
     const result = validateRecordSupersessionArtifact({
       artifact,

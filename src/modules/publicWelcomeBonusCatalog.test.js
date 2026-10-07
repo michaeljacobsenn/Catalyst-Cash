@@ -63,11 +63,11 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("returns copies, not the live runtime array", () => {
     const first = getActivePublicWelcomeBonuses();
     first[0].rewardAmount = 9999;
-    const staged = first.find((bonus) => Array.isArray(bonus.spendStages));
-    staged.spendStages[0].rewardAmount = 1;
+    const matched = first.find((bonus) => bonus.cardMatchers?.[0]?.names?.length);
+    matched.cardMatchers[0].names[0] = "Mutated matcher";
     const second = getActivePublicWelcomeBonuses();
     expect(second[0].rewardAmount).not.toBe(9999);
-    expect(second.find((bonus) => bonus.id === staged.id).spendStages[0].rewardAmount).not.toBe(1);
+    expect(second.find((bonus) => bonus.id === matched.id).cardMatchers[0].names[0]).not.toBe("Mutated matcher");
   });
 
   it("normalizes bonus titles for display", () => {
@@ -142,8 +142,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       ["bonus:chase-southwest-premier-business-80000-3000-90", "Southwest Rapid Rewards Premier Business", 80000, "SOUTHWEST_RR", 3000, 90, "2026-10-04"],
       ["bonus:chase-southwest-performance-business-80000-5000-90", "Southwest Rapid Rewards Performance Business", 80000, "SOUTHWEST_RR", 5000, 90, "2026-10-04"],
       ["bonus:chase-world-of-hyatt-business-70000-7000-90", "World of Hyatt Business", 70000, "HYATT_POINTS", 7000, 90, "2026-09-11"],
-      ["bonus:bofa-business-advantage-unlimited-cash-500-5000-90", "Business Advantage Unlimited Cash Rewards Mastercard", 500, "CASH", 5000, 90],
-      ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90, "2026-09-11"],
+      ["bonus:bofa-business-advantage-unlimited-cash-500-5000-90", "Business Advantage Unlimited Cash Rewards Mastercard", 500, "CASH", 5000, 90, "2026-10-05"],
+      ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90, "2026-10-05"],
     ];
 
     for (const [id, cardName, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-14"] of expected) {
@@ -192,12 +192,12 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("does not match the business customized-cash bonus to the personal card name", () => {
     const personalMatches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "personal-customized-cash", institution: "Bank of America", name: "Customized Cash Rewards Mastercard Credit Card" },
-    ], new Date("2026-09-12T12:00:00Z"));
+    ], new Date("2026-10-06T12:00:00Z"));
     expect(personalMatches.some((bonus) => bonus.id === "bonus:bofa-business-advantage-customized-cash-500-5000-90")).toBe(false);
 
     const businessMatches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "business-customized-cash", institution: "Bank of America", name: "Business Advantage Customized Cash Rewards Mastercard" },
-    ], new Date("2026-09-12T12:00:00Z"));
+    ], new Date("2026-10-06T12:00:00Z"));
     expect(businessMatches.some((bonus) => bonus.id === "bonus:bofa-business-advantage-customized-cash-500-5000-90")).toBe(true);
   });
 });
@@ -348,7 +348,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       ["bonus:chase-united-club-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
       ["bonus:chase-united-business-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
       ["bonus:chase-united-club-business-90000-5000-90", "Chase", 90000, "UNITED_MILES", 5000, 90, "2026-10-04"],
-      ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90, "2026-09-11"],
+      ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90, "2026-10-05"],
       ["bonus:citi-aadvantage-business-65000-4000-120", "Citi", 65000, "AA_AADVANTAGE", 4000, 120],
       ["bonus:chase-world-of-hyatt-30000-3000-90", "Chase", 30000, "HYATT_POINTS", 3000, 90, "2026-10-04"],
     ];
@@ -382,7 +382,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
     ]));
     const refreshedTravel = getBrowseablePublicWelcomeBonusesForCards([
       { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },
-    ], new Date("2026-09-12T12:00:00Z"));
+    ], new Date("2026-10-06T12:00:00Z"));
     expect(refreshedTravel.map((bonus) => bonus.id)).toContain("bonus:bofa-business-advantage-travel-50000-5000-90");
   });
 

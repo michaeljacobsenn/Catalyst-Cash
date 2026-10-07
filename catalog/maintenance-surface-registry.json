@@ -3,7 +3,7 @@
   "registryVersion": "2026-07-28.5",
   "recordMetricVersion": "catalog-external-records-v4",
   "surfaceContractPath": "catalog/surface-contract.json",
-  "typedRecordAdapterPinsPath": "catalog/typed-record-adapter-pins-v19.7.json",
+  "typedRecordAdapterPinsPath": "catalog/typed-record-adapter-pins-v19.8.json",
   "nonExternalMaintenancePoliciesPath": "catalog/non-external-maintenance-policies.json",
   "maintenanceReclassificationPath": "catalog/record-maintenance-reclassification-v19.1.json",
   "policy": {
@@ -208,8 +208,8 @@
         }
       ],
       "idStrategy": "catalog row or retained tombstone id",
-      "expectedCount": 169,
-      "expectedIdHash": "1e035c062be5072e152e32bffe294a3372b734d30bf88842cf614ca11833cc26",
+      "expectedCount": 171,
+      "expectedIdHash": "d0845cc6c9999037e10b1990c8ea21b42b1e2333debe30b88c29a62760739363",
       "exclusions": [],
       "tombstones": [
         {
@@ -223,6 +223,8 @@
             "bonus:amex-delta-reserve-100000-5000-180",
             "bonus:amex-delta-reserve-business-80000-10000-180",
             "bonus:amex-gold-100000-6000-180",
+            "bonus:amex-marriott-bevy-135000-7000-180",
+            "bonus:amex-marriott-brilliant-150000-8000-180",
             "bonus:andrews-titanium-10000-1500-90",
             "bonus:barclays-princess-20000-1000-90",
             "bonus:capital-one-savor-250-500-90",
@@ -252,7 +254,7 @@
             "bonus:us-bank-cash-plus-250-1000-90",
             "bonus:wells-fargo-active-cash-200-500-90"
           ],
-          "expectedIdHash": "96de94a4728bf1ab31185480ac661611c63ad6dbb3d6f913fe69d2e0ed90cb9f"
+          "expectedIdHash": "0791b4d18e8973ba6fa2ed9e8af5a165422b867ae84e04ac787cb22974bf492b"
         }
       ]
     },

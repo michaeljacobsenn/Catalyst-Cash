@@ -22,7 +22,7 @@ export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
   "bonus:andrews-titanium-10000-1500-90",
   "bonus:barclays-princess-20000-1000-90",
   "bonus:us-bank-business-altitude-connect-75000-6000-180",
-  "bonus:chase-sapphire-preferred-100000-5000-90", "bonus:chase-world-of-hyatt-business-60000-5000-90", "bonus:chase-freedom-flex-200-500-90", "bonus:chase-ink-business-cash-1000-8000-120", "bonus:chase-ink-business-unlimited-1000-8000-120", "bonus:capital-one-savor-250-500-90", "bonus:wells-fargo-active-cash-200-500-90", "bonus:us-bank-cash-plus-250-1000-90", "bonus:chase-marriott-bonvoy-bold-60000-1000-90", "bonus:chase-ihg-premier-140000-3000-90", "bonus:chase-ihg-traveler-80000-2000-90", "bonus:td-business-solutions-400-3000-90", "bonus:chase-ihg-premier-business-140000-4000-90", "bonus:chase-southwest-premier-business-60000-3000-90", "bonus:chase-united-business-100000-5000-90", "bonus:chase-united-club-business-100000-5000-90", "bonus:chase-united-explorer-50000-3000-90", "bonus:chase-united-quest-60000-4000-90", "bonus:chase-united-gateway-30000-1000-90", "bonus:chase-united-club-infinite-80000-5000-90", "bonus:chase-aeroplan-60000-3000-90", "bonus:chase-world-of-hyatt-45000-5000-90", "bonus:navy-federal-flagship-35000-3500-90", "bonus:amex-delta-gold-business-60000-4000-180", "bonus:amex-delta-platinum-business-70000-6000-180", "bonus:amex-delta-reserve-business-80000-10000-180", "bonus:us-bank-altitude-go-20000-1000-90", "bonus:us-bank-altitude-connect-20000-1000-90", "bonus:amex-delta-gold-80000-2000-180", "bonus:amex-delta-platinum-90000-3000-180", "bonus:amex-delta-reserve-100000-5000-180",
+  "bonus:chase-sapphire-preferred-100000-5000-90", "bonus:chase-world-of-hyatt-business-60000-5000-90", "bonus:chase-freedom-flex-200-500-90", "bonus:chase-ink-business-cash-1000-8000-120", "bonus:chase-ink-business-unlimited-1000-8000-120", "bonus:capital-one-savor-250-500-90", "bonus:wells-fargo-active-cash-200-500-90", "bonus:us-bank-cash-plus-250-1000-90", "bonus:chase-marriott-bonvoy-bold-60000-1000-90", "bonus:chase-ihg-premier-140000-3000-90", "bonus:chase-ihg-traveler-80000-2000-90", "bonus:td-business-solutions-400-3000-90", "bonus:chase-ihg-premier-business-140000-4000-90", "bonus:chase-southwest-premier-business-60000-3000-90", "bonus:chase-united-business-100000-5000-90", "bonus:chase-united-club-business-100000-5000-90", "bonus:chase-united-explorer-50000-3000-90", "bonus:chase-united-quest-60000-4000-90", "bonus:chase-united-gateway-30000-1000-90", "bonus:chase-united-club-infinite-80000-5000-90", "bonus:chase-aeroplan-60000-3000-90", "bonus:chase-world-of-hyatt-45000-5000-90", "bonus:navy-federal-flagship-35000-3500-90", "bonus:amex-delta-gold-business-60000-4000-180", "bonus:amex-delta-platinum-business-70000-6000-180", "bonus:amex-delta-reserve-business-80000-10000-180", "bonus:us-bank-altitude-go-20000-1000-90", "bonus:us-bank-altitude-connect-20000-1000-90", "bonus:amex-delta-gold-80000-2000-180", "bonus:amex-delta-platinum-90000-3000-180", "bonus:amex-delta-reserve-100000-5000-180", "bonus:amex-marriott-brilliant-150000-8000-180", "bonus:amex-marriott-bevy-135000-7000-180",
 ]);
 const RETIRED_PUBLIC_WELCOME_BONUS_ID_SET = new Set(RETIRED_PUBLIC_WELCOME_BONUS_IDS);
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -597,22 +597,18 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Amex terms showed 175,000 Hilton points after $6,000 in 6 months. Offer ends July 29, 2026 at 11:59 PM MST.",
   },
   {
-    id: "bonus:amex-marriott-brilliant-150000-8000-180",
+    id: "bonus:amex-marriott-brilliant-100000-6000-180",
     issuer: "American Express",
     cardName: "Marriott Bonvoy Brilliant American Express Card",
     title: "Marriott Bonvoy Brilliant welcome offer",
-    rewardAmount: 150000,
+    rewardAmount: 100000,
     rewardCurrency: "MARRIOTT_BONVOY",
-    spendRequired: 8000,
+    spendRequired: 6000,
     spendWindowDays: 180,
-    spendStages: [
-      { rewardAmount: 100000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 6000, spendWindowDays: 180 },
-      { rewardAmount: 50000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 8000, incrementalSpendRequired: 2000, spendWindowDays: 180 },
-    ],
-    verifiedAt: "2026-07-26",
+    verifiedAt: "2026-10-05", supersedesId: "bonus:amex-marriott-brilliant-150000-8000-180",
     source: "https://www.marriott.com/credit-cards/american-express-credit-cards.mi",
     cardMatchers: [{ issuer: "American Express", names: ["Marriott Bonvoy Brilliant", "Bonvoy Brilliant"] }],
-    notes: "Official Marriott page showed 100,000 points after $6,000 plus 50,000 more after an additional $2,000, all within 6 months (150,000 points after $8,000 total).",
+    notes: "Marriott's current Brilliant card section showed 100,000 bonus points after $6,000 in purchases within the first 6 months. The prior additional 50,000-point spending stage is absent from this current offer.",
   },
   {
     id: "bonus:amex-business-platinum-300000-20000-90",
@@ -1235,6 +1231,7 @@ function copyPublicWelcomeBonuses(bonuses = BUNDLED_PUBLIC_WELCOME_BONUSES) {
     ...bonus,
     title: bonus.displayTitle ?? formatPublicWelcomeBonusTitle(bonus.title),
     issuer: bonus.displayIssuer ?? formatPublicWelcomeBonusTitle(bonus.issuer),
+    ...(Array.isArray(bonus.cardMatchers) ? { cardMatchers: bonus.cardMatchers.map((matcher) => ({ ...matcher, names: [...matcher.names] })) } : {}),
     ...(Array.isArray(bonus.spendStages) ? { spendStages: bonus.spendStages.map((stage) => ({ ...stage })) } : {}),
     ...(bonus.redemptionValue ? {
       redemptionValue: {

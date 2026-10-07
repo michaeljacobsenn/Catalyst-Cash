@@ -260,13 +260,13 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     rewardCurrency: "CASH",
     spendRequired: 5000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-14",
+    verifiedAt: "2026-10-05",
     source: "https://business.bankofamerica.com/en/credit-cards",
     cardMatchers: [
       { issuer: "Bank of America", names: ["Business Advantage Unlimited Cash Rewards Mastercard", "Business Advantage Unlimited Cash Rewards"] },
       { issuer: "Merrill", names: ["Business Advantage Unlimited Cash Rewards Mastercard", "Business Advantage Unlimited Cash Rewards"] },
     ],
-    notes: "Bank of America's ordered online-offer terms showed a $500 cash rewards bonus after $5,000 in net purchases within 90 days of account opening.",
+    notes: "Bank of America's Unlimited product-owned online-only terms showed a $500 cash rewards bonus after $5,000 in purchases within 90 days of account opening. This offer may not be available in a financial center or by phone.",
   },
   {
     id: "bonus:bofa-business-advantage-customized-cash-500-5000-90",
@@ -277,13 +277,13 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     rewardCurrency: "CASH",
     spendRequired: 5000,
     spendWindowDays: 90,
-    verifiedAt: "2026-09-11",
+    verifiedAt: "2026-10-05",
     source: "https://business.bankofamerica.com/en/credit-cards/business-advantage-customized-cash-rewards",
     cardMatchers: [
       { issuer: "Bank of America", names: ["Business Advantage Customized Cash Rewards Mastercard", "Business Advantage Customized Cash Rewards"] },
       { issuer: "Merrill", names: ["Business Advantage Customized Cash Rewards Mastercard", "Business Advantage Customized Cash Rewards"] },
     ],
-    notes: "Bank of America's card-specific online offer terms showed a $500 cash rewards bonus after $5,000 in purchases within 90 days of account opening.",
+    notes: "Bank of America's Customized product-owned online-only terms showed a $500 cash rewards bonus after $5,000 in purchases within 90 days of account opening. This offer may not be available in a financial center or by phone.",
   },
   {
     id: "bonus:bofa-atmos-ascent-70000-2500-90",
@@ -411,13 +411,13 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     rewardCurrency: "BOFA_POINTS",
     spendRequired: 5000,
     spendWindowDays: 90,
-    verifiedAt: "2026-09-11",
+    verifiedAt: "2026-10-05",
     source: "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards",
     cardMatchers: [
       { issuer: "Bank of America", names: ["Business Advantage Travel Rewards World Mastercard", "Business Advantage Travel Rewards World Mastercard®", "Business Advantage Travel Rewards"] },
       { issuer: "Merrill", names: ["Business Advantage Travel Rewards World Mastercard", "Business Advantage Travel Rewards World Mastercard®", "Business Advantage Travel Rewards"] },
     ],
-    notes: "Bank of America's online-only offer showed 50,000 points after $5,000 in 90 days, redeemable for a $500 statement credit toward travel or dining purchases.",
+    notes: "Bank of America's card-specific online-only offer showed 50,000 points after $5,000 in purchases in the first 90 days, explicitly redeemable for a $500 statement credit toward travel or dining. The family-page modal differs; this record binds the card-specific offer.",
   },
   {
     id: "bonus:citi-aadvantage-business-65000-4000-120",

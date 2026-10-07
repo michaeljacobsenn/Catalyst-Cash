@@ -12,7 +12,7 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     ["bonus:bofa-ncl-20000-1000-90", "Bank of America", 200, "CASH", 1000, 90],
     ["bonus:bofa-royal-one-30000-1500-90", "Bank of America", 300, "CASH", 1500, 90],
     ["bonus:bofa-royal-one-plus-60000-2500-90", "Bank of America", 600, "CASH", 2500, 90],
-    ["bonus:amex-marriott-bevy-135000-7000-180", "American Express", 135000, "MARRIOTT_BONVOY", 7000, 180, "2026-07-26"],
+    ["bonus:amex-marriott-bevy-85000-5000-180", "American Express", 85000, "MARRIOTT_BONVOY", 5000, 180, "2026-10-05"],
     ["bonus:amex-hilton-business-130000-8000-180", "American Express", 130000, "HILTON_HONORS", 8000, 180, "2026-07-26"],
     ["bonus:becu-cash-back-200-2000-90", "Becu", 200, "CASH", 2000, 90, "2026-10-04"],
     ["bonus:keybank-business-rewards-100000-1000-60", "Keybank", 200, "CASH", 1000, 60],
@@ -67,7 +67,7 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     ["bonus:chase-ink-business-premier-1000-10000-90", "2026-10-04"],
     ["bonus:capital-one-venture-x-business-150000-30000-90", "2026-10-04"],
     ["bonus:amex-gold-100000-8000-180", "2026-07-26"],
-    ["bonus:amex-marriott-brilliant-150000-8000-180", "2026-07-26"],
+    ["bonus:amex-marriott-brilliant-100000-6000-180", "2026-10-05"],
     ["bonus:bofa-unlimited-cash-200-1000-90", "2026-07-19"],
     ["bonus:bofa-travel-rewards-25000-1000-90", "2026-07-18"],
     ["bonus:bofa-premium-rewards-elite-75000-5000-90", "2026-07-18"],
@@ -78,10 +78,8 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     expect(byId.get(id)?.verifiedAt).toBe(verifiedAt);
   }
 
-  expect(byId.get("bonus:amex-marriott-bevy-135000-7000-180").spendStages).toEqual([
-    { rewardAmount: 85000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 5000, spendWindowDays: 180 },
-    { rewardAmount: 50000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 7000, incrementalSpendRequired: 2000, spendWindowDays: 180 },
-  ]);
+  expect(byId.get("bonus:amex-marriott-bevy-85000-5000-180")).not.toHaveProperty("spendStages");
+  expect(byId.has("bonus:amex-marriott-bevy-135000-7000-180")).toBe(false);
   expect(byId.get("bonus:amex-hilton-business-130000-8000-180")).toMatchObject({
     endsAtInstant: "2026-07-30T06:59:00.000Z",
     annualFee: { firstYearAmountUsd: 0, ongoingAmountUsd: 195, introductoryPeriodMonths: 12 },

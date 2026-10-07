@@ -1,3 +1,4 @@
+import {V46_ID,V19_8_ID,validateFullOwnedBonusAuthorization} from "./catalog-full-owned-bonus-authorization.mjs";
 import { V45_ID, validateReservationPointsAuthorization } from "./catalog-reservation-points-authorization.mjs";
 import { V44_ID, V19_7_ID, validateNextBonusAuthorization } from "./catalog-next-bonus-authorization.mjs";
 import { V42_ID, validateMaterialBonusCensusAuthorization } from "./catalog-census-material-bonus-authorization.mjs";
@@ -143,6 +144,7 @@ function sameSet(actual, expected) {
   return Array.isArray(actual) && stable(actual.map(stable).sort()) === stable(expected.map(stable).sort());
 }
 export function validateRecordSupersessionAuthorization(artifact) {
+  if(artifact?.supersessionId===V19_8_ID)return validateFullOwnedBonusAuthorization(artifact);
   if (artifact?.supersessionId === V19_7_ID) return validateNextBonusAuthorization(artifact);
   if (artifact?.supersessionId === V19_6_ID) return validateConsolidatedBonusAuthorization(artifact);
   if (artifact?.supersessionId === V19_5_ID) return validateMaterialRecordRefreshAuthorization(artifact);
@@ -255,6 +257,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if(artifact.migrationId===V46_ID)return validateFullOwnedBonusAuthorization(artifact);
   if (artifact.migrationId === V45_ID) return validateReservationPointsAuthorization(artifact);
   if (artifact.migrationId === V44_ID) return validateNextBonusAuthorization(artifact);
   if (artifact.migrationId === V43_ID) return validateConsolidatedBonusAuthorization(artifact);
