@@ -58,9 +58,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // pre-resolution admission check of review B1), the new lib/pilot-cohort-manifest.mjs (byte-equal to
     // scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs) and the package manifest and candidate record.
     // Reproduced twice.
-    // Reproduced twice after packaging the approved general reservation guard: two new local
-    // dependencies and their manifest entries; existing runtime files are unchanged.
-    outputRootHash: "edf3b8e30d84ca0878b95aca6d418e9d675321bd99dce9fb6a4366c094a9e827",
+    // Reproduced twice with the reservation/capacity and catalog admission policy dependencies.
+    // Adding the byte-identical policy changes only that module and the runtime manifest.
+    outputRootHash: "8746e7cb8e869f413f06859954529c323bbf9ba3d9519f0f8e8d6940d341c7f7",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

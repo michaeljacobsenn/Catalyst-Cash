@@ -65,6 +65,7 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     'lib/catalog-signing-keys.mjs': 'shared/catalogSigningKeys.js',
     'lib/acquisition-grant-ledger.mjs': 'scripts/acquisition-grant-ledger.mjs',
     'lib/acquisition-approved-extension.mjs': 'scripts/acquisition-approved-extension.mjs',
+    'lib/catalog-refresh-grant-policy.mjs': 'scripts/catalog-refresh-grant-policy.mjs',
     'lib/a6-pilot-allocation.mjs': 'shared/a6PilotAllocation.js',
     'lib/a6-freshness-capacity.mjs': 'shared/a6FreshnessCapacity.js',
     'lib/acquisition-freshness-reservation.mjs': 'scripts/acquisition-freshness-reservation.mjs',
