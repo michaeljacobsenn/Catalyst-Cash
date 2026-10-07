@@ -1,5 +1,5 @@
 // The L3b plan projection and bootstrap release, over the REAL inputs: the catalog plan built in
-// this checkout and the committed pilot manifest. The oracles are the accepted runtime's own plan
+// this checkout and the reviewed inactive synthetic binding of the committed pilot manifest. The oracles are the accepted runtime's own plan
 // validator (run by the fixture on the plan it registers) and its own record-release reader (the
 // empty-closure verification). The end-to-end registration of this bootstrap into a pilot state
 // root, and a day run against it, is qualified in the exact lane
@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { reviewedSyntheticRecordBindings } from "./disposable-governed-tuple.mjs";
 import { createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
 import { verifyRecordReleaseCandidate } from "./freshness-record-release-candidate.mjs";
 import { writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
@@ -20,7 +21,10 @@ import {
 
 const NOW = new Date(Date.now() - 60_000).toISOString();
 const SNAPSHOT = "e".repeat(39) + "7";
-const MANIFEST = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url), "utf8"));
+const HISTORICAL_BYTES = fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url), "utf8");
+const HISTORICAL = JSON.parse(HISTORICAL_BYTES);
+const SYNTHETIC = { mode: "LOCAL_SYNTHETIC_PREP", enabled: false, transport: "SYNTHETIC_ONLY", runtimeAI: 0 };
+const MANIFEST = { ...structuredClone(HISTORICAL), selectedRecords: reviewedSyntheticRecordBindings(HISTORICAL, SYNTHETIC) };
 const key = (row) => row.surfaceId + "\u0000" + row.recordId;
 let tmp, f, appPlan, appPlanBytes, hashJson, reconciliationVersion, built;
 
@@ -58,6 +62,46 @@ const refuses = (thunk, code) => {
 };
 
 describe("the pilot plan, projected from the real catalog plan", () => {
+  it("refuses the obsolete production selection while the reviewed inactive binding preserves the exact scope", () => {
+    refuses(() => project({ cohort: pilotCohortFromManifest(HISTORICAL) }), "PILOT_COHORT_RECORD_DRIFTED");
+    expect(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url), "utf8")).toBe(HISTORICAL_BYTES);
+    expect(MANIFEST.accounting).toEqual(HISTORICAL.accounting);
+    expect(MANIFEST.policy).toEqual(HISTORICAL.policy);
+    expect(MANIFEST.sourceGroups).toEqual(HISTORICAL.sourceGroups);
+    expect(MANIFEST.selectedRecords.map(row => row.recordId)).toEqual(HISTORICAL.selectedRecords.map(row => row.recordId));
+    const changed = [];
+    for (const [index, row] of MANIFEST.selectedRecords.entries()) {
+      const old = HISTORICAL.selectedRecords[index];
+      if (JSON.stringify(row.requiredAssertions) !== JSON.stringify(old.requiredAssertions)) {
+        changed.push(row.recordId);
+        expect(row.retainedPreparation).toBeNull();
+        expect(row.requiredAssertions.filter(value => value.fieldPath !== "/currency"))
+          .toEqual(old.requiredAssertions.filter(value => value.fieldPath !== "/currency"));
+      } else {
+        expect(row.recordValueHash).toBe(old.recordValueHash);
+        expect(row.retainedPreparation).toEqual(old.retainedPreparation);
+      }
+      expect(row.sourceUrl).toBe(old.sourceUrl);
+      expect(row.sourceAuthority).toBe(old.sourceAuthority);
+      expect(row.freshnessSlaDays).toBe(old.freshnessSlaDays);
+    }
+    expect(changed).toEqual(["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"]);
+  });
+
+  it.each([{ enabled: true }, { transport: "PINNED_HTTPS" }, { runtimeAI: 1 }])(
+    "refuses an active, networked, or AI tuple: %j", change => {
+      expect(() => reviewedSyntheticRecordBindings(HISTORICAL, { ...SYNTHETIC, ...change }))
+        .toThrow("reviewed record binding requires inactive synthetic tuple");
+    });
+
+  it.each(["fact", "source", "order"])("refuses an altered historical predecessor: %s", fault => {
+    const changed = structuredClone(HISTORICAL);
+    if (fault === "fact") changed.selectedRecords[0].requiredAssertions[0].value = "unreviewed";
+    if (fault === "source") changed.selectedRecords[0].sourceUrl += "?other=1";
+    if (fault === "order") changed.selectedRecords.reverse();
+    expect(() => reviewedSyntheticRecordBindings(changed, SYNTHETIC)).toThrow("reviewed historical record changed");
+  });
+
   it("keeps every record of both surfaces, carries identity, values, sources and debt, and the runtime registers it", () => {
     const { plan, projection } = project();
     const scoped = appPlan.records.filter((record) => PILOT_PLAN_SURFACES.includes(record.surfaceId));

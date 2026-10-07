@@ -7,7 +7,7 @@ import {
   buildDisposableContract,
   buildDisposableSelector,
   canonicalHash,
-  deriveDisposableManifest,
+  deriveDisposableManifest, reviewedSyntheticRecordBindings,
   sha256,
   verifyReviewedCandidate,
   writeDisposableSelector,
@@ -102,6 +102,7 @@ function selectorConstructorTransformations(original, { rootHash, manifestDigest
 
 function expectedFixtureManifest(original, reviewed, exactTuple, ledgerPath, ledgerBytes) {
   const { manifestDigest: _ignored, ...body } = structuredClone(original);
+  body.selectedRecords = reviewedSyntheticRecordBindings(original, exactTuple);
   body.applicationSnapshotCommit = exactTuple.application.commit;
   const overlayFiles = Object.fromEntries(Object.keys(body.applicationSnapshot.overlayFiles).map(name => {
     const entry = exactTuple.application.files[name];

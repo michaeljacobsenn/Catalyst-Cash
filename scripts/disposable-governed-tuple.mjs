@@ -109,6 +109,28 @@ export async function verifyReviewedCandidate({ candidateRoot, implementationRoo
   });
 }
 
+// Current source facts are admitted only for inactive synthetic qualification. Historical
+// production manifests and retained proofs remain untouched; the real plan projection still
+// verifies every rebound assertion against the exact checkout.
+export function reviewedSyntheticRecordBindings(original, exactTuple) {
+  if (original.manifestDigest !== "3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7") {
+    return structuredClone(original.selectedRecords);
+  }
+  if (!exactTuple || exactTuple.mode !== "LOCAL_SYNTHETIC_PREP" || exactTuple.enabled !== false
+    || exactTuple.transport !== "SYNTHETIC_ONLY" || exactTuple.runtimeAI !== 0) {
+    fail("reviewed record binding requires inactive synthetic tuple");
+  }
+  const bytes = fs.readFileSync(new URL("./test-fixtures/current-ten-record-qualification-v46.json", import.meta.url));
+  if (sha256(bytes) !== "1a953faa342365b3fda9dbeeb4d20cc9fcba5bcc899ccfb4ec876b0c098ee9c4") fail("reviewed record fixture changed");
+  const fixture = JSON.parse(bytes);
+  if (fixture.rows.length !== original.selectedRecords.length) fail("reviewed record roster changed");
+  return original.selectedRecords.map((row, index) => {
+    const binding = fixture.rows[index];
+    if (binding.recordId !== row.recordId || canonicalHash(row) !== binding.beforeRowHash) fail("reviewed historical record changed");
+    return { ...structuredClone(row), ...structuredClone(binding.fields) };
+  });
+}
+
 export function deriveDisposableManifest(original, tuple, { ledgerPath = null } = {}) {
   const { manifestDigest: originalDigest, ...body } = structuredClone(original);
   // The roster is exactly one approved scope. A historical manifest is the ten-record scope at the 431 baseline; a
@@ -132,6 +154,7 @@ export function deriveDisposableManifest(original, tuple, { ledgerPath = null } 
     fail("successor manifest executable pins differ from this exact tuple");
   }
   if (tuple.exactTuple) {
+    if (!successor) body.selectedRecords = reviewedSyntheticRecordBindings(original, tuple.exactTuple);
     body.applicationSnapshotCommit = tuple.exactTuple.application.commit;
     const overlayFiles = Object.fromEntries(Object.keys(body.applicationSnapshot.overlayFiles).map(name => {
       const entry = tuple.exactTuple.application.files[name];
