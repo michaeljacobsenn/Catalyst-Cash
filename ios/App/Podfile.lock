@@ -1,7 +1,7 @@
 PODS:
   - AparajitaCapacitorBiometricAuth (10.0.0):
     - Capacitor
-  - Capacitor (7.6.0):
+  - Capacitor (7.6.9):
     - CapacitorCordova
   - CapacitorApp (7.1.2):
     - Capacitor
@@ -9,7 +9,7 @@ PODS:
     - Capacitor
   - CapacitorCommunityAppleSignIn (7.1.0):
     - Capacitor
-  - CapacitorCordova (7.6.0)
+  - CapacitorCordova (7.6.9)
   - CapacitorFilesystem (7.1.8):
     - Capacitor
     - IONFilesystemLib (~> 1.1.1)
@@ -94,24 +94,24 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@revenuecat/purchases-capacitor"
 
 SPEC CHECKSUMS:
-  AparajitaCapacitorBiometricAuth: 4932b9d9cbcd7ffeacefdfdfd9f9fd5ef06cd253
-  Capacitor: 9251cf0e689bfcc0f8ddc9bae2267108019d9de0
-  CapacitorApp: 6b89831465d6bc99bc89779b1b7f5327e33011ce
-  CapacitorBrowser: d0a1ab6a22835100eb6a203a54571d11f82bf7a7
-  CapacitorCommunityAppleSignIn: 59bc8ade5677e6ea60a14bdca8d3f4bdc91069e2
-  CapacitorCordova: f163aa2e84b79efc54d6a75b305bc7e05fb80c5d
-  CapacitorFilesystem: f54cd6b76be06fa7ceb219cf313d32e0d626ea87
-  CapacitorHaptics: f3970ecc1f07b13fd2ffe12ffc5fc98d4f48d6a2
-  CapacitorLocalNotifications: ae0b5008877d68731d693156fe21d786d30a4feb
-  CapacitorPreferences: d82a7e3b95fcab43a553268b803356522910d153
-  CapacitorSecureStoragePlugin: a4b8ec11c5347dd9d74f04b867e24e8786a76428
-  CapacitorShare: 14b5d7f0a2c6de86dcad8995da80fb707ee32f62
-  CapacitorSplashScreen: b3d12b4324d93ce605fe57f05a199ade7f26189e
-  CapacitorStatusBar: b4bdcf487553983ffc68d81dfe1668bacb48252f
+  AparajitaCapacitorBiometricAuth: 1ae24ba90d7977dffb4bc9040f374a807a510c98
+  Capacitor: 46067d1c8df89760dbed78780d436327d588c726
+  CapacitorApp: f01a913211780e0718dae9750442c3e23f96e106
+  CapacitorBrowser: affdd32ab6a1822942eb55095b3c5ecf3f656a9d
+  CapacitorCommunityAppleSignIn: 271cb2860576fd2961508bbfa7a82117d93eadca
+  CapacitorCordova: 2080fc0d6bfbc9dcc0e6d88e77fa624190d343ca
+  CapacitorFilesystem: c63fc54df41e5a6761785a7f3c49dc696c22e296
+  CapacitorHaptics: bf3f58fc5dc7975a7ad5b7c725e5bb5bd435ae81
+  CapacitorLocalNotifications: 2e3f5b717ec9cd2bd64d93c99a9470941e1c80be
+  CapacitorPreferences: 69d9991307507aeab8ef8019c10b9babfda0e9ca
+  CapacitorSecureStoragePlugin: d083ff28d9ba5bc74924b9bcf9754ea605016b63
+  CapacitorShare: 25f7fc5dd0e4edbde5d6801c6de5d14a8b450a41
+  CapacitorSplashScreen: 409eeaaeac603d264f209c0fcb718aa22fe1f7bb
+  CapacitorStatusBar: 6de542f202c0dd3f9d0a73b240d4c9d3dddc49b4
   IONFilesystemLib: dfa8706539ac9ab77ccfd6e5b3830ce9b5e57f6c
   PurchasesHybridCommon: 097af88db3cb39b415bef2f3140e6b3324899756
   RevenueCat: 72d1e14966339bf38c41d9b2841ef64c8fd79646
-  RevenuecatPurchasesCapacitor: a7245dac92513f929db56f74dfe99baefa55060b
+  RevenuecatPurchasesCapacitor: 691a18ebcfed0100a041e4cba91ba9ae8787b1a7
   SwiftKeychainWrapper: 807ba1d63c33a7d0613288512399cd1eda1e470c
 
 PODFILE CHECKSUM: b131ed0c9515874b26cc6d6bcb10c4fd93dd6452
