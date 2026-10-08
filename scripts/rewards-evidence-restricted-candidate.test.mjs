@@ -6,11 +6,12 @@
 // substitution for the network) at their own retrieval instant. The "capture instant" receipt
 // below is a TEST reading at that time, never current and never adoptable.
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+import { REWARDS_EVIDENCE_RECEIPT as CURRENT_REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import {
   HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS,
@@ -31,6 +32,7 @@ import { testPilotDelivery } from "./test-helpers/test-pilot-delivery.mjs";
 import { applyIsolatedPilotDelivery } from "../src/modules/ota/a6IsolatedPilotDelivery.js";
 import { getActiveRewardsEvidenceReceipt, resetRewardsCatalogToBundled } from "../src/modules/rewardsCatalog.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 
 const CARDS = { "L.L.Bean Mastercard": "LLBEAN_BEAN_BUCKS", "T-Mobile Visa": "TMOBILE_REWARDS" };
 const FIXTURES = { "L.L.Bean Mastercard": "llbean-capture-9.json", "T-Mobile Visa": "t-mobile-visa-capture-14.json" };
@@ -39,8 +41,15 @@ const FIXTURE_SHA256 = {
   "T-Mobile Visa": "71692f466345976451b2df49c1b3579a5181a6b4d505a46b9cccadfce3b1f402",
 };
 const PRESENT = new Date("2026-09-24T12:00:00.000Z");
-const canonical = JSON.parse(fs.readFileSync("public/data/catalog.json", "utf8"));
-const retained = JSON.parse(fs.readFileSync("catalog/evidence/rewards-evidence-observations.json", "utf8"));
+const { parentBytes, catalogBytes } = historicalV5PromotionFixture();
+const canonical = JSON.parse(catalogBytes);
+const retained = JSON.parse(parentBytes);
+const receiptBytes = execFileSync("git", ["cat-file", "blob", "feca46b7cf055fde9d73cd2c9c70bf281b2c24e0"]);
+if (crypto.createHash("sha256").update(receiptBytes).digest("hex") !== "1ed08dd3999b9c5ec62a9a9987fec0a7e70d322aacaf1b9ab3ebc3dba3a5afe3") {
+  throw new Error("HISTORICAL_RESTRICTED_RECEIPT_REFUSED");
+}
+const REWARDS_EVIDENCE_RECEIPT = JSON.parse(receiptBytes.toString("utf8")
+  .match(/export const REWARDS_EVIDENCE_RECEIPT = Object\.freeze\((\{.*\})\);\s*$/s)[1]);
 const surface = rewardsSurfaceFromContract(JSON.parse(fs.readFileSync("catalog/surface-contract.json", "utf8")));
 
 function candidateCatalog() {
@@ -165,12 +174,12 @@ describe("restricted-token candidate (isolated, retained evidence, TEST instant 
       // The program rows and their receipt arrive together; either one beside the canonical other is refused.
       const beside = await testPilotDelivery(receipt, canonical.REWARDS_CATALOG, instant);
       expect((await applyIsolatedPilotDelivery(beside.value, beside.options)).accepted).toBe(false);
-      expect(getActiveRewardsEvidenceReceipt()).toBe(REWARDS_EVIDENCE_RECEIPT);
+      expect(getActiveRewardsEvidenceReceipt()).toBe(CURRENT_REWARDS_EVIDENCE_RECEIPT);
       const bundledBeside = await testPilotDelivery(REWARDS_EVIDENCE_RECEIPT, candidate.REWARDS_CATALOG, instant);
       expect((await applyIsolatedPilotDelivery(bundledBeside.value, bundledBeside.options)).accepted).toBe(false);
       const delivery = await testPilotDelivery(receipt, candidate.REWARDS_CATALOG, instant);
       expect((await applyIsolatedPilotDelivery(delivery.value, { ...delivery.options, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS })).accepted).toBe(false);
-      expect(getActiveRewardsEvidenceReceipt()).toBe(REWARDS_EVIDENCE_RECEIPT);
+      expect(getActiveRewardsEvidenceReceipt()).toBe(CURRENT_REWARDS_EVIDENCE_RECEIPT);
       expect(await applyIsolatedPilotDelivery(delivery.value, delivery.options)).toMatchObject({ accepted: true });
       expect(Object.fromEntries(Object.entries(getActiveRewardsEvidenceReceipt().rows).map(([name, row]) => [name, row.resolvedRow.currency])))
         .toEqual(CARDS);
@@ -187,8 +196,12 @@ describe("restricted-token candidate (isolated, retained evidence, TEST instant 
       verifiedPromotedCardNames: ["T-Mobile Visa"] })).toThrow("would certify a TMOBILE_REWARDS card as CASH");
   });
 
-  it("keeps the bundled v5 receipt valid for the canonical catalog, which is why the candidate stays isolated", () => {
+  it("keeps the pinned historical v5 receipt valid only for its historical catalog, while the candidate stays isolated", () => {
     expect(validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, canonical.REWARDS_CATALOG)).toBe(true);
+    const currentCatalog = JSON.parse(fs.readFileSync("public/data/catalog.json", "utf8"));
+    expect(currentCatalog.REWARDS_CATALOG["L.L.Bean Mastercard"].currency).toBe(CARDS["L.L.Bean Mastercard"]);
+    expect(currentCatalog.REWARDS_CATALOG["T-Mobile Visa"].currency).toBe(CARDS["T-Mobile Visa"]);
+    expect(validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, currentCatalog.REWARDS_CATALOG)).toBe(false);
     expect(validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, candidate.REWARDS_CATALOG)).toBe(false);
     // A v5 label is admitted only for the bundled receipt's exact bytes.
     const edited = structuredClone(REWARDS_EVIDENCE_RECEIPT);
