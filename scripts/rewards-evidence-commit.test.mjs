@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { validateRewardsEvidenceArtifact } from "./catalog-rewards-evidence-audit.mjs";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import { acquireExclusiveEvidenceLock } from "./catalog-rewards-evidence-security.mjs";
 import {
   commitRewardsEvidenceWrite,
@@ -194,22 +195,21 @@ describe("rewards-evidence commit between runs: positive path", () => {
     fs.mkdirSync(shim);
     const log = path.join(shim, "argv.log");
     const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(shim, "git"), `#!/usr/bin/env node\nconst fs = require("node:fs"), cp = require("node:child_process");\nconst args = process.argv.slice(2);\nfs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");\nconst result = cp.spawnSync(${JSON.stringify(realGit)}, args, { stdio: "inherit" });\nprocess.exit(result.status ?? 1);\n`, { mode: 0o755 });
     const savedPath = process.env.PATH;
     process.env.PATH = shim + path.delimiter + savedPath;
     let result;
     try { result = commitOn(fixture, expectedHead); } finally { process.env.PATH = savedPath; }
     expect(result.outcome).toBe("COMMITTED");
     expect(run(bare, "rev-parse", "main")).toBe(remoteBefore);
-    const subcommand = (line) => {
-      const words = line.split(" ");
+    const subcommand = (words) => {
       for (let index = 0; index < words.length; index += 1) {
         if (words[index] === "-C" || words[index] === "-c") { index += 1; continue; }
         if (!words[index].startsWith("-")) return words[index];
       }
       return "";
     };
-    const invocations = fs.readFileSync(log, "utf8").trim().split("\n");
+    const invocations = fs.readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
     const names = invocations.map(subcommand);
     const allowed = new Set(["rev-parse", "ls-tree", "cat-file", "diff-index", "diff-tree", "rev-list", "log", "read-tree", "hash-object",
       "update-index", "commit", "show", "symbolic-ref", "ls-files"]);
@@ -218,8 +218,8 @@ describe("rewards-evidence commit between runs: positive path", () => {
     for (const needed of ["read-tree", "hash-object", "update-index", "diff-tree"]) expect(names).toContain(needed);
     const commitLine = invocations.find((line) => subcommand(line) === "commit");
     expect(commitLine).toContain("--no-gpg-sign");
-    for (const forbidden of ["--no-verify", "--amend", " -a ", " --all ", " -o ", " --only ", " -i ", " --include "]) {
-      expect((" " + commitLine + " ").includes(forbidden)).toBe(false);
+    for (const forbidden of ["--no-verify", "--amend", "-a", "--all", "-o", "--only", "-i", "--include"]) {
+      expect(commitLine.map(argument => argument.split("=")[0])).not.toContain(forbidden);
     }
   });
 
@@ -763,13 +763,19 @@ describe("rewards-evidence commit between runs: interruption (real kills) and re
 describe("rewards-evidence commit: the production binding on a real TEST lineage", () => {
   let lineage;
   beforeAll(() => {
-    // A temporary repository with this repository's catalog, surface contract and LEGACY_ROOT, and one
-    // real accounted TEST write (PayPal, retained issuer bytes, TEST ledger).
+    // An authentic historical v5 input pair in an owned temporary LEGACY_ROOT,
+    // followed by one new accounted TEST write. This never extends the retained
+    // production v6 lineage under the patched parser dependency closure.
     const root = tmp("s3hops-binding-");
     const repository = path.join(root, "repo");
-    for (const relative of [CANONICAL, "public/data/catalog.json", "catalog/surface-contract.json"]) {
+    for (const relative of ["catalog/surface-contract.json"]) {
       fs.mkdirSync(path.dirname(path.join(repository, relative)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, relative), path.join(repository, relative));
+    }
+    const historical = historicalV5PromotionFixture();
+    for (const [relative, bytes] of [[CANONICAL, historical.parentBytes], ["public/data/catalog.json", historical.catalogBytes]]) {
+      fs.mkdirSync(path.dirname(path.join(repository, relative)), { recursive: true });
+      fs.writeFileSync(path.join(repository, relative), bytes);
     }
     run(repository, "init", "-q", "-b", "main");
     configure(repository, path.join(root, "hooks"));

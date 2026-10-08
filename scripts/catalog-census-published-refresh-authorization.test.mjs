@@ -1,20 +1,23 @@
+import { V41_CHAIN_POLICY } from "./catalog-census-source-refresh-authorization.mjs";
+import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { V40_CHAIN_POLICY, V40_AUTHORIZED_HASH } from "./catalog-census-published-refresh-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy,
+import { preflightExactCatalogCensusSourcePolicy,
   reproduceExactCatalogCensusSource, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 const read = relative => { const rawBytes = fs.readFileSync(path.join(root, relative)); return { artifact: JSON.parse(rawBytes), rawBytes }; };
 const candidate = read("catalog/census-role-migration-v40.1.json").artifact;
 const previous = read(V40_CHAIN_POLICY.artifactPath);
-const gitJson = relative => JSON.parse(execFileSync("git", ["show", V40_CHAIN_POLICY.sourceCommit + ":" + relative], { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
+const gitJson = (relative, commit = V40_CHAIN_POLICY.sourceCommit) => JSON.parse(execFileSync("git", ["show", commit + ":" + relative], { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
 const oldManifest = gitJson("catalog/evidence/published-factual-claims.json");
-const manifest = read("catalog/evidence/published-factual-claims.json").artifact;
+// V41 pins the exact v40 target, independent of later published reviews.
+const manifest = gitJson("catalog/evidence/published-factual-claims.json", V41_CHAIN_POLICY.sourceCommit);
 const oldShards = oldManifest.claimShards.map(ref => gitJson(ref.path));
-const shards = manifest.claimShards.map(ref => read(ref.path).artifact);
+const shards = manifest.claimShards.map(ref => gitJson(ref.path, V41_CHAIN_POLICY.sourceCommit));
 const rows = (collection, kind) => collection.flatMap(shard => shard[kind]).sort((a,b) => a.claimId.localeCompare(b.claimId));
 function validate(artifact = candidate, options = {}) {
   return validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: previous.artifact,
@@ -23,7 +26,7 @@ function validate(artifact = candidate, options = {}) {
 function rehash(artifact) { const { artifactCanonicalHash: _ignored, ...base } = artifact; return { ...base, artifactCanonicalHash: sha256Canonical(base) }; }
 describe("exact published local review successor", () => {
   it("retains the independently reviewed published predecessor beneath the source refresh", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v43.1.json");
+    expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining(["catalog/census-role-migration-v40.1.json"]) });
     expect(candidate.artifactCanonicalHash).toBe(V40_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
     expect(candidate.reconciliation).toMatchObject({ sourceUnitCount: 15715, targetUnitCount: 15715,

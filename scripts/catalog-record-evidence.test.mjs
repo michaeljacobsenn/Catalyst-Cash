@@ -192,9 +192,12 @@ describe("record-level catalog evidence", () => {
     expect(artifact.serving.policyCovered).toBe(EXTERNAL_RECORD_COUNT);
     expect(artifact.rows.every((row) =>
       !row.automaticMonetaryGuidanceEligible || row.state === "VERIFIED")).toBe(true);
-    // A matching semantic receipt is diagnostic evidence; record authority still
-    // requires the complete typed official-host and risk-field receipt.
-    expect(artifact.partialEvidenceRecordCount).toBe(RECEIPT_ROW_COUNT);
+    // The receipt retains fifteen rows, but the whole current artifact fails
+    // verification. Presence alone grants neither partial evidence nor monetary authority.
+    expect(RECEIPT_ROW_COUNT).toBe(15);
+    expect(artifact.partialEvidenceRecordCount).toBe(0);
+    expect(artifact.rows.filter(row => row.surfaceId === "REWARDS_CATALOG"
+      && row.reasonCodes.includes("REWARDS_EVIDENCE_ARTIFACT_STALE"))).toHaveLength(324);
     expect(artifact.automaticMonetaryGuidance).toEqual({
       eligible: 0,
       verifiedButIneligible: 0,

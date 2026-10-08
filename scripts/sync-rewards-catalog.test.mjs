@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
@@ -95,17 +96,25 @@ describe("rewards catalog synchronization", () => {
       .toThrow(/evidence receipt is missing or invalid/);
   });
 
-  it("applies the runtime identity rules: v5 only for the pinned receipt, never its observations relabelled", () => {
+  it("keeps the current v6 receipt distinct from pinned v5 receipt history and rejects relabelling", () => {
+    const current = fixturePayload();
+    current.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
+    expect(current.REWARDS_EVIDENCE.algorithmVersion).toBe("rewards-semantic-evidence-v6");
+    expect(() => validateBundledRewardsPayload(current)).not.toThrow();
+    const historicalBytes = fs.readFileSync(new URL("./test-fixtures/rewards-receipt-v5-46bf0f78.json", import.meta.url));
+    expect(createHash("sha256").update(historicalBytes).digest("hex"))
+      .toBe("939d83295e8dc301f12426379cd8365206a2cfef315e0746cbee149cee295844");
+    const historical = JSON.parse(historicalBytes).receipt;
     const pinned = fixturePayload();
-    pinned.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
-    expect(REWARDS_EVIDENCE_RECEIPT.algorithmVersion).toBe("rewards-semantic-evidence-v5");
+    pinned.REWARDS_EVIDENCE = structuredClone(historical);
+    expect(pinned.REWARDS_EVIDENCE.algorithmVersion).toBe("rewards-semantic-evidence-v5");
     expect(() => validateBundledRewardsPayload(pinned)).not.toThrow();
     const edited = fixturePayload();
-    edited.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
-    edited.REWARDS_EVIDENCE.generatedAt = "2026-09-12T11:28:09.004Z";
+    edited.REWARDS_EVIDENCE = structuredClone(historical);
+    edited.REWARDS_EVIDENCE.generatedAt = new Date(Date.parse(historical.generatedAt) + 1000).toISOString();
     expect(() => validateBundledRewardsPayload(edited)).toThrow(/fails the evaluator identity rules/);
     const relabelled = fixturePayload();
-    relabelled.REWARDS_EVIDENCE = { ...structuredClone(REWARDS_EVIDENCE_RECEIPT), algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
+    relabelled.REWARDS_EVIDENCE = { ...structuredClone(historical), algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
       generatedAt: "2026-09-24T00:00:00.000Z" };
     expect(() => validateBundledRewardsPayload(relabelled)).toThrow(/fails the evaluator identity rules/);
   });

@@ -150,10 +150,10 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2027-q1-rotating-slots"])
       .toEqual(["rotating:chase-freedom-flex:2027-Q1", "rotating:chase-freedom:2027-Q1", "rotating:discover-it-cash-back:2027-Q1", "rotating:discover-it-student-cash-back:2027-Q1", "rotating:discover-nhl-credit-card:2027-Q1"]);
     expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
-    // The source-backed successor retains 134 active rows and eleven immutable retired IDs.
-    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(145);
+    // The current typed selector retains 134 active rows and 37 immutable retired IDs.
+    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(171);
     expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
-      .toHaveLength(11);
+      .toHaveLength(37);
     expect(selectorResults["plaid-cost-access-v1"].tombstones["retired-plaid-incidents"])
       .toEqual(["plaid-incident:KI756737"]);
     expect(selectorResults["plaid-cost-access-v1"].records.find(

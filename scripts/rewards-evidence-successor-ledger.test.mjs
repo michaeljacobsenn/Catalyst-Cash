@@ -3,7 +3,7 @@ import fs from "node:fs";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import { stableHash } from "./catalog-rewards-evidence-audit.mjs";
 import { readEvaluatorIdentityRegistry } from "./rewards-evidence-evaluator-identity.mjs";
 import {
@@ -59,8 +59,12 @@ describe("successor ledger classification (pure)", () => {
 });
 
 describe.skipIf(!darwinSandbox)("successor ledger over the real retained artifact (pinned v5 interpreter, network-denied)", () => {
-  const parentArtifactBytes = fs.readFileSync("catalog/evidence/rewards-evidence-observations.json");
-  const catalogBytes = fs.readFileSync("public/data/catalog.json");
+  const { parentBytes: parentArtifactBytes, catalogBytes } = historicalV5PromotionFixture();
+  const receiptBytes = fs.readFileSync(new URL("./test-fixtures/rewards-receipt-v5-46bf0f78.json", import.meta.url));
+  if (sha256(receiptBytes) !== "939d83295e8dc301f12426379cd8365206a2cfef315e0746cbee149cee295844") {
+    throw new Error("TEST_V5_RECEIPT_BYTES_REFUSED");
+  }
+  const historicalReceipt = JSON.parse(receiptBytes).receipt;
   const registry = readEvaluatorIdentityRegistry();
   let canonical, mutated, mutatedBytes, historical;
 
@@ -112,7 +116,7 @@ describe.skipIf(!darwinSandbox)("successor ledger over the real retained artifac
   }, 60_000);
 
   it("reads the bundled receipt under its own v5 identity: all 15 rows reproduce exactly", () => {
-    const rows = associateReceiptWithLedger(REWARDS_EVIDENCE_RECEIPT, canonical);
+    const rows = associateReceiptWithLedger(historicalReceipt, canonical);
     expect(rows).toHaveLength(15);
     expect(rows.every((row) => row.status === "INTERPRETED_EQUAL" && row.interpretedBy === "PINNED:0da71ba833ec17d86c64a435806c7f47625c2016")).toBe(true);
     // Under the successor the same captures still prove the same claims, but it is a v6 reading, recorded apart.
@@ -120,7 +124,7 @@ describe.skipIf(!darwinSandbox)("successor ledger over the real retained artifac
     for (const row of rows) {
       const successor = byName.get(row.cardName).association.successorEvaluation;
       expect(successor.algorithmVersion).toBe(V6);
-      expect(successor.provedClaimIds).toEqual([...REWARDS_EVIDENCE_RECEIPT.rows[row.cardName].provedClaimIds].sort());
+      expect(successor.provedClaimIds).toEqual([...historicalReceipt.rows[row.cardName].provedClaimIds].sort());
     }
   });
 

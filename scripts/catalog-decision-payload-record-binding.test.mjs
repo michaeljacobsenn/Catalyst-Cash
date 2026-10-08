@@ -54,7 +54,7 @@ describe("typed decision-payload record binding", () => {
       exact: true,
       surfaceBindings: {
         REWARDS_CATALOG: { expectedRecordCount: 324, payloadRecordCount: 324 },
-        ROTATING_CATEGORIES: { expectedRecordCount: 15, payloadRecordCount: 15 },
+        ROTATING_CATEGORIES: { expectedRecordCount: 17, payloadRecordCount: 17 },
       },
     });
   });

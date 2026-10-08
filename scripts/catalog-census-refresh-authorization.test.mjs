@@ -1,9 +1,10 @@
+import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { V39_CHAIN_POLICY, V39_AUTHORIZED_HASH, validateCensusRefreshAuthorization } from "./catalog-census-refresh-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy,
+import { preflightExactCatalogCensusSourcePolicy,
   reproduceExactCatalogCensusSource, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 const root = path.resolve(import.meta.dirname, "..");
 const read = relative => {
@@ -22,7 +23,7 @@ function rehash(artifact) {
 }
 describe("exact immutable v39 census candidate", () => {
   it("retains the independently reviewed exact v39 predecessor beneath the published successor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v43.1.json");
+    expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining(["catalog/census-role-migration-v39.1.json"]) });
     expect(candidate.artifactCanonicalHash).toBe(V39_AUTHORIZED_HASH);
     expect(validate()).toEqual([]);
   });

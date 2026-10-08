@@ -22,6 +22,7 @@ import { adoptedExternalRecordCount, adoptedSupersessionTotals } from "./catalog
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const RETIRED = adoptedSupersessionTotals({ root: ROOT }).retiredRecordCount;
+const ACTIVATED = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/record-activation-v19.4.json"), "utf8")).activatedRecordIds.length;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 const APP_COMMIT = "a".repeat(40);
 const tempDirectories = [];
@@ -164,7 +165,7 @@ describe("lean record-level governed release", () => {
       externalSurfaceCount: 19,
       recordCount: EXTERNAL_RECORD_COUNT,
       counts: {
-        watchableRecordCount: 927,
+        watchableRecordCount: 927 + ACTIVATED,
         sourceDiscoveryDebtCount: 1097 + RETIRED,
         uniqueSourceUrlCount: 480,
       },

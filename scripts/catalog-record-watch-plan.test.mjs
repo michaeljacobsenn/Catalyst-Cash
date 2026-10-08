@@ -41,13 +41,13 @@ describe("catalog record watch plan", () => {
         sourceDiscoveryDebtCount: 1097 + RETIRED,
         evidenceDebtRecordCount: 1210 + RETIRED,
         tombstoneCount: 5 + RETIRED,
-        // 10401 at v19.1 + 2 monetary facts added by the accepted Southwest
-        // Priority correction (gas, dining) + one lifecycle assertion per tombstone.
-        requiredAssertionCount: 10403 + RETIRED + 11,
-        monetaryAssertionCount: 1747,
-        lifecycleAssertionCount: 1504 + RETIRED + ACTIVATED,
-        sourceCandidateCount: 1035 + ACTIVATED,
-        uniqueSourceUrlCount: 481,
+        // Exact current typed v19.8 frontier, including retained replacement
+        // tombstones and the two already adopted Chase Q4 activation records.
+        requiredAssertionCount: 10441,
+        monetaryAssertionCount: 1738,
+        lifecycleAssertionCount: 1545,
+        sourceCandidateCount: 1036,
+        uniqueSourceUrlCount: 480,
       },
     });
     const activated = plan.records.filter(record => record.recordId.endsWith(":2026-Q4"));

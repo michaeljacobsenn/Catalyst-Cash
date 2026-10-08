@@ -190,7 +190,16 @@ describe("rewards evidence reconciliation; synthetic preparation only", () => {
       ...result.observations,
       ...result.retainedHistory.map((entry) => entry.observation),
     ].map((entry) => [entry.cardName, entry]));
-    expect(retainedOrCurrent.size).toBe(parentArtifact.observations.length);
-    for (const parent of parentArtifact.observations) expect(retainedOrCurrent.get(parent.cardName)).toEqual(parent);
+    const parentByName = new Map([
+      ...parentArtifact.observations,
+      ...parentArtifact.retainedHistory.map(entry => entry.observation),
+    ].map(entry => [entry.cardName, entry]));
+    const allResultObservations = [...result.observations, ...result.retainedHistory.map(entry => entry.observation)];
+    expect(allResultObservations).toEqual(expect.arrayContaining(parentArtifact.observations));
+    expect(result.retainedHistory).toEqual(expect.arrayContaining(parentArtifact.retainedHistory));
+    expect(result.promotionDecisions).toEqual([]);
+    expect(parentByName.size).toBe(220);
+    expect(retainedOrCurrent.size).toBe(parentByName.size);
+    for (const [name, parent] of parentByName) expect(retainedOrCurrent.get(name)).toEqual(parent);
   });
 });
