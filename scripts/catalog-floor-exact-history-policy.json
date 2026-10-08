@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-floor-exact-history-policy",
+  "floor": {
+    "path": "catalog/surface-inventory-floors.json",
+    "rawSha256": "3cdec8eced9db9ed1792bdb14e61fdfd31fea874ba8d802d2c76b9119956cf06",
+    "acceptedInventoryHash": "771bf829f0b0a5693ddf2781d930ef1afc885e8d425513c76b1d2906a8f2ccb4",
+    "acceptedRoleBindingHash": "41b4d3cc341aca6b2674e9e1683f4a200f3fcb19cceaf511b261a41570f0dc98",
+    "acceptedCoverageUnitCount": 15703,
+    "acceptedFactUnitCount": 2523
+  },
+  "dependencyLockSha256": "4ef53d33d679f106bf03b33bb258a71e0c22afb1981c391a965d62452b93837f",
+  "interval": [
+    {
+      "artifactPath": "catalog/census-role-migration-v38.1.json",
+      "rawSha256": "4fd1b72d6fddef60b0c3472c6a26fa812dd4e731a6c7d1de27a3f8b19e9b9cdb",
+      "artifactCanonicalHash": "2c07a7b402ae1e8781e55bda17bf0c48bb385bc2744f016005834e2df09db91a",
+      "targetCommit": "46bf0f78472f621fc86e01442db9c40a64593e36",
+      "targetTree": "ffc368634797923512d9e0035318575de8672553",
+      "targetSummarySha256": "9c1e4407c12084ff89967fa8193266e9a352d58d2190e2737f9e7ff03d8d33cb",
+      "targetSummaryCanonicalHash": "eb8fdb5fce9af9cb29abfb20399483f85f8c1c5cc7bf8f995148d23d508eab61"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v39.1.json",
+      "rawSha256": "f016fa705f3cc26919c83ea4828a27938746680c5693066046418d3fe41bf9ab",
+      "artifactCanonicalHash": "4fa594ae1480e8c0c3cee1f981b09b97db0d48a9a6caffc7029f1f06135c0dfc",
+      "targetCommit": "87f35dfae5d98bc22de5707de56756c17725d457",
+      "targetTree": "7a372d5d2117756d49bc8bd0434896061ee5f8b8",
+      "targetSummarySha256": "94b17db67c55ff14a14a725801d187ea1af935f929953d9b0c47906540c8f892",
+      "targetSummaryCanonicalHash": "faaa91ade451edc8e9dea524c378fd48ac4eff4ff6634bb8ee05290317eddbd0"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v40.1.json",
+      "rawSha256": "0588c34c3f2104d0ec99e71d765cfe7fa3e40a4b44b1bda7abc092ae3536ee6e",
+      "artifactCanonicalHash": "f80f16a895837ae20a02ab53338785d71ade992199bc14e65acdb7ba0aba6e78",
+      "targetCommit": "17ede7bed7c6b7037d451cfc696fef2f82d244d9",
+      "targetTree": "454f9ea8c250ecb40c5898d95f99a811972756bb",
+      "targetSummarySha256": "0699953990a32528810a4308af2a69038efdcdfd6afab5cf970b427034bba15c",
+      "targetSummaryCanonicalHash": "bec2588e6b3de82c67cf267db8fdaf4a0f634d1a901c5e770c98584f7ada2e4c"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v41.1.json",
+      "rawSha256": "f4db9e576af98b6190d1e67f392688b836d58ee4821010d2b4ebef04a88a5fde",
+      "artifactCanonicalHash": "583749ff4ebeb4532061f10f525ff0aaf8234ca31e34420f5bd2d4da16c5847f",
+      "targetCommit": "62572c67d64a12e7cdd5c8b588ee73bd91d30607",
+      "targetTree": "1577d8039935da50b6ba52bf96f5baccc1ebd602",
+      "targetSummarySha256": "82d2c404b59012b9811ab2644252fe813e5d9b85f1954b8c500531317bdfb7e0",
+      "targetSummaryCanonicalHash": "87617c38e21dedac027b35f66e9f8c8764ecabd1193dd9834f22356427760227"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v42.1.json",
+      "rawSha256": "57af50a7f66d261e0a359db6f01dbf89779c450c2c7205c0679c2fd47eb8da0e",
+      "artifactCanonicalHash": "defdc75328f188f738f96272d1629e1b8a233ebb2e39bcea797dbdd9f93830bc",
+      "targetCommit": "71b5b0ac26658f17deff4a15223acef641d2efe9",
+      "targetTree": "58c42e6a10fdd118f4454f4e0f7cfc28e2f37615",
+      "targetSummarySha256": "425fff2d3285444b0850ec15f2ec0ddc41ddc8ca7e921df8d7598da8bad8ff87",
+      "targetSummaryCanonicalHash": "632c9fac6327420e2a9f3564400e7532214f77732d18fa5df7159861e10dfbfe"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v43.1.json",
+      "rawSha256": "665e799fda11eecf3ff225c4da0e00b20bd920fd8a4ad5bc5b65001d4caf3c5c",
+      "artifactCanonicalHash": "ed319aa03475595109a8a5d47fd1486c5107732e56d746932968a12db5d504a9",
+      "targetCommit": "bfbe9337a89029037bd7068acb3d8eeed41c76d4",
+      "targetTree": "a6c4df3c1049be2951fea52fe1a8441e56357ad0",
+      "targetSummarySha256": "7491c0a09ed9189f46981c6db3330c4cde5f83a6049d8ef8c5c6450778d045a1",
+      "targetSummaryCanonicalHash": "0256ee6802fe5f25534d773df2d0c105ace010e5f23342e9d04608cacdf3e53a"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v44.1.json",
+      "rawSha256": "111ec87efc43137730e6f33f2fe9e152a898586ef81216742ff8abf5c0de5733",
+      "artifactCanonicalHash": "e669278e4d1d594392f358fcd76430fcba758c2ff05190af89cb75509bdae1f4",
+      "targetCommit": "31ffda5c3881708a0962fe7735a8f42f24e18121",
+      "targetTree": "26e553b921b9a3745625a9571b9c27cfacc64a7d",
+      "targetSummarySha256": "a72246c9b0d8ca9fce33ccd240f87e63fc5202f7844343fb0b90d6b0adf02969",
+      "targetSummaryCanonicalHash": "62b135cbfc7f0941584105821a7c7a0ef73b179177ec1c22487ad56b9ad37986"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v45.1.json",
+      "rawSha256": "7cfb042a1ca4251790601fa64a17b3f92f96dd52037b46394b293e6b2c7d76cb",
+      "artifactCanonicalHash": "b9cd330d5ea663e0833dc54d821d443fb9833819bc643363ab61aaf58b00eeae",
+      "targetCommit": "d262ca9d91b5ecf62c4698979d88eaeb04a12950",
+      "targetTree": "6b152762f3ad2b584db67775d7252f11545f0a8e",
+      "targetSummarySha256": "f6453442825088d3a30ae07ff72d6f20bd1d8f31d120efb1ff9a8e8084ba8caa",
+      "targetSummaryCanonicalHash": "0652b900bae931c3e0670b30c8302af25a98a10f039c9ed8fb8fde868297d720"
+    },
+    {
+      "artifactPath": "catalog/census-role-migration-v46.1.json",
+      "rawSha256": "67070c154ded1373abe9465206f98ed3b02f3f959576092763b862bcde7d764e",
+      "artifactCanonicalHash": "066c4260db77a899d461c2a559aef06f9e44e56c039aead491c537beaf46a80f",
+      "targetCommit": "6400ec67910604e290b6cacbc119b94c5b235615",
+      "targetTree": "4b926d2f5317420ded6c4cb18a93f46ad3ebb388",
+      "targetSummarySha256": "14239098ffb3ec9e01db10760305b3f68c7ccb9b89a30d950a3c54e63a85795b",
+      "targetSummaryCanonicalHash": "80d798eab56ff808ce5a5980bc2ecc60ed8a291809e72b0765ab3a4b82931ceb"
+    }
+  ],
+  "listings": [
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:amex-delta-reserve-100000-5000-180",
+      "digest": "-UUBKx8LZHuJWuPA",
+      "recordId": "bonus:amex-delta-reserve-100000-5000-180",
+      "successorId": "bonus:amex-delta-reserve-50000-10000-180",
+      "artifactPath": "catalog/census-role-migration-v44.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:amex-marriott-brilliant-150000-8000-180",
+      "digest": "4M1BTcf1bZIdYPYU",
+      "recordId": "bonus:amex-marriott-brilliant-150000-8000-180",
+      "successorId": "bonus:amex-marriott-brilliant-100000-6000-180",
+      "artifactPath": "catalog/census-role-migration-v46.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:us-bank-altitude-connect-20000-1000-90",
+      "digest": "7zUccEQutzeQ9hW1",
+      "recordId": "bonus:us-bank-altitude-connect-20000-1000-90",
+      "successorId": "bonus:us-bank-altitude-connect-20000-us-bank-points-1000-90",
+      "artifactPath": "catalog/census-role-migration-v44.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:wells-fargo-active-cash-200-500-90",
+      "digest": "8owMAnlZ7li3rIz5",
+      "recordId": "bonus:wells-fargo-active-cash-200-500-90",
+      "successorId": "bonus:wells-fargo-active-cash-100-500-90",
+      "artifactPath": "catalog/census-role-migration-v39.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:chase-ink-business-unlimited-1000-8000-120",
+      "digest": "ISJKHaw3SQ1Ks7ZJ",
+      "recordId": "bonus:chase-ink-business-unlimited-1000-8000-120",
+      "successorId": "bonus:chase-ink-business-unlimited-750-6000-90",
+      "artifactPath": "catalog/census-role-migration-v39.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:amex-delta-gold-80000-2000-180",
+      "digest": "Qfj563vpFOoIc_P8",
+      "recordId": "bonus:amex-delta-gold-80000-2000-180",
+      "successorId": "bonus:amex-delta-gold-80000-3000-180",
+      "artifactPath": "catalog/census-role-migration-v44.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:chase-ink-business-cash-1000-8000-120",
+      "digest": "SsslJKGh_W6Kg_D7",
+      "recordId": "bonus:chase-ink-business-cash-1000-8000-120",
+      "successorId": "bonus:chase-ink-business-cash-750-6000-90",
+      "artifactPath": "catalog/census-role-migration-v39.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:capital-one-savor-250-500-90",
+      "digest": "Y_5vpEnk_WA55mCL",
+      "recordId": "bonus:capital-one-savor-250-500-90",
+      "successorId": "bonus:capital-one-savor-200-500-90",
+      "artifactPath": "catalog/census-role-migration-v39.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:us-bank-cash-plus-250-1000-90",
+      "digest": "Ysu9HXYxThkd499S",
+      "recordId": "bonus:us-bank-cash-plus-250-1000-90",
+      "successorId": "bonus:us-bank-cash-plus-200-1000-90",
+      "artifactPath": "catalog/census-role-migration-v42.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:chase-freedom-flex-200-500-90",
+      "digest": "arGDwdAE8fhX647R",
+      "recordId": "bonus:chase-freedom-flex-200-500-90",
+      "successorId": "bonus:chase-freedom-flex-250-500-90",
+      "artifactPath": "catalog/census-role-migration-v39.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:us-bank-altitude-go-20000-1000-90",
+      "digest": "sfA_gK5GcrMUufk-",
+      "recordId": "bonus:us-bank-altitude-go-20000-1000-90",
+      "successorId": "bonus:us-bank-altitude-go-20000-us-bank-points-1000-90",
+      "artifactPath": "catalog/census-role-migration-v44.1.json"
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES/@id=bonus:amex-delta-platinum-90000-3000-180",
+      "digest": "ty7NHlt-szGFy93p",
+      "recordId": "bonus:amex-delta-platinum-90000-3000-180",
+      "successorId": "bonus:amex-delta-platinum-90000-4000-180",
+      "artifactPath": "catalog/census-role-migration-v44.1.json"
+    }
+  ]
+}

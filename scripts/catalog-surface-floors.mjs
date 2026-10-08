@@ -13,6 +13,8 @@ import {
   COVERAGE_UNIT_ROLES,
   SURFACE_INVENTORY_METRIC_VERSION,
 } from "./catalog-surface-inventory.mjs";
+import { reconcileCatalogFloorHistory } from "./catalog-floor-migration-history.mjs";
+import { captureCatalogFloorCurrentCensus, verifyCatalogFloorInputs } from "./catalog-floor-input-snapshot.mjs";
 import {
   DEFAULT_ARTIFACT_PATH as CHAINED_MIGRATION_ARTIFACT_PATH,
   chainPolicyFor,
@@ -354,6 +356,8 @@ export function buildCatalogFloorMigrationAuthorization({
   artifact,
   predecessorArtifact,
   predecessorRawBytes,
+  baselineRawBytes = null,
+  inputSnapshot = null,
   summary = null,
   chainPolicy,
   resolveChainedArtifact = null,
@@ -369,46 +373,63 @@ export function buildCatalogFloorMigrationAuthorization({
       approvedFactRemovalCount: 0,
     };
   }
-  const sourcePreflight = preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy });
-  if (!sourcePreflight.ok) {
-    return {
-      ok: false,
-      errors: ["MIGRATION_ARTIFACT_INVALID " + sourcePreflight.error],
-      approvedCoverageRemovalCount: 0,
-      approvedEntityRemovalCount: 0,
-      approvedFactRemovalCount: 0,
+  let authorizedArtifacts = [artifact];
+  let supplementalListings = [];
+  let historyEvidence = null;
+  if (baselineRawBytes != null) {
+    const history = reconcileCatalogFloorHistory({
+      root, artifact, baselineRawBytes, summary, chainPolicy, onSubprocess, inputSnapshot,
+    });
+    if (!history.ok) return {
+      ok: false, errors: history.errors, approvedCoverageRemovalCount: 0,
+      approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0,
     };
-  }
-  const sourceEvidence = artifact?.schemaVersion === 6
-    ? reproduceExactCatalogCensusSource({ artifact, root, chainPolicy, onSubprocess })
-    : { sourceSummary: null, sourceSummaryRawBytes: null, sourceInputs: null };
-  if (artifact?.schemaVersion === 6 && (sourceEvidence.error
-    || sourceEvidence.sourceSummary == null || sourceEvidence.sourceSummaryRawBytes == null || sourceEvidence.sourceInputs == null)) {
-    return {
-      ok: false,
-      errors: ["MIGRATION_ARTIFACT_INVALID sourceAttestation:EXACT_SOURCE_EVIDENCE_REQUIRED"],
-      approvedCoverageRemovalCount: 0,
-      approvedEntityRemovalCount: 0,
-      approvedFactRemovalCount: 0,
-    };
-  }
-  const errors = validateCatalogCensusRoleMigration({
-    artifact,
-    summary,
-    predecessorArtifact,
-    predecessorRawBytes,
-    ...sourceEvidence,
-    ...(chainPolicy ? { chainPolicy } : {}),
-    ...(resolveChainedArtifact ? { resolveChainedArtifact } : {}),
-  });
-  if (errors.length > 0) {
-    return {
-      ok: false,
-      errors: errors.map((error) => "MIGRATION_ARTIFACT_INVALID " + error),
-      approvedCoverageRemovalCount: 0,
-      approvedEntityRemovalCount: 0,
-      approvedFactRemovalCount: 0,
-    };
+    authorizedArtifacts = history.artifacts;
+    supplementalListings = history.listings;
+    inputSnapshot = history.inputSnapshot;
+    historyEvidence = { policySha256: history.policySha256, links: history.receipt };
+  } else {
+    const sourcePreflight = preflightExactCatalogCensusSourcePolicy({ artifact, chainPolicy });
+    if (!sourcePreflight.ok) {
+      return {
+        ok: false,
+        errors: ["MIGRATION_ARTIFACT_INVALID " + sourcePreflight.error],
+        approvedCoverageRemovalCount: 0,
+        approvedEntityRemovalCount: 0,
+        approvedFactRemovalCount: 0,
+      };
+    }
+    const sourceEvidence = artifact?.schemaVersion === 6
+      ? reproduceExactCatalogCensusSource({ artifact, root, chainPolicy, onSubprocess })
+      : { sourceSummary: null, sourceSummaryRawBytes: null, sourceInputs: null };
+    if (artifact?.schemaVersion === 6 && (sourceEvidence.error
+      || sourceEvidence.sourceSummary == null || sourceEvidence.sourceSummaryRawBytes == null || sourceEvidence.sourceInputs == null)) {
+      return {
+        ok: false,
+        errors: ["MIGRATION_ARTIFACT_INVALID sourceAttestation:EXACT_SOURCE_EVIDENCE_REQUIRED"],
+        approvedCoverageRemovalCount: 0,
+        approvedEntityRemovalCount: 0,
+        approvedFactRemovalCount: 0,
+      };
+    }
+    const errors = validateCatalogCensusRoleMigration({
+      artifact,
+      summary,
+      predecessorArtifact,
+      predecessorRawBytes,
+      ...sourceEvidence,
+      ...(chainPolicy ? { chainPolicy } : {}),
+      ...(resolveChainedArtifact ? { resolveChainedArtifact } : {}),
+    });
+    if (errors.length > 0) {
+      return {
+        ok: false,
+        errors: errors.map((error) => "MIGRATION_ARTIFACT_INVALID " + error),
+        approvedCoverageRemovalCount: 0,
+        approvedEntityRemovalCount: 0,
+        approvedFactRemovalCount: 0,
+      };
+    }
   }
   const approvedCoverageRemovals = new Set();
   const approvedEntityRemovals = new Set();
@@ -424,39 +445,47 @@ export function buildCatalogFloorMigrationAuthorization({
       digestEntityId(source.entityPath),
     ].join(":"));
   };
-  for (const mapping of artifact.identityMappings) {
-    approveRemoval(mapping.source);
-    // A canonical fact unit may leave the inventory only through a validated
-    // RECORD_TOMBSTONE identity mapping onto its own tombstone fact unit, so the
-    // retired identity stays in the census rather than disappearing.
-    if (mapping.reasons.includes("RECORD_TOMBSTONE")
-      && mapping.source.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
-      approvedFactRemovals.add(
-        mapping.source.surfaceId + ":" + digestEntityId(mapping.source.coverageUnitId)
-      );
-    }
-  }
-  // The retired record's delivery mirrors collapse onto the same tombstone. A
-  // DERIVED source may also retire through a collapse whose every reason is a
-  // derived-retirement reason; no other collapse mapping authorizes a removal.
-  for (const mapping of artifact.collapseMappings) {
-    if (mapping.reasons.includes("RECORD_TOMBSTONE")) approveRemoval(mapping.source);
-    else if (
-      mapping.source.role === COVERAGE_UNIT_ROLES.DERIVED
-      && mapping.reasons.length > 0
-      && mapping.reasons.every((reason) => DERIVED_RETIREMENT_REASONS.has(reason))
-    ) {
+  for (const artifact of authorizedArtifacts) {
+    for (const mapping of artifact.identityMappings) {
       approveRemoval(mapping.source);
+      // A canonical fact unit may leave the inventory only through a validated
+      // RECORD_TOMBSTONE identity mapping onto its own tombstone fact unit, so the
+      // retired identity stays in the census rather than disappearing.
+      if (mapping.reasons.includes("RECORD_TOMBSTONE")
+        && mapping.source.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT) {
+        approvedFactRemovals.add(
+          mapping.source.surfaceId + ":" + digestEntityId(mapping.source.coverageUnitId)
+        );
+      }
+    }
+    // The retired record's delivery mirrors collapse onto the same tombstone. A
+    // DERIVED source may also retire through a collapse whose every reason is a
+    // derived-retirement reason; no other collapse mapping authorizes a removal.
+    for (const mapping of artifact.collapseMappings) {
+      if (mapping.reasons.includes("RECORD_TOMBSTONE")) approveRemoval(mapping.source);
+      else if (
+        mapping.source.role === COVERAGE_UNIT_ROLES.DERIVED
+        && mapping.reasons.length > 0
+        && mapping.reasons.every((reason) => DERIVED_RETIREMENT_REASONS.has(reason))
+      ) {
+        approveRemoval(mapping.source);
+      }
+    }
+    // Index and mirror listings of a retired record id, validated by the migration
+    // to name a tombstoned id and to be absent from the current census.
+    for (const entry of artifact.delistedEntities || []) {
+      approvedEntityRemovals.add([
+        entry.surfaceId,
+        entry.signal,
+        entry.origin,
+        digestEntityId(entry.entityPath),
+      ].join(":"));
     }
   }
-  // Index and mirror listings of a retired record id, validated by the migration
-  // to name a tombstoned id and to be absent from the current census.
-  for (const entry of artifact.delistedEntities || []) {
+  // Exact supplemental module listings never authorize coverage or fact loss.
+  for (const listing of supplementalListings) {
     approvedEntityRemovals.add([
-      entry.surfaceId,
-      entry.signal,
-      entry.origin,
-      digestEntityId(entry.entityPath),
+      listing.surfaceId, listing.signal, listing.origin, digestEntityId(listing.entityPath),
     ].join(":"));
   }
   const authorization = Object.freeze({
@@ -465,11 +494,13 @@ export function buildCatalogFloorMigrationAuthorization({
     approvedCoverageRemovalCount: approvedCoverageRemovals.size,
     approvedEntityRemovalCount: approvedEntityRemovals.size,
     approvedFactRemovalCount: approvedFactRemovals.size,
+    ...(historyEvidence ? { historyEvidence } : {}),
   });
   VALIDATED_MIGRATION_AUTHORIZATIONS.set(authorization, {
     approvedCoverageRemovals,
     approvedEntityRemovals,
     approvedFactRemovals,
+    inputSnapshot,
   });
   return authorization;
 }
@@ -493,6 +524,9 @@ export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) 
       blockingErrors.push(...migrationAuthorization.errors);
     } else if (!VALIDATED_MIGRATION_AUTHORIZATIONS.has(migrationAuthorization)) {
       blockingErrors.push("MIGRATION_AUTHORIZATION_UNVERIFIED");
+    } else {
+      const snapshot = VALIDATED_MIGRATION_AUTHORIZATIONS.get(migrationAuthorization).inputSnapshot;
+      if (snapshot) blockingErrors.push(...verifyCatalogFloorInputs(snapshot, { summary, baseline }));
     }
   }
   const acceptanceChanges = [];
@@ -867,22 +901,36 @@ export function runSurfaceInventoryFloorCheck({
   migrationArtifactPath = null,
   chainPolicy,
 } = {}) {
-  const census = buildCatalogSurfaceCensus({ root });
-  if (census.errors.length > 0) {
-    const blockingErrors = census.errors.map((error) => `CENSUS_ERROR ${error}`);
-    return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [] };
-  }
+  let inputSnapshot = null;
   let summary;
-  try {
-    summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
-  } catch (error) {
-    const blockingErrors = [`CENSUS_ERROR ${error.message}`];
-    return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [] };
+  if (migrationArtifactPath !== null) {
+    try {
+      const actual = captureCatalogFloorCurrentCensus({ root });
+      inputSnapshot = actual.inputSnapshot;
+      summary = actual.summary;
+    } catch (error) {
+      const blockingErrors = ["FLOOR_CURRENT_CENSUS_PROOF_FAILED " + error.message];
+      return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [] };
+    }
+  } else {
+    const census = buildCatalogSurfaceCensus({ root });
+    if (census.errors.length > 0) {
+      const blockingErrors = census.errors.map((error) => `CENSUS_ERROR ${error}`);
+      return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [] };
+    }
+    try {
+      summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
+    } catch (error) {
+      const blockingErrors = [`CENSUS_ERROR ${error.message}`];
+      return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [] };
+    }
   }
   const absoluteFloorPath = path.isAbsolute(floorPath) ? floorPath : path.join(root, floorPath);
   let baseline;
+  let baselineRawBytes;
   try {
-    baseline = JSON.parse(fs.readFileSync(absoluteFloorPath, "utf8"));
+    baselineRawBytes = fs.readFileSync(absoluteFloorPath);
+    baseline = JSON.parse(baselineRawBytes.toString("utf8"));
   } catch (error) {
     const blockingErrors = [`BASELINE_READ_ERROR ${error.message}`];
     return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [], summary };
@@ -913,6 +961,8 @@ export function runSurfaceInventoryFloorCheck({
       const predecessorArtifact = JSON.parse(predecessorRawBytes.toString("utf8"));
       migrationAuthorization = buildCatalogFloorMigrationAuthorization({
         artifact,
+        baselineRawBytes,
+        inputSnapshot,
         predecessorArtifact,
         predecessorRawBytes,
         summary,
@@ -1006,6 +1056,11 @@ if (isMainModule()) {
             migrationAuthorization: result.migrationAuthorization,
           },
         );
+        const snapshot = VALIDATED_MIGRATION_AUTHORIZATIONS.get(result.migrationAuthorization)?.inputSnapshot;
+        if (snapshot) {
+          const drift = verifyCatalogFloorInputs(snapshot, { summary: result.summary, baseline: result.baseline });
+          if (drift.length) throw new Error(drift.join("; "));
+        }
         fs.writeFileSync(result.absoluteFloorPath, JSON.stringify(next, null, 2) + "\n");
         console.log(`Catalog semantic inventory accepted across ${next.surfaces.length} surfaces.`);
       }
