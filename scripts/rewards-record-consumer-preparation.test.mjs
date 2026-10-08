@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import {
   buildRewardsConsumerCandidateFiles,
   buildRewardsConsumerReadiness,
@@ -847,15 +848,24 @@ describe(
       const base = fs.mkdtempSync(path.join(os.tmpdir(), "consumer-package-"));
       try {
         execFileSync("sh", ["-c", "git archive 70dbec6b272f894e479b73c5f9881d6bd491f23c src shared scripts/catalog-record-evidence.mjs | tar -x -C \"$0\"", base]);
-        expect(() => buildRewardsConsumerCandidateFiles({ receipt: REWARDS_EVIDENCE_RECEIPT })).toThrow("candidate record evidence base drift");
-        const files = buildRewardsConsumerCandidateFiles({ receipt: REWARDS_EVIDENCE_RECEIPT, root: base });
+        const { catalogBytes } = historicalV5PromotionFixture();
+        const receiptBytes = execFileSync("git", ["cat-file", "blob", "feca46b7cf055fde9d73cd2c9c70bf281b2c24e0"]);
+        expect(sha256Bytes(receiptBytes)).toBe("1ed08dd3999b9c5ec62a9a9987fec0a7e70d322aacaf1b9ab3ebc3dba3a5afe3");
+        const historicalReceipt = JSON.parse(receiptBytes.toString("utf8")
+          .match(/export const REWARDS_EVIDENCE_RECEIPT = Object\.freeze\((\{.*\})\);\s*$/s)[1]);
+        expect(historicalReceipt.algorithmVersion).toBe("rewards-semantic-evidence-v5");
+        expect(() => buildRewardsConsumerCandidateFiles({ receipt: historicalReceipt })).toThrow("candidate record evidence base drift");
+        const files = buildRewardsConsumerCandidateFiles({ receipt: historicalReceipt, root: base });
         expect(files["shared/catalogValueHash.js"]).toBe(fs.readFileSync(new URL("./rewards-consumer-templates/catalogValueHash.mjs", import.meta.url), "utf8"));
         for (const [relative, text] of Object.entries(files)) fs.writeFileSync(path.join(base, relative), text);
         const packaged = await import(pathToFileURL(path.join(base, "src/modules/rewardsEvidenceRuntime.js")).href);
         const packagedHash = await import(pathToFileURL(path.join(base, "shared/catalogValueHash.js")).href);
         expect(packaged.SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
-        const canonical = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8")).REWARDS_CATALOG;
-        expect(packaged.validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, canonical)).toBe(true);
+        const canonical = JSON.parse(catalogBytes).REWARDS_CATALOG;
+        expect(packaged.validateRewardsEvidenceReceipt(historicalReceipt, canonical)).toBe(true);
+        const current = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8")).REWARDS_CATALOG;
+        expect(packaged.validateRewardsEvidenceReceipt(historicalReceipt, current)).toBe(false);
+        expect(packaged.validateRewardsEvidenceReceipt(REWARDS_EVIDENCE_RECEIPT, current)).toBe(false);
         // A native v6 receipt: associated by the packaged template exactly as by the shared module, but refused by
         // the packaged runtime, which never supported that identity (C6), not by a stale provenance type.
         const input = fixture(), receipt = projected(), row = receipt.rows[CARD];
@@ -963,9 +973,9 @@ describe(
       });
       const section = currentness.sections.find((row) => row.payloadKey === "REWARDS_CATALOG");
       expect(section.current).toBe(false);
-      expect(section.recordDenominator).toBe(339);
+      expect(section.recordDenominator).toBe(341);
       expect(section.receiptBackedRecordCount).toBe(0);
-      expect(section.withheldRecordCount).toBe(339);
+      expect(section.withheldRecordCount).toBe(341);
       const { envelope } = await signed({ REWARDS_CATALOG: catalog.REWARDS_CATALOG, RECORD_CURRENTNESS: currentness });
       expect(await getDecisionSectionAuthorizationFailure(envelope, "REWARDS_CATALOG", { now: new Date(NOW) })).toBe("decision_section_not_current");
       expect(await isDecisionSectionReleaseAuthorized(envelope, "REWARDS_CATALOG", { now: new Date(NOW) })).toBe(false);
