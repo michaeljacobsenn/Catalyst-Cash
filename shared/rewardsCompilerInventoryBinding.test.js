@@ -95,8 +95,14 @@ describe("versioned complete-inventory compiler binding", () => {
   });
   it("reports all bundled341 rows unavailable after reset or suspension", () => {
     resetRewardsRecords();
-    expect(getRewardsRecordCoverage()).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
+    expect(getRewardsRecordCoverage(catalog)).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
+    const legacyCatalog = structuredClone(catalog);
+    delete legacyCatalog["Chase Freedom"].rotatingCalendar["2026-Q4"];
+    delete legacyCatalog["Chase Freedom Flex"].rotatingCalendar["2026-Q4"];
+    expect(getRewardsRecordCoverage(legacyCatalog)).toEqual({ eligible: 0, unavailable: 339, denominator: 339 });
+    expect(getRewardsRecordCoverage(catalog)).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
+    expect(() => getRewardsRecordCoverage()).toThrow();
     suspendRewardsRecords();
-    expect(getRewardsRecordCoverage()).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
+    expect(getRewardsRecordCoverage(catalog)).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
   });
 });

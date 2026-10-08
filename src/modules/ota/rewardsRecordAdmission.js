@@ -1,6 +1,5 @@
 import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
 import { legacyRewardsRecordSubset, resolveRewardsRecordInventory } from "../../../shared/rewardsRecordInventory.js";
-import { getBuiltInRewardsCatalog } from "../rewardsCatalog.js";
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import { createRewardsRecordCapability, isRewardsRecordCapabilityCurrent,
@@ -12,16 +11,16 @@ const preparations = new WeakSet();
 let committed = null;
 let active = null;
 let timer = null;
-let bundledInventory = null;
+const bundledInventories = new WeakMap();
+const rewardsSection = (envelope) => envelope.RECORD_CURRENTNESS?.sections.find((section) => section.payloadKey === "REWARDS_CATALOG");
 
 export async function resolveRewardsRecordAdmissionBaseline(envelope) {
-  const requested = envelope.RECORD_CURRENTNESS.sections.find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability.baseline;
+  const requested = rewardsSection(envelope).recordAvailability.baseline;
   const predecessor = requested.kind === "PREDECESSOR";
   if (predecessor && !committed) throw new TypeError("complete admitted predecessor required");
   const baselineCatalog = predecessor
     ? committed.envelope.REWARDS_CATALOG
-    : getBuiltInRewardsCatalog();
-  if (!baselineCatalog) throw new TypeError("built-in rewards baseline required");
+    : (await import("../rewardsCatalog.js")).getBuiltInRewardsCatalog();
   const completeRecords = deriveRewardsAvailabilityRecords(baselineCatalog);
   const kind = predecessor ? "PREDECESSOR" : "BUILT_IN";
   const candidates = predecessor ? [completeRecords] : [completeRecords, legacyRewardsRecordSubset(completeRecords)];
@@ -30,11 +29,11 @@ export async function resolveRewardsRecordAdmissionBaseline(envelope) {
     const baseline = resolveTrustedRewardsBaseline({ kind, records, releaseDigest });
     if (baseline.releaseDigest === requested.releaseDigest && baseline.recordSetHash === requested.recordSetHash) return baseline;
   }
-  throw new TypeError("requested rewards baseline does not match authoritative inventory");
+  throw new TypeError("rewards baseline mismatch");
 }
 
 export async function prepareRewardsRecordAdmission(envelope) {
-  const section = envelope.RECORD_CURRENTNESS?.sections?.find((entry) => entry.payloadKey === "REWARDS_CATALOG");
+  const section = rewardsSection(envelope);
   if (section?.authorizationMode !== "PER_RECORD") return null;
   const trustedBaseline = await resolveRewardsRecordAdmissionBaseline(envelope);
   const errors = await validateRecordCurrentnessEnvelopeBinding(envelope, { now: new Date(), trustedRewardsBaseline: trustedBaseline });
@@ -51,11 +50,9 @@ function armExpiry() {
   timer = null;
   if (!active) return;
   const scheduled = active;
-  const section = active.envelope.RECORD_CURRENTNESS.sections
-    .find((entry) => entry.payloadKey === "REWARDS_CATALOG");
+  const section = rewardsSection(active.envelope);
   const now = Date.now();
-  const envelopeDeadline = Date.parse(active.capability.expiresAt);
-  if (!Number.isFinite(envelopeDeadline) || envelopeDeadline <= now) {
+  if (!isRewardsRecordCapabilityCurrent(active.capability)) {
     revokeRewardsRecordCapability(active.capability);
     active = null;
     emitRewardsRuntimeUpdated({ source: "record-expiry", catalogHotApplied: true });
@@ -131,12 +128,13 @@ export function getRewardsRecordAccess(cardKey, catalog, receipt, { quarter = nu
   return state;
 }
 
-export function getRewardsRecordCoverage() {
-  const eligible = active ? active.envelope.RECORD_CURRENTNESS.sections
-    .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability.recordStates
+export function getRewardsRecordCoverage(bundledCatalog) {
+  const eligible = active ? rewardsSection(active.envelope).recordAvailability.recordStates
     .filter((state) => active.capability.getRecord(state.recordId)).length : 0;
   const inventory = committed?.inventory
-    || (bundledInventory ||= resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(getBuiltInRewardsCatalog())));
+    || bundledInventories.get(bundledCatalog)
+    || resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(bundledCatalog));
+  if (!committed) bundledInventories.set(bundledCatalog, inventory);
   const denominator = inventory.recordDenominator;
   return { eligible, unavailable: denominator - eligible, denominator };
 }

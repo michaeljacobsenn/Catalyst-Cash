@@ -3313,7 +3313,7 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
-  const coverage = getRewardsRecordCoverage();
+  const coverage = getRewardsRecordCoverage(BUNDLED_REWARDS_CATALOG);
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
     version: REWARDS_CATALOG_METADATA.builtInVersion,
