@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 
 import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 
@@ -1503,11 +1504,9 @@ describe("catalog rewards evidence audit", () => {
   });
 
   it("replays the retained product-scoped rewards captures without changing their bytes or time", () => {
-    const catalog = JSON.parse(fs.readFileSync(path.resolve("public/data/catalog.json"), "utf8"));
-    const retained = JSON.parse(fs.readFileSync(
-      path.resolve("catalog/evidence/rewards-evidence-observations.json"),
-      "utf8",
-    ));
+    const { parentBytes, catalogBytes } = historicalV5PromotionFixture();
+    const catalog = JSON.parse(catalogBytes);
+    const retained = JSON.parse(parentBytes);
     const targets = buildRewardsEvidenceTargets(catalog);
     const expectedCaptures = new Map([
       ["American Express Blue Cash Preferred Card", { captureHash: "8ba7e49cfa523e1a8a9e5e92fcc8458a09db603acf570bc2270521d69290d352", semanticStatus: "EVIDENCE_DEBT" }],
