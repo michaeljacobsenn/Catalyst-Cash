@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTestDependencies, exactTupleReference, resolveExactTuple } from "./freshness-exact-tuple.mjs";
@@ -124,7 +125,7 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
   expect(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: f.root, encoding: "utf8" }).match(/^worktree /gm)).toHaveLength(1);
 });
 it("real maintenance CLI accepts workspace-contained ignored state and refuses the external root", () => {
-  const root = fs.realpathSync(new URL("../", import.meta.url).pathname);
+  const root = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
   const state = fs.mkdtempSync(path.join(root, ".tmp-m3-maintenance-preflight-"));
   roots.push(state);
   const invoke = (command, directory, extra = []) => spawnSync(process.execPath, [path.join(root, "scripts/freshness-local-maintenance.mjs"), command, "--root", directory, ...extra], { cwd: root, encoding: "utf8", timeout: 15_000 });

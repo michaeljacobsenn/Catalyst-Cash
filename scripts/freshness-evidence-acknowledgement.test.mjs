@@ -25,6 +25,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -61,7 +62,7 @@ import {
 } from "./freshness-state-maintenance.mjs";
 import { age, cleanupWorkspaces, listing, workspace } from "./freshness-incident-completion.test-fixture.mjs";
 
-const CHECKOUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const CHECKOUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_URL = "https://www.apple.com/newsroom/2026/01/chase-to-become-new-issuer-of-apple-card/";
 const RATE = "2.25";
 const OCCURRENCE_A = "2026-07-10T12:00:00.000Z";

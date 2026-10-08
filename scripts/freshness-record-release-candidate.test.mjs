@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { completeDisposableNativeRelease, createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
@@ -142,7 +143,7 @@ describe("adopt: isolated destination, atomic, receipted, never the FULL custody
 describe("command line", () => {
   it("prints the verification as JSON, and a coded refusal with exit 78", () => {
     const { directory } = writeRelease();
-    const cli = (args) => spawnSync(process.execPath, [new URL("./freshness-record-release-candidate.mjs", import.meta.url).pathname, ...args], { encoding: "utf8" });
+    const cli = (args) => spawnSync(process.execPath, [fileURLToPath(new URL("./freshness-record-release-candidate.mjs", import.meta.url)), ...args], { encoding: "utf8" });
     const ok = cli(["verify", "--candidate", directory, "--app-snapshot-commit", SNAPSHOT, "--now", NOW, "--prior-runtime", f.runtimeRoot]);
     expect(ok.status, ok.stderr).toBe(0);
     expect(JSON.parse(ok.stdout)).toMatchObject({ ok: true, appSnapshotCommit: SNAPSHOT });

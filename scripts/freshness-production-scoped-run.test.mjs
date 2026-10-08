@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ import { makeAuthority, makePolicy, makeStandingPolicy, signTestStandingPolicy, 
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NOW = "2026-09-20T13:05:00.000Z";
 const OWNER = "controller-owner";
 const TOKEN = "r".repeat(48);

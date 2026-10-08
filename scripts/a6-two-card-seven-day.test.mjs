@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -54,7 +55,7 @@ import { assembleA6StandingPolicy, buildA6StandingCore, createA6StandingRoleAuth
 import { CAPTURE_LIVENESS_ENDPOINT, postScopedCaptureLivenessReport } from "./freshness-capture-liveness-report.mjs";
 import { testCaptureLivenessReport, testFailedLivenessReport } from "./test-helpers/scoped-capture-liveness-fixture.mjs";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/option-b-pilot-manifest-two-record.json"), "utf8"));
 const LIVENESS_TOKEN = "l".repeat(48);
 const ISSUE = "https://api.catalystcash.app" + A6_AUTHORITY_PATH;

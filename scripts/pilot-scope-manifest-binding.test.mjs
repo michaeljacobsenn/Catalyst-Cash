@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -44,7 +45,7 @@ describe("the installation contract reads the scope manifest carrying its pinned
   };
   it("is the canonical file in this checkout, where it carries the pinned digest", () => {
     expect(BINDING.manifestDigest).toBe(ten.manifestDigest);
-    expect(boundPilotManifestFile(path.resolve(new URL("..", import.meta.url).pathname))).toBe(A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.manifestFile);
+    expect(boundPilotManifestFile(path.resolve(fileURLToPath(new URL("..", import.meta.url))))).toBe(A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.manifestFile);
   });
   it("is the two-record file when that one carries the pinned digest, and otherwise the canonical file", () => {
     const tenFile = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.manifestFile, twoFile = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.manifestFile;

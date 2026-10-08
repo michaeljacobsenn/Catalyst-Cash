@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { DECISION_SECTION_SURFACES } from "../shared/recordCurrentness.js";
@@ -10,7 +11,7 @@ import {
   findGateCallSites,
 } from "./freshness-consumer-matrix.mjs";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("the matrix stays tied to the code", () => {
   it("declares a behaviour for every decision section, and no others", () => {
