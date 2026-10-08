@@ -911,7 +911,10 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   }
   database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)")
     .run("disposable-local-341", 1, "test-compiler-authority", "a".repeat(64),
-      JSON.stringify({ authorityId: "test-compiler-authority", authorityEpoch: 1, scope: SCOPE_NAME }));
+      JSON.stringify({ authorityId: "test-compiler-authority", authorityEpoch: 1, scope: SCOPE_NAME,
+        validUntil: delivery.attestation.expiresAt }));
+  assert.deepEqual({ ...database.prepare("SELECT authority_epoch, valid_until, active FROM a6_active_authorities WHERE authority_id = ?")
+    .get("test-compiler-authority") }, { authority_epoch: 1, valid_until: delivery.attestation.expiresAt, active: 1 });
   const d1 = { prepare(sql) {
     let values = [];
     const statement = {
