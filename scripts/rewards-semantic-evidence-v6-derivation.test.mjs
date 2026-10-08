@@ -3,17 +3,33 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { buildV6CandidateFromRetainedState, installedPackageFileInventory, validateV6CandidatePartitionFromTrustedState, writeV6CandidatePartition } from "./rewards-semantic-evidence-v6-derivation.mjs";
+import { buildV6CandidateFromRetainedState as buildCurrentV6Candidate } from "./rewards-semantic-evidence-v6-derivation.mjs";
+import { createHistoricalV6DerivationFixture } from "./test-helpers/v6-derivation-historical-fixture.mjs";
 import { assessMigrationEligibility, compareClaimSets } from "./rewards-semantic-evidence-v6-candidate.mjs";
-import { PINNED_INPUTS, PINNED_PARENT_COMMIT, loadPinnedParentInputs, validatePinnedParentSnapshot } from "./rewards-semantic-evidence-v6-provenance.mjs";
+import { PINNED_INPUTS, PINNED_PARENT_COMMIT } from "./rewards-semantic-evidence-v6-provenance.mjs";
 import { buildRewardsEvidenceReceipt } from "./generate-rewards-evidence-receipt.mjs";
 import { buildRewardsEvidenceTargets, evaluateNormalizedRewardsCapture, stableHash } from "./catalog-rewards-evidence-audit.mjs";
 import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const historicalFixture = createHistoricalV6DerivationFixture(SOURCE_ROOT);
+const ROOT = historicalFixture.root;
+const { buildV6CandidateFromRetainedState, installedPackageFileInventory,
+  validateV6CandidatePartitionFromTrustedState, writeV6CandidatePartition } =
+  await import(pathToFileURL(path.join(ROOT, "scripts/rewards-semantic-evidence-v6-derivation.mjs")).href);
+const { loadPinnedParentInputs, validatePinnedParentSnapshot } =
+  await import(pathToFileURL(path.join(ROOT, "scripts/rewards-semantic-evidence-v6-provenance.mjs")).href);
+const priorPrototype = process.env.CC_V6_REJECTED_PROTOTYPE;
+process.env.CC_V6_REJECTED_PROTOTYPE = priorPrototype
+  || path.join(SOURCE_ROOT, "scripts/fixtures/rewards-v6-historical/rejected-prototype.json");
+afterAll(() => {
+  historicalFixture.cleanup();
+  if (priorPrototype === undefined) delete process.env.CC_V6_REJECTED_PROTOTYPE;
+  else process.env.CC_V6_REJECTED_PROTOTYPE = priorPrototype;
+});
 const WORKER = "scripts/rewards-semantic-evidence-v6-historical-worker.mjs";
 const ARTIFACT_PATH = path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json");
 const CATALOG_PATH = path.join(ROOT, "public/data/catalog.json");
@@ -37,7 +53,19 @@ function validInactiveReceiptInputs(version = "rewards-semantic-evidence-v6") {
   return { artifact, catalog, surface };
 }
 
-describe("corrected v6 derivation", () => {
+describe("corrected v6 derivation with authentic historical input fixtures", () => {
+  it("keeps the exact historical input pair separate from the current retained v6 state", () => {
+    expect(historicalFixture.fixtureInputSHA256).toEqual({
+      "catalog/evidence/rewards-evidence-observations.json": "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909",
+      "public/data/catalog.json": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+    });
+    const currentPaths = ["catalog/evidence/rewards-evidence-observations.json", "public/data/catalog.json"];
+    const before = currentPaths.map(name => fs.readFileSync(path.join(SOURCE_ROOT, name)));
+    expect(JSON.parse(before[0]).algorithmVersion).toBe("rewards-semantic-evidence-v6");
+    expect(() => buildCurrentV6Candidate()).toThrow("V6_PARENT_INPUT_OBJECT_BYTES_MISMATCH");
+    currentPaths.forEach((name, index) => expect(fs.readFileSync(path.join(SOURCE_ROOT, name))).toEqual(before[index]));
+  });
+
   it("preserves raw evaluations while classifying actual retained effective semantic outcomes", () => {
     const first = buildV6CandidateFromRetainedState(); const second = buildV6CandidateFromRetainedState(); const sizes = first.files.map((file) => Buffer.byteLength(file.content)); const exceptions = first.files.filter((file) => file.rowCompleteException); const allRows = rows(first); const changed = allRows.filter((row) => row.claimComparison.diff.length); const observed = changed.filter((row) => row.parent); const captured = observed.filter((row) => row.parent.evidence.evidenceCaptureHash); const actualInventory = (subset) => ({ targetCount: subset.length, anchorGroupCount: subset.reduce((sum, row) => sum + row.claimComparison.diff.length, 0), cardNames: subset.map((row) => row.target.cardName) });
     expect(second.manifest).toEqual(first.manifest); expect(first.files).toHaveLength(177); expect(exceptions).toHaveLength(9); expect(sizes.every((size) => size <= 32 * 1024)).toBe(true); expect(first.files.filter((file) => !file.rowCompleteException).every((file) => Buffer.byteLength(file.content) <= 24 * 1024)).toBe(true);
@@ -107,8 +135,8 @@ describe("corrected v6 derivation", () => {
     refuse({ pins: { ...PINNED_INPUTS, surfaceContract: { ...PINNED_INPUTS.surfaceContract, sha256: "0".repeat(64) } } });
     // Another commit (here HEAD, whose contract differs) or an unknown one.
     const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
-    // At HEAD the catalog and registry blobs are unchanged, so the contract is the first input refused.
-    refuse({ commit: head });
+    // HEAD is the actual current implementation commit; its current catalog is not this pinned historical input.
+    refuse({ commit: head }, "public/data/catalog.json");
     refuse({ commit: "f".repeat(40) }, "public/data/catalog.json");
     // A root that is not a checkout of this history.
     expect(() => loadPinnedParentInputs(fixtureRoot())).toThrow("V6_PARENT_INPUT_PIN_FAILED: public/data/catalog.json");

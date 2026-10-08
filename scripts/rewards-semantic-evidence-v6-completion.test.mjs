@@ -4,14 +4,26 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { assessMigrationEligibility } from "./rewards-semantic-evidence-v6-candidate.mjs";
 import { buildRewardsEvidenceTargets, evaluateNormalizedRewardsCapture } from "./catalog-rewards-evidence-audit.mjs";
 import { encodeNormalizedEvidenceCapture } from "./catalog-rewards-evidence-security.mjs";
-import { buildV6CandidateFromRetainedState } from "./rewards-semantic-evidence-v6-derivation.mjs";
+import { createHistoricalV6DerivationFixture } from "./test-helpers/v6-derivation-historical-fixture.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const historicalFixture = createHistoricalV6DerivationFixture(SOURCE_ROOT);
+const ROOT = historicalFixture.root;
+const { buildV6CandidateFromRetainedState } = await import(
+  pathToFileURL(path.join(ROOT, "scripts/rewards-semantic-evidence-v6-derivation.mjs")).href);
+const priorPrototype = process.env.CC_V6_REJECTED_PROTOTYPE;
+process.env.CC_V6_REJECTED_PROTOTYPE = priorPrototype
+  || path.join(SOURCE_ROOT, "scripts/fixtures/rewards-v6-historical/rejected-prototype.json");
+afterAll(() => {
+  historicalFixture.cleanup();
+  if (priorPrototype === undefined) delete process.env.CC_V6_REJECTED_PROTOTYPE;
+  else process.env.CC_V6_REJECTED_PROTOTYPE = priorPrototype;
+});
 const ARTIFACT_PATH = path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json");
 const CATALOG_PATH = path.join(ROOT, "public/data/catalog.json");
 const WORKER = "scripts/rewards-semantic-evidence-v6-historical-worker.mjs";
