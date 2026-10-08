@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -20,12 +21,19 @@ const SNAPSHOT = "1".repeat(40);
 const PREPARED_AT = "2026-09-12T20:30:00.000Z";
 const hasRetainedCensus = fs.existsSync(path.join(path.dirname(APPROVED_ACQUISITION_LEDGER),
   "release-evidence-gap-package/operational-feasibility-census.json"));
-const committedManifest = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest.json", import.meta.url)));
+const manifestPath = new URL("../catalog/option-b-pilot-manifest.json", import.meta.url);
+const manifestBytes = fs.readFileSync(manifestPath);
+const committedManifest = JSON.parse(manifestBytes);
+const hashBytes = bytes => createHash("sha256").update(bytes).digest("hex");
 const digest = committedManifest.accounting.baselineLedgerHash;
 
 describe("Option B supervised pilot package", () => {
   it("closes ten independent URL groups inside the existing allowance", async () => {
     const body = committedManifest;
+    // Exact historical preparation from5c2ce569; it conveys no current341 authority.
+    expect(hashBytes(manifestBytes)).toBe("5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a");
+    const { manifestDigest: _digest, ...unsignedBody } = body;
+    expect(withManifestDigest(unsignedBody).manifestDigest).toBe(body.manifestDigest);
     expect(body.selectedRecords.map((row) => row.cardName)).toEqual(PILOT_CARD_NAMES);
     expect(body.sourceGroups).toHaveLength(10);
     expect(new Set(body.sourceGroups.map((group) => group.sourceUrl))).toHaveProperty("size", 10);
@@ -38,10 +46,15 @@ describe("Option B supervised pilot package", () => {
     expect(body.operationallyReady).toBe(false);
   });
 
-  it.skipIf(!hasRetainedCensus)("rebuilds from the retained ledger and census when that evidence is mounted", async () => {
-    const body = await buildPilotManifestBody({ applicationSnapshotCommit: SNAPSHOT, preparedAt: PREPARED_AT, baselineLedgerHash: digest });
-    expect(body.accounting.baselineLedgerHash).toBe(digest);
-    expect(body.selectedRecords).toHaveLength(10);
+  it.skipIf(!hasRetainedCensus)("refuses current semantic drift against the retained339 preparation without rewriting inputs", async () => {
+    const inputs = [manifestPath, new URL("../public/data/catalog.json", import.meta.url),
+      new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url),
+      APPROVED_ACQUISITION_LEDGER,
+      path.join(path.dirname(APPROVED_ACQUISITION_LEDGER), "release-evidence-gap-package/operational-feasibility-census.json")];
+    const before = inputs.map(file => hashBytes(fs.readFileSync(file)));
+    await expect(buildPilotManifestBody({ applicationSnapshotCommit: SNAPSHOT, preparedAt: PREPARED_AT, baselineLedgerHash: digest }))
+      .rejects.toMatchObject({ name: "TypeError", message: "retained semantic preparation drifted: Costco Anywhere Visa Business Card by Citi" });
+    expect(inputs.map(file => hashBytes(fs.readFileSync(file)))).toEqual(before);
   });
 
   it("preserves full per-record assertions and proves retained bytes are preparation only", async () => {
