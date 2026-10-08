@@ -65,6 +65,15 @@ export const V6_CLOSURE_ADDITIONS = Object.freeze({
     "R2 (two-record pilot): the approved pilot scopes (names, exact record identities, decisions, campaign namespaces), "
     + "imported by the admission and allocation modules already in the closure; it decides which records a bounded pilot "
     + "may admit and meter, never how a capture is read",
+  "scripts/acquisition-freshness-reservation.mjs":
+    "Freshness accounting (d262ca9d): exact reserved-capacity allocation and request-ledger attribution; "
+    + "it constrains admitted acquisition and preserves the pilot reservation, never how a capture is read",
+  "shared/a6FreshnessCapacity.js":
+    "Freshness accounting (d262ca9d): pure campaign-count and reserved-capacity arithmetic used by admission; "
+    + "it changes neither claim extraction nor capture evaluation",
+  "scripts/catalog-refresh-grant-policy.mjs":
+    "Recorded grant policy (0bc10806): reviewed expiry, durable lapse, ceiling and request-scope admission; "
+    + "it refuses expired acquisition and never changes how a retained capture is read",
   "scripts/rewards-evidence-history-store.mjs":
     "S3h (H-a): the content-addressed history store (exact-byte put, hash-and-length resolution, the iterative lineage "
     + "walk, the committed-history check); it decides where an earlier generation's bytes come from and whether they "
