@@ -401,10 +401,14 @@ export async function prepareRewardsConsumerPackage({
       // The history store beside this root's canonical file (a synthetic test may name its own).
       historyStorePaths: preparationInputs?.historyStorePaths || [rewardsEvidenceHistoryStoreFor(root)] },
   );
-  if (artifactValidation.structuralErrors.length > 0) {
+  const artifactErrors = [
+    ...artifactValidation.structuralErrors,
+    ...(artifactValidation.catalogChangedSinceGeneration === true ? ["CATALOG_CHANGED_SINCE_GENERATION"] : []),
+  ];
+  if (artifactErrors.length > 0) {
     const nativeReadiness = buildRewardsConsumerReadiness({ plan, receiptBridge, asOf });
     const reasonCodes = [
-      ...artifactValidation.structuralErrors.map((error) =>
+      ...artifactErrors.map((error) =>
         "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:" + error),
       ...nativeReadiness.outcomes.flatMap((outcome) => outcome.reasonCodes),
     ].filter((reason, index, all) => all.indexOf(reason) === index).sort();

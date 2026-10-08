@@ -981,13 +981,20 @@ describe(
       expect(await isDecisionSectionReleaseAuthorized(envelope, "REWARDS_CATALOG", { now: new Date(NOW) })).toBe(false);
       expect(currentness.sections.map((row) => row.payloadKey)).toEqual(Object.keys(DECISION_SECTION_SURFACES).sort());
     });
-    it("prepares actual partial rows with zero fabricated bindings or owner attestations", async () => {
+    // Two real lineage validations traverse the retained history; keep their local ceiling finite.
+    it("blocks current context drift with zero fabricated bindings or owner attestations", async () => {
       const readDirectory = fs.readdirSync.bind(fs);
       vi.spyOn(fs, "readdirSync").mockImplementation((directory, ...args) => {
         const name = String(directory);
         if (name.endsWith("/release-evidence-package") || name.endsWith("/captures")) return [];
         return readDirectory(directory, ...args);
       });
+      const artifactBytes = fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url));
+      const catalogBytes = fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url));
+      const validation = validateRewardsEvidenceArtifact(JSON.parse(artifactBytes), JSON.parse(catalogBytes), {
+        now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
+      });
+      expect(validation).toMatchObject({ structuralErrors: [], targetContextVerified: true, catalogChangedSinceGeneration: true });
       const packet = await prepareRewardsConsumerPackage({ asOf: NOW });
       expect(packet.preparationStatus).toBe("BLOCKED");
       expect(packet.operationalAuthorization).toBe(false);
@@ -995,10 +1002,10 @@ describe(
       expect(packet.projectedBindingCount).toBe(0);
       expect(packet.receipt).toBeUndefined();
       expect(packet.nativeSourceAssociations).toEqual([]);
-      expect(packet.reasonCodes.some((reason) => reason.startsWith(
-        "CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:observation source, row, policy, algorithm, or claim roster drift:",
-      ))).toBe(true);
+      expect(packet.reasonCodes).toContain("CURRENT_REWARDS_EVIDENCE_ARTIFACT_INVALID:CATALOG_CHANGED_SINCE_GENERATION");
+      expect(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url))).toEqual(artifactBytes);
+      expect(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url))).toEqual(catalogBytes);
       expect(packet.prerequisiteRecords.every((row) => row.runtimeBindingPrepared === false)).toBe(true);
-    });
+    }, 30_000);
   },
 );
