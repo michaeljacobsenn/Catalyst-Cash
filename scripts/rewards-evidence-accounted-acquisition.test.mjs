@@ -40,7 +40,7 @@ import {
 import { runRewardsEvidenceAuditConstruction as runConstructionWithStore } from "./rewards-evidence-audit-run.mjs";
 import { installTransport, RESPONSES } from "./test-fixtures/rewards-accounted-transport.mjs";
 import {
-  accountedEligibility, currentRewardsParserExecution, reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy,
+  accountedEligibility, currentRewardsParserExecution, evaluatorSourceChange, reconcileRewardsEvidenceHistory, resolveGovernedRewardsEvidencePolicy,
 } from "./rewards-evidence-reconciliation.mjs";
 import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 
@@ -167,11 +167,12 @@ describe("S3e accounted acquisition: harness preconditions", () => {
 });
 
 describe("current v6 lineage stays distinct from the historical v5 promotion fixture", () => {
-  // Real current lineage validation took 17s under hosted suite contention; keep a finite
-  // limit for this history-heavy refusal without changing its no-START or byte-preservation checks.
-  it("refuses the real current v6 parent against an empty test ledger before any START", async () => {
+  it("refuses the retained current v6 lineage after parser dependency changes before any START", async () => {
     const bytes = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
-    expect(JSON.parse(bytes).algorithmVersion).toBe(V6);
+    const existing = JSON.parse(bytes);
+    expect(existing.algorithmVersion).toBe(V6);
+    const sourceChanges = evaluatorSourceChange(existing);
+    expect(sourceChanges).toEqual(["dependency:node_modules/source-map-js", "dependency:node_modules/undici"]);
     seedRewardsHistoryFixture(bytes, STORE);
     const ledgerPath = freshLedger("current-v6-lineage");
     fs.writeFileSync(ledgerPath, "");
@@ -179,8 +180,25 @@ describe("current v6 lineage stays distinct from the historical v5 promotion fix
     const catalogBytes = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
     const catalogValue = JSON.parse(catalogBytes);
     const runTargets = buildRewardsEvidenceTargets(catalogValue).map(target => ({ ...target, algorithmVersion: V6 }));
-    await expect(accountedRun({ cards: [BECU], ledgerPath, parentBytes: bytes, catalogBytes, catalogValue, runTargets }))
-      .rejects.toMatchObject({ code: "ACQUISITION_LINEAGE_UNVERIFIED" });
+    const written = [];
+    const logs = [];
+    const transport = installTransport({ ledgerPath });
+    try {
+      await expect(runRewardsEvidenceAuditConstruction({
+        options: { mode: "write", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs: 8_000,
+          reconciliation: { parentArtifactBytes: bytes, policy: resolveGovernedRewardsEvidencePolicy({
+            parentObservations: existing.observations, targets: runTargets, parserExecution: currentRewardsParserExecution() }) },
+          accountedAcquisition: { cards: [BECU], maxStarts: 5, test: { ledgerPath, label: "current-v6-lineage" } }, catalogBytes },
+        catalog: catalogValue, freshnessSlaDays: SLA, targets: runTargets, existing, operations: testOperations(written, logs),
+      })).rejects.toMatchObject({
+        code: "ACQUISITION_EVALUATOR_SOURCE_CHANGED", message: expect.stringContaining(sourceChanges.join(", ")),
+      });
+    } finally {
+      transport.restore();
+    }
+    expect(transport.calls).toEqual([]);
+    expect(startsOn(ledgerPath)).toEqual([]);
+    expect(written).toEqual([]);
     expect(fs.readFileSync(ledgerPath)).toEqual(before);
     expect(fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"))).toEqual(bytes);
   }, 30_000);
