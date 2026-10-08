@@ -32,7 +32,9 @@ import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { targetContextFor } from './rewards-evidence-target-context.mjs';
 import { historicalV5PromotionFixture } from './test-helpers/rewards-history-fixture.mjs';
 import { buildPilotBootstrapRecordRelease } from './freshness-pilot-bootstrap.mjs';
-import { buildCatalogRecordWatchPlan } from './catalog-record-watch-plan.mjs';
+// The labelled historical lane mocks the ordinary builder to its339 roster.
+// This exact same source under a separate module URL proves the real current341 refusal.
+import { buildCatalogRecordWatchPlan } from './catalog-record-watch-plan.mjs?current-bootstrap-refusal';
 import { RateLimiter } from '../worker/src/lib/aiQuota.js';
 import { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewardsConsumerReceipt,
   verifyBoundedNativeCohort, resolveCompiledNativeRecordBindings } from './rewards-native-record-consumer-compiler.mjs';
@@ -845,6 +847,7 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   }
   // The old manifest authenticates only this selected dispatch scope; it cannot admit a341 bootstrap.
   const currentAppPlan = await buildCatalogRecordWatchPlan({ generatedAt: now });
+  assert.equal(currentAppPlan.records.filter(row => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId)).length, 341);
   assert.throws(() => buildPilotBootstrapRecordRelease({ appPlan: currentAppPlan, manifest: c.pilot,
     appSnapshotCommit: c.pilot.applicationSnapshotCommit, generatedAt: now, hashJson: sha256Canonical,
     reconciliationVersion: "catalog-record-denominator-reconciliation-v1" }),
