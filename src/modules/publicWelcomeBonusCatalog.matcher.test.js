@@ -102,6 +102,23 @@ describe("publicWelcomeBonusCatalog extended matcher compatibility", () => {
     ]);
   });
 
+  it("owns all matcher name lists across injection and returned copies", () => {
+    const matcher = {
+      issuer: "Chase",
+      names: ["Sapphire Preferred"],
+      exactNames: ["Chase Sapphire Preferred"],
+      excludedNames: ["Chase Sapphire Reserve"],
+      excludedTokens: ["business"],
+    };
+    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, cardMatchers: [matcher] }]))).toBe(true);
+    const expected = structuredClone(matcher);
+    for (const key of ["names", "exactNames", "excludedNames", "excludedTokens"]) matcher[key][0] = "mutated input";
+    const first = getActivePublicWelcomeBonuses()[0].cardMatchers[0];
+    expect(first).toEqual(expected);
+    for (const key of ["names", "exactNames", "excludedNames", "excludedTokens"]) first[key][0] = "mutated output";
+    expect(getActivePublicWelcomeBonuses()[0].cardMatchers[0]).toEqual(expected);
+  });
+
   it("rejects an unknown matcher audience before injection", () => {
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{
       ...VALID_BONUS,

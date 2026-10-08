@@ -1231,7 +1231,7 @@ function copyPublicWelcomeBonuses(bonuses = BUNDLED_PUBLIC_WELCOME_BONUSES) {
     ...bonus,
     title: bonus.displayTitle ?? formatPublicWelcomeBonusTitle(bonus.title),
     issuer: bonus.displayIssuer ?? formatPublicWelcomeBonusTitle(bonus.issuer),
-    ...(Array.isArray(bonus.cardMatchers) ? { cardMatchers: bonus.cardMatchers.map((matcher) => ({ ...matcher, names: [...matcher.names] })) } : {}),
+    ...(Array.isArray(bonus.cardMatchers) ? { cardMatchers: structuredClone(bonus.cardMatchers) } : {}),
     ...(Array.isArray(bonus.spendStages) ? { spendStages: bonus.spendStages.map((stage) => ({ ...stage })) } : {}),
     ...(bonus.redemptionValue ? {
       redemptionValue: {
