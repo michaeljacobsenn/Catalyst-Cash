@@ -14,6 +14,11 @@ on:
       - "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
       - ".github/workflows/prompt-eval-smoke.yml"
 
+# Cancel superseded runs for the same pull request. Other events keep a unique run group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   prompt-eval-smoke:
     runs-on: ubuntu-latest
