@@ -167,6 +167,8 @@ describe("S3e accounted acquisition: harness preconditions", () => {
 });
 
 describe("current v6 lineage stays distinct from the historical v5 promotion fixture", () => {
+  // Real current lineage validation took 17s under hosted suite contention; keep a finite
+  // limit for this history-heavy refusal without changing its no-START or byte-preservation checks.
   it("refuses the real current v6 parent against an empty test ledger before any START", async () => {
     const bytes = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
     expect(JSON.parse(bytes).algorithmVersion).toBe(V6);
@@ -181,7 +183,7 @@ describe("current v6 lineage stays distinct from the historical v5 promotion fix
       .rejects.toMatchObject({ code: "ACQUISITION_LINEAGE_UNVERIFIED" });
     expect(fs.readFileSync(ledgerPath)).toEqual(before);
     expect(fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"))).toEqual(bytes);
-  });
+  }, 30_000);
 });
 
 describe("S3e clean promotion through the real construction (T1–T4)", () => {
