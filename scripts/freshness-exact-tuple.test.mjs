@@ -9,7 +9,7 @@ import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTes
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
-const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch"];
+const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
 function fixture({ launcher = false, omitted = null } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-exact-input-")));
   roots.push(root);
@@ -102,12 +102,13 @@ it("specializes only disposable contract and selector for the new application/so
   expect(() => execFileSync(process.execPath, ["--check", file])).not.toThrow();
 });
 
-it.each(["clean", "generator-drift", "canonical-selector-drift", "required-untracked-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
+it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "required-untracked-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
   const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs" : null;
   const f = fixture({ launcher: true, omitted });
   const output = path.join(f.root, ".git/never-created-output");
   if (fault === "generator-drift") fs.appendFileSync(path.join(f.root, "scripts/disposable-governed-tuple.mjs"), "\nthrow new Error(\"UNBOUND_GENERATOR_EXECUTED\");\n");
   if (fault === "canonical-selector-drift") fs.appendFileSync(path.join(f.root, "scripts/option-b-protected-selection.mjs"), "\n// synthetic canonical selector drift\n");
+  if (fault === "historical-admission-drift") fs.appendFileSync(path.join(f.root, "scripts/test-helpers/historical-pilot-admission.mjs"), "\n// synthetic admission drift\n");
   const env = { ...process.env, OPTION_B_EXACT_APPLICATION_COMMIT: f.commit, OPTION_B_EXACT_SOURCE_COMMIT: f.commit, OPTION_B_PRIOR_RUNTIME: f.root, OPTION_B_MANIFEST: path.join(f.root, "catalog/option-b-pilot-manifest.json"), OPTION_B_QUALIFICATION_OUTPUT: output };
   const args = [path.join(f.root, "scripts/run-bounded-governed-tests.mjs"), ...(fault === "clean" ? ["--preflight-only"] : [])];
   const result = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: "utf8", timeout: 15_000 });
