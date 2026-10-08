@@ -160,7 +160,7 @@
     "globals": "^17.4.0",
     "jsdom": "28.1.0",
     "playwright": "^1.58.2",
-    "sharp": "^0.35.4",
+    "sharp": "0.35.5",
     "typescript": "^5.9.3",
     "vite": "^6.0.5",
     "vitest": "^4.1.11",
@@ -168,6 +168,8 @@
   },
   "overrides": {
     "flatted": "^3.4.2",
-    "picomatch": "^4.0.4"
+    "picomatch": "^4.0.4",
+    "undici": "7.29.1",
+    "sharp": "$sharp"
   }
 }
