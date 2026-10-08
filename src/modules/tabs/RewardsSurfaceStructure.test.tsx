@@ -37,6 +37,7 @@ import { buildRewardsOperationalSummary, RewardsTrackerHeader } from "./CardWiza
 import SignupBonusPanel from "./SignupBonusPanel.js";
 import RewardOffersPanel from "./RewardOffersPanel.js";
 import { ToastProvider } from "../Toast.js";
+import { injectOTAPublicWelcomeBonuses, resetPublicWelcomeBonusesToBundled } from "../publicWelcomeBonusCatalog.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +45,7 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 afterEach(() => {
+  resetPublicWelcomeBonusesToBundled();
   vi.useRealTimers();
   if (root) act(() => root?.unmount());
   root = null;
@@ -120,6 +122,21 @@ const sampleOffer = {
   minSpend: 75,
   maxReward: 20,
   expiresAt: "2026-06-20",
+};
+
+// Synthetic UI references use the suite's July clock and confer no issuer evidence.
+const testIssuerReference = {
+  id: "bonus:test-quicksilver-reference",
+  issuer: "Capital One",
+  cardName: "Quicksilver Cash Rewards",
+  title: "Quicksilver welcome bonus",
+  rewardAmount: 200,
+  rewardCurrency: "CASH",
+  spendRequired: 500,
+  spendWindowDays: 90,
+  verifiedAt: "2026-07-13",
+  source: "https://example.com/quicksilver-reference-fixture",
+  cardMatchers: [{ issuer: "Capital One", names: ["Quicksilver Cash Rewards"] }],
 };
 
 describe("Rewards surface structure", () => {
@@ -315,6 +332,15 @@ describe("Rewards surface structure", () => {
   it("shows recent unverified issuer references only for matching vault cards and requires actual dates before tracking", async () => {
     const onChange = vi.fn();
     const referenceCard = { id: "card-1", type: "credit", institution: "Capital One", name: "Quicksilver Cash Rewards" };
+    expect(injectOTAPublicWelcomeBonuses([testIssuerReference, {
+      ...testIssuerReference,
+      id: "bonus:test-sapphire-reference",
+      issuer: "Chase",
+      cardName: "Sapphire Reserve",
+      title: "Sapphire Reserve welcome bonus",
+      source: "https://example.com/sapphire-reference-fixture",
+      cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve"] }],
+    }])).toBe(true);
     await render(
       <SignupBonusPanel
         activeCreditCards={[referenceCard, { id: "card-2", type: "credit", institution: "Chase", name: "CARD 1234" }]}
@@ -361,6 +387,31 @@ describe("Rewards surface structure", () => {
     expect(deadline).toBeTruthy();
     expect(startDate?.textContent).toContain("Select date");
     expect(deadline?.textContent).toContain("Select date");
+  });
+
+  it.each(["2026-07-11", "2026-07-14"])("omits a stale or future-dated issuer reference reviewed on %s", async (verifiedAt) => {
+    expect(injectOTAPublicWelcomeBonuses([{ ...testIssuerReference, verifiedAt }])).toBe(true);
+    const onChange = vi.fn();
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[{ id: "card-1", type: "credit", institution: "Capital One", name: "Quicksilver Cash Rewards" }]}
+        referenceDate={new Date("2026-07-13T12:00:00Z")}
+        bonuses={[]}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={onChange}
+        entryRequest={{ id: 1, target: "bonus" }}
+      />,
+    );
+    await flushEffects();
+
+    const browser = document.body.querySelector<HTMLElement>("[data-rewards-bonus-browse='catalog']");
+    expect(browser).toBeTruthy();
+    expect(browser?.textContent).toContain("No Recent Issuer References Yet");
+    expect(browser?.textContent).not.toContain("Reference only:");
+    expect(browser?.querySelector('button[aria-label^="Track "]')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("routes free manual welcome-bonus entry through the native path selector while catalog browse stays Pro", async () => {
