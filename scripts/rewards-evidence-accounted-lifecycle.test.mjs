@@ -1,5 +1,6 @@
 // S3f (P2 refresh, P3 retry): the accounted promotion workflow used repeatedly and recoverably.
 //
+// This promotion lifecycle pins the authentic retained v5 parent and historical catalog.
 // Every run is TEST: a disposable ledger under the system temporary directory and the in-process
 // retained-issuer transport (scripts/test-fixtures/rewards-accounted-transport.mjs). The scenario
 // runs each write in its own `node` process (scripts/test-fixtures/rewards-accounted-run-driver.mjs)
@@ -29,13 +30,16 @@ import {
 import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 import { installTransport } from "./test-fixtures/rewards-accounted-transport.mjs";
 
+import { seedRewardsHistoryFixture, historicalV5PromotionFixture } from './test-helpers/rewards-history-fixture.mjs';
+
+const HISTORICAL_V5_FIXTURE = historicalV5PromotionFixture();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = path.join(ROOT, "scripts/test-fixtures/rewards-accounted-run-driver.mjs");
 const V6 = "rewards-semantic-evidence-v6";
 const SLA = 1;
-const CATALOG_BYTES = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+const CATALOG_BYTES = HISTORICAL_V5_FIXTURE.catalogBytes;
 const catalog = JSON.parse(CATALOG_BYTES.toString("utf8"));
-const PARENT_BYTES = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
+const PARENT_BYTES = HISTORICAL_V5_FIXTURE.parentBytes;
 const PARENT = JSON.parse(PARENT_BYTES);
 const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({ ...target, algorithmVersion: V6 }));
 const targetByName = new Map(targets.map((target) => [target.cardName, target]));
@@ -54,6 +58,9 @@ const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "s3f-lifecycle
 // S3h: every generation in this suite resolves its predecessors from one TEST history store, and
 // every write publishes its parent there first.
 const STORE = path.join(TMP, "history");
+const HISTORICAL_CATALOG_FILE = path.join(TMP, "historical-catalog.json");
+fs.writeFileSync(HISTORICAL_CATALOG_FILE, CATALOG_BYTES);
+seedRewardsHistoryFixture(PARENT_BYTES, STORE);
 function runRewardsEvidenceAuditConstruction(args) {
   return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
 }
@@ -71,7 +78,7 @@ const history = (artifact) => validateReconciledRewardsEvidenceHistory({ artifac
 
 // One accounted write in its own process (the driver), or one fresh-process verification.
 function driver(request) {
-  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify({ store: STORE, ...request })], { encoding: "utf8", timeout: 120_000 });
+  const result = spawnSync(process.execPath, [DRIVER, JSON.stringify({ store: STORE, catalog: HISTORICAL_CATALOG_FILE, ...request })], { encoding: "utf8", timeout: 120_000 });
   const last = result.stdout.trim().split("\n").at(-1);
   return { status: result.status, stderr: result.stderr, json: result.status === 0 && last ? JSON.parse(last) : null };
 }
@@ -88,7 +95,7 @@ describe("S3f lifecycle across fresh processes (scenario A → B → C → D)", 
   const ledger = file("ledger.jsonl");
   const runs = {};
   beforeAll(() => {
-    fs.copyFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"), file("root.json"));
+    fs.writeFileSync(file("root.json"), HISTORICAL_V5_FIXTURE.parentBytes);
     // A: BECU promotes; PayPal answers 503 (an attempt); Synchrony no longer fits the budget.
     runs.A = runIn("root.json", "a.json", ledger, [BECU, PAYPAL, SYNCHRONY],
       { maxStarts: 6, behaviours: { [url(PAYPAL)]: { status: 503, body: "unavailable" } } });

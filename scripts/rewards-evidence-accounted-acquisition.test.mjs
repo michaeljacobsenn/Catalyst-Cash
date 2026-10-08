@@ -1,5 +1,6 @@
 // S3e (D-C7-1): accounted acquisition and narrow promotion, offline.
 //
+// This historical promotion regression pins the authentic v5 parent and catalog; the current v6 refusal is separate.
 // Every run here is TEST: a disposable ledger under the system temporary directory, the real
 // construction, the real fetch and the real validator, with `https.request` and DNS replaced
 // in-process *before* the admitted-transport guard installs (the guard then refuses every TLS
@@ -43,12 +44,15 @@ import {
 } from "./rewards-evidence-reconciliation.mjs";
 import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores } from "./rewards-evidence-reconciliation-validation.mjs";
 
+import { seedRewardsHistoryFixture, historicalV5PromotionFixture } from './test-helpers/rewards-history-fixture.mjs';
+
+const HISTORICAL_V5_FIXTURE = historicalV5PromotionFixture();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const V6 = "rewards-semantic-evidence-v6";
 const SLA = 1;
-const CATALOG_BYTES = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+const CATALOG_BYTES = HISTORICAL_V5_FIXTURE.catalogBytes;
 const catalog = JSON.parse(CATALOG_BYTES.toString("utf8"));
-const PARENT_BYTES = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
+const PARENT_BYTES = HISTORICAL_V5_FIXTURE.parentBytes;
 const PARENT = JSON.parse(PARENT_BYTES);
 const targets = buildRewardsEvidenceTargets(catalog).map((target) => ({ ...target, algorithmVersion: V6 }));
 const targetByName = new Map(targets.map((target) => [target.cardName, target]));
@@ -73,6 +77,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "s3e-accounted-"));
 // S3h: every generation in this suite resolves its predecessors from one TEST history store, and
 // every write publishes its parent there first.
 const STORE = path.join(TMP, "history");
+seedRewardsHistoryFixture(PARENT_BYTES, STORE);
 function runRewardsEvidenceAuditConstruction(args) {
   return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
 }
@@ -97,7 +102,7 @@ function testOperations(written, logs) {
 }
 
 async function accountedRun({ cards, maxStarts = 5 * cards.length, ledgerPath, parentBytes = PARENT_BYTES, timeoutMs = 8_000,
-  behaviours, operations = null, label = "s3e", runTargets = targets }) {
+  behaviours, operations = null, label = "s3e", runTargets = targets, catalogBytes = CATALOG_BYTES, catalogValue = catalog }) {
   const existing = JSON.parse(parentBytes);
   const written = [];
   const logs = [];
@@ -105,9 +110,10 @@ async function accountedRun({ cards, maxStarts = 5 * cards.length, ledgerPath, p
   try {
     const result = await runRewardsEvidenceAuditConstruction({
       options: { mode: "write", generatedAt: new Date().toISOString(), concurrency: 1, timeoutMs,
-        reconciliation: { parentArtifactBytes: parentBytes, policy: policyFor(existing) },
-        accountedAcquisition: { cards, maxStarts, test: { ledgerPath, label } }, catalogBytes: CATALOG_BYTES },
-      catalog, freshnessSlaDays: SLA, targets: runTargets, existing, operations: operations || testOperations(written, logs) });
+        reconciliation: { parentArtifactBytes: parentBytes, policy: resolveGovernedRewardsEvidencePolicy({
+          parentObservations: existing.observations, targets: runTargets, parserExecution: currentRewardsParserExecution() }) },
+        accountedAcquisition: { cards, maxStarts, test: { ledgerPath, label } }, catalogBytes },
+      catalog: catalogValue, freshnessSlaDays: SLA, targets: runTargets, existing, operations: operations || testOperations(written, logs) });
     return { result, artifact: written.at(-1) ?? null, written, calls: transport.calls,
       run: JSON.parse(logs.at(-1)).accountedAcquisition };
   } finally {
@@ -157,6 +163,24 @@ describe("S3e accounted acquisition: harness preconditions", () => {
   });
   it.runIf(PDF_REQUIRED)("the real PDF extractor is present (required outside CI)", () => {
     expect(PDFTOTEXT).toBe(true);
+  });
+});
+
+describe("current v6 lineage stays distinct from the historical v5 promotion fixture", () => {
+  it("refuses the real current v6 parent against an empty test ledger before any START", async () => {
+    const bytes = fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"));
+    expect(JSON.parse(bytes).algorithmVersion).toBe(V6);
+    seedRewardsHistoryFixture(bytes, STORE);
+    const ledgerPath = freshLedger("current-v6-lineage");
+    fs.writeFileSync(ledgerPath, "");
+    const before = fs.readFileSync(ledgerPath);
+    const catalogBytes = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+    const catalogValue = JSON.parse(catalogBytes);
+    const runTargets = buildRewardsEvidenceTargets(catalogValue).map(target => ({ ...target, algorithmVersion: V6 }));
+    await expect(accountedRun({ cards: [BECU], ledgerPath, parentBytes: bytes, catalogBytes, catalogValue, runTargets }))
+      .rejects.toMatchObject({ code: "ACQUISITION_LINEAGE_UNVERIFIED" });
+    expect(fs.readFileSync(ledgerPath)).toEqual(before);
+    expect(fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json"))).toEqual(bytes);
   });
 });
 

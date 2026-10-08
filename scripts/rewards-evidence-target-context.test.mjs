@@ -3,8 +3,8 @@
 // Each generation records the exact catalog bytes it was written against (content-addressed). Its
 // history is judged against that catalog; qualification is judged against today's. Every write runs
 // in its own `node` process through the test-only driver, and every verification in another, with a
-// disposable TEST ledger shared across all runs so accounting only ever grows. K0 is the repository
-// catalog; K1 adds the prepared L.L.Bean correction; K2 also moves BECU's source URL.
+// disposable TEST ledger shared across all runs so accounting only ever grows. K0 pins the historical
+// catalog and authentic v5 parent; K1 adds the prepared L.L.Bean correction; K2 also moves BECU's source URL.
 
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -23,6 +23,9 @@ import { validateReconciledRewardsEvidenceHistory as validateHistoryWithStores }
 import { gitBlobId, historicalTargetContext, resolveTargetContextBytes, targetContextFor } from "./rewards-evidence-target-context.mjs";
 import { installTransport } from "./test-fixtures/rewards-accounted-transport.mjs";
 
+import { seedRewardsHistoryFixture, historicalV5PromotionFixture } from './test-helpers/rewards-history-fixture.mjs';
+
+const HISTORICAL_V5_FIXTURE = historicalV5PromotionFixture();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = path.join(ROOT, "scripts/test-fixtures/rewards-accounted-run-driver.mjs");
 const V6 = "rewards-semantic-evidence-v6";
@@ -32,7 +35,7 @@ const PAYPAL = "PayPal Cashback Mastercard";
 const SYNCHRONY = "Synchrony Premier World Mastercard";
 const NEW_BECU_URL = "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card";
 
-const K0_BYTES = fs.readFileSync(path.join(ROOT, "public/data/catalog.json"));
+const K0_BYTES = HISTORICAL_V5_FIXTURE.catalogBytes;
 const K0 = JSON.parse(K0_BYTES.toString("utf8"));
 const correction = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/prepared-corrections/llbean-restricted-currency.json"), "utf8"));
 const K1 = structuredClone(K0);
@@ -49,6 +52,7 @@ const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "s3g-target-co
 // S3h: every generation in this suite resolves its predecessors from one TEST history store, and
 // every write publishes its parent there first.
 const STORE = path.join(TMP, "history");
+seedRewardsHistoryFixture(HISTORICAL_V5_FIXTURE.parentBytes, STORE);
 function runRewardsEvidenceAuditConstruction(args) {
   return runConstructionWithStore({ ...args, options: { historyStore: STORE, ...args.options } });
 }
@@ -83,7 +87,7 @@ describe("S3g lifecycle across a catalog change and a source-URL change (fresh p
   const runs = {};
   const starts = {};
   beforeAll(() => {
-    fs.writeFileSync(file("root.json"), fs.readFileSync(path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json")));
+    fs.writeFileSync(file("root.json"), HISTORICAL_V5_FIXTURE.parentBytes);
     // A (K0): BECU, L.L.Bean and PayPal promote; Synchrony answers 503.
     runs.A = run("root.json", "a.json", "k0.json", [BECU, LLBEAN, PAYPAL, SYNCHRONY],
       { behaviours: { [urlIn(K0, SYNCHRONY)]: { status: 503, body: "unavailable" } } });
