@@ -50,7 +50,11 @@ describe("verify: the compile step's intake, exactly", () => {
     expect(verified).toMatchObject({ ok: true, directory, releaseId: release.manifest.releaseId, appSnapshotCommit: SNAPSHOT, schemaVersion: 2,
       generatedAt: NOW, ageSeconds: 86_400, validUntil: "2026-09-29T12:00:00.000Z", remainingSeconds: 6 * 86_400, bindingCount: 0,
       proofAuthentication: "EMPTY_CLOSURE_VERIFIED", bundleCanonicalHash: release.manifest.bundleCanonicalHash, priorRuntime: f.runtimeRoot });
-    expect(verified.rawEvidence).toEqual({ numerator: 0, denominator: 339, percent: 0, fullCurrent: false });
+    expect(f.plan.surfaceSummaries.map(({ surfaceId, recordDenominator }) => [surfaceId, recordDenominator]))
+      .toEqual([["REWARDS_CATALOG", 324], ["ROTATING_CATEGORIES", 17]]);
+    expect(f.plan.records.filter(({ recordId }) => ["rotating:chase-freedom-flex:2026-Q4", "rotating:chase-freedom:2026-Q4"].includes(recordId))
+      .map(({ recordId }) => recordId).sort()).toEqual(["rotating:chase-freedom-flex:2026-Q4", "rotating:chase-freedom:2026-Q4"]);
+    expect(verified.rawEvidence).toEqual({ numerator: 0, denominator: 341, percent: 0, fullCurrent: false });
   });
   it("refuses the wrong snapshot, a release outside its age, a tampered artifact, an absent directory and a drifted runtime — with the runtime's own codes", async () => {
     const { directory } = writeRelease();
