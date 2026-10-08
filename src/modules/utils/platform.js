@@ -6,19 +6,34 @@ import { log } from "../logger.js";
 
 const NativeFaceId = registerPlugin("FaceId");
 const PREFS_READ_TIMEOUT_MS = 5000;
-let nativePreferencesDbPromise = null;
+let nativePreferencesDbPromise;
 let webPreferencesMutationQueue = Promise.resolve();
 
 // Mutation completion must reflect the underlying Preferences operation. A
 // timeout cannot cancel a write and would let an earlier write finish after clear.
 function enqueueWebMutation(task) {
-  const queued = webPreferencesMutationQueue.then(task, task);
-  webPreferencesMutationQueue = queued.then(() => undefined, () => undefined);
-  return queued;
+  webPreferencesMutationQueue = webPreferencesMutationQueue.then(task, task);
+  return webPreferencesMutationQueue;
+}
+
+// Always clear the fallback copy, including after a Preferences rejection.
+function enqueueWebRemoval(task, cleanup) {
+  return enqueueWebMutation(async () => {
+    try {
+      await task();
+    } catch {
+      // Deletion retains the existing best-effort API.
+    }
+    try {
+      cleanup();
+    } catch {
+      // Local cleanup is best-effort only.
+    }
+  });
 }
 
 function withPrefsTimeout(promise, operation) {
-  let timer = null;
+  let timer;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
@@ -28,7 +43,7 @@ function withPrefsTimeout(promise, operation) {
       );
     }),
   ]).finally(() => {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   });
 }
 
@@ -41,11 +56,6 @@ function getNativePreferencesDb() {
 function parseStoredValue(value) {
   if (value === null || value === undefined || value === "") return null;
   return JSON.parse(value);
-}
-
-function getLocalValue(key) {
-  const value = localStorage.getItem(key);
-  return value ? parseStoredValue(value) : null;
 }
 
 export const FaceId = {
@@ -76,7 +86,7 @@ export const db = {
       return parseStoredValue(value);
     } catch (preferencesError) {
       try {
-        return getLocalValue(key);
+        return parseStoredValue(localStorage.getItem(key));
       } catch {
         throw preferencesError;
       }
@@ -108,17 +118,10 @@ export const db = {
     if (Capacitor.isNativePlatform()) {
       return (await getNativePreferencesDb()).del(key);
     }
-    return enqueueWebMutation(async () => {
-      try {
-        await Preferences.remove({ key });
-      } finally {
-        try {
-          localStorage.removeItem(key);
-        } catch {
-          // Local cleanup is best-effort only.
-        }
-      }
-    }).catch(() => {});
+    return enqueueWebRemoval(
+      () => Preferences.remove({ key }),
+      () => localStorage.removeItem(key)
+    );
   },
   async keys() {
     if (Capacitor.isNativePlatform()) {
@@ -139,16 +142,9 @@ export const db = {
     if (Capacitor.isNativePlatform()) {
       return (await getNativePreferencesDb()).clear();
     }
-    return enqueueWebMutation(async () => {
-      try {
-        await Preferences.clear();
-      } finally {
-        try {
-          localStorage.clear();
-        } catch {
-          // Local cleanup is best-effort only.
-        }
-      }
-    }).catch(() => {});
+    return enqueueWebRemoval(
+      () => Preferences.clear(),
+      () => localStorage.clear()
+    );
   },
 };
