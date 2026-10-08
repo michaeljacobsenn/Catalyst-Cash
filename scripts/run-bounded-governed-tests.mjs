@@ -172,6 +172,7 @@ try {
       applicationRoot: frozenApp, nodeModules: path.join(ROOT, "node_modules") });
     candidateRoot = prepared.candidateRoot;
     linkExistingTestDependencies(ROOT, implementation);
+    linkExistingTestDependencies(ROOT, frozenApp);
     run("candidate post-write scan", "trestle", ["scan", path.dirname(candidateRoot)], process.env);
   }
 
