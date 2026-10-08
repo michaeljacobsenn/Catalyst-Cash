@@ -15,6 +15,9 @@ import { compileVerifiedScopedOccurrence } from './bounded-scoped-compiler.mjs';
 import { prepareScopedNativeAnchor } from './test-helpers/scoped-native-anchor.mjs';
 import { initializeA6AuthorityRevocationFloor } from './a6-authority-revocation-floor.mjs';
 import { a6PilotScopeCampaign, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
+import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 register('./bounded-native-loader.mjs', import.meta.url);
 
 test('exact ten-record CLI uses governed registration, durable dispatch and original authenticated receipts', async t => {
@@ -173,13 +176,26 @@ test('exact ten-record CLI uses governed registration, durable dispatch and orig
       .map(record => record.recordId).sort();
     const fixtureDebt = restrictedInScope.length + ["rewards-card:costco-anywhere-visa-business-card-by-citi",
       "rewards-card:costco-anywhere-visa-card-by-citi"].filter(id => selectedIds.includes(id)).length;
-    assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: selectedIds.length,
+    assert.deepEqual(compiled.accounting, { recordDenominator: 341, selectedRecordCount: selectedIds.length,
       eligibleRecordCount: selectedIds.length - fixtureDebt, selectedDebtRecordCount: fixtureDebt,
-      unavailableRecordCount: 339 - (selectedIds.length - fixtureDebt) },
+      unavailableRecordCount: 341 - (selectedIds.length - fixtureDebt) },
     JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
     assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
       .map(outcome => outcome.recordId).sort(), currencyMismatchInScope);
     assert.equal(compiled.nativeOutcomes.length, c.pilot.selectedRecords.length);
+    const inventoryRecords = deriveRewardsAvailabilityRecords(JSON.parse(fs.readFileSync("public/data/catalog.json")).REWARDS_CATALOG);
+    assert.equal(resolveRewardsRecordInventory(inventoryRecords).identitySetHash,
+      "cf0bf341fe634e67401a7889a0cda90bc9ca16dddd20c4c4e109f21b25e9cb25");
+    const q4Ids = ["rotating:chase-freedom:2026-Q4", "rotating:chase-freedom-flex:2026-Q4"];
+    const additions = inventoryRecords.filter(row => q4Ids.includes(row.recordId))
+      .sort((left, right) => left.recordId.localeCompare(right.recordId));
+    assert.equal(hashCatalogValueSync(additions.map(row => [row.surfaceId, row.recordId, row.recordValueHash])),
+      "3f27b2f913a3b2fd847bc1bcba23519769a6e423e854f0645aad742f99ab91af");
+    for (const id of q4Ids) {
+      assert.equal(selectedIds.includes(id), false, "Q4 additions have no selected scope authority");
+      assert.equal(compiled.nativeOutcomes.some(row => row.recordId === id && row.runtimeBindingPrepared),
+        false, "Q4 additions remain unavailable without an eligible native binding");
+    }
     assert.deepEqual(compiled.reportCapability.publicationAuthorization, false);
     assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
     assert.ok(genericDebt.every(id => { const e = f.ledger.getEvent(id); return e.status === "PENDING" && e.observationHash === null; }));

@@ -30,6 +30,7 @@ import { deriveRewardsAvailabilityRecords } from '../shared/rewardsRecordIdentit
 import { hashCatalogBytesSync, hashCatalogValueSync, validateNativeRewardsProofAssociation } from '../shared/catalogValueHash.js';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { targetContextFor } from './rewards-evidence-target-context.mjs';
+import { historicalV5PromotionFixture } from './test-helpers/rewards-history-fixture.mjs';
 import { buildPilotBootstrapRecordRelease } from './freshness-pilot-bootstrap.mjs';
 import { buildCatalogRecordWatchPlan } from './catalog-record-watch-plan.mjs';
 import { RateLimiter } from '../worker/src/lib/aiQuota.js';
@@ -87,10 +88,9 @@ function catalogDebtForObservations(catalog, observations) {
     }));
 }
 
-function canonicalHistoricalProjection(catalog, asOf) {
-  const catalogBytes = fs.readFileSync('public/data/catalog.json');
+function reconciledHistoricalProjection(catalog, asOf, parentArtifactBytes,
+  catalogBytes = fs.readFileSync('public/data/catalog.json')) {
   assert.equal(stableHash(catalog), stableHash(JSON.parse(catalogBytes)), 'exact current catalog target context');
-  const parentArtifactBytes = fs.readFileSync("catalog/evidence/rewards-evidence-observations.json");
   const parentArtifact = JSON.parse(parentArtifactBytes);
   const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
   // Targets and child both carry the emitted identity, as on the write path (catalog-rewards-evidence-audit.mjs) and in the real-parent test.
@@ -115,9 +115,103 @@ function canonicalHistoricalProjection(catalog, asOf) {
     retainedHistoryHash: reconciliation.retainedHistoryHash, policyDebt: reconciliation.policyDebt,
     policyDebtHash: reconciliation.policyDebtHash, accounting: reconciliation.accounting, dispositions: reconciliation.dispositions,
   };
-  // S3h: the child references the canonical parent; its exact bytes are supplied (and hash-checked).
-  return validateHistoricalRewardsProjection({ artifact, parentArtifact, parentArtifactHash, parentArtifactBytes, catalog, asOf });
+  return { artifact, parentArtifact, parentArtifactHash, parentArtifactBytes, catalog, asOf,
+    catalogBytes, targets, reconciliation };
 }
+
+function historicalPredecessorProjection(catalog, asOf, exerciseAncestorRefusals = false) {
+  const fixture = historicalV5PromotionFixture();
+  assert.equal(fixture.parentBytes.length, 3239448);
+  assert.equal(createHash("sha256").update(fixture.parentBytes).digest("hex"),
+    "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909");
+  assert.equal(createHash("sha256").update(fixture.catalogBytes).digest("hex"),
+    "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5");
+  // A new local retention-only generation supplies its own authenticated historical context.
+  // The original v5 bytes stay unchanged; neither synthetic child claims issuer currentness.
+  const historicalCatalog = JSON.parse(fixture.catalogBytes);
+  const historical = reconciledHistoricalProjection(historicalCatalog, asOf, fixture.parentBytes, fixture.catalogBytes);
+  const historicalCapability = validateHistoricalRewardsProjection(historical);
+  assert.equal(historicalCapability.operationalAuthorization, false);
+  assert.equal(historical.parentArtifact.algorithmVersion, "rewards-semantic-evidence-v5");
+  assert.deepEqual(historical.artifact.targetContext, targetContextFor(fixture.catalogBytes));
+  assert.deepEqual(historical.artifact.retainedCatalogDebt, historical.parentArtifact.catalogDebt);
+  assert.deepEqual(historical.artifact.predecessorReference, {
+    schemaVersion: 2, parentArtifactHash: historical.parentArtifactHash, parentByteLength: fixture.parentBytes.length,
+  });
+  for (const observation of historical.parentArtifact.observations) {
+    const retained = historical.artifact.retainedHistory.filter(entry => entry.parentArtifactHash === historical.parentArtifactHash
+      && entry.parentObservationHash === stableHash(observation));
+    assert.equal(retained.length, 1, "every authentic parent observation is retained exactly once");
+    assert.deepEqual(retained[0].observation, observation);
+    assert.equal(stableHash(retained[0].observation), stableHash(observation));
+  }
+  const localRetentionBytes = Buffer.from(JSON.stringify(historical.artifact, null, 2) + "\n");
+  const projection = reconciledHistoricalProjection(catalog, asOf, localRetentionBytes);
+  const { artifact, parentArtifactHash, catalogBytes, targets } = projection;
+  assert.deepEqual(artifact.predecessorReference, {
+    schemaVersion: 2, parentArtifactHash: createHash("sha256").update(localRetentionBytes).digest("hex"),
+    parentByteLength: localRetentionBytes.length,
+  });
+  assert.equal(parentArtifactHash, artifact.predecessorReference.parentArtifactHash);
+  for (const generation of [historical, projection]) {
+    assert.equal(generation.artifact.observations.length, 0, "retention creates no current issuer observations");
+    assert.equal(generation.artifact.accounting.currentObservationCount, 0);
+    assert.deepEqual(generation.reconciliation.promotionDecisions, [], "retention grants no promotion");
+  }
+  assert.deepEqual(artifact.retainedHistory, historical.artifact.retainedHistory);
+  assert.deepEqual(artifact.policyDebt, historical.artifact.policyDebt);
+  assert.deepEqual(artifact.retainedCatalogDebt, historical.artifact.catalogDebt);
+  assert.deepEqual(artifact.targetContext, targetContextFor(catalogBytes));
+  assert.equal(artifact.rewardsCatalogHash, stableHash(catalog.REWARDS_CATALOG));
+  assert.equal(artifact.sourceRegistryHash,
+    stableHash(targets.map(target => ({ cardName: target.cardName, sourcePolicyHash: target.sourcePolicyHash }))));
+  const capability = validateHistoricalRewardsProjection(projection);
+  assert.equal(capability.operationalAuthorization, false);
+  assert.deepEqual(fixture.parentBytes, historicalV5PromotionFixture().parentBytes);
+  if (exerciseAncestorRefusals) {
+    const store = fs.mkdtempSync(path.join(os.tmpdir(), "native-retention-ancestor-refusal-"));
+    try {
+      const isolated = { ...projection, historyStorePaths: [store] };
+      assert.throws(() => validateHistoricalRewardsProjection(isolated), /RECONCILIATION_PREDECESSOR_UNAVAILABLE/);
+      fs.writeFileSync(path.join(store, historical.parentArtifactHash + ".json"), "{}\n");
+      assert.throws(() => validateHistoricalRewardsProjection(isolated), /RECONCILIATION_PREDECESSOR_CORRUPT/);
+    } finally { fs.rmSync(store, { recursive: true, force: true }); }
+  }
+  return capability;
+}
+
+test("local synthetic retention binds historical909 then current341 targets without observations or operational authority", () => {
+  const catalogBytes = fs.readFileSync("public/data/catalog.json");
+  const capability = historicalPredecessorProjection(JSON.parse(catalogBytes), new Date().toISOString(), true);
+  assert.equal(capability.operationalAuthorization, false);
+  assert.deepEqual(fs.readFileSync("public/data/catalog.json"), catalogBytes);
+});
+
+test("direct authentic v5 projection under current catalog refuses global historical catalog drift", () => {
+  const catalogBytes = fs.readFileSync("public/data/catalog.json"), fixture = historicalV5PromotionFixture();
+  assert.throws(() => validateHistoricalRewardsProjection(
+    reconciledHistoricalProjection(JSON.parse(catalogBytes), new Date().toISOString(), fixture.parentBytes)), error => {
+    for (const diagnostic of ["catalogDebt does not enumerate the current candidate and unmatched debt exactly",
+      "rewardsCatalogHash does not match the current public catalog",
+      "sourceRegistryHash does not match the current governed source policy"]) assert.ok(error.message.includes(diagnostic));
+    return true;
+  });
+  assert.deepEqual(fixture.parentBytes, historicalV5PromotionFixture().parentBytes);
+  assert.deepEqual(fs.readFileSync("public/data/catalog.json"), catalogBytes);
+});
+
+test("current canonical v6 lineage still refuses dependency drift without modifying evidence or catalog", () => {
+  const catalogPath = "public/data/catalog.json", evidencePath = "catalog/evidence/rewards-evidence-observations.json";
+  const catalogBytes = fs.readFileSync(catalogPath), parentArtifactBytes = fs.readFileSync(evidencePath);
+  assert.equal(JSON.parse(parentArtifactBytes).algorithmVersion, REWARDS_EVIDENCE_ALGORITHM_VERSION);
+  const catalog = JSON.parse(catalogBytes);
+  assert.throws(() => validateHistoricalRewardsProjection(
+    reconciledHistoricalProjection(catalog, new Date().toISOString(), parentArtifactBytes)),
+  /RECONCILIATION_EVALUATOR_IDENTITY_CHANGED:dependency:node_modules\/source-map-js,dependency:node_modules\/undici/);
+  assert.deepEqual(fs.readFileSync(catalogPath), catalogBytes);
+  assert.deepEqual(fs.readFileSync(evidencePath), parentArtifactBytes);
+});
+
 
 test("ordinary processes use the OS-account custody path and reject test-loader substitution", () => {
   const expected = path.join(os.userInfo().homedir, ".config", "catalystcash", "catalog-control-v19-identities", "native-reviewed-candidate.json");
@@ -344,11 +438,13 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.equal(resolvedNative.receipt.nativeRecordProofBridge.bundleCanonicalHash, compiledBridgeHash);
   const recompiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: now });
   assert.deepEqual(recompiled.outcomes[0], originalOutcome);
-  const historicalProjection = canonicalHistoricalProjection(catalog, now);
+  const historicalProjection = historicalPredecessorProjection(catalog, now);
   const joined = await prepareAuthenticatedRewardsConsumerEvidence({
     historicalProjection, nativeCapability: capability, asOf: now,
   });
+  assert.equal(joined.operationalAuthorization, false);
   const resolvedJoined = resolveAuthenticatedRewardsConsumerEvidence(joined, now);
+  assert.equal(resolvedJoined.operationalAuthorization, false);
   assert.equal(resolvedJoined.nativeBridgeHash, compiled.nativeBridgeHash);
   assert.equal(resolvedJoined.compilerOutcomes.length, SCOPE_SIZE);
   assert.deepEqual(genericDebt.map(id => f.ledger.getEvent(id)), debtBefore);
@@ -721,8 +817,10 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   assert.equal(nativeAuthority.accounting.eligibleRecordCount, EXPECTED_ELIGIBLE);
   assert.equal(nativeAuthority.accounting.selectedDebtRecordCount, SCOPE_SIZE - EXPECTED_ELIGIBLE);
   const joined = await prepareAuthenticatedRewardsConsumerEvidence({
-    historicalProjection: canonicalHistoricalProjection(catalog, now), nativeCapability: nativeAuthority.capability, asOf: now,
+    historicalProjection: historicalPredecessorProjection(catalog, now), nativeCapability: nativeAuthority.capability, asOf: now,
   });
+  assert.equal(joined.operationalAuthorization, false);
+  assert.equal(resolveAuthenticatedRewardsConsumerEvidence(joined, now).operationalAuthorization, false);
   const evidence = await buildCatalogRecordEvidence({ asOf: now, authenticatedRewardsConsumerEvidence: joined });
   const debtRow = evidence.rows.find(row => row.recordId === mismatched.recordId);
   assert.deepEqual({ state: debtRow.state, reasonCodes: debtRow.reasonCodes, servingDisposition: debtRow.servingDisposition }, {

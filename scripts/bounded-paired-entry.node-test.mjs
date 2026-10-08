@@ -32,6 +32,9 @@ import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../shared/catalogSigningKeys.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 register("./bounded-native-loader.mjs", import.meta.url);
 // The protected selector hands the child a sanitized environment without TMPDIR, so the
 // offline child resolves os.tmpdir() to /tmp for its authority/ledger isolation checks. This
@@ -227,12 +230,25 @@ test("authenticated A/B pair completes one durable SCOPED claim through the qual
     .map(record => record.recordId).sort();
   const fixtureDebt = restrictedInScope.length + ["rewards-card:costco-anywhere-visa-business-card-by-citi",
     "rewards-card:costco-anywhere-visa-card-by-citi"].filter((id) => selectedIds.includes(id)).length;
-  assert.deepEqual(compiled.accounting, { recordDenominator: 339, selectedRecordCount: selectedIds.length,
+  assert.deepEqual(compiled.accounting, { recordDenominator: 341, selectedRecordCount: selectedIds.length,
     eligibleRecordCount: selectedIds.length - fixtureDebt, selectedDebtRecordCount: fixtureDebt,
-    unavailableRecordCount: 339 - (selectedIds.length - fixtureDebt) },
+    unavailableRecordCount: 341 - (selectedIds.length - fixtureDebt) },
   JSON.stringify(compiled.nativeOutcomes.filter(outcome => !outcome.runtimeBindingPrepared)));
   assert.deepEqual(compiled.nativeOutcomes.filter(outcome => outcome.reasonCodes?.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
     .map(outcome => outcome.recordId).sort(), currencyMismatchInScope);
+  const inventoryRecords = deriveRewardsAvailabilityRecords(JSON.parse(fs.readFileSync("public/data/catalog.json")).REWARDS_CATALOG);
+  assert.equal(resolveRewardsRecordInventory(inventoryRecords).identitySetHash,
+    "cf0bf341fe634e67401a7889a0cda90bc9ca16dddd20c4c4e109f21b25e9cb25");
+  const q4Ids = ["rotating:chase-freedom:2026-Q4", "rotating:chase-freedom-flex:2026-Q4"];
+  const additions = inventoryRecords.filter(row => q4Ids.includes(row.recordId))
+    .sort((left, right) => left.recordId.localeCompare(right.recordId));
+  assert.equal(hashCatalogValueSync(additions.map(row => [row.surfaceId, row.recordId, row.recordValueHash])),
+    "3f27b2f913a3b2fd847bc1bcba23519769a6e423e854f0645aad742f99ab91af");
+  for (const id of q4Ids) {
+    assert.equal(selectedIds.includes(id), false, "Q4 additions have no selected scope authority");
+    assert.equal(compiled.nativeOutcomes.some(row => row.recordId === id && row.runtimeBindingPrepared),
+      false, "Q4 additions remain unavailable without an eligible native binding");
+  }
   assert.equal(compiled.reportCapability.publicationAuthorization, false);
   const rows = () => scopedOccurrenceStatus(maintenanceRoot).rows;
   assert.equal(rows().length, 1);
