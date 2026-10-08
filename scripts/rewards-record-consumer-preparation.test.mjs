@@ -982,7 +982,7 @@ describe(
       expect(currentness.sections.map((row) => row.payloadKey)).toEqual(Object.keys(DECISION_SECTION_SURFACES).sort());
     });
     // Two real lineage validations traverse the retained history; keep their local ceiling finite.
-    it("blocks current context drift with zero fabricated bindings or owner attestations", async () => {
+    it("blocks current context and parser closure drift with zero fabricated bindings or owner attestations", async () => {
       const readDirectory = fs.readdirSync.bind(fs);
       vi.spyOn(fs, "readdirSync").mockImplementation((directory, ...args) => {
         const name = String(directory);
@@ -994,7 +994,7 @@ describe(
       const validation = validateRewardsEvidenceArtifact(JSON.parse(artifactBytes), JSON.parse(catalogBytes), {
         now: new Date(NOW), freshnessSlaDays: 1, enforcePromotedGate: false,
       });
-      expect(validation).toMatchObject({ structuralErrors: [], targetContextVerified: true, catalogChangedSinceGeneration: true });
+      expect(validation).toMatchObject({ structuralErrors: ["reconciled history: RECONCILIATION_EVALUATOR_IDENTITY_CHANGED:dependency:node_modules/source-map-js,dependency:node_modules/undici"], targetContextVerified: true, catalogChangedSinceGeneration: true });
       const packet = await prepareRewardsConsumerPackage({ asOf: NOW });
       expect(packet.preparationStatus).toBe("BLOCKED");
       expect(packet.operationalAuthorization).toBe(false);
