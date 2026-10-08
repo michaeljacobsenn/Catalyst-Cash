@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ARTIFACT_PATH,
   catalogCensusRoleMigrationValueHash,
   chainPolicyFor,
   reproduceExactCatalogCensusSource,
   runCatalogCensusRoleMigrationCheck,
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
+import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 import { validateCensusSupersessionAuthorization } from "./catalog-supersession-authorization.mjs";
 import { buildCatalogFloorMigrationAuthorization, runSurfaceInventoryFloorCheck } from "./catalog-surface-floors.mjs";
 
@@ -23,6 +23,7 @@ const V37_PATH = "catalog/census-role-migration-v37.1.json";
 const V38 = JSON.parse(fs.readFileSync(path.join(ROOT, V38_PATH), "utf8"));
 const V37_RAW = fs.readFileSync(path.join(ROOT, V37_PATH));
 const V37 = JSON.parse(V37_RAW.toString("utf8"));
+const V39 = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v39.1.json"), "utf8"));
 // The qualified two-card checkpoint, whose census is the v37.1 target exactly.
 const SOURCE_COMMIT = "eee1a05426d1d732160ed7e6d339189d93b28070";
 const STANDING = "shared/a6CaptureStandingPolicy.js";
@@ -63,8 +64,10 @@ function selfHash(artifact) {
 }
 
 describe("v38.1 chained migration for scoped capture liveness and the A6 standing policy schema 2 (C1)", () => {
-  it("is the chain head and pins the byte-identical v37.1 predecessor", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe(V38_PATH);
+  it("remains an exact retained ancestor and pins the byte-identical v37.1 predecessor", () => {
+    const retained = retainedCensusChain(ROOT);
+    expect(retained.errors).toEqual([]);
+    expect(retained.paths).toContain(V38_PATH);
     expect(V38.schemaVersion).toBe(6);
     expect(chainPolicyFor(V38.migrationId)).toEqual({ artifactPath: V37_PATH, rawSha256: crypto.createHash("sha256").update(V37_RAW).digest("hex"),
       artifactCanonicalHash: V37.artifactCanonicalHash, retainedAtCommit: SOURCE_COMMIT, sourceCommit: SOURCE_COMMIT,
@@ -108,16 +111,26 @@ describe("v38.1 chained migration for scoped capture liveness and the A6 standin
     expect(validate(selfHash(moved))).not.toEqual([]);
   });
 
-  it("requires the exact source at migration and floor authorization gates", () => {
+  it("qualifies the authentic historical target and refuses v38 as the current migration or floor head", () => {
     const exact = reproduceExactCatalogCensusSource({ artifact: V38, root: ROOT });
     expect(exact.error).toBeUndefined();
     const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath: V38_PATH });
-    expect(result.ok).toBe(true);
-    expect(validate(V38, result.summary, { sourceSummary: exact.sourceSummary, sourceSummaryRawBytes: exact.sourceSummaryRawBytes, sourceInputs: exact.sourceInputs })).toEqual([]);
-    expect(buildCatalogFloorMigrationAuthorization({ artifact: V38, predecessorArtifact: V37, predecessorRawBytes: V37_RAW, resolveChainedArtifact, root: ROOT }))
+    // Target reconstruction uses unchanged units from the supplied census. The later
+    // current census therefore cannot reconstruct v38 source/target hashes; the
+    // independently reproduced historical source itself is still authenticated.
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("TARGET_SNAPSHOT_MISMATCH inventoryHash");
+    const historicalTarget = reproduceExactCatalogCensusSource({ artifact: V39, root: ROOT });
+    expect(historicalTarget.error).toBeUndefined();
+    expect(chainPolicyFor(V39.migrationId).sourceCommit).toBe("46bf0f78472f621fc86e01442db9c40a64593e36");
+    expect(historicalTarget.sourceSummary.inventoryHash).toBe(V38.targetSnapshot.inventoryHash);
+    expect(validate(V38, historicalTarget.sourceSummary, exact)).toEqual([]);
+    expect(buildCatalogFloorMigrationAuthorization({ artifact: V38, predecessorArtifact: V37, predecessorRawBytes: V37_RAW, resolveChainedArtifact, root: ROOT, summary: historicalTarget.sourceSummary }))
       .toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
-    expect(runSurfaceInventoryFloorCheck({ root: ROOT, migrationArtifactPath: V38_PATH }).migrationAuthorization)
-      .toMatchObject({ ok: true, approvedCoverageRemovalCount: 0, approvedEntityRemovalCount: 0, approvedFactRemovalCount: 0 });
+    const floor = runSurfaceInventoryFloorCheck({ root: ROOT, migrationArtifactPath: V38_PATH });
+    expect(floor).toMatchObject({ ok: false, errors: ["MIGRATION_ARTIFACT_PATH_UNPINNED"],
+      blockingErrors: ["MIGRATION_ARTIFACT_PATH_UNPINNED"], acceptanceChanges: [], ratchets: [] });
+    expect(floor.migrationAuthorization).toBeUndefined();
     const substituted = structuredClone(V38);
     substituted.sourceSnapshot.inventoryHash = "0".repeat(64);
     selfHash(substituted);
