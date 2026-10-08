@@ -21,6 +21,7 @@ import { reconcileRewardsEvidenceHistory as reconcileWithReference } from "./rew
 import { validateHistoricalRewardsProjection } from "./rewards-record-consumer-preparation.mjs";
 import { buildRewardsEvidenceReceipt, rewardsSurfaceFromContract } from "./generate-rewards-evidence-receipt.mjs";
 import { putRewardsEvidenceHistoryGeneration, rewardsEvidenceHistoryStoreFor } from "./rewards-evidence-history-store.mjs";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 
 // S3h writes a reference to the parent. These tests forge lineages by hand, so their hand-built
 // children keep the S3e–S3g embedded envelope (still read losslessly) from the recorded bytes.
@@ -154,9 +155,9 @@ function artifactWithReconciliation(base, reconciliation, catalog, targets, gene
 
 describe("rewards audit real-parent construction; injected prepare mode only", () => {
   it("uses the real 220-record parent and real validator while refusing a synthetic mismatched replacement without a governed semantic-successor identity", async () => {
-    const parentArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url));
+    const { parentBytes: parentArtifactBytes, catalogBytes } = historicalV5PromotionFixture();
     const existing = JSON.parse(parentArtifactBytes);
-    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8"));
+    const catalog = JSON.parse(catalogBytes);
     const targets = buildRewardsEvidenceTargets(catalog);
     const targetByName = new Map(targets.map((target) => [target.cardName, target]));
     const parentMismatches = mismatches(existing, targets);
@@ -322,9 +323,9 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
   });
 
   it("S3h (C-2): the artifact validator and receipt generation resolve a referenced parent from the store beside their root", async () => {
-    const parentArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url));
+    const { parentBytes: parentArtifactBytes, catalogBytes } = historicalV5PromotionFixture();
     const existing = JSON.parse(parentArtifactBytes);
-    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8"));
+    const catalog = JSON.parse(catalogBytes);
     const targets = buildRewardsEvidenceTargets(catalog);
     const calls = { fetch: 0, replay: 0, select: 0, write: 0, logError: 0, setExitCode: 0 };
     const result = await runRewardsEvidenceAudit({
@@ -361,8 +362,9 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
   }, 60_000);
 
   it("rejects a qualifying parent-absent v5 insertion and preserves one policy debt across identical real prepare retries", async () => {
-    const parentArtifact = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/rewards-evidence-observations.json", import.meta.url)));
-    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url), "utf8"));
+    const { parentBytes, catalogBytes } = historicalV5PromotionFixture();
+    const parentArtifact = JSON.parse(parentBytes);
+    const catalog = JSON.parse(catalogBytes);
     const targets = buildRewardsEvidenceTargets(catalog);
     const target = targets.find((entry) => entry.cardName === "Amazon Store Card");
     const replacement = qualifyingSyntheticObservation(target);

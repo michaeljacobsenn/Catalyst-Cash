@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe,it,expect } from "vitest";
 import { digest } from "./source-group-release-package.mjs";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import { validateReleaseCapture, integrateReleaseObservations } from "./source-group-release-integration.mjs";
 import {
   buildRewardsEvidenceTargets,
@@ -69,10 +70,12 @@ describe("release integration response binding",()=>{
     expect(artifact.summary).toMatchObject({verifiedPromotedCount:1,promotedDebtCount:0});
     expect(artifact.summary.fetchedThisRun).not.toBe(baseline.summary.fetchedThisRun);
   });
-  it("refuses canonical historical observations when their roster drifts and leaves them read-only",()=>{
-    const bytes=fs.readFileSync(historicalEvidencePath);
+  it("refuses pinned historical observations when their roster drifts and leaves canonical inputs read-only",()=>{
+    const canonicalBytes=fs.readFileSync(historicalEvidencePath);
+    const canonicalCatalogBytes=fs.readFileSync(catalogPath);
+    const {parentBytes:bytes,catalogBytes}=historicalV5PromotionFixture();
     const baseline=JSON.parse(bytes);
-    const catalog=JSON.parse(fs.readFileSync(catalogPath));
+    const catalog=JSON.parse(catalogBytes);
     const selected=baseline.observations.filter((observation)=>Object.hasOwn(catalog.REWARDS_EVIDENCE.rows,observation.cardName));
     const targetByName=new Map(buildRewardsEvidenceTargets(catalog).map((target)=>[target.cardName,target]));
     const stale=baseline.observations.filter((observation)=>{
@@ -86,7 +89,12 @@ describe("release integration response binding",()=>{
     try { integrateReleaseObservations(baseline,selected,catalog,baseline.generatedAt); } catch (error) { refusal=String(error); }
     expect(refusal).toContain("observation source, row, policy, algorithm, or claim roster drift");
     for(const observation of stale) expect(refusal).toContain(observation.cardName);
-    expect(fs.readFileSync(historicalEvidencePath)).toEqual(bytes);
+    const currentCatalog=JSON.parse(canonicalCatalogBytes);
+    const currentSelected=baseline.observations.filter((observation)=>Object.hasOwn(currentCatalog.REWARDS_EVIDENCE.rows,observation.cardName));
+    expect(()=>integrateReleaseObservations(baseline,currentSelected,currentCatalog,baseline.generatedAt))
+      .toThrow("observation source, row, policy, algorithm, or claim roster drift");
+    expect(fs.readFileSync(historicalEvidencePath)).toEqual(canonicalBytes);
+    expect(fs.readFileSync(catalogPath)).toEqual(canonicalCatalogBytes);
   });
   it("replays exact raw bytes while preserving observation time",()=>{const f=fixture();expect(check(f)[0]).toEqual(f.payload.observations[0]);});
   it.each(["body","product","timestamp","ledger","semantic","contract","index","invalidCaptureTime","invalidLedgerTime","invalidObservationTime","invalidRange"])("refuses %s mutation",(kind)=>{
