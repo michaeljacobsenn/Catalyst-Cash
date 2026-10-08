@@ -1,6 +1,6 @@
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { compilerAttestationHash, isApprovedA6ScopeSize, signCompilerAttestation, verifyCompilerAttestation } from "./a6CompilerAttestation.js";
+import { compilerAttestationHash, compilerAttestationPayload, isApprovedA6ScopeSize, signCompilerAttestation, verifyCompilerAttestation } from "./a6CompilerAttestation.js";
 import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
 
 const H = (digit) => digit.repeat(64);
@@ -13,6 +13,18 @@ const base = () => ({
 });
 
 describe("a6 compiler delivery attestation", () => {
+  it("verifies unchanged v1 signed bytes produced by the pre-repair implementation", async () => {
+    // Original module SHA256 0656132c854475f9ace19a0846ae5d4a315caca1d50e6996675bb7b68872a555.
+    // Disposable key: only its public key and signature are retained.
+    const signed = { ...base(), signature: "Ihx4R9NK2G5jB6f8s4LSlroI_jdqwXnTvwbOyb93Ln0ytH0YU4hWVMBfzQPFjm-nvqqv-W7aKSJjtGzV_1oV3Q" };
+    expect(createHash("sha256").update(compilerAttestationPayload(signed)).digest("hex"))
+      .toBe("37b8adb2050ef62687bcd387760174f089a8a8243a7f53c8a47addce803556cd");
+    await expect(verifyCompilerAttestation(signed, {
+      publicKeySpkiBase64Url: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaL_Vq4hF3Rt4Y-B25GOhv8wPTQlnLerzODLcEnCDoe28syrsF6mmLsQ3kRttic_MKiLj07Gk2laZI1xMK7c2QQ",
+      subtle: webcrypto.subtle, now: new Date(at),
+    })).resolves.toEqual(signed);
+  });
+
   it("binds the complete 339/ten/mixed compiler result and detects alteration", async () => {
     const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const privateKeyPkcs8Base64Url = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");

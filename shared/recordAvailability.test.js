@@ -21,7 +21,7 @@ import {
   RECORD_AUTHORIZATION_MODES,
   validateRewardsAvailabilityProjection,
 } from "./recordAvailability.js";
-import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
+import { legacyRewardsRecordSubset } from "./rewardsRecordInventory.js";
 import { buildCatalogRecordEvidence } from "../scripts/catalog-record-evidence.mjs";
 import { buildRecordCurrentnessPayload } from "../scripts/catalog-record-currentness-payload.mjs";
 
@@ -56,13 +56,13 @@ async function fixture() {
 }
 
 describe("closed per-record rewards availability contract", () => {
-  it("keeps all 339 identities and derives coverage from explicit unavailable states", async () => {
+  it("keeps all 341 identities and derives coverage from explicit unavailable states", async () => {
     const { section, trustedBaseline, catalog } = await fixture();
     const projection = section.recordAvailability;
     expect(projection.authorizationMode).toBe("PER_RECORD");
-    expect(projection.recordStates).toHaveLength(339);
+    expect(projection.recordStates).toHaveLength(341);
     expect(projection.eligibleRecordCount).toBe(0);
-    expect(projection.unavailableRecordCount).toBe(339);
+    expect(projection.unavailableRecordCount).toBe(341);
     expect(validateRewardsAvailabilityProjection(projection, {
       trustedBaseline,
       expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
@@ -71,6 +71,26 @@ describe("closed per-record rewards availability contract", () => {
       generatedAt: NOW,
       now: NOW,
     })).toEqual([]);
+  });
+
+  it("preserves the exact legacy339 projection and schema1 baseline digest", async () => {
+    const { section, trustedBaseline, catalog } = await fixture();
+    const records = legacyRewardsRecordSubset(trustedBaseline.records);
+    const baseline = resolveTrustedRewardsBaseline({ kind: "BUILT_IN", records,
+      releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records }) });
+    expect(Object.keys(baseline).sort()).toEqual(["kind", "recordSetHash", "records", "releaseDigest"]);
+    const projection = structuredClone(section.recordAvailability);
+    projection.baseline = { kind: baseline.kind, releaseDigest: baseline.releaseDigest, recordSetHash: baseline.recordSetHash };
+    projection.recordStates = legacyRewardsRecordSubset(projection.recordStates);
+    projection.recordStatesHash = hashRecordAvailabilityStates(projection.recordStates);
+    projection.unavailableRecordCount = 339;
+    expect(validateRewardsAvailabilityProjection(projection, { trustedBaseline: baseline,
+      expectedRecords: legacyRewardsRecordSubset(deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG)),
+      releaseId: RELEASE, appSnapshotCommit: COMMIT, generatedAt: NOW, now: NOW })).toEqual([]);
+    expect(validateRewardsAvailabilityProjection(projection, { trustedBaseline,
+      expectedRecords: deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG),
+      releaseId: RELEASE, appSnapshotCommit: COMMIT, generatedAt: NOW, now: NOW }))
+      .toContain("record_availability_identity_closure_invalid");
   });
 
   it.each([
@@ -127,7 +147,7 @@ describe("closed per-record rewards availability contract", () => {
       mutate(projection.recordStates[0]);
       projection.eligibleRecordCount = projection.recordStates
         .filter((state) => state.status === "ELIGIBLE").length;
-      projection.unavailableRecordCount = 339 - projection.eligibleRecordCount;
+      projection.unavailableRecordCount = 341 - projection.eligibleRecordCount;
       projection.recordStatesHash = hashRecordAvailabilityStates(projection.recordStates);
       expect(validateRewardsAvailabilityProjection(projection, {
         trustedBaseline,
@@ -157,7 +177,7 @@ describe("closed per-record rewards availability contract", () => {
   it("requires a cryptographically verified PER_RECORD envelope before issuing the typed capability", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(NOW));
-    const { section, currentness, trustedBaseline, catalog, evidence } = await fixture();
+    const { currentness, trustedBaseline, catalog, evidence } = await fixture();
     const pair = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
       true,

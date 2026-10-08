@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { compilerAttestationHash, signCompilerAttestation } from "../../../shared/a6CompilerAttestation.js";
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
+import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
+import { legacyRewardsRecordSubset } from "../../../shared/rewardsRecordInventory.js";
 
 const TEN = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds;
 
@@ -64,10 +67,8 @@ function request(body) {
 describe("compiler delivery Worker route", () => {
   it("verifies, claims, signs once, and returns its persisted exact replay result", async () => {
     const keys = await compilerMaterial();
-    const records = [
-      ...Array.from({ length: 324 }, (_, index) => ({ surfaceId: "REWARDS_CATALOG", recordId: `rewards-card:${index}`, recordValueHash: hash("1") })),
-      ...Array.from({ length: 15 }, (_, index) => ({ surfaceId: "ROTATING_CATEGORIES", recordId: `rotating:${index}`, recordValueHash: hash("2") })),
-    ];
+    const records = legacyRewardsRecordSubset(deriveRewardsAvailabilityRecords(
+      JSON.parse(readFileSync(new URL("../../../public/data/catalog.json", import.meta.url), "utf8")).REWARDS_CATALOG));
     const trustedBaseline = resolveTrustedRewardsBaseline({ kind: "BUILT_IN", records, releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records }) });
     const baselineHash = await compilerAttestationHash(trustedBaseline, { subtle: webcrypto.subtle });
     const envelope = projectedEnvelope();

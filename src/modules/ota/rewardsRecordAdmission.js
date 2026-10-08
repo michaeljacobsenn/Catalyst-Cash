@@ -1,4 +1,6 @@
 import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
+import { legacyRewardsRecordSubset, resolveRewardsRecordInventory } from "../../../shared/rewardsRecordInventory.js";
+import { getBuiltInRewardsCatalog } from "../rewardsCatalog.js";
 import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../../../shared/recordAvailability.js";
 import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import { createRewardsRecordCapability, isRewardsRecordCapabilityCurrent,
@@ -10,29 +12,36 @@ const preparations = new WeakSet();
 let committed = null;
 let active = null;
 let timer = null;
+let bundledInventory = null;
 
-async function baselineFor(envelope) {
+export async function resolveRewardsRecordAdmissionBaseline(envelope) {
   const requested = envelope.RECORD_CURRENTNESS.sections.find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability.baseline;
   const predecessor = requested.kind === "PREDECESSOR";
   if (predecessor && !committed) throw new TypeError("complete admitted predecessor required");
   const baselineCatalog = predecessor
     ? committed.envelope.REWARDS_CATALOG
-    : (await import("../rewardsCatalog.js")).getBuiltInRewardsCatalog();
+    : getBuiltInRewardsCatalog();
   if (!baselineCatalog) throw new TypeError("built-in rewards baseline required");
-  const records = deriveRewardsAvailabilityRecords(baselineCatalog);
+  const completeRecords = deriveRewardsAvailabilityRecords(baselineCatalog);
   const kind = predecessor ? "PREDECESSOR" : "BUILT_IN";
-  return resolveTrustedRewardsBaseline({ kind, records,
-    releaseDigest: rewardsBaselineReleaseDigest({ kind, records }) });
+  const candidates = predecessor ? [completeRecords] : [completeRecords, legacyRewardsRecordSubset(completeRecords)];
+  for (const records of candidates) {
+    const releaseDigest = rewardsBaselineReleaseDigest({ kind, records });
+    const baseline = resolveTrustedRewardsBaseline({ kind, records, releaseDigest });
+    if (baseline.releaseDigest === requested.releaseDigest && baseline.recordSetHash === requested.recordSetHash) return baseline;
+  }
+  throw new TypeError("requested rewards baseline does not match authoritative inventory");
 }
 
 export async function prepareRewardsRecordAdmission(envelope) {
   const section = envelope.RECORD_CURRENTNESS?.sections?.find((entry) => entry.payloadKey === "REWARDS_CATALOG");
   if (section?.authorizationMode !== "PER_RECORD") return null;
-  const trustedBaseline = await baselineFor(envelope);
+  const trustedBaseline = await resolveRewardsRecordAdmissionBaseline(envelope);
   const errors = await validateRecordCurrentnessEnvelopeBinding(envelope, { now: new Date(), trustedRewardsBaseline: trustedBaseline });
   if (errors.length) throw new TypeError(errors.join("; "));
   const capability = createRewardsRecordCapability({ envelope, trustedBaseline, now: new Date() });
-  const prepared = Object.freeze({ envelope, capability });
+  const inventory = resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(envelope.REWARDS_CATALOG));
+  const prepared = Object.freeze({ envelope, capability, inventory });
   preparations.add(prepared);
   return prepared;
 }
@@ -126,5 +135,8 @@ export function getRewardsRecordCoverage() {
   const eligible = active ? active.envelope.RECORD_CURRENTNESS.sections
     .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability.recordStates
     .filter((state) => active.capability.getRecord(state.recordId)).length : 0;
-  return { eligible, unavailable: 339 - eligible, denominator: 339 };
+  const inventory = committed?.inventory
+    || (bundledInventory ||= resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(getBuiltInRewardsCatalog())));
+  const denominator = inventory.recordDenominator;
+  return { eligible, unavailable: denominator - eligible, denominator };
 }

@@ -1,6 +1,7 @@
 import { compilerAttestationHash, verifyCompilerAttestation } from "../../../shared/a6CompilerAttestation.js";
 import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
 import { applyVerifiedCatalogEnvelope } from "../ota.js";
+import { resolveRewardsRecordAdmissionBaseline } from "./rewardsRecordAdmission.js";
 
 export const A6_ISOLATED_PILOT_CACHE_KEY = "ota_a6_isolated_pilot_delivery_v1";
 
@@ -21,7 +22,11 @@ export async function validateIsolatedPilotDelivery(delivery, options = {}) {
     return { valid: false, reason: "a6_isolated_pilot_delivery_invalid" };
   }
   try {
-    const attestation = await verifyCompilerAttestation(delivery.attestation, { ...config, now: options.now, binding: config.binding });
+    const inventoryContext = delivery.attestation?.type === "a6-compiler-delivery-attestation-v2"
+      ? { trustedRewardsBaseline: await resolveRewardsRecordAdmissionBaseline(delivery.envelope), envelope: delivery.envelope }
+      : undefined;
+    const attestation = await verifyCompilerAttestation(delivery.attestation, { ...config, now: options.now,
+      binding: config.binding, inventoryContext });
     if (await compilerAttestationHash(unsignedEnvelope(delivery.envelope), { subtle: options.subtle }) !== attestation.envelopeHash
       || await compilerAttestationHash(delivery.envelope?.REWARDS_EVIDENCE, { subtle: options.subtle }) !== attestation.evidenceHash) {
       return { valid: false, reason: "a6_isolated_pilot_attestation_binding_mismatch" };

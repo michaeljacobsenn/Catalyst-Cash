@@ -93,7 +93,16 @@ async function buildSignedCohort({
   evidenceOverride = null,
   mutateBeforeSign = null,
   bypassWorkerPreparation = false,
+  legacy339 = false,
 } = {}) {
+  const rewardsCatalog = structuredClone(catalogDocument.REWARDS_CATALOG);
+  if (legacy339) {
+    delete rewardsCatalog["Chase Freedom"].rotatingCalendar["2026-Q4"];
+    delete rewardsCatalog["Chase Freedom Flex"].rotatingCalendar["2026-Q4"];
+  }
+  const baselineRecords = deriveRewardsAvailabilityRecords(rewardsCatalog);
+  const cohortBaseline = legacy339 ? resolveTrustedRewardsBaseline({ kind: "BUILT_IN", records: baselineRecords,
+    releaseDigest: rewardsBaselineReleaseDigest({ kind: "BUILT_IN", records: baselineRecords }) }) : trustedBaseline;
   const evidence = evidenceOverride ?? (generatedAt === NOW ? evidenceDocument : await buildCatalogRecordEvidence({
     asOf: generatedAt,
     nativeReceiptBridge: nativeReceiptCapability,
@@ -103,13 +112,13 @@ async function buildSignedCohort({
     recordEvidenceState: { generatedAt, rows: evidence.rows },
   } : receiptDocument;
   const currentness = await buildRecordCurrentnessPayload({
-    catalog: { REWARDS_CATALOG: catalogDocument.REWARDS_CATALOG },
+    catalog: { REWARDS_CATALOG: rewardsCatalog },
     evidence,
     releaseId,
     appSnapshotCommit: SNAPSHOT,
     generatedAt,
     rewardsAuthorizationMode: RECORD_AUTHORIZATION_MODES.PER_RECORD,
-    trustedRewardsBaseline: trustedBaseline,
+    trustedRewardsBaseline: cohortBaseline,
     rewardsEvidenceReceipt: receipt,
     acceptedNativeBridgeCapability: authenticatedAuthority,
   });
@@ -118,7 +127,7 @@ async function buildSignedCohort({
     version,
     generatedAt,
     reviewedAt: generatedAt,
-    REWARDS_CATALOG: structuredClone(catalogDocument.REWARDS_CATALOG),
+    REWARDS_CATALOG: rewardsCatalog,
     REWARDS_EVIDENCE: structuredClone(receipt),
     RECORD_CURRENTNESS: currentness,
   };
@@ -135,7 +144,7 @@ async function buildSignedCohort({
     CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
   }, {
     now: new Date(generatedAt),
-    trustedRewardsBaseline: trustedBaseline,
+    trustedRewardsBaseline: cohortBaseline,
     rewardsEvidenceReceipt: receipt,
     evidenceRows: evidence.rows,
     acceptedNativeBridgeCapability: authenticatedAuthority,
@@ -271,6 +280,12 @@ async function applyCohort(options = {}, candidate = signedEnvelope) {
 }
 
 describe("Option B native record consumer path", () => {
+  it("refuses a legacy339 payload paired with current341 evidence and native authority", async () => {
+    await expect(buildSignedCohort({ legacy339: true, version: "2026.09.12.legacy339" }))
+      .rejects.toThrow("PER_RECORD requires the complete exact rewards payload");
+    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 0, unavailable: 341, denominator: 341 });
+  }, 30_000);
+
   it("does not accept a caller-provided built-in baseline", async () => {
     const attacker = vi.fn(() => {
       const catalog = structuredClone(catalogDocument.REWARDS_CATALOG);
@@ -309,9 +324,15 @@ describe("Option B native record consumer path", () => {
     const envelope = await applyCohort({ cache: true });
     expect(getRewardsCatalogMetadata().coverage).toEqual({
       eligible: 4,
-      unavailable: 335,
-      denominator: 339,
+      unavailable: 337,
+      denominator: 341,
     });
+    const availability = envelope.RECORD_CURRENTNESS.sections
+      .find((section) => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+    for (const id of ["rotating:chase-freedom:2026-Q4", "rotating:chase-freedom-flex:2026-Q4"]) {
+      expect(availability.recordStates.find((state) => state.recordId === id))
+        .toMatchObject({ status: "UNAVAILABLE", nativeBindingHash: null, evidenceBindingHash: null });
+    }
     const quicksilverEvidence = getHomeRewardRuleEvidence("Quicksilver Cash Rewards");
     expect(quicksilverEvidence.eligible, JSON.stringify(quicksilverEvidence)).toBe(true);
     expect(quicksilverEvidence.cardKey).toBe("Quicksilver Cash Rewards");
@@ -432,7 +453,7 @@ describe("Option B native record consumer path", () => {
     expect(computedChild).toMatchObject({ status: "UNAVAILABLE", dependencies: [parentRecordId],
       unavailableReasonCodes: ["DEPENDENCY_UNAVAILABLE"] });
     expect(availability.eligibleRecordCount).toBe(2);
-    expect(availability.unavailableRecordCount).toBe(337);
+    expect(availability.unavailableRecordCount).toBe(339);
     expect(availability.recordStatesHash).toBe(hashRecordAvailabilityStates(availability.recordStates));
     expect((await validateSignedOtaCatalogEnvelope(withheld, { pinnedKeys, subtle: webcrypto.subtle })).valid).toBe(true);
     await applyCohort({ cache: true }, withheld);
@@ -441,7 +462,7 @@ describe("Option B native record consumer path", () => {
     expect(getHomeRewardRuleEvidence("Chase Freedom").eligible).toBe(false);
     expect(getVerifiedCardMultiplier({ name: "Chase Freedom", activeRotatingCategories: ["gas"] }, "gas",
       { referenceDate: new Date(NOW) })).toBeNull();
-    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 2, unavailable: 337, denominator: 339 });
+    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 2, unavailable: 339, denominator: 341 });
     resetRewardsRecords();
     resetRewardsCatalogToBundled();
     __resetAppliedReleaseDigestForTests();
@@ -498,7 +519,7 @@ describe("Option B native record consumer path", () => {
     });
     expect((await validateSignedOtaCatalogEnvelope(debt, { pinnedKeys, subtle: webcrypto.subtle })).valid).toBe(true);
     await applyCohort({}, debt);
-    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 3, unavailable: 336, denominator: 339 });
+    expect(getRewardsCatalogMetadata().coverage).toEqual({ eligible: 3, unavailable: 338, denominator: 341 });
     expect(getHomeRewardRuleEvidence("Quicksilver Cash Rewards").eligible).toBe(false);
     expect(getCardAnnualFeeEvidence("American Express Blue Cash Preferred Card").eligible).toBe(true);
     expect(getVerifiedCardMultiplier({ name: "Chase Freedom", activeRotatingCategories: ["gas"] }, "gas",
@@ -515,8 +536,8 @@ describe("Option B native record consumer path", () => {
     });
     expect(getRewardsCatalogMetadata().coverage).toEqual({
       eligible: 3,
-      unavailable: 336,
-      denominator: 339,
+      unavailable: 338,
+      denominator: 341,
     });
     resetRewardsRecords();
     resetRewardsCatalogToBundled();

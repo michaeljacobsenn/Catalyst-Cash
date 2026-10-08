@@ -101,7 +101,7 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   }
   if (scoped.appSnapshotCommit !== appSnapshotCommit || scoped.manifestDigest !== provenance.manifestDigest
     || a6PilotScopeNameForRecords(scoped.selectedRecords.map((record) => record.recordId)) !== scopeName
-    || full.accounting.recordDenominator !== 339) fail("SPLIT_PROOF_ASSOCIATION_INVALID");
+    || !full.inventory || full.accounting.recordDenominator !== full.inventory.recordDenominator) fail("SPLIT_PROOF_ASSOCIATION_INVALID");
   const resolved = resolveCompiledNativeRecordBindings(capability, asOf);
   const fullOutcomes = new Map(full.outcomes.map((outcome) => [outcome.recordId, outcome]));
   const fullBindings = new Map(resolved.bindings.map((binding) => [binding.recordId, binding]));
@@ -118,8 +118,8 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   });
   if (a6PilotScopeNameForRecords(nativeOutcomes.map((outcome) => outcome.recordId)) !== scopeName) fail("EXACT_SCOPED_OUTCOMES_REQUIRED");
   const eligibleRecordCount = nativeOutcomes.filter((outcome) => outcome.runtimeBindingPrepared).length;
-  const accounting = Object.freeze({ recordDenominator: 339, selectedRecordCount: scopeSize, eligibleRecordCount,
-    selectedDebtRecordCount: scopeSize - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount });
+  const accounting = Object.freeze({ recordDenominator: full.inventory.recordDenominator, selectedRecordCount: scopeSize, eligibleRecordCount,
+    selectedDebtRecordCount: scopeSize - eligibleRecordCount, unavailableRecordCount: full.inventory.recordDenominator - eligibleRecordCount });
   const reportCapability = Object.freeze({ ...(pairedEvidence ? { authorityEvidence: pairedEvidence } : {}), type: "private-scoped-report-projection", publicationAuthorization: false,
     fullAnchor: Object.freeze({ nativeReleaseId: capability.nativeReleaseId, nativeBridgeHash: full.nativeBridgeHash,
       appSnapshotCommit }), scopedObservation: Object.freeze({ attemptId, manifestDigest: provenance.manifestDigest,

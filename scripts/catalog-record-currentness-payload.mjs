@@ -21,6 +21,7 @@ import {
   RECORD_AUTHORIZATION_MODES,
 } from "../shared/recordAvailability.js";
 import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import { acceptsNativeRewardsBridge } from "../shared/nativeRewardsAuthority.js";
 
 const DAY_MS = 86_400_000;
@@ -170,9 +171,8 @@ function buildRewardsAvailabilityProjection({
   const evidenceRows = evidence.rows.filter((row) =>
     row.surfaceId === "REWARDS_CATALOG" || row.surfaceId === "ROTATING_CATEGORIES");
   const derived = deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG);
-  const derivedKeys = new Set(derived.map(availabilityRowKey));
-  if (derived.length !== 339 || derivedKeys.size !== derived.length) {
-    throw new TypeError("rewards availability canonical identity closure invalid");
+  if (resolveRewardsRecordInventory(derived) !== resolveRewardsRecordInventory(baseline.records)) {
+    throw new TypeError("rewards availability baseline inventory mismatch");
   }
   const derivedByKey = new Map(derived.map((record) => [availabilityRowKey(record), record]));
   const baselineByKey = new Map(baseline.records.map((record) => [availabilityRowKey(record), record]));

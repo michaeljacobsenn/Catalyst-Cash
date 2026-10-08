@@ -22,6 +22,8 @@ import { reconcileNativeRewardsBindings } from "./rewards-native-binding-reconci
 import { sourceVisibleHtmlParserClosure } from "./runtime-patches/source-visible-html.mjs";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_HASH = "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988";
@@ -362,6 +364,7 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   }
   verifyAcceptedRuntimeBytes(native.runtimeRoot);
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "public/data/catalog.json"), "utf8"));
+  const inventory = resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG));
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map((target) => [target.cardName, target]));
   // The compiled receipt names the identity of the evaluator that replays each capture here.
   const receipt = { schemaVersion: 2, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION,
@@ -535,8 +538,9 @@ export async function compileAuthenticatedNativeRewardsConsumerReceipt({
   const eligibleRecordCount = eligibleRecordIds.size;
   return { operationalAuthorization: false, receipt: structuredClone(receipt), outcomes: structuredClone(outcomes),
     nativeReconciliation: structuredClone(reconciliation.outcomes),
-    accounting: Object.freeze({ recordDenominator: 339, selectedRecordCount: selectedByKey.size, eligibleRecordCount,
-      selectedDebtRecordCount: selectedByKey.size - eligibleRecordCount, unavailableRecordCount: 339 - eligibleRecordCount }),
+    inventory,
+    accounting: Object.freeze({ recordDenominator: inventory.recordDenominator, selectedRecordCount: selectedByKey.size, eligibleRecordCount,
+      selectedDebtRecordCount: selectedByKey.size - eligibleRecordCount, unavailableRecordCount: inventory.recordDenominator - eligibleRecordCount }),
     nativeBridgeHash: capability.bridgeHash };
 }
 

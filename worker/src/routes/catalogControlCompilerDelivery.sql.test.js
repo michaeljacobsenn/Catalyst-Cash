@@ -7,6 +7,8 @@ import { resolveTrustedRewardsBaseline, rewardsBaselineReleaseDigest } from "../
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
+import { deriveRewardsAvailabilityRecords } from "../../../shared/rewardsRecordIdentity.js";
+import { legacyRewardsRecordSubset } from "../../../shared/rewardsRecordInventory.js";
 
 const TEN = A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds;
 
@@ -74,10 +76,8 @@ async function fixture({ seedAuthorityChain = false } = {}) {
   const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const privateKeyPkcs8Base64Url = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   const publicKeySpkiBase64Url = Buffer.from(await webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
-  const records = [
-    ...Array.from({ length: 324 }, (_, index) => ({ surfaceId: "REWARDS_CATALOG", recordId: `rewards-card:${index}`, recordValueHash: hash("1") })),
-    ...Array.from({ length: 15 }, (_, index) => ({ surfaceId: "ROTATING_CATEGORIES", recordId: `rotating:${index}`, recordValueHash: hash("2") })),
-  ];
+  const records = legacyRewardsRecordSubset(deriveRewardsAvailabilityRecords(
+      JSON.parse(readFileSync(new URL("../../../public/data/catalog.json", import.meta.url), "utf8")).REWARDS_CATALOG));
   const trustedBaseline = resolveTrustedRewardsBaseline({
     kind: "BUILT_IN",
     records,

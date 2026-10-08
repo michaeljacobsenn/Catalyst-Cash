@@ -148,7 +148,8 @@ export async function handleCatalogControlCompilerDeliveryRoute({ request, url, 
   const now = freshNow();
   let attestation;
   try {
-    attestation = await verifyCompilerAttestation(body.value.attestation, { ...configuration, now, binding: configuration.binding });
+    attestation = await verifyCompilerAttestation(body.value.attestation, { ...configuration, now, binding: configuration.binding,
+      inventoryContext: { trustedRewardsBaseline: configuration.trustedRewardsBaseline, envelope: body.value.envelope } });
   } catch (error) {
     return jsonResponse({ error: String(error?.message || "a6_compiler_delivery_invalid") }, 400);
   }

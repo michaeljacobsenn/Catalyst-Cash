@@ -2,6 +2,7 @@ import { canonicalCatalogJson, isVerifiedCatalogEnvelope } from "./catalogEnvelo
 import { hashCatalogBytesSync, hashCatalogValueSync } from "./catalogValueHash.js";
 import { acceptsNativeRewardsBridge } from "./nativeRewardsAuthority.js";
 import { acceptsVerifiedCompilerDeliveryCapability } from "./a6CompilerDeliveryCapability.js";
+import { resolveRewardsRecordInventory } from "./rewardsRecordInventory.js";
 
 export const RECORD_AVAILABILITY_SCHEMA_VERSION = 1;
 export const RECORD_AVAILABILITY_TYPE = "rewards-record-availability";
@@ -17,44 +18,19 @@ export const REWARDS_RECORD_DENOMINATOR = 339;
 export const REWARDS_CARD_RECORD_DENOMINATOR = 324;
 export const ROTATING_RECORD_DENOMINATOR = 15;
 
-const HASH_PATTERN = /^[a-f0-9]{64}$/;
+const isHash = (value) => /^[a-f0-9]{64}$/.test(value || "");
+const availabilityError = (suffix) => "record_availability_" + suffix;
+const invalidNativeProof = () => ({ bridgeHash: null, bindings: new Map() });
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const REASON_PATTERN = /^[A-Z][A-Z0-9_]{2,95}$/;
 const BASELINE_KINDS = new Set(["BUILT_IN", "PREDECESSOR"]);
 const TRUSTED_BASELINES = new WeakSet();
-const ROOT_KEYS = Object.freeze([
-  "authorizationMode",
-  "baseline",
-  "eligibleRecordCount",
-  "recordStates",
-  "recordStatesHash",
-  "schemaVersion",
-  "type",
-  "unavailableRecordCount",
-]);
-const BASELINE_KEYS = Object.freeze(["kind", "recordSetHash", "releaseDigest"]);
-const STATE_KEYS = Object.freeze([
-  "appSnapshotCommit",
-  "baselineRecordValueHash",
-  "dependencies",
-  "effectiveFrom",
-  "effectiveThrough",
-  "evidenceBindingHash",
-  "expiresAt",
-  "nativeBindingHash",
-  "nativeBridgeHash",
-  "observedAt",
-  "parentReceiptRowHash",
-  "parentRecordId",
-  "proofTargetHash",
-  "receiptRowHash",
-  "recordId",
-  "recordValueHash",
-  "releaseId",
-  "status",
-  "surfaceId",
-  "unavailableReasonCodes",
+const ROOT_KEYS = Object.freeze("authorizationMode baseline eligibleRecordCount recordStates recordStatesHash schemaVersion type unavailableRecordCount".split(" "));
+const BASELINE_KEYS = Object.freeze("kind recordSetHash releaseDigest".split(" "));
+const NULL_AUTHORITY_FIELDS = "evidenceBindingHash nativeBindingHash nativeBridgeHash receiptRowHash parentReceiptRowHash observedAt expiresAt effectiveFrom effectiveThrough".split(" ");
+const STATE_KEYS = Object.freeze([...NULL_AUTHORITY_FIELDS,
+  ..."appSnapshotCommit baselineRecordValueHash dependencies parentRecordId proofTargetHash recordId recordValueHash releaseId status surfaceId unavailableReasonCodes".split(" "),
 ]);
 
 function isPlainObject(value) {
@@ -65,10 +41,8 @@ function isPlainObject(value) {
 
 function exactKeys(value, expected) {
   if (!isPlainObject(value)) return false;
-  const actual = Object.keys(value).sort();
-  const required = [...expected].sort();
-  return actual.length === required.length
-    && actual.every((key, index) => key === required[index]);
+  const actual = Object.keys(value);
+  return actual.length === expected.length && actual.every((key) => expected.includes(key));
 }
 
 function canonicalIso(value) {
@@ -92,22 +66,19 @@ function recordKey(row) {
   return row.surfaceId + "\u0000" + row.recordId;
 }
 
+const recordsByKey = (rows) => new Map(rows.map((row) => [recordKey(row), row]));
+
 function evidenceRowByKey(value) {
-  if (value instanceof Map) return value;
-  if (!Array.isArray(value)) return new Map();
-  return new Map(value.map((row) => [recordKey(row), row]));
+  return value instanceof Map ? value : recordsByKey(Array.isArray(value) ? value : []);
 }
 
 function decodeBase64Bytes(value) {
   try {
     const encoded = String(value || "");
     const binary = globalThis.atob(encoded);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    let canonical = "";
-    for (let offset = 0; offset < bytes.length;) {
-      canonical += String.fromCharCode(...bytes.subarray(offset, offset += 0x8000));
-    }
-    return globalThis.btoa(canonical) === encoded ? bytes : null;
+    // atob produces one Latin-1 byte per character; re-encoding enforces canonical padding.
+    return globalThis.btoa(binary) === encoded
+      ? Uint8Array.from(binary, (char) => char.charCodeAt(0)) : null;
   } catch {
     return null;
   }
@@ -116,25 +87,25 @@ function decodeBase64Bytes(value) {
 function nativeProofFromReceipt(receipt) {
   const bridge = receipt?.nativeRecordProofBridge;
   if (!isPlainObject(bridge) || bridge.schemaVersion !== 4) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   const { bundleCanonicalHash, ...base } = bridge;
-  if (!HASH_PATTERN.test(bundleCanonicalHash || "")
+  if (!isHash(bundleCanonicalHash)
     || hashCatalogValueSync(base) !== bundleCanonicalHash) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
-  if (!HASH_PATTERN.test(bridge.watchManifestCanonicalHash || "")
-    || !HASH_PATTERN.test(bridge.bindingSetHash || "")
+  if (!isHash(bridge.watchManifestCanonicalHash)
+    || !isHash(bridge.bindingSetHash)
     || !Number.isSafeInteger(bridge.bindingCount)
     || bridge.bindingCount < 0
     || !Array.isArray(bridge.artifacts)
     || bridge.artifacts.length < 6) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   const names = bridge.artifacts.map((entry) => entry?.name);
   if (new Set(names).size !== names.length
     || JSON.stringify(names) !== JSON.stringify([...names].sort())) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   const metadata = [];
   let bindingBytes = null;
@@ -146,11 +117,11 @@ function nativeProofFromReceipt(receipt) {
       || artifact.encoding !== "base64"
       || !Number.isSafeInteger(artifact.byteLength)
       || artifact.byteLength < 1
-      || !HASH_PATTERN.test(artifact.bytesHash || "")
+      || !isHash(artifact.bytesHash)
       || !bytes
       || bytes.length !== artifact.byteLength
       || hashCatalogBytesSync(bytes) !== artifact.bytesHash) {
-      return { bridgeHash: null, bindings: new Map() };
+      return invalidNativeProof();
     }
     metadata.push({ name: artifact.name, kind: artifact.kind,
       bytesHash: artifact.bytesHash, byteLength: artifact.byteLength });
@@ -166,30 +137,27 @@ function nativeProofFromReceipt(receipt) {
     || manifest.recordContractHash !== bridge.recordContractHash
     || JSON.stringify(manifest.artifacts) !== JSON.stringify(metadata)
     || manifest.artifactSetHash !== hashCatalogValueSync(metadata)) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   const { manifestCanonicalHash, ...manifestBase } = manifest;
   if (manifestCanonicalHash !== bridge.watchManifestCanonicalHash
     || hashCatalogValueSync(manifestBase) !== manifestCanonicalHash) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   let bindings;
   try {
     bindings = JSON.parse(new globalThis.TextDecoder("utf-8", { fatal: true }).decode(bindingBytes));
   } catch {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   if (!Array.isArray(bindings)
     || bridge.bindingCount !== bindings.length
     || bridge.bindingSetHash !== hashCatalogValueSync(bindings)) {
-    return { bridgeHash: null, bindings: new Map() };
+    return invalidNativeProof();
   }
   return {
     bridgeHash: bundleCanonicalHash,
-    bindings: new Map((Array.isArray(bindings) ? bindings : []).map((binding) => [
-      recordKey(binding),
-      binding,
-    ])),
+    bindings: recordsByKey(bindings),
   };
 }
 
@@ -208,21 +176,13 @@ export function hashRecordAvailabilityStates(states) {
 function normalizeBaselineRecords(value) {
   if (!isPlainObject(value)
     || !BASELINE_KINDS.has(value.kind)
-    || !HASH_PATTERN.test(String(value.releaseDigest || ""))
+    || !isHash(value.releaseDigest)
     || !Array.isArray(value.records)) {
     throw new TypeError("trusted rewards baseline is invalid");
   }
   const records = canonicalRecords(value.records);
-  const keys = records.map(recordKey);
-  if (records.length !== REWARDS_RECORD_DENOMINATOR
-    || new Set(keys).size !== keys.length
-    || records.filter((row) => row.surfaceId === "REWARDS_CATALOG").length
-      !== REWARDS_CARD_RECORD_DENOMINATOR
-    || records.filter((row) => row.surfaceId === "ROTATING_CATEGORIES").length
-      !== ROTATING_RECORD_DENOMINATOR
-    || records.some((row) => !row.recordId || !HASH_PATTERN.test(row.recordValueHash))) {
-    throw new TypeError("trusted rewards baseline record closure is invalid");
-  }
+  try { resolveRewardsRecordInventory(records); }
+  catch { throw new TypeError("trusted rewards baseline record closure is invalid"); }
   return Object.freeze({
     kind: value.kind,
     releaseDigest: value.releaseDigest,
@@ -260,34 +220,34 @@ export function normalizeTrustedRewardsBaseline(value) {
 
 function validateStateIdentity(state, context) {
   const errors = [];
-  if (!exactKeys(state, STATE_KEYS)) return ["record_availability_state_shape_invalid"];
+  if (!exactKeys(state, STATE_KEYS)) return [availabilityError("state_shape_invalid")];
   if (!TOKEN_PATTERN.test(state.releaseId || "")
     || !COMMIT_PATTERN.test(state.appSnapshotCommit || "")
     || state.releaseId !== context.releaseId
     || state.appSnapshotCommit !== context.appSnapshotCommit
     || !["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(state.surfaceId)
     || !state.recordId
-    || !HASH_PATTERN.test(state.recordValueHash || "")
-    || !HASH_PATTERN.test(state.proofTargetHash || "")) {
-    errors.push("record_availability_state_identity_invalid");
+    || !isHash(state.recordValueHash)
+    || !isHash(state.proofTargetHash)) {
+    errors.push(availabilityError("state_identity_invalid"));
   }
   const expected = context.expectedByKey?.get(recordKey(state));
   if (context.expectedByKey && (!expected || expected.recordValueHash !== state.recordValueHash)) {
-    errors.push("record_availability_state_payload_mismatch");
+    errors.push(availabilityError("state_payload_mismatch"));
   }
   if (!Array.isArray(state.dependencies)
     || new Set(state.dependencies).size !== state.dependencies.length
     || state.dependencies.some((recordId) => typeof recordId !== "string" || !recordId)) {
-    errors.push("record_availability_state_dependencies_invalid");
+    errors.push(availabilityError("state_dependencies_invalid"));
   }
   return errors;
 }
 
 function validateEligibleState(state, generatedAt) {
   const errors = [];
-  if (!HASH_PATTERN.test(state.evidenceBindingHash || "")
-    || !HASH_PATTERN.test(state.nativeBindingHash || "")
-    || !HASH_PATTERN.test(state.nativeBridgeHash || "")
+  if (!isHash(state.evidenceBindingHash)
+    || !isHash(state.nativeBindingHash)
+    || !isHash(state.nativeBridgeHash)
     || state.baselineRecordValueHash !== null
     || state.unavailableReasonCodes.length !== 0
     || !canonicalIso(state.observedAt)
@@ -295,29 +255,29 @@ function validateEligibleState(state, generatedAt) {
     || !canonicalIso(generatedAt)
     || Date.parse(state.expiresAt) <= Date.parse(generatedAt)
     || Date.parse(state.expiresAt) <= Date.parse(state.observedAt)) {
-    errors.push("record_availability_eligible_authority_invalid");
+    errors.push(availabilityError("eligible_authority_invalid"));
   }
   const intervalAbsent = state.effectiveFrom === null && state.effectiveThrough === null;
   const intervalPresent = canonicalIso(state.effectiveFrom)
     && canonicalIso(state.effectiveThrough)
     && Date.parse(state.effectiveThrough) > Date.parse(state.effectiveFrom);
   if (!intervalAbsent && !intervalPresent) {
-    errors.push("record_availability_effective_interval_invalid");
+    errors.push(availabilityError("effective_interval_invalid"));
   }
   if (state.surfaceId === "REWARDS_CATALOG") {
-    if (!HASH_PATTERN.test(state.receiptRowHash || "")
+    if (!isHash(state.receiptRowHash)
       || state.parentRecordId !== null
       || state.parentReceiptRowHash !== null
       || state.dependencies.length !== 0) {
-      errors.push("record_availability_rewards_association_invalid");
+      errors.push(availabilityError("rewards_association_invalid"));
     }
   } else if (!/^rotating:.+:\d{4}-Q[1-4]$/.test(state.recordId)
     || !/^rewards-card:/.test(String(state.parentRecordId || ""))
-    || !HASH_PATTERN.test(state.parentReceiptRowHash || "")
+    || !isHash(state.parentReceiptRowHash)
     || state.receiptRowHash !== null
     || state.dependencies.length !== 1
     || state.dependencies[0] !== state.parentRecordId) {
-    errors.push("record_availability_rotating_association_invalid");
+    errors.push(availabilityError("rotating_association_invalid"));
   }
   return errors;
 }
@@ -328,73 +288,71 @@ function validateUnavailableState(state, baselineByKey) {
   if (!baseline
     || state.baselineRecordValueHash !== baseline.recordValueHash
     || state.recordValueHash !== baseline.recordValueHash
-    || state.evidenceBindingHash !== null
-    || state.nativeBindingHash !== null
-    || state.nativeBridgeHash !== null
-    || state.receiptRowHash !== null
-    || state.parentReceiptRowHash !== null
-    || state.observedAt !== null
-    || state.expiresAt !== null
-    || state.effectiveFrom !== null
-    || state.effectiveThrough !== null
+    || NULL_AUTHORITY_FIELDS.some((field) => state[field] !== null)
     || !Array.isArray(state.unavailableReasonCodes)
     || state.unavailableReasonCodes.length === 0
     || new Set(state.unavailableReasonCodes).size !== state.unavailableReasonCodes.length
     || state.unavailableReasonCodes.some((reason) => !REASON_PATTERN.test(reason))) {
-    errors.push("record_availability_unavailable_baseline_or_debt_invalid");
+    errors.push(availabilityError("unavailable_baseline_or_debt_invalid"));
   }
   return errors;
 }
 
 export function validateRewardsAvailabilityProjection(projection, context = {}) {
   const errors = [];
-  if (!exactKeys(projection, ROOT_KEYS)) return ["record_availability_shape_invalid"];
+  const fail = (suffix) => errors.push(availabilityError(suffix));
+  if (!exactKeys(projection, ROOT_KEYS)) return [availabilityError("shape_invalid")];
   if (projection.schemaVersion !== RECORD_AVAILABILITY_SCHEMA_VERSION
     || projection.type !== RECORD_AVAILABILITY_TYPE
     || projection.authorizationMode !== RECORD_AUTHORIZATION_MODES.PER_RECORD
     || !exactKeys(projection.baseline, BASELINE_KEYS)) {
-    errors.push("record_availability_header_invalid");
+    fail("header_invalid");
   }
   let baseline;
   try {
     baseline = normalizeTrustedRewardsBaseline(context.trustedBaseline);
   } catch {
-    errors.push("record_availability_trusted_baseline_required");
+    fail("trusted_baseline_required");
   }
   if (baseline && (projection.baseline.kind !== baseline.kind
     || projection.baseline.releaseDigest !== baseline.releaseDigest
     || projection.baseline.recordSetHash !== baseline.recordSetHash)) {
-    errors.push("record_availability_baseline_mismatch");
+    fail("baseline_mismatch");
   }
   if (!Array.isArray(projection.recordStates)) {
-    errors.push("record_availability_states_invalid");
+    fail("states_invalid");
     return [...new Set(errors)].sort();
   }
   const states = projection.recordStates;
   const keys = states.map((state) => recordKey(state || {}));
-  if (states.length !== REWARDS_RECORD_DENOMINATOR
-    || new Set(keys).size !== keys.length
-    || states.filter((state) => state?.surfaceId === "REWARDS_CATALOG").length
-      !== REWARDS_CARD_RECORD_DENOMINATOR
-    || states.filter((state) => state?.surfaceId === "ROTATING_CATEGORIES").length
-      !== ROTATING_RECORD_DENOMINATOR) {
-    errors.push("record_availability_identity_closure_invalid");
-  }
+  let inventory = null;
+  try {
+    inventory = resolveRewardsRecordInventory(states);
+    if (baseline && resolveRewardsRecordInventory(baseline.records) !== inventory) {
+      fail("identity_closure_invalid");
+    }
+  } catch { fail("identity_closure_invalid"); }
   if (JSON.stringify(keys) !== JSON.stringify([...keys].sort())) {
-    errors.push("record_availability_order_invalid");
+    fail("order_invalid");
   }
   const expected = context.expectedRecords
     ? [...context.expectedRecords].sort((left, right) => recordKey(left).localeCompare(recordKey(right)))
     : null;
-  const expectedByKey = expected ? new Map(expected.map((row) => [recordKey(row), row])) : null;
-  if (expected && (expected.length !== REWARDS_RECORD_DENOMINATOR
-    || JSON.stringify(keys) !== JSON.stringify(expected.map(recordKey)))) {
-    errors.push("record_availability_payload_identity_mismatch");
+  const expectedByKey = expected ? recordsByKey(expected) : null;
+  if (expected) {
+    try {
+      if (resolveRewardsRecordInventory(expected) !== inventory
+        || JSON.stringify(keys) !== JSON.stringify(expected.map(recordKey))) {
+        fail("payload_identity_mismatch");
+      }
+    } catch { fail("payload_identity_mismatch"); }
   }
-  const baselineByKey = new Map((baseline?.records || []).map((row) => [recordKey(row), row]));
+  const baselineByKey = recordsByKey(baseline?.records || []);
   const nativeProof = nativeProofFromReceipt(context.rewardsEvidenceReceipt);
   const nativeByKey = nativeProof.bindings;
   const evidenceByKey = evidenceRowByKey(context.evidenceRows);
+  const signed = context.signedEnvelope;
+  const signedCurrentness = signed?.RECORD_CURRENTNESS;
   for (const state of states) {
     errors.push(...validateStateIdentity(state, {
       expectedByKey,
@@ -419,10 +377,8 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
           && state.parentReceiptRowHash !== hashCatalogValueSync(receiptRow))
         || !nativeBinding
         || hashCatalogValueSync(nativeBinding) !== state.nativeBindingHash
-        || nativeBinding.recordValueHash !== state.recordValueHash
-        || nativeBinding.proofTargetHash !== state.proofTargetHash
-        || nativeBinding.observedAt !== state.observedAt
-        || nativeBinding.expiresAt !== state.expiresAt
+        || ["recordValueHash", "proofTargetHash", "observedAt", "expiresAt"]
+          .some((field) => nativeBinding[field] !== state[field])
         || nativeProof.bridgeHash !== state.nativeBridgeHash
         || !(acceptsNativeRewardsBridge(
           context.acceptedNativeBridgeCapability,
@@ -430,38 +386,38 @@ export function validateRewardsAvailabilityProjection(projection, context = {}) 
           context.appSnapshotCommit,
           context.now,
           ) || acceptsVerifiedCompilerDeliveryCapability(context.acceptedNativeBridgeCapability, context.signedEnvelope || context.envelope)
-          || (isVerifiedCatalogEnvelope(context.signedEnvelope)
-          && context.signedEnvelope.RECORD_CURRENTNESS?.appSnapshotCommit === context.appSnapshotCommit
-          && context.signedEnvelope.RECORD_CURRENTNESS?.releaseId === context.releaseId
-          && context.signedEnvelope.RECORD_CURRENTNESS?.sections?.some((section) => section.recordAvailability === projection)
-          && context.signedEnvelope.REWARDS_EVIDENCE === context.rewardsEvidenceReceipt
-          && context.signedEnvelope.REWARDS_EVIDENCE?.nativeRecordProofBridge?.bundleCanonicalHash === state.nativeBridgeHash))
+          || (isVerifiedCatalogEnvelope(signed)
+          && signedCurrentness?.appSnapshotCommit === context.appSnapshotCommit
+          && signedCurrentness?.releaseId === context.releaseId
+          && signedCurrentness?.sections?.some((section) => section.recordAvailability === projection)
+          && signed.REWARDS_EVIDENCE === context.rewardsEvidenceReceipt
+          && signed.REWARDS_EVIDENCE?.nativeRecordProofBridge?.bundleCanonicalHash === state.nativeBridgeHash))
         || hashCatalogValueSync(evidenceRow.evidence?.[0]) !== state.evidenceBindingHash
         || evidenceRow.proofTargetHash !== state.proofTargetHash
         || (state.surfaceId === "REWARDS_CATALOG"
           && receiptRow.observedAt !== state.observedAt)) {
-        errors.push("record_availability_signed_association_invalid:" + state.recordId);
+        fail("signed_association_invalid:" + state.recordId);
       }
     } else if (state.status === RECORD_AVAILABILITY_STATUSES.UNAVAILABLE) {
       errors.push(...validateUnavailableState(state, baselineByKey));
     } else {
-      errors.push("record_availability_status_invalid");
+      fail("status_invalid");
     }
   }
   const eligible = states.filter((state) => state?.status === "ELIGIBLE").length;
   const unavailable = states.filter((state) => state?.status === "UNAVAILABLE").length;
   if (projection.eligibleRecordCount !== eligible
     || projection.unavailableRecordCount !== unavailable
-    || eligible + unavailable !== REWARDS_RECORD_DENOMINATOR) {
-    errors.push("record_availability_coverage_invalid");
+    || eligible + unavailable !== inventory?.recordDenominator) {
+    fail("coverage_invalid");
   }
   if (projection.recordStatesHash !== hashRecordAvailabilityStates(states)) {
-    errors.push("record_availability_states_hash_mismatch");
+    fail("states_hash_mismatch");
   }
   const byId = new Map(states.map((state) => [state.recordId, state]));
   for (const state of states.filter((candidate) => candidate?.status === "ELIGIBLE")) {
     if (state.dependencies.some((recordId) => byId.get(recordId)?.status !== "ELIGIBLE")) {
-      errors.push("record_availability_dependency_unavailable:" + state.recordId);
+      fail("dependency_unavailable:" + state.recordId);
     }
   }
   return [...new Set(errors)].sort();

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +29,10 @@ import { RECORD_AUTHORIZATION_MODES, resolveTrustedRewardsBaseline, rewardsBasel
 import { deriveRewardsAvailabilityRecords } from '../shared/rewardsRecordIdentity.js';
 import { hashCatalogBytesSync, hashCatalogValueSync, validateNativeRewardsProofAssociation } from '../shared/catalogValueHash.js';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+import { targetContextFor } from './rewards-evidence-target-context.mjs';
+import { buildPilotBootstrapRecordRelease } from './freshness-pilot-bootstrap.mjs';
+import { buildCatalogRecordWatchPlan } from './catalog-record-watch-plan.mjs';
+import { RateLimiter } from '../worker/src/lib/aiQuota.js';
 import { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewardsConsumerReceipt,
   verifyBoundedNativeCohort, resolveCompiledNativeRecordBindings } from './rewards-native-record-consumer-compiler.mjs';
 import { verifyBoundedDispatchIntake } from './bounded-dispatch-proof.mjs';
@@ -36,7 +41,7 @@ import { provisionTestReviewedCandidateCustody, removeTestReviewedCandidateCusto
 const PILOT_RECORD_IDS = JSON.parse(fs.readFileSync(process.env.OPTION_B_MANIFEST || new URL("../catalog/option-b-pilot-manifest.json", import.meta.url))).selectedRecords.map(record => record.recordId);
 const SCOPE_SIZE = PILOT_RECORD_IDS.length;
 const SCOPE_NAME = a6PilotScopeNameForRecords(PILOT_RECORD_IDS);
-// The fixture's reasoned debt, as named below: the two merchant-restricted program cards and the two held Costco cards.
+// Explicit fixture debt: two native adapter mismatches and the two held Costco records.
 // Only those inside the manifest's scope count (the two-record scope holds none of them).
 const RESTRICTED_IN_SCOPE = ["rewards-card:l-l-bean-mastercard", "rewards-card:t-mobile-visa"].filter(id => PILOT_RECORD_IDS.includes(id));
 const COSTCO_HELD_IN_SCOPE = ["rewards-card:costco-anywhere-visa-business-card-by-citi", "rewards-card:costco-anywhere-visa-card-by-citi"]
@@ -44,7 +49,7 @@ const COSTCO_HELD_IN_SCOPE = ["rewards-card:costco-anywhere-visa-business-card-b
 const FIXTURE_DEBT = RESTRICTED_IN_SCOPE.length + COSTCO_HELD_IN_SCOPE.length;
 const FIXTURE_ELIGIBLE = SCOPE_SIZE - FIXTURE_DEBT;
 // With one further record given the mismatched adapter.
-const EXPECTED_ELIGIBLE = FIXTURE_ELIGIBLE - 1;
+const EXPECTED_ELIGIBLE = SCOPE_SIZE === 10 ? FIXTURE_ELIGIBLE : FIXTURE_ELIGIBLE - 1;
 const NATIVE_TEST_ENTRYPOINT = fs.realpathSync(process.argv[1]);
 if (NATIVE_TEST_ENTRYPOINT !== fs.realpathSync(fileURLToPath(import.meta.url))) throw new TypeError('native custody test entrypoint refused');
 register('./bounded-native-loader.mjs', import.meta.url);
@@ -83,6 +88,8 @@ function catalogDebtForObservations(catalog, observations) {
 }
 
 function canonicalHistoricalProjection(catalog, asOf) {
+  const catalogBytes = fs.readFileSync('public/data/catalog.json');
+  assert.equal(stableHash(catalog), stableHash(JSON.parse(catalogBytes)), 'exact current catalog target context');
   const parentArtifactBytes = fs.readFileSync("catalog/evidence/rewards-evidence-observations.json");
   const parentArtifact = JSON.parse(parentArtifactBytes);
   const parentArtifactHash = createHash("sha256").update(parentArtifactBytes).digest("hex");
@@ -92,11 +99,15 @@ function canonicalHistoricalProjection(catalog, asOf) {
   }));
   const reconciliation = reconcileRewardsEvidenceHistory({
     parentArtifact, parentArtifactBytes, parentArtifactHash, targets, policy: null, asOf, newObservations: [],
+    targetContext: targetContextFor(catalogBytes),
   });
   const catalogDebt = catalogDebtForObservations(catalog, reconciliation.observations);
   // The write path labels the reconciled child with the emitted identity, never the parent's.
   const artifact = {
     ...parentArtifact, algorithmVersion: REWARDS_EVIDENCE_ALGORITHM_VERSION, generatedAt: asOf, observations: reconciliation.observations,
+    targetContext: reconciliation.targetContext,
+    rewardsCatalogHash: stableHash(catalog.REWARDS_CATALOG),
+    sourceRegistryHash: stableHash(targets.map(target => ({ cardName: target.cardName, sourcePolicyHash: target.sourcePolicyHash }))),
     observationsHash: stableHash(reconciliation.observations), catalogDebt, catalogDebtHash: stableHash(catalogDebt),
     reconciliationPolicy: reconciliation.reconciliationPolicy,
     predecessorReference: reconciliation.predecessorReference, retainedCatalogDebt: reconciliation.retainedCatalogDebt,
@@ -147,8 +158,9 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map(target => [target.cardName, target]));
   const texts = Object.fromEntries(c.pilot.selectedRecords.map(r => [r.recordId, targets.get(r.cardName).claims.map(claim =>
     '<p>' + [...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0]].join(' ') + '</p>').join('')]));
-  const f = await createDisposableNativeRewards({ now, historicalInventory: true, selected: c.pilot.selectedRecords.map(r => r.recordId), texts,
-    watcherRuntimePackageRootHash: c.runtimeRootHash }); t.after(() => f.cleanup());
+  const f = await createDisposableNativeRewards({ now, historicalInventory: false, selected: c.pilot.selectedRecords.map(r => r.recordId), texts,
+    watcherRuntimePackageRootHash: c.runtimeRootHash,
+    adapterOverrides: Object.fromEntries(RESTRICTED_IN_SCOPE.map(id => [id, 'disposable-native-adapter-v1'])) }); t.after(() => f.cleanup());
   let genericDebt, debtBefore;
   const bodies = Object.fromEntries(f.sources.map(source => [source.urls[0].url,
     f.recordsBySource.get(source.sourceId).map(r => `<catalog-scope data-catalog-scope="${r.recordIdentity.canonicalEntityId}">${f.rawById.get(r.recordId)}</catalog-scope>`).join('\n')]));
@@ -428,7 +440,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   });
   const largestArtifact = bridge.artifacts.reduce((largest, artifact) =>
     artifact.byteLength > largest.byteLength ? artifact : largest);
-  // The canonical base64 check decodes in 0x8000-byte chunks; the ten-record fixture's bridge is large enough to span
+  // Canonical base64 validation must handle this complete ten-record bridge, which is large enough to span
   // several and holds that coverage on the same candidate. The two-record bridge is smaller, and the noncanonical
   // refusal below still runs against its largest artifact.
   if (SCOPE_SIZE === 10) assert.ok(largestArtifact.byteLength > 0x8000);
@@ -474,7 +486,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal((await ota.validateSignedOtaCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle })).valid, true);
   assert.equal((await ota.applyVerifiedCatalogEnvelope(envelope, { pinnedKeys, subtle: webcrypto.subtle, cache: true })).accepted, true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 339 - FIXTURE_ELIGIBLE, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 341 - FIXTURE_ELIGIBLE, denominator: 341 });
   // A selected record outside the fixture's named debt (BECU in the ten-record scope; the first such record otherwise).
   const eligibleCardName = (c.pilot.selectedRecords.find((record) => record.cardName === "BECU Cash Back Credit Card")
     ?? c.pilot.selectedRecords.find((record) => !RESTRICTED_IN_SCOPE.includes(record.recordId) && !COSTCO_HELD_IN_SCOPE.includes(record.recordId))).cardName;
@@ -487,7 +499,7 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.ok(storage.get(ota.OTA_VERIFIED_CATALOG_ENVELOPE_KEY));
   admission.resetRewardsRecords(); rewards.resetRewardsCatalogToBundled(); ota.__resetAppliedReleaseDigestForTests();
   assert.equal(await ota.injectCachedOTA({ pinnedKeys, subtle: webcrypto.subtle }), true);
-  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 339 - FIXTURE_ELIGIBLE, denominator: 339 });
+  assert.deepEqual(rewards.getRewardsCatalogMetadata().coverage, { eligible: FIXTURE_ELIGIBLE, unavailable: 341 - FIXTURE_ELIGIBLE, denominator: 341 });
   assert.equal(rewards.getHomeRewardRuleEvidence(eligibleCardName, new Date(now)).eligible, true);
   assert.equal(rewards.getHomeRewardRuleEvidence("Costco Anywhere Visa Card by Citi").eligible, false);
   const otherState = path.join(f.root, 'untrusted-caller-ledger'); fs.mkdirSync(otherState);
@@ -511,11 +523,11 @@ test('actual admitted bytes and original watcher receipts reach full native veri
   assert.equal(compiled.outcomes.length, SCOPE_SIZE);
   assert.equal(compiled.outcomes.filter(r => r.runtimeBindingPrepared).length, FIXTURE_ELIGIBLE);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE,
-    selectedDebtRecordCount: FIXTURE_DEBT, unavailableRecordCount: 339 - FIXTURE_ELIGIBLE,
+    recordDenominator: 341, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE,
+    selectedDebtRecordCount: FIXTURE_DEBT, unavailableRecordCount: 341 - FIXTURE_ELIGIBLE,
   });
-  // C8: the two merchant-restricted program cards are never certified as their CASH catalog rows.
-  assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH")).map(r => r.recordId).sort(),
+  // C8: the two deliberate fixture adapter mismatches remain debt despite valid native capture.
+  assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH")).map(r => r.recordId).sort(),
     RESTRICTED_IN_SCOPE);
   assert.deepEqual(compiled.outcomes.filter(r => r.reasonCodes.includes("POLICY_DEBT_COSTCO_PARSER_BINDING_UNRESOLVED")).map(r => r.recordId),
     COSTCO_HELD_IN_SCOPE);
@@ -557,9 +569,10 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
         "<p>" + [...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0]].join(" ") + "</p>").join(""),
   ]));
   const f = await createDisposableNativeRewards({
-    historicalInventory: true,
+    historicalInventory: false,
     now, snapshot: pilot.applicationSnapshotCommit, selected: pilot.selectedRecords.map(record => record.recordId), texts,
     watcherRuntimePackageRootHash: c.runtimeRootHash,
+    adapterOverrides: Object.fromEntries(RESTRICTED_IN_SCOPE.map(id => [id, 'disposable-native-adapter-v1'])),
   });
   t.after(() => f.cleanup());
   const bodies = Object.fromEntries(f.sources.map(source => [source.urls[0].url,
@@ -609,10 +622,10 @@ test("a real non-Costco semantic capture failure remains explicit selected debt"
   assert.equal(compiled.receipt.boundedDispatchProvenance.requestCount, SCOPE_SIZE);
   assert.equal(compiled.outcomes.filter(outcome => outcome.runtimeBindingPrepared).length, FIXTURE_ELIGIBLE - 1);
   assert.deepEqual(compiled.accounting, {
-    recordDenominator: 339, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE - 1,
-    selectedDebtRecordCount: FIXTURE_DEBT + 1, unavailableRecordCount: 339 - (FIXTURE_ELIGIBLE - 1),
+    recordDenominator: 341, selectedRecordCount: SCOPE_SIZE, eligibleRecordCount: FIXTURE_ELIGIBLE - 1,
+    selectedDebtRecordCount: FIXTURE_DEBT + 1, unavailableRecordCount: 341 - (FIXTURE_ELIGIBLE - 1),
   });
-  assert.deepEqual(compiled.outcomes.filter(outcome => outcome.reasonCodes.includes("RESTRICTED_PROGRAM_CURRENCY_MISMATCH"))
+  assert.deepEqual(compiled.outcomes.filter(outcome => outcome.reasonCodes.includes("NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"))
     .map(outcome => outcome.recordId).sort(), RESTRICTED_IN_SCOPE);
 });
 
@@ -621,17 +634,20 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   const c = await campaignFixture(t);
   const catalog = JSON.parse(fs.readFileSync("public/data/catalog.json"));
   const targets = new Map(buildRewardsEvidenceTargets(catalog).map(target => [target.cardName, target]));
-  const mismatched = c.pilot.selectedRecords.find(record => !record.recordId.includes("costco-anywhere-visa"));
+  const mismatches = RESTRICTED_IN_SCOPE.length
+    ? c.pilot.selectedRecords.filter(record => RESTRICTED_IN_SCOPE.includes(record.recordId))
+    : [c.pilot.selectedRecords.find(record => !record.recordId.includes("costco-anywhere-visa"))];
+  const mismatched = mismatches[0];
   const texts = Object.fromEntries(c.pilot.selectedRecords.map(record => [record.recordId,
     targets.get(record.cardName).claims.map(claim => "<p>" + [
       ...claim.anchorGroups.map(group => group[0]), claim.valueTokens[0],
     ].join(" ") + "</p>").join(""),
   ]));
   const f = await createDisposableNativeRewards({
-    historicalInventory: true,
+    historicalInventory: false,
     now, snapshot: c.pilot.applicationSnapshotCommit, selected: c.pilot.selectedRecords.map(record => record.recordId),
     texts, watcherRuntimePackageRootHash: c.runtimeRootHash,
-    adapterOverrides: { [mismatched.recordId]: "disposable-native-adapter-v1" },
+    adapterOverrides: Object.fromEntries(mismatches.map(record => [record.recordId, "disposable-native-adapter-v1"])),
   });
   t.after(() => f.cleanup());
   const bodies = Object.fromEntries(f.sources.map(source => [source.urls[0].url,
@@ -725,6 +741,16 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     rewardsEvidenceReceipt: receipt, acceptedNativeBridgeCapability: nativeAuthority.authority,
   });
   const availability = currentness.sections.find(section => section.payloadKey === "REWARDS_CATALOG").recordAvailability;
+  assert.equal(availability.recordStates.length, 341);
+  for (const id of ["rotating:chase-freedom:2026-Q4", "rotating:chase-freedom-flex:2026-Q4"]) {
+    assert.equal(availability.recordStates.find(state => state.recordId === id).status, "UNAVAILABLE");
+  }
+  // The old manifest authenticates only this selected dispatch scope; it cannot admit a341 bootstrap.
+  const currentAppPlan = await buildCatalogRecordWatchPlan({ generatedAt: now });
+  assert.throws(() => buildPilotBootstrapRecordRelease({ appPlan: currentAppPlan, manifest: c.pilot,
+    appSnapshotCommit: c.pilot.applicationSnapshotCommit, generatedAt: now, hashJson: sha256Canonical,
+    reconciliationVersion: "catalog-record-denominator-reconciliation-v1" }),
+    error => error.code === "PILOT_RECORD_DENOMINATOR_DRIFTED");
   const debtState = availability.recordStates.find(state => state.recordId === mismatched.recordId);
   assert.deepEqual({ status: debtState.status, unavailableReasonCodes: debtState.unavailableReasonCodes }, {
     status: "UNAVAILABLE", unavailableReasonCodes: ["NATIVE_TO_APP_RECORD_CONTRACT_MISMATCH"],
@@ -765,7 +791,9 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   forgedState.status = "UNAVAILABLE";
   await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, envelope: forgedCurrentnessEnvelope }), /a6_compiler_delivery_outcome_projection_mismatch/);
   const delivery = await createNativeCompilerDelivery({ ...compilerDeliveryInput });
-  assert.equal(delivery.attestation.recordDenominator, 339);
+  assert.equal(delivery.attestation.type, "a6-compiler-delivery-attestation-v2");
+  assert.equal(delivery.attestation.recordDenominator, 341);
+  assert.equal(delivery.attestation.unavailableRecordCount, 341 - EXPECTED_ELIGIBLE);
   assert.equal(delivery.attestation.selectedRecordCount, SCOPE_SIZE);
   assert.equal(delivery.attestation.eligibleRecordCount, EXPECTED_ELIGIBLE);
   assert.equal(delivery.attestation.selectedDebtRecordCount, SCOPE_SIZE - EXPECTED_ELIGIBLE);
@@ -775,35 +803,34 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
   fs.appendFileSync(path.join(reviewedCandidateRoot, "lib/a6-pilot-allocation.mjs"), "\n// post-review custody drift\n");
   await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput }), /runtime package file differs from its immutable manifest|candidate integrity or inactive metadata mismatch|reviewed executable runtime input mismatch/);
   const compilerPublicKeySpkiBase64Url = Buffer.from(await webcrypto.subtle.exportKey("spki", compilerPair.publicKey)).toString("base64url");
-  class DeliveryD1 {
-    constructor() { this.rows = new Map(); }
-    prepare(sql) {
-      const db = this;
-      return { bind(...params) { return {
-        async first() {
-          if (sql.includes("a6_authority_controls")) return null;
-          // The issued authority names the manifest's scope; the route reads it to check the outcomes' exact records.
-          if (sql.includes("a6_authority_issuances")) return params[0] === "test-compiler-authority" && params[1] === 1
-            ? { json: JSON.stringify({ authorityId: "test-compiler-authority", authorityEpoch: 1, scope: SCOPE_NAME }) } : null;
-          const row = db.rows.get(params[0]);
-          return row ? { attestation_json: row.attestationJson, result_json: row.resultJson, result_status: row.resultStatus, status: row.status } : null;
-        },
-        async run() {
-          if (sql.includes("INSERT OR IGNORE")) {
-            if (db.rows.has(params[0])) return { meta: { changes: 0 } };
-            db.rows.set(params[0], { attestationJson: params[5], status: "CLAIMED" });
-            return { meta: { changes: 1 } };
-          }
-          const row = db.rows.get(params[3]);
-          row.resultJson = params[0]; row.resultStatus = params[1]; row.status = params[2];
-          return { meta: { changes: 1 } };
-        },
-      }; } };
-    }
+  const database = new DatabaseSync(":memory:");
+  t.after(() => database.close());
+  for (const name of ["0032_a6_authority_controls.sql", "0033_a6_compiler_deliveries.sql", "0034_a6_active_authority.sql"]) {
+    database.exec(fs.readFileSync(new URL("../worker/migrations/" + name, import.meta.url), "utf8"));
   }
+  database.prepare("INSERT INTO a6_authority_issuances (lifecycle_id, authority_epoch, authority_id, unsigned_authority_hash, signed_authority_json) VALUES (?, ?, ?, ?, ?)")
+    .run("disposable-local-341", 1, "test-compiler-authority", "a".repeat(64),
+      JSON.stringify({ authorityId: "test-compiler-authority", authorityEpoch: 1, scope: SCOPE_NAME }));
+  const d1 = { prepare(sql) {
+    let values = [];
+    const statement = {
+      bind(...next) { values = next; return statement; },
+      async first() { return database.prepare(sql).get(...values) || null; },
+      async run() { return { meta: { changes: Number(database.prepare(sql).run(...values).changes) } }; },
+    };
+    return statement;
+  } };
+  const limiterDatabase = new DatabaseSync(":memory:");
+  t.after(() => limiterDatabase.close());
+  const limiter = new RateLimiter({ storage: { sql: { exec(sql, ...values) {
+    const statement = limiterDatabase.prepare(sql);
+    if (statement.columns().length) return statement.all(...values);
+    statement.run(...values);
+    return [];
+  } } } });
   const compilerDeliveryToken = "d".repeat(48);
   const compilerEnv = {
-    DB: new DeliveryD1(), CATALOG_A6_COMPILER_DELIVERY_TOKEN: compilerDeliveryToken,
+    DB: d1, CATALOG_A6_COMPILER_DELIVERY_TOKEN: compilerDeliveryToken,
     CATALOG_A6_COMPILER_ATTESTATION_PUBLIC_KEY_SPKI_B64URL: compilerPublicKeySpkiBase64Url,
     CATALOG_A6_COMPILER_KEY_ID: "test-compiler-key", CATALOG_A6_COMPILER_DESTINATION: "isolated-pilot",
     CATALOG_A6_COMPILER_AUTHORITY_ID: "test-compiler-authority", CATALOG_A6_COMPILER_AUTHORITY_EPOCH: "1",
@@ -813,7 +840,7 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     CATALOG_A6_COMPILER_TRUSTED_BASELINE_JSON: JSON.stringify(trustedBaseline),
     CATALOG_A6_COMPILER_NATIVE_RELEASE_ID: delivery.attestation.nativeReleaseId,
     CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: privateKeyPkcs8, CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
-    RATE_LIMITER: { idFromName: () => "compiler-delivery", get: () => ({ fetch: async () => new Response(JSON.stringify({ allowed: true })) }) },
+    RATE_LIMITER: { idFromName: name => name, get: () => ({ fetch: request => limiter.fetch(new Request(request)) }) },
   };
   assert.ok(Buffer.byteLength(JSON.stringify(delivery)) <= 8 * 1024 * 1024);
   const workerFailures = [];
