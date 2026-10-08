@@ -229,6 +229,17 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/a6FreshnessCapacity.js",
+      "binding": "A6_FRESHNESS_CAPACITY",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The directly approved103-start reservation is deterministic acquisition authorization policy within the existing1250 ceiling and October7 expiry; all immutable usage and existing pilot limits are preserved. It supplies no external catalog fact or execution authority.",
+      "reviewedAt": "2026-10-05",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/a6PilotScopes.js",
       "binding": "A6_PILOT_SCOPES",
       "kind": "table",
@@ -21498,17 +21509,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "shared/a6FreshnessCapacity.js",
-      "binding": "A6_FRESHNESS_CAPACITY",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "APP_RUNTIME_CONFIG",
-      "reason": "The directly approved103-start reservation is deterministic acquisition authorization policy within the existing1250 ceiling and October7 expiry; all immutable usage and existing pilot limits are preserved. It supplies no external catalog fact or execution authority.",
-      "reviewedAt": "2026-10-05",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
     }
   ]
 }
