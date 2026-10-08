@@ -7,6 +7,15 @@ import { log } from "../logger.js";
 const NativeFaceId = registerPlugin("FaceId");
 const PREFS_READ_TIMEOUT_MS = 5000;
 let nativePreferencesDbPromise = null;
+let webPreferencesMutationQueue = Promise.resolve();
+
+// Mutation completion must reflect the underlying Preferences operation. A
+// timeout cannot cancel a write and would let an earlier write finish after clear.
+function enqueueWebMutation(task) {
+  const queued = webPreferencesMutationQueue.then(task, task);
+  webPreferencesMutationQueue = queued.then(() => undefined, () => undefined);
+  return queued;
+}
 
 function withPrefsTimeout(promise, operation) {
   let timer = null;
@@ -81,31 +90,35 @@ export const db = {
     if (Capacitor.isNativePlatform()) {
       return (await getNativePreferencesDb()).set(key, value);
     }
-    try {
-      await withPrefsTimeout(Preferences.set({ key, value: JSON.stringify(value) }), "write");
-      return true;
-    } catch {
+    return enqueueWebMutation(async () => {
       try {
-        localStorage.setItem(key, JSON.stringify(value));
+        await Preferences.set({ key, value: JSON.stringify(value) });
         return true;
       } catch {
-        return false;
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch {
+          return false;
+        }
       }
-    }
+    });
   },
   async del(key) {
     if (Capacitor.isNativePlatform()) {
       return (await getNativePreferencesDb()).del(key);
     }
-    try {
-      await withPrefsTimeout(Preferences.remove({ key }), "delete");
-    } catch {
+    return enqueueWebMutation(async () => {
       try {
-        localStorage.removeItem(key);
-      } catch {
-        // Local cleanup is best-effort only.
+        await Preferences.remove({ key });
+      } finally {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // Local cleanup is best-effort only.
+        }
       }
-    }
+    }).catch(() => {});
   },
   async keys() {
     if (Capacitor.isNativePlatform()) {
@@ -126,14 +139,16 @@ export const db = {
     if (Capacitor.isNativePlatform()) {
       return (await getNativePreferencesDb()).clear();
     }
-    try {
-      await withPrefsTimeout(Preferences.clear(), "clear");
-    } catch {
+    return enqueueWebMutation(async () => {
       try {
-        localStorage.clear();
-      } catch {
-        // Local cleanup is best-effort only.
+        await Preferences.clear();
+      } finally {
+        try {
+          localStorage.clear();
+        } catch {
+          // Local cleanup is best-effort only.
+        }
       }
-    }
+    }).catch(() => {});
   },
 };
