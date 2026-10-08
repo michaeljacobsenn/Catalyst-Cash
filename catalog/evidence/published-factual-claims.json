@@ -170,22 +170,22 @@
     {
       "canonicalPath": "site/compare/cardpointers.html",
       "path": "catalog/evidence/published-claim-shards/compare/cardpointers.json",
-      "sha256": "1df3179b9a55f91d811ba682142dc5da3ff0cf5bd9cc66477b3a11f151eff099"
+      "sha256": "dab3867b16262a0f99d2b4d1f2cc2e2162beaa6f4d6b1256f9e15d7af035d556"
     },
     {
       "canonicalPath": "site/compare/maxrewards.html",
       "path": "catalog/evidence/published-claim-shards/compare/maxrewards.json",
-      "sha256": "428aff2710b2d1add3c462e1029deeb3b655a941faf666cb4ae08a985e33664c"
+      "sha256": "fe2f6eb4c16e336d00dc61009df5b8ede78bcf2d0ba60825c7c1ddd5561443bc"
     },
     {
       "canonicalPath": "site/compare/rocket-money.html",
       "path": "catalog/evidence/published-claim-shards/compare/rocket-money.json",
-      "sha256": "0d41ed39a5976aca11e0a10b9d9518261685f42deb17de144be55dce5e05e0c4"
+      "sha256": "a3a2025bf872cab442f89596f8f5d4f8d913405822a5027a084a796aadd7ddda"
     },
     {
       "canonicalPath": "site/compare/ynab.html",
       "path": "catalog/evidence/published-claim-shards/compare/ynab.json",
-      "sha256": "b7bc843c73c7b1ee5aa519691c6f534360699b6b5c44614e3b15455e33ae6440"
+      "sha256": "6ec8dd3fc344193e43847946bc7b01d22f4a06efd8660b4260ecf4041a236b11"
     },
     {
       "canonicalPath": "site/faq.html",
