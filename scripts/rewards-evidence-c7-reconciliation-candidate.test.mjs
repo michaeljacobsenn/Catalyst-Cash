@@ -1,8 +1,8 @@
 // C7 reconciliation candidate: lossless, deterministic, non-adopting, never fresh. The inputs are the
-// real canonical observations and catalog (read only); the v5 history is read by the pinned v5
+// authentic pinned pre-adoption observations and catalog; the v5 history is read by the pinned v5
 // interpreter under a network-denied sandbox, as in the successor ledger's own tests.
 import crypto from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,7 @@ import {
   buildC7CandidateCatalog,
   buildC7ReconciliationCandidate,
 } from "./rewards-evidence-c7-reconciliation-candidate.mjs";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import { validateRewardsEvidenceReceipt } from "../src/modules/rewardsEvidenceRuntime.js";
 
 const darwinSandbox = process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec");
@@ -30,7 +31,7 @@ const AS_OF = "2026-09-26T12:00:00.000Z";
 const refusal = async (promise) => { try { await promise; } catch (error) { return error; } throw new Error("expected a refusal"); };
 
 describe("buildC7CandidateCatalog", () => {
-  const canonical = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
+  const canonical = JSON.parse(historicalV5PromotionFixture().catalogBytes);
   it("changes exactly the two restricted-program rows from CASH, and nothing else", () => {
     const { catalog, changes } = buildC7CandidateCatalog(canonical);
     expect(changes).toEqual([
@@ -42,6 +43,12 @@ describe("buildC7CandidateCatalog", () => {
     reverted.REWARDS_CATALOG["T-Mobile Visa"].currency = "CASH";
     expect(stableHash(reverted)).toBe(stableHash(canonical));
     expect(canonical.REWARDS_CATALOG["L.L.Bean Mastercard"].currency).toBe("CASH");
+  });
+  it("refuses to reapply the historical currency correction to the adopted current catalog", () => {
+    const current = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
+    expect(current.REWARDS_CATALOG["L.L.Bean Mastercard"].currency).toBe("LLBEAN_BEAN_BUCKS");
+    expect(current.REWARDS_CATALOG["T-Mobile Visa"].currency).toBe("TMOBILE_REWARDS");
+    expect(() => buildC7CandidateCatalog(current)).toThrow("C7_CANDIDATE_ROW_NOT_CASH");
   });
   it("refuses a row that is not CASH, or a program the admitted facts do not name for the card", () => {
     const notCash = structuredClone(canonical);
@@ -93,13 +100,18 @@ describe("the CLI writes one envelope, only outside the repository, never over a
 });
 
 describe.skipIf(!darwinSandbox)("the C7 candidate over the real retained evidence (pinned v5 interpreter, network-denied)", () => {
-  const parentArtifactBytes = fs.readFileSync(PARENT_PATH);
-  const canonicalCatalogBytes = fs.readFileSync(CATALOG_PATH);
+  const { parentBytes: parentArtifactBytes, catalogBytes: canonicalCatalogBytes } = historicalV5PromotionFixture();
+  const receiptBytes = execFileSync("git", ["cat-file", "blob", "feca46b7cf055fde9d73cd2c9c70bf281b2c24e0"]);
+  if (sha256(receiptBytes) !== "1ed08dd3999b9c5ec62a9a9987fec0a7e70d322aacaf1b9ab3ebc3dba3a5afe3") {
+    throw new Error("HISTORICAL_C7_RECEIPT_REFUSED");
+  }
+  const historicalReceipt = JSON.parse(receiptBytes.toString("utf8")
+    .match(/export const REWARDS_EVIDENCE_RECEIPT = Object\.freeze\((\{.*\})\);\s*$/s)[1]);
   const parent = JSON.parse(parentArtifactBytes.toString("utf8"));
   const canonicalBefore = [PARENT_PATH, CATALOG_PATH, RECEIPT_PATH].map((file) => sha256(fs.readFileSync(file)));
   let historicalInterpretation, envelope;
   const build = (overrides = {}) => buildC7ReconciliationCandidate({ parentArtifactBytes, canonicalCatalogBytes, asOf: AS_OF,
-    historicalInterpretation, ...overrides });
+    historicalInterpretation, bundledReceipt: historicalReceipt, ...overrides });
 
   beforeAll(async () => {
     historicalInterpretation = interpretHistoricalV5({ parentArtifactBytes, productionCatalogBytes: canonicalCatalogBytes });
@@ -216,7 +228,9 @@ describe.skipIf(!darwinSandbox)("the C7 candidate over the real retained evidenc
     const v5 = registry.identities.find((entry) => entry.algorithmVersion === "rewards-semantic-evidence-v5");
     v5.conformance.digest = "0".repeat(64);
     expect((await refusal(build({ registry }))).code).toBe("C7_LEDGER_NOT_THE_REVIEWED_READING");
-    const receiptOther = structuredClone((await import("../src/modules/rewardsEvidenceReceipt.js")).REWARDS_EVIDENCE_RECEIPT);
+    const currentReceipt = (await import("../src/modules/rewardsEvidenceReceipt.js")).REWARDS_EVIDENCE_RECEIPT;
+    expect((await refusal(build({ bundledReceipt: currentReceipt }))).code).toBe("C7_RECEIPT_READING_CHANGED");
+    const receiptOther = structuredClone(historicalReceipt);
     delete receiptOther.rows[Object.keys(receiptOther.rows)[0]];
     expect((await refusal(build({ bundledReceipt: receiptOther }))).code).toBe("C7_RECEIPT_READING_CHANGED");
     expect([PARENT_PATH, CATALOG_PATH, RECEIPT_PATH].map((file) => sha256(fs.readFileSync(file)))).toEqual(canonicalBefore);

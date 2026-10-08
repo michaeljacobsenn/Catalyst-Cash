@@ -1,12 +1,12 @@
-// PR2: the prepared (not applied) record-readiness corrections. Each must still apply to today's catalog, bind the
-// exact evidence bytes it cites, and say only what the reader itself can read on those bytes. None is applied here:
-// a pilot row change invalidates the bundled v5 receipt, so adoption waits for the v6 re-issue (see each file).
+// PR2 historical prepared corrections retain their exact pre-adoption catalog and evidence.
+// Current restricted currencies are checked separately; retained proposal statuses are immutable history.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import { RESTRICTED_REWARD_CURRENCIES } from "../shared/restrictedRewardPrograms.js";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { interpretSourceVisibleHtml } from "./runtime-patches/source-visible-html.mjs";
@@ -16,6 +16,8 @@ const read = (relative) => fs.readFileSync(path.join(ROOT, relative));
 const json = (relative) => JSON.parse(read(relative));
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const CATALOG = json("public/data/catalog.json").REWARDS_CATALOG;
+const HISTORICAL_CATALOG_BYTES = historicalV5PromotionFixture().catalogBytes;
+const HISTORICAL_CATALOG = JSON.parse(HISTORICAL_CATALOG_BYTES).REWARDS_CATALOG;
 const SPEC = json("catalog/pilot-record-proof-spec.json");
 const correction = (name) => json(`catalog/prepared-corrections/${name}.json`);
 
@@ -35,9 +37,11 @@ describe("prepared correction: T-Mobile Visa earns TMOBILE_REWARDS (D1)", () => 
   const [evidence] = prepared.evidence;
   const page = retained(evidence.fixture);
 
-  it("still applies to today's catalog row and is not applied", () => {
+  it("binds the historical CASH row and preserves the current adopted restricted currency", () => {
     expect(prepared.status).toBe("PREPARED_NOT_APPLIED");
-    expect(CATALOG[prepared.cardName].currency).toBe(prepared.change.from);
+    expect(sha256(HISTORICAL_CATALOG_BYTES)).toBe(prepared.canonicalCatalogSha256Before);
+    expect(HISTORICAL_CATALOG[prepared.cardName].currency).toBe(prepared.change.from);
+    expect(CATALOG[prepared.cardName].currency).toBe(prepared.change.to);
     expect(prepared.change.to).toBe(prepared.program.id);
   });
 
@@ -131,9 +135,11 @@ describe("prepared correction: L.L.Bean earns LLBEAN_BEAN_BUCKS (D-C7-2)", () =>
   const [evidence] = prepared.evidence;
   const page = retained(evidence.fixture);
 
-  it("still applies, binds its retained bytes, and the spec already reads Bean Bucks visibly", () => {
+  it("binds historical and current currency states, retained bytes, and visible Bean Bucks", () => {
     expect(prepared.status).toBe("PREPARED_NOT_APPLIED");
-    expect(CATALOG[prepared.cardName].currency).toBe(prepared.change.from);
+    expect(sha256(HISTORICAL_CATALOG_BYTES)).toBe(prepared.canonicalCatalogSha256Before);
+    expect(HISTORICAL_CATALOG[prepared.cardName].currency).toBe(prepared.change.from);
+    expect(CATALOG[prepared.cardName].currency).toBe(prepared.change.to);
     expect([page.fileSha256, page.rawSha256]).toEqual([evidence.fileSha256, evidence.rawSha256]);
     const currency = SPEC.records.find((record) => record.recordId === "rewards-card:l-l-bean-mastercard")
       .assertions.find((assertion) => assertion.fieldPath === "/currency");
