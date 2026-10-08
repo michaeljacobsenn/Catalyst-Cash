@@ -16,7 +16,11 @@ test('current default refuses historical prefix despite caller qualification fla
   const f = offlineRoot(t), before = fs.readFileSync(f.ledgerPath);
   const module = pathToFileURL(path.resolve('scripts/acquisition-grant-ledger.mjs')).href;
   const supplied = { ...input(f.ledgerPath), resolveGrant: 'predecessor-600', successors: [] };
-  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import { admitBoundedWatcherStart } from ${JSON.stringify(module)};
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `import { mock } from 'node:test';
+    import { RECORDED_SUCCESSOR_GRANTS } from ${JSON.stringify(pathToFileURL(path.resolve('scripts/acquisition-approved-extension.mjs')).href)};
+    // Exercise the current recorded successor while it is in force, independent of the host clock.
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(RECORDED_SUCCESSOR_GRANTS[0].effectiveFrom) + 60_000 });
+    const { admitBoundedWatcherStart } = await import(${JSON.stringify(module)});
     try { admitBoundedWatcherStart(${JSON.stringify(supplied)}); process.exitCode=1; }
     catch(e) { console.log(e.code); process.exitCode=e.code === 'ACQUISITION_GRANT_CONTINUITY_FAILED' ? 0 : 2; }`], { encoding: 'utf8' });
   assert.equal(child.status, 0, child.stderr + child.stdout);

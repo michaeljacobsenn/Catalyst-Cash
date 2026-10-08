@@ -53,6 +53,12 @@ function createTemporaryClone() {
     timeout: 15_000,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  // The complete immutable intake snapshot is the positive historical fixture.
+  const commit = PUBLISHED_RECEIPT_CROSS_HISTORY_ATTESTATION.intake.targetCommit;
+  execFileSync("git", ["checkout", "--detach", "--quiet", commit], { cwd: repository });
+  expect(execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim()).toBe(commit);
+  expect(execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: repository, encoding: "utf8" }).trim())
+    .toBe(PUBLISHED_RECEIPT_CROSS_HISTORY_ATTESTATION.intake.targetTree);
   return repository;
 }
 
@@ -69,7 +75,10 @@ afterEach(() => {
   }
 });
 
-describe("published receipt cross-history attestation", () => {
+describe("historical published receipt cross-history attestation and separate current refusal", () => {
+  it("refuses the changed current projection under the untouched historical attestation", () => {
+    expect(() => checkPublishedReceiptCrossHistory(ROOT)).toThrow(/manifest bytes do not match the frozen projection/);
+  });
   it("locks every provenance field and the full attestation canonical hash", () => {
     expect(PUBLISHED_RECEIPT_CROSS_HISTORY_ATTESTATION).toEqual({
       schemaVersion: 1,
@@ -101,8 +110,9 @@ describe("published receipt cross-history attestation", () => {
   });
 
   it("recomputes the exact frozen and live content projections deterministically", () => {
-    const first = checkPublishedReceiptCrossHistory(ROOT);
-    const second = checkPublishedReceiptCrossHistory(ROOT);
+    const repository = createTemporaryClone();
+    const first = checkPublishedReceiptCrossHistory(repository);
+    const second = checkPublishedReceiptCrossHistory(repository);
 
     expect(second).toEqual(first);
     expect(first).toEqual({

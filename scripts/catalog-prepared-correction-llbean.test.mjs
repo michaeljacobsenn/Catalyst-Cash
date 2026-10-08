@@ -1,5 +1,5 @@
-// D-C7-2: the prepared L.L.Bean currency correction. It is a reviewed record, not an edit: the canonical
-// catalog, the bundled receipt and the observations stay as they are until the adoption package.
+// D-C7-2 historical prepared correction: exact retained pre-adoption catalog.
+// The separate current-catalog assertion preserves the adopted restricted currencies.
 import crypto from "node:crypto";
 import fs from "node:fs";
 
@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { extractVisibleEvidenceText, normalizeEvidenceText } from "./catalog-rewards-evidence-audit.mjs";
 import { buildC7CandidateCatalog } from "./rewards-evidence-c7-reconciliation-candidate.mjs";
+import { historicalV5PromotionFixture } from "./test-helpers/rewards-history-fixture.mjs";
 import {
   formatRestrictedRewardRate,
   restrictedRewardCurrencyForCard,
@@ -16,7 +17,7 @@ import { RESTRICTED_REWARD_CURRENCIES } from "../shared/restrictedRewardPrograms
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const CORRECTION = JSON.parse(fs.readFileSync("catalog/prepared-corrections/llbean-restricted-currency.json", "utf8"));
-const CATALOG_BYTES = fs.readFileSync("public/data/catalog.json");
+const CATALOG_BYTES = historicalV5PromotionFixture().catalogBytes;
 const CATALOG = JSON.parse(CATALOG_BYTES.toString("utf8"));
 const CARD = "L.L.Bean Mastercard";
 
@@ -30,8 +31,13 @@ function applyCorrection(catalog, correction) {
   return copy;
 }
 
-describe("the prepared L.L.Bean correction (D-C7-2)", () => {
-  it("is prepared, not applied: the canonical catalog is the reviewed one and still says CASH", () => {
+describe("the historical prepared L.L.Bean correction (D-C7-2)", () => {
+  it("keeps both adopted restricted currencies in the current canonical catalog", () => {
+    const current = JSON.parse(fs.readFileSync("public/data/catalog.json"));
+    expect(current.REWARDS_CATALOG[CARD].currency).toBe("LLBEAN_BEAN_BUCKS");
+    expect(current.REWARDS_CATALOG["T-Mobile Visa"].currency).toBe("TMOBILE_REWARDS");
+  });
+  it("is prepared, not applied in the exact historical catalog that still says CASH", () => {
     expect(CORRECTION).toMatchObject({ type: "catalog-prepared-row-correction", status: "PREPARED_NOT_APPLIED", cardName: CARD,
       change: { field: "/currency", from: "CASH", to: "LLBEAN_BEAN_BUCKS" } });
     expect(sha256(CATALOG_BYTES)).toBe(CORRECTION.canonicalCatalogSha256Before);
