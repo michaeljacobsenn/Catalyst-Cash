@@ -492,11 +492,16 @@
           "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-home-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -704,11 +709,16 @@
           "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-home-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {

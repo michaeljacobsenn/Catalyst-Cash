@@ -155,17 +155,17 @@
     {
       "canonicalPath": "site/about.html",
       "path": "catalog/evidence/published-claim-shards/about.json",
-      "sha256": "de538ba3524a9b56e8b32935ce7c5d0edb9106c1078d73d7beab026cc0b7f746"
+      "sha256": "d777a57e947efa257429b33883dbed58636e43a375b98ceaec6d65db37d1c04c"
     },
     {
       "canonicalPath": "site/budget-without-linking-your-bank.html",
       "path": "catalog/evidence/published-claim-shards/budget-without-linking-your-bank.json",
-      "sha256": "4ecf4b50365c2d90e97b111d6f094fa8ec1d0c5516afa68a5846b911785551d1"
+      "sha256": "7910a952f770ad1254befd06a60668ee6708bf26c4bc8d03150f39fa51e5ac87"
     },
     {
       "canonicalPath": "site/compare.html",
       "path": "catalog/evidence/published-claim-shards/compare.json",
-      "sha256": "a260829e7720de5beaf18e3a0d704c0d2c8a8cc332c90ef30da7be64910efb19"
+      "sha256": "21f854cd7a5a5d8ed78aa551e54fcb07cdf21eacd44a188ac8c4ab500b276d1e"
     },
     {
       "canonicalPath": "site/compare/cardpointers.html",
@@ -190,17 +190,17 @@
     {
       "canonicalPath": "site/faq.html",
       "path": "catalog/evidence/published-claim-shards/faq.json",
-      "sha256": "1d62d6b55aaf61e1ead02f7308fadf9599717d4632a0007b99cadd1f25a172df"
+      "sha256": "f3fd86ea22a075d862d91d4d339aa187f66bcbfb25126125f41853929265e4f1"
     },
     {
       "canonicalPath": "site/guide.html",
       "path": "catalog/evidence/published-claim-shards/guide.json",
-      "sha256": "942a8922b965c96abab67e899d8ebc17e8e8fec33306f339d021464df4e87adb"
+      "sha256": "052b29c2cc030eff47f1ce8c04c6b59e2020efe9258e9ae32fac37bd5d73c0af"
     },
     {
       "canonicalPath": "site/index.html",
       "path": "catalog/evidence/published-claim-shards/index.json",
-      "sha256": "c11710a356c2eaa85135f8c6e56caeb9ea1fcbc4520a6bd213af344be5cbfb64"
+      "sha256": "eddd784768b42330fc522b2d27c324abff95fa822740ebaa1c107fedc017d76c"
     },
     {
       "canonicalPath": "site/plaid-oauth/index.html",
@@ -210,32 +210,32 @@
     {
       "canonicalPath": "site/privacy.html",
       "path": "catalog/evidence/published-claim-shards/privacy.json",
-      "sha256": "e2a874c06c1599fdc311445e78f7b5a8f305ad941475ac4848f6dd6e9e73ac5f"
+      "sha256": "84db454c1f0e493856287ad5709b7f80cd0288657bd77006377c205227a88356"
     },
     {
       "canonicalPath": "site/ref.html",
       "path": "catalog/evidence/published-claim-shards/ref.json",
-      "sha256": "c71eb95a934575e621bbb8b1626d862cefd81d684c72f7a6f626e430dbaf64da"
+      "sha256": "8b3d9160f0543eb4d67ec98fc892834db3e8b2a36783e00b87dae40776210cd2"
     },
     {
       "canonicalPath": "site/security.html",
       "path": "catalog/evidence/published-claim-shards/security.json",
-      "sha256": "e70752470117d9a49a2d533a3cebfa911f9f8fafe21d656022dc6fac5a0c9c35"
+      "sha256": "6372521a2c475099551db5500344ae41c439e6c89e8caae3d5546b4a240cdc25"
     },
     {
       "canonicalPath": "site/simple-safe-to-spend-replacement.html",
       "path": "catalog/evidence/published-claim-shards/simple-safe-to-spend-replacement.json",
-      "sha256": "2b8d9148b7cf0c266e00103d5d6403fffd2e8a0e06cc157be9ce45bb021a3293"
+      "sha256": "629b06ad0a0aa220a8222fa008c4272b1888702b9240c0cacc5912ce96a1c22c"
     },
     {
       "canonicalPath": "site/terms.html",
       "path": "catalog/evidence/published-claim-shards/terms.json",
-      "sha256": "d77789a564c41c22ca996e874ee5520cb8f0d2f4eec55086f1f2b595e324d407"
+      "sha256": "f0aa0e469c420a49096ad46b5b0fa6f5c7b012ede71e03ee95d3153e0a1707eb"
     },
     {
       "canonicalPath": "site/trust.html",
       "path": "catalog/evidence/published-claim-shards/trust.json",
-      "sha256": "ed2df97a4b59cc573039a523dc273b7c8d62a61a2a46e329678614180b53bf9b"
+      "sha256": "3900352f4070300324ccce812cb9fdd54b34a73a0b7d8273a8ccbd552510489c"
     }
   ],
   "appStoreClaims": [
