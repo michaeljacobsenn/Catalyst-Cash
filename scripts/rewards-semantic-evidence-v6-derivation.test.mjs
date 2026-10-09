@@ -64,7 +64,10 @@ describe("corrected v6 derivation with authentic historical input fixtures", () 
     expect(JSON.parse(before[0]).algorithmVersion).toBe("rewards-semantic-evidence-v6");
     expect(() => buildCurrentV6Candidate()).toThrow("V6_PARENT_INPUT_OBJECT_BYTES_MISMATCH");
     currentPaths.forEach((name, index) => expect(fs.readFileSync(path.join(SOURCE_ROOT, name))).toEqual(before[index]));
-  });
+  // Hosted macOS ran this complete refusal proof in 5709ms, exceeding the
+  // default 5000ms ceiling; local native/code proofs measured 3769/3306ms.
+  // Use the existing finite historical-proof budget; every assertion is retained.
+  }, HISTORICAL_TIMEOUT_MS);
 
   it("preserves raw evaluations while classifying actual retained effective semantic outcomes", () => {
     const first = buildV6CandidateFromRetainedState(); const second = buildV6CandidateFromRetainedState(); const sizes = first.files.map((file) => Buffer.byteLength(file.content)); const exceptions = first.files.filter((file) => file.rowCompleteException); const allRows = rows(first); const changed = allRows.filter((row) => row.claimComparison.diff.length); const observed = changed.filter((row) => row.parent); const captured = observed.filter((row) => row.parent.evidence.evidenceCaptureHash); const actualInventory = (subset) => ({ targetCount: subset.length, anchorGroupCount: subset.reduce((sum, row) => sum + row.claimComparison.diff.length, 0), cardNames: subset.map((row) => row.target.cardName) });
