@@ -1,3 +1,4 @@
+import { V47_ID, validateGitHubCloseoutCensusAuthorization } from "./catalog-census-github-closeout-authorization.mjs";
 import {V46_ID,V19_8_ID,validateFullOwnedBonusAuthorization} from "./catalog-full-owned-bonus-authorization.mjs";
 import { V45_ID, validateReservationPointsAuthorization } from "./catalog-reservation-points-authorization.mjs";
 import { V44_ID, V19_7_ID, validateNextBonusAuthorization } from "./catalog-next-bonus-authorization.mjs";
@@ -257,6 +258,7 @@ const REFRESH_V29_IDENTITIES = freeze([
   }
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
+  if (artifact?.migrationId === V47_ID) return validateGitHubCloseoutCensusAuthorization(artifact);
   if(artifact.migrationId===V46_ID)return validateFullOwnedBonusAuthorization(artifact);
   if (artifact.migrationId === V45_ID) return validateReservationPointsAuthorization(artifact);
   if (artifact.migrationId === V44_ID) return validateNextBonusAuthorization(artifact);
