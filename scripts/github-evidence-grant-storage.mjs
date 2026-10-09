@@ -14,6 +14,7 @@ const CANONICAL_LEDGER = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testi
 const CANONICAL_ROOT = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/SOL61-HANDOFF-20261007/github-evidence-issued-20261008";
 const CANONICAL_APPROVAL = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/SOL61-HANDOFF-20261007/github-closeout-authorizations-20261008.json";
 const NOFOLLOW = fs.constants.O_NOFOLLOW;
+const HELD_STORAGE_SESSIONS = new WeakMap();
 const reject = reason => { throw new TypeError("GITHUB_EVIDENCE_STORAGE_" + reason); };
 const bytes = row => Buffer.from(JSON.stringify(row) + "\n");
 const same = (left, right) => left.dev === right.dev && left.ino === right.ino;
@@ -91,6 +92,24 @@ function checkWitness(content, ledger, journal, now) {
   if (last && (last.ledgerSHA256 !== hash(ledger) || last.journalSHA256 !== hash(journal))) reject("ROLLBACK_OR_UNRECONCILED");
   if (last && now < last.at) reject("CLOCK_ROLLBACK");
   return { sequence: rows.length, previousHash, lastAt: previousAt };
+}
+
+
+// An admission describes only a genuine, presently held storage callback.
+// Clones, snapshots, proxies and borrowed methods cannot create this identity.
+// Each read rechecks the physical lock, approval, clock and complete accounting.
+export function readHeldScopedGitHubStorageAdmission(session) {
+  const profile = HELD_STORAGE_SESSIONS.get(session);
+  if (!profile) reject("HELD_SESSION_REQUIRED");
+  return Object.freeze({
+    grantId: GITHUB_EVIDENCE_GRANT_ID,
+    approvalReceiptSHA256: GITHUB_EVIDENCE_RECEIPT_SHA256,
+    ledgerPrefixSHA256: GITHUB_EVIDENCE_PREFIX_SHA256,
+    canonicalPaths: profile.canonicalPaths,
+    state: session.snapshot(),
+    filesystemOnly: true,
+    operationalAuthorization: false,
+  });
 }
 
 // TEST clocks are confined to an owned temporary fixture; never the canonical ledger.
@@ -216,9 +235,14 @@ export async function withScopedGitHubJournalStorage({ ledgerPath, evidenceRoot,
         return Object.freeze({ ...result, filesystemOnly: true, operationalAuthorization: false });
       },
     });
-    const result = await operation(session);
-    if (state().evaluated.uncertain !== false) reject("UNFINISHED_ATTEMPT");
-    complete = true; return result;
+    HELD_STORAGE_SESSIONS.set(session, Object.freeze({ canonicalPaths: testClock === undefined }));
+    try {
+      const result = await operation(session);
+      if (state().evaluated.uncertain !== false) reject("UNFINISHED_ATTEMPT");
+      complete = true; return result;
+    } finally {
+      HELD_STORAGE_SESSIONS.delete(session);
+    }
   } finally {
     // Any uncertainty, I/O failure, rollback or torn checkpoint retains the shared lock.
     if (complete && acquired && owner && lock) {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { withScopedGitHubJournalStorage } from "./github-evidence-grant-storage.mjs";
+import { withScopedGitHubJournalStorage, readHeldScopedGitHubStorageAdmission } from "./github-evidence-grant-storage.mjs";
 import { githubEvidenceHash, GITHUB_EVIDENCE_PREFIX_SHA256, GITHUB_EVIDENCE_GRANT_ID } from "./github-evidence-grant-scope.mjs";
 
 const prefix = fs.readFileSync(new URL("./test-fixtures/approved-github-evidence-prefix-884.jsonl", import.meta.url));
@@ -276,3 +276,65 @@ for (const stage of ["ledger", "journal", "local-checkpoint", "mirror-checkpoint
     await assert.rejects(f.run(() => {}), /EEXIST/);
   });
 }
+
+test("held admission proves only live filesystem custody and keeps TEST origin explicit", async t => {
+  const f = fixture(t); let escaped;
+  await f.run(session => {
+    escaped = session;
+    const admission = readHeldScopedGitHubStorageAdmission(session);
+    assert.equal(Object.isFrozen(admission), true);
+    assert.equal(admission.canonicalPaths, false);
+    assert.equal(admission.filesystemOnly, true);
+    assert.equal(admission.operationalAuthorization, false);
+    assert.equal(admission.approvalReceiptSHA256, githubEvidenceHash(approval));
+    assert.equal(admission.ledgerPrefixSHA256, GITHUB_EVIDENCE_PREFIX_SHA256);
+    assert.equal(admission.state.totalStarts, 884);
+    assert.equal(f.lock(), true);
+  });
+  assert.throws(() => readHeldScopedGitHubStorageAdmission(escaped), /HELD_SESSION_REQUIRED/);
+  assert.deepEqual(f.ledger(), prefix);
+});
+
+test("forged admission methods are never invoked", () => {
+  let calls = 0;
+  const fake = Object.freeze({ snapshot: () => { calls++; return { canonicalPaths: true }; } });
+  assert.throws(() => readHeldScopedGitHubStorageAdmission(fake), /HELD_SESSION_REQUIRED/);
+  assert.throws(() => readHeldScopedGitHubStorageAdmission(null), /HELD_SESSION_REQUIRED/);
+  assert.equal(calls, 0);
+});
+
+test("cloned snapshots, copied methods and proxy wrappers cannot borrow live custody", async t => {
+  const f = fixture(t);
+  await f.run(session => {
+    for (const fake of [
+      JSON.parse(JSON.stringify(session.snapshot())),
+      { ...session },
+      new Proxy(session, {}),
+      Object.create(session),
+    ]) assert.throws(() => readHeldScopedGitHubStorageAdmission(fake), /HELD_SESSION_REQUIRED/);
+    assert.equal(readHeldScopedGitHubStorageAdmission(session).state.newStarts, 0);
+  });
+});
+
+test("throwing callbacks revoke custody while preserving the uncertain crash lock", async t => {
+  const f = fixture(t); let escaped;
+  await assert.rejects(f.run(session => {
+    escaped = session;
+    readHeldScopedGitHubStorageAdmission(session);
+    throw new Error("TEST operation aborted");
+  }), /TEST operation aborted/);
+  assert.throws(() => readHeldScopedGitHubStorageAdmission(escaped), /HELD_SESSION_REQUIRED/);
+  assert.equal(f.lock(), true); assert.deepEqual(f.ledger(), prefix);
+});
+
+test("a genuine held admission still refuses physical ledger replacement", async t => {
+  const f = fixture(t); let escaped;
+  await assert.rejects(f.run(session => {
+    escaped = session;
+    fs.renameSync(f.paths.ledgerPath, path.join(f.dir, "retained-original"));
+    fs.writeFileSync(f.paths.ledgerPath, prefix, { flag: "wx", mode: 0o600 });
+    readHeldScopedGitHubStorageAdmission(session);
+  }), /FILE_REPLACED/);
+  assert.throws(() => readHeldScopedGitHubStorageAdmission(escaped), /HELD_SESSION_REQUIRED/);
+  assert.equal(f.lock(), true); assert.deepEqual(f.ledger(), prefix);
+});
