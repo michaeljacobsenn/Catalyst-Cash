@@ -1,0 +1,286 @@
+{
+  "schemaVersion": 1,
+  "type": "github-closeout-authorization-receipt",
+  "recordedAt": "2026-10-08T20:26:46.000Z",
+  "expiresAt": "2026-10-09T20:26:46.000Z",
+  "authority": {
+    "directLocalUserReply": "Approve this local GitHub-only repair; live freshness stays held",
+    "coordinatingThread": "01a0aa52-5c71-77e0-9463-00eb835f27d7",
+    "coordinatorHumanAuthorization": "Michael explicitly instructed this coordinating chat: 'You have full creative control - answer all of the questions it sent.'",
+    "decisionSource": "Coordinating thread delegation received 2026-10-08; exact bounds preserved in this receipt"
+  },
+  "localCompatibility": {
+    "approved": true,
+    "scope": "Bounded local GitHub-only legacy339/current341 compatibility with only two adopted Chase Q4 additions, independent review and refusal tests; extra rows unavailable without proof",
+    "proposal": "../local-341-availability-compatibility-readonly-proposal.md",
+    "proposalSHA256": "c361b71f6541d3c1ff3ec2d4c1404a30a7c54fa1626e7aae7b6233711535e9fb"
+  },
+  "evidenceGrants": {
+    "approved": true,
+    "issued": false,
+    "requestsMade": 0,
+    "approvedAt": "2026-10-08T20:26:46.000Z",
+    "effectiveFrom": "2026-10-08T20:26:46.000Z",
+    "expiresAt": "2026-10-09T20:26:46.000Z",
+    "policy": {
+      "proposal": "../published-oct7-external-policy-request-proposal.json",
+      "sha256": "0c5f71fb5a0a61797e0782c06a0b3143bc37c7b9f0a744c991fb2a4b21c69910",
+      "maximumStarts": 8,
+      "perTargetMaximumStarts": 2,
+      "targets": [
+        {
+          "url": "https://platform.openai.com/docs/guides/your-data",
+          "purpose": "APIdefaulttraining/abusemonitoringretention; preservenovelcontradictions"
+        },
+        {
+          "url": "https://plaid.com/legal/",
+          "purpose": "LinkedEndUserPrivacyPolicy bankcredentials/datasharing; oneboundeddeclaredredirect"
+        },
+        {
+          "url": "https://www.revenuecat.com/privacy/",
+          "purpose": "Subscriptionidentifier/entitlementservicedata handling"
+        },
+        {
+          "url": "https://www.apple.com/legal/privacy/data/en/location-services/",
+          "purpose": "MapKit/location-service handling; doesnotprovelocalcoordinateflow"
+        }
+      ]
+    },
+    "issuer": {
+      "proposal": "github-source-reuse-and-rewards-request-proposal-20261008.json",
+      "sha256": "1aa91277f1ddef1ca53d0fb16944b7f4260ca5b50b6c16a86d54e0f08c9e674b",
+      "maximumStarts": 20,
+      "targets": [
+        {
+          "cardName": "Alliant Cashback Visa Signature Credit Card",
+          "url": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf",
+          "allowedHosts": [
+            "www.alliantcreditunion.org"
+          ]
+        },
+        {
+          "cardName": "American Airlines AAdvantage MileUp Card",
+          "url": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+          "allowedHosts": [
+            "citi.com",
+            "www.cardbenefits.citi.com",
+            "www.citi.com"
+          ]
+        },
+        {
+          "cardName": "BECU Cash Back Credit Card",
+          "url": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+          "allowedHosts": [
+            "www.becu.org"
+          ]
+        },
+        {
+          "cardName": "Costco Anywhere Visa Business Card by Citi",
+          "url": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+          "allowedHosts": [
+            "citi.com",
+            "www.cardbenefits.citi.com",
+            "www.citi.com"
+          ]
+        },
+        {
+          "cardName": "Costco Anywhere Visa Card by Citi",
+          "url": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+          "allowedHosts": [
+            "citi.com",
+            "www.cardbenefits.citi.com",
+            "www.citi.com"
+          ]
+        },
+        {
+          "cardName": "FNBO Evergreen Rewards Visa Card",
+          "url": "https://www.fnbo.com/personal-banking/credit-cards",
+          "allowedHosts": [
+            "www.card.fnbo.com",
+            "www.fnbo.com"
+          ]
+        },
+        {
+          "cardName": "Ink Business Preferred",
+          "url": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
+          "allowedHosts": [
+            "chase.com",
+            "creditcards.chase.com",
+            "media.chase.com",
+            "www.chase.com"
+          ]
+        },
+        {
+          "cardName": "L.L.Bean Mastercard",
+          "url": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+          "allowedHosts": [
+            "citi.com",
+            "www.cardbenefits.citi.com",
+            "www.citi.com"
+          ]
+        },
+        {
+          "cardName": "OnePay CashRewards World Mastercard",
+          "url": "https://www.onepay.com/credit-card",
+          "allowedHosts": [
+            "www.onepay.com"
+          ]
+        },
+        {
+          "cardName": "PayPal Cashback Mastercard",
+          "url": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+          "allowedHosts": [
+            "www.paypal.com"
+          ]
+        },
+        {
+          "cardName": "Prime Visa",
+          "url": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
+          "allowedHosts": [
+            "chase.com",
+            "creditcards.chase.com",
+            "media.chase.com",
+            "www.chase.com"
+          ]
+        },
+        {
+          "cardName": "Southwest Rapid Rewards Plus",
+          "url": "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
+          "allowedHosts": [
+            "chase.com",
+            "creditcards.chase.com",
+            "media.chase.com",
+            "www.chase.com"
+          ]
+        },
+        {
+          "cardName": "Southwest Rapid Rewards Priority",
+          "url": "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+          "allowedHosts": [
+            "chase.com",
+            "creditcards.chase.com",
+            "media.chase.com",
+            "www.chase.com"
+          ]
+        },
+        {
+          "cardName": "Synchrony Premier World Mastercard",
+          "url": "https://www.synchrony.com/financing/synchrony-mastercards",
+          "allowedHosts": [
+            "www.synchrony.com"
+          ]
+        },
+        {
+          "cardName": "T-Mobile Visa",
+          "url": "https://www.capitalone.com/credit-cards/t-mobile/",
+          "allowedHosts": [
+            "capitalone.com",
+            "www.capitalone.com"
+          ]
+        }
+      ]
+    },
+    "aggregateMaximumStarts": 28,
+    "baselineStarts": 884,
+    "maximumResultingStarts": 912,
+    "operatingCeiling": 913,
+    "overallCeiling": 1250,
+    "reservation": 103,
+    "redirectsCount": true,
+    "retries": 0,
+    "attemptsPerTarget": 1,
+    "noAuthenticatedOrPaidRequests": true,
+    "noRobotsBypass": true,
+    "stopOn403Or429": true,
+    "existingExpiredGrantAndLapseWitnessPreserved": true,
+    "paused884CandidatePreserved": true,
+    "admissionRequirement": "No request before independent review and locked admission of the exact new scoped grant; no broad renewal or reset"
+  },
+  "inputVerification": [
+    {
+      "name": "catalog",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/github-ci-portability-20261003/public/data/catalog.json",
+      "sha256": "e7157c2a90c085f1f868c6d8485f92d6b9a5868e1404dc89768a9865db6f60c7",
+      "expectedSha256": "e7157c2a90c085f1f868c6d8485f92d6b9a5868e1404dc89768a9865db6f60c7",
+      "match": true,
+      "lines": null,
+      "starts": null
+    },
+    {
+      "name": "frontier",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/v46-resume-current-source-frontier.json",
+      "sha256": "93ebcfa13dfbfca705c1fdd42f8120de87ad8d639be71dac0a3a7149e9423d3f",
+      "expectedSha256": "93ebcfa13dfbfca705c1fdd42f8120de87ad8d639be71dac0a3a7149e9423d3f",
+      "match": true,
+      "lines": null,
+      "starts": null
+    },
+    {
+      "name": "dispositions",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/oct5-remaining-bonus-source-dispositions.json",
+      "sha256": "fd5c1a161f1d0aa9ff93a8abdc2500489ce0fcfe39026671a22acec41da6f2e4",
+      "expectedSha256": "fd5c1a161f1d0aa9ff93a8abdc2500489ce0fcfe39026671a22acec41da6f2e4",
+      "match": true,
+      "lines": null,
+      "starts": null
+    },
+    {
+      "name": "currentRewardsArtifact",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/github-ci-portability-20261003/catalog/evidence/rewards-evidence-observations.json",
+      "sha256": "5ca870fe1ee730b51976ab69f49fa3b7621c9eb9df9e1be001204c4f017e29bf",
+      "expectedSha256": "5ca870fe1ee730b51976ab69f49fa3b7621c9eb9df9e1be001204c4f017e29bf",
+      "match": true,
+      "lines": null,
+      "starts": null
+    },
+    {
+      "name": "auditImplementation",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash/tmp/github-ci-portability-20261003/scripts/catalog-rewards-evidence-audit.mjs",
+      "sha256": "b1ba331a17a97638e55e2b726d79e1eae1197fa5fda1c39e6e3b2528f0529293",
+      "expectedSha256": "b1ba331a17a97638e55e2b726d79e1eae1197fa5fda1c39e6e3b2528f0529293",
+      "match": true,
+      "lines": null,
+      "starts": null
+    },
+    {
+      "name": "ledger",
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+      "sha256": "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd",
+      "expectedSha256": "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd",
+      "match": true,
+      "lines": 884,
+      "starts": 884
+    }
+  ],
+  "lapseWitnesses": [
+    {
+      "path": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl.grant-lapses.jsonl",
+      "sha256": "93130430e26e001e364d091e96a748aaa4b741b230e4b903e2bb51051c895b06"
+    }
+  ],
+  "github": {
+    "privateRequired": true,
+    "maximumNewRecurringUSDPerMonth": 5,
+    "meteredOveragesMaximumUSD": 0,
+    "chooseMinimumEligibleProtectionAndActionsPlan": true,
+    "requiresVerifiedSignedInCheckoutQuote": true,
+    "noAnnualPrepaymentArrearsOrOtherCommitments": true,
+    "noCheckWeakening": true,
+    "authenticationOrPaymentInteractionNeedsUser": true
+  },
+  "backup": {
+    "selectExistingTrustedUserOwnedDestination": true,
+    "noNewAccountOrStorageChargeOrPublicUpload": true,
+    "preferConfiguredEncryptedBackup": true,
+    "separateDeviceOrRemoteProofRequired": true,
+    "preserveDestinationContents": true,
+    "excludeCredentialsAndPrivateKeys": true,
+    "transferHashAndIsolatedRecoveryRequired": true
+  },
+  "freshness": {
+    "held": true,
+    "noLiveSigningDeploymentSchedulingOrPilot": true,
+    "exception": "Only explicitly approved GitHub evidence acquisition and bounded local compatibility"
+  },
+  "state": "APPROVAL_RECORDED_TECHNICAL_WORK_ACTIVE_MAIN_UNFINISHED"
+}
