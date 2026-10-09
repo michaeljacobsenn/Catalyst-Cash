@@ -20,8 +20,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import http from "node:http";
 import net from "node:net";
@@ -36,7 +35,6 @@ import {
 import { createDisposableNativeRewards, registrationCaptureTemplate } from "./test-helpers/disposable-native-rewards.mjs";
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
-const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
 const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
 const POLICY_HASH = crypto.createHash("sha256").update(fs.readFileSync("catalog/pilot-real-page-registration.json")).digest("hex");
 const r1 = (() => {
@@ -106,8 +104,7 @@ beforeAll(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "registration-capture-")));
   f = await createDisposableNativeRewards({ now: r1.observedAt, parent: tmp, selected: [PAYPAL_ID],
     registrationPages: { [PAYPAL_ID]: r1.bytes }, realPages: { [PAYPAL_ID]: r1.bytes }, proofSpecRecords: SPEC.records,
-    planFactory: async ({ hashJson }) => projectPilotRecordWatchPlan({ appPlan: await buildCatalogRecordWatchPlan({ generatedAt: r1.observedAt }),
-      cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: r1.observedAt }).plan,
+    planFactory: async ({ hashJson }) => await buildCurrentPilotTestPlan({ generatedAt: r1.observedAt, hashJson }),
     testReplayVerifier: false });
 }, 180_000);
 afterAll(() => { f?.cleanup(); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });

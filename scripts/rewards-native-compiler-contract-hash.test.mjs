@@ -44,21 +44,22 @@ describe("compiledSurfaceContractHash", () => {
   });
 });
 
-// The production compile, end to end, in a disposable clone of this checkout's working bytes: the PR1 harness
-// anchors PayPal's retained page with TEST keys, intakes it and compiles. The clone's own artifact is the input.
+// The production compile in a disposable clone of this checkout's working bytes. A TEST-only current341
+// cohort pins PayPal to the actual current plan, anchors the authentic retained page with TEST keys,
+// intakes it and compiles. No historical339 manifest or live authority is granted.
 describe("the production compile refuses an artifact that names another contract", () => {
   let parent;
   let clone;
   const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const compilePayPal = (label) => {
     const out = path.join(parent, `${label}.json`);
-    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const now = new Date("2026-10-08T12:10:00.000Z");
     const request = { asOf: now.toISOString(), anchorAt: new Date(now.getTime() - 600_000).toISOString(), out,
       records: ["rewards-card:paypal-cashback-mastercard"] };
-    const result = spawnSync(process.execPath, ["scripts/test-fixtures/rewards-evidence-cycle-dependence.mjs", JSON.stringify(request)],
+    const result = spawnSync(process.execPath, ["scripts/test-fixtures/rewards-native-contract-control.mjs", JSON.stringify(request)],
       { cwd: clone, encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
-    return JSON.parse(fs.readFileSync(out, "utf8")).records[0].compile;
+    return JSON.parse(fs.readFileSync(out, "utf8"));
   };
 
   beforeAll(() => {
@@ -84,7 +85,8 @@ describe("the production compile refuses an artifact that names another contract
   it("prepares PayPal when the artifact names the current contract", () => {
     const compiled = compilePayPal("unaltered");
     expect(compiled).toMatchObject({ stage: "compiled", runtimeBindingPrepared: true, reasonCodes: [],
-      receiptSurfaceContractHash: getRewardsSurfaceContractHash() });
+      receiptSurfaceContractHash: getRewardsSurfaceContractHash(), recordCount: 341,
+      receiptRows: ["PayPal Cashback Mastercard"] });
   }, 240_000);
 
   it("refuses the whole compile, before any row, when the artifact names another contract", () => {

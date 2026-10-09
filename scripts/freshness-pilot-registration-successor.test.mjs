@@ -26,8 +26,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
 import {
@@ -54,7 +53,6 @@ const governedRegistry = async (f, now, options) => {
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
 const SNAPSHOT = "e".repeat(40);
-const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
 const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
 const POLICY = JSON.parse(fs.readFileSync("catalog/pilot-real-page-registration.json", "utf8"));
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -122,8 +120,7 @@ async function withSimulatedNetwork(responses, instant, run) {
   }
 }
 
-const planFactory = (at) => async ({ hashJson }) => projectPilotRecordWatchPlan({
-  appPlan: await buildCatalogRecordWatchPlan({ generatedAt: at }), cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: at }).plan;
+const planFactory = (at) => async ({ hashJson }) => await buildCurrentPilotTestPlan({ generatedAt: at, hashJson });
 const productionFixture = (now, pages, recordId = PAYPAL_ID) => createDisposableNativeRewards({ now, snapshot: SNAPSHOT, parent: tmp,
   selected: [recordId], registrationPages: { [recordId]: pages.registration }, realPages: { [recordId]: pages.daily ?? pages.registration },
   proofSpecRecords: SPEC.records, planFactory: planFactory(now), testReplayVerifier: false,

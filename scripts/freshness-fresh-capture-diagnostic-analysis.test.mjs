@@ -11,14 +11,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   NO_RESPONSE, QUERY_ABSENT_KNOWN, QUERY_UNAVAILABLE, RETAINED_FIXTURES, analyzeMeasuredRecord, finalUrlEvidence, verifiedRunFiles,
 } from "./freshness-fresh-capture-diagnostic-analysis.mjs";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
-const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
 const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
 const retained = (recordId) => JSON.parse(fs.readFileSync(path.join("scripts/test-fixtures/retained-evidence", RETAINED_FIXTURES[recordId]), "utf8"));
 const COSTCO = "rewards-card:costco-anywhere-visa-card-by-citi";
@@ -65,8 +63,7 @@ describe("measured records on the authentic retained pages", () => {
     html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const { hashJson } = await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href);
     const generatedAt = "2026-09-12T02:08:15.601Z";
-    plan = projectPilotRecordWatchPlan({ appPlan: await buildCatalogRecordWatchPlan({ generatedAt }),
-      cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt }).plan;
+    plan = await buildCurrentPilotTestPlan({ generatedAt, hashJson });
   }, 180_000);
 
   it("Costco: equal bytes and equal redirect-target paths are UNCHANGED only up to the unrecorded query", () => {

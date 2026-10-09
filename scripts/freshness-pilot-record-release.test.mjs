@@ -401,7 +401,8 @@ describe("release status reports the approval roles it was given", () => {
 // the accepted runtime's reader. This block builds over the REAL pilot-scope plan and hands the
 // result to that reader, which is the only authority on whether a release is well formed.
 describe("against the accepted runtime's own reader", () => {
-  const NATIVE_NOW = "2026-09-22T12:00:00.000Z";
+  // A disposable TEST clock follows the current catalog review metadata; it grants no live freshness.
+  const NATIVE_NOW = "2026-10-08T12:00:00.000Z";
   const NATIVE_SNAPSHOT = "f".repeat(39) + "1";
   let f, tmp, reconciliationVersion, readCatalogRecordRelease, native;
 
@@ -433,7 +434,7 @@ describe("against the accepted runtime's own reader", () => {
       schemaVersion: 4, adapterId: record.adapterId, adapterContractHash: record.adapterContractHash,
       surfaceId: record.surfaceId, recordId: record.recordId,
       recordValueHash: record.recordValueHash, proofTargetHash: record.proofTargetHash,
-      observedAt: NATIVE_NOW, expiresAt: "2026-09-22T12:30:00.000Z",
+      observedAt: NATIVE_NOW, expiresAt: "2026-10-08T12:30:00.000Z",
       sourceAuthority: record.sourceAuthority,
       sources: [{ url: record.sourceCandidates[0].url, contentHash: nativeHash(record.recordId) }],
       assertions: record.requiredAssertions,
@@ -486,15 +487,15 @@ describe("against the accepted runtime's own reader", () => {
   let covered;
   it("produces a release the reader ACCEPTS with a surface fully covered", async () => {
     covered = await completeDisposableNativeRelease(f, { now: NATIVE_NOW, snapshot: NATIVE_SNAPSHOT });
-    expect(covered.bindings).toHaveLength(15);
+    expect(covered.bindings).toHaveLength(17);
     // The reader's own returned proof, not merely "it did not throw".
     expect(covered.verified.manifest.releaseId).toBe(covered.release.manifest.releaseId);
-    expect(covered.verified.receiptProof.rawEvidenceNumerator).toBe(15);
-    expect(covered.verified.receiptBridge.bindings).toHaveLength(15);
+    expect(covered.verified.receiptProof.rawEvidenceNumerator).toBe(17);
+    expect(covered.verified.receiptBridge.bindings).toHaveLength(17);
     const evidence = covered.release.documents["record-evidence.json"];
     const rotating = evidence.surfaceSummaries.find((summary) => summary.surfaceId === "ROTATING_CATEGORIES");
     const rewards = evidence.surfaceSummaries.find((summary) => summary.surfaceId === "REWARDS_CATALOG");
-    expect(rotating).toMatchObject({ denominator: 15, verified: 15, evidenceDebt: 0,
+    expect(rotating).toMatchObject({ denominator: 17, verified: 17, evidenceDebt: 0,
       rawBreadthPercent: 100, fullyCurrent: true });
     expect(rewards).toMatchObject({ verified: 0, fullyCurrent: false });
     // The reader never cross-checks this block against the surface summaries, so nothing but
@@ -502,7 +503,7 @@ describe("against the accepted runtime's own reader", () => {
     expect(evidence.evidenceCurrentness)
       .toEqual({ currentSurfaceCount: 1, surfaceDenominator: 2, percent: 50, fullCurrent: false });
     expect(covered.release.manifest.maintenanceCurrentness).toEqual(evidence.evidenceCurrentness);
-    expect(evidence.rawEvidence).toEqual({ numerator: 15, denominator: 339, percent: 4.42, fullCurrent: false });
+    expect(evidence.rawEvidence).toEqual({ numerator: 17, denominator: 341, percent: 4.99, fullCurrent: false });
   }, 60_000);
 
   it("negative control: the constant `fullyCurrent: false` is refused on those same accepted bytes", () => {

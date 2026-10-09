@@ -28,8 +28,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { assemblePilotAnchorFromPublishedAttempt, buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.mjs";
 import { readPilotPageFact, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
@@ -94,8 +93,7 @@ beforeAll(async () => {
   html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
   hashJson = (await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href)).hashJson;
   const generatedAt = pages[BUSINESS].response.observedAt;
-  const appPlan = await buildCatalogRecordWatchPlan({ generatedAt });
-  plan = projectPilotRecordWatchPlan({ appPlan, cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt }).plan;
+  plan = await buildCurrentPilotTestPlan({ generatedAt, hashJson });
 }, 180_000);
 
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
@@ -223,9 +221,7 @@ describe("the business record through the production anchor, the accepted reader
   beforeAll(async () => {
     f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [BUSINESS],
       realPages: { [BUSINESS]: pages[BUSINESS].bytes }, proofSpecRecords: SPEC.records,
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: RETRIEVED_AT, hashJson: runtimeHash }),
       recordExpiryOffsetsMs: { [BUSINESS]: 86_400_000 } });
     const published = await publishDisposableFullAttempt(f, { now: RETRIEVED_AT, retrievedAtFor: () => RETRIEVED_AT });
     const inputs = await disposableAnchorAssemblyInputs(f, { now: RETRIEVED_AT, published });
@@ -262,9 +258,7 @@ describe("OnePay through the production anchor, the accepted reader and the comp
   beforeAll(async () => {
     f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [ONEPAY],
       realPages: { [ONEPAY]: pages[ONEPAY].bytes }, proofSpecRecords: SPEC.records,
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: RETRIEVED_AT, hashJson: runtimeHash }),
       recordExpiryOffsetsMs: { [ONEPAY]: 86_400_000 } });
     const published = await publishDisposableFullAttempt(f, { now: RETRIEVED_AT, retrievedAtFor: () => RETRIEVED_AT });
     const inputs = await disposableAnchorAssemblyInputs(f, { now: RETRIEVED_AT, published });
@@ -339,9 +333,7 @@ describe("record control's own redirect rule, reached past a defective builder (
   async function anchorThroughDefectiveBuilder(finalUrl) {
     const f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [ONEPAY],
       realPages: { [ONEPAY]: pages[ONEPAY].bytes }, proofSpecRecords: SPEC.records,
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: RETRIEVED_AT, hashJson: runtimeHash }),
       recordExpiryOffsetsMs: { [ONEPAY]: 86_400_000 } });
     try {
       const provenance = await f.native("lib/watcher-transport-provenance.mjs");
@@ -404,9 +396,10 @@ describe("records held by a named decision: every supported fact authored, the r
     // The statement is there; only the wording differs. Mapping "rewards" to CASH would read it —
     // which is exactly the equivalence the catalog decision has to make, and no spec here makes.
     const unreviewed = { ...specFor(TMOBILE, spec).assertions.at(-1), renderings: { rewards: "CASH" } };
-    const read = readPilotPageFact({ entry: unreviewed, assertion: recordFor(TMOBILE).requiredAssertions
-      .find((candidate) => candidate.fieldPath === "/currency"), scopeText: text, recordId: TMOBILE });
-    expect(read.locatorInputs.valueText).toBe("rewards");
+    const read = refusal(() => readPilotPageFact({ entry: unreviewed, assertion: recordFor(TMOBILE).requiredAssertions
+      .find((candidate) => candidate.fieldPath === "/currency"), scopeText: text, recordId: TMOBILE }));
+    expect([read.code, read.fieldPath, read.observed, read.expected])
+      .toEqual(["PILOT_PROOF_FACT_CHANGED", "/currency", JSON.stringify("CASH"), JSON.stringify("TMOBILE_REWARDS")]);
     // The redemption restriction is in the page's markup but, like the name, only in the hidden FAQ.
     expect(pages[TMOBILE].bytes.toString("utf8")).toContain("Accumulated T-Mobile Rewards may only be redeemed to pay your T-Mobile wireless bill");
     expect(text).not.toContain("Accumulated T-Mobile Rewards may only be redeemed to pay your T-Mobile wireless bill");
@@ -421,7 +414,7 @@ describe("records held by a named decision: every supported fact authored, the r
     expect([error.code, error.errors]).toEqual(["ANCHOR_RECORD_IDENTITY_UNRESOLVED", ["SOURCE_EXTRACT_CAPTURE_MISMATCH"]]);
   });
 
-  it("L.L.Bean Mastercard: name, brand and rates bind; the currency is read as Bean Bucks and refused as CHANGED against CASH", () => {
+  it("L.L.Bean Mastercard: current Bean Bucks binds and an unreviewed CASH substitution is refused", () => {
     const text = dedicatedText(LLBEAN);
     expect(authoredFacts(LLBEAN, text, { except: ["/currency"] })).toEqual({
       "/bonusRules/0/merchantBrands/0": ["L.L.Bean", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
@@ -430,11 +423,12 @@ describe("records held by a named decision: every supported fact authored, the r
       "/catch-all": ["1", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
       "/dining": ["2", "5% at L.L.Bean, 2% at restaurants, 1% all other purchases."],
     });
-    // The page's currency is its own restricted program, never cash: the record refuses as a material
-    // change until the catalog row carries the program's token (a catalog decision, not a reader one).
-    const error = refusal(() => bind(pages[LLBEAN].bytes, { target: LLBEAN }));
-    expect([error.code, error.fieldPath, error.observed, error.expected])
-      .toEqual(["PILOT_PROOF_FACT_CHANGED", "/currency", JSON.stringify("LLBEAN_BEAN_BUCKS"), JSON.stringify("CASH")]);
+    // The adopted catalog now carries the restricted program token. The unchanged builder
+    // binds that token to the real page without treating the issuer wording as cash.
+    const proved = bind(pages[LLBEAN].bytes, { target: LLBEAN });
+    expect(proved.bindings).toHaveLength(1);
+    expect(proved.bindings[0].assertions.find(assertion => assertion.fieldPath === "/currency").valueHash)
+      .toBe(hashJson("LLBEAN_BEAN_BUCKS"));
     expect(count(text.toLowerCase(), "cash back")).toBe(0);
     expect(count(text, "Earn Bean Bucks everywhere you shop")).toBe(3);
     expect(text).toContain("Earn Bean Bucks at L.L.Bean and everywhere Mastercard is accepted");
@@ -447,7 +441,8 @@ describe("records held by a named decision: every supported fact authored, the r
     specFor(LLBEAN, spec).assertions.find((entry) => entry.fieldPath === "/currency").renderings = { "Bean Bucks": "CASH" };
     // A spec that mapped Bean Bucks to CASH would read, and the reader still refuses to build it.
     const cash = refusal(() => bind(pages[LLBEAN].bytes, { target: LLBEAN, spec: validatePilotProofSpec(spec) }));
-    expect(cash.message).toMatch(/rendered locator is invalid/u);
+    expect([cash.code, cash.fieldPath, cash.observed, cash.expected])
+      .toEqual(["PILOT_PROOF_FACT_CHANGED", "/currency", JSON.stringify("CASH"), JSON.stringify("LLBEAN_BEAN_BUCKS")]);
   });
 
   it("AA MileUp: rates, name, miles and brand are printed; the direct-only rule shape is not", () => {

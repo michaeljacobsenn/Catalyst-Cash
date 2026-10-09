@@ -35,8 +35,7 @@ import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { pilotProofSpecRecord, readPilotPageFact, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { assemblePilotAnchorFromPublishedAttempt } from "./freshness-pilot-anchor-build.mjs";
 import { createAccountedRequestScheduler } from "./acquisition-grant-ledger.mjs";
@@ -59,7 +58,6 @@ const governedRegistry = async (f, now, options) => {
 
 const PAYPAL_ID = "rewards-card:paypal-cashback-mastercard";
 const SNAPSHOT = "e".repeat(40);
-const MANIFEST = JSON.parse(fs.readFileSync("catalog/option-b-pilot-manifest.json", "utf8"));
 const SPEC = validatePilotProofSpec(JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json", "utf8")));
 const POLICY_BYTES = fs.readFileSync("catalog/pilot-real-page-registration.json");
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -202,8 +200,7 @@ async function withSimulatedNetwork(bytes, instant, run) {
 }
 
 let tmp, browser, versionTwo;
-const planFactory = (at) => async ({ hashJson }) => projectPilotRecordWatchPlan({
-  appPlan: await buildCatalogRecordWatchPlan({ generatedAt: at }), cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: at }).plan;
+const planFactory = (at) => async ({ hashJson }) => await buildCurrentPilotTestPlan({ generatedAt: at, hashJson });
 const fixture = (now, registration, daily) => createDisposableNativeRewards({ now, snapshot: SNAPSHOT, parent: tmp, selected: [PAYPAL_ID],
   registrationPages: { [PAYPAL_ID]: registration }, realPages: { [PAYPAL_ID]: daily }, proofSpecRecords: SPEC.records,
   planFactory: planFactory(now), testReplayVerifier: false, recordExpiryOffsetsMs: { [PAYPAL_ID]: 86_400_000 } });

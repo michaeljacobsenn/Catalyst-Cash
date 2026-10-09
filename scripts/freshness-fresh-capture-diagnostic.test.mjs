@@ -15,8 +15,7 @@ import {
   diagnosticFetchPlan, diagnosticPlanHash, finalBody, finalUrlOf, prepareFreshCaptureDiagnostic, runFreshCaptureDiagnostic,
 } from "./freshness-fresh-capture-diagnostic.mjs";
 import { DIAGNOSTIC_AUTHORIZATIONS } from "./freshness-fresh-capture-diagnostic-authorizations.mjs";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
@@ -300,8 +299,7 @@ describe("offline analysis on the authentic retained pages", () => {
     html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
     const { hashJson } = await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href);
     const generatedAt = "2026-09-12T02:08:15.601Z";
-    plan = projectPilotRecordWatchPlan({ appPlan: await buildCatalogRecordWatchPlan({ generatedAt }),
-      cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt }).plan;
+    plan = await buildCurrentPilotTestPlan({ generatedAt, hashJson });
   }, 180_000);
 
   const PAYPAL = "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard";
