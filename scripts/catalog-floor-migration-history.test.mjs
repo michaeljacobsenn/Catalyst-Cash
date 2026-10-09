@@ -267,6 +267,9 @@ describe("physical current-input boundaries", () => {
     expect(verifyCatalogFloorInputs({})).toEqual(["FLOOR_INPUT_SNAPSHOT_UNVERIFIED"]);
   });
 
+  // Both refusal cases validate the full pinned history before rejecting targets.
+  // Hosted Linux measured 16.573s; keep a finite budget for both refusals and
+  // the zero-historical-subprocess assertion to complete.
   it("refuses missing or drifted current targets before historical execution", () => {
     const calls = [];
     for (const summary of [null, { inventoryHash: "0".repeat(64) }]) {
@@ -275,7 +278,7 @@ describe("physical current-input boundaries", () => {
       expect(result.ok).toBe(false);
     }
     expect(calls).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("initial current census provenance", () => {
