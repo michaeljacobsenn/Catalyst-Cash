@@ -2,17 +2,9 @@ name: Prompt Eval Smoke
 
 on:
   pull_request:
-    paths:
-      - "worker/src/prompts/**"
-      - "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
-      - ".github/workflows/prompt-eval-smoke.yml"
   push:
     branches:
       - main
-    paths:
-      - "worker/src/prompts/**"
-      - "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
-      - ".github/workflows/prompt-eval-smoke.yml"
 
 # Cancel superseded runs for the same pull request. Other events keep a unique run group.
 concurrency:
