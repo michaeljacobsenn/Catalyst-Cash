@@ -10,6 +10,10 @@ import {
 import { createCatalogFloorHistoryReplay } from "./catalog-floor-history-replay.mjs";
 import { captureCatalogFloorCurrentCensus, verifyCatalogFloorCurrentCensus, verifyCatalogFloorInputs } from "./catalog-floor-input-snapshot.mjs";
 import { readWelcomeBonusIdentityLinks, validateExactDerivedListing } from "./catalog-floor-welcome-identity-links.mjs";
+import {
+  readRetiredBaselineListingsPolicy, RETIRED_BASELINE_POLICY_SHA256,
+  validateRetiredBaselineCanonicalReplacement, validateRetiredBaselineListingTransition,
+} from "./catalog-floor-retired-baseline-listings.mjs";
 
 const POLICY_PATH = fileURLToPath(new URL("./catalog-floor-exact-history-policy.json", import.meta.url));
 const POLICY_SHA256 = "f3cf536d9e8db2c4be5223991022192266a8efd7d7cd4cb1f7cf610f52b41636";
@@ -105,7 +109,19 @@ export function preflightCatalogFloorHistory({ root, artifact, baselineRawBytes,
         throw new Error("HISTORY_LISTING_BINDING_MISMATCH");
       }
     }
-    return { ok: true, errors: [], policy, entries };
+    const retiredBaselinePolicy = readRetiredBaselineListingsPolicy();
+    if (retiredBaselinePolicy.historyPolicySha256 !== POLICY_SHA256
+      || retiredBaselinePolicy.floorRawSha256 !== policy.floor.rawSha256
+      || !entries.some(entry => entry.artifact.artifactCanonicalHash === retiredBaselinePolicy.listingArtifactCanonicalHash
+        && entry.artifact.sourceAttestation.sourceCommit === retiredBaselinePolicy.listingSourceCommit)) {
+      throw new Error("HISTORY_BASELINE_LISTING_POLICY_BINDING_MISMATCH");
+    }
+    for (const listing of retiredBaselinePolicy.listings) {
+      if (!entries.some(entry => entry.pin?.artifactPath === listing.tombstoneArtifactPath)) {
+        throw new Error("HISTORY_BASELINE_LISTING_TOMBSTONE_OUTSIDE_INTERVAL");
+      }
+    }
+    return { ok: true, errors: [], policy, entries, retiredBaselinePolicy };
   } catch (error) {
     return { ok: false, errors: ["MIGRATION_HISTORY_INVALID " + error.message] };
   }
@@ -118,7 +134,7 @@ export function reconcileCatalogFloorHistory({ root, artifact, baselineRawBytes,
   const preflight = preflightCatalogFloorHistory({ root, artifact, baselineRawBytes, chainPolicy });
   if (!preflight.ok) return preflight;
   if (!summary) return { ok: false, errors: ["MIGRATION_HISTORY_INVALID CURRENT_TARGET_REQUIRED"] };
-  const { policy, entries } = preflight;
+  const { policy, entries, retiredBaselinePolicy } = preflight;
   // Refuse current drift before expensive historical replay. Passing this
   // coarse guard still requires the immutable validator's full endpoint proof.
   const target = artifact.targetSnapshot;
@@ -145,6 +161,8 @@ export function reconcileCatalogFloorHistory({ root, artifact, baselineRawBytes,
     });
     const validatedArtifacts = [];
     const validatedListings = [];
+    const canonicalBaselineProofs = new Set();
+    let baselineListingTransitionProved = false;
     const receipt = [];
     for (const [index, entry] of entries.entries()) {
       if (source.commit !== entry.artifact.sourceAttestation.sourceCommit) throw new Error("HISTORY_SOURCE_COMMIT_MISMATCH");
@@ -174,6 +192,21 @@ export function reconcileCatalogFloorHistory({ root, artifact, baselineRawBytes,
           validatedListings.push(listing);
         }
       }
+      for (const listing of retiredBaselinePolicy.listings.filter(row => row.tombstoneArtifactPath === entry.pin?.artifactPath)) {
+        requireValid(validateRetiredBaselineCanonicalReplacement({
+          listing, artifact: entry.artifact, sourceSummary: source.sourceSummary,
+          targetSummary: target.sourceSummary, targetLinks: target.welcomeLinks,
+          currentSummary: summary, currentLinks,
+        }), "HISTORY_BASELINE_CANONICAL_REPLACEMENT_INVALID " + listing.recordId);
+        canonicalBaselineProofs.add(listing.recordId);
+      }
+      if (entry.artifact.artifactCanonicalHash === retiredBaselinePolicy.listingArtifactCanonicalHash) {
+        requireValid(validateRetiredBaselineListingTransition({
+          policy: retiredBaselinePolicy, artifact: entry.artifact, sourceSummary: source.sourceSummary,
+          targetSummary: target.sourceSummary, currentSummary: summary,
+        }), "HISTORY_BASELINE_LISTING_TRANSITION_INVALID");
+        baselineListingTransitionProved = true;
+      }
       receipt.push({ migrationId: entry.artifact.migrationId, sourceCommit: source.commit, sourceTree: source.tree,
         sourceSummarySha256: sha(source.sourceSummaryRawBytes), targetCommit: target.commit || null,
         targetTree: target.tree || null, targetSummarySha256: target.sourceSummaryRawBytes ? sha(target.sourceSummaryRawBytes) : null });
@@ -193,7 +226,14 @@ export function reconcileCatalogFloorHistory({ root, artifact, baselineRawBytes,
     requireValid(verifyCatalogFloorInputs(inputSnapshot, { root, summary }), "HISTORY_CURRENT_INPUT_DRIFT");
     const finalPreflight = preflightCatalogFloorHistory({ root, artifact, baselineRawBytes, chainPolicy });
     if (!finalPreflight.ok) return finalPreflight;
-    return { ok: true, errors: [], artifacts: validatedArtifacts, listings: validatedListings, receipt, inputSnapshot, policySha256: POLICY_SHA256 };
+    if (!baselineListingTransitionProved || canonicalBaselineProofs.size !== 31) {
+      throw new Error("HISTORY_BASELINE_LISTING_BOTH_PROOFS_REQUIRED");
+    }
+    // Release entity-only dispositions only after both proofs and final physical
+    // input/preflight checks. Public diagnostic results never mint authority.
+    validatedListings.push(...retiredBaselinePolicy.listings);
+    return { ok: true, errors: [], artifacts: validatedArtifacts, listings: validatedListings, receipt, inputSnapshot,
+      policySha256: POLICY_SHA256, retiredBaselinePolicySha256: RETIRED_BASELINE_POLICY_SHA256 };
   } catch (error) {
     return { ok: false, errors: ["MIGRATION_HISTORY_INVALID " + error.message] };
   } finally {

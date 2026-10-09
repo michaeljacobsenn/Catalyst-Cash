@@ -5,14 +5,19 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_ARTIFACT_PATH } from "./catalog-census-role-migration.mjs";
 import { preflightCatalogFloorHistory, reconcileCatalogFloorHistory } from "./catalog-floor-migration-history.mjs";
 import { captureCatalogFloorInputs, sealCatalogFloorInputs, verifyCatalogFloorInputs, verifyCatalogFloorCurrentCensus } from "./catalog-floor-input-snapshot.mjs";
 import { readWelcomeBonusIdentityLinks, validateExactDerivedListing } from "./catalog-floor-welcome-identity-links.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const floorBytes = fs.readFileSync(path.join(ROOT, "catalog/surface-inventory-floors.json"));
+// The reconciler's accepted predecessor remains historical after a new floor is
+// ratcheted. Bind that original input to an existing immutable ancestor.
+const floorBytes = execFileSync("git", ["show", "6400ec67910604e290b6cacbc119b94c5b235615:catalog/surface-inventory-floors.json"], {
+  cwd: ROOT, stdio: ["ignore", "pipe", "ignore"], timeout: 30000, maxBuffer: 16 * 1024 * 1024,
+});
 const policy = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/catalog-floor-exact-history-policy.json"), "utf8"));
-const head = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v46.1.json"), "utf8"));
+const head = JSON.parse(fs.readFileSync(path.join(ROOT, DEFAULT_ARTIFACT_PATH), "utf8"));
 const temporary = [];
 afterEach(() => { for (const root of temporary.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -33,10 +38,12 @@ function tamperedRoot(relative, mutate) {
 }
 
 describe("exact historical floor interval preflight", () => {
-  it("binds the authentic nine-link interval and exact twelve entity dispositions", () => {
+  it("binds the authentic ten-link interval and separate twelve-plus-thirty-one entity dispositions", () => {
     const result = preflight();
+    expect(crypto.createHash("sha256").update(floorBytes).digest("hex")).toBe(policy.floor.rawSha256);
     expect(result.ok).toBe(true);
-    expect(result.entries).toHaveLength(9);
+    expect(result.entries).toHaveLength(10);
+    expect(result.retiredBaselinePolicy.listings).toHaveLength(31);
     expect(result.policy.listings).toHaveLength(12);
     expect(result.entries[0].artifact.targetSnapshot.inventoryHash).toBe(policy.floor.acceptedInventoryHash);
   });
