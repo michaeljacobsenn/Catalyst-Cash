@@ -70,6 +70,9 @@ describe("release integration response binding",()=>{
     expect(artifact.summary).toMatchObject({verifiedPromotedCount:1,promotedDebtCount:0});
     expect(artifact.summary.fetchedThisRun).not.toBe(baseline.summary.fetchedThisRun);
   });
+  // Full pinned historical and physical current catalog refusals measured 5.997s
+  // locally and 13.441s on hosted Linux. Keep a finite execution budget so all
+  // roster and canonical-byte preservation assertions complete.
   it("refuses pinned historical observations when their roster drifts and leaves canonical inputs read-only",()=>{
     const canonicalBytes=fs.readFileSync(historicalEvidencePath);
     const canonicalCatalogBytes=fs.readFileSync(catalogPath);
@@ -95,7 +98,7 @@ describe("release integration response binding",()=>{
       .toThrow("observation source, row, policy, algorithm, or claim roster drift");
     expect(fs.readFileSync(historicalEvidencePath)).toEqual(canonicalBytes);
     expect(fs.readFileSync(catalogPath)).toEqual(canonicalCatalogBytes);
-  });
+  },30_000);
   it("replays exact raw bytes while preserving observation time",()=>{const f=fixture();expect(check(f)[0]).toEqual(f.payload.observations[0]);});
   it.each(["body","product","timestamp","ledger","semantic","contract","index","invalidCaptureTime","invalidLedgerTime","invalidObservationTime","invalidRange"])("refuses %s mutation",(kind)=>{
     const f=fixture();
