@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "type": "historical-application-watch-plan-test-fixture-provenance",
+  "scope": "Historical660 generation proof; validates complete retained plan authenticity for current compiler UNIT seam only. No current339 builder, current341 tuple, issuer freshness or operational authority.",
+  "derivation": {
+    "commit": "6607330903d6a13172f024b9c270246895705109",
+    "tree": "3e2d6d2818b555cc4f416a91a72b5a81f9d03cbd",
+    "lockSHA256": "b945ede9a7b4bf7324eb05a0ca9b600cfa9abcc6f2eee304bf4bda8de31c8976",
+    "builderSHA256": "a86583e89fc3b030e6cb3a266933a820766e430bb0a315a8c5e51c68a3f9482b",
+    "parserSourceHash": "c892af610a4b1ac2c315813c4ac8da08033c6fefecd1b1177077eaa9aa8b246f",
+    "parserDependencyClosureHash": "61e6c31b6fdd13e8bfafd38fa020fd86b5b8418d0549f3231cd898d024707221",
+    "node": "v24.13.1",
+    "installPackages": 434,
+    "npmLsExit": 1,
+    "npmLsSHA256": "768a1f09bf44cafa1ae4f1cc7638473c07887778a4f8df5c0d84ba49b7e20733",
+    "npmLsProblems": [
+      "extraneous: @emnapi/runtime@1.11.3 /Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/SOL61-HANDOFF-20261007/historical660-plan-derivation-20261009/node_modules/@emnapi/runtime",
+      "extraneous: @img/sharp-wasm32@0.35.4 /Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/SOL61-HANDOFF-20261007/historical660-plan-derivation-20261009/node_modules/@img/sharp-wasm32",
+      "invalid: @capacitor/core@7.6.0 /Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/github-synchronization-20261003/SOL61-HANDOFF-20261007/historical660-plan-derivation-20261009/node_modules/@capacitor/core"
+    ],
+    "command": "npm ci --offline --ignore-scripts --no-audit --no-fund; unchanged buildCatalogRecordWatchPlan({generatedAt: historicalClock})",
+    "trackedInputsCleanAfter": true,
+    "npmLsScope": "Recorded historical peer/extraneous problems; this is not a full dependency health or main qualification receipt."
+  },
+  "historicalClock": "2026-09-29T12:00:00.000Z",
+  "artifact": {
+    "decodedBytes": 5554494,
+    "decodedSHA256": "ad0d92195215625d7cbc6176275ea4141c3b57bc371860665f4c423b485b1d3c",
+    "compressedBytes": 468978,
+    "compressedSHA256": "fa18a7779dde67949c8e94cf56ce9bc2a0747beafa0ef6cc951bce817452874c",
+    "recordCount": 2026,
+    "externalSurfaceCount": 19,
+    "rewardsAndRotatingRecords": 339,
+    "expectedRecordContractHash": "71ecb5cb6ae7fcf9dfc065e101fe626ac02fb2a7ee4ceac603fcb26c909b8246",
+    "planCanonicalHash": "af0f32d18e3317e6593d60032620b5192f430e15a163137fb7183b4570e474db"
+  },
+  "currentValidator": "Unchanged current validateCatalogRecordWatchPlan with separately pinned expectedRecordContractHash passed on decoded complete plan",
+  "operationalAuthorization": false
+}

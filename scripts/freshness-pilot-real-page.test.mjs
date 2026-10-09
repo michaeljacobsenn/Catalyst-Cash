@@ -21,8 +21,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { pilotCohortFromManifest, projectPilotRecordWatchPlan } from "./freshness-pilot-plan-projection.mjs";
+import { runHistoricalNativeCashControl } from "./test-helpers/historical-native-cash-control.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { getRewardsEvidenceFreshnessFailure, validateRewardsEvidenceReceipt } from "../src/modules/rewardsEvidenceRuntime.js";
 import { buildPilotAnchorReceiptBindings } from "./freshness-pilot-anchor-build.mjs";
 import { assemblePilotScopedRecordRelease, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
@@ -78,8 +78,7 @@ beforeAll(async () => {
   productionGateway = await import(pathToFileURL(path.join(productionRuntime, "lib/proposal-gateway.mjs")).href);
   html = await import(pathToFileURL(path.join(runtime, "lib/catalog-record-html-proof.mjs")).href);
   hashJson = (await import(pathToFileURL(path.join(runtime, "lib/control-plane.mjs")).href)).hashJson;
-  const appPlan = await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT });
-  plan = projectPilotRecordWatchPlan({ appPlan, cohort: pilotCohortFromManifest(MANIFEST), hashJson, generatedAt: RETRIEVED_AT }).plan;
+  plan = await buildCurrentPilotTestPlan({ generatedAt: RETRIEVED_AT, hashJson });
   record = plan.records.find((candidate) => candidate.recordId === RECORD_ID);
 }, 180_000);
 
@@ -245,9 +244,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
       .retainedPreparation.retainedPackageBytesHash);
     f = await createDisposableNativeRewards({ now: RETRIEVED_AT, snapshot: SNAPSHOT, parent: tmp, selected: [RECORD_ID, PAYPAL_ID],
       realPages: { [RECORD_ID]: personal.bytes, [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records,
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: RETRIEVED_AT }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: RETRIEVED_AT }).plan,
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: RETRIEVED_AT, hashJson: runtimeHash }),
       recordExpiryOffsetsMs: { [RECORD_ID]: 86_400_000, [PAYPAL_ID]: 86_400_000 } });
     published = await publishDisposableFullAttempt(f, { now: RETRIEVED_AT, retrievedAtFor: (source) => retrievedAt[source.urls[0].url] });
     inputs = await disposableAnchorAssemblyInputs(f, { now: LATEST, published });
@@ -262,9 +259,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
     const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
       selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
       realPages: { [PAYPAL_ID]: paypal.bytes }, proofSpecRecords: SPEC.records,
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: LATEST }).plan });
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: LATEST, hashJson: runtimeHash }) });
     try {
       await governedBase(probe);
       const registered = await prepareDisposableNativeRegistry(probe, LATEST);
@@ -325,9 +320,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
   ])("the gateway refuses %s", async (_label, code, mutation) => {
     const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
       selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: LATEST }).plan });
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: LATEST, hashJson: runtimeHash }) });
     try {
       await governedBase(probe);
       await expect(prepareDisposableNativeRegistry(probe, LATEST, mutation)).rejects.toMatchObject({ code });
@@ -338,9 +331,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
   it("the production gateway rejects an otherwise valid retained TEST replay receipt", async () => {
     const probe = await createDisposableNativeRewards({ now: LATEST, snapshot: SNAPSHOT, parent: tmp,
       selected: [PAYPAL_ID], registrationPages: { [PAYPAL_ID]: paypal.bytes },
-      planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-        appPlan: await buildCatalogRecordWatchPlan({ generatedAt: LATEST }), cohort: pilotCohortFromManifest(MANIFEST),
-        hashJson: runtimeHash, generatedAt: LATEST }).plan });
+      planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: LATEST, hashJson: runtimeHash }) });
     try {
       let packet;
       await governedBase(probe);
@@ -370,7 +361,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
     expect(compiled.receipt.rows["Costco Anywhere Visa Card by Citi"]).toBeUndefined();
   });
 
-  it("never certifies a merchant-restricted card as cash: the reviewed spec, the reader and the compiler each refuse", async () => {
+  it("refuses missing currency proof and adversarial cash wording against the adopted T-Mobile Rewards token", async () => {
     const TMOBILE_ID = "rewards-card:t-mobile-visa";
     const tmobile = retainedPage("t-mobile-visa-capture-14.json");
     const instant = tmobile.response.observedAt;
@@ -379,9 +370,7 @@ describe("through the production anchor, the accepted reader and the compiler (T
     async function anchorWith(proofSpecRecords, pageBytes, use) {
       const probe = await createDisposableNativeRewards({ now: instant, snapshot: SNAPSHOT, parent: tmp,
         selected: [TMOBILE_ID], realPages: { [TMOBILE_ID]: pageBytes }, proofSpecRecords,
-        planFactory: async ({ hashJson: runtimeHash }) => projectPilotRecordWatchPlan({
-          appPlan: await buildCatalogRecordWatchPlan({ generatedAt: instant }), cohort: pilotCohortFromManifest(MANIFEST),
-          hashJson: runtimeHash, generatedAt: instant }).plan,
+        planFactory: async ({ hashJson: runtimeHash }) => await buildCurrentPilotTestPlan({ generatedAt: instant, hashJson: runtimeHash }),
         recordExpiryOffsetsMs: { [TMOBILE_ID]: 86_400_000 } });
       try {
         const attempt = await publishDisposableFullAttempt(probe, { now: instant, retrievedAtFor: () => instant });
@@ -407,21 +396,15 @@ describe("through the production anchor, the accepted reader and the compiler (T
     await expect(anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), tmobile.bytes, async () => {}))
       .rejects.toThrow("PILOT_PROOF_FACT_MISSING");
     // 3. SYNTHETIC adversarial substitution: the retained page with two inserted, rendered sentences at the top of
-    //    its body: the name statement and a false cash statement the forged spec reads as CASH. Builder and reader
-    //    accept it; the compiler must still withhold the verified row.
+    //    its body: the name statement and a false cash statement the forged spec reads as CASH.
+    //    The adopted restricted token now makes the unchanged builder refuse before signing.
     const page = tmobile.bytes.toString("utf8");
     const bodyOpen = page.indexOf(">", page.search(/<body[\s>]/u)) + 1;
     const adversarialBytes = Buffer.from(page.slice(0, bodyOpen)
       + "<p>There is no annual fee with the T-Mobile Visa.</p><p>Earn 2% cash back with the T-Mobile Visa.</p>" + page.slice(bodyOpen));
-    await anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), adversarialBytes, async (probe, realAnchor) => {
-      const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: probe.runtimeRoot,
-        releaseDirectory: realAnchor.directory, ledger: probe.ledger, appSnapshotCommit: SNAPSHOT, asOf: instant });
-      const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf: instant });
-      expect(realAnchor.bindings[0].sources[0].captureHash).toBe(sha256(adversarialBytes));
-      expect(compiled.receipt.rows["T-Mobile Visa"]).toBeUndefined();
-      expect(compiled.outcomes.find((outcome) => outcome.recordId === TMOBILE_ID))
-        .toMatchObject({ runtimeBindingPrepared: false, reasonCodes: ["RESTRICTED_PROGRAM_CURRENCY_MISMATCH"] });
-    });
+    await expect(anchorWith(withCurrency("Earn 2% {value} with the T-Mobile Visa."), adversarialBytes, async () => {}))
+      .rejects.toMatchObject({ code: "PILOT_PROOF_FACT_CHANGED", recordId: TMOBILE_ID, fieldPath: "/currency",
+        observed: JSON.stringify("CASH"), expected: JSON.stringify("TMOBILE_REWARDS") });
   }, 300_000);
 
   it("names the successor evaluator identity end to end, and the runtime refuses relabelled, altered and stale receipts", async () => {
@@ -507,4 +490,22 @@ describe("through the production anchor, the accepted reader and the compiler (T
     const declared = await reassemble(() => canonical({ ...currencyLocator, sourcePointer: "/catch-all" }), "declared");
     expect(declared.message).toMatch(/declared term is not permitted/u);
   }, 120_000);
+});
+
+describe("the current compiler UNIT control under authentic historical CASH context (offline TEST authority)", () => {
+  it("reaches authenticated native intake, then omits adversarial T-Mobile cash with the restricted-currency reason", () => {
+    const control = runHistoricalNativeCashControl();
+    expect(control.historicalApplication).toBe("6607330903d6a13172f024b9c270246895705109");
+    expect(control.compilerDigest).toBe("c01c87720eb3d147c71732724594f3d1870d8446173bc0ad7dfbd12e3d42a708");
+    expect(control.prepared).toMatchObject({ observations: 0, promotions: 0, currentReceiptRows: 0,
+      parentDigest: "0d2f74651fe7fde260a9b40e7300284bc3ba2402f19e048a5f2e0d5394a2b909", retentionOnly: true });
+    expect(control.compiled).toMatchObject({ nativeIntakeSucceeded: true, recordCount: 339, currency: "CASH",
+      compilerUnitControl: true, currentBuilderHistoricalRefusal: true, fullHistoricalPlanRecords: 2026,
+      compilerPlanCalls: [{ generatedAt: "2026-10-08T12:00:00.000Z" }],
+      outcome: { runtimeBindingPrepared: false, reasonCodes: ["RESTRICTED_PROGRAM_CURRENCY_MISMATCH"] },
+      operationalAuthorization: false });
+    expect(control.compiled.compiledRows).not.toContain("T-Mobile Visa");
+    expect(control.compiled.syntheticPageDigest).not.toBe(control.compiled.retainedPageDigest);
+    expect(control.compiled.retainedObservedAt).toBe("2026-09-12T02:08:17.992Z");
+  }, 300_000);
 });
