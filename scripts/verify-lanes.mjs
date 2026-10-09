@@ -52,6 +52,30 @@ export const VERIFY_LANES = Object.freeze({
       "catalog:published-receipts:intake:check",
     ]),
   }),
+  "catalog-integration": Object.freeze({
+    id: "catalog-integration",
+    title: "Catalog integration verification",
+    description: "All catalog structural and data integrity gates; publication eligibility is checked separately.",
+    steps: Object.freeze([
+      "catalog:rewards:sync:check",
+      "rewards:catalog:check",
+      "catalog:welcome-bonuses:check",
+      "catalog:negotiation-templates:check",
+      "catalog:cancellation-links:sync:check",
+      "catalog:cancellation-links:check",
+      "catalog:semantic-registry:check",
+      "catalog:sources:check",
+      "catalog:surfaces:check",
+      "catalog:census:migration:check",
+      "catalog:surfaces:floors:check",
+      "card-art:integrity",
+      "brand-assets:integrity",
+      "catalog:records:check",
+      "catalog:record-evidence:check",
+      "catalog:control:bindings:check",
+      "catalog:published-receipts:intake:check",
+    ]),
+  }),
   // The Worker ships code and contracts, not catalog data: its release must prove
   // that the control bindings, census units, inventory floors and receipt intake
   // it depends on are coherent, and nothing else. Catalog-truth currentness

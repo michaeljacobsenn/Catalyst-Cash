@@ -106,6 +106,7 @@
     "catalog:census:migration:check": "node scripts/catalog-census-role-migration.mjs",
     "verify:code": "node scripts/run-verify-lane.mjs code",
     "verify:catalog-release": "node scripts/run-verify-lane.mjs catalog-release",
+    "verify:catalog-integration": "node scripts/run-verify-lane.mjs catalog-integration",
     "verify:worker-release": "node scripts/run-verify-lane.mjs worker-release",
     "verify:scope": "node scripts/verify-scope.mjs",
     "freshness:status": "node scripts/freshness-status.mjs",

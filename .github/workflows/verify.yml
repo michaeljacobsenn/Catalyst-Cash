@@ -95,25 +95,10 @@ jobs:
           SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}
         run: npm run verify:code
 
-      # Catalog and release verification is blocking on main, and on any change
-      # whose paths touch catalog, evidence, receipt, census, signing, control,
-      # or migration surfaces. A proven-unrelated code change still runs it, but
-      # as report-only debt.
-      # Blocking unless the scope step positively said otherwise. An empty, absent
-      # or malformed scope output selects the blocking branch, never report-only.
-      - name: Catalog and release verification (blocking)
-        if: >-
-          !cancelled() && steps.scope.outcome == 'success' &&
-          (github.ref == 'refs/heads/main'
-          || steps.scope.outputs.catalog_release_blocking != 'false')
-        run: npm run verify:catalog-release
-
-      - name: Catalog and release verification (report-only debt)
-        if: >-
-          !cancelled() && steps.scope.outcome == 'success' &&
-          github.ref != 'refs/heads/main'
-          && steps.scope.outputs.catalog_release_blocking == 'false'
-        run: npm run verify:catalog-release -- --report-only
+      # Integration requires all code and structural release gates.
+      # Catalog publication readiness runs independently below and stays strict.
+      - name: Structural integration verification
+        run: npm run verify:catalog-integration
 
       - name: Upload Playwright failure artifacts
         if: failure()
@@ -172,3 +157,27 @@ jobs:
         run: node ./node_modules/playwright/cli.js install chromium
       - name: Qualify freshness under kernel network denial
         run: node scripts/qualify-freshness-ci.mjs
+
+  catalog-release-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare manifest-bound test runtime
+        run: |
+          node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
+          printf 'CC_QUALIFIED_RUNTIME=%s\nCC_WATCHER_RUNTIME=%s\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"
+      # Every catalog gate still runs and fails normally. A failing job makes
+      # Verify unsuccessful, so the unchanged Pages workflow cannot publish.
+      - name: Catalog publication readiness
+        run: npm run verify:catalog-release

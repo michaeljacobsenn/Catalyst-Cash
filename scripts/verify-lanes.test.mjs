@@ -23,7 +23,7 @@ const SCOPE_STEP = VERIFY_WORKFLOW.slice(
 );
 const CODE_VERIFICATION_STEP = VERIFY_WORKFLOW.slice(
   VERIFY_WORKFLOW.indexOf("- name: Code verification"),
-  VERIFY_WORKFLOW.indexOf("(blocking)"),
+  VERIFY_WORKFLOW.indexOf("- name: Structural integration verification"),
 );
 const SCOPE_ELSE_INDEX = SCOPE_STEP.indexOf("\n          else\n");
 const PR_WIRING = SCOPE_STEP.slice(0, SCOPE_ELSE_INDEX);
@@ -49,8 +49,8 @@ function allLaneSteps() {
 }
 
 describe("verification lanes", () => {
-  it("defines exactly the code, catalog-release and worker-release lanes", () => {
-    expect(VERIFY_LANE_IDS).toEqual(["code", "catalog-release", "worker-release"]);
+  it("defines the code, catalog-release, catalog-integration and worker-release lanes", () => {
+    expect(VERIFY_LANE_IDS).toEqual(["code", "catalog-release", "catalog-integration", "worker-release"]);
   });
 
   it("resolves every lane step to a real npm script", () => {
@@ -59,7 +59,7 @@ describe("verification lanes", () => {
 
   it("keeps the code lane disjoint from both release lanes", () => {
     const code = new Set(VERIFY_LANES.code.steps);
-    for (const lane of ["catalog-release", "worker-release"]) {
+    for (const lane of ["catalog-release", "catalog-integration", "worker-release"]) {
       expect(VERIFY_LANES[lane].steps.filter((step) => code.has(step))).toEqual([]);
     }
   });
@@ -205,32 +205,80 @@ describe("verify workflow cannot drift from the lane definition", () => {
   });
 });
 
-// The single most important property of the design: main is never report-only.
-describe("main always runs catalog-release as blocking", () => {
-  it("gates the blocking step on the branch literal, independent of the scope step", () => {
-    expect(VERIFY_WORKFLOW).toContain("github.ref == 'refs/heads/main'\n          || steps.scope.outputs.catalog_release_blocking != 'false'");
+// Integration and publication remain separately strict after explicit policy approval.
+function workflowJob(jobId) {
+  const marker = "\n  " + jobId + ":\n";
+  const start = VERIFY_WORKFLOW.indexOf(marker);
+  if (start < 0) throw new Error("Workflow job missing: " + jobId);
+  const tail = VERIFY_WORKFLOW.slice(start + marker.length);
+  const next = tail.search(/^ {2}[A-Za-z0-9_-]+:\s*$/m);
+  return next < 0 ? tail : tail.slice(0, next);
+}
+
+describe("strict integration and catalog publication jobs", () => {
+  it("requires the complete code and seventeen catalog integration gates in verify", () => {
+    const integration = workflowJob("verify");
+    expect(integration).toContain("run: npm run verify:code");
+    expect(integration).toContain("run: npm run verify:catalog-integration");
+    expect(VERIFY_LANES["catalog-integration"].steps).toEqual(["catalog:rewards:sync:check","rewards:catalog:check","catalog:welcome-bonuses:check","catalog:negotiation-templates:check","catalog:cancellation-links:sync:check","catalog:cancellation-links:check","catalog:semantic-registry:check","catalog:sources:check","catalog:surfaces:check","catalog:census:migration:check","catalog:surfaces:floors:check","card-art:integrity","brand-assets:integrity","catalog:records:check","catalog:record-evidence:check","catalog:control:bindings:check","catalog:published-receipts:intake:check"]);
+    expect(PACKAGE.scripts["verify:catalog-integration"]).toBe("node scripts/run-verify-lane.mjs catalog-integration");
+    expect(integration).not.toContain("--report-only");
+    expect(integration).not.toContain("continue-on-error:");
+    const structuralStart = integration.indexOf("- name: Structural integration verification");
+    expect(structuralStart).toBeGreaterThanOrEqual(0);
+    const structuralStep = integration.slice(structuralStart, integration.indexOf("- name: Upload Playwright failure artifacts"));
+    expect(structuralStep).not.toMatch(/^\s*if:/m);
+    expect(VERIFY_LANES["worker-release"].steps).toEqual([
+      "catalog:surfaces:check", "catalog:census:migration:check",
+      "catalog:surfaces:floors:check", "catalog:control:bindings:check",
+      "catalog:published-receipts:intake:check",
+    ]);
   });
 
-  it("permits report-only only off main and only on an explicit false", () => {
-    expect(VERIFY_WORKFLOW).toContain("github.ref != 'refs/heads/main'\n          && steps.scope.outputs.catalog_release_blocking == 'false'");
+  it("executes all twenty-one catalog gates strictly in the separate publication job", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(VERIFY_LANES["catalog-release"].steps).toHaveLength(21);
+    expect(publication).toContain("run: npm run verify:catalog-release");
+    expect(publication).not.toContain("--report-only");
+    expect(publication).not.toContain("continue-on-error:");
+    expect(publication).not.toMatch(/^\s*if:/m);
+    expect(publication).not.toMatch(/^\s*needs:/m);
   });
 
-  it("treats an absent or malformed scope output as blocking, never as report-only", () => {
-    // Both branches compare against the string 'false', so an empty or missing
-    // output selects blocking and excludes report-only.
-    const blocking = VERIFY_WORKFLOW.slice(VERIFY_WORKFLOW.indexOf("(blocking)"));
-    expect(blocking).toContain("catalog_release_blocking != 'false'");
-    expect(VERIFY_WORKFLOW).not.toContain("catalog_release_blocking == 'true'");
-    expect(VERIFY_WORKFLOW).not.toContain("catalog_release_blocking != 'true'");
+  it("requires prepared runtime and complete history for publication checks", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(publication).toContain("fetch-depth: 0");
+    expect(publication).toContain("run: npm ci");
+    expect(publication).toContain('node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"');
+    expect(publication).toContain("node-version: 24");
   });
 
-  it("passes no report-only flag on the blocking invocation", () => {
-    const blockingStep = VERIFY_WORKFLOW.slice(
-      VERIFY_WORKFLOW.indexOf("(blocking)"),
-      VERIFY_WORKFLOW.indexOf("(report-only debt)"),
-    );
-    expect(blockingStep).toContain("run: npm run verify:catalog-release");
-    expect(blockingStep).not.toContain("--report-only");
+  it("never chooses the publication lane from branch, label or scope metadata", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(publication).not.toContain("github.ref");
+    expect(publication).not.toContain("catalog_release_blocking");
+    expect(publication).not.toContain("github.actor");
+    expect(publication).not.toContain("pull_request.labels");
+  });
+
+  it("keeps the failed publication job inside Verify rather than a detached workflow", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/^name: Verify$/m);
+    expect(VERIFY_WORKFLOW).toContain("\n  catalog-release-readiness:\n");
+    expect(DEPLOY_WORKFLOW).toContain('workflows: ["Verify"]');
+    expect(DEPLOY_WORKFLOW).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(DEPLOY_WORKFLOW).toContain("vars.ENABLE_VERIFIED_PAGES_DEPLOY == 'true'");
+  });
+
+  it("retains all required native qualification and prompt checks", () => {
+    const native = workflowJob("freshness-kernel-qualification");
+    expect(native).toContain("npm run test:bounded-governed");
+    expect(native).toContain("npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs");
+    expect(native).toContain("node scripts/qualify-freshness-ci.mjs");
+    const prompt = fs.readFileSync(path.join(ROOT, ".github/workflows/prompt-eval-smoke.yml"), "utf8");
+    expect(prompt).toContain("prompt-eval-smoke:");
+    expect(prompt).toContain("npm run prompts:check");
+    expect(prompt).toContain("npm run doctrine:check");
+    expect(prompt).not.toContain("\n    paths:");
   });
 });
 
