@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "type": "published-current-intake-receipt",
+  "supersedesHistoricalAttestationCanonicalHash": "c0f89f65a5636e6a3e563f3ba89043b7b656238bc0425718c89a5f81680176da",
+  "sourceSnapshotCommit": "8e26f854e3826d37ad4be24d2ef1ce7635e60354",
+  "sourceSnapshotTree": "c89f80574ba201b9ee29a993e0945c52405ed174",
+  "projectionCanonicalHash": "a4998e120ff0b41c1e8f29f26c1c3ada027e428dbb1dc1cc8b012ed1c9793693",
+  "packageProjectionFields": [
+    "version",
+    "catalyst.build"
+  ],
+  "pageCount": 18,
+  "mirrorCount": 15,
+  "shardCount": 18,
+  "pageClaimCount": 1065,
+  "appStoreClaimCount": 5,
+  "appVersion": "2.1.7",
+  "appBuild": "83",
+  "consumerActivation": "none",
+  "disposition": "audit-only-not-deployment-proof"
+}

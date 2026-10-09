@@ -60,7 +60,7 @@
     "catalog:cancellation-links:sync": "node scripts/sync-cancellation-links.mjs",
     "catalog:cancellation-links:sync:check": "node scripts/sync-cancellation-links.mjs --check",
     "catalog:published-claims:check": "node scripts/catalog-published-factual-claims.mjs",
-    "catalog:published-receipts:intake:check": "node scripts/catalog-published-receipt-cross-history-check.mjs",
+    "catalog:published-receipts:intake:check": "node scripts/catalog-published-current-intake.mjs",
     "catalog:surfaces:check": "node scripts/catalog-surface-census.mjs",
     "catalog:records:check": "node scripts/catalog-record-census.mjs",
     "catalog:record-evidence:check": "node scripts/catalog-record-evidence.mjs",
