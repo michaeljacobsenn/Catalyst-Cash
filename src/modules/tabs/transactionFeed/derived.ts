@@ -424,7 +424,8 @@ export function analyzeTransactionRewards(
       summary: { totalMissedValue: 0, optimalTxns: 0, badTxns: 0, totalTxns: 0 },
     };
   }
-  const referenceTime = options.referenceDate ? new Date(options.referenceDate).getTime() : Date.now();
+  const analysisReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
+  const referenceTime = analysisReferenceDate.getTime();
   const lookbackMs = Number(options.lookbackDays) > 0 ? Number(options.lookbackDays) * 24 * 60 * 60 * 1000 : null;
   const normalizedFrom = normalizeDateKey(options.dateFrom ? String(options.dateFrom) : "");
   const normalizedTo = normalizeDateKey(options.dateTo ? String(options.dateTo) : "");
@@ -434,7 +435,7 @@ export function analyzeTransactionRewards(
       const transactionDate = normalizeDateKey(transaction.date);
       return Boolean(transactionDate && (!normalizedFrom || transactionDate >= normalizedFrom) && (!normalizedTo || transactionDate <= normalizedTo));
     }
-    if (!lookbackMs) return isTransactionInSameMonth(transaction.date);
+    if (!lookbackMs) return isTransactionInSameMonth(transaction.date, analysisReferenceDate);
     const time = new Date(transaction.date).getTime();
     return Number.isFinite(time) && Number.isFinite(referenceTime) && time <= referenceTime && referenceTime - time <= lookbackMs;
   });
@@ -444,11 +445,10 @@ export function analyzeTransactionRewards(
   // history; otherwise a cap spent earlier in the year reads as $0 and the Wizard
   // keeps recommending a maxed-out card at its bonus rate.
   const capUsageTransactions = resetTransactions.filter((transaction) => isRewardEligibleTransaction(transaction));
-  const capReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
-  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate, {
+  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, analysisReferenceDate, {
     ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
   });
-
+  if (rewardCapUsage === null) return { transactions: resetTransactions, summary: { totalMissedValue: 0, optimalTxns: 0, badTxns: 0, totalTxns: analyzableTransactions.length } };
   let totalMissedValue = 0;
   let optimalTxns = 0;
   let badTxns = 0;
@@ -458,7 +458,7 @@ export function analyzeTransactionRewards(
       usedCaps: rewardCapUsage,
       activeOffers,
       transactionDate: transaction.date,
-      evidenceReferenceDate: capReferenceDate,
+      evidenceReferenceDate: analysisReferenceDate,
       cardIncentives: options.cardIncentives,
       ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
     });

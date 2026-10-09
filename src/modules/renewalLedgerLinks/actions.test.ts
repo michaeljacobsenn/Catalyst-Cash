@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
   value: null as unknown,
+  renewals: [] as unknown[],
   setResult: true,
-  get: vi.fn(async () => storage.value),
-  set: vi.fn(async (_key: string, value: unknown) => {
-    if (storage.setResult) storage.value = value;
+  get: vi.fn(async (key: string) => key === "renewals" ? storage.renewals : storage.value),
+  set: vi.fn(async (key: string, value: unknown) => {
+    if (storage.setResult) {
+      if (key === "renewals") storage.renewals = value as unknown[];
+      else storage.value = value;
+    }
     return storage.setResult;
   }),
 }));
@@ -23,11 +27,7 @@ import {
 } from "./actions.js";
 import { matchRenewalLedgerTransactions } from "./matcher.js";
 import { transactionFingerprint } from "./normalize.js";
-import {
-  loadRenewalLedgerLinkStore,
-  reconcileOrphanRenewalLedgerLinks,
-  resetRenewalLedgerLinkStorageForTests,
-} from "./storage.js";
+import { loadRenewalLedgerLinkStore, reconcileOrphanRenewalLedgerLinks, resetRenewalLedgerLinkStorageForTests } from "./storage.js";
 import type { RenewalLedgerLinkRecord } from "./types.js";
 
 const renewal = (id: string) => ({ id, name: id, amount: 19.99, interval: 1, intervalUnit: "months" });
@@ -62,11 +62,14 @@ const relationship = (renewalId: string): RenewalLedgerLinkRecord => ({
   createdAt: "2026-07-17T00:00:00Z",
   updatedAt: "2026-07-17T00:00:00Z",
 });
+
 describe("renewal Ledger relationship actions", () => {
   beforeEach(() => {
     storage.value = null;
+    storage.renewals = [renewal("renewal-1")];
     storage.setResult = true;
-    storage.get.mockClear();
+    storage.get.mockReset();
+    storage.get.mockImplementation(async (key: string) => key === "renewals" ? storage.renewals : storage.value);
     storage.set.mockClear();
     autoBackup.request.mockClear();
     resetRenewalLedgerLinkStorageForTests();

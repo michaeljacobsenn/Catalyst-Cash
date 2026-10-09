@@ -44,7 +44,7 @@ export const REWARDS_CATALOG_JULY_2026_ENTRIES = {
     notes: "Legacy American Express product through August 13, 2026: 3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market up to the issuer cap; 2% at U.S. restaurants and gas stations; and 1% otherwise. The separate 2% direct-wireless feature is not automatically modeled."
   },
   "T-Mobile Visa": {
-    currency: "CASH", "catch-all": 2,
+    currency: "TMOBILE_REWARDS", "catch-all": 2,
     aliases: ["T-Mobile Visa Signature", "T Mobile Visa", "T Mobile Visa Signature"],
     source: "https://www.capitalone.com/credit-cards/t-mobile/",
     lastReviewed: "2026-07-18",

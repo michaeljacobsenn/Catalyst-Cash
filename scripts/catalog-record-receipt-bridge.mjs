@@ -14,6 +14,10 @@ import {
   OFFICIAL_HOST_ATTESTATION_OWNERS,
 } from "./catalog-rewards-evidence-audit.mjs";
 import {
+  PARSER_LOCATOR_APPEARS_VERBATIM,
+  extractAssertionValue,
+} from "./catalog-record-value-extractors.mjs";
+import {
   buildCatalogRecordWatchPackage,
   readCatalogRecordWatchPackage,
   validateCatalogRecordWatchPackage,
@@ -66,12 +70,16 @@ const SOURCE_KEYS = Object.freeze([
   "redirectHosts",
 ]);
 const ASSERTION_KEYS = Object.freeze([
+  "entityKey",
+  "fieldPath",
+  "parser",
   "proofUnit",
   "valueHash",
   "sourceIndex",
   "sourceContentHash",
   "locator",
   "locatorHash",
+  "valueType",
 ]);
 const BINDING_ATTESTATION_KEYS = Object.freeze([
   "hostname",
@@ -313,8 +321,36 @@ function validateAssertions(binding, sourceProof) {
       })) {
       fail(assertionField + " is invalid or unresolved");
     }
-    if (!sourceProof.extracts[assertion.sourceIndex].includes(assertion.locator)) {
+    // Presence applies only to parsers whose locator is literal text. A
+    // positional locator reads "row 3, column 2", which no ordinary table
+    // contains, so demanding it appear verbatim would make positional locators
+    // unusable through the bridge even though the parser resolves them.
+    if (PARSER_LOCATOR_APPEARS_VERBATIM[assertion.parser] !== false
+      && !sourceProof.extracts[assertion.sourceIndex].includes(assertion.locator)) {
       fail(assertionField + " locator is absent from the exact source extract");
+    }
+    // The assertion must name the entity the binding is about, so a capture
+    // describing a different product cannot satisfy it.
+    if (assertion.entityKey !== binding.recordId) {
+      fail(assertionField + " entity key does not match the bound record");
+    }
+    // Presence of the locator is not the proof. A supported parser must resolve
+    // the locator against the exact source bytes and read a value whose hash
+    // equals the one the record requires. Without this, an extract stating a
+    // different figure verified fine as long as its locator quoted that figure.
+    const extraction = extractAssertionValue({
+      parser: assertion.parser,
+      valueType: assertion.valueType,
+      locator: assertion.locator,
+      extractText: sourceProof.extracts[assertion.sourceIndex],
+      fieldPath: assertion.fieldPath,
+      entityKey: assertion.entityKey,
+    });
+    if (!extraction.ok) {
+      fail(assertionField + " extraction is unsupported or ambiguous: " + extraction.reason);
+    }
+    if (sha256Canonical(extraction.value) !== assertion.valueHash) {
+      fail(assertionField + " source region does not carry the asserted value");
     }
     proofUnits.add(assertion.proofUnit);
   }

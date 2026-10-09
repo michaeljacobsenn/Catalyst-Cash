@@ -83,7 +83,8 @@ export function buildCardEarnProfile(
   if (!name) return null;
 
   const manualPreview = options.evidenceMode === "manual-preview";
-  if (!manualPreview && !getHomeRewardRuleEvidence(name, referenceDate).eligible) return null;
+  const rewardRuleEvidence = manualPreview ? null : getHomeRewardRuleEvidence(name, referenceDate);
+  if (!manualPreview && !rewardRuleEvidence?.eligible) return null;
   const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = card || {};
   const getMultiplier = (category: MerchantCategory | "catch-all") => manualPreview
     ? getCardMultiplier(name, category, customValuations, { card })
@@ -110,7 +111,7 @@ export function buildCardEarnProfile(
   }
   bonusRates.sort((left, right) => right.effectiveYield - left.effectiveYield);
 
-  const rotatingCategories = catalogKey
+  const rotatingCategories = catalogKey && (manualPreview || rewardRuleEvidence?.rotatingEligible === true)
     ? (getRotatingCalendarCategories(catalogKey, referenceDate) || []).map((entry: unknown) => String(entry))
     : [];
   const selectedCategories = [

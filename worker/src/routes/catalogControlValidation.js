@@ -1,6 +1,6 @@
 import { MAX_COUNTER } from "./catalogControlContract.js";
 
-function isPlainRecord(value) {
+export function isPlainRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 

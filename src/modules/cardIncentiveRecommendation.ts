@@ -46,6 +46,8 @@ export type IncentiveRankedCard = PortfolioCard & {
   effectiveYield: number;
   availableCredit?: number | null;
   utilization?: number;
+  rewardNotes?: string | null;
+  rewardReasoning?: string | null;
   cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
   guidanceYield?: number;
 };

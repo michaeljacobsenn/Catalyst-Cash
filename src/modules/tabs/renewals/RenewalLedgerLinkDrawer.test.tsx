@@ -56,18 +56,23 @@ function renderDrawer(
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root?.render(
+  const renderResult = (nextResult: RenewalLedgerMatchResult) => root?.render(
     <RenewalLedgerLinkDrawer
       renewal={{ id: "renewal-target", name: "Target expense", amount: 20, interval: 1, intervalUnit: "months", chargedToId: "card-1" }}
-      result={result}
+      result={nextResult}
       links={links}
       storeHealthy={storeHealthy}
       privacyMode={privacyMode}
       onClose={onClose}
       onViewLedger={onViewLedger}
     />
-  ));
-  return { onClose, onViewLedger };
+  );
+  act(() => renderResult(result));
+  return {
+    onClose,
+    onViewLedger,
+    rerender: (nextResult: RenewalLedgerMatchResult) => act(() => renderResult(nextResult)),
+  };
 }
 
 function clickButton(text: string) {
@@ -158,14 +163,14 @@ describe("RenewalLedgerLinkDrawer", () => {
     searchFor("Stream");
     const checkbox = document.body.querySelector<HTMLInputElement>('.renewal-ledger-row input[type="checkbox"]');
     act(() => checkbox?.click());
-    clickButton("Link 1 charge & turn on tracking");
+    clickButton("Link 1 Charge & Turn On Tracking");
 
-    expect(document.body.textContent).toContain("Move This Entry to Target expense?");
+    expect(document.body.textContent).toContain("Move this entry to Target expense?");
     const confirmation = document.body.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(confirmation?.getAttribute("aria-describedby")).toBe("confirm-ledger-reassignment-description");
     expect(document.activeElement?.textContent).toContain("Keep current expense");
     expect(applyRenewalLedgerSelection).not.toHaveBeenCalled();
-    await act(async () => clickButton("Move entry"));
+    await act(async () => clickButton("Move Entry"));
     expect(applyRenewalLedgerSelection).toHaveBeenCalledWith(expect.objectContaining({
       renewal: expect.objectContaining({ id: "renewal-target" }),
       approveFutureMatching: true,
@@ -198,7 +203,7 @@ describe("RenewalLedgerLinkDrawer", () => {
     expect(document.body.textContent).toContain("outside the reviewed range");
     const futureToggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
     act(() => futureToggle?.click());
-    await act(async () => clickButton("Save changes"));
+    await act(async () => clickButton("Save Changes"));
 
     expect(applyRenewalLedgerSelection).toHaveBeenCalledWith(expect.objectContaining({
       renewal: expect.objectContaining({ id: "renewal-target" }),
@@ -221,9 +226,9 @@ describe("RenewalLedgerLinkDrawer", () => {
     renderDrawer(resultWithMatches([transaction], [match]));
 
     expect(document.body.textContent).toContain("Suggested Activity");
-    expect(document.body.textContent).toContain("Find Ledger Activity");
+    expect(document.body.textContent).toContain("Find Ledger activity");
     expect(document.body.textContent).toContain("Same merchant, payment source, and billing timing.");
-    expect(document.body.textContent).not.toContain("Excluded Activity");
+    expect(document.body.textContent).not.toContain("Excluded activity");
     expect(document.body.querySelectorAll('.renewal-ledger-row input[type="checkbox"]')).toHaveLength(1);
 
     searchFor("Stream");
@@ -340,6 +345,49 @@ describe("RenewalLedgerLinkDrawer", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("fails closed when the linked baseline changes while the drawer is open", () => {
+    const existing = { id: "txn-existing", date: "2026-05-15", amount: 20, merchantName: "Stream Co" };
+    const candidate = { id: "txn-candidate", date: "2026-06-15", amount: 20, merchantName: "Candidate Co" };
+    const concurrent = { id: "txn-concurrent", date: "2026-07-15", amount: 20, merchantName: "Concurrent Co" };
+    const linked = (transactionId: string): RenewalLedgerTransactionMatch => ({
+      transactionId,
+      renewalId: "renewal-target",
+      competingRenewalIds: [],
+      state: "linked",
+      reasons: ["explicitly_confirmed"],
+      priceReview: false,
+    });
+    const unlinked: RenewalLedgerTransactionMatch = {
+      transactionId: "txn-candidate",
+      renewalId: null,
+      competingRenewalIds: [],
+      state: "unlinked",
+      reasons: [],
+      priceReview: false,
+    };
+    const { rerender } = renderDrawer(resultWithMatches(
+      [existing, candidate],
+      [linked("txn-existing"), unlinked],
+    ));
+
+    searchFor("Candidate");
+    const checkbox = document.body.querySelector<HTMLInputElement>('.renewal-ledger-row input[type="checkbox"]');
+    act(() => checkbox?.click());
+
+    rerender(resultWithMatches(
+      [existing, candidate, concurrent],
+      [linked("txn-existing"), unlinked, linked("txn-concurrent")],
+    ));
+
+    expect(document.body.textContent).toContain("Ledger links changed while this drawer was open");
+    const saveButton = document.body.querySelector<HTMLButtonElement>(
+      ".renewal-ledger-drawer__footer button:last-child"
+    );
+    expect(saveButton?.disabled).toBe(true);
+    act(() => saveButton?.click());
+    expect(applyRenewalLedgerSelection).not.toHaveBeenCalled();
+  });
+
   it("retains the selected charge and offers a clear retry after save failure", async () => {
     applyRenewalLedgerSelection.mockRejectedValueOnce(new Error("native storage failure"));
     renderDrawer(resultFor({ id: "txn-retry", date: "2026-07-15", amount: 20, merchantName: "Retry Co" }));
@@ -347,11 +395,11 @@ describe("RenewalLedgerLinkDrawer", () => {
     searchFor("Retry");
     const checkbox = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]');
     act(() => checkbox?.click());
-    await act(async () => clickButton("Link 1 charge & turn on tracking"));
+    await act(async () => clickButton("Link 1 Charge & Turn On Tracking"));
 
     expect(checkbox?.checked).toBe(true);
     expect(document.body.textContent).toContain("Your selections are preserved; try again.");
-    expect(document.body.textContent).toContain("Try saving again");
+    expect(document.body.textContent).toContain("Try Saving Again");
     expect(document.body.textContent).not.toContain("native storage failure");
   });
 });
@@ -362,7 +410,7 @@ describe("RenewalLedgerLinkDrawer future matching", () => {
 
     const toggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
     expect(toggle?.checked).toBe(true);
-    expect(document.body.textContent).toContain("Automatically link future matching charges");
+    expect(document.body.textContent).toContain("Automatically link future charges");
     expect(document.body.textContent).toContain("Same merchant, payment source, and billing pattern.");
   });
 
@@ -375,10 +423,58 @@ describe("RenewalLedgerLinkDrawer future matching", () => {
     const toggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
     act(() => toggle?.click());
     expect(document.body.textContent).toContain("New charges will only be suggested for your review.");
-    await act(async () => clickButton("Save changes"));
+    await act(async () => clickButton("Save Changes"));
 
     expect(applyRenewalLedgerSelection).toHaveBeenCalledWith(expect.objectContaining({
       approveFutureMatching: false,
+    }));
+  });
+
+  it("saves exact links while keeping an unsafe automatic rule off", async () => {
+    const transaction = { id: "txn-source-mismatch", date: "2026-07-15", amount: 20, merchantName: "Planet Fitness", linkedCardId: "card-2" };
+    const match: RenewalLedgerTransactionMatch = {
+      transactionId: "txn-source-mismatch",
+      renewalId: "renewal-target",
+      competingRenewalIds: [],
+      state: "linked",
+      reasons: ["explicitly_confirmed"],
+      priceReview: false,
+    };
+    const links = emptyLinks();
+    links.store.byRenewalId["renewal-target"] = {
+      renewalId: "renewal-target",
+      mode: "manual_only",
+      futureMatchingApproved: false,
+      merchantKeys: ["planet_fitness"],
+      merchantEntityIds: [],
+      cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-07-15", dayWindow: 3 },
+      amountPolicy: { expectedCycleCents: 2000, behavior: "fixed", toleranceCents: 300 },
+      anchors: [],
+      exclusions: [],
+      priceReviewDismissals: [],
+      provenance: "manual",
+      createdAt: "2026-07-15T12:00:00.000Z",
+      updatedAt: "2026-07-15T12:00:00.000Z",
+    };
+    renderDrawer(resultWithMatches([transaction], [match]), { links });
+
+    const toggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
+    expect(toggle?.checked).toBe(false);
+    act(() => toggle?.click());
+
+    expect(toggle?.checked).toBe(false);
+    expect(toggle?.getAttribute("role")).toBe("switch");
+    expect(document.body.textContent).toContain("The selected charges and this expense do not share one payment source.");
+    expect(document.body.textContent).toContain("Save Exact Links");
+    expect(document.body.textContent).not.toContain("Future matching charges will link automatically");
+    const saveButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent?.includes("Save Exact Links"));
+    expect(saveButton?.disabled).toBe(false);
+
+    await act(async () => saveButton?.click());
+    expect(applyRenewalLedgerSelection).toHaveBeenCalledWith(expect.objectContaining({
+      approveFutureMatching: false,
+      selectedIds: new Set(["txn-source-mismatch"]),
     }));
   });
 

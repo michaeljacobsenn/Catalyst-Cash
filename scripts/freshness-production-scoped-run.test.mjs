@@ -1,0 +1,364 @@
+// The production scoped run, composed the way the scheduler reaches it: real signed
+// admission (TEST pins), the real Worker route behind the real HTTPS transport (fetch
+// injected, nothing dialled), the real durable claim/report/reconcile state, the real
+// outbox. Only the runtime child and the FULL-anchored compiler are injected — they need
+// the qualified runtime trees and are proven in the exact harness.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
+import { initializeCalendar } from "./freshness-calendar-owner.mjs";
+import { productionScopedRunBridge } from "./freshness-maintenance-bridge.mjs";
+import { initializeOutbox, outboxStatus } from "./freshness-notification-outbox.mjs";
+import { initializeScopedOccurrenceState, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
+import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
+import { makeAuthority, makePolicy, makeStandingPolicy, signTestStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
+import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const NOW = "2026-09-20T13:05:00.000Z";
+const OWNER = "controller-owner";
+const TOKEN = "r".repeat(48);
+const KEY_ID = "catalog-p256-2026-07-30";
+const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
+const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
+const cohortHash = sha(JSON.stringify(cohort));
+const cleanups = [];
+let previousHome;
+
+function d1() {
+  const database = new DatabaseSync(":memory:");
+  for (const name of ["0035_catalog_control_scoped_occurrences.sql", "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
+    database.exec(fs.readFileSync(new URL(`../worker/migrations/${name}`, import.meta.url), "utf8"));
+  }
+  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
+  return { database, prepare, async batch(statements) { database.exec("BEGIN IMMEDIATE"); try { const results = []; for (const statement of statements) results.push(await statement.run()); database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } } };
+}
+
+async function fixture({ now = NOW, validForMs, mode = null } = {}) {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "production-scoped-run-")));
+  cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const maintenanceRoot = fs.realpathSync(fs.mkdtempSync(path.join(REPO, ".tmp-production-scoped-run-")));
+  cleanups.push(() => fs.rmSync(maintenanceRoot, { recursive: true, force: true }));
+  const root = path.join(tmp, "bounded-selection"), stage = path.join(tmp, "stage"), stateRoot = path.join(tmp, "state"), priorRoot = path.join(tmp, "prior");
+  for (const directory of [root, stage, stateRoot, priorRoot]) fs.mkdirSync(directory, { mode: 0o700 });
+  const ledgerPath = path.join(tmp, "acquisition-ledger.jsonl");
+  fs.writeFileSync(ledgerPath, Array.from({ length: 5 }, (_item, index) => JSON.stringify({ type: "START", n: index })).join("\n") + "\n");
+  const manifestFile = path.join(stage, "manifest.json");
+  fs.writeFileSync(manifestFile, JSON.stringify({ localMaintenanceTuple: {}, selectedRecords: cohort.map((recordId) => ({ recordId })), accounting: { ledgerPath } }));
+  initializeCalendar(maintenanceRoot, { owner: OWNER, now: "2026-09-20T12:00:00.000Z" });
+  initializeScopedOccurrenceState(maintenanceRoot, { owner: OWNER, now: "2026-09-20T12:00:00.000Z" });
+  initializeOutbox(maintenanceRoot, OWNER);
+  // Real signed admission material, with the standing policy owned by this Mac's owner/epoch.
+  const material = await signingMaterial();
+  const standingPolicy = await makeStandingPolicy(material, { now: new Date(NOW) });
+  const policy = await makePolicy(material, { standingPolicy, now: new Date(NOW) });
+  policy.stateRoot = stateRoot; policy.ledgerPath = ledgerPath; policy.allocation.ledgerPath = ledgerPath;
+  // The standing policy binds the allocation (schema 2), so it is signed over the policy as finally edited.
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW) });
+  const unsigned = { ...(await makeAuthority(material, policy, new Date(NOW), validForMs ? { validForMs } : {})), ...(mode ? { mode } : {}) };
+  const authority = await signCatalogEnvelope(unsigned, { keyId: KEY_ID, privateKeyPkcs8: material.appPrivateKeyPkcs8 });
+  const authorityBytes = Buffer.from(JSON.stringify(authority));
+  await initializeA6AuthorityRevocationFloor({ root: path.join(stateRoot, "a6-authority-revocations"), authority });
+  const policyFile = path.join(tmp, "issuance-policy.json");
+  fs.writeFileSync(policyFile, JSON.stringify(policy), { mode: 0o600 });
+  // Credential by reference: a 0400 file under the allowed directory of an isolated HOME.
+  const credentialDirectory = path.join(process.env.HOME, ".config", "catalystcash", "freshness");
+  fs.mkdirSync(credentialDirectory, { recursive: true, mode: 0o700 });
+  const credentialFile = path.join(credentialDirectory, `scoped-report-token-${path.basename(tmp).slice(-6)}`);
+  fs.writeFileSync(credentialFile, `${TOKEN}\n`, { mode: 0o400 });
+  const config = { schemaVersion: 1, type: "production-scoped-run", maintenanceRoot, owner: OWNER, epoch: 1, policyFile, nativeReleaseDirectory: path.join(tmp, "record-release"), endpoint: "https://api.catalystcash.test", reportCredentialRef: `file:${credentialFile}`, timeoutMs: 5000 };
+  fs.writeFileSync(path.join(root, "scoped-run.json"), JSON.stringify(config), { mode: 0o600 });
+  // The Worker: real route + SQL, standing config bound to this authority, reached through fetch.
+  const db = d1();
+  const standing = { assignmentIdentity: sha(JSON.stringify([authority.authorityId, authority.authorityEpoch, policy.selectionHash, cohortHash])), authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, cohort, cohortHash, denominator: 339, owner: OWNER, selectionHash: policy.selectionHash, timeZone: "America/New_York", windowStart: "2026-09-20", windowEnd: "2026-09-20" };
+  const env = { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing) };
+  const worker = { fail: null, calls: [] };
+  const fetch = vi.fn(async (url, init) => {
+    worker.calls.push({ url: String(url), method: init.method });
+    if (worker.fail && (worker.fail.method === undefined || worker.fail.method === init.method)) return new Response(JSON.stringify({ error: "down" }), { status: worker.fail.status });
+    const request = new Request(url, { method: init.method, headers: init.headers, body: init.body });
+    return handleCatalogControlRoute({ request, url: new URL(request.url), env, workerLog: vi.fn() });
+  });
+  const remote = async () => JSON.parse(new TextDecoder().decode(await (await fetch(`https://api.catalystcash.test/api/admin/catalog-control/scoped-occurrence-status?occurrence=daily:2026-09-20`, { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer()));
+  // Seed the Worker directly (as if an earlier process had posted), outside the transport under test.
+  const seed = async (payload) => (await fetch("https://api.catalystcash.test/api/admin/catalog-control/scoped-occurrence-report", { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) })).status;
+  const verifySelection = vi.fn(async () => ({ selectionHash: policy.selectionHash, manifestDigest: policy.manifestDigest, directory: stage, manifestFile, app: { checkout: tmp, applicationSnapshotCommit: policy.appSnapshotCommit }, candidate: { rootHash: policy.runtimeRootHash }, prior: { root: priorRoot } }));
+  const executeSelection = vi.fn(async (_root, { claim, authorityHash }) => {
+    const expected = { occurrence: claim.occurrence, claimToken: claim.claimToken, owner: claim.owner, ownerEpoch: claim.ownerEpoch, authorityHash: sha(authorityBytes), authorityEpoch: claim.authority.epoch, cohortHash: claim.authority.cohortHash, selectionHash: claim.selectionHash };
+    return { code: 0, signal: null, scheduled: false, attemptId: "attempt-" + authorityHash.slice(0, 8), expected, authorityEvidence: retainScopedAttemptEvidence(claim, { attemptId: "attempt-" + authorityHash.slice(0, 8), expected }) };
+  });
+  const compileScoped = vi.fn(async ({ execution }) => ({ code: 0, accounting: { eligibleRecordCount: 8 },
+    nativeOutcomes: cohort.map((recordId, n) => ({ recordId, runtimeBindingPrepared: n < 8, reasonCodes: n < 8 ? [] : ["FULL_NATIVE_SEMANTIC_DEBT"] })),
+    reportCapability: { authorityEvidence: execution.authorityEvidence, type: "private-scoped-report-projection", publicationAuthorization: false, occurrence: { ...execution.expected }, scopedObservation: { attemptId: execution.attemptId },
+      fullAnchor: { nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64), appSnapshotCommit: "0".repeat(40) } },
+    provenance: { attemptId: execution.attemptId } }));
+  const run = (overrides = {}) => productionScopedRunBridge({ root, stage, authority, authorityBytes, executeSelection, verifySelection, verifyTuple: () => ({ authority: "NONE" }), fetch, now, pinnedKeys: { [KEY_ID]: material.appPublicKeySpki }, compileScoped, ...overrides });
+  return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, verifySelection, executeSelection, compileScoped, run };
+}
+
+beforeEach(() => {
+  previousHome = process.env.HOME;
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "production-scoped-run-home-")));
+  cleanups.push(() => fs.rmSync(home, { recursive: true, force: true }));
+  process.env.HOME = home;
+});
+afterEach(() => {
+  if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+describe("one scheduled occurrence, end to end through the production composition", () => {
+  it("admits, claims once, executes with that exact claim, compiles, reports over the authenticated route and completes quietly", async () => {
+    const f = await fixture();
+    const result = await f.run();
+    expect(result).toMatchObject({ mode: "PRODUCTION_SCOPED_RUN", code: 0, selectionHash: f.policy.selectionHash, admission: { authorityId: f.authority.authorityId, authorityEpoch: 1 }, credential: expect.stringMatching(/^file:\.config\/catalystcash\/freshness\/scoped-report-token-/), reconciliation: [], execution: { ok: true, code: 0 }, compilation: { ok: true, eligibleRecordCount: 8 }, ledger: { appended: 0 }, notification: { status: "QUIET" }, operationalCredit: "NONE" });
+    expect(result.occurrence).toMatchObject({ status: "COMPLETED", occurrence: "daily:2026-09-20", dispatched: 1, result: { code: 0, reported: true } });
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+    // The receipt names the FULL anchor the day was compiled against, and carries the exact
+    // accounting and per-record outcomes a counted-cycle verdict needs — and nothing else.
+    expect(result.compilation).toEqual({ ok: true, eligibleRecordCount: 8, nativeReleaseDirectory: f.config.nativeReleaseDirectory,
+      nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64),
+      accounting: { eligibleRecordCount: 8 },
+      outcomes: cohort.map((recordId, n) => ({ recordId, runtimeBindingPrepared: n < 8, reasonCodes: n < 8 ? [] : ["FULL_NATIVE_SEMANTIC_DEBT"] })) });
+    const [protectedRoot, { claim, authorityHash }] = f.executeSelection.mock.calls[0];
+    expect(protectedRoot).toBe(f.root);
+    expect(authorityHash).toBe(result.admission.authorityHash);
+    expect(claim).toMatchObject({ occurrence: "daily:2026-09-20", owner: OWNER, ownerEpoch: 1, selectionHash: f.policy.selectionHash, authority: { id: f.authority.authorityId, epoch: 1, cohortHash }, admissionAuthorityHash: authorityHash, authorityEvidence: { admissionCanonicalHash: authorityHash, executionCanonicalHash: authorityHash, executionBytesHash: sha(f.authorityBytes) } });
+    const row = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(row).toMatchObject({ status: "COMPLETED", claimPid: process.pid, executionEvidence: { attemptId: result.execution.attemptId } });
+    expect(row.report.payload.authorityEvidence).toEqual(row.executionEvidence);
+    // The Worker holds exactly that payload, as COMPLETED, reached only over the route.
+    expect(result.transport).toEqual([expect.objectContaining({ operation: "report", httpStatus: 201, code: "ACCEPTED" })]);
+    expect(f.worker.calls.map((call) => call.method)).toEqual(["POST"]);
+    const stored = await f.remote();
+    expect(stored.report.status).toBe("COMPLETED");
+    expect(JSON.parse(stored.report.payload_json)).toEqual(row.report.payload);
+    expect(stored.incident).toBeNull();
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(0);
+    // Secrets stay references: nothing in the receipt or the durable state carries the token.
+    for (const text of [JSON.stringify(result), fs.readFileSync(path.join(f.maintenanceRoot, "scoped-occurrences.json"), "utf8")]) expect(text).not.toContain(TOKEN);
+  });
+
+  it("runs the occurrence once when invoked twice, and a --reconcile invocation claims nothing", async () => {
+    const f = await fixture();
+    await f.run();
+    const again = await f.run();
+    expect(again.occurrence).toMatchObject({ status: "COMPLETED", dispatched: 0 });
+    expect(again.transport).toEqual([]);
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+    const reconcile = await f.run({ claimNew: false });
+    expect(reconcile.occurrence).toBeNull();
+    expect(reconcile.execution).toBeNull();
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toHaveLength(1);
+  });
+});
+
+describe("the boundaries where a real process fails", () => {
+  it("keeps execution success distinct from report acceptance: an unreachable Worker leaves REPORT_PENDING, notifies, and the next invocation reconciles without re-executing", async () => {
+    const f = await fixture();
+    f.worker.fail = { status: 503, method: "POST" };
+    const first = await f.run();
+    expect(first.occurrence).toMatchObject({ status: "REPORT_PENDING", dispatched: 1, result: { code: 0, reported: false } });
+    expect(first.execution).toMatchObject({ ok: true });
+    expect(first.transport).toEqual([expect.objectContaining({ operation: "report", httpStatus: 503, code: "SCOPED_REPORT_UNAVAILABLE" })]);
+    expect(first.notification).toMatchObject({ status: "PUBLISHED", messages: [{ occurrence: "daily:2026-09-20", outcome: "REPORT_PENDING" }] });
+    const task = outboxStatus(f.maintenanceRoot).messages[0];
+    expect(task).toMatchObject({ urgent: true, status: "QUEUED", group: "daily:2026-09-20" });
+    const text = fs.readFileSync(path.join(f.maintenanceRoot, "tasks", `${task.revision}.txt`), "utf8");
+    expect(text).toContain("Local execution: completed.");
+    expect(text).toContain("Worker report: not accepted (SCOPED_REPORT_UNAVAILABLE http 503).");
+    expect(text).not.toContain(TOKEN);
+    expect((await f.remote()).report).toBeNull();
+    f.worker.fail = null;
+    const second = await f.run();
+    expect(second.reconciliation).toEqual([expect.objectContaining({ occurrence: "daily:2026-09-20", before: "REPORT_PENDING", status: "COMPLETED", reconciled: true })]);
+    expect(second.occurrence).toMatchObject({ status: "COMPLETED", dispatched: 0 });
+    expect(second.transport.map((entry) => [entry.operation, entry.code])).toEqual([["status", "OK"], ["report", "ACCEPTED"]]);
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+    expect(second.notification.status).toBe("QUIET");
+    expect((await f.remote()).report.status).toBe("COMPLETED");
+  });
+
+  it("reports an execution failure as an INCOMPLETE day, with the refusal named, and notifies once", async () => {
+    const f = await fixture();
+    f.executeSelection.mockRejectedValueOnce(new Error("selection: SCOPED_SELECTOR_EXECUTION_FAILED"));
+    const result = await f.run();
+    expect(result.occurrence).toMatchObject({ status: "FAILED", result: { code: 78, signal: "SCOPED_SELECTOR_EXECUTION_FAILED", reported: true } });
+    expect(result.execution).toEqual({ ok: false, code: "SCOPED_SELECTOR_EXECUTION_FAILED" });
+    expect(result.compilation).toBeNull();
+    const stored = await f.remote();
+    expect(stored.report.status).toBe("INCOMPLETE");
+    expect(JSON.parse(stored.report.payload_json).outcomes.every((item) => item.status === "debt" && item.reasons[0] === "SCOPED_SELECTOR_EXECUTION_FAILED")).toBe(true);
+    expect(stored.incident.status).toBe("INCOMPLETE");
+    expect(result.notification.messages).toEqual([expect.objectContaining({ outcome: "FAILED" })]);
+    const again = await f.run();
+    expect(again.occurrence).toMatchObject({ status: "FAILED", dispatched: 0 });
+    expect(again.notification.status).toBe("QUIET");
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
+  });
+
+  it("separates a compilation failure from a successful execution", async () => {
+    const f = await fixture();
+    f.compileScoped.mockRejectedValueOnce(new TypeError("scoped compiler: PUBLISHED_SNAPSHOT_MISMATCH"));
+    const result = await f.run();
+    expect(result.execution).toMatchObject({ ok: true, code: 0 });
+    expect(result.compilation).toEqual({ ok: false, code: "PUBLISHED_SNAPSHOT_MISMATCH" });
+    expect(result.occurrence).toMatchObject({ status: "FAILED", result: { signal: "SCOPED_COMPILATION_FAILED", reported: true } });
+    expect(result.code).toBe(78);
+    const stored = await f.remote();
+    expect(stored.report.status).toBe("INCOMPLETE");
+    // The report says what happened: the child ran and captured; only compilation failed.
+    const payload = JSON.parse(stored.report.payload_json);
+    expect([payload.liveness, payload.capture, payload.compilation, payload.delivery]).toEqual([{ status: "completed" }, { status: "completed" }, { status: "failed" }, { status: "completed" }]);
+    expect(payload.authorityEvidence.attemptId).toBe(result.execution.attemptId);
+    expect(fs.readFileSync(path.join(f.maintenanceRoot, "tasks", `${outboxStatus(f.maintenanceRoot).messages[0].revision}.txt`), "utf8")).toContain("Local execution: completed; compilation of the attempt failed.");
+  });
+
+  it("holds a conflicting Worker day as REPORT_CONFLICT and says so", async () => {
+    const f = await fixture();
+    // The Worker already holds a different COMPLETED report for today (an earlier, divergent process).
+    const first = await f.run();
+    const stored = JSON.parse((await f.remote()).report.payload_json);
+    const other = await fixture();
+    // Same identities, different outcomes, posted as COMPLETED under this Worker's standing config.
+    expect(await f.seed({ ...stored, outcomes: stored.outcomes.map((item) => ({ ...item, evidenceHash: "f".repeat(64) })) })).toBe(409);
+    expect(first.occurrence.status).toBe("COMPLETED");
+    // Now a Mac whose local row differs from what its Worker holds.
+    const divergent = await other.run();
+    expect(divergent.occurrence.status).toBe("COMPLETED");
+    const held = JSON.parse((await other.remote()).report.payload_json);
+    // Rewrite the local row's report digest to a different payload so the next reconcile conflicts.
+    const file = path.join(other.maintenanceRoot, "scoped-occurrences.json");
+    const state = JSON.parse(fs.readFileSync(file, "utf8"));
+    state.rows[0].status = "REPORT_PENDING"; state.rows[0].report.accepted = false; state.rows[0].result.reported = false;
+    state.rows[0].report.payload = { ...held, outcomes: held.outcomes.map((item) => ({ ...item, evidenceHash: "e".repeat(64) })) };
+    state.rows[0].report.digest = sha(JSON.stringify(state.rows[0].report.payload));
+    fs.writeFileSync(file, JSON.stringify(state, null, 2) + "\n");
+    const conflict = await other.run();
+    expect(conflict.reconciliation).toEqual([expect.objectContaining({ before: "REPORT_PENDING", status: "REPORT_CONFLICT" })]);
+    expect(conflict.code).toBe(78);
+    expect(conflict.notification.messages).toEqual([expect.objectContaining({ occurrence: "daily:2026-09-20", outcome: "REPORT_CONFLICT" })]);
+    expect(fs.readFileSync(path.join(other.maintenanceRoot, "tasks", `${outboxStatus(other.maintenanceRoot).messages[0].revision}.txt`), "utf8")).toContain("already holds a different COMPLETED report");
+    expect(other.executeSelection).toHaveBeenCalledOnce();
+  });
+
+  it("settles a claim whose process died after persisting its report: reconciled by status, re-posted only if the Worker never got it, never re-executed", async () => {
+    const f = await fixture();
+    const context = { id: f.authority.authorityId, epoch: 1, validFrom: f.authority.validFrom, validUntil: f.authority.validUntil, selectionHash: f.policy.selectionHash, cohortHash, allocation: f.policy.allocation, manifestDigest: f.policy.manifestDigest, appSnapshotCommit: f.policy.appSnapshotCommit, runtimeRootHash: f.policy.runtimeRootHash, releaseBindingHash: f.policy.releaseBindingHash, sourceGroupsHash: f.policy.sourceGroupsHash };
+    const input = { root: f.maintenanceRoot, owner: OWNER, epoch: 1, now: NOW, assignment: { selectionHash: f.policy.selectionHash, stageRoot: f.root, cohort }, authority: context };
+    const module = new URL("./freshness-scoped-occurrence.mjs", import.meta.url).href;
+    const outcomes = cohort.map((recordId, n) => ({ recordId, status: n < 8 ? "eligible" : "debt", reasons: n < 8 ? [] : ["FULL_NATIVE_SEMANTIC_DEBT"], evidenceHash: "a".repeat(64) }));
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(input)}, execute: async () => (${JSON.stringify({ code: 0, outcomes })}), report: async () => process.exit(75) });`], { encoding: "utf8" });
+    expect(child.status, child.stderr).toBe(75);
+    const row = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(row).toMatchObject({ status: "CLAIMED", report: { accepted: false }, result: { code: 0 } });
+    // Variant 1: the Worker never received it → GET absent → one POST → COMPLETED.
+    const settled = await f.run();
+    expect(settled.reconciliation).toEqual([expect.objectContaining({ before: "CLAIMED", status: "COMPLETED", reconciled: true })]);
+    expect(settled.transport.map((entry) => [entry.operation, entry.code])).toEqual([["status", "OK"], ["report", "ACCEPTED"]]);
+    expect(settled.occurrence).toMatchObject({ status: "COMPLETED", dispatched: 0 });
+    expect(settled).toMatchObject({ code: 0, notification: { status: "QUIET" } });
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    // Variant 2: the Worker had received it before the crash → GET present, same digest → no POST.
+    const g = await fixture();
+    const inputG = { ...input, root: g.maintenanceRoot, authority: { ...context, id: g.authority.authorityId }, assignment: { ...input.assignment, selectionHash: g.policy.selectionHash, stageRoot: g.root } };
+    const childG = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(inputG)}, execute: async () => (${JSON.stringify({ code: 0, outcomes })}), report: async () => process.exit(75) });`], { encoding: "utf8" });
+    expect(childG.status).toBe(75);
+    expect(await g.seed(scopedOccurrenceStatus(g.maintenanceRoot).rows[0].report.payload)).toBe(201);
+    const settledG = await g.run();
+    expect(settledG.reconciliation).toEqual([expect.objectContaining({ before: "CLAIMED", status: "COMPLETED", reconciled: true })]);
+    expect(settledG.transport.map((entry) => entry.operation)).toEqual(["status"]);
+    expect(g.executeSelection).not.toHaveBeenCalled();
+  });
+
+  it("closes a claim left by a dead process as interrupted, reports it, notifies, and never re-executes that day", async () => {
+    const f = await fixture();
+    // A previous process claimed today's occurrence and died before persisting a report.
+    const context = { id: f.authority.authorityId, epoch: 1, validFrom: f.authority.validFrom, validUntil: f.authority.validUntil, selectionHash: f.policy.selectionHash, cohortHash, allocation: f.policy.allocation, manifestDigest: f.policy.manifestDigest, appSnapshotCommit: f.policy.appSnapshotCommit, runtimeRootHash: f.policy.runtimeRootHash, releaseBindingHash: f.policy.releaseBindingHash, sourceGroupsHash: f.policy.sourceGroupsHash };
+    const input = { root: f.maintenanceRoot, owner: OWNER, epoch: 1, now: NOW, assignment: { selectionHash: f.policy.selectionHash, stageRoot: f.root, cohort }, authority: context };
+    const module = new URL("./freshness-scoped-occurrence.mjs", import.meta.url).href;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(input)}, execute: async () => process.exit(74), report: async () => {} });`], { encoding: "utf8" });
+    expect(child.status, child.stderr).toBe(74);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows[0]).toMatchObject({ status: "CLAIMED", claimPid: child.pid });
+    const result = await f.run();
+    expect(result.reconciliation).toEqual([expect.objectContaining({ occurrence: "daily:2026-09-20", before: "CLAIMED", status: "FAILED", interrupted: true, live: false })]);
+    expect(result.occurrence).toMatchObject({ status: "FAILED", dispatched: 0 });
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    const stored = await f.remote();
+    expect(stored.report.status).toBe("INCOMPLETE");
+    expect(JSON.parse(stored.report.payload_json).outcomes[0].reasons).toEqual(["SCOPED_EXECUTION_INTERRUPTED"]);
+    expect(result.notification.messages).toEqual([expect.objectContaining({ occurrence: "daily:2026-09-20", outcome: "FAILED" })]);
+    expect(fs.readFileSync(path.join(f.maintenanceRoot, "tasks", `${outboxStatus(f.maintenanceRoot).messages[0].revision}.txt`), "utf8")).toContain("interrupted before a report was persisted");
+    // A claim whose process is alive is a running occurrence: left alone, and today's run stands down.
+    const other = await fixture();
+    const alive = spawnSync(process.execPath, ["--input-type=module", "-e", `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify({ ...input, root: other.maintenanceRoot, authority: { ...context, id: other.authority.authorityId }, assignment: { ...input.assignment, selectionHash: other.policy.selectionHash, stageRoot: other.root } })}, execute: async () => process.exit(74), report: async () => {} });`], { encoding: "utf8" });
+    expect(alive.status).toBe(74);
+    const held = await other.run({ isAlive: () => true });
+    expect(held.reconciliation).toEqual([expect.objectContaining({ before: "CLAIMED", status: "CLAIMED", live: true })]);
+    expect(held.occurrence).toMatchObject({ status: "RECONCILIATION_REQUIRED", dispatched: 0 });
+    expect(other.executeSelection).not.toHaveBeenCalled();
+    expect(other.worker.calls).toEqual([]);
+    // A stand-down is not silence: the Mac says the schedule is blocked, once per text.
+    expect(held.code).toBe(78);
+    expect(held.notification.messages).toEqual([expect.objectContaining({ occurrence: "daily:2026-09-20", outcome: "RECONCILIATION_REQUIRED" })]);
+    expect(fs.readFileSync(path.join(other.maintenanceRoot, "tasks", `${outboxStatus(other.maintenanceRoot).messages[0].revision}.txt`), "utf8")).toContain("stood down");
+    const again = await other.run({ isAlive: () => true });
+    expect(again.notification.messages).toEqual([expect.objectContaining({ messageId: held.notification.messages[0].messageId })]);
+    expect(outboxStatus(other.maintenanceRoot).messages).toHaveLength(1);
+  });
+});
+
+describe("refusals happen before any claim, report or spend", () => {
+  it("refuses an authority whose window has closed, touching nothing", async () => {
+    const f = await fixture({ now: "2026-09-20T13:45:00.000Z", validForMs: 25 * 60_000 });
+    await expect(f.run()).rejects.toThrow(/a6_authority/);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toHaveLength(0);
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    expect(f.worker.calls).toEqual([]);
+  });
+  it("refuses an OFFLINE_QUALIFICATION authority by its mode, with a valid policy and a pinned TEST signer", async () => {
+    const f = await fixture({ mode: "OFFLINE_QUALIFICATION" });
+    await expect(f.run()).rejects.toThrow("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toHaveLength(0);
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    expect(f.worker.calls).toEqual([]);
+  });
+  it("refuses authority bytes that do not match the verified authority, and a signer that is not pinned", async () => {
+    const f = await fixture();
+    await expect(f.run({ authorityBytes: Buffer.from(JSON.stringify({ ...f.authority, validUntil: "2030-01-01T00:00:00.000Z" })) })).rejects.toThrow("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
+    const stranger = await signingMaterial();
+    await expect(f.run({ pinnedKeys: { [KEY_ID]: stranger.appPublicKeySpki } })).rejects.toThrow(/signature_invalid/);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toHaveLength(0);
+    expect(f.worker.calls).toEqual([]);
+  });
+  it("refuses an unprotected, malformed or out-of-workspace configuration and an unusable credential reference", async () => {
+    const f = await fixture();
+    const file = path.join(f.root, "scoped-run.json");
+    fs.chmodSync(file, 0o644);
+    await expect(f.run()).rejects.toThrow("SCOPED_RUN_FILE_PROTECTION_INVALID");
+    fs.chmodSync(file, 0o600);
+    fs.writeFileSync(file, JSON.stringify({ ...f.config, extra: true }));
+    await expect(f.run()).rejects.toThrow("SCOPED_RUN_CONFIGURATION_INVALID");
+    fs.writeFileSync(file, JSON.stringify({ ...f.config, endpoint: "http://api.catalystcash.test" }));
+    await expect(f.run()).rejects.toThrow("INVALID_SCOPED_REPORT_ENDPOINT");
+    fs.writeFileSync(file, JSON.stringify({ ...f.config, maintenanceRoot: f.tmp }));
+    await expect(f.run()).rejects.toThrow("DURABLE_WORKSPACE_ROOT_REQUIRED");
+    fs.writeFileSync(file, JSON.stringify({ ...f.config, reportCredentialRef: `file:${path.join(f.tmp, "elsewhere")}` }));
+    await expect(f.run()).rejects.toThrow("CREDENTIAL_FILE_OUTSIDE_ALLOWED_DIRECTORY");
+    fs.writeFileSync(file, JSON.stringify({ ...f.config, reportCredentialRef: `file:${path.join(path.dirname(f.config.reportCredentialRef.slice(5)), "absent-unit-test")}` }));
+    await expect(f.run()).rejects.toThrow(/ENOENT/);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toHaveLength(0);
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    expect(f.worker.calls).toEqual([]);
+    expect(fs.readFileSync(f.ledgerPath, "utf8").split("\n").filter(Boolean)).toHaveLength(5);
+  });
+});

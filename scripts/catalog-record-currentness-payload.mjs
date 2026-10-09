@@ -15,6 +15,14 @@ import {
   reconcileDecisionPayloadRecords,
 } from "./catalog-decision-payload-record-binding.mjs";
 import { hashCatalogRecordEvidenceState } from "./catalog-record-evidence.mjs";
+import {
+  hashRecordAvailabilityStates,
+  normalizeTrustedRewardsBaseline,
+  RECORD_AUTHORIZATION_MODES,
+} from "../shared/recordAvailability.js";
+import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
+import { acceptsNativeRewardsBridge } from "../shared/nativeRewardsAuthority.js";
 
 const DAY_MS = 86_400_000;
 const VERIFIED = "VERIFIED";
@@ -112,6 +120,156 @@ function isReceiptBackedRow(row, generatedMs) {
     && Date.parse(expiresAt) > generatedMs;
 }
 
+function availabilityRowKey(row) {
+  return row.surfaceId + "\u0000" + row.recordId;
+}
+
+function unavailableRecordState({ row, derived, baseline, releaseId, appSnapshotCommit }) {
+  if (!baseline || baseline.recordValueHash !== derived.recordValueHash) {
+    throw new TypeError("unavailable rewards value differs from trusted baseline: " + row.recordId);
+  }
+  const parentRecordId = derived.surfaceId === "ROTATING_CATEGORIES"
+    ? derived.parentRecordId
+    : null;
+  return {
+    surfaceId: row.surfaceId,
+    recordId: row.recordId,
+    status: "UNAVAILABLE",
+    recordValueHash: derived.recordValueHash,
+    proofTargetHash: row.proofTargetHash,
+    evidenceBindingHash: null,
+    nativeBindingHash: null,
+    nativeBridgeHash: null,
+    receiptRowHash: null,
+    parentRecordId,
+    parentReceiptRowHash: null,
+    observedAt: null,
+    expiresAt: null,
+    effectiveFrom: null,
+    effectiveThrough: null,
+    unavailableReasonCodes: row.reasonCodes.length > 0
+      ? [...new Set(row.reasonCodes)].sort()
+      : ["LEGITIMATE_RECORD_PROOF_UNAVAILABLE"],
+    baselineRecordValueHash: baseline.recordValueHash,
+    dependencies: parentRecordId ? [parentRecordId] : [],
+    releaseId,
+    appSnapshotCommit,
+  };
+}
+
+function buildRewardsAvailabilityProjection({
+  catalog,
+  evidence,
+  trustedBaseline,
+  releaseId,
+  appSnapshotCommit,
+  generatedMs,
+  rewardsEvidenceReceipt = null,
+  acceptedNativeBridgeCapability,
+}) {
+  const baseline = normalizeTrustedRewardsBaseline(trustedBaseline);
+  const evidenceRows = evidence.rows.filter((row) =>
+    row.surfaceId === "REWARDS_CATALOG" || row.surfaceId === "ROTATING_CATEGORIES");
+  const derived = deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG);
+  if (resolveRewardsRecordInventory(derived) !== resolveRewardsRecordInventory(baseline.records)) {
+    throw new TypeError("rewards availability baseline inventory mismatch");
+  }
+  const derivedByKey = new Map(derived.map((record) => [availabilityRowKey(record), record]));
+  const baselineByKey = new Map(baseline.records.map((record) => [availabilityRowKey(record), record]));
+  const evidenceByKey = new Map(evidenceRows.map((row) => [availabilityRowKey(row), row]));
+  const receiptRows = rewardsEvidenceReceipt?.rows || catalog.REWARDS_EVIDENCE?.rows || {};
+  const states = derived.map((record) => {
+    const key = availabilityRowKey(record);
+    const row = evidenceByKey.get(key);
+    if (!row) throw new TypeError("rewards availability evidence identity missing: " + record.recordId);
+    const proof = row.evidence?.[0];
+    const cardKey = record.cardKey;
+    const receiptRow = receiptRows[cardKey];
+    const eligible = isReceiptBackedRow(row, generatedMs)
+      && reconciliationProofMatches(row, proof)
+      && receiptRow
+      && acceptsNativeRewardsBridge(acceptedNativeBridgeCapability,
+        proof.authenticatedNativeBridgeHash, appSnapshotCommit, new Date(generatedMs));
+    if (!eligible) {
+      return unavailableRecordState({
+        row,
+        derived: record,
+        baseline: baselineByKey.get(key),
+        releaseId,
+        appSnapshotCommit,
+      });
+    }
+    const rotating = record.surfaceId === "ROTATING_CATEGORIES";
+    const receiptRowHash = rotating ? null : sha256Canonical(receiptRow);
+    if (!rotating && proof.receiptRowHash !== receiptRowHash) {
+      throw new TypeError("rewards receipt row association mismatch: " + record.recordId);
+    }
+    const state = {
+      surfaceId: row.surfaceId,
+      recordId: row.recordId,
+      status: "ELIGIBLE",
+      recordValueHash: record.recordValueHash,
+      proofTargetHash: row.proofTargetHash,
+      evidenceBindingHash: sha256Canonical(proof),
+      nativeBindingHash: proof.nativeBindingHash,
+      nativeBridgeHash: proof.authenticatedNativeBridgeHash,
+      receiptRowHash,
+      parentRecordId: rotating ? record.parentRecordId : null,
+      parentReceiptRowHash: rotating ? sha256Canonical(receiptRow) : null,
+      observedAt: proof.observedAt,
+      expiresAt: proof.expiresAt,
+      effectiveFrom: proof.observedAt,
+      effectiveThrough: proof.expiresAt,
+      unavailableReasonCodes: [],
+      baselineRecordValueHash: null,
+      dependencies: rotating ? [record.parentRecordId] : [],
+      releaseId,
+      appSnapshotCommit,
+    };
+    return state;
+  }).sort((left, right) => availabilityRowKey(left).localeCompare(availabilityRowKey(right)));
+  const eligibleById = new Map(states.map((state) => [state.recordId, state.status === "ELIGIBLE"]));
+  for (let index = 0; index < states.length; index += 1) {
+    const state = states[index];
+    if (state.status === "ELIGIBLE"
+      && state.dependencies.some((recordId) => eligibleById.get(recordId) !== true)) {
+      const row = evidenceByKey.get(availabilityRowKey(state));
+      states[index] = unavailableRecordState({
+        row: { ...row, reasonCodes: ["DEPENDENCY_UNAVAILABLE"] },
+        derived: derivedByKey.get(availabilityRowKey(state)),
+        baseline: baselineByKey.get(availabilityRowKey(state)),
+        releaseId,
+        appSnapshotCommit,
+      });
+    }
+  }
+  const eligibleRecordCount = states.filter((state) => state.status === "ELIGIBLE").length;
+  return {
+    schemaVersion: 1,
+    type: "rewards-record-availability",
+    authorizationMode: RECORD_AUTHORIZATION_MODES.PER_RECORD,
+    baseline: {
+      kind: baseline.kind,
+      releaseDigest: baseline.releaseDigest,
+      recordSetHash: baseline.recordSetHash,
+    },
+    recordStates: states,
+    recordStatesHash: hashRecordAvailabilityStates(states),
+    eligibleRecordCount,
+    unavailableRecordCount: states.length - eligibleRecordCount,
+  };
+}
+
+function reconciliationProofMatches(row, proof) {
+  return proof
+    && isHash(proof.authenticatedNativeBridgeHash)
+    && isHash(proof.nativeBindingHash)
+    && isCanonicalIso(proof.observedAt)
+    && isCanonicalIso(proof.expiresAt)
+    && row.recordValueHash
+    && row.proofTargetHash;
+}
+
 function externalSurfaceState({
   evidence,
   surfaceId,
@@ -202,6 +360,10 @@ export async function buildRecordCurrentnessPayload({
   releaseId,
   appSnapshotCommit,
   generatedAt,
+  rewardsAuthorizationMode = RECORD_AUTHORIZATION_MODES.FULL_SECTION,
+  trustedRewardsBaseline = null,
+  rewardsEvidenceReceipt = null,
+  acceptedNativeBridgeCapability = null,
   subtle = webcrypto.subtle,
 } = {}) {
   if (!isPlainObject(catalog)) throw new TypeError("catalog must be a plain object");
@@ -231,6 +393,11 @@ export async function buildRecordCurrentnessPayload({
 
   const expiries = [];
   const sections = [];
+  const schemaVersion = rewardsAuthorizationMode === RECORD_AUTHORIZATION_MODES.PER_RECORD ? 2 : 1;
+  if (![RECORD_AUTHORIZATION_MODES.FULL_SECTION, RECORD_AUTHORIZATION_MODES.PER_RECORD]
+    .includes(rewardsAuthorizationMode)) {
+    throw new TypeError("unsupported record authorization mode");
+  }
   for (const payloadKey of Object.keys(DECISION_SECTION_SURFACES).sort()) {
     const descriptors = DECISION_SECTION_SURFACES[payloadKey];
     const payloadPresent = Object.hasOwn(catalog, payloadKey);
@@ -275,6 +442,23 @@ export async function buildRecordCurrentnessPayload({
       0,
     );
     const withheldRecordCount = recordDenominator - receiptBackedRecordCount;
+    const perRecord = payloadKey === "REWARDS_CATALOG"
+      && rewardsAuthorizationMode === RECORD_AUTHORIZATION_MODES.PER_RECORD;
+    if (perRecord && (!payloadPresent || !reconciliation?.exact)) {
+      throw new TypeError("PER_RECORD requires the complete exact rewards payload");
+    }
+    const recordAvailability = perRecord
+      ? buildRewardsAvailabilityProjection({
+        catalog,
+        evidence,
+        trustedBaseline: trustedRewardsBaseline,
+        releaseId,
+        appSnapshotCommit,
+        generatedMs,
+        rewardsEvidenceReceipt,
+        acceptedNativeBridgeCapability,
+      })
+      : null;
     sections.push({
       payloadKey,
       payloadPresent,
@@ -286,6 +470,12 @@ export async function buildRecordCurrentnessPayload({
       current: payloadPresent
         && surfaceStates.every((state) => state.current)
         && withheldRecordCount === 0,
+      ...(schemaVersion === 2 ? {
+        authorizationMode: perRecord
+          ? RECORD_AUTHORIZATION_MODES.PER_RECORD
+          : RECORD_AUTHORIZATION_MODES.FULL_SECTION,
+        recordAvailability,
+      } : {}),
     });
   }
 
@@ -295,7 +485,7 @@ export async function buildRecordCurrentnessPayload({
     validExpiries.length > 0 ? Math.min(expiryCeiling, ...validExpiries) : expiryCeiling,
   ).toISOString();
   const payload = {
-    schemaVersion: 1,
+    schemaVersion,
     type: "catalog-record-currentness",
     recordMetricVersion: evidence.recordMetricVersion,
     releaseId,
@@ -309,6 +499,13 @@ export async function buildRecordCurrentnessPayload({
   };
   const errors = validateRecordCurrentnessPayload(payload, {
     now: new Date(generatedAt),
+    trustedRewardsBaseline,
+    rewardsEvidenceReceipt,
+    evidenceRows: evidence.rows,
+    acceptedNativeBridgeCapability,
+    expectedRewardsRecords: schemaVersion === 2
+      ? deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG)
+      : undefined,
   });
   if (errors.length > 0) {
     throw new TypeError("record currentness payload invalid: " + errors.join("; "));

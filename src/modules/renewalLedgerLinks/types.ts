@@ -6,7 +6,7 @@ export const RENEWAL_LEDGER_LINK_SCHEMA_VERSION = 1;
 export const RENEWAL_LEDGER_MATCHER_VERSION = 1;
 
 export type TransactionDecisionState = "confirmed" | "excluded";
-export type TransactionDecisionOrigin = "detected_acceptance" | "manual";
+export type TransactionDecisionOrigin = "detected_acceptance" | "detected_auto_match" | "manual";
 
 export interface TransactionDecisionRef {
   transactionId?: string;
@@ -45,7 +45,7 @@ export interface FutureMatchingBasis {
   amountPolicy: RenewalLedgerAmountPolicy;
 }
 
-export type FutureMatchingPeriodOpenedBy = "user_approval" | "lifecycle_restore" | "legacy_migration";
+export type FutureMatchingPeriodOpenedBy = "user_approval" | "detected_auto_match" | "lifecycle_restore" | "legacy_migration";
 export type FutureMatchingPeriodClosedBy = "user_disabled" | "lifecycle_suspended" | "superseded";
 
 export interface FutureMatchingPeriod {

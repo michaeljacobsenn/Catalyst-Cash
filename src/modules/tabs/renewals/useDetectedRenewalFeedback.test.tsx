@@ -171,4 +171,31 @@ describe("detected renewal failure feedback", () => {
     expect(result.current.error).toBeNull();
     expect(result.current.saving).toBe(false);
   });
+
+  it("fails visibly when an already-tracked target disappears or becomes inactive", async () => {
+    const dismissSuggestion = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ currentRenewals }) => useDetectedSuggestionDecisions({
+        renewals: currentRenewals,
+        transactions: [transaction],
+        dismissSuggestion,
+        refreshSuggestions: vi.fn(),
+      }),
+      { initialProps: { currentRenewals: [renewal] as Renewal[] } }
+    );
+
+    act(() => result.current.open(suggestion));
+    rerender({ currentRenewals: [] });
+    await act(async () => result.current.linkSelectedRenewal("renewal-1"));
+
+    expect(result.current.error).toBe("That expense is no longer available. Choose another active recurring expense.");
+    expect(mocks.acceptDetectedEvidenceForRenewal).not.toHaveBeenCalled();
+    expect(result.current.suggestion).toEqual(suggestion);
+
+    rerender({ currentRenewals: [{ ...renewal, status: "paused" }] as Renewal[] });
+    await act(async () => result.current.linkSelectedRenewal("renewal-1"));
+
+    expect(result.current.error).toBe("That expense is no longer available. Choose another active recurring expense.");
+    expect(mocks.acceptDetectedEvidenceForRenewal).not.toHaveBeenCalled();
+  });
 });

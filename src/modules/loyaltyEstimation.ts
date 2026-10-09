@@ -319,7 +319,7 @@ export function updateLoyaltyCardEstimate(
     const referenceDate = new Date(`${transactionDate}T12:00:00.000Z`);
     const rewardRuleEvidence = manualPreview
       ? null
-      : getHomeRewardRuleEvidence(card.name, referenceDate);
+      : getHomeRewardRuleEvidence(card.name, referenceDate, { transactionDate });
     if (!manualPreview && !rewardRuleEvidence?.eligible) {
       entriesByKey.delete(transactionKey);
       excluded += 1;

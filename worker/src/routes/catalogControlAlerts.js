@@ -74,7 +74,9 @@ async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEF
   const abortController = new AbortController();
   const timeout = setTimeout(() => abortController.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(webhook, {
+    const deliveryUrl = new URL(webhook);
+    deliveryUrl.searchParams.set("wait", "true");
+    const response = await fetchImpl(deliveryUrl.href, {
       method: "POST",
       redirect: "error",
       signal: abortController.signal,
@@ -98,14 +100,17 @@ async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEF
   }
 }
 
-async function loadAlertOutboxRow(db, fingerprint) {
+export async function loadAlertOutboxRow(db, fingerprint) {
+  // last_error is selected because a caller needs to tell a webhook that is merely down from
+  // one that is misconfigured: the retry ladder treats both as retryable, and only the error
+  // code distinguishes "try again" from "this will never succeed".
   return db.prepare(
-    "SELECT fingerprint, status, attempt_count, next_attempt_at, sent_at " +
+    "SELECT fingerprint, status, attempt_count, next_attempt_at, sent_at, last_error " +
     "FROM catalog_control_alert_outbox WHERE fingerprint = ?"
   ).bind(fingerprint).first();
 }
 
-async function enqueueAlert(db, fingerprint, alertKind, message, now) {
+export async function enqueueAlert(db, fingerprint, alertKind, message, now) {
   await db.prepare(
     "INSERT INTO catalog_control_alert_outbox (" +
       "fingerprint, alert_kind, message, status, attempt_count, next_attempt_at" +

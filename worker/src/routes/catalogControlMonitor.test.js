@@ -55,6 +55,9 @@ describe("catalog control alert outbox", () => {
     ]);
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const deliveryUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(deliveryUrl.origin + deliveryUrl.pathname).toBe(TEST_DISCORD_WEBHOOK_URL);
+    expect([...deliveryUrl.searchParams.entries()]).toEqual([["wait", "true"]]);
     expect(fetchImpl.mock.calls[0][1]).toMatchObject({ redirect: "error" });
     expect(db.outbox.get("concurrent-alert").status).toBe("sent");
   });

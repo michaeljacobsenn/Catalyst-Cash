@@ -17,6 +17,7 @@ import {
   normalizeRewardOffers,
 } from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
+import { SIGNUP_BONUSES_KEY } from "./signupBonusCleanup.js";
 import {
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
   buildSignupBonusProgressList,
@@ -37,7 +38,6 @@ import type { TransactionRecord } from "./tabs/transactionFeed/types";
 import { db } from "./utils.js";
 
 export const ACTIVE_OFFERS_KEY = "cw-active-offers";
-export const SIGNUP_BONUSES_KEY = "cw-signup-bonuses";
 
 export {
   MAX_HOME_REWARD_SOURCE_AGE_MS,
@@ -47,6 +47,7 @@ export {
   normalizeReviewMerchantKey,
 } from "./homeRewardOpportunityEvidence.js";
 export type { ReviewMerchantAggregate } from "./homeRewardOpportunityEvidence.js";
+export { SIGNUP_BONUSES_KEY };
 export { isSignupBonusTransactionScopeComplete } from "./signupBonusTransactionScope.js";
 
 type RewardDecisionTransaction = TransactionRecord & {

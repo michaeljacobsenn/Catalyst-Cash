@@ -21,6 +21,7 @@ import {
   formatTightCardLabel,
 } from "./format.js";
 import { eyebrowStyle } from "./styles.js";
+import { restrictedRewardProgram } from "../../restrictedRewardCurrencies.js";
 
 export type BestCardResultCard = Omit<PortfolioCard, "notes"> & {
   multiplier: number;
@@ -94,7 +95,10 @@ function formatCapPeriod(value: string | null | undefined) {
 
 export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: string | null) {
   if (winner.rateAttribution) return winner.rateAttribution;
-  const earnDetail = winner.currency === "CASH"
+  const restricted = restrictedRewardProgram(winner.currency);
+  const earnDetail = restricted
+    ? `${restricted.label}: ${restricted.redeemableAt} only, ${Number(winner.cpp) > 0 ? `valued at your ${formatRewardNumber(winner.cpp)}¢ setting` : "counted as no cash value"}`
+    : winner.currency === "CASH"
     ? "Cash back, no conversion needed"
     : `${formatRewardRate(winner.currentMultiplier, winner.currency)} at ${formatRewardNumber(winner.cpp)}¢/pt`;
   const issuerCoding = winner.issuerCategory && winner.issuerCategory !== resolvedCategory

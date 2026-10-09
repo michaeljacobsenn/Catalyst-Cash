@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Small supported-platform lane, not another full application suite.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { launchNetworkDenied } from "./runtime-patches/network-denial-launcher.mjs";
+
+const root = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
+const entry = path.join(root, "node_modules/vitest/vitest.mjs");
+if (!process.env.CC_QUALIFIED_RUNTIME || !process.env.CC_WATCHER_RUNTIME) {
+  throw new Error("Prepared runtime environment is required; personal QA fallback is forbidden in CI qualification");
+}
+const tests = fs.readdirSync(path.join(root, "scripts")).filter((name) =>
+  /^(?:apple-card-|freshness-).*\.test\.mjs$/.test(name)).sort().map((name) => `scripts/${name}`);
+// Real-stack transport guard proofs need an admitted localhost fixture. Keep
+// every assertion, in a separate phase; never relax the kernel denial profile.
+const loopbackFixtures = new Set([
+  "scripts/freshness-anchor-launcher.test.mjs",
+  "scripts/freshness-daily-cycle.test.mjs",
+  "scripts/freshness-pilot-anchor-renewal.test.mjs",
+  "scripts/freshness-pilot-registration-capture.test.mjs",
+]);
+const sandboxTests = tests.filter((name) => !loopbackFixtures.has(name));
+// These tests launch their own native sandbox and also prove refusal outside it.
+const semanticSandboxProofs = ["scripts/rewards-semantic-evidence-v6-completion.test.mjs",
+  "scripts/rewards-semantic-evidence-v6-derivation.test.mjs",
+  "scripts/rewards-semantic-evidence-v6-preservation.test.mjs"];
+const preparedEnv = { ...process.env,
+  CC_QUALIFIED_RUNTIME: fs.realpathSync(process.env.CC_QUALIFIED_RUNTIME),
+  CC_WATCHER_RUNTIME: fs.realpathSync(process.env.CC_WATCHER_RUNTIME) };
+Object.assign(process.env, preparedEnv);
+const result = await launchNetworkDenied({
+  candidate: root, entry, cwd: root,
+  command: fs.realpathSync(process.execPath),
+  commandArgs: [entry, "run", "--reporter=default", ...sandboxTests],
+});
+console.log(JSON.stringify(result, null, 2));
+for (const output of [result.stdoutPath, result.stderrPath]) {
+  if (fs.existsSync(output)) process.stdout.write(fs.readFileSync(output));
+}
+const loopback = spawnSync(process.execPath,
+  [entry, "run", "--reporter=default", ...tests.filter((name) => loopbackFixtures.has(name))],
+  { cwd: root, env: preparedEnv, stdio: "inherit" });
+const semantic = spawnSync(process.execPath,
+  [entry, "run", "--reporter=default", ...semanticSandboxProofs],
+  { cwd: root, env: preparedEnv, stdio: "inherit" });
+process.exitCode = result.exitCode === 0 && loopback.status === 0 && semantic.status === 0 ? 0 : 1;

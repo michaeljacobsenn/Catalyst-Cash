@@ -40,7 +40,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -95,7 +95,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -150,7 +150,7 @@
       "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -205,62 +205,7 @@
       "renderedValueHash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:06a704ca8c6cbf66212e357162e79ea6",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964:0",
-        "occurrence": 0,
-        "contextHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "30 days"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "li",
-        "textHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "duration",
-        "value": "30 days",
-        "valueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
-        "occurrence": 0
-      },
-      "claimType": "duration",
-      "claimValue": "30 days",
-      "canonicalValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
-      "renderedValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -315,7 +260,7 @@
       "renderedValueHash": "8e220124401da6e1a0288a86b48eb316d254cd2a9b9399cfc9a07a2fbc0253e8",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -370,7 +315,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -425,7 +370,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -480,62 +425,7 @@
       "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:0c388cbc15253003dc5ec3db1f4bc2e4",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "daily"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "duration",
-        "value": "daily",
-        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
-        "occurrence": 0
-      },
-      "claimType": "duration",
-      "claimValue": "daily",
-      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
-      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -590,7 +480,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -645,62 +535,7 @@
       "renderedValueHash": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:0fa4cc372e04294462872d8ae0715434",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "Plaid"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "provider",
-        "value": "Plaid",
-        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
-        "occurrence": 1
-      },
-      "claimType": "provider",
-      "claimValue": "Plaid",
-      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
-      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -755,7 +590,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -810,7 +645,7 @@
       "renderedValueHash": "f0514e8df84107f48f494271bdb02c616740729edfcfbc10fda4d5bad173a777",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -865,7 +700,7 @@
       "renderedValueHash": "ffb052514cea0d0c3a7fae0e60dc2b698dbe43111a6873ce9c8ecf6b4ee82270",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -920,62 +755,7 @@
       "renderedValueHash": "bf86075ceab2af34c4bf04695936f6522b383cee6b0d377a410b470499ab5485",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:189b3006f97492f654bc4aff88e9efc0",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964:0",
-        "occurrence": 0,
-        "contextHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "purged"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "li",
-        "textHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "retention",
-        "value": "purged",
-        "valueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
-        "occurrence": 0
-      },
-      "claimType": "retention",
-      "claimValue": "purged",
-      "canonicalValueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
-      "renderedValueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1030,7 +810,7 @@
       "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1085,7 +865,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1140,7 +920,7 @@
       "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1195,7 +975,62 @@
       "renderedValueHash": "ef62923fd7c6f53a82a090fc345dfe3b0608713e555c2c3e75fd47769b2b8232",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1e98a5085bdd6bdff647f71705fa84be",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "refreshes"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "refreshes",
+        "valueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "refreshes",
+      "canonicalValueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
+      "renderedValueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1250,7 +1085,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1305,7 +1140,7 @@
       "renderedValueHash": "8b7d1a3187ab355dc31bc683aaa71ab5ed217940c12196a9cd5f4ca984babfa4",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1360,7 +1195,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1415,7 +1250,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1470,7 +1305,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1525,7 +1360,7 @@
       "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1580,7 +1415,117 @@
       "renderedValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2b0efc1a6897ec11f924615b0e84adf8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "up to 600"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "up to 600",
+        "valueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "up to 600",
+      "canonicalValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+      "renderedValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:320771cbff4070a040904e8bd3d683e7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1635,7 +1580,7 @@
       "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1690,7 +1635,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1745,7 +1690,7 @@
       "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1800,7 +1745,62 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3492b3a51b97729d485745f3d593c7f0",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235:0",
+        "occurrence": 0,
+        "contextHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "up to 600"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "up to 600",
+        "valueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "up to 600",
+      "canonicalValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+      "renderedValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1855,7 +1855,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1910,7 +1910,7 @@
       "renderedValueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -1965,7 +1965,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2020,7 +2020,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2075,7 +2075,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2130,7 +2130,7 @@
       "renderedValueHash": "ddd9818abacfde7afed60c93129175401439367a77e69ea93e0ddb3bb38e0bd9",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2185,62 +2185,7 @@
       "renderedValueHash": "a31274b496c8a0d7bb79f622c85e178d87440630fba2bc924c7d3b14c92a8b75",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:3eeefce45052765070051ce8bce32d5a",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "local-first"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "privacy-security",
-        "value": "local-first",
-        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
-        "occurrence": 0
-      },
-      "claimType": "privacy-security",
-      "claimValue": "local-first",
-      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
-      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2295,7 +2240,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2350,7 +2295,7 @@
       "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2405,7 +2350,7 @@
       "renderedValueHash": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2460,7 +2405,7 @@
       "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2515,62 +2460,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:4a4953dae61ed0e929137228e64145fc",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc:0",
-        "occurrence": 0,
-        "contextHash": "6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "2026-06-29"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "calendar-date",
-        "value": "2026-06-29",
-        "valueHash": "531c8886ce93b245166a7a334f9b3c385e680d011879b6ecf4f167efeff82f1f",
-        "occurrence": 0
-      },
-      "claimType": "calendar-date",
-      "claimValue": "2026-06-29",
-      "canonicalValueHash": "531c8886ce93b245166a7a334f9b3c385e680d011879b6ecf4f167efeff82f1f",
-      "renderedValueHash": "531c8886ce93b245166a7a334f9b3c385e680d011879b6ecf4f167efeff82f1f",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2625,7 +2515,62 @@
       "renderedValueHash": "8b7d1a3187ab355dc31bc683aaa71ab5ed217940c12196a9cd5f4ca984babfa4",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4e2accadf699bfe7d39a01a268b80292",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 1
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2680,7 +2625,7 @@
       "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2735,7 +2680,62 @@
       "renderedValueHash": "ae895c4158eed203f709addd46b8ed45f17da89e1f0d9bba8967d1f1f723b405",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:532385b864f4d048992bf673dee63706",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235:0",
+        "occurrence": 0,
+        "contextHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "30 days"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "30 days",
+        "valueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "30 days",
+      "canonicalValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
+      "renderedValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2790,7 +2790,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2845,7 +2845,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2900,7 +2900,7 @@
       "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -2955,7 +2955,7 @@
       "renderedValueHash": "6ce9c87398a7ca6c1b698d82f7f02fa6211f04cd0596477f464ba3755959ebe7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3010,7 +3010,7 @@
       "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3020,11 +3020,16 @@
           "kind": "repo",
           "ref": "site/privacy.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-privacy-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -3065,7 +3070,7 @@
       "renderedValueHash": "ffd7280513ce285e6d9dc8d0b7078c4f39c8fe0e69b0d0a87d8af2965e445d7a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3120,7 +3125,7 @@
       "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3175,7 +3180,7 @@
       "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3230,62 +3235,7 @@
       "renderedValueHash": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:6a33d080cb49f128eb4794cde937041d",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "up to 600"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "product-limit",
-        "value": "up to 600",
-        "valueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-        "occurrence": 0
-      },
-      "claimType": "product-limit",
-      "claimValue": "up to 600",
-      "canonicalValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-      "renderedValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3340,7 +3290,62 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6f26c4aec7cf2ab19dc0cb4b7ae03aac",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5:0",
+        "occurrence": 0,
+        "contextHash": "e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-03-05"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-03-05",
+        "valueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-03-05",
+      "canonicalValueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
+      "renderedValueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3395,7 +3400,7 @@
       "renderedValueHash": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3450,7 +3455,7 @@
       "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3460,66 +3465,26 @@
           "kind": "repo",
           "ref": "site/privacy.html",
           "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:7719c4dc9bea399ff15da3a4d047217f",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "refreshes"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "categorical-product-claim",
-        "value": "refreshes",
-        "valueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
-        "occurrence": 0
-      },
-      "claimType": "categorical-product-claim",
-      "claimValue": "refreshes",
-      "canonicalValueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
-      "renderedValueHash": "90f1de583c8016a49523ea3a273e41a3d0dc76ae9caaa9a9c7c9079ae6778c66",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
+        },
         {
           "kind": "repo",
-          "ref": "site/privacy.html",
+          "ref": "src/modules/backup.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/securityKeys.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/backup.test.js",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-07",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-14",
       "status": "current"
     },
     {
@@ -3560,7 +3525,7 @@
       "renderedValueHash": "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3615,7 +3580,7 @@
       "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3670,7 +3635,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3725,7 +3690,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3780,7 +3745,7 @@
       "renderedValueHash": "4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3835,7 +3800,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3890,7 +3855,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -3945,62 +3910,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:92cd624bd76db02768eaa58a2b819866",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc:0",
-        "occurrence": 0,
-        "contextHash": "6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "2026-03-05"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "6fc0fa95f914c850d8505ac5ae6ca563d2a7d9e824e5509730f5c50ade1686bc",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "calendar-date",
-        "value": "2026-03-05",
-        "valueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
-        "occurrence": 0
-      },
-      "claimType": "calendar-date",
-      "claimValue": "2026-03-05",
-      "canonicalValueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
-      "renderedValueHash": "5460e4b3baff979946aecd37b7b3052143af7c57132a6363daa540ab6c04ca6d",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4055,7 +3965,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4110,7 +4020,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4165,7 +4075,62 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:941e41fe7d197103c48e5cbe878523ca",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "daily",
+        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "daily",
+      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4220,7 +4185,7 @@
       "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4275,7 +4240,7 @@
       "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4330,7 +4295,7 @@
       "renderedValueHash": "4b4e49dd2de5eae9881688638d7453803ea88b3721146b8f97a5508b5b5c6aa5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4385,7 +4350,7 @@
       "renderedValueHash": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4440,7 +4405,7 @@
       "renderedValueHash": "6ce9c87398a7ca6c1b698d82f7f02fa6211f04cd0596477f464ba3755959ebe7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4495,7 +4460,7 @@
       "renderedValueHash": "c766cce4c00b9c26ade0ab3940bfa4af652970ae8de61e4b41a93a9db15e90e7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4550,7 +4515,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4605,7 +4570,7 @@
       "renderedValueHash": "4b4e49dd2de5eae9881688638d7453803ea88b3721146b8f97a5508b5b5c6aa5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4660,7 +4625,7 @@
       "renderedValueHash": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4715,7 +4680,62 @@
       "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b11d379d01162fa325b19ba4dd262c96",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
+        "occurrence": 0,
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "do not sell"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "do not sell",
+        "valueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "do not sell",
+      "canonicalValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
+      "renderedValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4770,7 +4790,7 @@
       "renderedValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4825,7 +4845,7 @@
       "renderedValueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4840,6 +4860,61 @@
       "verifiedAt": "2026-07-25",
       "effectiveFrom": "2026-07-25",
       "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b2f9e7b6f84e081cac6417ed88acc84b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5:0",
+        "occurrence": 0,
+        "contextHash": "e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-10-04"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "e2226c65878def72a2af18bd16125797d0edb5f62ba04ed60ad56dda3b6ff6f5",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-10-04",
+        "valueHash": "3549c46a3bbfd1f05533dd68eaf3d366417cc144c7893ef277c02e7312a83909",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-10-04",
+      "canonicalValueHash": "3549c46a3bbfd1f05533dd68eaf3d366417cc144c7893ef277c02e7312a83909",
+      "renderedValueHash": "3549c46a3bbfd1f05533dd68eaf3d366417cc144c7893ef277c02e7312a83909",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-10-04",
+      "effectiveFrom": "2026-10-04",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -4880,7 +4955,7 @@
       "renderedValueHash": "ae895c4158eed203f709addd46b8ed45f17da89e1f0d9bba8967d1f1f723b405",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4935,7 +5010,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -4990,7 +5065,7 @@
       "renderedValueHash": "ffb052514cea0d0c3a7fae0e60dc2b698dbe43111a6873ce9c8ecf6b4ee82270",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5008,20 +5083,20 @@
       "status": "current"
     },
     {
-      "claimId": "product:bcd0b79cfa0d33227c5ab90ac27f6bc1",
+      "claimId": "product:b8a118ed340c0ba3d39230bcb6d6e33d",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
       "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
       "deliveryTarget": "pages",
       "sourcePath": "site/privacy.html",
       "canonicalLocator": {
         "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
+        "selector": "p:4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe:0",
         "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
+        "contextHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe"
       },
       "canonicalExtractor": {
         "kind": "literal-substring",
-        "argument": "Plaid"
+        "argument": "local-first"
       },
       "comparisonTransformId": "exact-normalized-text",
       "renderedPath": "site/privacy.html",
@@ -5030,22 +5105,22 @@
       ],
       "locator": {
         "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
+        "textHash": "4dba8ec72af4a9a3009042c72c3a7f38defd52a52c4a884872069d0e0d9095fe",
         "occurrence": 0
       },
       "candidateFact": {
-        "candidateClass": "provider",
-        "value": "Plaid",
-        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
         "occurrence": 0
       },
-      "claimType": "provider",
-      "claimValue": "Plaid",
-      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
-      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5100,7 +5175,7 @@
       "renderedValueHash": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5155,7 +5230,7 @@
       "renderedValueHash": "ddd9818abacfde7afed60c93129175401439367a77e69ea93e0ddb3bb38e0bd9",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5210,7 +5285,7 @@
       "renderedValueHash": "ae895c4158eed203f709addd46b8ed45f17da89e1f0d9bba8967d1f1f723b405",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5265,7 +5340,7 @@
       "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5320,7 +5395,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5375,7 +5450,7 @@
       "renderedValueHash": "c74186d910163adb69866067ac54e5e5811dd72a448dc7e0995762601d133ef2",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5430,7 +5505,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5485,62 +5560,7 @@
       "renderedValueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:cfe8bf1085d82668521906cdb3275374",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "p:210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6:0",
-        "occurrence": 0,
-        "contextHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "do not sell"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "p",
-        "textHash": "210e53362beda931904a02c165734509387ad8c215e9632b0f4242d4b7bcb0f6",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "privacy-security",
-        "value": "do not sell",
-        "valueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
-        "occurrence": 0
-      },
-      "claimType": "privacy-security",
-      "claimValue": "do not sell",
-      "canonicalValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
-      "renderedValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5595,7 +5615,7 @@
       "renderedValueHash": "ae895c4158eed203f709addd46b8ed45f17da89e1f0d9bba8967d1f1f723b405",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5650,7 +5670,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5705,7 +5725,7 @@
       "renderedValueHash": "8b7d1a3187ab355dc31bc683aaa71ab5ed217940c12196a9cd5f4ca984babfa4",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5760,7 +5780,7 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5815,7 +5835,7 @@
       "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5870,7 +5890,7 @@
       "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5925,7 +5945,7 @@
       "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -5980,7 +6000,62 @@
       "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/privacy.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/privacy.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e83dc4adb264167459b343aafd1de551",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/privacy.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235:0",
+        "occurrence": 0,
+        "contextHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "purged"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/privacy.html",
+      "mirrorPaths": [
+        "site/privacy/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "e4148326acec09d756d4396ef9e8a97c6f695b5486f0704f772acfd6f33ad235",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "retention",
+        "value": "purged",
+        "valueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
+        "occurrence": 0
+      },
+      "claimType": "retention",
+      "claimValue": "purged",
+      "canonicalValueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
+      "renderedValueHash": "06ffaca77b9e061c99f5e3ff25851ba2a587068b9f16d30b1d1c5e612321fb2a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6035,7 +6110,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6090,7 +6165,7 @@
       "renderedValueHash": "c766cce4c00b9c26ade0ab3940bfa4af652970ae8de61e4b41a93a9db15e90e7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6145,7 +6220,7 @@
       "renderedValueHash": "6b428ace0262db5de1acac5d5e225a117674ede63c6631800103512289d791e6",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6200,7 +6275,7 @@
       "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6210,11 +6285,16 @@
           "kind": "repo",
           "ref": "site/privacy.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-privacy-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -6255,7 +6335,7 @@
       "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6310,7 +6390,7 @@
       "renderedValueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6365,7 +6445,7 @@
       "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6420,62 +6500,7 @@
       "renderedValueHash": "bf86075ceab2af34c4bf04695936f6522b383cee6b0d377a410b470499ab5485",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
-        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
-        "liveUrl": "https://catalystcash.app/privacy.html",
-        "liveContentSha256": null
-      },
-      "primarySourceRefs": [
-        {
-          "kind": "repo",
-          "ref": "site/privacy.html",
-          "role": "primary"
-        }
-      ],
-      "verifiedAt": "2026-07-25",
-      "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
-      "status": "current"
-    },
-    {
-      "claimId": "product:f87aa238b37ee88971754658a354db6d",
-      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAN_CATALOG",
-      "deliveryTarget": "pages",
-      "sourcePath": "site/privacy.html",
-      "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964:0",
-        "occurrence": 0,
-        "contextHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964"
-      },
-      "canonicalExtractor": {
-        "kind": "literal-substring",
-        "argument": "up to 600"
-      },
-      "comparisonTransformId": "exact-normalized-text",
-      "renderedPath": "site/privacy.html",
-      "mirrorPaths": [
-        "site/privacy/index.html"
-      ],
-      "locator": {
-        "tag": "li",
-        "textHash": "abf9fdbc8fd305582a9d2ebb35448318361e9090486f8be8d327adf25c747964",
-        "occurrence": 0
-      },
-      "candidateFact": {
-        "candidateClass": "product-limit",
-        "value": "up to 600",
-        "valueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-        "occurrence": 0
-      },
-      "claimType": "product-limit",
-      "claimValue": "up to 600",
-      "canonicalValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-      "renderedValueHash": "dd1e4e94f31a0b6cf0bbd9a166691da330e05f999aafb5601956b6f24840b068",
-      "deliveryProof": {
-        "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6530,7 +6555,7 @@
       "renderedValueHash": "8640dc0c8ead9f09f6d57b3e734ae263613d181a7afac9e43c95da3a3766e247",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6585,7 +6610,7 @@
       "renderedValueHash": "6ce9c87398a7ca6c1b698d82f7f02fa6211f04cd0596477f464ba3755959ebe7",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6640,7 +6665,7 @@
       "renderedValueHash": "8b7d1a3187ab355dc31bc683aaa71ab5ed217940c12196a9cd5f4ca984babfa4",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null
@@ -6695,7 +6720,7 @@
       "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
       "deliveryProof": {
         "mode": "byte-identical-canonical-mirrors",
-        "pageSha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a",
+        "pageSha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/privacy.html",
         "liveContentSha256": null

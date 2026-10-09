@@ -136,11 +136,11 @@ function getHouseholdSyncDelayMs() {
 
 export function useBootServices(setProEnabled: (value: boolean) => void) {
   useEffect(() => {
-    return scheduleAfterStartupIdle(() => {
-      void import("../ota.js")
-        .then(({ syncOTAData }) => syncOTAData())
-        .catch(() => {});
-    }, 1200);
+    let teardown: (() => void) | undefined;
+    void import("../ota.js")
+      .then((module) => { teardown = module.startOtaRefreshOnBoot(scheduleAfterStartupIdle); })
+      .catch(() => {});
+    return () => teardown?.();
   }, []);
 
   useEffect(() => {

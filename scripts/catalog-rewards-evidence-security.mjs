@@ -5,7 +5,18 @@ import net from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 
-export const REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v4";
+// v5 is historical. Its records are interpreted only by the pinned v5 closure
+// (scripts/rewards-semantic-evidence-v6-historical-worker.mjs), never by this
+// evaluator, and are never relabelled.
+export const REWARDS_EVIDENCE_V5_ALGORITHM_VERSION = "rewards-semantic-evidence-v5";
+// v6 is the in-tree evaluator: v5 plus the semantic changes that shipped in
+// e4a953d1 without a version change, plus the restricted-denomination family.
+// Its semantics are frozen by a conformance digest
+// (scripts/rewards-evidence-evaluator-identity.mjs); a semantic change needs a
+// new identity. The bundled receipt stays a valid v5 receipt until a v6 receipt
+// is legitimately eligible.
+export const REWARDS_EVIDENCE_V6_ALGORITHM_VERSION = "rewards-semantic-evidence-v6";
+export const REWARDS_EVIDENCE_ALGORITHM_VERSION = REWARDS_EVIDENCE_V6_ALGORITHM_VERSION;
 export const REWARDS_EVIDENCE_CAPTURE_VERSION = "rewards-normalized-capture-v3";
 export const MAX_NORMALIZED_CAPTURE_BYTES = 2 * 1024 * 1024;
 export const MAX_PDF_TEXT_BYTES = 2 * 1024 * 1024;

@@ -19,7 +19,11 @@ import {
 } from "./catalog-record-evidence.mjs";
 import { buildRecordCurrentnessPayload } from "./catalog-record-currentness-payload.mjs";
 
+import { adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The welcome-bonus selector keeps every retired id as a tombstone, so its
+// record count grows by exactly the adopted replacement identities.
+const WELCOME_BONUS_RECORD_COUNT = 138 + adoptedSupersessionTotals({ root: ROOT }).replacementRecordCount;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 const EARLIEST_EXPIRY = "2026-07-28T18:00:00.000Z";
 const DEFAULT_EXPIRY = "2026-07-29T03:00:00.000Z";
@@ -103,7 +107,7 @@ function section(payload, payloadKey) {
 }
 
 describe("record-currentness release payload builder", () => {
-  it("binds a real multi-surface rewards payload one-to-one to all 339 evidence rows", async () => {
+  it("binds a real multi-surface rewards payload one-to-one to all 341 current evidence rows", async () => {
     const catalog = catalogFixture();
     const evidence = evidenceFixture();
     markExternalSurfaceVerified(evidence, "REWARDS_CATALOG");
@@ -118,13 +122,13 @@ describe("record-currentness release payload builder", () => {
     expect(section(payload, "REWARDS_CATALOG")).toMatchObject({
       payloadPresent: true,
       payloadValueHash: await hashCatalogValue(catalog.REWARDS_CATALOG),
-      receiptBackedRecordCount: 339,
-      recordDenominator: 339,
+      receiptBackedRecordCount: 341,
+      recordDenominator: 341,
       withheldRecordCount: 0,
       current: true,
       surfaceStates: [
         { surfaceId: "REWARDS_CATALOG", verifiedRecords: 324, recordDenominator: 324, current: true },
-        { surfaceId: "ROTATING_CATEGORIES", verifiedRecords: 15, recordDenominator: 15, current: true },
+        { surfaceId: "ROTATING_CATEGORIES", verifiedRecords: 17, recordDenominator: 17, current: true },
       ],
     });
     expect(section(payload, "REWARDS_CATALOG").surfaceStates
@@ -144,8 +148,8 @@ describe("record-currentness release payload builder", () => {
       payloadPresent: false,
       payloadValueHash: null,
       receiptBackedRecordCount: 0,
-      recordDenominator: 339,
-      withheldRecordCount: 339,
+      recordDenominator: 341,
+      withheldRecordCount: 341,
       current: false,
     });
   });
@@ -162,8 +166,8 @@ describe("record-currentness release payload builder", () => {
 
     expect(section(payload, "REWARDS_CATALOG")).toMatchObject({
       receiptBackedRecordCount: 0,
-      recordDenominator: 339,
-      withheldRecordCount: 339,
+      recordDenominator: 341,
+      withheldRecordCount: 341,
       current: false,
       surfaceStates: [
         { surfaceId: "REWARDS_CATALOG", verifiedRecords: 0, current: false, evidenceHash: null },
@@ -192,13 +196,13 @@ describe("record-currentness release payload builder", () => {
 
     const payload = await build({ catalog, evidence });
     expect(section(payload, "REWARDS_CATALOG")).toMatchObject({
-      receiptBackedRecordCount: 338,
-      recordDenominator: 339,
+      receiptBackedRecordCount: 340,
+      recordDenominator: 341,
       withheldRecordCount: 1,
       current: false,
       surfaceStates: [
         { surfaceId: "REWARDS_CATALOG", verifiedRecords: 323, current: false },
-        { surfaceId: "ROTATING_CATEGORIES", verifiedRecords: 15, current: true },
+        { surfaceId: "ROTATING_CATEGORIES", verifiedRecords: 17, current: true },
       ],
     });
   });
@@ -223,8 +227,8 @@ describe("record-currentness release payload builder", () => {
     const payload = await build({ catalog, evidence });
     expect(section(payload, "REWARDS_CATALOG")).toMatchObject({
       receiptBackedRecordCount: 0,
-      recordDenominator: 339,
-      withheldRecordCount: 339,
+      recordDenominator: 341,
+      withheldRecordCount: 341,
       current: false,
       surfaceStates: [
         { surfaceId: "REWARDS_CATALOG", verifiedRecords: 0, current: false, evidenceHash: null },
@@ -270,8 +274,8 @@ describe("record-currentness release payload builder", () => {
     });
     expect(section(payload, "PUBLIC_WELCOME_BONUSES")).toMatchObject({
       receiptBackedRecordCount: 0,
-      recordDenominator: 138,
-      withheldRecordCount: 138,
+      recordDenominator: WELCOME_BONUS_RECORD_COUNT,
+      withheldRecordCount: WELCOME_BONUS_RECORD_COUNT,
       current: false,
     });
   });

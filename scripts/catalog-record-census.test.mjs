@@ -7,12 +7,15 @@ import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   buildCatalogRecordCensus,
+  buildRotatingCategoriesSelector,
   deriveExternalRecordRows,
   extractCatalogRecordSelectors,
   validateCatalogRecordResults,
 } from "./catalog-record-census.mjs";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
 let cachedCensus;
 let cachedExtraction;
@@ -28,12 +31,12 @@ function realExtraction() {
 }
 
 describe("record-level catalog census", () => {
-  it("classifies all 41 surfaces while deriving exactly 2,024 external records", async () => {
+  it("classifies all 41 surfaces while deriving exactly the chain-implied external records", async () => {
     const census = await realCensus();
     expect(census.errors).toEqual([]);
     expect(census.surfaceCount).toBe(41);
     expect(census.externalRecordSurfaceCount).toBe(19);
-    expect(census.externalRecordDenominator).toBe(2024);
+    expect(census.externalRecordDenominator).toBe(EXTERNAL_RECORD_COUNT);
     expect(census.nonExternalMaintenanceSurfaceCount).toBe(22);
     expect(census.nonExternalPolicyConfiguredSurfaceCount).toBe(22);
     expect(census.nonExternalMaintenanceContractHash).toMatch(/^[a-f0-9]{64}$/);
@@ -43,10 +46,10 @@ describe("record-level catalog census", () => {
       ASSET: 2,
       DERIVED_DELIVERY: 3,
       DETERMINISTIC_POLICY: 8,
-      EDITORIAL_OR_BUSINESS: 6,
+      EDITORIAL_OR_BUSINESS: 7,
       EXTERNAL_RECORD: 19,
       INACTIVE_FUTURE: 0,
-      REPLICA: 3,
+      REPLICA: 2,
     });
     expect(census.recordIdHash).toMatch(/^[a-f0-9]{64}$/);
     expect(census.recordValueHash).toMatch(/^[a-f0-9]{64}$/);
@@ -54,7 +57,7 @@ describe("record-level catalog census", () => {
     expect(census.maintenanceReclassification).toMatchObject({
       reclassifiedUnitCount: 1654,
       sourceExternalRecordCount: 3678,
-      targetExternalRecordCount: 2024,
+      targetExternalRecordCount: EXTERNAL_RECORD_COUNT,
       errors: [],
     });
   });
@@ -65,7 +68,7 @@ describe("record-level catalog census", () => {
       .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD")
       .reduce((sum, surface) => sum + registry.recordSelectors[surface.recordSelectorId].expectedCount, 0);
     expect(registry).not.toHaveProperty("aggregateExpectedCount");
-    expect(expected).toBe(2024);
+    expect(expected).toBe(EXTERNAL_RECORD_COUNT);
     expect((await realCensus()).externalRecordDenominator).toBe(expected);
     expect((await realCensus()).surfaceSummaries.reduce((sum, surface) => sum + surface.recordCount, 0))
       .toBe(expected);
@@ -127,7 +130,7 @@ describe("record-level catalog census", () => {
       contract: CONTRACT,
       selectorResults: missingOne,
     });
-    expect(validation.rows).toHaveLength(2023);
+    expect(validation.rows).toHaveLength(EXTERNAL_RECORD_COUNT - 1);
     expect(validation.rows.some((row) => row.recordId === removed.recordId)).toBe(false);
     expect(validation.errors).toContain("public-offers-v1:RECORD_COUNT_DRIFT:104/105");
     expect(validation.errors).toContain("public-offers-v1:RECORD_ID_HASH_DRIFT");
@@ -141,13 +144,16 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rewards-catalog-v1"].records).toHaveLength(324);
     expect(selectorResults["rewards-catalog-v1"].exclusions["abstract-rewards-family-template"])
       .toHaveLength(1);
-    expect(selectorResults["rotating-categories-v1"].records).toHaveLength(15);
+    expect(selectorResults["rotating-categories-v1"].records).toHaveLength(17);
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
-      .toHaveLength(5);
+      .toEqual(["rotating:discover-it-cash-back:2026-Q4", "rotating:discover-it-student-cash-back:2026-Q4", "rotating:discover-nhl-credit-card:2026-Q4"]);
+    expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2027-q1-rotating-slots"])
+      .toEqual(["rotating:chase-freedom-flex:2027-Q1", "rotating:chase-freedom:2027-Q1", "rotating:discover-it-cash-back:2027-Q1", "rotating:discover-it-student-cash-back:2027-Q1", "rotating:discover-nhl-credit-card:2027-Q1"]);
     expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
-    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(138);
+    // The current typed selector retains 134 active rows and 37 immutable retired IDs.
+    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(171);
     expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
-      .toHaveLength(4);
+      .toHaveLength(37);
     expect(selectorResults["plaid-cost-access-v1"].tombstones["retired-plaid-incidents"])
       .toEqual(["plaid-incident:KI756737"]);
     expect(selectorResults["plaid-cost-access-v1"].records.find(
@@ -202,5 +208,30 @@ describe("record-level catalog census", () => {
       selectorResults,
     });
     expect(validation.errors).toContain("SURFACE_CONTRACT_MAINTENANCE_REGISTRY_DRIFT");
+  });
+});
+
+
+describe("rotating quarter cohort extraction", () => {
+  const calendar = terms => ({ "Chase Freedom": { rotatingCalendar: terms } });
+  const pending = { status: "tba", categories: [] };
+  it("omits an empty Q4 cohort once all its records are announced", () => {
+    const selected = buildRotatingCategoriesSelector(calendar({ "2026-Q4": { categories: ["dining"] } }));
+    expect(selected.records).toHaveLength(1);
+    expect(selected.exclusions).toEqual({});
+  });
+  it.each(["2026-Q5", "2026-q4", "next-quarter", "2026-Q4-extra"])("rejects malformed quarter %s before assigning a cohort", quarter => {
+    expect(() => buildRotatingCategoriesSelector(calendar({ [quarter]: pending }))).toThrow("ROTATING_QUARTER_ID_INVALID");
+  });
+  it("does not authorize a syntactically valid future cohort absent from the registry", async () => {
+    const real = await realExtraction();
+    const changed = structuredClone(real.selectorResults);
+    const future = buildRotatingCategoriesSelector(calendar({ "2099-Q1": pending }));
+    changed["rotating-categories-v1"].exclusions = {
+      ...changed["rotating-categories-v1"].exclusions, ...future.exclusions,
+    };
+    const result = validateCatalogRecordResults({ root: ROOT, contract: CONTRACT,
+      registry: real.registry, selectorResults: changed });
+    expect(result.errors.some(error => error.includes("2099-q1"))).toBe(true);
   });
 });

@@ -1,4 +1,11 @@
+import fs from "node:fs";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
+import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
 
 import {
   cancellationLinksHash,
@@ -173,6 +180,49 @@ describe("catalog cancellation-link audit", () => {
       redirectHosts: ["public.example", "login.example"],
       finalUrl: "https://login.example/account",
     });
+  });
+
+  it("propagates accounting refusal instead of storing it as a network observation", async () => {
+    const refused = Object.assign(new Error("grant exhausted"), { code: "ACQUISITION_CEILING_REACHED" });
+    await expect(fetchCancellationLinkObservation(
+      { url: "https://public.example/cancel", aliases: ["public"] },
+      5_000,
+      {
+        fetchImpl: async () => { throw refused; },
+        resolver: async () => [{ address: "8.8.8.8", family: 4 }],
+      },
+    )).rejects.toBe(refused);
+  });
+
+  it("propagates native ledger I/O failure before cancellation transport dispatch", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cancellation-accounting-"));
+    const originalRequest = https.request;
+    const originalFsync = fs.fsyncSync;
+    let dispatches = 0;
+    https.request = () => {
+      dispatches += 1;
+      return {};
+    };
+    const grant = installAcquisitionAccounting({
+      ledgerPath: path.join(directory, "ledger.jsonl"),
+      campaign: "cancellation-native-failure",
+    });
+    fs.fsyncSync = () => {
+      throw Object.assign(new Error("injected accounting sync failure"), { code: "EIO" });
+    };
+    try {
+      await expect(fetchCancellationLinkObservation(
+        { url: "https://public.example/cancel", aliases: ["public"] },
+        5_000,
+        { resolver: async () => [{ address: "8.8.8.8", family: 4 }] },
+      )).rejects.toMatchObject({ code: "ACQUISITION_ACCOUNTING_IO_FAILED", nativeCode: "EIO" });
+      expect(dispatches).toBe(0);
+    } finally {
+      fs.fsyncSync = originalFsync;
+      grant.restore();
+      https.request = originalRequest;
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("fails a completion gate for missing, stale, and unhealthy observations with exact debt URLs", () => {

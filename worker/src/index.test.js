@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The candidate proves the configured signing pair against the pinned production
+// key, which test keys cannot satisfy; the proof has its own tests.
+vi.mock("./lib/catalogSigningReadiness.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true),
+}));
 import worker, {
   buildHouseholdIntegrityTag,
   deriveHouseholdAuthToken,
@@ -1434,7 +1441,7 @@ function makeEnv(overrides = {}) {
     OPENAI_API_KEY: "openai-test-key",
     CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "test-" + "x".repeat(120),
     CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "a".repeat(64),
-    CATALOG_SIGNING_KEY_ID: "catalog-p256-2026-07",
+    CATALOG_SIGNING_KEY_ID: "catalog-p256-2026-07-30",
     REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
     RC_API_KEY: "revenuecat-v1-secret-key",
     REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
@@ -1449,6 +1456,7 @@ function makeEnv(overrides = {}) {
     ...BINDING_ENV,
     PLAID_CLIENT_ID: "plaid-client-id",
     PLAID_SECRET: "plaid-secret",
+    RATE_LIMITER: makeRateLimiterBinding().binding,
     DB: new FakeD1(),
     ...overrides,
   };
@@ -1749,18 +1757,21 @@ describe("worker CORS config origins", () => {
     expect(foreignResponse.headers.get("Access-Control-Allow-Origin")).toBe("https://catalystcash.app");
   });
 
-  it("reports healthy required-secret configuration", async () => {
+  it("keeps health degraded until the required secrets also prove a serveable catalog", async () => {
     const response = await worker.fetch(
       new Request("https://api.catalystcash.app/health"),
       makeEnv(),
       makeCtx()
     );
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toMatchObject({
-      status: "ok",
+      status: "degraded",
       requiredSecretsConfigured: true,
-      catalogControlReady: true,
+      catalogControlReady: false,
+      catalogServingReady: false,
+      catalogControlStatus: "awaiting_fresh_cycle",
     });
   });
 
@@ -1778,9 +1789,10 @@ describe("worker CORS config origins", () => {
       requiredSecretsConfigured: false,
     });
     expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[worker-config] Missing or invalid required Worker bindings: IDENTITY_SESSION_SECRET"),
-      expect.objectContaining({ missingBindings: ["IDENTITY_SESSION_SECRET"] })
+      expect.stringContaining("[worker-config] One or more required Worker bindings are missing or invalid."),
+      expect.objectContaining({ missingBindingCount: 1 })
     );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("IDENTITY_SESSION_SECRET");
     errorSpy.mockRestore();
   });
 
@@ -7815,6 +7827,12 @@ describe("Plaid transaction sync migration", () => {
         }),
         last_synced_at: "2026-03-14 12:00:00",
       },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-balances:item-a", last_synced_at: "2026-03-13 10:00:00" },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-liabilities:item-a", last_synced_at: "2026-03-13 10:05:00" },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-transactions:item-a", last_synced_at: "2026-03-13 10:10:00" },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-balances:item-b", last_synced_at: "2026-03-14 11:00:00" },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-liabilities:item-b", last_synced_at: "2026-03-14 11:05:00" },
+      { user_id: session.payload.actorId, item_id: "_plaid_meta:dataset-transactions:item-b", last_synced_at: "2026-03-14 11:10:00" },
     ];
 
     const response = await worker.fetch(
@@ -7830,7 +7848,19 @@ describe("Plaid transaction sync migration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       hasData: true,
-      last_synced_at: "2026-03-14 12:00:00",
+      last_synced_at: "2026-03-14T12:00:00.000Z",
+      sync_freshness: {
+        "item-a": {
+          balances: "2026-03-13T10:00:00.000Z",
+          liabilities: "2026-03-13T10:05:00.000Z",
+          transactions: "2026-03-13T10:10:00.000Z",
+        },
+        "item-b": {
+          balances: "2026-03-14T11:00:00.000Z",
+          liabilities: "2026-03-14T11:05:00.000Z",
+          transactions: "2026-03-14T11:10:00.000Z",
+        },
+      },
       balances: {
         accounts: expect.arrayContaining([
           expect.objectContaining({ account_id: "acct-a" }),
@@ -7855,7 +7885,7 @@ describe("Plaid transaction sync migration", () => {
       transactionSnapshot: {
         kind: "preview",
         completeItemIds: ["item-a", "item-b"],
-        lastSyncedAt: "2026-03-14 12:00:00",
+        lastSyncedAt: "2026-03-14T11:10:00.000Z",
       },
     });
   });
@@ -9994,5 +10024,19 @@ describe("RateLimiter", () => {
 
     const response = await limiter.fetch(new Request("http://internal/?periodKey=2026-03-27&commit=false"));
     await expect(response.json()).resolves.toEqual({ count: 0 });
+  });
+
+  it("returns an explicit fail-closed admission decision for reservations", async () => {
+    const limiter = new RateLimiter({ storage: { sql: new FakeRateLimiterSql() } });
+
+    const accepted = await limiter.fetch(new Request(
+      "http://internal/?periodKey=a6-authority:1&reserve=true&limit=1",
+    ));
+    await expect(accepted.json()).resolves.toEqual({ count: 1, allowed: true, reserved: true });
+
+    const denied = await limiter.fetch(new Request(
+      "http://internal/?periodKey=a6-authority:1&reserve=true&limit=1",
+    ));
+    await expect(denied.json()).resolves.toEqual({ count: 1, allowed: false, reserved: false });
   });
 });

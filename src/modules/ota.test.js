@@ -7,6 +7,8 @@ import {
   syncOTAData,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
+import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
+import { __resetAppliedReleaseDigestForTests } from "./ota.js";
 import {
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
@@ -319,9 +321,12 @@ async function buildRecordCurrentness(sectionPayloads) {
 }
 
 function response(value, ok = true) {
+  // The fetch path reads the body as text so it can be size-bounded before it
+  // is parsed, so the stub models a real Response rather than only json().
   return {
     ok,
     json: async () => structuredClone(value),
+    text: async () => JSON.stringify(value),
   };
 }
 
@@ -348,6 +353,11 @@ async function syncWithResponses({
 
 afterEach(() => {
   clearScheduledDecisionStateRevocationForTests();
+  // The accepted-release floor is module state like every other reset below.
+  // Without this, a test that winds the clock back is measured against a
+  // release an earlier test accepted, and refused as a rollback.
+  __resetSessionFloorForTests();
+  __resetAppliedReleaseDigestForTests();
   revokeAllDecisionSectionRuntimeAuthorizations();
   storage.clear();
   resetMerchantDatabaseToBundled();

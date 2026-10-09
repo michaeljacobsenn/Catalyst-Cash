@@ -99,13 +99,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -472,11 +492,16 @@
           "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-home-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -684,11 +709,16 @@
           "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-home-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -1436,20 +1466,20 @@
     {
       "claimId": "product:884417b2b14eaed085fedca8d5824fcd",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
       "deliveryTarget": "pages",
-      "sourcePath": "site/index.html",
+      "sourcePath": "src/modules/tabs/RenewalsTab.tsx",
       "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "kind": "source-line",
+        "selector": "normalized-line",
         "occurrence": 0,
-        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+        "contextHash": "d3f43c27cd595141e317aa84d4cde5de061c98cd02cc7f57ad1c044429bc39b7"
       },
       "canonicalExtractor": {
         "kind": "literal-substring",
-        "argument": "weekly"
+        "argument": "Weekly"
       },
-      "comparisonTransformId": "exact-normalized-text",
+      "comparisonTransformId": "case-insensitive-text",
       "renderedPath": "site/index.html",
       "mirrorPaths": [],
       "locator": {
@@ -1465,7 +1495,7 @@
       },
       "claimType": "duration",
       "claimValue": "weekly",
-      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
       "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
       "deliveryProof": {
         "mode": "canonical-page-hash",
@@ -1477,13 +1507,28 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
-          "ref": "site/index.html",
+          "ref": "src/modules/tabs/RenewalsTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/renewals/model.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/renewalSchedule.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/components/StatusPanel.tsx",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-09",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-16",
       "status": "current"
     },
     {
@@ -2484,13 +2529,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -2749,13 +2814,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -3185,20 +3270,20 @@
     {
       "claimId": "product:df827a35929ebee1ef937d009fdbaf45",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
       "deliveryTarget": "pages",
-      "sourcePath": "site/index.html",
+      "sourcePath": "src/modules/tabs/RenewalsTab.tsx",
       "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "kind": "source-line",
+        "selector": "normalized-line",
         "occurrence": 0,
-        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+        "contextHash": "0cf07a1a151b39a1804bffd70371d0cc24c96f22626881411562f896782f2908"
       },
       "canonicalExtractor": {
         "kind": "literal-substring",
         "argument": "Monthly"
       },
-      "comparisonTransformId": "exact-normalized-text",
+      "comparisonTransformId": "case-insensitive-text",
       "renderedPath": "site/index.html",
       "mirrorPaths": [],
       "locator": {
@@ -3226,13 +3311,28 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
-          "ref": "site/index.html",
+          "ref": "src/modules/tabs/RenewalsTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/renewals/model.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/renewalSchedule.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/components/StatusPanel.tsx",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-09",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-16",
       "status": "current"
     },
     {
@@ -3332,13 +3432,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/index.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -3609,20 +3729,20 @@
     {
       "claimId": "product:ef8683303dfe095346d311b814234d68",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
       "deliveryTarget": "pages",
-      "sourcePath": "site/index.html",
+      "sourcePath": "src/modules/tabs/RenewalsTab.tsx",
       "canonicalLocator": {
-        "kind": "html-block",
-        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "kind": "source-line",
+        "selector": "normalized-line",
         "occurrence": 0,
-        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+        "contextHash": "7757627204f4af03d5adb9cd7e640e78c7ccf6460f3867753d1daeffa9062e30"
       },
       "canonicalExtractor": {
         "kind": "literal-substring",
-        "argument": "annual"
+        "argument": "Annual"
       },
-      "comparisonTransformId": "exact-normalized-text",
+      "comparisonTransformId": "case-insensitive-text",
       "renderedPath": "site/index.html",
       "mirrorPaths": [],
       "locator": {
@@ -3638,7 +3758,7 @@
       },
       "claimType": "duration",
       "claimValue": "annual",
-      "canonicalValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "canonicalValueHash": "2c5e81714652558fe11969ae6152aee6f95b48a2d4605740a628906f69bbf692",
       "renderedValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
       "deliveryProof": {
         "mode": "canonical-page-hash",
@@ -3650,13 +3770,28 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
-          "ref": "site/index.html",
+          "ref": "src/modules/tabs/RenewalsTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/renewals/model.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/renewalSchedule.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/components/StatusPanel.tsx",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-09",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-16",
       "status": "current"
     },
     {

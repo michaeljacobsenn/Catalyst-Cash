@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildScrubber } from "../../scrubber.js";
+import { buildRewardsComparisonCoverage } from "./cardBrief";
 import { buildCompactFinancialBrief, prepareScrubbedChatTransport } from "./transport";
 
 const confirmedAnnualFee = (annualFee: number | string) => ({
@@ -10,6 +11,24 @@ const confirmedAnnualFee = (annualFee: number | string) => ({
 });
 
 describe("ai chat card brief", () => {
+  it("keeps aggregate guidance closed until cap and transaction scope are transported", () => {
+    const cards = [
+      { id: "one", name: "Card One" },
+      { id: "two", name: "Card Two" },
+    ];
+    const profiles = new Map([
+      ["one", { catalogMatched: true, catalogKey: "Catalog One" }],
+      ["two", { catalogMatched: true, catalogKey: "Catalog Two" }],
+    ]);
+
+    expect(buildRewardsComparisonCoverage(cards as never, profiles as never)).toMatchObject({
+      comparisonEligible: false,
+      walletCardNames: [],
+      eligibleCardCount: 2,
+      walletCardCount: 2,
+    });
+  });
+
   it("sends account age and annual-fee timing for keep/close decisions", () => {
     const brief = buildCompactFinancialBrief({
       current: { date: "2026-07-24", parsed: {} },
@@ -52,6 +71,19 @@ describe("ai chat card brief", () => {
     } as never);
 
     const byName = Object.fromEntries(brief.cards.map((card) => [card.name, card]));
+
+    expect(brief.rewardsComparison).toEqual({
+      comparisonEligible: false,
+      walletCardNames: [
+        "Chase Freedom",
+        "Chase Sapphire Preferred",
+        "Chase Sapphire Reserve",
+      ],
+      eligibleCardCount: 0,
+      walletCardCount: 3,
+      globalEligibleRecordCount: 0,
+      globalRecordCount: 341,
+    });
 
     // Oldest account is flagged even though it sorts last by balance.
     expect(byName["Chase Freedom"]).toMatchObject({
@@ -105,7 +137,12 @@ describe("ai chat card brief", () => {
       apiHistory: [],
       scrub: scrubber.scrub,
     });
-    const serialized = JSON.stringify(transport);
+    // Timestamps are excluded from the substring search. The assertion below
+    // looks for the literal fee anywhere in the transported payload, and an ISO
+    // timestamp whose milliseconds happen to read 550 would fail it for reasons
+    // that have nothing to do with fee scrubbing.
+    const serialized = JSON.stringify(transport, (_key, value) =>
+      (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value) ? "<timestamp>" : value));
 
     expect(cards[0].annualFee).toBe(550);
     expect(brief.cards[0]).toMatchObject({

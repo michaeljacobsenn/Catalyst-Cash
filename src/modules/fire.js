@@ -1,4 +1,5 @@
   import { getDebtSourceId } from "./assetSourceIds.js";
+  import { localIsoDate } from "./dateHelpers.js";
   import { fromBps,fromCents,toCents } from "./moneyMath.js";
   import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
 
@@ -358,7 +359,7 @@ export function computeFireProjection({
   portfolioMarketValue = 0,
   monthlyIncomeChange = 0,
   monthlyExpenseChange = 0,
-  asOfDate = new Date().toISOString().split("T")[0],
+  asOfDate = localIsoDate(),
 } = {}) {
   const baselineAnnualIncomeCents = annualIncomeFromConfigCents(financialConfig);
   const baselineAnnualExpensesCents = annualExpensesFromInputsCents(financialConfig, renewals, cards);

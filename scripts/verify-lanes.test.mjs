@@ -1,0 +1,606 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
+import { classifyChangedPaths } from "./verify-scope.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+const VERIFY_WORKFLOW = fs.readFileSync(path.join(ROOT, ".github/workflows/verify.yml"), "utf8");
+const DEPLOY_WORKFLOW = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy.yml"), "utf8");
+
+// The scope step branches on the event, so the two wirings are sliced apart and
+// asserted independently; a check against the whole file cannot tell which
+// branch satisfied it.
+const SCOPE_STEP = VERIFY_WORKFLOW.slice(
+  VERIFY_WORKFLOW.indexOf("- name: Resolve the verification base"),
+  VERIFY_WORKFLOW.indexOf("- name: Code verification"),
+);
+const CODE_VERIFICATION_STEP = VERIFY_WORKFLOW.slice(
+  VERIFY_WORKFLOW.indexOf("- name: Code verification"),
+  VERIFY_WORKFLOW.indexOf("- name: Structural integration verification"),
+);
+const SCOPE_ELSE_INDEX = SCOPE_STEP.indexOf("\n          else\n");
+const PR_WIRING = SCOPE_STEP.slice(0, SCOPE_ELSE_INDEX);
+const PUSH_WIRING = SCOPE_STEP.slice(SCOPE_ELSE_INDEX);
+
+// Every gate the single pre-split `verify` script ran. No lane split may quietly
+// drop one of these.
+const LEGACY_VERIFY_STEPS = [
+  "hygiene:duplicates", "lint", "prompts:check",
+  "catalog:rewards:sync:check", "rewards:catalog:check", "rewards:catalog:coverage",
+  "catalog:rewards-evidence:check", "catalog:rewards-evidence:receipt:check",
+  "catalog:welcome-bonuses:check", "catalog:negotiation-templates:check",
+  "catalog:cancellation-links:sync:check", "catalog:semantic-registry:check",
+  "catalog:sources:check", "catalog:cancellation-links:check",
+  "catalog:published-claims:check", "catalog:surfaces:check",
+  "catalog:surfaces:floors:check", "catalog:records:check",
+  "catalog:record-evidence:check", "catalog:control:bindings:check",
+  "typecheck", "perf:check", "test:unit", "test:e2e:smoke", "test:e2e:critical",
+];
+
+function allLaneSteps() {
+  return VERIFY_LANE_IDS.flatMap((id) => verifyLane(id).steps);
+}
+
+describe("verification lanes", () => {
+  it("defines the code, catalog-release, catalog-integration and worker-release lanes", () => {
+    expect(VERIFY_LANE_IDS).toEqual(["code", "catalog-release", "catalog-integration", "worker-release"]);
+  });
+
+  it("resolves every lane step to a real npm script", () => {
+    for (const step of allLaneSteps()) expect(PACKAGE.scripts).toHaveProperty(step);
+  });
+
+  it("keeps the code lane disjoint from both release lanes", () => {
+    const code = new Set(VERIFY_LANES.code.steps);
+    for (const lane of ["catalog-release", "catalog-integration", "worker-release"]) {
+      expect(VERIFY_LANES[lane].steps.filter((step) => code.has(step))).toEqual([]);
+    }
+  });
+
+  // The Worker ships no catalog data. Its release lane is the structural subset
+  // of catalog-release: every step is also in catalog-release (so the site loses
+  // nothing), and no step asserts catalog-record currentness, because only a
+  // cycle through the deployed Worker can restore that currentness.
+  it("scopes worker-release to the structural subset of catalog-release", () => {
+    expect(VERIFY_LANES["worker-release"].steps).toEqual([
+      "catalog:surfaces:check",
+      "catalog:census:migration:check",
+      "catalog:surfaces:floors:check",
+      "catalog:control:bindings:check",
+      "catalog:published-receipts:intake:check",
+    ]);
+    const release = new Set(VERIFY_LANES["catalog-release"].steps);
+    for (const step of VERIFY_LANES["worker-release"].steps) expect(release.has(step)).toBe(true);
+    // Excluded on purpose: the currentness gates (coverage, evidence SLA, receipt,
+    // cancellation-link freshness, semantic-registry currentness, published-claim
+    // expiry) and the catalog-data gates over records, record evidence and
+    // sources, which verify data the Worker deployable does not ship.
+    for (const catalogDataGate of [
+      "rewards:catalog:coverage", "catalog:rewards-evidence:check", "catalog:rewards-evidence:receipt:check",
+      "catalog:cancellation-links:check", "catalog:semantic-registry:check", "catalog:published-claims:check",
+      "catalog:records:check", "catalog:record-evidence:check", "catalog:sources:check",
+    ]) {
+      expect(VERIFY_LANES["worker-release"].steps).not.toContain(catalogDataGate);
+    }
+  });
+
+  it("lists no step twice within a lane", () => {
+    for (const id of VERIFY_LANE_IDS) {
+      const steps = verifyLane(id).steps;
+      expect(new Set(steps).size).toBe(steps.length);
+    }
+  });
+
+  it("still covers every gate the pre-split verify ran", () => {
+    const covered = new Set(allLaneSteps());
+    expect(LEGACY_VERIFY_STEPS.filter((step) => !covered.has(step))).toEqual([]);
+  });
+
+  it("adds the census migration and receipt intake gates to the release lane", () => {
+    expect(VERIFY_LANES["catalog-release"].steps).toEqual(expect.arrayContaining([
+      "catalog:census:migration:check",
+      "catalog:published-receipts:intake:check",
+    ]));
+  });
+
+  it("rejects an unknown lane", () => {
+    expect(() => verifyLane("release")).toThrow(/Unknown verification lane/);
+  });
+
+  it("runs both CI lanes from the top-level verify script", () => {
+    expect(PACKAGE.scripts.verify).toBe("npm run verify:code && npm run verify:catalog-release");
+  });
+
+  it("exposes the worker-release lane through npm for the Worker attestation", () => {
+    expect(PACKAGE.scripts["verify:worker-release"]).toBe("node scripts/run-verify-lane.mjs worker-release");
+  });
+});
+
+describe("verify workflow cannot drift from the lane definition", () => {
+  it("drives the lanes through npm rather than restating their steps", () => {
+    expect(VERIFY_WORKFLOW).toContain("npm run verify:code");
+    expect(VERIFY_WORKFLOW).toContain("npm run verify:catalog-release");
+    // The workflow must not enumerate individual catalog gates itself; that is
+    // exactly the drift the single definition exists to prevent.
+    for (const step of VERIFY_LANES["catalog-release"].steps) {
+      expect(VERIFY_WORKFLOW).not.toContain(`npm run ${step}`);
+    }
+  });
+
+  it("runs the governed bounded qualification with prepared exact-root inputs", () => {
+    expect(PACKAGE.scripts["test:bounded-governed"]).toBe(
+      "node scripts/run-bounded-governed-tests.mjs",
+    );
+    expect(VERIFY_WORKFLOW).toContain("npm run test:bounded-governed");
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime",
+    );
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base",
+    );
+    expect(VERIFY_WORKFLOW).toContain(
+      "OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json",
+    );
+  });
+
+  // The pull_request and push events resolve their base by different means, so
+  // they are asserted separately. A single "the workflow mentions --base=" check
+  // kept passing after the pull_request branch stopped using the declared base
+  // at all, which is exactly the drift that let a stacked base hide a release.
+  it("resolves a pull request against the release root, never the base it declares", () => {
+    // origin/main must be on disk before a merge base can be computed against it;
+    // without the fetch the release ref is unresolvable and verify-scope exits 1.
+    expect(PR_WIRING).toContain("git fetch --no-tags --no-recurse-submodules origin main");
+    expect(PR_WIRING).toContain("--release-root");
+    expect(PR_WIRING).toContain("--release-ref=origin/main");
+    // The head is the immutable pushed SHA, not a branch ref that could move
+    // between the checkout and the classification.
+    expect(PR_WIRING).toContain('--head="${{ github.event.pull_request.head.sha }}"');
+    // The declared base is carried only as --pr-base, which verify-scope reports
+    // for diagnosis and never classifies against.
+    expect(PR_WIRING).toContain('--pr-base="${{ github.event.pull_request.base.sha }}"');
+    expect(PR_WIRING).not.toMatch(/--base=/);
+    expect(PR_WIRING).not.toMatch(/--release-ref=\$\{\{/);
+  });
+
+  it("resolves a push against the immutable pre-push commit", () => {
+    expect(PUSH_WIRING).toContain('--base="${{ github.event.before }}"');
+    expect(PUSH_WIRING).not.toContain("--release-root");
+    expect(PUSH_WIRING).not.toContain("pull_request");
+  });
+
+  it("never re-scopes from metadata the change itself controls", () => {
+    expect(VERIFY_WORKFLOW).not.toMatch(/github\.event\.pull_request\.labels/);
+    expect(VERIFY_WORKFLOW).not.toMatch(/github\.actor/);
+    expect(VERIFY_WORKFLOW).not.toMatch(/github\.head_ref/);
+  });
+
+  it("publishes the resolved base and hands that exact value to the scorecard", () => {
+    expect(SCOPE_STEP).toContain("id: scope");
+    expect(SCOPE_STEP).toContain("--github-output");
+    // The size rule must measure the base the scope step actually resolved, not
+    // the PR's declared base branch that GITHUB_BASE_REF would otherwise supply.
+    expect(CODE_VERIFICATION_STEP).toContain("SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}");
+    expect(CODE_VERIFICATION_STEP).toContain("run: npm run verify:code");
+    expect(VERIFY_WORKFLOW).not.toContain("SCORECARD_BASE_REF: ${{ github.event.pull_request.base.sha }}");
+  });
+
+  it("checks out full history so the base is resolvable", () => {
+    expect(VERIFY_WORKFLOW).toContain("fetch-depth: 0");
+  });
+
+  it("runs the verification job with a read-only token", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/permissions:\s*\n\s*contents:\s*read/);
+  });
+
+  it("keeps a finite measured ceiling for the complete hosted verification job", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/verify:\n\s+runs-on: ubuntu-latest\n(?:\s+#.*\n){3}\s+timeout-minutes: 120/);
+  });
+});
+
+// Integration and publication remain separately strict after explicit policy approval.
+function workflowJob(jobId) {
+  const marker = "\n  " + jobId + ":\n";
+  const start = VERIFY_WORKFLOW.indexOf(marker);
+  if (start < 0) throw new Error("Workflow job missing: " + jobId);
+  const tail = VERIFY_WORKFLOW.slice(start + marker.length);
+  const next = tail.search(/^ {2}[A-Za-z0-9_-]+:\s*$/m);
+  return next < 0 ? tail : tail.slice(0, next);
+}
+
+describe("strict integration and catalog publication jobs", () => {
+  it("requires the complete code and seventeen catalog integration gates in verify", () => {
+    const integration = workflowJob("verify");
+    expect(integration).toContain("run: npm run verify:code");
+    expect(integration).toContain("run: npm run verify:catalog-integration");
+    expect(VERIFY_LANES["catalog-integration"].steps).toEqual(["catalog:rewards:sync:check","rewards:catalog:check","catalog:welcome-bonuses:check","catalog:negotiation-templates:check","catalog:cancellation-links:sync:check","catalog:cancellation-links:check","catalog:semantic-registry:check","catalog:sources:check","catalog:surfaces:check","catalog:census:migration:check","catalog:surfaces:floors:check","card-art:integrity","brand-assets:integrity","catalog:records:check","catalog:record-evidence:check","catalog:control:bindings:check","catalog:published-receipts:intake:check"]);
+    expect(PACKAGE.scripts["verify:catalog-integration"]).toBe("node scripts/run-verify-lane.mjs catalog-integration");
+    expect(integration).not.toContain("--report-only");
+    expect(integration).not.toContain("continue-on-error:");
+    const structuralStart = integration.indexOf("- name: Structural integration verification");
+    expect(structuralStart).toBeGreaterThanOrEqual(0);
+    const structuralStep = integration.slice(structuralStart, integration.indexOf("- name: Upload Playwright failure artifacts"));
+    expect(structuralStep).not.toMatch(/^\s*if:/m);
+    expect(VERIFY_LANES["worker-release"].steps).toEqual([
+      "catalog:surfaces:check", "catalog:census:migration:check",
+      "catalog:surfaces:floors:check", "catalog:control:bindings:check",
+      "catalog:published-receipts:intake:check",
+    ]);
+  });
+
+  it("executes all twenty-one catalog gates strictly in the separate publication job", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(VERIFY_LANES["catalog-release"].steps).toHaveLength(21);
+    expect(publication).toContain("run: npm run verify:catalog-release");
+    expect(publication).not.toContain("--report-only");
+    expect(publication).not.toContain("continue-on-error:");
+    expect(publication).not.toMatch(/^\s*if:/m);
+    expect(publication).not.toMatch(/^\s*needs:/m);
+  });
+
+  it("requires prepared runtime and complete history for publication checks", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(publication).toContain("fetch-depth: 0");
+    expect(publication).toContain("run: npm ci");
+    expect(publication).toContain('node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"');
+    expect(publication).toContain("node-version: 24");
+  });
+
+  it("never chooses the publication lane from branch, label or scope metadata", () => {
+    const publication = workflowJob("catalog-release-readiness");
+    expect(publication).not.toContain("github.ref");
+    expect(publication).not.toContain("catalog_release_blocking");
+    expect(publication).not.toContain("github.actor");
+    expect(publication).not.toContain("pull_request.labels");
+  });
+
+  it("keeps the failed publication job inside Verify rather than a detached workflow", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/^name: Verify$/m);
+    expect(VERIFY_WORKFLOW).toContain("\n  catalog-release-readiness:\n");
+    expect(DEPLOY_WORKFLOW).toContain('workflows: ["Verify"]');
+    expect(DEPLOY_WORKFLOW).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(DEPLOY_WORKFLOW).toContain("vars.ENABLE_VERIFIED_PAGES_DEPLOY == 'true'");
+  });
+
+  it("retains all required native qualification and prompt checks", () => {
+    const native = workflowJob("freshness-kernel-qualification");
+    expect(native).toContain("npm run test:bounded-governed");
+    expect(native).toContain("npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs");
+    expect(native).toContain("node scripts/qualify-freshness-ci.mjs");
+    const prompt = fs.readFileSync(path.join(ROOT, ".github/workflows/prompt-eval-smoke.yml"), "utf8");
+    expect(prompt).toContain("prompt-eval-smoke:");
+    expect(prompt).toContain("npm run prompts:check");
+    expect(prompt).toContain("npm run doctrine:check");
+    expect(prompt).not.toContain("\n    paths:");
+  });
+});
+
+describe("change scope classification", () => {
+  it("treats a pure application code change as code-only", () => {
+    const result = classifyChangedPaths([
+      "src/modules/tabs/BudgetTab.tsx",
+      "src/modules/utils.js",
+      "src/modules/tabs/budget/state.ts",
+    ]);
+    expect(result.catalogReleaseBlocking).toBe(false);
+    expect(result.triggeringPaths).toEqual([]);
+  });
+
+  it.each([
+    ["catalog/stale-table-registry.json"],
+    ["catalog/census-role-migration-v21.1.json"],
+    ["scripts/catalog-surface-census.mjs"],
+    ["worker/src/routes/catalogRoutes.js"],
+    ["shared/otaDataSections.js"],
+    ["public/data/catalog.json"],
+    ["site/data/catalog.json"],
+    ["package.json"],
+    [".github/workflows/deploy.yml"],
+    ["src/modules/somethingEvidence.ts"],
+    ["src/modules/receiptIntake.ts"],
+    ["src/modules/censusHelper.ts"],
+    ["src/modules/signingReadiness.ts"],
+    ["src/modules/controlBindings.ts"],
+    ["src/modules/migrationRunner.ts"],
+  ])("treats %s as catalog-release blocking", (changedPath) => {
+    expect(classifyChangedPaths([changedPath]).catalogReleaseBlocking).toBe(true);
+  });
+
+  // A change that edits the gate must at least be visible and blocking. Without
+  // these assertions, deleting the self-referential patterns passes the suite.
+  it.each([
+    ["scripts/verify-scope.mjs"],
+    ["scripts/verify-lanes.mjs"],
+    ["scripts/run-verify-lane.mjs"],
+    ["scripts/quality-scorecard.cjs"],
+    ["scripts/run-lint.cjs"],
+    ["eslint.config.js"],
+    ["tsconfig.json"],
+    [".github/workflows/verify.yml"],
+    ["package.json"],
+  ])("classifies a change to its own gate file %s as blocking", (changedPath) => {
+    expect(classifyChangedPaths([changedPath]).catalogReleaseBlocking).toBe(true);
+  });
+
+  it("documents that this is a visibility control, not an enforcement boundary", () => {
+    const source = fs.readFileSync(path.join(ROOT, "scripts/verify-scope.mjs"), "utf8");
+    expect(source).toMatch(/runs the change's own copy/);
+    expect(source).toMatch(/branch protection/);
+  });
+
+  it("blocks when any single path in an otherwise unrelated change qualifies", () => {
+    const result = classifyChangedPaths([
+      "src/modules/tabs/BudgetTab.tsx",
+      "catalog/surface-contract.json",
+    ]);
+    expect(result.catalogReleaseBlocking).toBe(true);
+    expect(result.triggeringPaths).toEqual(["catalog/surface-contract.json"]);
+  });
+});
+
+describe("deployment consumes only a verified commit", () => {
+  it("triggers on a completed Verify run rather than a push", () => {
+    expect(DEPLOY_WORKFLOW).toContain("workflow_run:");
+    expect(DEPLOY_WORKFLOW).toContain('workflows: ["Verify"]');
+    expect(DEPLOY_WORKFLOW).not.toMatch(/^on:\s*\n\s*push:/m);
+  });
+
+  it("requires the verify run to have succeeded on a push to main", () => {
+    expect(DEPLOY_WORKFLOW).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(DEPLOY_WORKFLOW).toContain("github.event.workflow_run.event == 'push'");
+    expect(DEPLOY_WORKFLOW).toContain("github.event.workflow_run.head_branch == 'main'");
+  });
+
+  it("checks out the exact verified SHA, never a moving branch ref", () => {
+    expect(DEPLOY_WORKFLOW).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+    expect(DEPLOY_WORKFLOW).not.toMatch(/ref:\s*(?:main|refs\/heads\/main)\s*$/m);
+  });
+
+  it("re-confirms the checked out commit and its presence on main before publishing", () => {
+    expect(DEPLOY_WORKFLOW).toContain('if [ "$ACTUAL" != "$VERIFIED_SHA" ]');
+    expect(DEPLOY_WORKFLOW).toContain('git merge-base --is-ancestor "$VERIFIED_SHA" origin/main');
+  });
+
+  it("serialises deployments so an older verified run cannot overwrite a newer one", () => {
+    expect(DEPLOY_WORKFLOW).toContain("group: deploy-pages");
+    expect(DEPLOY_WORKFLOW).toContain("cancel-in-progress: false");
+  });
+
+  it("refuses a verified commit older than the one already published", () => {
+    expect(DEPLOY_WORKFLOW).toContain("origin/gh-pages");
+    expect(DEPLOY_WORKFLOW).toContain('git merge-base --is-ancestor "$VERIFIED_SHA" "$PREVIOUS"');
+    expect(DEPLOY_WORKFLOW).toContain("is older than the deployed");
+  });
+
+  it("survives a first deploy where the published branch does not exist yet", () => {
+    // Under set -e a failing command substitution aborts the job, so the previous
+    // SHA is read from FETCH_HEAD inside a guarded conditional.
+    expect(DEPLOY_WORKFLOW).toContain("if git fetch --no-tags origin gh-pages");
+    expect(DEPLOY_WORKFLOW).toContain("FETCH_HEAD");
+    expect(DEPLOY_WORKFLOW).not.toContain("git log -1 --format=%s origin/gh-pages");
+  });
+
+  it("grants the deploy job only contents: write", () => {
+    expect(DEPLOY_WORKFLOW).toMatch(/permissions:\s*\n\s*contents:\s*write/);
+    expect(DEPLOY_WORKFLOW).not.toMatch(/permissions:\s*write-all/);
+  });
+
+  it("never uses pull_request_target anywhere", () => {
+    for (const workflow of fs.readdirSync(path.join(ROOT, ".github/workflows"))) {
+      const source = fs.readFileSync(path.join(ROOT, ".github/workflows", workflow), "utf8");
+      expect(source).not.toContain("pull_request_target");
+    }
+  });
+
+  it("records the deployed SHA so the next run can order itself against it", () => {
+    expect(DEPLOY_WORKFLOW).toContain(
+      'commit_message: "Deploy verified ${{ github.event.workflow_run.head_sha }}"',
+    );
+  });
+});
+
+const SCOPE_SCRIPT = path.join(ROOT, "scripts/verify-scope.mjs");
+const SCORECARD_SCRIPT = path.join(ROOT, "scripts/quality-scorecard.cjs");
+const LANE_RUNNER = path.join(ROOT, "scripts/run-verify-lane.mjs");
+const temporaryDirs = [];
+
+afterEach(() => {
+  for (const dir of temporaryDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root, relative, contents) {
+  const absolute = path.join(root, relative);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, contents);
+}
+
+function runScope(root, args) {
+  const result = spawnSync("node", [SCOPE_SCRIPT, "--json", ...args], { cwd: root, encoding: "utf8" });
+  const start = (result.stdout || "").indexOf("{");
+  return {
+    exitCode: result.status,
+    report: start === -1 ? null : JSON.parse(result.stdout.slice(start)),
+    stderr: result.stderr || "",
+  };
+}
+
+// A pull request that targets an unmerged stacked branch declares a base that
+// already contains the stack's changes, so verifying against that base hides them.
+function stackedFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "verify-scope-"));
+  temporaryDirs.push(root);
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "scope@example.test");
+  git("config", "user.name", "Scope Fixture");
+  write(root, "src/big.ts", "export const x = 1;\n".repeat(600));
+  write(root, "src/unrelated.ts", "export const y = 1;\n");
+  git("add", "-A");
+  git("commit", "-qm", "main baseline");
+
+  // The stack grows an over-limit production file and touches a catalog path.
+  git("checkout", "-q", "-b", "stack");
+  write(root, "src/big.ts", "export const x = 1;\n".repeat(900));
+  write(root, "catalog/stale-table-registry.json", "{}\n");
+  git("add", "-A");
+  git("commit", "-qm", "stacked work");
+  const stackSha = git("rev-parse", "HEAD").trim();
+
+  // The pull request on top of the stack changes only one unrelated file.
+  git("checkout", "-q", "-b", "feature");
+  write(root, "src/unrelated.ts", "export const y = 2;\n");
+  git("add", "-A");
+  git("commit", "-qm", "feature work");
+  return { root, stackSha };
+}
+
+describe("a stacked base cannot conceal cumulative change", () => {
+  it("shows almost nothing when the declared stacked base is trusted", () => {
+    const { root, stackSha } = stackedFixture();
+    const { report } = runScope(root, [`--base=${stackSha}`]);
+    expect(report.changedPathCount).toBe(1);
+    expect(report.catalogReleaseBlocking).toBe(false);
+  });
+
+  it("reveals the whole release against the release root instead", () => {
+    const { root, stackSha } = stackedFixture();
+    const { exitCode, report } = runScope(root, [
+      "--release-root", "--release-ref=main", `--pr-base=${stackSha}`,
+    ]);
+    expect(exitCode).toBe(0);
+    expect(report.baseKind).toBe("release-root");
+    expect(report.declaredPrBase).toBe(stackSha);
+    expect(report.changedPathCount).toBe(3);
+    expect(report.catalogReleaseBlocking).toBe(true);
+    expect(report.triggeringPaths).toContain("catalog/stale-table-registry.json");
+  });
+
+  it("measures production growth the stacked base would have hidden", () => {
+    const { root, stackSha } = stackedFixture();
+    const runScorecard = (base) => {
+      const result = spawnSync("node", [SCORECARD_SCRIPT, "--json", "--check", `--base=${base}`], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_BASE_REF: "", SCORECARD_BASE_REF: "" },
+      });
+      return {
+        exitCode: result.status,
+        report: JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))),
+      };
+    };
+    const hidden = runScorecard(stackSha);
+    expect(hidden.report.fileSizes.regressions).toEqual([]);
+    expect(hidden.exitCode).toBe(0);
+
+    const releaseRoot = runScope(root, ["--release-root", "--release-ref=main"]).report.base;
+    const revealed = runScorecard(releaseRoot);
+    expect(revealed.report.fileSizes.regressions[0]).toMatchObject({
+      path: "src/big.ts",
+      kind: "GREW_WHILE_OVER_LIMIT",
+    });
+    expect(revealed.exitCode).toBe(1);
+  });
+
+  it("honours the resolved base the workflow passes through SCORECARD_BASE_REF", () => {
+    const { root, stackSha } = stackedFixture();
+    const releaseRoot = runScope(root, ["--release-root", "--release-ref=main"]).report.base;
+    // The workflow supplies the release root as SCORECARD_BASE_REF. GITHUB_BASE_REF
+    // is set to the stacked base at the same time, as a real pull request would:
+    // the explicit output must win, or the size rule silently reverts to the base
+    // that hides the growth.
+    const result = spawnSync("node", [SCORECARD_SCRIPT, "--json", "--check"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, SCORECARD_BASE_REF: releaseRoot, GITHUB_BASE_REF: stackSha },
+    });
+    const report = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
+    expect(report.fileSizes.regressions[0]).toMatchObject({ path: "src/big.ts" });
+    expect(result.status).toBe(1);
+  });
+
+  it("fails closed when the release ref cannot be resolved", () => {
+    const { root } = stackedFixture();
+    const { exitCode, stderr } = runScope(root, ["--release-root", "--release-ref=origin/nope"]);
+    expect(exitCode).toBe(1);
+    expect(stderr).toMatch(/RELEASE_REF_UNRESOLVED/);
+  });
+
+  it("refuses a declared base and a release root together rather than guessing", () => {
+    const { root, stackSha } = stackedFixture();
+    expect(runScope(root, ["--release-root", `--base=${stackSha}`]).exitCode).toBe(1);
+  });
+});
+
+// Stopping at the first failure hid every gate behind it, so CI never demonstrated
+// the rest of the lane.
+describe("lane execution reports every gate", () => {
+  function laneFixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "verify-lane-"));
+    temporaryDirs.push(root);
+    const steps = VERIFY_LANES.code.steps;
+    const scripts = {};
+    for (const [index, step] of steps.entries()) {
+      scripts[step] = index === 1 || index === 4 ? 'node -e "process.exit(1)"' : 'node -e "0"';
+    }
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "lane-fixture", version: "0.0.0", scripts }, null, 2),
+    );
+    return { root, steps };
+  }
+
+  function runLane(root, args) {
+    const result = spawnSync("node", [LANE_RUNNER, "code", ...args], { cwd: root, encoding: "utf8" });
+    return { exitCode: result.status, stdout: result.stdout || "" };
+  }
+
+  it("runs every gate in blocking mode and exits 1 after aggregating", () => {
+    const { root, steps } = laneFixture();
+    const { exitCode, stdout } = runLane(root, []);
+    expect(stdout).toContain(`${steps.length - 2}/${steps.length} passed`);
+    expect(stdout).toContain(`FAILED ${steps[1]}`);
+    expect(stdout).toContain(`FAILED ${steps[4]}`);
+    expect(stdout).toContain(`failed 2 of ${steps.length} gate(s)`);
+    expect(exitCode).toBe(1);
+  });
+
+  it("runs every gate in report-only mode and exits 0", () => {
+    const { root, steps } = laneFixture();
+    const { exitCode, stdout } = runLane(root, ["--report-only"]);
+    expect(stdout).toContain(`${steps.length - 2}/${steps.length} passed`);
+    expect(stdout).toContain(`FAILED ${steps[1]}`);
+    expect(stdout).toContain(`FAILED ${steps[4]}`);
+    expect(stdout).toContain("2 failure(s) recorded as debt");
+    expect(exitCode).toBe(0);
+  });
+
+  // Asserted against the known failing steps rather than by comparing two separate
+  // npm runs to each other, which made the result depend on both runs behaving
+  // identically under load.
+  it.each([[[]], [["--report-only"]]])("names exactly the failing gates with args %j", (args) => {
+    const { root, steps } = laneFixture();
+    const stdout = spawnSync("node", [LANE_RUNNER, "code", "--json", ...args], {
+      cwd: root,
+      encoding: "utf8",
+    }).stdout;
+    const start = stdout.indexOf("{");
+    let depth = 0;
+    let parsed = null;
+    for (let index = start; index < stdout.length; index += 1) {
+      if (stdout[index] === "{") depth += 1;
+      else if (stdout[index] === "}" && (depth -= 1) === 0) {
+        parsed = JSON.parse(stdout.slice(start, index + 1));
+        break;
+      }
+    }
+    expect(parsed.results).toHaveLength(steps.length);
+    expect(parsed.failures).toEqual([steps[1], steps[4]]);
+  });
+});

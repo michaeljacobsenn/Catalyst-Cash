@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-prepared-row-correction",
+  "status": "PREPARED_NOT_APPLIED",
+  "decision": "D-C7-2, approved by Michael in the S3e prompt (2026-09-26): L.L.Bean Mastercard earns the merchant-restricted program LLBEAN_BEAN_BUCKS, not CASH. Prepare the correction; adoption belongs to a later package.",
+  "surfaceId": "REWARDS_CATALOG",
+  "cardName": "L.L.Bean Mastercard",
+  "change": {
+    "field": "/currency",
+    "from": "CASH",
+    "to": "LLBEAN_BEAN_BUCKS"
+  },
+  "canonicalCatalogSha256Before": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+  "program": {
+    "id": "LLBEAN_BEAN_BUCKS",
+    "definedIn": "shared/restrictedRewardPrograms.js",
+    "admission": "S2d NEW_EVIDENCED_FACT_UNIT (census v34.1): the program names this exact catalog key"
+  },
+  "evidence": [
+    {
+      "provenance": "RETAINED_RELEASE_EVIDENCE_PACKAGE",
+      "fixture": "scripts/test-fixtures/retained-evidence/llbean-capture-9.json",
+      "fileSha256": "b2a191375eac38f7a2417b3c99904d49be7e9b9fbcbcd2bcd3cb00ebd36366f4",
+      "rawSha256": "49825e92f08bed57046eadad90483c7aee6998717f0f0b198dc144dafedf51f5",
+      "extractSha256": "0d6eacb3a8702563dc9e9aa8c59d94b2863d0130ccbb3645c135f218133a2a5b",
+      "retrievedAt": "2026-09-12T02:08:14.110Z"
+    },
+    {
+      "provenance": "UNSIGNED_DIAGNOSTIC",
+      "file": "CatalystCash Docs/Testing and QA/fresh-capture-diagnostic-v2-20260924/round-1-6.json",
+      "fileSha256": "0f29495c25d8a64566cadde769dca4f60bd10d309f9b0f2f00191b66e9d79954",
+      "rawSha256": "3c9d1ae6fc7bd68e1ddfded9cbbf7bbae47eeff29c4f83d4063e2b5fe23f22e1",
+      "extractSha256": "0d6eacb3a8702563dc9e9aa8c59d94b2863d0130ccbb3645c135f218133a2a5b",
+      "retrievedAt": "2026-09-24T18:17:32.580Z",
+      "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+    },
+    {
+      "provenance": "UNSIGNED_DIAGNOSTIC",
+      "file": "CatalystCash Docs/Testing and QA/fresh-capture-diagnostic-v2-20260924/round-2-6.json",
+      "fileSha256": "9ea88e2d3de3d288df0e71b830f724cbdd1a615a2c2976477dc19c22de36df77",
+      "rawSha256": "3c9d1ae6fc7bd68e1ddfded9cbbf7bbae47eeff29c4f83d4063e2b5fe23f22e1",
+      "extractSha256": "0d6eacb3a8702563dc9e9aa8c59d94b2863d0130ccbb3645c135f218133a2a5b",
+      "retrievedAt": "2026-09-24T18:22:32.585Z",
+      "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+    }
+  ],
+  "issuerStatements": [
+    "Earn Bean Bucks everywhere you shop",
+    "1 Bean Buck = $1 savings on your future L.L.Bean purchases"
+  ],
+  "consequencesAtAdoption": {
+    "bundledReceipt": "The pinned v5 receipt binds this row with currency CASH; it stops validating against the corrected row, so the correction ships only with the v6 receipt re-issue.",
+    "observations": "The retained v5 observation for this card becomes FACT_CHANGED against the corrected row; it becomes current only through a fresh accounted acquisition under D-C7-1.",
+    "censusAndFloors": "The row's fact units change: a census successor and floors acceptance are required at adoption.",
+    "app": "Rule resolution already applies LLBEAN_BEAN_BUCKS to this card through the admitted program fact; with the row carrying the token it resolves identically (tested). No CASH valuation anywhere."
+  },
+  "adoptionPrerequisites": [
+    "D-C7-3: a fresh accounted acquisition of this card's source under a written grant (promotion under D-C7-1)",
+    "v6 receipt re-issue carrying the corrected row",
+    "census successor and floors acceptance for the changed row",
+    "a field app build that accepts v6 receipts (C6)"
+  ],
+  "tMobile": "T-Mobile Visa is not corrected here: its TMOBILE_REWARDS token remains undecided (D-C7-4)."
+}

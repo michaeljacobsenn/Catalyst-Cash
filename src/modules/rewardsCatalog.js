@@ -13,6 +13,7 @@ import { getBestRewardOfferBoost } from "./rewardOffers.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
 import { REWARDS_EVIDENCE_RECEIPT } from "./rewardsEvidenceReceipt.js";
+import { formatRestrictedRewardRate, isRestrictedRewardCurrency, restrictedRewardProgram, withRestrictedRewardCurrency } from "./restrictedRewardCurrencies.js";
 import {
   getCardAnnualFeeEvidenceRuntime,
   getHomeRewardRuleEvidenceRuntime,
@@ -23,11 +24,32 @@ import {
   isRewardsCatalogMutationAuthorized,
 } from "./rewardsCatalogTrust.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
-
+import { getRewardsRecordCoverage } from "./ota/rewardsRecordAdmission.js";
+import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./rewardsDeclaredUniverse.js";
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
 export const REWARD_CARD_PREFERENCES_KEY = "reward-card-preferences";
-
+const unannouncedRotatingQuarter = () => ({ categories: [], status: "tba" });
+const discoverRotatingCalendar = () => ({
+  "2026-Q1": {
+    categories: ["groceries", "wholesale_clubs", "streaming"],
+    source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+    verifiedAt: "2026-04-14",
+  },
+  "2026-Q2": {
+    categories: ["dining", "home_improvement"],
+    source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
+    verifiedAt: "2026-04-14",
+  },
+  "2026-Q3": {
+    categories: ["gas", "transit", "drugstores"],
+    source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
+    verifiedAt: "2026-07-02",
+    notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
+  },
+  "2026-Q4": unannouncedRotatingQuarter(),
+  "2027-Q1": unannouncedRotatingQuarter(),
+});
 const CARD_CATALOG_ALIASES = {
   "amazon prime rewards visa signature": "Prime Visa",
   "amazon prime visa": "Prime Visa",
@@ -270,6 +292,11 @@ function buildRewardReasoning(card, rewardInfo, category, spendAmount = 0) {
   const rate = Number(rewardInfo?.effectiveYield ?? rewardInfo?.multiplier ?? 0);
   const categoryLabel = rewardInfo?.merchantDisplayName || category || "this purchase";
   const annualEstimate = spendAmount > 0 ? ` On a ${spendAmount.toLocaleString("en-US", { style: "currency", currency: "USD" })} purchase, that is about ${(spendAmount * rate / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} in rewards.` : "";
+  if (rewardInfo?.restrictedReward) { // Not cash: the earn at face value and the restriction, never a dollar estimate.
+    const { label } = rewardInfo.restrictedReward;
+    const valuation = Number(rewardInfo.cpp) > 0 ? `${label} are valued at your own ${rewardInfo.cpp}¢ setting in this ranking.` : `${label} are not cash, so they count as no cash value in this ranking.`;
+    return `${cardName} earns ${formatRestrictedRewardRate(rewardInfo.multiplier, rewardInfo.currency)} on ${categoryLabel}. ${valuation}` + (rewardInfo.rewardOffer ? " An activated offer adds its own value." : "");
+  }
   const qualifier = rewardInfo?.rewardOffer
     ? " including an activated offer"
     : rewardInfo?.rotating
@@ -350,25 +377,6 @@ function resolveRewardCategoryForMerchant(category, merchantProfile = {}) {
   const merchantCategory = normalizeRewardCategory(merchantProfile?.rewardCategory);
   if (merchantCategory) return merchantCategory;
   return normalizeRewardCategory(category || "catch-all") || "catch-all";
-}
-
-function normalizeDateKey(value) {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-    const parsed = new Date(trimmed);
-    return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
-  }
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
-}
-
-function wasCardOwnedOn(card, transactionDate) {
-  const transactionKey = normalizeDateKey(transactionDate);
-  const ownedSinceKey = normalizeDateKey(card?.ownedSince);
-  if (!transactionKey || !ownedSinceKey) return true;
-  return ownedSinceKey <= transactionKey;
 }
 
 function safeReadJsonStorage(key) {
@@ -742,10 +750,10 @@ export let REWARDS_CATALOG = {
         verifiedAt: "2026-07-02",
         notes: "Models gas stations and EV charging as gas, public transit directly, and select live entertainment directly. United Way donations are issuer-specific and not a broad reward category.",
       },
-      "2026-Q4": { categories: [], status: "tba" },
+      "2026-Q4": { categories: ["groceries"], source: "https://media.chase.com/news/chase-freedom-2026-q4-categories", verifiedAt: "2026-10-04", notes: "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target. Dining can earn 7% with the permanent dining offer but is not automatically modeled; American Red Cross donations are not a broad category." }, "2027-Q1": unannouncedRotatingQuarter(),
     },
     lastReviewed: "2026-07-02",
-    notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 3x dining/drugstores. Chase Travel portal bookings earn 5x."
+    notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). Q4 2026 dining can earn 7% but its additional quarterly stacking is not automatically modeled. 3x dining/drugstores. Chase Travel portal bookings earn 5x."
   },
   "Chase Freedom Rise": {
     currency: "CHASE_UR",
@@ -770,7 +778,7 @@ export let REWARDS_CATALOG = {
       "2026-Q1": { categories: ["dining"], source: "https://media.chase.com/news/chase-freedom-2026-q1-categories", verifiedAt: "2025-12-15" },
       "2026-Q2": { categories: ["online_shopping", "groceries"], source: "https://media.chase.com/news/chase-freedom-2026-q2-categories", verifiedAt: "2026-03-16" },
       "2026-Q3": { categories: ["gas", "transit", "entertainment"], source: "https://media.chase.com/news/chase-freedom-2026-q3-categories", verifiedAt: "2026-07-10" },
-      "2026-Q4": { categories: [], status: "tba" },
+      "2026-Q4": { categories: ["groceries", "dining"], source: "https://media.chase.com/news/chase-freedom-2026-q4-categories", verifiedAt: "2026-10-04", notes: "Activate by December 14; shared $1,500 quarterly cap. Grocery stores exclude Walmart and Target; American Red Cross donations are not a broad category." }, "2027-Q1": unannouncedRotatingQuarter(),
     },
     source: "https://media.chase.com/news/chase-freedom-2026-q3-categories",
     lastReviewed: "2026-07-10",
@@ -824,11 +832,10 @@ export let REWARDS_CATALOG = {
   },
   "Southwest Rapid Rewards Priority": {
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
-    lastReviewed: "2026-07-27",
-    currency: "SOUTHWEST_RR", "catch-all": 1,
-    bonusRules: [
-      airlineBonus("southwest", 2),
-    ]
+    lastReviewed: "2026-09-11",
+    currency: "SOUTHWEST_RR", "catch-all": 1, gas: 2, dining: 2,
+    bonusRules: [airlineBonus("southwest", 4)],
+    notes: "4x on Southwest Airlines purchases, 2x at gas stations and restaurants, 1x otherwise, per the official product page retained 2026-09-11 (no cap or effective-date qualifier published)."
   },
   "Southwest Rapid Rewards Premier": {
     source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
@@ -1558,12 +1565,12 @@ export let REWARDS_CATALOG = {
     notes: "Saves 10 cents per gallon on regular, mid-grade, and diesel fuel or 12 cents per gallon on Synergy Supreme+; also 5% back on the first $1,200 per year of qualifying non-fuel station purchases. Per-gallon savings and fuel-versus-store item detail cannot be converted safely to a universal percentage, so no automatic rate is modeled."
   },
   "L.L.Bean Mastercard": {
-    currency: "CASH", dining: 2, "catch-all": 1,
+    currency: "LLBEAN_BEAN_BUCKS", dining: 2, "catch-all": 1,
     aliases: ["LL Bean Mastercard", "Citi LL Bean Mastercard"],
-    bonusRules: [{ merchantBrands: ["llbean"], multiplier: 4 }],
+    bonusRules: [{ merchantBrands: ["llbean"], multiplier: 5 }],
     source: "https://www.citi.com/credit-cards/citi-llbean-credit-card",
-    lastReviewed: "2026-07-10",
-    notes: "4% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
+    lastReviewed: "2026-09-12",
+    notes: "5% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
   },
   "My Best Buy Credit Cards": {
     currency: "CASH", "catch-all": 1,
@@ -1614,25 +1621,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02",
     notes: "5% rotating quarterly categories (up to $1,500/quarter, activation required). 1% all else. First-year cashback match doubles all rewards."
   },
@@ -1641,25 +1630,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02",
     notes: "Same as Discover it Cash Back. 5% rotating quarterly categories."
   },
@@ -1682,25 +1653,7 @@ export let REWARDS_CATALOG = {
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
-    rotatingCalendar: {
-      "2026-Q1": {
-        categories: ["groceries", "wholesale_clubs", "streaming"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q2": {
-        categories: ["dining", "home_improvement"],
-        source: "https://www.nerdwallet.com/credit-cards/news/discover-5-percent-bonus-categories-Q2-2026",
-        verifiedAt: "2026-04-14",
-      },
-      "2026-Q3": {
-        categories: ["gas", "transit", "drugstores"],
-        source: "https://www.discover.com/credit-cards/cash-back/cashback-calendar.html",
-        verifiedAt: "2026-07-02",
-        notes: "Models gas stations and EV charging as gas, local commuter transportation as transit, and drugstores directly. Airline purchases are source-confirmed but not modeled as broad travel.",
-      },
-      "2026-Q4": { categories: [], status: "tba" },
-    },
+    rotatingCalendar: discoverRotatingCalendar(),
     lastReviewed: "2026-07-02"
   },
 
@@ -2835,15 +2788,21 @@ export function resolveCatalogCardKey(name, options = {}) {
   return partialMatches[0]?.key || null;
 }
 
-function resolveCatalogRulesByKey(catalogKey, visited = new Set()) {
+function resolveInheritedCatalogRules(catalogKey, visited = new Set()) {
   if (!catalogKey || visited.has(catalogKey)) return null;
   const rules = REWARDS_CATALOG[catalogKey];
   if (!rules || typeof rules !== "object") return null;
   visited.add(catalogKey);
   if (!rules.variantOf) return { ...rules };
   const parentKey = REWARDS_CATALOG[rules.variantOf] ? rules.variantOf : resolveCatalogCardKey(rules.variantOf);
-  const parentRules = resolveCatalogRulesByKey(parentKey, visited);
+  const parentRules = resolveInheritedCatalogRules(parentKey, visited);
   return parentRules ? { ...parentRules, ...rules } : { ...rules };
+}
+
+// The rules a card earns under: a merchant-restricted card (or its variant) earns its program, never cash.
+function catalogParentKey(key) { const parent = REWARDS_CATALOG[key]?.variantOf; return parent ? (REWARDS_CATALOG[parent] ? parent : resolveCatalogCardKey(parent)) : null; }
+function resolveCatalogRulesByKey(catalogKey) {
+  return withRestrictedRewardCurrency(catalogKey, resolveInheritedCatalogRules(catalogKey), catalogParentKey);
 }
 
 export function getResolvedCatalogCard(cardNameOrKey) {
@@ -2939,7 +2898,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     let issuerBoost = null;
     let rateOverrideApplied = false;
 
-    if (cardRules.rotating && catalogKey) {
+    if (cardRules.rotating && catalogKey && options?.verifiedRotatingEligible !== false) {
       const activeCategories = getActiveRotatingCategories(options?.card, catalogKey, options);
       if (activeCategories.has(normalizedCategory)) {
         multiplier = cardRules.rotating;
@@ -3028,8 +2987,9 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       }
     }
 
-    // Calculate effective yield based on point valuation
-    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
+    // Effective yield from the point valuation. A restricted reward is worth 0 unless the person values it: never 1.0.
+    const restrictedProgram = restrictedRewardProgram(currency);
+    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : restrictedProgram ? 0 : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
     const effectiveYield = parseFloat((multiplier * activeCPP).toFixed(2));
 
     return applyRateOverride({
@@ -3055,6 +3015,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       issuerBoostTier: issuerBoost?.tierLabel || null,
       rateAttribution: formatIssuerBoostAttribution(effectiveYield, issuerBoost),
       rateOverrideApplied,
+      restrictedReward: restrictedProgram ? { currency, ...restrictedProgram } : null,
     }, normalizedCategory);
   };
 
@@ -3076,15 +3037,6 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   return applyRateOverride({ multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null }, resolvedCategory);
 }
 
-/**
- * Headless utility to determine the optimal card from a portfolio for a given category.
- * Used by the Transaction Feed to calculate "Missed Opportunities" and show "Best Card" taglets.
- * @param {Array} cards The user's active credit card portfolio.
- * @param {string} category The predicted purchase category.
- * @param {object} customValuations Optional user overrides for cents-per-point.
- * @param {object} usedCaps Optional object mapping cardId to used cap amounts.
- * @param {number} spendAmount Optional spend amount to account for caps.
- */
 export function rankOptimalCards(cards, category, customValuations = {}, options = {}) {
   if (!cards || cards.length === 0 || !category) return null;
   const usedCaps = options?.usedCaps || {};
@@ -3102,13 +3054,19 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantIdentity);
   const manualPreview = options?.evidenceMode === "manual-preview";
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
-
-  const scored = cards.map(card => {
-    if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
-    if (!wasCardOwnedOn(card, options?.transactionDate)) return null;
+  const declaredCards = manualPreview
+    ? cards.filter((card) => wasRewardsCardOwnedOn(card, options?.transactionDate))
+    : resolveTransactionTimeRewardsUniverse(cards, options?.transactionDate, resolveCatalogCardKey);
+  if (!declaredCards) return null;
+  if (!manualPreview && declaredCards.some((card) =>
+    !getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate,
+      { transactionDate: options?.transactionDate })?.eligible)) return null;
+  const scored = declaredCards.map(card => {
+    if (manualPreview && isRewardsCatalogCardDiscontinued(card?.name)) return null;
     const rewardRuleEvidence = manualPreview
       ? null
-      : getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate);
+      : getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate,
+        { transactionDate: options?.transactionDate });
     if (!manualPreview && !rewardRuleEvidence?.eligible) return null;
     const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = card || {};
     const rankingCard = manualPreview ? card : evidenceSafeCard;
@@ -3122,6 +3080,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
           issuerBoosts: {},
           merchantIdentity,
           rotatingCategories: null,
+          verifiedRotatingEligible: rewardRuleEvidence.rotatingEligible,
         };
     const rewardInfo = getCardMultiplier(
       card.name,
@@ -3194,6 +3153,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       rateAttribution: rewardInfo.rateAttribution,
       issuerBoostApplied: rewardInfo.issuerBoostApplied,
       rateOverrideApplied: rewardInfo.rateOverrideApplied,
+      restrictedReward: rewardInfo.restrictedReward ?? null,
       rotating: rewardInfo.rotating,
       choiceBonus: rewardInfo.choiceBonus,
       highestSpendActive: rewardInfo.highestSpendActive,
@@ -3280,7 +3240,7 @@ export function resetRewardsCatalogToBundled() {
   activeRewardsEvidenceReceipt = REWARDS_EVIDENCE_RECEIPT;
 }
 
-export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date()) {
+export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date(), options = {}) {
   return getHomeRewardRuleEvidenceRuntime({
     cardNameOrKey,
     referenceDate,
@@ -3290,6 +3250,7 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
     resolveCatalogRulesByKey,
     getRewardsDecisionBindingFailure,
     getCurrentRewardQuarter,
+    transactionDate: options.transactionDate,
   });
 }
 
@@ -3306,12 +3267,13 @@ export function getCardAnnualFeeEvidence(cardNameOrKey, referenceDate = new Date
 }
 
 export function getVerifiedCardMultiplier(card, category, options = {}) {
-  if (!isDecisionSectionRuntimeAuthorized("VALUATIONS")) return null;
   const sourceCard = typeof card === "string" ? { name: card } : card;
   const cardName = String(sourceCard?.name || "").trim();
   const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
-  const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate);
+  const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate, { transactionDate: options?.transactionDate });
   if (!rewardRuleEvidence.eligible) return null;
+  if (rewardRuleEvidence.currency !== "CASH" && !isRestrictedRewardCurrency(rewardRuleEvidence.currency)
+    && !isDecisionSectionRuntimeAuthorized("VALUATIONS")) return null;
 
   const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = sourceCard || {};
   const rewardInfo = getCardMultiplier(cardName, category, {}, {
@@ -3320,6 +3282,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
     card: evidenceSafeCard,
     issuerBoosts: {},
     rotatingCategories: null,
+    verifiedRotatingEligible: rewardRuleEvidence.rotatingEligible,
   });
   return {
     ...rewardInfo,
@@ -3332,7 +3295,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
 export function getBuiltInRewardsCatalogMetadata() {
   return { ...REWARDS_CATALOG_METADATA };
 }
-
+export function getBuiltInRewardsCatalog() { return structuredClone(BUNDLED_REWARDS_CATALOG); }
 export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate = new Date()) {
   if (!Array.isArray(cards) || cards.length === 0) return [];
   const missing = new Set();
@@ -3350,6 +3313,7 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
+  const coverage = getRewardsRecordCoverage(BUNDLED_REWARDS_CATALOG);
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
     version: REWARDS_CATALOG_METADATA.builtInVersion,
@@ -3360,12 +3324,13 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
     status: "unverified",
     isStale: true,
     evidenceAuthoritative: false,
-    label: "Evidence incomplete",
+    label: `${coverage.eligible} of ${coverage.denominator} verified`,
+    coverage,
     rotatingGaps,
     currentQuarter: getCurrentRewardQuarter(referenceDate),
     detail: rotatingGaps.length > 0
       ? `Current-quarter rotating categories are unverified for ${rotatingGaps.join(", ")}.`
-      : "Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.",
+      : `${coverage.eligible} of ${coverage.denominator} rewards records have current authorization. Automatic comparisons require every wallet record.`,
   };
 }
 

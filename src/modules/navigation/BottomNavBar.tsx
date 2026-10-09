@@ -242,10 +242,10 @@ export default function BottomNavBar({
               >
                 <span
                   style={{
-                    fontSize: 10,
+                    fontSize: 10.5,
                     fontWeight: active ? 850 : 700,
                     letterSpacing: "0.01em",
-                    opacity: active ? 1 : 0.78,
+                    opacity: 1,
                     transition: motionTransition(["opacity", "color"], T.motion.fastMs),
                     whiteSpace: "nowrap",
                   }}

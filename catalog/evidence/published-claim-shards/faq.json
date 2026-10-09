@@ -1710,7 +1710,7 @@
     {
       "claimId": "product:329927cf85b034d68ef102c8e4abc2b9",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -1753,19 +1753,39 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
       "claimId": "product:346bc914a58db5d965b007891f1adac8",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -1808,13 +1828,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -4075,7 +4115,7 @@
     {
       "claimId": "product:7d62f415037ef38d737d7c67dfa24443",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -4118,13 +4158,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -4295,7 +4355,7 @@
     {
       "claimId": "product:81564ceaa8bb20e20dad72111a8658f8",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -4338,13 +4398,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -5495,17 +5575,22 @@
           "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-faq-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
       "claimId": "product:a5e35c9745c1a80902a9dbf115680686",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -5548,13 +5633,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {
@@ -6760,11 +6865,66 @@
           "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/trial.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/referral.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "worker/src/routes/trialRoutes.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "worker/src/routes/referralRoutes.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription.test.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/trial.test.ts",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "worker/src/routes/trialRoutes.test.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "worker/src/routes/referralRoutes.test.js",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-07",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-14",
       "status": "current"
     },
     {
@@ -7090,11 +7250,16 @@
           "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "site/img/share-faq-dark-20260716-3.png",
+          "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-08",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-15",
       "status": "current"
     },
     {
@@ -7815,7 +7980,7 @@
     {
       "claimId": "product:ed5f7fdda5cddecbd2f8b68410f5786a",
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
-      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
       "deliveryTarget": "pages",
       "sourcePath": "site/faq.html",
       "canonicalLocator": {
@@ -7858,13 +8023,33 @@
       "primarySourceRefs": [
         {
           "kind": "repo",
+          "ref": "src/modules/planCatalog.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/tiers.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/subscription/gating.js",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
+          "ref": "src/modules/tabs/HistoryTab.tsx",
+          "role": "primary"
+        },
+        {
+          "kind": "repo",
           "ref": "site/faq.html",
           "role": "primary"
         }
       ],
-      "verifiedAt": "2026-07-25",
+      "verifiedAt": "2026-10-04",
       "effectiveFrom": "2026-07-25",
-      "expiresAt": "2026-08-01",
+      "expiresAt": "2026-10-11",
       "status": "current"
     },
     {

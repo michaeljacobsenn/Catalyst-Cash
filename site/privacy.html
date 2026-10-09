@@ -85,13 +85,13 @@
                 Catalyst Cash backend proxy to the selected model provider. Card names, merchant context, and
                 money amounts may be included so answers stay specific; private account identifiers and access
                 details are left out. Your raw financial payloads are not stored on our servers. The backend logs
-                a short scrubbed excerpt of the AI response (up to 600 characters) for service reliability; this
-                fragment never contains account numbers, balances, or other raw financial data. The backend also
+                a short response excerpt (up to 600 characters) for service reliability after redacting
+                common account-number, Social Security number, and money-amount patterns. The backend also
                 keeps daily usage counts for AI requests and Plaid refreshes by internal user ID so we can monitor
                 costs and abuse without storing prompts, responses, or raw financial payloads in the usage
                 tracker.
             </p>
-            <p class="legal-meta">Effective date: 2026-03-05 | Last updated: 2026-06-29</p>
+            <p class="legal-meta">Effective date: 2026-03-05 | Last updated: 2026-10-04</p>
         </header>
 
         <section class="section" aria-label="Privacy summary">
@@ -173,8 +173,8 @@
                             <li>OpenAI may retain API abuse-monitoring logs for up to 30 days unless a longer
                                 period is legally required. Catalyst also logs only the short scrubbed response
                                 excerpt described below for reliability.</li>
-                            <li>Your raw financial payload is not stored on our servers. A short scrubbed excerpt
-                                of the AI response (up to 600 characters, no account numbers or balances) is
+                            <li>Your raw financial payload is not stored on our servers. A short response excerpt
+                                (up to 600 characters, with common sensitive-number patterns redacted) is
                                 logged for service reliability analysis and automatically purged after 30 days on
                                 a rolling basis.</li>
                             <li>For cost and abuse monitoring, the backend records daily aggregate AI usage by

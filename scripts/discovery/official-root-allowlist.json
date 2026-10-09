@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "type": "official-index-discovery-allowlist",
+  "status": "PROPOSED",
+  "live": false,
+  "notes": [
+    "Every host below is an issuer domain already observed on an existing bound record in Testing and QA/diagnostic-correction-20260908/cohort-manifest.json. Hosts are search seeds only; they are never a record's evidence.",
+    "Index roots are the issuer's own product-listing paths under those observed hosts. A root is a place to look, not a proven index; a root that does not resolve under its declared authority yields UNRESOLVED, never a guess.",
+    "Issuers with no observed official host in the cohort manifest are deliberately absent. Adding one requires an observed or separately established official domain, not recall.",
+    "This allowlist authorizes nothing. Live acquisition, paid execution and record binding all remain unauthorized.",
+    "rosterLabels bind an issuer to its exact label in catalog/sections/issuer-card-picker.json, so a local identity seed can reach a declared official index. An issuer the roster names but this allowlist does not declare has no index root, and its seeded records stay outside any batch."
+  ],
+  "issuers": [
+    {
+      "issuerId": "american-express",
+      "identityTokens": [
+        "american express"
+      ],
+      "rosterLabels": [
+        "American Express"
+      ],
+      "allowedHosts": [
+        "www.americanexpress.com"
+      ],
+      "observedHostBasis": [
+        "www.americanexpress.com"
+      ],
+      "indexRoots": [
+        "https://www.americanexpress.com/us/credit-cards/",
+        "https://www.americanexpress.com/en-us/business/credit-cards/"
+      ]
+    },
+    {
+      "issuerId": "bank-of-america",
+      "identityTokens": [
+        "bank of america"
+      ],
+      "rosterLabels": [
+        "Bank of America"
+      ],
+      "allowedHosts": [
+        "www.bankofamerica.com",
+        "business.bankofamerica.com"
+      ],
+      "observedHostBasis": [
+        "www.bankofamerica.com",
+        "business.bankofamerica.com"
+      ],
+      "indexRoots": [
+        "https://www.bankofamerica.com/credit-cards/",
+        "https://business.bankofamerica.com/en/credit-cards/"
+      ]
+    },
+    {
+      "issuerId": "chase",
+      "identityTokens": [
+        "chase"
+      ],
+      "rosterLabels": [
+        "Chase"
+      ],
+      "allowedHosts": [
+        "www.chase.com",
+        "creditcards.chase.com"
+      ],
+      "observedHostBasis": [
+        "www.chase.com",
+        "creditcards.chase.com"
+      ],
+      "indexRoots": [
+        "https://www.chase.com/personal/credit-cards/",
+        "https://creditcards.chase.com/"
+      ]
+    },
+    {
+      "issuerId": "citi",
+      "identityTokens": [
+        "citi"
+      ],
+      "rosterLabels": [
+        "Citi"
+      ],
+      "allowedHosts": [
+        "www.citi.com"
+      ],
+      "observedHostBasis": [
+        "www.citi.com"
+      ],
+      "indexRoots": [
+        "https://www.citi.com/credit-cards/"
+      ]
+    },
+    {
+      "issuerId": "wells-fargo",
+      "identityTokens": [
+        "wells fargo"
+      ],
+      "rosterLabels": [
+        "Wells Fargo"
+      ],
+      "allowedHosts": [
+        "creditcards.wellsfargo.com"
+      ],
+      "observedHostBasis": [
+        "creditcards.wellsfargo.com"
+      ],
+      "indexRoots": [
+        "https://creditcards.wellsfargo.com/"
+      ]
+    },
+    {
+      "issuerId": "us-bank",
+      "identityTokens": [
+        "us bank"
+      ],
+      "rosterLabels": [
+        "US Bank"
+      ],
+      "allowedHosts": [
+        "www.usbank.com"
+      ],
+      "observedHostBasis": [
+        "www.usbank.com"
+      ],
+      "indexRoots": [
+        "https://www.usbank.com/credit-cards/",
+        "https://www.usbank.com/business-banking/business-credit-cards/"
+      ]
+    },
+    {
+      "issuerId": "capital-one",
+      "identityTokens": [
+        "capital one"
+      ],
+      "rosterLabels": [
+        "Capital One"
+      ],
+      "allowedHosts": [
+        "www.capitalone.com"
+      ],
+      "observedHostBasis": [
+        "www.capitalone.com"
+      ],
+      "indexRoots": [
+        "https://www.capitalone.com/credit-cards/",
+        "https://www.capitalone.com/small-business/credit-cards/"
+      ]
+    }
+  ]
+}

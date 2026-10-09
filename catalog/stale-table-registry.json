@@ -85,6 +85,216 @@
       "coverageRole": "DERIVED"
     },
     {
+      "path": "shared/a6AuthorityRevocation.js",
+      "binding": "CONTROL_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority control key set is deterministic revocation and supersession protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "AUTHORITY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority document key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "NESTED_CLAIM_9D52ED4A322A35CFB4A0",
+      "kind": "claim",
+      "locator": "\"APPROVE_CATALOG_RECORD\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority approval action is a deterministic protocol value governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_BUDGET_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority budget key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority policy key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_ROLE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority role policy key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "POLICY_VALIDITY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority validity key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "ROLE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 authority role authorization key set is deterministic protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6BoundedPilotAuthority.js",
+      "binding": "WATCHER_ENVIRONMENT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 watcher environment key set is deterministic issuance policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "AUTHORIZATION_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing authorization key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "ROLE_KEY_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing role-key key set (each scoped standing credential the policy pins: capability, credential, principal, public key, trust store and validity) is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "STANDING_CAPABILITY",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 capture standing capability name that every pinned standing key and standing authorization must declare (and the official-host keys never carry) is a deterministic authorization protocol value governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6CaptureStandingPolicy.js",
+      "binding": "STANDING_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 standing policy key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-09-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6FreshnessCapacity.js",
+      "binding": "A6_FRESHNESS_CAPACITY",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The directly approved103-start reservation is deterministic acquisition authorization policy within the existing1250 ceiling and October7 expiry; all immutable usage and existing pilot limits are preserved. It supplies no external catalog fact or execution authority.",
+      "reviewedAt": "2026-10-05",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6PilotScopes.js",
+      "binding": "A6_PILOT_SCOPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The approved A6 pilot capture scopes (each a name, its exact record identities, authorization decision, campaign namespace and committed manifest file) are deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; they name which catalog records a bounded pilot may capture and contain no external catalog fact.",
+      "reviewedAt": "2026-09-30",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "RECEIPT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness record-judge receipt key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "REPORT_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness report key set is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG and contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "SCOPED_CAPTURE_LIVENESS_SCOPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The approved scoped capture-liveness scopes (the approved pilot scopes whose A6 issue and supersede checks may accept scoped capture liveness in place of full-controller liveness) are deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; they name which approved pilot scope may use it and contain no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "SEMANTIC_SOURCE_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The A6 scoped capture-liveness semantic-proof source key set (the hashes and URL a record-judge acknowledgement binds for each source) is deterministic authorization protocol policy governed by APP_RUNTIME_CONFIG; the source values themselves are recomputed from the registered sources and the key set contains no external catalog fact.",
+      "reviewedAt": "2026-10-01",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/catalogSigningKeys.js",
       "binding": "PINNED_CATALOG_PUBLIC_KEYS",
       "kind": "table",
@@ -94,6 +304,17 @@
       "coverageRole": "CANONICAL_DETERMINISTIC",
       "reason": "AST-discovered semantic table is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "shared/catalogValueHash.js",
+      "binding": "NATIVE_DERIVED_PROVENANCE_TYPES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
     },
     {
       "path": "shared/financialPolicy.js",
@@ -512,6 +733,52 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/recordAvailability.js",
+      "binding": "NESTED_CLAIM_76DC4E99A69FE60A49B0",
+      "kind": "claim",
+      "locator": "\"trusted rewards baseline is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "NESTED_CLAIM_A97ED7073F09F6D62F76",
+      "kind": "claim",
+      "locator": "\"trusted rewards baseline record closure is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "REWARDS_CARD_RECORD_DENOMINATOR",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/recordAvailability.js",
+      "binding": "REWARDS_RECORD_DENOMINATOR",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
       "path": "shared/recordCurrentness.js",
       "binding": "DECISION_SECTION_SURFACES",
       "kind": "table",
@@ -557,6 +824,17 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/restrictedRewardPrograms.js",
+      "binding": "RESTRICTED_REWARD_CURRENCIES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_FACT",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
       "path": "shared/retirementPublicBenefitPolicy.js",
       "binding": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
       "kind": "table",
@@ -566,6 +844,53 @@
       "reason": "AST-discovered semantic fact is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-26",
       "coverageRole": "CANONICAL_FACT"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "CAPABILITY_TYPE",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "NESTED_CLAIM_0153A85570F6218F155A",
+      "kind": "claim",
+      "locator": "\"PER_RECORD rewards payload binding is invalid\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordCapability.js",
+      "binding": "NESTED_CLAIM_024602947F4241A2A5CE",
+      "kind": "claim",
+      "locator": "\"PER_RECORD rewards authorization is not present\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "shared/rewardsRecordIdentity.js",
+      "binding": "NESTED_CLAIM_BCD721BFA1594AEB3A58",
+      "kind": "claim",
+      "locator": "\"abstract rewards templates are not independent catalog records\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/App.tsx",
@@ -2375,15 +2700,11 @@
       "binding": "AUDIT_ACCURACY_PREFERENCE_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "AUDIT_ACCURACY_PREFERENCE_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "AUDIT_ACCURACY_PREFERENCE_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/dashboard/dailyBrief.js",
@@ -4909,21 +5230,6 @@
     },
     {
       "path": "src/modules/hooks/useSwipeGesture.ts",
-      "binding": "DISMISS_THRESHOLD",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "DISMISS_THRESHOLD is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
-      "path": "src/modules/hooks/useSwipeGesture.ts",
       "binding": "NESTED_CLAIM_0DB0861C8F502E5B3E7E",
       "kind": "claim",
       "scope": "auto",
@@ -4933,21 +5239,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/hooks/useSwipeGesture.ts",
-      "binding": "VELOCITY_THRESHOLD",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "VELOCITY_THRESHOLD is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/householdSync.js",
@@ -7670,15 +7961,11 @@
       "binding": "DB_KEY_HAS_RATED",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "DB_KEY_HAS_RATED is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "DB_KEY_HAS_RATED is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/ratePrompt.js",
@@ -7708,15 +7995,11 @@
       "binding": "RATE_PROMPT_EVENT",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "RATE_PROMPT_EVENT is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "RATE_PROMPT_EVENT is a runtime event-name protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks publisher and listener compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/recoveryVault.js",
@@ -8194,6 +8477,18 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "src/modules/restrictedRewardCurrencies.js",
+      "binding": "NESTED_CLAIM_C603EEAC8E458ACB03F3",
+      "kind": "claim",
+      "locator": "`${rateNumber(multiplier)}% in ${program.label} (${program.redeemableAt} only)`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
       "path": "src/modules/revenuecat.js",
       "binding": "NESTED_CLAIM_C61C2EBA375441A23A7C",
       "kind": "claim",
@@ -8322,15 +8617,11 @@
       "binding": "REWARD_RATE_CORRECTIONS_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "REWARD_RATE_CORRECTIONS_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "REWARD_RATE_CORRECTIONS_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/rewardRateOverrides.ts",
@@ -8375,21 +8666,6 @@
       "reviewedAt": "2026-07-25",
       "kind": "table",
       "coverageRole": "CANONICAL_DETERMINISTIC"
-    },
-    {
-      "path": "src/modules/rewards/CatalogFreshnessPill.tsx",
-      "binding": "catalogUpdateToastShown",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "This mutable one-session toast guard is transient UI state and cannot assert a maintained catalog or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/rewards/CatalogFreshnessPill.tsx",
@@ -8681,6 +8957,18 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_4BF4C12E68015500214F",
+      "kind": "claim",
+      "locator": "`${label} are valued at your own ${rewardInfo.cpp}¢ setting in this ranking.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
       "binding": "NESTED_CLAIM_572951BD2849BD6BC0E4",
       "kind": "claim",
       "scope": "auto",
@@ -8705,6 +8993,18 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_7ABB46B9E2F5D0760703",
+      "kind": "claim",
+      "locator": "`${coverage.eligible} of ${coverage.denominator} rewards records have current authorization. Automatic comparisons require every wallet record.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
       "binding": "NESTED_CLAIM_AD502FA7DD7F459BA4FC",
       "kind": "claim",
       "scope": "auto",
@@ -8714,18 +9014,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_B7DA920A6BD8D52DD624",
-      "kind": "claim",
-      "locator": "\"Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.\"",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -8870,15 +9158,11 @@
       "binding": "ACTIVE_OFFERS_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "ACTIVE_OFFERS_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "ACTIVE_OFFERS_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/rewardsDecisionContext.ts",
@@ -8905,21 +9189,6 @@
       "coverageRole": "DERIVED"
     },
     {
-      "path": "src/modules/rewardsDecisionContext.ts",
-      "binding": "SIGNUP_BONUSES_KEY",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUSES_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
       "path": "src/modules/rewardsEvidenceReceipt.js",
       "binding": "REWARDS_EVIDENCE_RECEIPT",
       "kind": "table",
@@ -8929,6 +9198,28 @@
       "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-27",
       "coverageRole": "DERIVED"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "HISTORICAL_V5_REWARDS_EVIDENCE_OBSERVATIONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "HISTORICAL_V5_REWARDS_EVIDENCE_RECEIPT_HASHES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -8969,13 +9260,13 @@
       "path": "src/modules/rewardsEvidenceRuntime.js",
       "binding": "NESTED_CLAIM_0FC6DA71B41F3F70E933",
       "kind": "claim",
-      "locator": "{\n    eligible: true,\n    cardKey,\n    annualFee,\n    sourceUrl: receiptRow.resolvedRow.source,\n    evidenceObservedAt: receiptRow.observedAt,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n  }",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    annualFee,\n    sourceUrl: receiptSourceUrl(receiptRow),\n    evidenceObservedAt: receiptRow.observedAt,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n  }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -9039,18 +9330,6 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_2FE99DAC49EFE27A1BBA",
-      "kind": "claim",
-      "locator": "{\n      eligible: false,\n      cardKey: null,\n      annualFee: null,\n      reason: \"record_currentness_not_authorized\",\n    }",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "REWARDS_CATALOG",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
-    },
-    {
-      "path": "src/modules/rewardsEvidenceRuntime.js",
       "binding": "NESTED_CLAIM_36C15F4AE3EC7142CCA6",
       "kind": "claim",
       "locator": "{ eligible: false, cardKey, annualFee: null, reason: freshnessFailure }",
@@ -9072,6 +9351,18 @@
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceRuntime.js",
+      "binding": "NESTED_CLAIM_51F542405B6CA26A0A63",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, annualFee: null, reason: \"record_currentness_not_authorized\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -9099,15 +9390,15 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_B3DC1C55CC30F3423F64",
+      "binding": "NESTED_CLAIM_C31044194576DAC30C09",
       "kind": "claim",
-      "locator": "{\n    eligible: true,\n    cardKey,\n    currency,\n    ruleSourceUrl: receiptRow.resolvedRow.source,\n    ruleReviewedAt: receiptRow.observedAt.slice(0, 10),\n    evidenceObservedAt: receiptRow.observedAt,\n    evidenceAlgorithmVersion: receipt.algorithmVersion,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n    sourcePolicyHash: receiptRow.sourcePolicyHash,\n    valuationSourceUrl: null,\n    valuationReviewedAt: null,\n  }",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    currency,\n    ruleSourceUrl: receiptSourceUrl(receiptRow),\n    ruleReviewedAt: receiptRow.observedAt.slice(0, 10),\n    evidenceObservedAt: receiptRow.observedAt,\n    evidenceAlgorithmVersion: receipt.algorithmVersion,\n    rowFactHash: receiptRow.rowFactHash,\n    claimSetHash: receiptRow.claimSetHash,\n    sourcePolicyHash: receiptRow.sourcePolicyHash,\n    currentQuarter,\n    rotatingEligible,\n    valuationSourceUrl: null,\n    valuationReviewedAt: null,\n  }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
@@ -9123,27 +9414,26 @@
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_CF66FC6B5A8CA35D0821",
+      "binding": "NESTED_CLAIM_DA4DE20CE3947651831F",
       "kind": "claim",
-      "locator": "{ eligible: false, cardKey: null, reason: \"record_currentness_not_authorized\" }",
+      "locator": "{ eligible: false, cardKey, reason: \"record_currentness_not_authorized\" }",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
       "coverageRole": "DERIVED",
       "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/rewardsEvidenceRuntime.js",
-      "binding": "NESTED_CLAIM_E8400284CFFA4AD116A0",
-      "kind": "claim",
-      "locator": "{ eligible: false, cardKey, currency, reason: \"rotating_rule_unverified\" }",
+      "binding": "SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS",
+      "kind": "table",
       "scope": "auto",
       "disposition": "owned",
       "surface": "REWARDS_CATALOG",
-      "coverageRole": "DERIVED",
-      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
-      "reviewedAt": "2026-07-28"
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-25"
     },
     {
       "path": "src/modules/rewardsHistory.ts",
@@ -9161,30 +9451,22 @@
       "binding": "REWARDS_HISTORY_UPDATED_EVENT",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "REWARDS_HISTORY_UPDATED_EVENT is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "REWARDS_HISTORY_UPDATED_EVENT is a runtime event-name protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks publisher and listener compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/rewardsRuntime.js",
       "binding": "REWARDS_RUNTIME_UPDATED_EVENT",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "REWARDS_RUNTIME_UPDATED_EVENT is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "REWARDS_RUNTIME_UPDATED_EVENT is a runtime event-name protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks publisher and listener compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/sectionFrame.ts",
@@ -10275,30 +10557,22 @@
       "binding": "SIGNUP_BONUS_NOTIFIED_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUS_NOTIFIED_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "SIGNUP_BONUS_NOTIFIED_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/signupBonusCleanup.js",
       "binding": "SIGNUP_BONUSES_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUSES_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "SIGNUP_BONUSES_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/signupBonuses.ts",
@@ -10317,30 +10591,22 @@
       "binding": "SIGNUP_BONUS_ARCHIVE_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUS_ARCHIVE_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "SIGNUP_BONUS_ARCHIVE_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/signupBonuses.ts",
       "binding": "SIGNUP_BONUSES_UPDATED_EVENT",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUSES_UPDATED_EVENT is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "SIGNUP_BONUSES_UPDATED_EVENT is a runtime event-name protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks publisher and listener compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/signupBonusPayoutEvidence.ts",
@@ -10486,15 +10752,11 @@
       "binding": "KC_AUDIT_STATE_KEY",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "KC_AUDIT_STATE_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "KC_AUDIT_STATE_KEY is a persisted storage-key protocol identifier owned by APP_RUNTIME_CONFIG; its literal value is app-canonical and renaming it breaks stored-data compatibility, so it must pass that surface's parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/subscription.js",
@@ -10854,21 +11116,6 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
-      "path": "src/modules/tabs/addAccount/constants.ts",
-      "binding": "SHEET_DISMISS_THRESHOLD_PX",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "SHEET_DISMISS_THRESHOLD_PX is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
       "path": "src/modules/tabs/AddAccountSheet.tsx",
       "binding": "NESTED_CLAIM_1DC277B8EA25C1595F0A",
       "kind": "claim",
@@ -10903,6 +11150,30 @@
       "coverageRole": "DERIVED",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/tabs/aiChat/cardBrief.ts",
+      "binding": "NESTED_CLAIM_BF88B260613A3ADF343F",
+      "kind": "claim",
+      "locator": "false",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "src/modules/tabs/aiChat/dataProjection.ts",
+      "binding": "NESTED_CLAIM_7F0F1E62D564B9E93EE7",
+      "kind": "claim",
+      "locator": "\"Only rewards authorization status was sent because the request was not recognized; ask a clarifying question.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
     },
     {
       "path": "src/modules/tabs/aiChat/dataProjection.ts",
@@ -11075,21 +11346,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/tabs/AuditTab.tsx",
-      "binding": "AUDIT_CONTENT_TOP_RESERVE_PX",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "AUDIT_CONTENT_TOP_RESERVE_PX is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/tabs/AuditTab.tsx",
@@ -11661,6 +11917,18 @@
     },
     {
       "path": "src/modules/tabs/cardWizard/resultSurface.tsx",
+      "binding": "NESTED_CLAIM_53F1A4BB2AF32F127686",
+      "kind": "claim",
+      "locator": "`${restricted.label}: ${restricted.redeemableAt} only, ${Number(winner.cpp) > 0 ? `valued at your ${formatRewardNumber(winner.cpp)}¢ setting` : \"counted as no cash value\"}`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
+      "path": "src/modules/tabs/cardWizard/resultSurface.tsx",
       "binding": "NESTED_CLAIM_5F12C648E72CC85B89A2",
       "kind": "claim",
       "scope": "auto",
@@ -12204,21 +12472,6 @@
     },
     {
       "path": "src/modules/tabs/InputForm.tsx",
-      "binding": "AUDIT_SETUP_SECTION_GAP",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "AUDIT_SETUP_SECTION_GAP is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
-      "path": "src/modules/tabs/InputForm.tsx",
       "binding": "NESTED_CLAIM_1C8C6898723E6EB85DBD",
       "kind": "claim",
       "scope": "auto",
@@ -12350,21 +12603,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/tabs/inputForm/DebtBalancesSection.tsx",
-      "binding": "DEBT_ROW_GRID",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "DEBT_ROW_GRID is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/tabs/inputForm/DebtBalancesSection.tsx",
@@ -13332,45 +13570,33 @@
       "binding": "SAVINGS_OUTCOME_READ_ERROR",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "SAVINGS_OUTCOME_READ_ERROR is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "SAVINGS_OUTCOME_READ_ERROR is user-visible copy derived from renewal savings verification state and owned by HARDCODED_APP_FACTUAL_CLAIMS; wording changes must pass that surface's evidence, parity, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
       "binding": "SAVINGS_OUTCOME_SHADOW_ERROR",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "SAVINGS_OUTCOME_SHADOW_ERROR is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "SAVINGS_OUTCOME_SHADOW_ERROR is user-visible copy derived from renewal savings verification state and owned by HARDCODED_APP_FACTUAL_CLAIMS; wording changes must pass that surface's evidence, parity, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
       "binding": "SAVINGS_OUTCOME_WRITE_ERROR",
       "kind": "claim",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "SAVINGS_OUTCOME_WRITE_ERROR is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "SAVINGS_OUTCOME_WRITE_ERROR is user-visible copy derived from renewal savings verification state and owned by HARDCODED_APP_FACTUAL_CLAIMS; wording changes must pass that surface's evidence, parity, and currentness gates.",
+      "reviewedAt": "2026-09-03",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "src/modules/tabs/RenewalsTab.tsx",
@@ -14398,36 +14624,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-26",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/tabs/rewardsCompactRecords.ts",
-      "binding": "REWARDS_SECTION_CONTENT_GAP",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "REWARDS_SECTION_CONTENT_GAP is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
-      "path": "src/modules/tabs/rewardsCompactRecords.ts",
-      "binding": "REWARDS_SECTION_SPACING",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "REWARDS_SECTION_SPACING is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/tabs/RewardsHistory.tsx",
@@ -15714,21 +15910,6 @@
       "coverageRole": "DERIVED"
     },
     {
-      "path": "src/modules/tabs/setupWizard/primitives.tsx",
-      "binding": "NATIVE_SELECT_THRESHOLD",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "NATIVE_SELECT_THRESHOLD is an explicit local algorithm or transient runtime control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
-    },
-    {
       "path": "src/modules/tabs/setupWizard/setupDefaults.ts",
       "binding": "INITIAL_VALUE_ORIGINS",
       "kind": "table",
@@ -16097,21 +16278,6 @@
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25",
       "coverageRole": "DERIVED"
-    },
-    {
-      "path": "src/modules/tabs/SignupBonusPanel.tsx",
-      "binding": "SIGNUP_BONUS_NOTIFIED_KEY",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "protocol-schema",
-      "reason": "SIGNUP_BONUS_NOTIFIED_KEY is an explicit internal protocol or compatibility vocabulary governed by code and schema tests, not external catalog upkeep.",
-      "reviewedAt": "2026-07-25",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-08-24"
     },
     {
       "path": "src/modules/tabs/SignupBonusPayoutSheet.tsx",
@@ -19024,15 +19190,156 @@
       "coverageRole": "DERIVED"
     },
     {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "GENERIC_PRODUCT_WORDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_02ABE1B59493CDB0440B",
+      "kind": "claim",
+      "locator": "return `${possessive(target)} rewards facts are unavailable because current authorized evidence is not available.`;",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_0C68C7A18FBC33D9083B",
+      "kind": "claim",
+      "locator": "`Rewards comparison authority: CLOSED (${wallet} eligible; ${global}). Do not rank cards, name a best card, or recommend one card over another. Available earn details are single-card facts only.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_1C46DB77D14932B67B94",
+      "kind": "claim",
+      "locator": "`I can share current facts for an individually verified card, but I cannot rank this wallet or name a best card because only ${eligible} of ${total} wallet cards have current authorized rewards evidence. Cards without current evidence remain unavailable rather than being treated as weaker or absent.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_25D8925283A3B290FDF4",
+      "kind": "claim",
+      "locator": "`paid in ${program.label}, redeemable only at ${program.redeemableAt} (not cash; no cash value)`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-24"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_2FA4CB0CDF6E252747C2",
+      "kind": "claim",
+      "locator": "`${possessive(target)} current authorized rewards facts are: ${facts.join(\"; \")}.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_6C6AE19F8A924DC601B4",
+      "kind": "claim",
+      "locator": "`${possessive(target)} annual fee is unavailable because current authorized evidence is not available.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_BCD991A3C5E4A5671570",
+      "kind": "claim",
+      "locator": "`${possessive(target)} current authorized annual fee is ${fee} ${financialBrief?.currencyCode || \"USD\"}.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/rewardsComparisonGuardrail.js",
+      "binding": "NESTED_CLAIM_C40DFB8ED953747FABD4",
+      "kind": "claim",
+      "locator": "facts.length > 0\n    ? `${possessive(target)} current authorized rewards facts are: ${facts.join(\"; \")}.`\n    : `${possessive(target)} rewards facts are unavailable because current authorized evidence is not available.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-09-13"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "A6_AUTHORITY_ISSUANCE_BINDING_NAMES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "The optional A6 issuance binding names are a deterministic runtime-configuration cohort governed by APP_RUNTIME_CONFIG.",
+      "reviewedAt": "2026-09-15",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "CATALOG_READINESS_WORKER_BINDING_NAMES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CATALOG_READINESS_WORKER_BINDING_NAMES is the governed semantic replica of its exact canonical collection signal.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "REPLICA",
+      "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "CORE_LIVENESS_WORKER_SECRET_NAMES",
+      "kind": "table",
+      "scope": "manual",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CORE_LIVENESS_WORKER_SECRET_NAMES is the explicit core liveness leaf cohort governed by APP_RUNTIME_CONFIG.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "worker/src/lib/runtimeConfig.js",
       "binding": "REQUIRED_WORKER_SECRETS",
       "kind": "table",
       "scope": "auto",
       "disposition": "owned",
       "surface": "APP_RUNTIME_CONFIG",
-      "reason": "REQUIRED_WORKER_SECRETS changes catalog-control runtime, readiness, integrity, or security behavior governed by APP_RUNTIME_CONFIG; it must pass that surface's parity and currentness gates.",
-      "reviewedAt": "2026-07-25",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
+      "reason": "REQUIRED_WORKER_SECRETS is the derived union of the governed core-liveness and catalog-readiness leaf cohorts.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "worker/src/lib/subscriptionSavingsAi.js",
@@ -20445,6 +20752,28 @@
       "reviewedAt": "2026-07-25",
       "surface": "PUBLIC_WELCOME_BONUSES",
       "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "worker/src/routes/catalogRuntimeValidity.js",
+      "binding": "CATALOG_SIGNING_KEY_PIN_PROBE",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "The catalog signing-key pin probe is the fixed challenge the Worker signs and verifies against the pinned public key to prove its signing secret matches the pin (ported from the live 764b0b00 Worker, where it has this ownership); deterministic security policy with no external catalog fact.",
+      "reviewedAt": "2026-09-30"
+    },
+    {
+      "path": "worker/src/routes/marketRoutes.js",
+      "binding": "DEFAULT_MARKET_IP_LIMIT",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "The default per-IP market-data request limit is Worker runtime cost-control configuration (ported from the live 764b0b00 Worker, where it has this ownership); deterministic, no external catalog fact.",
+      "reviewedAt": "2026-09-30"
     },
     {
       "path": "worker/src/routes/marketRoutes.js",

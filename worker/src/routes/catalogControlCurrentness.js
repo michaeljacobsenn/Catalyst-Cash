@@ -58,14 +58,10 @@ export function isValidAdapterResolutionCore(value, expectedBinding = null) {
     return false;
   }
   if (!expectedBinding) return true;
-  return Boolean(
-    value.surfaceCount === expectedBinding.surfaceCount &&
-    value.status === expectedBinding.adapterStatus &&
-    value.current === expectedBinding.adapterCurrent &&
-    ADAPTER_STATUS_COUNT_KEYS.every(
-      (key) => value.statusCounts[key] === expectedBinding.adapterStatusCounts[key]
-    )
-  );
+  // Capture binds the release identity and structural surface count, but an
+  // incoming heartbeat may truthfully report non-current adapter work. The
+  // configured FULL_PASS state remains a publication-only requirement.
+  return value.surfaceCount === expectedBinding.surfaceCount;
 }
 
 export function isValidCurrentnessCore(

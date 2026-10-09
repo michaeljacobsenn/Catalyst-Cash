@@ -1,29 +1,76 @@
 // DATE HELPERS — Shared ISO week utilities
 // Extracted from AuditContext to eliminate duplication and enable testing.
 
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_MS = 86_400_000;
+
+function getCalendarParts(value) {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return null;
+    return { year: value.getFullYear(), month: value.getMonth() + 1, day: value.getDate() };
+  }
+
+  const text = String(value).trim();
+  const dateOnly = text.match(ISO_DATE_PATTERN);
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]);
+    const day = Number(dateOnly[3]);
+    const validation = new Date(Date.UTC(year, month - 1, day));
+    if (
+      validation.getUTCFullYear() !== year ||
+      validation.getUTCMonth() !== month - 1 ||
+      validation.getUTCDate() !== day
+    ) return null;
+    return { year, month, day };
+  }
+
+  const parsed = new Date(text);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+}
+
+function getIsoWeekParts(value) {
+  const parts = getCalendarParts(value);
+  if (!parts) return null;
+
+  const thursday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  const weekday = thursday.getUTCDay() || 7;
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - weekday);
+  const isoYear = thursday.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const week = Math.ceil(((thursday.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
+  return { isoYear, week };
+}
+
+function getIsoWeekStart(value) {
+  const parts = getCalendarParts(value);
+  if (!parts) return null;
+  const monday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  const weekday = monday.getUTCDay() || 7;
+  monday.setUTCDate(monday.getUTCDate() + 1 - weekday);
+  return monday.getTime();
+}
+
 /**
  * Get the ISO week number for a given date.
  * @param {string|Date} d - Date string or Date object
- * @returns {number} ISO week number (1-53)
+ * @returns {number} ISO week number (1-53), or NaN for invalid input
  */
 export function getISOWeekNum(d) {
-  const date = new Date(d);
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + 3 - ((date.getDay() + 6) % 7));
-  const week1 = new Date(date.getFullYear(), 0, 4);
-  return 1 + Math.round(((date.getTime() - week1.getTime()) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+  return getIsoWeekParts(d)?.week ?? Number.NaN;
 }
 
 /**
  * Get the ISO week string for a given date (e.g. "2026-W10").
- * @param {string} ds - Date string in YYYY-MM-DD format
- * @returns {string|null} ISO week string or null if input is falsy
+ * @param {string|Date} value - Calendar date
+ * @returns {string|null} ISO week string or null for invalid input
  */
-export function getISOWeek(ds) {
-  if (!ds) return null;
-  const d = new Date(ds);
-  const w = getISOWeekNum(d);
-  return `${d.getFullYear()}-W${w.toString().padStart(2, "0")}`;
+export function getISOWeek(value) {
+  const parts = getIsoWeekParts(value);
+  if (!parts) return null;
+  return `${parts.isoYear}-W${parts.week.toString().padStart(2, "0")}`;
 }
 
 /**
@@ -33,27 +80,20 @@ export function getISOWeek(ds) {
  * @returns {number} Consecutive week streak count
  */
 export function computeStreak(history) {
-  const realAudits = (history || []).filter(a => !a.isTest && a.date);
-  const weeks = [...new Set(realAudits.map(a => getISOWeek(a.date)))].sort().reverse();
+  const weekStarts = [...new Set(
+    (history || [])
+      .filter((audit) => !audit?.isTest && audit?.date)
+      .map((audit) => getIsoWeekStart(audit.date))
+      .filter(Number.isFinite)
+  )].sort((left, right) => right - left);
 
-  if (!weeks.length) return 0;
+  if (!weekStarts.length) return 0;
 
-  const curWeek = getISOWeek(new Date().toISOString().split("T")[0]);
-  let streak = 0;
-  let checkW = weeks[0] === curWeek ? curWeek : weeks[0];
-
-  for (const w of weeks) {
-    if (w === checkW) {
-      streak++;
-      // Go back one week
-      const d = new Date(checkW.slice(0, 4), 0, 1);
-      d.setDate(d.getDate() + (parseInt(checkW.slice(6)) - 2) * 7);
-      checkW = getISOWeek(d.toISOString().split("T")[0]);
-    } else {
-      break;
-    }
+  let streak = 1;
+  for (let index = 1; index < weekStarts.length; index += 1) {
+    if (weekStarts[index - 1] - weekStarts[index] !== 7 * DAY_MS) break;
+    streak += 1;
   }
-
   return streak;
 }
 

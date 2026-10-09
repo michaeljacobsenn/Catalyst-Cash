@@ -1,24 +1,82 @@
 name: Deploy Site to GitHub Pages
 
+# Deployment consumes only a commit that Verify itself completed successfully.
+# It is never triggered by a push directly: a push to main starts Verify, and
+# only a successful Verify run may release the exact SHA that it verified.
+# Publication also requires explicit repository opt-in; an absent variable denies it.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'site/**'
-      - '.github/workflows/deploy.yml'
+  workflow_run:
+    workflows: ["Verify"]
+    types:
+      - completed
+
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Every condition must hold: the run succeeded, it was a push (not a pull
+    # request run against a merge commit), and it verified main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && vars.ENABLE_VERIFIED_PAGES_DEPLOY == 'true'
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      
+      - name: Checkout the exact verified commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          # The SHA Verify actually ran against, never a branch name that may
+          # have advanced since that run finished.
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Confirm the verified commit is still on main
+        env:
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          ACTUAL="$(git rev-parse HEAD)"
+          if [ "$ACTUAL" != "$VERIFIED_SHA" ]; then
+            echo "Checked out $ACTUAL but Verify passed for $VERIFIED_SHA" >&2
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          # A verified commit that main has since dropped (force push, revert of
+          # the branch) must never be published.
+          if ! git merge-base --is-ancestor "$VERIFIED_SHA" origin/main; then
+            echo "$VERIFIED_SHA is not an ancestor of origin/main; refusing to deploy" >&2
+            exit 1
+          fi
+          # An older Verify run finishing after a newer one must never publish
+          # over the newer commit. The published branch records the SHA it was
+          # built from, so an out-of-order run can be detected and refused.
+          # Read FETCH_HEAD rather than a remote-tracking ref: a narrow fetch
+          # refspec would leave refs/remotes/origin/gh-pages absent, and under
+          # set -e a failing command substitution would abort the job on every
+          # deploy, including the first one where gh-pages does not exist yet.
+          PREVIOUS=""
+          if git fetch --no-tags origin gh-pages 2>/dev/null; then
+            PREVIOUS="$(git log -1 --format=%s FETCH_HEAD 2>/dev/null \
+              | sed -n 's/^Deploy verified \([0-9a-f]\{40\}\)$/\1/p' || true)"
+          fi
+          if [ -n "$PREVIOUS" ] && git cat-file -e "${PREVIOUS}^{commit}" 2>/dev/null; then
+            if [ "$PREVIOUS" != "$VERIFIED_SHA" ] \
+              && git merge-base --is-ancestor "$VERIFIED_SHA" "$PREVIOUS"; then
+              echo "$VERIFIED_SHA is older than the deployed $PREVIOUS; refusing to deploy" >&2
+              exit 1
+            fi
+          fi
+          echo "Deploying verified commit $VERIFIED_SHA"
+
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@373f7f263a76c20808c831209c920827a82a2847 # v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site
           force_orphan: true
+          commit_message: "Deploy verified ${{ github.event.workflow_run.head_sha }}"

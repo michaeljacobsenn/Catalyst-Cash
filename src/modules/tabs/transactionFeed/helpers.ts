@@ -10,6 +10,7 @@ import type { RewardOffer } from "../../rewardOffers.js";
 import { evaluateRewardComparisonEvidence, type RewardComparisonEvidenceMode } from "./rewardEvidence";
 import { resolveTransactionRewardCategoryEvidence } from "./transactionRewardCategoryEvidence";
 import type { CategoryMeta } from "./types";
+import { getPeriodStart, utcDateKey } from "./rewardCapCalendar.js";
 
 interface TransactionRewardInput {
   id?: string;
@@ -554,6 +555,12 @@ export function buildRewardComparison(
       actualYield = Number(usedCardData.effectiveYield);
     }
   }
+  // A purchase on a card that earns a merchant-restricted reward (Bean Bucks, T-Mobile Rewards) did earn
+  // something, just not cash: no dollar comparison is honest, so it is withheld rather than shown as $0 earned.
+  const usedRestrictedReward = usedCardData?.restrictedReward
+    ? { ...usedCardData.restrictedReward, multiplier: Number(usedCardData.multiplier) || 0 }
+    : null;
+  if (usedRestrictedReward) actualYield = null;
   const rankedUsedCard = usedCard && actualYield != null
     ? rankCardsWithProjectedIncentives({
         cards: [{
@@ -618,7 +625,7 @@ export function buildRewardComparison(
     projectedActualMatchValue: manualPreview || usedCardEvidenceQualified ? projectedActualMatchValue : null,
     projectedGuidanceIncrementalValue: manualPreview || homeEvidenceQualified ? projectedGuidanceIncrementalValue : null,
     optimalGuidanceYield: manualPreview || homeEvidenceQualified ? Number(bestCard.guidanceYield || optimalYield) : null,
-    actualGuidanceYield: manualPreview || usedCardEvidenceQualified
+    actualGuidanceYield: (manualPreview || usedCardEvidenceQualified) && !usedRestrictedReward
       ? Number(rankedUsedCard?.guidanceYield ?? actualYield ?? 0)
       : null,
     incentiveProjection: manualPreview || homeEvidenceQualified ? bestCard.cardIncentiveProjection || null : null,
@@ -628,6 +635,7 @@ export function buildRewardComparison(
       Number(bestCard.guidanceYield || optimalYield) <= Number(rankedUsedCard?.guidanceYield ?? actualYield)
     ),
     usedCardMatched: Boolean(usedCard),
+    usedCardRestrictedReward: usedRestrictedReward,
     usedCardMatchConfidence: isKnownBankAccount ? "bank" : usedCardMatch.confidence,
     usedCardMatchSource: isKnownBankAccount ? "linked_bank_account_id" : usedCardMatch.source,
     categoryEvidenceQualified,
@@ -680,42 +688,12 @@ export function shouldHighlightProjectedIncentiveOpportunity(comparison: {
   return Number(comparison.projectedGuidanceIncrementalValue || 0) >= MIN_REWARD_MISS_INCREMENTAL_VALUE;
 }
 
-function padDay(value: number) {
-  return String(value).padStart(2, "0");
-}
-
-function getStatementCycleStart(card: PortfolioCard, referenceDate = new Date()) {
-  const closeDay = Number(card?.statementCloseDay);
-  if (!Number.isFinite(closeDay) || closeDay <= 0) return null;
-
-  const year = referenceDate.getFullYear();
-  const month = referenceDate.getMonth();
-  const currentClose = new Date(year, month, Math.min(closeDay, 28), 12, 0, 0);
-  const effectiveClose = referenceDate.getDate() > closeDay ? currentClose : new Date(year, month - 1, Math.min(closeDay, 28), 12, 0, 0);
-  effectiveClose.setDate(effectiveClose.getDate() + 1);
-  return `${effectiveClose.getFullYear()}-${padDay(effectiveClose.getMonth() + 1)}-${padDay(effectiveClose.getDate())}`;
-}
-
-function getPeriodStart(period: string | null | undefined, card: PortfolioCard, referenceDate = new Date()) {
-  if (period === "year") {
-    return `${referenceDate.getFullYear()}-01-01`;
-  }
-  if (period === "quarter") {
-    const quarterMonth = Math.floor(referenceDate.getMonth() / 3) * 3;
-    return `${referenceDate.getFullYear()}-${padDay(quarterMonth + 1)}-01`;
-  }
-  if (period === "month") {
-    return `${referenceDate.getFullYear()}-${padDay(referenceDate.getMonth() + 1)}-01`;
-  }
-  return getStatementCycleStart(card, referenceDate);
-}
-
 export function estimateRewardCapUsage(
   cards: PortfolioCard[],
   transactions: TransactionRewardInput[],
   referenceDate = new Date(),
-  options: { evidenceMode?: RewardComparisonEvidenceMode } = {}
-): RewardCapSpendMap {
+  options: { evidenceMode?: RewardComparisonEvidenceMode; transactionScopeComplete?: boolean } = {}
+): RewardCapSpendMap | null {
   const cardMap = new Map<string, PortfolioCard>();
   cards.forEach((card) => {
     const cardId = String(card?.id || "").trim();
@@ -723,43 +701,45 @@ export function estimateRewardCapUsage(
   });
 
   const cycleStarts = new Map<string, string>();
+  const referenceDateKey = utcDateKey(referenceDate);
+  const manualPreview = options.evidenceMode === "manual-preview";
+  if (!manualPreview && options.transactionScopeComplete !== true) return null;
+  const usage: RewardCapSpendMap = {};
 
-  return transactions.reduce<RewardCapSpendMap>((acc, txn) => {
-    if (!isRewardEligibleTransaction(txn)) return acc;
+  for (const txn of transactions) {
+    if (!isRewardEligibleTransaction(txn)) continue;
     const linkedCardId = String(txn.linkedCardId || "").trim();
-    if (!linkedCardId || !txn.date) return acc;
+    if (!linkedCardId || !txn.date) continue;
     const card = cardMap.get(linkedCardId);
-    if (!card) return acc;
-
-    const manualPreview = options.evidenceMode === "manual-preview";
-    const {
-      merchantIdentity,
-      rewardCategory,
-      categoryEvidenceQualified,
-    } = resolveTransactionRewardCategoryEvidence(txn, manualPreview);
-    if (!manualPreview && !categoryEvidenceQualified) return acc;
+    if (!card) continue;
+    const { merchantIdentity, rewardCategory, categoryEvidenceQualified } =
+      resolveTransactionRewardCategoryEvidence(txn, manualPreview);
+    if (!manualPreview && !categoryEvidenceQualified) return null;
     const rewardInfo = options.evidenceMode === "manual-preview"
       ? getCardMultiplier(card.name, rewardCategory, {}, { merchantIdentity })
       : getVerifiedCardMultiplier(card, rewardCategory, {
           evidenceReferenceDate: referenceDate,
           merchantIdentity,
+          transactionDate: txn.date,
         });
-    if (!rewardInfo?.cap) return acc;
+    if (!rewardInfo) return null;
+    if (!rewardInfo.cap) continue;
     const capUsageKey = rewardInfo.capKey || rewardCategory;
     const periodKey = `${linkedCardId}:${capUsageKey}`;
     if (!cycleStarts.has(periodKey)) {
       const periodStart = getPeriodStart(rewardInfo.capPeriod, card, referenceDate);
-      if (!periodStart) return acc;
+      if (!periodStart) return null;
       cycleStarts.set(periodKey, periodStart);
     }
     const periodStart = cycleStarts.get(periodKey);
-    if (!periodStart || txn.date < periodStart) return acc;
+    const transactionDateKey = String(txn.date).slice(0, 10);
+    if (!periodStart || transactionDateKey < periodStart || transactionDateKey > referenceDateKey) continue;
 
-    const nextCard = acc[linkedCardId] || {};
+    const nextCard = usage[linkedCardId] || {};
     nextCard[capUsageKey] = Math.round(((nextCard[capUsageKey] || 0) + txn.amount) * 100) / 100;
-    acc[linkedCardId] = nextCard;
-    return acc;
-  }, {});
+    usage[linkedCardId] = nextCard;
+  }
+  return usage;
 }
 
 export function estimateStatementCycleSpend(
@@ -767,7 +747,7 @@ export function estimateStatementCycleSpend(
   transactions: TransactionRewardInput[],
   referenceDate = new Date(),
   options: { evidenceMode?: RewardComparisonEvidenceMode } = {}
-): StatementCycleSpendMap {
+): StatementCycleSpendMap | null {
   return estimateRewardCapUsage(cards, transactions, referenceDate, options);
 }
 

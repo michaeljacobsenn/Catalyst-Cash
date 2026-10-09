@@ -9,6 +9,7 @@ import {
   type RewardOffer,
 } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
+import { daysBetween, parseIsoDate, toDateOnly, weekKey } from "./dateWindows.js";
 import { getRenewalIntroEndDate } from "../renewalSchedule.js";
 import { toCents } from "../moneyMath.js";
 
@@ -75,29 +76,6 @@ export interface TrialValueNotificationInput {
   alreadySent?: boolean;
 }
 
-function toDateOnly(value: Date) {
-  return value.toISOString().slice(0, 10);
-}
-
-function parseIsoDate(value: unknown) {
-  const text = String(value || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  const date = new Date(`${text}T12:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text ? date : null;
-}
-
-function daysBetween(left: Date, right: Date) {
-  const start = new Date(Date.UTC(left.getUTCFullYear(), left.getUTCMonth(), left.getUTCDate()));
-  const end = new Date(Date.UTC(right.getUTCFullYear(), right.getUTCMonth(), right.getUTCDate()));
-  return Math.round((end.getTime() - start.getTime()) / 86400000);
-}
-
-function weekKey(date: Date) {
-  const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const day = copy.getUTCDay() || 7;
-  copy.setUTCDate(copy.getUTCDate() - day + 1);
-  return copy.toISOString().slice(0, 10);
-}
 
 function toNumber(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);

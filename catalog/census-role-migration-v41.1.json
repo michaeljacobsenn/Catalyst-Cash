@@ -1,0 +1,1223 @@
+{
+  "schemaVersion": 6,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v41.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v40.1.json",
+    "rawSha256": "0588c34c3f2104d0ec99e71d765cfe7fa3e40a4b44b1bda7abc092ae3536ee6e",
+    "artifactCanonicalHash": "f80f16a895837ae20a02ab53338785d71ade992199bc14e65acdb7ba0aba6e78",
+    "retainedAtCommit": "17ede7bed7c6b7037d451cfc696fef2f82d244d9",
+    "reproducedTargetSnapshotHash": "919a4ca4cabc1b28e0a0040480d3adf0ccbca1bb974c268a774f96b92eaa8609"
+  },
+  "sourceAttestation": {
+    "sourceCommit": "17ede7bed7c6b7037d451cfc696fef2f82d244d9",
+    "sourceSummarySha256": "0699953990a32528810a4308af2a69038efdcdfd6afab5cf970b427034bba15c",
+    "sourceSummaryCanonicalHash": "bec2588e6b3de82c67cf267db8fdaf4a0f634d1a901c5e770c98584f7ada2e4c",
+    "surfaceCensusScriptSha256": "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+    "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "17ede7bed7c6b7037d451cfc696fef2f82d244d9",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "e5e2a925b3388c2dfb5a3ec1d133d68f86701d615f2dd2e87864a52b5db4b77a",
+    "coverageUnitCount": 15715,
+    "coverageUnitHash": "2bc2bfa89ffd975954d81a5a09736b08f4d783b4c3a27fadbdbc1ebc2c241766",
+    "factUnitCount": 2528,
+    "factUnitHash": "d239d62c34539779050e04fbc512884e801b12c23cc8e479f5c553fb5568545a",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6562,
+    "derivedUnitHash": "d266a4a6b5a75f7ff56c36e5e98a782e67551672f6f0cadb7e4ebe8dd9e8e615",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2528,
+      "DERIVED": 6562,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "6772e4523048e665197c1663ff0dc55db62267b568ca0ff4b0862c6bfcf92229",
+    "roleBindingHash": "855719aaa6d1f69065267c13203ab5eb72f7558bb0f4527a2171bbc65cf5933d",
+    "unitSetHash": "a25aacc2817604f2c15280e7f1769cd1afa7624e29025c11f322ac2d9e400c45",
+    "baselineCanonicalHash": "f80f16a895837ae20a02ab53338785d71ade992199bc14e65acdb7ba0aba6e78"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "17ede7bed7c6b7037d451cfc696fef2f82d244d9",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-09-08.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "cb5fd412a910a0cc6c14ff501dbd0c81d72667ace6f3bfc660ba89b1c6465bfc",
+    "coverageUnitCount": 15715,
+    "coverageUnitHash": "2bc2bfa89ffd975954d81a5a09736b08f4d783b4c3a27fadbdbc1ebc2c241766",
+    "factUnitCount": 2528,
+    "factUnitHash": "d239d62c34539779050e04fbc512884e801b12c23cc8e479f5c553fb5568545a",
+    "deterministicUnitCount": 3747,
+    "deterministicUnitHash": "b1e1c07ad9c301ff060023bae6a698b9ac1933defab8d57d4688bf42c65aab23",
+    "derivedUnitCount": 6562,
+    "derivedUnitHash": "d266a4a6b5a75f7ff56c36e5e98a782e67551672f6f0cadb7e4ebe8dd9e8e615",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3747,
+      "CANONICAL_FACT": 2528,
+      "DERIVED": 6562,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "6772e4523048e665197c1663ff0dc55db62267b568ca0ff4b0862c6bfcf92229",
+    "roleBindingHash": "855719aaa6d1f69065267c13203ab5eb72f7558bb0f4527a2171bbc65cf5933d",
+    "unitSetHash": "4429169fde1b57ca08ad8f608318ee0923161abce01f0158da4dc434af576db1"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15715,
+    "targetUnitCount": 15715,
+    "unchangedUnitCount": 15639,
+    "mappedUnitCount": 76,
+    "identityMappedUnitCount": 10,
+    "collapsedSourceUnitCount": 0,
+    "addedUnitCount": 0,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 6
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "CANCELLATION_LINKS",
+      "targetSurfaceId": "CANCELLATION_LINKS",
+      "signal": "payload:CANCELLATION_LINKS",
+      "origin": "public/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:2e400613793af6f6f1b6d4a68f7a923d1b52b402578ae59a6cb549283e28418f",
+          "entityPath": "$/hinge",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9cbce723020786cc1c173ca7eeed0b911c73e6ba6e5cb8f7f137f852d93776e7",
+          "targetSemanticIdentityHash": "9cbce723020786cc1c173ca7eeed0b911c73e6ba6e5cb8f7f137f852d93776e7",
+          "sourceValueHash": "cca8fe35680b4a7adfc49aa98f7509b46dfce9b26d7a9459ccc4912fe83395f8",
+          "targetValueHash": "9bf910b33844e1ff196130451555b073c0bd787e117c8a0d3be9c7847038f1dc"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "public/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:26c4b26cee9f9296948fe5af214e2938c4621826275133f88da484e9fe869a58",
+          "entityPath": "$/@id=bonus:td-cash-200-1000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9f7c9688fed9d54baa2aa8059cf84cabcefbd0c36040ccad2b5b9ee05d675ac7",
+          "targetSemanticIdentityHash": "9f7c9688fed9d54baa2aa8059cf84cabcefbd0c36040ccad2b5b9ee05d675ac7",
+          "sourceValueHash": "09d1b6721cbce0a0a68ad6da23c821f00ffcc34950ab468894965cb94b22ad70",
+          "targetValueHash": "2d3687a80a0ad6d376c0b4dde278e0e4a7a69ea2e5e3a7f643b7b4b2ab7b0be5"
+        },
+        {
+          "coverageUnitId": "cu:57fc589d2c8c1befa277ba93558154ebe6bdeb99c873171d624537017085d39a",
+          "entityPath": "$/@id=bonus:us-bank-triple-cash-business-750-6000-180",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f8651e7715cefab94a817a6e02b47b8dab6718ac8d7ae852a103a2c5978f5361",
+          "targetSemanticIdentityHash": "f8651e7715cefab94a817a6e02b47b8dab6718ac8d7ae852a103a2c5978f5361",
+          "sourceValueHash": "01719a04f9a7467def5296afc6a1e2f1ec4c0cd28087b64941cf2b4432606547",
+          "targetValueHash": "5d097e46924d82695eb4956f1e83b2862b48a7a9f7ca8496efa486fd307a01dd"
+        },
+        {
+          "coverageUnitId": "cu:693b9666522aae9aa6646a6da36b9599220e4c73ff1a43e6293a001aaaef91e3",
+          "entityPath": "$/@id=bonus:barclays-jetblue-10000-1000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7aa45c66b679449d482502644b262fc0aae0861a2005463f6717ae5542a4dbe2",
+          "targetSemanticIdentityHash": "7aa45c66b679449d482502644b262fc0aae0861a2005463f6717ae5542a4dbe2",
+          "sourceValueHash": "7539a08496592b162327c3f5737efafb8e2b11cb66841fc426ba62cbdef8a347",
+          "targetValueHash": "1929fa6d4433bc1135db4c6ad6e88c748842ce2fffef4e236f9a8cd7169eeb5d"
+        },
+        {
+          "coverageUnitId": "cu:90ccc7da36b1b67057731a358eaf7dfa3ff146a7801bb7309d4c96e8d0b6f85c",
+          "entityPath": "$/@id=bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a610273d473ec6c0401e4f0a581d15bf1ca87249ab5e119e57303901bea2a162",
+          "targetSemanticIdentityHash": "a610273d473ec6c0401e4f0a581d15bf1ca87249ab5e119e57303901bea2a162",
+          "sourceValueHash": "436c9571135e9ca3674fd6f9ea6e2423fb9389897a8f701441b0f0d41d407ac4",
+          "targetValueHash": "4fd98cd42de38deeeccc04bc1b77031009b166cc0137b643d009a0db6c2281e7"
+        },
+        {
+          "coverageUnitId": "cu:918f5e8be8ee9ee33208aa378c6bdb19b12aaaf58d42d3206c6b666859c4b30d",
+          "entityPath": "$/@id=bonus:chase-southwest-performance-business-80000-5000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b9c29f1abf30162e0a3b58ccc088a578fe7556303d16e51972e1a6951f187ec5",
+          "targetSemanticIdentityHash": "b9c29f1abf30162e0a3b58ccc088a578fe7556303d16e51972e1a6951f187ec5",
+          "sourceValueHash": "186ee4bde89b0ebf7fbf74412533e883adfa6aa8497df8434b776116ded74574",
+          "targetValueHash": "20aa68a8bd2c00379ee845dfe4d822b491a82039f9bb726eb8e873d36f62c4b2"
+        },
+        {
+          "coverageUnitId": "cu:9523873af4271f73802091bab257dcc90411e93f0a4026ad25acd9a6f12b0622",
+          "entityPath": "$/@id=bonus:becu-cash-back-200-2000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f1feb92d54f7847bc5a91ff4c2ec69066a9cb3da79d9b3cac0a707286407914b",
+          "targetSemanticIdentityHash": "f1feb92d54f7847bc5a91ff4c2ec69066a9cb3da79d9b3cac0a707286407914b",
+          "sourceValueHash": "868a6d925b805b64d0b3607be43f55d626e92162115446bd2f75cc8904edade1",
+          "targetValueHash": "07d257a64b5e79b5f9d7bcab1942feb9f8ee0c9f04466cd734a281b18db12c09"
+        },
+        {
+          "coverageUnitId": "cu:af1f355342c8e0e46e47aa1cf7d094090db1f25e05a3460b752605f825e2b065",
+          "entityPath": "$/@id=bonus:barclays-emirates-rewards-40000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "881bef18cb04b24b051b11d71a0472ee93e676be8182b47eb18c09d1f376b6ea",
+          "targetSemanticIdentityHash": "881bef18cb04b24b051b11d71a0472ee93e676be8182b47eb18c09d1f376b6ea",
+          "sourceValueHash": "964a7e6a531455486e5d6e3d3f4533542342cac03a3eef02e5430e27817cadd3",
+          "targetValueHash": "0c00f8dfb282c3cbb61d522089c407e8b89d7011e3cb1cc3399901569fa48b89"
+        },
+        {
+          "coverageUnitId": "cu:d628cf30d0b2327f2b180f5a140441dfbdaf67baa4e9652de3d78d19b17d7655",
+          "entityPath": "$/@id=bonus:barclays-emirates-premium-70000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3fae9e69781c0850e27049d5d681fee2a43cfd3a2f7d9fefe8b9019ce7f34fb1",
+          "targetSemanticIdentityHash": "3fae9e69781c0850e27049d5d681fee2a43cfd3a2f7d9fefe8b9019ce7f34fb1",
+          "sourceValueHash": "b2de9f2f5fb78f37f40cceae08cd5007a99e769bc53982dd2e527c06c7c77eb8",
+          "targetValueHash": "3c8fa885be735d43581bad85117fc142ac308971d27b15137437d0e075bc018d"
+        },
+        {
+          "coverageUnitId": "cu:e441b1ad9e5c334bcd6b10f22241b42c0e2cfcb95ba235e2c6e362c846e2bdd6",
+          "entityPath": "$/@id=bonus:td-double-up-200-1500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d3ad41e9e0e7515bc5606f717c98c743270ef341c5669a15033886f04a6b0e0d",
+          "targetSemanticIdentityHash": "d3ad41e9e0e7515bc5606f717c98c743270ef341c5669a15033886f04a6b0e0d",
+          "sourceValueHash": "1f3c41e7fa4bf8fab037718c4c7665cd16bbff1aa636b68f64131d3e4d32d768",
+          "targetValueHash": "9a414fcf9f3e22b48e9fed3b1522437ad78dff1bd6a150cfb6b2aa47899308eb"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CANCELLATION_LINKS",
+      "targetSurfaceId": "CANCELLATION_LINKS",
+      "signal": "payload:CANCELLATION_LINKS",
+      "origin": "site/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:2647cd12f50aeac1846095a0aa0d065e3080c29865d82034c7d259fba23d79e2",
+          "entityPath": "$/hinge",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9cbce723020786cc1c173ca7eeed0b911c73e6ba6e5cb8f7f137f852d93776e7",
+          "targetSemanticIdentityHash": "9cbce723020786cc1c173ca7eeed0b911c73e6ba6e5cb8f7f137f852d93776e7",
+          "sourceValueHash": "cca8fe35680b4a7adfc49aa98f7509b46dfce9b26d7a9459ccc4912fe83395f8",
+          "targetValueHash": "9bf910b33844e1ff196130451555b073c0bd787e117c8a0d3be9c7847038f1dc"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "payload:PUBLIC_WELCOME_BONUSES",
+      "origin": "site/data/catalog.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:2b44b9e8b86ae5fbaa55fe3ca96f5904f0993d0f59e2e582616290560c21c5a4",
+          "entityPath": "$/@id=bonus:chase-southwest-performance-business-80000-5000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "b9c29f1abf30162e0a3b58ccc088a578fe7556303d16e51972e1a6951f187ec5",
+          "targetSemanticIdentityHash": "b9c29f1abf30162e0a3b58ccc088a578fe7556303d16e51972e1a6951f187ec5",
+          "sourceValueHash": "186ee4bde89b0ebf7fbf74412533e883adfa6aa8497df8434b776116ded74574",
+          "targetValueHash": "20aa68a8bd2c00379ee845dfe4d822b491a82039f9bb726eb8e873d36f62c4b2"
+        },
+        {
+          "coverageUnitId": "cu:4e1259978cf6f9a97da85cbf77a6ebb3439db1cbb5334f42e289eb9a39eb9be4",
+          "entityPath": "$/@id=bonus:us-bank-triple-cash-business-750-6000-180",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f8651e7715cefab94a817a6e02b47b8dab6718ac8d7ae852a103a2c5978f5361",
+          "targetSemanticIdentityHash": "f8651e7715cefab94a817a6e02b47b8dab6718ac8d7ae852a103a2c5978f5361",
+          "sourceValueHash": "01719a04f9a7467def5296afc6a1e2f1ec4c0cd28087b64941cf2b4432606547",
+          "targetValueHash": "5d097e46924d82695eb4956f1e83b2862b48a7a9f7ca8496efa486fd307a01dd"
+        },
+        {
+          "coverageUnitId": "cu:5f238da432cd22761c2d2f0ff92325fc4bb73709464d104ca5cdc3ea53cc3e45",
+          "entityPath": "$/@id=bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a610273d473ec6c0401e4f0a581d15bf1ca87249ab5e119e57303901bea2a162",
+          "targetSemanticIdentityHash": "a610273d473ec6c0401e4f0a581d15bf1ca87249ab5e119e57303901bea2a162",
+          "sourceValueHash": "436c9571135e9ca3674fd6f9ea6e2423fb9389897a8f701441b0f0d41d407ac4",
+          "targetValueHash": "4fd98cd42de38deeeccc04bc1b77031009b166cc0137b643d009a0db6c2281e7"
+        },
+        {
+          "coverageUnitId": "cu:6903f885c696a60bb55291f8b7bf64c8a105f4fc10a0810cc260f43dcd050752",
+          "entityPath": "$/@id=bonus:barclays-jetblue-10000-1000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7aa45c66b679449d482502644b262fc0aae0861a2005463f6717ae5542a4dbe2",
+          "targetSemanticIdentityHash": "7aa45c66b679449d482502644b262fc0aae0861a2005463f6717ae5542a4dbe2",
+          "sourceValueHash": "7539a08496592b162327c3f5737efafb8e2b11cb66841fc426ba62cbdef8a347",
+          "targetValueHash": "1929fa6d4433bc1135db4c6ad6e88c748842ce2fffef4e236f9a8cd7169eeb5d"
+        },
+        {
+          "coverageUnitId": "cu:6c918231943aa4aad8bd52a0218d57002348105c690e3b8c7b3a17586969b788",
+          "entityPath": "$/@id=bonus:td-double-up-200-1500-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d3ad41e9e0e7515bc5606f717c98c743270ef341c5669a15033886f04a6b0e0d",
+          "targetSemanticIdentityHash": "d3ad41e9e0e7515bc5606f717c98c743270ef341c5669a15033886f04a6b0e0d",
+          "sourceValueHash": "1f3c41e7fa4bf8fab037718c4c7665cd16bbff1aa636b68f64131d3e4d32d768",
+          "targetValueHash": "9a414fcf9f3e22b48e9fed3b1522437ad78dff1bd6a150cfb6b2aa47899308eb"
+        },
+        {
+          "coverageUnitId": "cu:77812f29918d068b596d5528e2a061afb5011526ccd4051067feab5bb501fdff",
+          "entityPath": "$/@id=bonus:barclays-emirates-premium-70000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3fae9e69781c0850e27049d5d681fee2a43cfd3a2f7d9fefe8b9019ce7f34fb1",
+          "targetSemanticIdentityHash": "3fae9e69781c0850e27049d5d681fee2a43cfd3a2f7d9fefe8b9019ce7f34fb1",
+          "sourceValueHash": "b2de9f2f5fb78f37f40cceae08cd5007a99e769bc53982dd2e527c06c7c77eb8",
+          "targetValueHash": "3c8fa885be735d43581bad85117fc142ac308971d27b15137437d0e075bc018d"
+        },
+        {
+          "coverageUnitId": "cu:800150561feebfc58bb4438be909c05183fc122b4d5ea589d3d705079f78687c",
+          "entityPath": "$/@id=bonus:td-cash-200-1000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "9f7c9688fed9d54baa2aa8059cf84cabcefbd0c36040ccad2b5b9ee05d675ac7",
+          "targetSemanticIdentityHash": "9f7c9688fed9d54baa2aa8059cf84cabcefbd0c36040ccad2b5b9ee05d675ac7",
+          "sourceValueHash": "09d1b6721cbce0a0a68ad6da23c821f00ffcc34950ab468894965cb94b22ad70",
+          "targetValueHash": "2d3687a80a0ad6d376c0b4dde278e0e4a7a69ea2e5e3a7f643b7b4b2ab7b0be5"
+        },
+        {
+          "coverageUnitId": "cu:ed36467830d3b613daaf898ab3bef63436e83e8ebbf382795c300a83bf71d0f9",
+          "entityPath": "$/@id=bonus:becu-cash-back-200-2000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f1feb92d54f7847bc5a91ff4c2ec69066a9cb3da79d9b3cac0a707286407914b",
+          "targetSemanticIdentityHash": "f1feb92d54f7847bc5a91ff4c2ec69066a9cb3da79d9b3cac0a707286407914b",
+          "sourceValueHash": "868a6d925b805b64d0b3607be43f55d626e92162115446bd2f75cc8904edade1",
+          "targetValueHash": "07d257a64b5e79b5f9d7bcab1942feb9f8ee0c9f04466cd734a281b18db12c09"
+        },
+        {
+          "coverageUnitId": "cu:f42aae2ad168a9db27e79f765480631384b176ef5e980cf4d9a446a567a73754",
+          "entityPath": "$/@id=bonus:barclays-emirates-rewards-40000-3000-90",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "881bef18cb04b24b051b11d71a0472ee93e676be8182b47eb18c09d1f376b6ea",
+          "targetSemanticIdentityHash": "881bef18cb04b24b051b11d71a0472ee93e676be8182b47eb18c09d1f376b6ea",
+          "sourceValueHash": "964a7e6a531455486e5d6e3d3f4533542342cac03a3eef02e5430e27817cadd3",
+          "targetValueHash": "0c00f8dfb282c3cbb61d522089c407e8b89d7011e3cb1cc3399901569fa48b89"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "targetSurfaceId": "PUBLIC_WELCOME_BONUSES",
+      "signal": "module:src/modules/publicWelcomeBonusCatalog.js",
+      "origin": "src/modules/publicWelcomeBonusCatalog.js",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:0613ba6e88166fe749f111c0a02b08a08599cb7e645197c9b138bdc8a05140d2",
+          "entityPath": "$module/declaration=hasOnlyKeys",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "targetSemanticIdentityHash": "ebd307503f03246301f9fa2e6d70f0ac9d70dcaeb53d9d083bd90f01ab876043",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:09c4f7bcedf3d547302632753ab15181cef36dd39fb56c377ee90b3e38bef2fe",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "targetSemanticIdentityHash": "523f69ccbfdd05a9285a7186a8b8af71687ceab5664f6e7a70a3adf32cbaba12",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:0a4cfd5d3be5681df1ffb8b98d36f63c3b47310c37b8cdec520afbd55f590f6c",
+          "entityPath": "$module/declaration=getBundledPublicWelcomeBonusesPayloadEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "targetSemanticIdentityHash": "a324c6946033daab0f7fb10e9edba30c3ea1da9047947e250ed8bdd3cbfa9550",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:0ed5005bfeebaa3f1d1c7a74b9f35fb96134513232d58451f6a7ab09a8edac4f",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "targetSemanticIdentityHash": "ee0f819fc96939b4bb49ac9accb38ed956a137436a2d492308bb1cb00d3894ee",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:0fda112f9de28293733562f02606f19b6af6574ec011ed9d971d13ee38f6bc54",
+          "entityPath": "$module/declaration=isValidRedemptionValue",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "targetSemanticIdentityHash": "1ff86348a921f5ad13d7a04433828af7296d784913361fe5fb0cadd2a0a3048d",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:16b903fc432ee8a34fe3d045dfdba14960bacc428e0495554ab4176d65475907",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "targetSemanticIdentityHash": "efd267b7df091f824dce8fe7ce53f83fdd46d8bcd7d1e28871edabb5fc4edd3e",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:18740a7d58c028bf58a4858717edcb13806c2395740e8bcf89f8e7ca1adbfde6",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonus",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "targetSemanticIdentityHash": "372f183755933d8b5b5b785800d048eb4c5b2b81e68fe69dd397a747e4e1acfc",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:20555677357a5cef158c7aae6802e3f7eda80b3537eefb47997f9a02102ad056",
+          "entityPath": "$module/declaration=isValidAnnualFee",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "targetSemanticIdentityHash": "c73e3f20a239f74bc54510ff21dcf94aa72f29f1a4bd1a0b7f631e850dbd7dca",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:360287c4071f855c5a51060af06b413bfd335351ad087e2f9bcf18f6a343daa6",
+          "entityPath": "$module/declaration=isValidStatementCredit",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "targetSemanticIdentityHash": "d0eef38d53cf2dd2dc610d01feb589062e3654ab513ff6900f94e28c0ac66c36",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:38725a3198ad1451bba82e489b3daacae998b5c6daa9db23fcf2a30ab2f21112",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "targetSemanticIdentityHash": "7fdd95520ddf7c57b9cb5a5c4e2577736093e7ffb7db95af1cdfb792c61f6392",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:46f116e6e28b7448efd578e6b647926347bad70cc83f7ea308638687b9a6846e",
+          "entityPath": "$module/declaration=isIsoInstantOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "targetSemanticIdentityHash": "66713d5cea815263fbc0ff3755939c7dc68084c3f416d6d3fa44707167befd52",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:4c5efe2063abc492fdf9368406a17b8057f4fb1fbdf6f055297922a6107816a3",
+          "entityPath": "$module/declaration=publicWelcomeBonusesEnvelopeFailure",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "targetSemanticIdentityHash": "085443403728f9ea06ccd255ec9961cda65ec52f54d89fb37242152057c4e98b",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:575b115fbeda4cb0b75cc4e274ff4fb44ff741aa6241fb30772d44d0d9830c6d",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusFresh",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "targetSemanticIdentityHash": "a8b5e882d9522703c261b0384df510b0fbf6aa535d402a02ea2a03a2deda6b8e",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:62581e6ba16928a738a38ba9445581907351efe1ad1fd81b2e0637e16fa5f868",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesFromOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "targetSemanticIdentityHash": "582e528d36e60142af871039fdcfc4cf16208ba4a82a2f89b3f6dc4508b9d6dd",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:7a6aa344f6731a4fa836e21b565c1d0c871a182187884c19c9c082e2be754555",
+          "entityPath": "$module/declaration=TITLE_CASE_OVERRIDES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "targetSemanticIdentityHash": "72fb101230ae6a30dc051e0d668f1ee2fd22678828192a5b6f61ce4c489b700c",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:7c6336ca673b8f47ee1a931bd3405864b50e7515649a12960d3c11e2dc18bd90",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusesWithBundledFallback",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "targetSemanticIdentityHash": "8d1f5f7a7e99370bd91ede2c971d835561ba403859c1494c92cf7c4154c2a7f6",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:875f89355b4ff738eac62ce4597939229321dcefee88f11dbf794a70110f6f08",
+          "entityPath": "$module/declaration=formatPublicWelcomeBonusTitle",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "targetSemanticIdentityHash": "f26869ff852ed145b722a0de01db9d5c84582cb9c504d8657e6568c4b20fb3ab",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:8bed045b75ce938e035eeff1a7186314bc7483178522815a8acbb43a4a271b41",
+          "entityPath": "$module/declaration=isValidSpendStages",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "targetSemanticIdentityHash": "37b5171cc1a83c4a37204b01a66e766a56ad5da041f9150125f05e49954bd385",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:8ca97ee22a377b788218c8167271727ffa4ff984d0b1123857666a87378badf5",
+          "entityPath": "$module/declaration=SAFE_VERSION_PATTERN",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "targetSemanticIdentityHash": "dbac2dbc8d8f664aeac341406bb66cf9f2b545122019d3f978d4d3cfdbaeccd6",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:8cf96b236fca1868f80d6400b04afc6b77cf2e0f6c7c5bf52e7ad03c36f0dd62",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "targetSemanticIdentityHash": "4d5ed657336e5cd8a50cf28c35c67af3e2be9b8892491f7983a0e10f9f2c4244",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9279a1ddbf274b35a69e12b6e2c31afdbe32e355884fa7fdf580a4a061de05a0",
+          "entityPath": "$module/declaration=copyPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "targetSemanticIdentityHash": "7152b000608426342061b8c95860fe0cb483970a779753825a9e9bc6b68744cf",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:94d43ddf3b4e165349164aa9a9f83f82850c4e2fafaf272219307c52d3b6d1bf",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesOtaEnvelope",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "targetSemanticIdentityHash": "917caddec2dc78511926b08e5480597ce7bc5e12fabb4aab7877f4297b23f075",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:97f9f05dfd842c10555597c6f76e2e755684756b88c08f574546ceea66e0d13d",
+          "entityPath": "$module/declaration=titleCaseWord",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "targetSemanticIdentityHash": "4aae62637cd495b6dd475ace98e4ab35d9e0450acd1984263d72a7e80bd94a44",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9b0116b5be67012ed4b2bc0cfaea10bbf1a1e95d5bcbb9b35460542207a33df8",
+          "entityPath": "$module/declaration=resetPublicWelcomeBonusesToBundled",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "targetSemanticIdentityHash": "8ef9dd2ab6bd95b55d3adedcaefa0e70b88ee8b678a19c3a907a95ce0017181b",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9b2d6d545a2cf68dcb8f538d8aed9d1eddb868e4fde2a9f0bd939a01330169d8",
+          "entityPath": "$module/declaration=getBrowseablePublicWelcomeBonusesForCards",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "targetSemanticIdentityHash": "c36bae058a38a6e0fdb2ac51758d4e3674aba6c3e4da637c6fb700d5d12c3fa9",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9c7d5122d85063c26a0f0ef35eafe48b2c9fa4c202489f7523bb94e0d71df48a",
+          "entityPath": "$module/declaration=getActivePublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "targetSemanticIdentityHash": "df8642afa6c96fd178bd35af1e793e1c17ab9fc904fb2cd7e641dab5afd2a961",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9cc4048e26fbd0205c5ad2141380abc2166d43826cfac39e60a8e647ca9ab26d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "targetSemanticIdentityHash": "e8b4042b5983ce199f0b6041a2c7b860411c216c28bcb30c4d51065b98b9c223",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9d9429d6ff21799b93807cd07f8a84b5cdfff455370d974c0c10f914b61b4133",
+          "entityPath": "$module/declaration=validatePublicWelcomeBonusesEnvelopeMetadata",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "targetSemanticIdentityHash": "6264b5e9a6e43b6d667504d157132f6afa8b52c28905567cb18bcb0bdb03bd33",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:9e909ce6ebbcbcb8537c1ad800a9509d5894b89dc162d52fb2422a95b652fd83",
+          "entityPath": "$module/declaration=isValidPublicWelcomeBonusesPayload",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "targetSemanticIdentityHash": "057dfffe3f503a5e728f8cbd301c0e1480c3f9902fa369188a98c27fa8bc5f28",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:aaaccbc37f6a9a47213deba45e7d325310f38c21b0e12fbaf860f6662b21ed2e",
+          "entityPath": "$module/declaration=isValidSupportingSources",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "targetSemanticIdentityHash": "7e0fa27f5d8eede256cf63e2222d69dea7fc1a6e2f00cd34652961da33a0d2d4",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:ac2e41a93bb1f8b8082288b5296af7ad2d4dcec12f7681f7c6b4ae10768448ac",
+          "entityPath": "$module/declaration=isPublicWelcomeBonusActive",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "targetSemanticIdentityHash": "d917975faf962916498865ba5f42f89947aebc8e65669becc3126ce19b0a7a48",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:af72e3bf38791f2ceb1a196f870276bf3821c8e5fa70393e1c9ed9cf131b4529",
+          "entityPath": "$module/declaration=normalizeText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "targetSemanticIdentityHash": "983c82c23def9bf50bc0ef6e77bb906aaf2279b16f252c634b555f8d19a47528",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:b8f32554306a25260df5da1b3f2592f9ab8d6823560302eba6453141c5ee2d69",
+          "entityPath": "$module/declaration=isSafeOfferText",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "targetSemanticIdentityHash": "ec32fa3c52fa2059cb55a2d4ec29eb0a72ce7838b7c1466178465954f59dd3d7",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:bc4f409e8a92bf1e05dea50489b5d3c8d9c198ea8baec0e70d1d9e269694cd4f",
+          "entityPath": "$module/declaration=getPublicWelcomeBonusVaultMatches",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "targetSemanticIdentityHash": "25d91e70536af69cac13065a242b8b7f29dbfad5de9e7fb28950ee375445553c",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:bca865a5330970df757b0c5f004bfd2f65593c7d7470713ebc515b2dfade9e7d",
+          "entityPath": "$module/declaration=RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "targetSemanticIdentityHash": "74d5bf10a6d247adcc5d8d5e28c275e602c2fb9ab8ea708b685bff51564cdaa3",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:c0cacf8b47593392b1318a30d6f4dbd325f5fafc0f77a3051d57219ef7f00f88",
+          "entityPath": "$module/declaration=MAX_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "targetSemanticIdentityHash": "cbefae7315e6b52be574461df1a93bf5aebd8360c11114e575f2d7faba997858",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:cfc56727e180e2b005715cb0342daba781cbaf45e02f6b9825276d658b90d6fa",
+          "entityPath": "$module/declaration=isIsoDateOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "targetSemanticIdentityHash": "4a6d5d4bcc4d1267c0a1f67ad9b21b59cad9739ff9268023f1eeef25c547ae83",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:d217b3fae3e0c6bee04ff85d0a9902425c9491ce68637272cf48057f9606eda9",
+          "entityPath": "$module/declaration=isPlainObject",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "targetSemanticIdentityHash": "3236857f642ce90cf53af7ca542ff181a94708c4fa2df7c3480f2cdb46e954a1",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:e3531f28fcd38f3d7aeeaea961bbd91a56f65a916908218d4c5e66844d667878",
+          "entityPath": "$module/declaration=injectOTAPublicWelcomeBonuses",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "targetSemanticIdentityHash": "c7079e4761ae8e6840c796322ccb5dcf4d3842b38eef180b75f2532c996bc2af",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:eae53b227306a8ce30da3ada3cdd1b9e8f69d2b53631d39a1dafddaf358b67c0",
+          "entityPath": "$module/declaration=isNonNegativeNumberOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "targetSemanticIdentityHash": "1971d3f24cb7f0dfb2d8495674d0fb3d2c708f2d17d80a482c4597c551ce500e",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:eb869c5f5e98c89a3b52c2f6eb768a066142676da2acb4f8c306b23ef0675cd4",
+          "entityPath": "$module/declaration=PUBLIC_WELCOME_BONUSES_MAX_AGE_MS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "targetSemanticIdentityHash": "cb55c25be4923a2e931234ab4abab2a596c0a7aae49c386d007b38c43969e2c7",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:f747fedd682b841d372a90ce03dc847e153a7d36c88d397cf3eb100271f8cc2e",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "targetSemanticIdentityHash": "717f5e538e035db234a2d5b14b0d2d118cc0d26de7ddc794d07174c69efb2291",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:f8a055287265b81878ead105842942bebdc967e2493e2e584f1f9444659176ab",
+          "entityPath": "$module/declaration=RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "targetSemanticIdentityHash": "0d94fa991bc2a03120c69e61fa1b9b36361684185f440930534025fd6a1afa73",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:f98d2db0b33556569a7f240f04263c9f3631dd2b49a4ad5953c15391d9d6df1e",
+          "entityPath": "$module/declaration=BUNDLED_PUBLIC_WELCOME_BONUSES",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "targetSemanticIdentityHash": "6d0fcfbecac320ba391b7c6087a3d451ca07767bc0615bdb3cd05853a5c850c8",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        },
+        {
+          "coverageUnitId": "cu:fc8b41b5400f935bed843ff38f8b65713f668c8507cdc771070a387344f03035",
+          "entityPath": "$module/declaration=isSafeUrlOrNull",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "targetSemanticIdentityHash": "ceb67746e203d0d81e985d43047b0abbe8fae6707a968f6d4d3f2ae785be1397",
+          "sourceValueHash": "1a5e63e63c38dc27793e4a64d0521c6c6c61b53b29b5e29023965509e76b49d3",
+          "targetValueHash": "82cba852e4f7692bfbd88a3a6861fa25930d268feee2edae838358876eb9dc6b"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CANCELLATION_LINKS",
+      "targetSurfaceId": "CANCELLATION_LINKS",
+      "signal": "table:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "origin": "src/modules/tabs/renewals/helpers.ts",
+      "sourceRole": "REPLICA",
+      "targetRole": "REPLICA",
+      "sourceCanonicalSignal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "targetCanonicalSignal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "SAME_BINDING_REPLICA"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:e2db41bce5eca798ffa441b27d41e78efd511ff40afd8cddcb9636476e2ff5a8",
+          "entityPath": "$/hinge",
+          "sourceCanonicalUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+          "targetCanonicalUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+          "sourceSemanticIdentityHash": "1b29b3f0eed5c45fbec9cf8eec9f0420b3537a7272b524c00d78ee6a57d4f226",
+          "targetSemanticIdentityHash": "1b29b3f0eed5c45fbec9cf8eec9f0420b3537a7272b524c00d78ee6a57d4f226",
+          "sourceValueHash": "cca8fe35680b4a7adfc49aa98f7509b46dfce9b26d7a9459ccc4912fe83395f8",
+          "targetValueHash": "9bf910b33844e1ff196130451555b073c0bd787e117c8a0d3be9c7847038f1dc"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:2339d7d49e90a49752990e53c072f7b865746f8167258441e244b63f611898d6",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-emirates-premium-70000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2339d7d49e90a49752990e53c072f7b865746f8167258441e244b63f611898d6",
+        "semanticIdentityHash": "f048082d98ac748ca57843b744a6a5462b375865842a1338b831733e304792ee",
+        "valueHash": "aec0aeed46dcdc2602ce18890edb871345014872bd06afcaeedfa78231246695"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:2339d7d49e90a49752990e53c072f7b865746f8167258441e244b63f611898d6",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-emirates-premium-70000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2339d7d49e90a49752990e53c072f7b865746f8167258441e244b63f611898d6",
+        "semanticIdentityHash": "f048082d98ac748ca57843b744a6a5462b375865842a1338b831733e304792ee",
+        "valueHash": "f6a58cba065c50cb878551176dbe5fc113b013f842e9db07e30874e1bc82a3fc"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3ed73444d657e048ee968c5b80cdb70ccbf6b1f14fdfe6332aa32eba101e03d5",
+        "signal": "table:src/modules/publicWelcomeBonusJuly2026Data.js#PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly2026Data.js",
+        "entityPath": "$/@id=bonus:becu-cash-back-200-2000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3ed73444d657e048ee968c5b80cdb70ccbf6b1f14fdfe6332aa32eba101e03d5",
+        "semanticIdentityHash": "217313702d7a5b1bf3123817364bcff8e3ea6aa3210a15e70711c81bb84c65c4",
+        "valueHash": "c561efb05ae9bdad0910dd8f42c3c6e24cc902fe41cbb416312fee5b8261a746"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:3ed73444d657e048ee968c5b80cdb70ccbf6b1f14fdfe6332aa32eba101e03d5",
+        "signal": "table:src/modules/publicWelcomeBonusJuly2026Data.js#PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly2026Data.js",
+        "entityPath": "$/@id=bonus:becu-cash-back-200-2000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3ed73444d657e048ee968c5b80cdb70ccbf6b1f14fdfe6332aa32eba101e03d5",
+        "semanticIdentityHash": "217313702d7a5b1bf3123817364bcff8e3ea6aa3210a15e70711c81bb84c65c4",
+        "valueHash": "c51418bd6e90faeca59133abb443285712df45ffb878c5c4f2972564d5158e52"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6e214cbd00a5241fbd916dd198f91f91ec97ba4185bd95ec645e6de95919d549",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-triple-cash-business-750-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:6e214cbd00a5241fbd916dd198f91f91ec97ba4185bd95ec645e6de95919d549",
+        "semanticIdentityHash": "20e74bba6be6b7ca6db446a6838bcfbfeadf2d4fe59db15a6f488c8f66aa9358",
+        "valueHash": "b6531be582b34b04e3adf3639ed538ac2d2c1e202ac1f56d03e7d6ed7a66b33b"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:6e214cbd00a5241fbd916dd198f91f91ec97ba4185bd95ec645e6de95919d549",
+        "signal": "table:src/modules/publicWelcomeBonusCatalog.js#BUNDLED_PUBLIC_WELCOME_BONUSES",
+        "origin": "src/modules/publicWelcomeBonusCatalog.js",
+        "entityPath": "$/@id=bonus:us-bank-triple-cash-business-750-6000-180",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:6e214cbd00a5241fbd916dd198f91f91ec97ba4185bd95ec645e6de95919d549",
+        "semanticIdentityHash": "20e74bba6be6b7ca6db446a6838bcfbfeadf2d4fe59db15a6f488c8f66aa9358",
+        "valueHash": "7c753ada6024c8412a2702624d1a67d6c4658fd8f268935684aa25dfc7cbce5f"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "CANCELLATION_LINKS",
+        "coverageUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+        "signal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+        "origin": "src/modules/tabs/renewals/helpers.ts",
+        "entityPath": "$/hinge",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+        "semanticIdentityHash": "1b29b3f0eed5c45fbec9cf8eec9f0420b3537a7272b524c00d78ee6a57d4f226",
+        "valueHash": "cca8fe35680b4a7adfc49aa98f7509b46dfce9b26d7a9459ccc4912fe83395f8"
+      },
+      "target": {
+        "surfaceId": "CANCELLATION_LINKS",
+        "coverageUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+        "signal": "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+        "origin": "src/modules/tabs/renewals/helpers.ts",
+        "entityPath": "$/hinge",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7d626f1b770b25ca816aace4019a55c94e80057c49a5dbf84a7bb74039a44a66",
+        "semanticIdentityHash": "1b29b3f0eed5c45fbec9cf8eec9f0420b3537a7272b524c00d78ee6a57d4f226",
+        "valueHash": "9bf910b33844e1ff196130451555b073c0bd787e117c8a0d3be9c7847038f1dc"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ab2411f68d556620c020c09d28ec06da45611b424502334e454f677e84ac76fe",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-jetblue-10000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ab2411f68d556620c020c09d28ec06da45611b424502334e454f677e84ac76fe",
+        "semanticIdentityHash": "f564254886a0dca95e61a9b23ff0853219802e1af578ea9a691a3e3ccf3d1645",
+        "valueHash": "6881b9f505d59c2919d74edabad70714e2a3586834c0f543d350f2c49f685c04"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ab2411f68d556620c020c09d28ec06da45611b424502334e454f677e84ac76fe",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-jetblue-10000-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ab2411f68d556620c020c09d28ec06da45611b424502334e454f677e84ac76fe",
+        "semanticIdentityHash": "f564254886a0dca95e61a9b23ff0853219802e1af578ea9a691a3e3ccf3d1645",
+        "valueHash": "2deee8e993e1650ecc1df40e4358561521f262bfd50e7aabe30995fdb08b90af"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c3de9d3e1a411754ed999d343d4ddf5c5a99d798e69a2fc8d693b81dd7d935cd",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-double-up-200-1500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c3de9d3e1a411754ed999d343d4ddf5c5a99d798e69a2fc8d693b81dd7d935cd",
+        "semanticIdentityHash": "a10294cf8f0823f3156d1e2a56b96ae42419a4a0d0255e20f1d168ec99e7a671",
+        "valueHash": "871542dfc466d5e534233aad1760f8e2594d49ae34d53438a2fb5a8be5272405"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:c3de9d3e1a411754ed999d343d4ddf5c5a99d798e69a2fc8d693b81dd7d935cd",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-double-up-200-1500-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c3de9d3e1a411754ed999d343d4ddf5c5a99d798e69a2fc8d693b81dd7d935cd",
+        "semanticIdentityHash": "a10294cf8f0823f3156d1e2a56b96ae42419a4a0d0255e20f1d168ec99e7a671",
+        "valueHash": "ed9a0ef86c65666a355e6c87fdd71eda2ca49b92b47867d0db4f928d71de24f3"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e551bcbeb84c1ab1b3398024e6ac505b1e109017f92c0e8e9c4528672ecdc725",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-cash-200-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e551bcbeb84c1ab1b3398024e6ac505b1e109017f92c0e8e9c4528672ecdc725",
+        "semanticIdentityHash": "76fe6ec1be9963401b84f68e541e878d27c90054638c5e392f9f55ea577b97cd",
+        "valueHash": "265621ac0d64ca7d31b5f0afebb18f79838f52bf1dc04c84bc46a7386913a36f"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e551bcbeb84c1ab1b3398024e6ac505b1e109017f92c0e8e9c4528672ecdc725",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:td-cash-200-1000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e551bcbeb84c1ab1b3398024e6ac505b1e109017f92c0e8e9c4528672ecdc725",
+        "semanticIdentityHash": "76fe6ec1be9963401b84f68e541e878d27c90054638c5e392f9f55ea577b97cd",
+        "valueHash": "44be8f1c7853ffa24c9e383a5f1546217dd32ae399c874566474cbfa21655876"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e66d21f3eca3175b807fa370eec59b9758cbc45b3035867311a131680ea1f0e7",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-southwest-performance-business-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e66d21f3eca3175b807fa370eec59b9758cbc45b3035867311a131680ea1f0e7",
+        "semanticIdentityHash": "2ac0abb9cb3412501b0bc89f5e74362641ca00fc132f5be07d232cebb1c331c5",
+        "valueHash": "2fe33c433bb5ac77bfd49cca5f01a18ca85b86837c3866ccfd5ea6994bfab808"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:e66d21f3eca3175b807fa370eec59b9758cbc45b3035867311a131680ea1f0e7",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-southwest-performance-business-80000-5000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e66d21f3eca3175b807fa370eec59b9758cbc45b3035867311a131680ea1f0e7",
+        "semanticIdentityHash": "2ac0abb9cb3412501b0bc89f5e74362641ca00fc132f5be07d232cebb1c331c5",
+        "valueHash": "4e753833e5392b477683684c8c368b30a0399f55664f169a573c17e46089927d"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ebf16393ad46b4c77ac714a0db270509551cbfca9d65400be3c6ad996caebd7a",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-emirates-rewards-40000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ebf16393ad46b4c77ac714a0db270509551cbfca9d65400be3c6ad996caebd7a",
+        "semanticIdentityHash": "324eff57a23c86d20a435eed4a0a0a6bb08aea555b3b3451eb3578ace5d42f80",
+        "valueHash": "fcc8c0abcad5355061ba30883f5364791804349b9c8047d9c2d253b140d6a6bf"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:ebf16393ad46b4c77ac714a0db270509551cbfca9d65400be3c6ad996caebd7a",
+        "signal": "table:src/modules/publicWelcomeBonusJuly19Data.js#PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusJuly19Data.js",
+        "entityPath": "$/@id=bonus:barclays-emirates-rewards-40000-3000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ebf16393ad46b4c77ac714a0db270509551cbfca9d65400be3c6ad996caebd7a",
+        "semanticIdentityHash": "324eff57a23c86d20a435eed4a0a0a6bb08aea555b3b3451eb3578ace5d42f80",
+        "valueHash": "ff3ba57b92abf235cef9f0a47c66115863525e2857f65ba2b13c8ab7704edd3e"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    },
+    {
+      "source": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f6333a49a390cdccfa15d88707746fbb9ca6777ae91dbac05b7b19def37037f3",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f6333a49a390cdccfa15d88707746fbb9ca6777ae91dbac05b7b19def37037f3",
+        "semanticIdentityHash": "ed4f56e8d873145e2d2de291a7f3a9822fd752e31f93207cb9be354b91660b2f",
+        "valueHash": "17335adc6ec7e6e7b34965c4ce6f428147a4468be1098229e38f1606e0d85f30"
+      },
+      "target": {
+        "surfaceId": "PUBLIC_WELCOME_BONUSES",
+        "coverageUnitId": "cu:f6333a49a390cdccfa15d88707746fbb9ca6777ae91dbac05b7b19def37037f3",
+        "signal": "table:src/modules/publicWelcomeBonusExpansionData.js#PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS",
+        "origin": "src/modules/publicWelcomeBonusExpansionData.js",
+        "entityPath": "$/@id=bonus:chase-marriott-bonvoy-bountiful-85000-4000-90",
+        "role": "CANONICAL_FACT",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f6333a49a390cdccfa15d88707746fbb9ca6777ae91dbac05b7b19def37037f3",
+        "semanticIdentityHash": "ed4f56e8d873145e2d2de291a7f3a9822fd752e31f93207cb9be354b91660b2f",
+        "valueHash": "804e2a01683912b84f7c21be7a1d0628f0209b77fb4b638da7b606d7e43204a6"
+      },
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "EVIDENCED_FACT_REFRESH"
+      ],
+      "rationale": "Exact genuine source review: nine unchanged numeric offers keep all terms and adopt only the October4 observed date; Hinge alias adopts official current cancellation article with October5 actual HTTP200 observation. All other facts and lifecycles unchanged. evidence:source-refresh-v41-metadata#9a7a5b2f6caabaee78a2c742463fc1f6d3226dc3510544d11ff5d513cd0200b1"
+    }
+  ],
+  "collapseMappings": [],
+  "additions": [],
+  "unchangedUnitSetHash": "f3f1878900325126120a05c6f4166a21725f758934594be71750e88add793a96",
+  "mappingCanonicalHash": "ecd2c6115e2bd65f6f4040a34cf127fb6ce8872d5a299f1af431fe18a9ca6d66",
+  "identityMappingCanonicalHash": "7babc6710c75dd15a7aa0a2367a10d213011d306efd3c582720f5c9599e6a275",
+  "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "additionCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "artifactCanonicalHash": "583749ff4ebeb4532061f10f525ff0aaf8234ca31e34420f5bd2d4da16c5847f"
+}

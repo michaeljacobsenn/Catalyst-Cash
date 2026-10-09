@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +9,13 @@ import {
   validateCatalogRecordWatchPlan,
 } from "./catalog-record-watch-plan.mjs";
 
+import { adoptedExternalRecordCount, adoptedSupersessionTotals } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
+// Each retired record stays as a tombstone: one lifecycle assertion, two evidence
+// debt codes and a discovery-required watch state per retired identity.
+const RETIRED = adoptedSupersessionTotals({ root: ROOT }).retiredRecordCount;
+const ACTIVATED = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/record-activation-v19.4.json"), "utf8")).activatedRecordIds.length;
 const GENERATED_AT = "2026-07-28T04:00:00.000Z";
 let cachedPlan;
 
@@ -21,29 +28,36 @@ async function realPlan() {
 }
 
 describe("catalog record watch plan", () => {
-  it("derives the complete transport frontier from the typed 2,024-record contract", async () => {
+  it("derives the complete transport frontier from the typed chain-implied record contract", async () => {
     const plan = await realPlan();
     expect(plan).toMatchObject({
       schemaVersion: 1,
       type: "catalog-record-watch-plan",
       generatedAt: GENERATED_AT,
       externalSurfaceCount: 19,
-      recordCount: 2024,
+      recordCount: EXTERNAL_RECORD_COUNT,
       counts: {
-        watchableRecordCount: 927,
-        sourceDiscoveryDebtCount: 1097,
-        evidenceDebtRecordCount: 1210,
-        tombstoneCount: 5,
-        requiredAssertionCount: 10401,
-        monetaryAssertionCount: 1745,
-        lifecycleAssertionCount: 1504,
-        sourceCandidateCount: 1035,
+        watchableRecordCount: 927 + ACTIVATED,
+        sourceDiscoveryDebtCount: 1097 + RETIRED,
+        evidenceDebtRecordCount: 1210 + RETIRED,
+        tombstoneCount: 5 + RETIRED,
+        // Exact current typed v19.8 frontier, including retained replacement
+        // tombstones and the two already adopted Chase Q4 activation records.
+        requiredAssertionCount: 10441,
+        monetaryAssertionCount: 1738,
+        lifecycleAssertionCount: 1545,
+        sourceCandidateCount: 1036,
         uniqueSourceUrlCount: 480,
       },
     });
+    const activated = plan.records.filter(record => record.recordId.endsWith(":2026-Q4"));
+    expect(activated.map(record => [record.recordId, record.requiredAssertions.length]).sort()).toEqual([
+      ["rotating:chase-freedom-flex:2026-Q4", 5], ["rotating:chase-freedom:2026-Q4", 6],
+    ]);
+    expect(new Set(activated.flatMap(record => record.sourceCandidates.map(source => source.url))).size).toBe(1);
     expect(plan.surfaceSummaries).toHaveLength(19);
     expect(plan.surfaceSummaries.reduce((sum, surface) =>
-      sum + surface.recordDenominator, 0)).toBe(2024);
+      sum + surface.recordDenominator, 0)).toBe(EXTERNAL_RECORD_COUNT);
     expect(plan.surfaceSummaries.find((surface) =>
       surface.surfaceId === "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG")).toMatchObject({
         recordDenominator: 0,

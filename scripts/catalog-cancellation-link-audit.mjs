@@ -8,6 +8,8 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isAcquisitionAccountingError } from "./acquisition-grant-ledger.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATALOG_PATH = path.join(ROOT, "public/data/catalog.json");
 const OBSERVATIONS_PATH = path.join(ROOT, "catalog/evidence/cancellation-link-observations.json");
@@ -319,6 +321,7 @@ export async function fetchCancellationLinkObservation(group, timeoutMs, options
       redirectHosts: result.redirectHosts,
     };
   } catch (error) {
+    if (isAcquisitionAccountingError(error)) throw error;
     const securityBlocked = String(error?.message || "").startsWith("SECURITY_BLOCKED:");
     const redirectLimit = String(error?.message || "").startsWith("REDIRECT_LIMIT:");
     return {

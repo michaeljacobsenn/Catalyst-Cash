@@ -9,6 +9,7 @@ import {
   getRewardsDecisionBindingFailure,
   isRewardsCatalogMutationAuthorized,
 } from "./rewardsCatalogTrust.js";
+import { hashCatalogValueSync } from "../../shared/catalogValueHash.js";
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -55,10 +56,13 @@ function receiptRow() {
     resolvedRow: { source: "https://official.example/terms" },
     recordEvidenceBinding: {
       schemaVersion: 1,
-      adapterId: "rewards-semantic-evidence-v4",
+      adapterId: "rewards-semantic-evidence-v5",
       surfaceId: "REWARDS_CATALOG",
       recordId: "rewards-card:alliant-cashback-visa-signature-credit-card",
-      recordValueHash: HASH_A,
+      recordValueHash: hashCatalogValueSync({
+        cardKey: CARD_NAME,
+        source: "https://official.example/terms",
+      }),
       proofTargetHash: HASH_A,
       observedAt,
       expiresAt: "2026-07-28T11:00:00.000Z",
@@ -109,7 +113,7 @@ describe("Rewards decision record binding", () => {
 
   it("rejects a binding whose official source drifts from the resolved catalog row", () => {
     const row = receiptRow();
-    row.resolvedRow.source = "https://other.example/terms";
+    row.recordEvidenceBinding.sources[0].url = "https://other.example/terms";
     expect(getRewardsDecisionBindingFailure(
       CARD_NAME,
       row,

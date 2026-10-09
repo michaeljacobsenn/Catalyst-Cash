@@ -103,6 +103,122 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("isolated GPT-5.6 audit eval transport", () => {
+  it("rejects eval controls unless the authenticated testing bypass is active", async () => {
+    const { fetchMock } = installProviderMock();
+    const response = await runRoute(makeRequest({
+      tier: "free",
+      body: {
+        systemPrompt: undefined,
+        context: {},
+        model: "gpt-5.6-luna",
+        reasoningEffort: "none",
+        auditEval: { runId: "eval-run-001", maxProviderAttempts: 3 },
+      },
+    }), makeEnv({
+      NODE_ENV: "development",
+      REQUIRE_AUDIT_IDENTITY: "false",
+    }));
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error: "Authenticated testing bypass missing for audit eval.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("routes and attests the exact candidate model and reasoning effort", async () => {
+    const { calls } = installProviderMock();
+    const response = await runRoute(makeRequest({
+      tier: "free",
+      body: {
+        model: "gpt-5.6-luna",
+        reasoningEffort: "none",
+        auditEval: { runId: "eval-run-001", maxProviderAttempts: 3 },
+      },
+    }), makeEnv());
+
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      url: "https://api.openai.com/v1/chat/completions",
+      body: {
+        model: "gpt-5.6-luna",
+        reasoning_effort: "none",
+      },
+    });
+    expect(response.headers.get("X-Audit-Eval-Run-ID")).toBe("eval-run-001");
+    expect(response.headers.get("X-Audit-Eval-Requested-Model")).toBe("gpt-5.6-luna");
+    expect(response.headers.get("X-Audit-Eval-Provider-Model")).toBe("gpt-5.6-luna");
+    expect(response.headers.get("X-Audit-Eval-Applied-Reasoning-Effort")).toBe("none");
+    expect(response.headers.get("X-Audit-Eval-Provider-Attempts")).toBe("1");
+    expect(response.headers.get("X-Audit-Eval-Prompt-Tokens")).toBe("30");
+    expect(response.headers.get("X-Audit-Eval-Completion-Tokens")).toBe("6");
+  });
+
+  it("aggregates usage across every provider retry", async () => {
+    let attempt = 0;
+    const fetchMock = vi.fn(async (_input, init) => {
+      attempt += 1;
+      const body = JSON.parse(String(init?.body || "{}"));
+      return new Response(JSON.stringify({
+        model: body.model,
+        choices: [{ message: { content: attempt === 1 ? "not json" : '{"ok":true}' } }],
+        usage: {
+          prompt_tokens: attempt === 1 ? 30 : 31,
+          completion_tokens: attempt === 1 ? 6 : 7,
+          prompt_tokens_details: { cached_tokens: attempt === 1 ? 4 : 5 },
+        },
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await runRoute(makeRequest({
+      tier: "pro",
+      body: {
+        model: "gpt-5.6-terra",
+        reasoningEffort: "low",
+        auditEval: { runId: "eval-run-002", maxProviderAttempts: 3 },
+      },
+    }), makeEnv());
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(response.headers.get("X-Audit-Eval-Provider-Attempts")).toBe("2");
+    expect(response.headers.get("X-Audit-Eval-Prompt-Tokens")).toBe("61");
+    expect(response.headers.get("X-Audit-Eval-Completion-Tokens")).toBe("13");
+    expect(response.headers.get("X-Audit-Eval-Cached-Prompt-Tokens")).toBe("9");
+    expect(response.headers.get("X-Audit-Eval-Usage-Complete")).toBe("1");
+  });
+
+  it("stops retries at the per-request provider-attempt ceiling", async () => {
+    const fetchMock = vi.fn(async (_input, init) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      return new Response(JSON.stringify({
+        model: body.model,
+        choices: [{ message: { content: "not json" } }],
+        usage: { prompt_tokens: 30, completion_tokens: 6 },
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await runRoute(makeRequest({
+      tier: "free",
+      body: {
+        model: "gpt-5.6-luna",
+        reasoningEffort: "low",
+        auditEval: { runId: "eval-run-003", maxProviderAttempts: 1 },
+      },
+    }), makeEnv());
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(response.headers.get("X-Catalyst-Degraded")).toBe("1");
+    expect(response.headers.get("X-Audit-Eval-Provider-Attempts")).toBe("1");
+    expect(response.headers.get("X-Audit-Eval-Max-Provider-Attempts")).toBe("1");
+  });
+});
+
 describe("Sonnet A/B dark routing", () => {
   it("keeps the current Sonnet model unavailable while the gate is off", async () => {
     const { fetchMock } = installProviderMock();

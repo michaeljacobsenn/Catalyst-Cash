@@ -1,4 +1,4 @@
-import { getCurrency } from "../promptSupport.js";
+import { getAutomaticGuidanceCurrencyPrefix } from "../../../shared/automaticGuidanceCurrency.js";
 import { resolveFinancialPolicy, resolveHsaAnnualLimit } from "../../../shared/financialPolicy.js";
 import { renderAuditDoctrineSection } from "./financialDoctrine.js";
 
@@ -16,7 +16,7 @@ const isInvestmentTrackingEnabled = config =>
   );
 
 export function getCurrencySymbol(config) {
-  return config?.currencyCode ? getCurrency(config.currencyCode).symbol : "$";
+  return getAutomaticGuidanceCurrencyPrefix(config?.currencyCode);
 }
 
 export function estimatePromptTokens(prompt) {

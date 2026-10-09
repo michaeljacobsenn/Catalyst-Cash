@@ -7,9 +7,7 @@ import { AlertCircle, CheckCircle2, Link2, Search } from "../../icons.js";
 import { removeRenewalLedgerRelationship } from "../../renewalLedgerLinks/actions.js";
 import {
   futureMatchingRuleNeedsReview,
-  hasOpenFutureMatchingPeriod,
 } from "../../renewalLedgerLinks/futureMatching.js";
-import { assessRenewalFutureMatchingSelection } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import {
   isConfirmedSpendEligible,
   transactionDate,
@@ -21,7 +19,6 @@ import type { RenewalLedgerLinkLoadState } from "../../renewalLedgerLinks/storag
 import type {
   RenewalLedgerMatchResult,
   RenewalLedgerTransaction,
-  RenewalLedgerTransactionMatch,
 } from "../../renewalLedgerLinks/types.js";
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
 
@@ -35,7 +32,10 @@ import RenewalLedgerUnavailableState from "./RenewalLedgerUnavailableState.js";
 import RenewalLedgerViewAction from "./RenewalLedgerViewAction.js";
 import {
   drawerChangeParts,
+  drawerFutureApprovalState,
   drawerFutureMatchingStatus,
+  drawerIdSetsMatch,
+  drawerRowsFor,
   drawerSaveLabel,
   drawerToggleDirty,
   drawerTrackingIntent,
@@ -59,37 +59,21 @@ function transactionLabel(transaction: RenewalLedgerTransaction) {
   return String(transaction.merchantName || transaction.description || transaction.name || "Ledger entry");
 }
 
-function isTransaction(value: RenewalLedgerTransaction | undefined): value is RenewalLedgerTransaction {
-  return Boolean(value);
-}
-
-function rowsFor(
-  matches: RenewalLedgerTransactionMatch[],
-  result: RenewalLedgerMatchResult,
-): RenewalLedgerTransactionRow[] {
-  const seen = new Set<string>();
-  return matches.flatMap((match) => {
-    const id = String(match.transactionId || "");
-    if (!id || seen.has(id)) return [];
-    const transaction = result.transactionsById.get(id);
-    if (!isTransaction(transaction)) return [];
-    seen.add(id);
-    return [{ match, transaction }];
-  });
-}
-
 function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const label = count === 1 ? noun : noun.endsWith("y") ? `${noun.slice(0, -1)}ies` : `${noun}s`;
+  return `${count} ${label}`;
 }
 
 export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeHealthy, privacyMode, onClose, onViewLedger }: Props) {
   const renewalId = String(renewal.id || "");
   const linkRecord = links.store.byRenewalId[renewalId];
   const groups = useMemo(() => selectRenewalLedgerMatches(result, renewalId), [renewalId, result]);
-  const linkedRows = useMemo(() => rowsFor(groups.linked, result), [groups.linked, result]);
-  const suggestedRows = useMemo(() => rowsFor(groups.suggested, result), [groups.suggested, result]);
-  const excludedRows = useMemo(() => rowsFor(groups.excluded, result), [groups.excluded, result]);
-  const originalLinkedIds = useMemo(() => new Set(groups.linked.map((match) => match.transactionId)), [groups.linked]);
+  const linkedRows: RenewalLedgerTransactionRow[] = useMemo(() => drawerRowsFor(groups.linked, result), [groups.linked, result]);
+  const suggestedRows: RenewalLedgerTransactionRow[] = useMemo(() => drawerRowsFor(groups.suggested, result), [groups.suggested, result]);
+  const excludedRows: RenewalLedgerTransactionRow[] = useMemo(() => drawerRowsFor(groups.excluded, result), [groups.excluded, result]);
+  const currentLinkedIds = useMemo(() => new Set(groups.linked.map((match) => match.transactionId)), [groups.linked]);
+  const [originalLinkedIds] = useState(() => new Set(currentLinkedIds));
+  const linkBaselineChanged = !drawerIdSetsMatch(currentLinkedIds, originalLinkedIds);
   const displayedIds = useMemo(() => new Set([
     ...linkedRows.map((row) => transactionId(row.transaction)),
     ...suggestedRows.map((row) => transactionId(row.transaction)),
@@ -138,11 +122,16 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
     const match = result.byTransactionId.get(id);
     return match?.state === "linked" && Boolean(match.renewalId) && match.renewalId !== renewalId;
   });
+  const reviewedOwnerRenewalIds = Object.fromEntries(addedIds.map((id) => {
+    const match = result.byTransactionId.get(id);
+    const owner = match?.state === "linked" && match.renewalId ? String(match.renewalId) : null;
+    return [id, owner];
+  }));
   const newLinkCount = addedIds.length - reassignedIds.length;
   const ruleNeedsReview = Boolean(
     linkRecord && futureMatchingRuleNeedsReview(linkRecord, renewal)
   );
-  const trackingChange = drawerTrackingIntent(linkRecord, futureMatchingChecked) ||
+  const requestedTrackingChange = drawerTrackingIntent(linkRecord, futureMatchingChecked) ||
     (futureMatchingChecked && ruleNeedsReview ? "enable" : null);
   const selectionChanged = removedIds.length > 0 || addedIds.length > 0;
   const changed = selectionChanged ||
@@ -152,29 +141,18 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
     .map((id) => result.transactionsById.get(id))
     .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
     .sort((left, right) => transactionDate(right).localeCompare(transactionDate(left)));
-  const addedTransactions = addedIds
-    .map((id) => result.transactionsById.get(id))
-    .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction));
-  const approvalNeeded = futureMatchingChecked && (
-    !linkRecord ||
-    !hasOpenFutureMatchingPeriod(linkRecord) ||
-    ruleNeedsReview
-  );
-  const assessment = approvalNeeded
-    ? assessRenewalFutureMatchingSelection({
-        renewal,
-        transactions: !linkRecord
-          ? addedTransactions
-          : addedTransactions.length > 0 ? addedTransactions : selectedTransactions.slice(0, 1),
-        relationship: linkRecord || null,
-      })
-    : null;
-  const futureApprovalWarning = assessment &&
-    !assessment.eligible &&
-    (Boolean(linkRecord) || selectedIds.size > 0)
-    ? `${assessment.message} Turn off automatic matching to save exact links.`
-    : null;
-  const canSave = changed && (Boolean(linkRecord) || selectedIds.size > 0) && !futureApprovalWarning;
+  const { warning: futureApprovalWarning, approveFutureMatching } = drawerFutureApprovalState({
+    checked: futureMatchingChecked,
+    record: linkRecord,
+    renewal,
+    ruleNeedsReview,
+    selectedTransactions,
+    selectedTransactionCount: selectedIds.size,
+  });
+  const trackingChange = futureApprovalWarning
+    ? drawerTrackingIntent(linkRecord, false)
+    : requestedTrackingChange;
+  const canSave = !linkBaselineChanged && changed && (Boolean(linkRecord) || selectedIds.size > 0);
   const futureStatus = drawerFutureMatchingStatus({ record: linkRecord, renewal, storeHealthy });
   const unavailableLinkedCount = Math.max(0, groups.linked.length - linkedRows.length);
 
@@ -210,6 +188,10 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
   });
 
   const apply = async ({ removeAll = false }: { removeAll?: boolean } = {}) => {
+    if (linkBaselineChanged) {
+      setError("Ledger links changed while this drawer was open. Close and reopen it before saving.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -221,7 +203,8 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
           transactions: [...result.transactionsById.values()],
           selectedIds,
           reviewedLinkedIds: originalLinkedIds,
-          approveFutureMatching: futureMatchingChecked,
+          reviewedOwnerRenewalIds,
+          approveFutureMatching,
         });
       }
       onClose();
@@ -302,6 +285,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
     removedCount: removedIds.length,
     trackingChange,
     hadError: Boolean(error),
+    automaticMatchingBlocked: Boolean(futureApprovalWarning),
   });
 
   if (!storeHealthy) {
@@ -348,10 +332,17 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
             <RenewalLedgerViewAction hasUnsavedChanges={changed} onViewLedger={onViewLedger} />
           </div>
 
+          {linkBaselineChanged ? (
+            <div className="renewal-ledger-note" role="alert">
+              <AlertCircle size={16} aria-hidden="true" />
+              <span>Ledger links changed while this drawer was open. Close and reopen it before saving.</span>
+            </div>
+          ) : null}
+
           {groups.linked.length === 0 && groups.suggested.length === 0 ? (
             <div className="renewal-ledger-empty">
               <Link2 size={20} aria-hidden="true" />
-              <div><strong>No Ledger Activity Linked Yet</strong><span>Search below to add a posted charge or outgoing transfer.</span></div>
+              <div><strong>No Ledger activity linked yet</strong><span>Search below to add a posted charge or outgoing transfer.</span></div>
             </div>
           ) : null}
 
@@ -388,7 +379,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
 
           {excludedRows.length > 0 ? (
             <details className="renewal-ledger-disclosure">
-              <summary>Excluded Activity <span>{excludedRows.length}</span></summary>
+              <summary>Excluded activity <span>{excludedRows.length}</span></summary>
               <p>Previously rejected for this expense. Select one only if you want to reverse that decision.</p>
               {renderPagedRows(excludedRows, "excluded", "excluded", "excluded activity")}
             </details>
@@ -397,7 +388,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
           <section className="renewal-ledger-search" aria-labelledby="renewal-ledger-search-title">
             <div className="renewal-ledger-search__heading">
               <div>
-                <h3 id="renewal-ledger-search-title">Find Ledger Activity</h3>
+                <h3 id="renewal-ledger-search-title">Find Ledger activity</h3>
                 <p>Posted debits and outgoing transfers can be linked.</p>
               </div>
             </div>
@@ -430,15 +421,15 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
           </section>
 
           <RenewalLedgerFutureControl
-            checked={futureMatchingChecked}
+            checked={futureMatchingChecked && !futureApprovalWarning}
             status={futureStatus.status}
             scheduledStartDate={futureStatus.scheduledStartDate}
             warning={futureApprovalWarning}
             disabled={saving}
-            onChange={setFutureMatchingChecked}
+            onChange={(checked) => setFutureMatchingChecked(futureApprovalWarning ? false : checked)}
           />
 
-          {changed ? (
+          {changeParts.length > 0 ? (
             <div className="renewal-ledger-change-summary" role="status" aria-live="polite">
               <CheckCircle2 size={16} aria-hidden="true" />
               <span>{changeParts.join("; ")}. Save to apply.</span>
@@ -465,7 +456,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
         <RenewalLedgerDecisionDialog
           id="remove-all-ledger-links"
           tone="danger"
-          title={`Remove Every Ledger Link from ${renewal.name}?`}
+          title={`Remove every Ledger link from ${renewal.name}?`}
           description="This removes the saved activity decisions and approved matching rule. The expense will return to schedule estimates."
           cancelLabel="Keep links"
           confirmLabel="Remove all links"
@@ -482,10 +473,10 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
         <RenewalLedgerDecisionDialog
           id="confirm-ledger-reassignment"
           tone="warning"
-          title={`Move ${reassignedIds.length === 1 ? "This Entry" : `${reassignedIds.length} Entries`} to ${renewal.name}?`}
+          title={`Move ${reassignedIds.length === 1 ? "this entry" : `${reassignedIds.length} entries`} to ${renewal.name}?`}
           description={`${reassignedIds.length === 1 ? "It is" : "They are"} already linked to another recurring expense. That expense will keep its other confirmed activity.`}
           cancelLabel="Keep current expense"
-          confirmLabel={`Move ${reassignedIds.length === 1 ? "entry" : "entries"}`}
+          confirmLabel={`Move ${reassignedIds.length === 1 ? "Entry" : "Entries"}`}
           saving={saving}
           onCancel={() => setConfirmReassignment(false)}
           onConfirm={() => {

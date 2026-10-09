@@ -16,11 +16,10 @@
     BankAccount,
     Card,
     IssuerCardCatalog,
-    MarketPriceMap,
-    NonCardDebt,
-    Renewal,
+    MarketPriceMap, NonCardDebt, Renewal,
   } from "../../types/index.js";
   import { BADGES_UPDATED_EVENT } from "../badges.js";
+  import { localIsoDate } from "../dateHelpers.js";
   import { repairKnownPlaidCardProductIdentities } from "../cardProductIdentity.js";
   import { normalizeCardsAnnualFeeProvenance } from "../cardAnnualFeeProvenance.js";
   import { ensureCardIds } from "../cards.js";
@@ -392,12 +391,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
 
       let renewalsChanged = false;
+      const renewalReferenceDate = localIsoDate();
       const renewalsBeforeTombstones: Renewal[] = activeRenewals || [];
       const reconciledRenewals: Renewal[] = tombstoneReconciliation.reconcilePortfolioRenewalsWithTombstones(
         renewalsBeforeTombstones,
         deletedRenewalTombstones.keys,
         deletedRenewalTombstones.intents,
-        new Date().toISOString().slice(0, 10)
+        renewalReferenceDate
       );
       if (
         reconciledRenewals.length !== renewalsBeforeTombstones.length ||
@@ -405,7 +405,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       ) renewalsChanged = true;
 
       activeRenewals = reconciledRenewals.map((renewal: Renewal) => {
-        const rollover = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
+        const rollover = rolloverRenewalForToday(renewal, renewalReferenceDate);
         if (rollover.changed) renewalsChanged = true;
         return rollover.renewal;
       });

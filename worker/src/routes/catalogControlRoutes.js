@@ -1,4 +1,9 @@
 import {
+  buildCatalogControlLiveStatusResponse,
+  signCatalogControlLiveStatusAttestation,
+  verifyCatalogControlLiveStatusAttestation,
+} from "./catalogControlLiveStatus.js";
+import {
   alertFailedHeartbeat,
   flushCatalogControlAlerts,
   loadMonitorStatus,
@@ -24,7 +29,7 @@ import {
   areCatalogControlTokensSeparated,
   expectedCatalogControlBindingFromEnv,
   isAuthorized,
-  isExpectedCatalogControlBindingConfigured,
+  validateCaptureExpectedCatalogControlBinding,
   jsonResponse,
   normalizeHeartbeat,
   parseBoundedHours,
@@ -32,17 +37,24 @@ import {
   readRequestPayload,
   verifyHeartbeatCurrentnessHash,
 } from "./catalogControlSchema.js";
+import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
+import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
+import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
+import { getA6AuthorityReadiness } from "./catalogControlA6AuthorityReadiness.js";
+import { handleCatalogControlScopedOccurrenceRoute } from "./catalogControlScopedOccurrence.js";
+import { handleCatalogControlCaptureLivenessRoute } from "./catalogControlCaptureLiveness.js";
 
 export {
   flushCatalogControlAlerts,
   getCatalogControlReadiness,
   monitorCatalogControl,
   purgeCatalogControlHistory,
+  signCatalogControlLiveStatusAttestation,
+  verifyCatalogControlLiveStatusAttestation,
 };
 
 const HEARTBEAT_PATH = "/api/admin/catalog-control/heartbeat";
 const STATUS_PATH = "/api/admin/catalog-control/status";
-
 async function loadRunByAttemptId(db, attemptId) {
   return db.prepare(
     "SELECT attempt_id, release_id, completed_at, payload_json, received_at " +
@@ -206,44 +218,37 @@ async function recordHeartbeat(db, heartbeat, canonicalPayload, options = {}) {
   };
 }
 
-function statusResponsePayload(readiness, evaluation, staleHours, expectedBinding) {
-  const noAlertBacklog = Number(evaluation.pendingAlertCount || 0) === 0;
-  const ok = readiness.ready && evaluation.catalogReady && noAlertBacklog;
-  return {
-    payload: {
-      ok,
-      readiness,
-      livenessHealthy: evaluation.livenessHealthy,
-      catalogReady: evaluation.catalogReady,
-      releaseBindingCurrent: evaluation.releaseBindingCurrent,
-      contractCurrent: evaluation.releaseBindingCurrent,
-      reason: !noAlertBacklog && evaluation.catalogReady
-        ? "alert_delivery_pending"
-        : evaluation.reason,
-      latest: evaluation.latest,
-      latestLivenessAccepted: evaluation.latestLivenessAccepted,
-      latestFullCurrent: evaluation.latestFullCurrent,
-      pendingAlertCount: evaluation.pendingAlertCount,
-      staleHours,
-      expectedBinding: {
-        releaseId: expectedBinding.releaseId || null,
-        appSnapshotCommit: expectedBinding.appSnapshotCommit || null,
-        verifiedAt: expectedBinding.verifiedAt || null,
-        artifactCount: expectedBinding.artifactCount || null,
-        surfaceCount: expectedBinding.surfaceCount || null,
-        componentCount: expectedBinding.componentCount || null,
-        adapterStatusCounts: expectedBinding.adapterStatusCounts,
-        promotedManifestHashPrefix: expectedBinding.promotedManifestBytesHash.slice(0, 12),
-        adapterResolutionHashPrefix: expectedBinding.adapterResolutionCanonicalHash.slice(0, 12),
-        releaseBindingReceiptHashPrefix:
-          expectedBinding.releaseBindingReceiptCanonicalHash.slice(0, 12),
-      },
-    },
-    status: ok ? 200 : 503,
-  };
-}
+export async function handleCatalogControlRoute({
+  request,
+  url,
+  env,
+  workerLog,
+  statusAttestationOptions = {},
+}) {
+  const scopedOccurrenceResponse = await handleCatalogControlScopedOccurrenceRoute({ request, url, env });
+  if (scopedOccurrenceResponse) return scopedOccurrenceResponse;
+  const captureLivenessResponse = await handleCatalogControlCaptureLivenessRoute({ request, url, env, workerLog });
+  if (captureLivenessResponse) return captureLivenessResponse;
+  const compilerDeliveryResponse = await handleCatalogControlCompilerDeliveryRoute({
+    request, url, env, workerLog,
+  });
+  if (compilerDeliveryResponse) return compilerDeliveryResponse;
+  const a6AuthorityControlResponse = await handleCatalogControlA6AuthorityControlRoute({
+    request,
+    url,
+    env,
+    workerLog,
+  });
+  if (a6AuthorityControlResponse) return a6AuthorityControlResponse;
 
-export async function handleCatalogControlRoute({ request, url, env, workerLog }) {
+  const a6AuthorityResponse = await handleCatalogControlA6AuthorityRoute({
+    request,
+    url,
+    env,
+    workerLog,
+  });
+  if (a6AuthorityResponse) return a6AuthorityResponse;
+
   const isHeartbeat = url.pathname === HEARTBEAT_PATH;
   const isStatus = url.pathname === STATUS_PATH;
   if (!isHeartbeat && !isStatus) return null;
@@ -262,15 +267,53 @@ export async function handleCatalogControlRoute({ request, url, env, workerLog }
     if (request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405);
     if (!env?.DB) return jsonResponse({ error: "catalog_control_db_unavailable" }, 503);
     try {
-      const [status, readiness] = await Promise.all([
+      const [status, readiness, a6AuthorityReadiness] = await Promise.all([
         loadMonitorStatus(env.DB),
-        getCatalogControlReadiness(env, { bypassCache: true }),
+        // Live parity (764b0b00): status readiness requires a complete, truthful
+        // binding, not a publishable one, so a debt-bearing release still gets a
+        // signed BLOCK_ALL_UNVERIFIED attestation; catalogReady decides serving.
+        getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
+        getA6AuthorityReadiness(env),
       ]);
       const staleHours = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27);
       const expectedBinding = expectedCatalogControlBindingFromEnv(env);
-      const evaluation = evaluateControlStatus(status, new Date(), staleHours, expectedBinding);
-      const result = statusResponsePayload(readiness, evaluation, staleHours, expectedBinding);
-      return jsonResponse(result.payload, result.status);
+      const now = new Date();
+      const evaluation = evaluateControlStatus(status, now, staleHours, expectedBinding);
+      // A configured but unready A6 issuance path fails the status closed. The
+      // signed live-status attestation keeps its exact, consumer-pinned key set
+      // (the watcher's live-safe-serving check verifies it), so A6 readiness is
+      // reported only on unsigned responses.
+      if (a6AuthorityReadiness.enabled && !a6AuthorityReadiness.ready) {
+        return jsonResponse({
+          ok: false,
+          reason: "a6_authority_not_ready",
+          readiness,
+          a6AuthorityReadiness,
+          livenessHealthy: evaluation.livenessHealthy,
+          catalogReady: evaluation.catalogReady,
+        }, 503);
+      }
+      const result = buildCatalogControlLiveStatusResponse(
+        readiness,
+        evaluation,
+        staleHours,
+        expectedBinding,
+        env,
+        now,
+      );
+      if (!result.signable) {
+        return jsonResponse({ ...result.payload, a6AuthorityReadiness }, result.status);
+      }
+      const signed = await signCatalogControlLiveStatusAttestation(
+        result.payload,
+        env,
+        {
+          ...statusAttestationOptions,
+          httpStatus: result.status,
+          now,
+        },
+      );
+      return jsonResponse(signed, result.status);
     } catch (error) {
       workerLog?.(env, "error", "catalog-control", "Catalog control status read failed.", { error });
       return jsonResponse({ error: "catalog_control_status_unavailable" }, 503);
@@ -285,7 +328,7 @@ export async function handleCatalogControlRoute({ request, url, env, workerLog }
   const body = await readRequestPayload(request);
   if (!body.ok) return jsonResponse({ error: body.error }, body.status);
   const expectedBinding = expectedCatalogControlBindingFromEnv(env);
-  if (!isExpectedCatalogControlBindingConfigured(expectedBinding)) {
+  if (validateCaptureExpectedCatalogControlBinding(expectedBinding).length > 0) {
     return jsonResponse({ error: "catalog_control_binding_not_configured" }, 503);
   }
   const parsed = normalizeHeartbeat(body.value, new Date(), expectedBinding);

@@ -141,3 +141,69 @@ describe("platform native storage integrity", () => {
     expect(localStorage.getItem("renewals")).toBeNull();
   });
 });
+
+describe("platform web mutation completion", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    nativeState.value = false;
+    localStorage.clear();
+    preferencesMock.set.mockResolvedValue(undefined);
+    preferencesMock.remove.mockResolvedValue(undefined);
+    preferencesMock.clear.mockResolvedValue(undefined);
+    setDemoPersistenceGuardActive(false);
+  });
+
+  it("waits for the actual write before deleting even after the read timeout interval", async () => {
+    vi.useFakeTimers();
+    const persisted = new Map();
+    let finishWrite;
+    const writing = new Promise(resolve => { finishWrite = resolve; });
+    preferencesMock.set.mockImplementationOnce(async ({ key, value }) => {
+      await writing;
+      persisted.set(key, value);
+    });
+    preferencesMock.remove.mockImplementationOnce(async ({ key }) => { persisted.delete(key); });
+    localStorage.setItem("ai-chat-history", "OBVIOUSLY FAKE fallback copy");
+    let settled = false;
+    const pendingWrite = db.set("ai-chat-history", { text: "OBVIOUSLY FAKE delayed write" })
+      .then(value => { settled = true; return value; });
+    await vi.advanceTimersByTimeAsync(6_000);
+    const pendingDelete = db.del("ai-chat-history");
+    try {
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      expect(Preferences.remove).not.toHaveBeenCalled();
+      expect(localStorage.getItem("ai-chat-history")).toBe("OBVIOUSLY FAKE fallback copy");
+    } finally {
+      finishWrite();
+      await Promise.all([pendingWrite, pendingDelete]);
+      vi.useRealTimers();
+    }
+
+    expect(persisted.has("ai-chat-history")).toBe(false);
+    expect(localStorage.getItem("ai-chat-history")).toBeNull();
+  });
+
+  it("removes a fallback copy even when Preferences deletion succeeds", async () => {
+    preferencesMock.set.mockRejectedValueOnce(new Error("OBVIOUSLY FAKE Preferences failure"));
+    await expect(db.set("ai-chat-summary", { text: "OBVIOUSLY FAKE fallback summary" })).resolves.toBe(true);
+    expect(localStorage.getItem("ai-chat-summary")).not.toBeNull();
+
+    await db.del("ai-chat-summary");
+
+    expect(Preferences.remove).toHaveBeenCalledWith({ key: "ai-chat-summary" });
+    expect(localStorage.getItem("ai-chat-summary")).toBeNull();
+  });
+
+  it("keeps actual mutation ordering through a rejected write and a following clear", async () => {
+    preferencesMock.set.mockRejectedValueOnce(new Error("OBVIOUSLY FAKE Preferences failure"));
+    const writing = db.set("ai-chat-history", { text: "OBVIOUSLY FAKE fallback history" });
+    const clearing = db.clear();
+    await expect(writing).resolves.toBe(true);
+    await clearing;
+
+    expect(Preferences.clear).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("ai-chat-history")).toBeNull();
+  });
+});

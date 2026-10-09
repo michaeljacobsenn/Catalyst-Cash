@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildScrubber } from "../../scrubber.js";
+import { shouldBlockRewardsComparison } from "../../../../worker/src/lib/rewardsComparisonGuardrail.js";
 import { buildCompactFinancialBrief, compactChatAuditHistory, prepareScrubbedChatTransport } from "./transport";
 
 describe("ai chat transport", () => {
@@ -60,6 +61,40 @@ describe("ai chat transport", () => {
     // institution label remains private and is replaced everywhere else.
     expect(JSON.stringify(transport.apiHistory)).toContain("Bank 1");
     expect(JSON.stringify(transport.apiHistory)).not.toContain("Chase");
+  });
+
+  it("retains closed rewards coverage through card-intent projection", () => {
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-09-12", parsed: { dashboardCard: [] } },
+      financialConfig: { currencyCode: "USD" },
+      cards: [{ id: "quick", name: "Quicksilver Cash Rewards", ownedSince: "2020-01-01" }],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+    for (const [latestUserMessage, unsafeOutput] of [
+      ["Which should I use for groceries?", "Choose Quicksilver; it earns more."],
+      ["What should I pay with?", "Use Quicksilver."],
+      ["Help me maximize grocery earnings.", "Quicksilver is optimal."],
+      ["Which one is good for groceries?", "Quicksilver makes the most sense."],
+      ["For groceries?", "Go with Quicksilver."],
+      ["Which one is preferable?", "Quicksilver is preferable."],
+    ]) {
+      const transport = prepareScrubbedChatTransport({
+        latestUserMessage,
+        promptContext: { financialBrief: brief },
+        apiHistory: [],
+        scrub: (value) => value,
+      });
+      const projected = transport.promptContext.financialBrief as typeof brief;
+
+      expect(projected.dataUse?.includedSections).toContain("rewardsComparison");
+      expect(projected.rewardsComparison).toEqual(brief.rewardsComparison);
+      expect(projected.rewardsComparison.comparisonEligible).toBe(false);
+      expect(projected.rewardsComparison.walletCardNames).toEqual(["Quicksilver Cash Rewards"]);
+      expect(shouldBlockRewardsComparison(projected, latestUserMessage, unsafeOutput)).toBe(true);
+    }
   });
 
   it("compresses live finance state into a compact brief before transport", () => {
@@ -139,6 +174,7 @@ describe("ai chat transport", () => {
     expect(brief.cards[0]).toMatchObject({
       id: "card-1",
       name: "Chase Sapphire Preferred",
+      canonicalProductName: "Chase Sapphire Preferred",
       institution: "Chase",
       utilization: 5,
       last4: null,
@@ -472,7 +508,7 @@ describe("ai chat transport", () => {
     expect((transport.promptContext.financialBrief as typeof brief).dataUse).toMatchObject({
       intent: "unknown",
       requiresClarification: true,
-      includedSections: [],
+      includedSections: ["rewardsComparison"],
     });
     expect(transport.promptContext).toMatchObject({
       rewardDecisionContext: null,

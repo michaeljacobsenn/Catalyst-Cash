@@ -6,9 +6,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dbSet, dbStore, getRewardTransactionsForMode } = vi.hoisted(() => ({
+const { dbSet, dbStore, estimateRewardCapUsage, getRewardTransactionsForMode } = vi.hoisted(() => ({
   dbSet: vi.fn(),
   dbStore: new Map<string, unknown>(),
+  estimateRewardCapUsage: vi.fn(),
   getRewardTransactionsForMode: vi.fn(),
 }));
 
@@ -28,12 +29,17 @@ vi.mock("./demoRewards.js", () => ({
   isDemoRewardsFinancialConfig: () => false,
 }));
 
+vi.mock("../transactionFeed/helpers.js", () => ({
+  estimateRewardCapUsage,
+}));
+
 import {
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
   buildSignupBonusProgressCacheEntry,
   calculateSignupBonusProgress,
 } from "../../signupBonuses.js";
 import type { SignupBonus } from "../../signupBonuses.js";
+import { REWARDS_RUNTIME_UPDATED_EVENT } from "../../rewardsRuntime.js";
 import {
   isSignupBonusTransactionSourceFresh,
   useSignupBonusProgress,
@@ -96,6 +102,8 @@ beforeEach(() => {
     dbStore.set(key, value);
     return true;
   });
+  estimateRewardCapUsage.mockReset();
+  estimateRewardCapUsage.mockReturnValue({});
   getRewardTransactionsForMode.mockReset();
   getRewardTransactionsForMode.mockResolvedValue({
     source: "stored",
@@ -178,6 +186,35 @@ describe("useSignupBonusProgress", () => {
     expect(
       (dbStore.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY) as Record<string, unknown>)[bonus.id]
     ).toBeUndefined();
+  });
+
+  it("uses the calculation date for cap windows and refreshes after a reward-runtime update", async () => {
+    const calculationDate = new Date("2026-02-15T12:00:00.000Z");
+    act(() => {
+      root?.render(<Harness calculationDate={calculationDate} />);
+    });
+
+    await waitFor(() => {
+      expect(estimateRewardCapUsage).toHaveBeenCalledWith(
+        activeCreditCards,
+        [],
+        calculationDate
+      );
+    });
+    const callsBeforeUpdate = getRewardTransactionsForMode.mock.calls.length;
+
+    act(() => {
+      window.dispatchEvent(new Event(REWARDS_RUNTIME_UPDATED_EVENT));
+    });
+
+    await waitFor(() => {
+      expect(getRewardTransactionsForMode.mock.calls.length).toBeGreaterThan(callsBeforeUpdate);
+      expect(estimateRewardCapUsage).toHaveBeenLastCalledWith(
+        activeCreditCards,
+        [],
+        calculationDate
+      );
+    });
   });
 
   it("retains a failed cache correction and retries until persistence succeeds", async () => {

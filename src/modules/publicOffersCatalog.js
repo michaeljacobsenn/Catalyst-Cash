@@ -1229,7 +1229,7 @@ function isValidPublicOffer(offer) {
   return true;
 }
 
-function isValidPublicOffersPayload(offers) {
+export function isValidPublicOffersPayload(offers) {
   if (!Array.isArray(offers) || offers.length === 0 || offers.length > MAX_PUBLIC_OFFERS) return false;
   if (offers.some((offer) => isPlainObject(offer) && offer.evidenceStatus === "VERIFIED")) return false;
   const normalizedOffers = offers.map((offer) => isPlainObject(offer) ? copyPublicOffers([offer])[0] : offer);

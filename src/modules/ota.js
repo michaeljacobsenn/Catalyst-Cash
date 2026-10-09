@@ -1,6 +1,5 @@
   import {
     CATALOG_SIGNATURE_ALGORITHM,
-    isVerifiedCatalogEnvelope,
     verifyCatalogEnvelopeSignature,
   } from "../../shared/catalogEnvelopeSignature.js";
   import {
@@ -13,21 +12,15 @@
   } from "../../shared/recordCurrentness.js";
   import {
     DECISION_RUNTIME_PAYLOAD_KEYS,
+    getDecisionSectionRuntimeAuthorization,
     grantDecisionSectionRuntimeAuthorization,
   } from "../../shared/recordCurrentnessRuntime.js";
-  import {
-    injectVerifiedFinancialPolicyCatalog,
-    validateFinancialPolicyCatalog,
-  } from "../../shared/financialPolicy.js";
-  import {
-    injectVerifiedFinancialSafetySupportResources,
-    validateFinancialSafetySupportResources,
-  } from "../../shared/financialSafetySupportResources.js";
-  import { injectOTAMerchants } from "./merchantDatabase.js";
+  import { validateFinancialPolicyCatalog } from "../../shared/financialPolicy.js";
+  import { validateFinancialSafetySupportResources } from "../../shared/financialSafetySupportResources.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
   import { injectMerchantIdentityRulesPayload } from "../../shared/merchantIdentityRulesOta.js";
   import { injectBrandAssetRegistryPayload } from "./brandAssets/brandAssetRegistryOta.js";
-  import { injectCardArtPayload, validateCardArtPayload } from "./cardArt/otaPayload.js";
+  import { validateCardArtPayload } from "./cardArt/otaPayload.js";
   import { injectIssuerCardPickerPayload } from "./issuerCardPickerOta.js";
   import { getBackendUrl } from "./backendUrl.js";
   import { log } from "./logger.js";
@@ -35,17 +28,22 @@
   import { IDLE_CASH_RATE_POLICY_OTA_HANDLER } from "./ota/idleCashRatePolicySection.js";
   import {
     revokeDecisionSensitiveCatalogState,
-    scheduleDecisionStateRevocation,
   } from "./ota/decisionStateRevocation.js";
   import {
     OTA_CATALOG_FAILED_AT_KEY,
     OTA_VALUATIONS_METADATA_KEY,
-    applyRemoteRewardsPackage,
-    clearCachedCatalogOverrideIfOlderThanBuiltIn,
     injectCachedRewardsPackage,
-    isRemoteCatalogOlderThanBuiltIn,
     validateRewardsCatalogEnvelopeSections,
   } from "./ota/rewardsCatalogPackage.js";
+  import {
+    validateCatalogPayload,
+  } from "./ota/catalogPayloadValidation.js";
+  export { validateCatalogPayload };
+  import { applyCatalogApplication, resetAppliedCatalogDigest } from "./ota/catalogApplication.js";
+  import {
+    ADMISSION,
+    prevalidatedSectionKeys,
+  } from "./ota/releaseAdmission.js";
 
 const OTA_ENDPOINTS = {
   CONFIG: `${getBackendUrl()}/config`,
@@ -53,8 +51,11 @@ const OTA_ENDPOINTS = {
   CATALOG_FALLBACK: "https://catalystcash.app/data/catalog.json"
 };
 const SUPPORTED_CATALOG_SCHEMA_VERSION = 2;
-const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
-const ROTATING_STATUS_VALUES = new Set(["tba"]);
+// Registered semantic tables. They stay in this file because the surface
+// contract owns them at this path; moving one is an inventory event, not a
+// refactor.
+export const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
+export const ROTATING_STATUS_VALUES = new Set(["tba"]);
 const SIGNED_CATALOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SIGNED_CATALOG_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -81,36 +82,6 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
   "RECORD_CURRENTNESS",
 ];
-
-async function injectCancellationLinksPayload(payload) {
-  const { injectOTACancellationLinks } = await import("./tabs/renewals/helpers");
-  return injectOTACancellationLinks(payload);
-}
-
-async function injectNegotiationTemplatesPayload(payload) {
-  const { injectOTANegotiationTemplates } = await import("./negotiation.js");
-  return injectOTANegotiationTemplates(payload);
-}
-
-async function injectPublicOffersPayload(payload) {
-  const { injectOTAPublicOffers } = await import("./publicOffersCatalog.js");
-  return injectOTAPublicOffers(payload);
-}
-
-async function injectPublicWelcomeBonusesPayload(payload) {
-  const { injectOTAPublicWelcomeBonuses } = await import("./publicWelcomeBonusCatalog.js");
-  return injectOTAPublicWelcomeBonuses(payload);
-}
-
-async function injectPublicCardIncentivesPayload(payload) {
-  const { injectOTAPublicCardIncentives } = await import("./publicCardIncentiveCatalog.js");
-  return injectOTAPublicCardIncentives(payload);
-}
-
-async function injectLoyaltyProgramsPayload(payload) {
-  const { injectOTALoyaltyProgramCatalog } = await import("./loyaltyProgramCatalog.js");
-  return injectOTALoyaltyProgramCatalog(payload);
-}
 
 const OTA_DATA_SECTION_HANDLERS = Object.freeze([
   Object.freeze({
@@ -159,12 +130,33 @@ function getSignedEnvelopePayload(envelope) {
   return Object.keys(legacyPayload).length > 0 ? legacyPayload : null;
 }
 
-async function fetchJsonOrNull(url) {
+// A signed payload is still fetched over an unbounded socket. Without a
+// deadline that covers the body, a stalled response holds the sync open
+// indefinitely; without a size cap, a mistake upstream can exhaust memory
+// before any signature is checked.
+export const OTA_FETCH_TIMEOUT_MS = 20_000;
+export const OTA_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+async function fetchJsonOrNull(url, options = {}) {
+  const timeoutMs = options.timeoutMs ?? OTA_FETCH_TIMEOUT_MS;
+  const maxBytes = options.maxBytes ?? OTA_MAX_RESPONSE_BYTES;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const res = await fetch(url);
-    return res.ok ? res.json() : null;
+    const response = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!response.ok) return null;
+    // Read as text so the body is bounded before it is parsed. The deadline
+    // stays armed across this read, which is where a stalled response hangs.
+    const body = await response.text();
+    if (body.length > maxBytes) {
+      log.warn("ota", `Discarded a ${body.length}-byte response from ${url}; over the ${maxBytes} limit.`);
+      return null;
+    }
+    return JSON.parse(body);
   } catch {
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -318,190 +310,6 @@ export async function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   };
 }
 
-function validateCategoryList(value, fieldName) {
-  if (!Array.isArray(value)) {
-    log.warn("ota", `Invalid category list at ${fieldName}. Rejecting payload.`);
-    return false;
-  }
-  return value.every((entry) => typeof entry === "string" && entry.trim().length > 0);
-}
-
-function validateRotatingCalendarPayload(calendar, cardName) {
-  if (calendar == null) return true;
-  if (typeof calendar !== "object" || Array.isArray(calendar)) {
-    log.warn("ota", `Invalid rotatingCalendar for card "${cardName}". Rejecting payload.`);
-    return false;
-  }
-  for (const [quarter, entry] of Object.entries(calendar)) {
-    if (!/^\d{4}-Q[1-4]$/.test(quarter) || !entry || typeof entry !== "object" || Array.isArray(entry)) {
-      log.warn("ota", `Invalid rotating quarter for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (!validateCategoryList(entry.categories, `${cardName}.${quarter}.categories`)) return false;
-    if (entry.status != null && !ROTATING_STATUS_VALUES.has(entry.status)) {
-      log.warn("ota", `Invalid rotating status for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (!entry.status && (!entry.source || !parseCatalogDate(entry.verifiedAt))) {
-      log.warn("ota", `Rotating quarter for card "${cardName}" is missing source or verifiedAt. Rejecting payload.`);
-      return false;
-    }
-  }
-  return true;
-}
-
-function validateSignupBonusCalendarPayload(calendar, cardName) {
-  if (calendar == null) return true;
-  if (!Array.isArray(calendar)) {
-    log.warn("ota", `Invalid signupBonusCalendar for card "${cardName}". Rejecting payload.`);
-    return false;
-  }
-  return calendar.every((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
-    if (!(Number(entry.amount) > 0)) return false;
-    if (typeof entry.currency !== "string" || !entry.currency.trim()) return false;
-    if (!(Number(entry.spendRequired) >= 0)) return false;
-    if (!(Number(entry.spendWindowDays) >= 0)) return false;
-    if (entry.startsAt != null && !parseCatalogDate(entry.startsAt)) return false;
-    if (entry.endsAt != null && !parseCatalogDate(entry.endsAt)) return false;
-    if (entry.verifiedAt != null && !parseCatalogDate(entry.verifiedAt)) return false;
-    return true;
-  });
-}
-
-function normalizeCatalogLookupName(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\b(credit card|card)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function resolveCatalogRuleKey(catalog, reference) {
-  const directKey = String(reference || "").trim();
-  if (!directKey) return null;
-  if (Object.prototype.hasOwnProperty.call(catalog, directKey)) return directKey;
-
-  const normalizedReference = normalizeCatalogLookupName(directKey);
-  if (!normalizedReference) return null;
-  const matches = Object.entries(catalog)
-    .filter(([key, rules]) => {
-      if (normalizeCatalogLookupName(key) === normalizedReference) return true;
-      return Array.isArray(rules?.aliases) && rules.aliases.some((alias) => normalizeCatalogLookupName(alias) === normalizedReference);
-    })
-    .map(([key]) => key);
-  return matches.length === 1 ? matches[0] : null;
-}
-
-function resolveCatalogCurrency(catalog, cardName, visited = new Set()) {
-  const cardKey = resolveCatalogRuleKey(catalog, cardName);
-  if (!cardKey || visited.has(cardKey)) return null;
-  visited.add(cardKey);
-
-  const rules = catalog[cardKey];
-  if (!rules || typeof rules !== "object" || Array.isArray(rules)) return null;
-  if (typeof rules.currency === "string" && rules.currency.trim()) return rules.currency.trim();
-  if (typeof rules.variantOf !== "string" || !rules.variantOf.trim()) return null;
-  return resolveCatalogCurrency(catalog, rules.variantOf, visited);
-}
-
-export function validateCatalogPayload(catalog) {
-  if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return false;
-  for (const [cardName, rules] of Object.entries(catalog)) {
-    if (typeof rules !== "object" || rules === null || Array.isArray(rules)) {
-      log.warn("ota", `Invalid rules for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (!resolveCatalogCurrency(catalog, cardName)) {
-      log.warn("ota", `Missing currency for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    // Multiplier bounds check (0-20 is generous for hotel points like Hilton 14x)
-    for (const [key, val] of Object.entries(rules)) {
-      if (["currency", "caps", "capPeriods", "notes", "annualFee", "pointValuation", "bonusRules", "choiceBonuses", "rotatingCalendar", "signupBonusCalendar", "cardStatus", "discontinuedAt", "lastReviewed"].includes(key)) continue;
-      if (["rotating", "highest-spend"].includes(key)) {
-        if (typeof val !== "number" || val < 0 || val > 20) {
-          log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);
-          return false;
-        }
-        continue;
-      }
-      if (key === "catch-all" || typeof val === "number") {
-        if (typeof val === "number" && (val < 0 || val > 20)) {
-          log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);
-          return false;
-        }
-      }
-    }
-    if (rules.cardStatus != null && !CARD_STATUS_VALUES.has(rules.cardStatus)) {
-      log.warn("ota", `Invalid cardStatus for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (rules.discontinuedAt != null && !parseCatalogDate(rules.discontinuedAt)) {
-      log.warn("ota", `Invalid discontinuedAt for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (rules.lastReviewed != null && !parseCatalogDate(rules.lastReviewed)) {
-      log.warn("ota", `Invalid lastReviewed for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (rules.caps && (typeof rules.caps !== "object" || Array.isArray(rules.caps))) {
-      log.warn("ota", `Invalid caps for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (rules.caps) {
-      for (const [capKey, capValue] of Object.entries(rules.caps)) {
-        const amount = typeof capValue === "object" && capValue !== null ? Number(capValue.amount) : Number(capValue);
-        if (typeof capKey !== "string" || !Number.isFinite(amount) || amount < 0 || amount > 250000) {
-          log.warn("ota", `Invalid cap for card "${cardName}" at ${capKey}.`);
-          return false;
-        }
-      }
-    }
-    if (rules.bonusRules && !Array.isArray(rules.bonusRules)) {
-      log.warn("ota", `Invalid bonusRules for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (Array.isArray(rules.bonusRules)) {
-      for (const rule of rules.bonusRules) {
-        if (!rule || typeof rule !== "object" || typeof rule.multiplier !== "number" || rule.multiplier < 0 || rule.multiplier > 20) {
-          log.warn("ota", `Invalid bonus rule for card "${cardName}". Rejecting payload.`);
-          return false;
-        }
-        for (const key of ["categories", "merchantBrands", "merchantTypes", "rewardCategories", "mccs", "portalPrograms"]) {
-          if (rule[key] != null && !Array.isArray(rule[key])) {
-            log.warn("ota", `Invalid ${key} bonus rule for card "${cardName}". Rejecting payload.`);
-            return false;
-          }
-        }
-      }
-    }
-    if (rules.choiceBonuses && !Array.isArray(rules.choiceBonuses)) {
-      log.warn("ota", `Invalid choiceBonuses for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-    if (Array.isArray(rules.choiceBonuses)) {
-      for (const rule of rules.choiceBonuses) {
-        if (!rule || typeof rule !== "object" || typeof rule.multiplier !== "number" || rule.multiplier < 0 || rule.multiplier > 20) {
-          log.warn("ota", `Invalid choice bonus for card "${cardName}". Rejecting payload.`);
-          return false;
-        }
-        if (rule.categories != null && !Array.isArray(rule.categories)) {
-          log.warn("ota", `Invalid choice bonus categories for card "${cardName}". Rejecting payload.`);
-          return false;
-        }
-      }
-    }
-    if (!validateRotatingCalendarPayload(rules.rotatingCalendar, cardName)) return false;
-    if (!validateSignupBonusCalendarPayload(rules.signupBonusCalendar, cardName)) {
-      log.warn("ota", `Invalid signup bonus calendar for card "${cardName}". Rejecting payload.`);
-      return false;
-    }
-  }
-  return true;
-}
 
 function validateCatalogEnvelope(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
@@ -588,6 +396,36 @@ const LEGACY_CATALOG_CACHE_KEYS = Object.freeze([
 ]);
 
 const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set(DECISION_RUNTIME_PAYLOAD_KEYS);
+// Every section this build knows how to apply. Anything else in a signed
+// envelope is reported as an unapplied compatibility gap rather than ignored
+// silently or treated as a reason to refuse the release.
+// The release whose sections are currently applied in this session. An
+// unchanged candidate is not re-applied: re-running every injector to arrive at
+// the values already in place is pure risk, and a failure halfway through would
+// destroy state that was correct before the poll.
+
+
+export function __resetAppliedReleaseDigestForTests() {
+  resetAppliedCatalogDigest();
+}
+
+// Built at call time: a frozen top-level list of section names is discovered as
+// a semantic table needing surface ownership, which it is not.
+function asyncSectionKeys() {
+  return ["CANCELLATION_LINKS", "FINANCIAL_POLICY_CATALOG", "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+    "NEGOTIATION_TEMPLATES", "PUBLIC_OFFERS", "PUBLIC_WELCOME_BONUSES", "PUBLIC_CARD_INCENTIVES",
+    "LOYALTY_PROGRAMS"];
+}
+
+function knownCatalogSectionKeys() {
+  return [
+    ...prevalidatedSectionKeys(),
+    ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
+    "CARD_ART", "IDLE_CASH_RATE_POLICY", "MERCHANT_DATABASE", "RECORD_CURRENTNESS",
+    "REWARDS_CATALOG", "REWARDS_EVIDENCE", "ROTATING_CATEGORIES", "VALUATIONS",
+    "VALUATIONS_METADATA",
+  ].sort();
+}
 
 function clearLegacyCatalogCaches() {
   injectCachedRewardsPackage();
@@ -595,18 +433,16 @@ function clearLegacyCatalogCaches() {
 }
 
 function getRecordCurrentnessSection(envelope, payloadKey) {
-  return envelope?.RECORD_CURRENTNESS?.sections?.find(
-    (section) => section?.payloadKey === payloadKey,
-  ) || null;
+  return envelope?.RECORD_CURRENTNESS?.sections
+    ?.find((section) => section?.payloadKey === payloadKey) || null;
 }
 
 function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
   const currentness = envelope?.RECORD_CURRENTNESS;
-  const section = getRecordCurrentnessSection(envelope, payloadKey);
   return grantDecisionSectionRuntimeAuthorization({
     payloadKey,
     releaseId: currentness?.releaseId,
-    payloadValueHash: section?.payloadValueHash,
+    payloadValueHash: getRecordCurrentnessSection(envelope, payloadKey)?.payloadValueHash,
     expiresAt: currentness?.expiresAt,
   }, { now: options.now });
 }
@@ -616,132 +452,42 @@ async function shouldApplySection(payload, payloadKey, options = {}) {
     || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
 }
 
-async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
-  await revokeDecisionSensitiveCatalogState();
-  if (!isVerifiedCatalogEnvelope(envelope)) {
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
-  if (!validateCatalogEnvelope(envelope)) {
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
-  if (isRemoteCatalogOlderThanBuiltIn(envelope)) {
-    localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
-    clearCachedCatalogOverrideIfOlderThanBuiltIn();
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
+/**
+ * Put back what this attempt applied, and report the failure honestly.
+ *
+ * Every failure after the first injector runs arrives here: a section that
+ * threw or reported false, a monetary grant the runtime refused, revocation
+ * scheduling that would not arm, a durable cache write that failed, a floor
+ * that would not commit. They are one event — a candidate that will not be
+ * accepted after runtime state has already moved — so they get one treatment.
+ * The sections are restored to the values that were in force, the durable
+ * candidate write is undone, monetary authorization is revoked, and the stage
+ * that failed is named rather than reduced to a bare false.
+ */
+/**
+ * Tell consumers when catalog runtime data actually moved. A recovered section
+ * changes runtime data without applying a release, so `hotApplied` alone left
+ * the same-digest recovery silent and its consumers showing the stranded value.
+ * A healthy unchanged poll still says nothing.
+ */
+function announceCatalogRuntimeUpdate(source, result) {
+  if (!result.hotApplied && !(result.recoveredSections?.length > 0)) return;
+  emitRewardsRuntimeUpdated({
+    source,
+    catalogHotApplied: Boolean(result.hotApplied), merchantsHotApplied: false,
+    catalogVersion: result.catalogVersion,
+    recoveredSections: result.recoveredSections || [],
+    unresolvedSections: result.unresolvedSections || [],
+  });
+}
 
-  let accepted = true;
-  let hotApplied = false;
-  const pendingDecisionGrants = new Set();
-  const catalogVersion = envelope.version || envelope.catalogVersion || null;
-  const withhold = (payloadKey) => {
-    log.warn(
-      "ota",
-      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
-    );
-  };
-  const authorize = async (payloadKey) => {
-    const authorized = await shouldApplySection(envelope, payloadKey, options);
-    if (!authorized) withhold(payloadKey);
-    return authorized;
-  };
-  const stageDecisionGrant = (payloadKey) => {
-    if (DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
-      pendingDecisionGrants.add(payloadKey);
-    }
-  };
-
-  if (envelope.REWARDS_CATALOG != null) {
-    const rewardsAuthorized = await authorize("REWARDS_CATALOG");
-    const valuationsAuthorized = envelope.VALUATIONS == null
-      || await authorize("VALUATIONS");
-    if (rewardsAuthorized && valuationsAuthorized) {
-      const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
-      accepted = accepted && rewardsResult.applied;
-      hotApplied = hotApplied || rewardsResult.applied;
-      if (rewardsResult.applied) {
-        stageDecisionGrant("REWARDS_CATALOG");
-        if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
-      }
-    }
-  } else if (envelope.VALUATIONS != null) {
-    withhold("VALUATIONS");
-    accepted = false;
-  }
-
-  const asyncSections = [
-    ["CANCELLATION_LINKS", injectCancellationLinksPayload],
-    ["FINANCIAL_POLICY_CATALOG", injectVerifiedFinancialPolicyCatalog],
-    ["FINANCIAL_SAFETY_SUPPORT_RESOURCES", injectVerifiedFinancialSafetySupportResources],
-    ["NEGOTIATION_TEMPLATES", injectNegotiationTemplatesPayload],
-    ["PUBLIC_OFFERS", injectPublicOffersPayload],
-    ["PUBLIC_WELCOME_BONUSES", injectPublicWelcomeBonusesPayload],
-    ["PUBLIC_CARD_INCENTIVES", injectPublicCardIncentivesPayload],
-    ["LOYALTY_PROGRAMS", injectLoyaltyProgramsPayload],
-  ];
-  for (const [payloadKey, inject] of asyncSections) {
-    if (envelope[payloadKey] == null) continue;
-    if (!await authorize(payloadKey)) continue;
-    const applied = await inject(envelope[payloadKey]);
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-    if (applied) stageDecisionGrant(payloadKey);
-  }
-
-  if (envelope.MERCHANT_DATABASE != null) {
-    if (await authorize("MERCHANT_DATABASE")) {
-      if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
-        injectOTAMerchants(envelope.MERCHANT_DATABASE);
-        hotApplied = true;
-        stageDecisionGrant("MERCHANT_DATABASE");
-      } else {
-        accepted = false;
-      }
-    }
-  }
-
-  if (envelope.CARD_ART != null) {
-    const applied = validateCardArtPayload(envelope.CARD_ART)
-      && await injectCardArtPayload(envelope.CARD_ART);
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-  }
-
-  for (const handler of OTA_DATA_SECTION_HANDLERS) {
-    const sectionPayload = envelope[handler.payloadKey];
-    if (sectionPayload == null) continue;
-    if (!await authorize(handler.payloadKey)) continue;
-    const applied = await handler.inject(sectionPayload);
-    accepted = accepted && applied;
-    hotApplied = hotApplied || applied;
-    if (applied) stageDecisionGrant(handler.payloadKey);
-  }
-
-  if (!accepted) {
-    await revokeDecisionSensitiveCatalogState();
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
-
-  for (const payloadKey of pendingDecisionGrants) {
-    if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
-      await revokeDecisionSensitiveCatalogState();
-      return { accepted: false, hotApplied: false, catalogVersion: null };
-    }
-  }
-  if (pendingDecisionGrants.size > 0
-    && !scheduleDecisionStateRevocation(envelope, options)) {
-    await revokeDecisionSensitiveCatalogState();
-    return { accepted: false, hotApplied: false, catalogVersion: null };
-  }
-
-  if (options.cache === true) {
-    localStorage.setItem(
-      OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
-      JSON.stringify(envelope),
-    );
-  }
-  localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
-  return { accepted: true, hotApplied, catalogVersion };
+export async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
+  return applyCatalogApplication(envelope, options, { validateCatalogEnvelope, validateMerchantsPayload,
+    knownCatalogSectionKeys, DECISION_SENSITIVE_PAYLOAD_KEYS, shouldApplySection,
+    grantAppliedDecisionSection, asyncSectionKeys, validateCardArtPayload, OTA_DATA_SECTION_HANDLERS,
+    decisionGrants: () => DECISION_RUNTIME_PAYLOAD_KEYS.map((key) => getDecisionSectionRuntimeAuthorization(key)).filter(Boolean),
+    restoreDecisionGrant: (grant) => grantDecisionSectionRuntimeAuthorization(grant),
+    OTA_VERIFIED_CATALOG_ENVELOPE_KEY, OTA_CATALOG_FAILED_AT_KEY });
 }
 
 /**
@@ -763,17 +509,16 @@ export async function injectCachedOTA(options = {}) {
     }
     const result = await applyVerifiedCatalogEnvelope(envelope, options);
     if (!result.accepted) {
-      localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+      // A floor refusal is kept, not discarded. The envelope may be perfectly
+      // good and the floor merely unreadable; throwing it away would turn a
+      // temporary "cannot tell" into permanent data loss. Everything else —
+      // unverified, invalid, older than the bundle — is worthless and goes.
+      if (result.admission !== ADMISSION.REFUSED_BY_FLOOR) {
+        localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+      }
       return false;
     }
-    if (result.hotApplied) {
-      emitRewardsRuntimeUpdated({
-        source: "ota-cache",
-        catalogHotApplied: true,
-        merchantsHotApplied: false,
-        catalogVersion: result.catalogVersion,
-      });
-    }
+    announceCatalogRuntimeUpdate("ota-cache", result);
     return true;
   } catch (error) {
     localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
@@ -790,7 +535,10 @@ export async function injectCachedOTA(options = {}) {
  */
 export async function syncOTAData(options = {}) {
   try {
-    await revokeDecisionSensitiveCatalogState();
+    // Deliberately no revocation here. A sync that fetches nothing, or fetches
+    // an unchanged release, must leave a valid unexpired grant exactly as it
+    // was; applyVerifiedCatalogEnvelope revokes at the point it is actually
+    // about to replace state.
     clearLegacyCatalogCaches();
     const [configResult, catalogResult] = await Promise.allSettled([
       fetchJsonOrNull(OTA_ENDPOINTS.CONFIG),
@@ -823,14 +571,7 @@ export async function syncOTAData(options = {}) {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
       return;
     }
-    if (result.hotApplied) {
-      emitRewardsRuntimeUpdated({
-        source: "ota-sync",
-        catalogHotApplied: true,
-        merchantsHotApplied: false,
-        catalogVersion: result.catalogVersion,
-      });
-    }
+    announceCatalogRuntimeUpdate("ota-sync", result);
   } catch (error) {
     try {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
@@ -841,4 +582,62 @@ export async function syncOTAData(options = {}) {
       error: error?.message || String(error),
     });
   }
+}
+
+// Foreground, refocus and reconnect. hooks/persistentImageResumeSignal.js does
+// this for images, but sharing it with this chunk promotes that module to its
+// own asset, whose filename costs 49 bytes in the dependency manifest every
+// chunk embeds — including the onboarding first render, which loads none of
+// it. Duplicating six lines of listener registration is cheaper, and there is
+// still exactly one refresh loop, which is the part that matters.
+function subscribeAppResume(listener) {
+  if (typeof window === "undefined") return () => {};
+  const onVisible = () => {
+    if (typeof document === "undefined" || document.visibilityState === "visible") listener();
+  };
+  window.addEventListener("focus", onVisible);
+  window.addEventListener("online", listener);
+  document?.addEventListener?.("visibilitychange", onVisible);
+  return () => {
+    window.removeEventListener("focus", onVisible);
+    window.removeEventListener("online", listener);
+    document?.removeEventListener?.("visibilitychange", onVisible);
+  };
+}
+
+/** The nearest live capability expiry, or null when none is held. */
+function soonestLiveExpiry() {
+  const expiries = DECISION_RUNTIME_PAYLOAD_KEYS
+    .map((payloadKey) => Date.parse(getDecisionSectionRuntimeAuthorization(payloadKey)?.expiresAt ?? ""))
+    .filter((value) => Number.isFinite(value));
+  return expiries.length === 0 ? null : Math.min(...expiries);
+}
+
+/**
+ * Start the refresh coordinator once startup is idle. Returns a teardown.
+ *
+ * Deliberately exported from this module rather than its own: the boot hook
+ * already reaches ota.js lazily, so wiring it here adds no entry to the
+ * dependency manifest every chunk embeds — a new one cost 49 bytes in the
+ * onboarding first render for no onboarding code at all.
+ */
+export function startOtaRefreshOnBoot(scheduleIdle) {
+  let coordinator = null;
+  const cancelIdle = scheduleIdle(() => {
+    void import("./ota/refreshCoordinator.js").then(({ createOtaRefreshCoordinator }) => {
+      coordinator = createOtaRefreshCoordinator({
+        sync: async () => {
+          await syncOTAData();
+          return true;
+        },
+        soonestExpiryAt: soonestLiveExpiry,
+        subscribeResume: subscribeAppResume,
+      });
+      coordinator.start();
+    }).catch(() => {});
+  }, 1200);
+  return () => {
+    cancelIdle?.();
+    coordinator?.stop();
+  };
 }

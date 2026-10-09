@@ -6,23 +6,51 @@ on:
     branches:
       - main
 
+# The lane contents live only in scripts/verify-lanes.mjs. This workflow drives
+# them through npm, so the workflow and the package scripts cannot drift apart.
+#
+# Least privilege: this job installs and executes a large amount of third-party and
+# branch-authored code, so its token is read-only.
+permissions:
+  contents: read
+
+# Cancel superseded runs for the same pull request. Other events keep a unique run group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Hosted run 37142348854 at 9f4495e8 reached sixty minutes while the
+    # unchanged unit suite was still progressing. Keep a finite two-hour
+    # execution ceiling so every unit, browser and catalog gate can report.
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          # Full history so scope classification and the per-file size rule can
+          # resolve an immutable base commit.
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install pinned offline secret scanner
+        run: bash scripts/install-ci-trestle.sh
+
+      - name: Prepare manifest-bound test runtime
+        run: |
+          node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
+          printf 'CC_QUALIFIED_RUNTIME=%s\nCC_WATCHER_RUNTIME=%s\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"
 
       - name: Dependency audit
         # Dev-only GHSA-gv7w-rqvm-qjhr is waived until the planned Vite 8 upgrade; production deps stay strict.
@@ -31,44 +59,46 @@ jobs:
       - name: Install Playwright Chromium
         run: node ./node_modules/playwright/cli.js install --with-deps chromium
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Quality Scorecard
-        run: npm run quality:scorecard -- --check
-
-      - name: Prompt budgets
-        run: npm run prompts:check
-
-      - name: Doctrine guard
-        run: npm run doctrine:check
-
-      - name: Catalog truth gates
+      # Scope is derived only from an immutable base commit and the exact set of
+      # changed paths, never from a label, branch name, or actor, so a change
+      # cannot be re-scoped by metadata. This is a visibility control, not an
+      # enforcement boundary: Verify runs the change's own copy of these scripts,
+      # so a change that edits them edits its own gate. Editing them is itself
+      # classified catalog-release blocking. Enforcement comes from branch
+      # protection: require this check on main and disallow bypass.
+      # A pull request must never be verified against the base it declares. Targeting
+      # an unmerged stacked branch would hide everything the stack already carries,
+      # including production file growth and catalog/release paths. Verification uses
+      # the release root instead: the merge base between this head and origin/main,
+      # which is what would actually land. The declared base is logged for diagnosis
+      # only. Both resolutions fail closed.
+      - name: Resolve the verification base
+        id: scope
         run: |
-          npm run rewards:catalog:check
-          npm run rewards:catalog:coverage
-          npm run catalog:welcome-bonuses:check
-          npm run catalog:negotiation-templates:check
-          npm run catalog:sources:check
-          npm run catalog:published-claims:check
-          npm run catalog:surfaces:check
-          npm run catalog:surfaces:floors:check
-          npm run catalog:control:bindings:check
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --no-recurse-submodules origin main
+            node scripts/verify-scope.mjs \
+              --release-root \
+              --release-ref=origin/main \
+              --pr-base="${{ github.event.pull_request.base.sha }}" \
+              --head="${{ github.event.pull_request.head.sha }}" \
+              --github-output
+          else
+            node scripts/verify-scope.mjs --base="${{ github.event.before }}" --github-output
+          fi
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Code verification
+        env:
+          # The same release-root base the scope step resolved, so the per-file size
+          # rule measures the change that would land, not the stacked delta.
+          SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}
+        run: npm run verify:code
 
-      - name: Bundle budgets
-        run: npm run perf:check
-
-      - name: Unit tests
-        run: npm run test:unit
-
-      - name: Smoke E2E
-        run: npm run test:e2e:smoke
-
-      - name: Critical Path E2E
-        run: npm run test:e2e:critical
+      # Integration requires all code and structural release gates.
+      # Catalog publication readiness runs independently below and stays strict.
+      - name: Structural integration verification
+        run: npm run verify:catalog-integration
 
       - name: Upload Playwright failure artifacts
         if: failure()
@@ -79,3 +109,75 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  freshness-kernel-qualification:
+    env:
+      # Exact rejected historical bytes; preservation alone grants no authority.
+      CC_V6_REJECTED_PROTOTYPE: ${{ github.workspace }}/scripts/fixtures/rewards-v6-historical/rejected-prototype.json
+    # Only the affected freshness lane, not the full app/e2e/build suite. Private
+    # repository macOS minutes are billable at the account's applicable rate.
+    runs-on: macos-14
+    # Exact native qualification measured 7.1 minutes locally before the
+    # additional kernel and admitted-loopback proofs. Keep all assertions and
+    # allow a finite supported-host ceiling for the complete lane.
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install pinned offline secret scanner
+        run: bash scripts/install-ci-trestle.sh
+      - name: Prepare manifest-bound test runtime
+        run: |
+          node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
+          printf 'CC_QUALIFIED_RUNTIME=%s\nCC_WATCHER_RUNTIME=%s\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"
+      - name: Qualify governed bounded selection
+        env:
+          OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime
+          OPTION_B_PRIOR_RUNTIME: ${{ runner.temp }}/freshness-input/base
+          OPTION_B_MANIFEST: ${{ github.workspace }}/catalog/option-b-pilot-manifest.json
+        run: |
+          # The inactive CI tuple qualifies the application actually under review.
+          # Historical manifest pins remain untouched; disposable pins are sealed
+          # to this exact checkout by the governed runner.
+          export OPTION_B_EXACT_SOURCE_COMMIT="$(git rev-parse HEAD)"
+          export OPTION_B_EXACT_APPLICATION_COMMIT="$OPTION_B_EXACT_SOURCE_COMMIT"
+          npm run test:bounded-governed
+      - name: Prove the host kernel boundary
+        run: npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs
+      - name: Install Chromium for native HTML proofs
+        run: node ./node_modules/playwright/cli.js install chromium
+      - name: Qualify freshness under kernel network denial
+        run: node scripts/qualify-freshness-ci.mjs
+
+  catalog-release-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Prepare manifest-bound test runtime
+        run: |
+          node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"
+          printf 'CC_QUALIFIED_RUNTIME=%s\nCC_WATCHER_RUNTIME=%s\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"
+      # Every catalog gate still runs and fails normally. A failing job makes
+      # Verify unsuccessful, so the unchanged Pages workflow cannot publish.
+      - name: Catalog publication readiness
+        run: npm run verify:catalog-release

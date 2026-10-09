@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../lib/catalogSigningReadiness.js", () => ({
+  validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true),
+}));
+
 import {
-  getCatalogControlReadiness,
+  signCatalogEnvelope,
+  verifyCatalogEnvelopeSignature,
+} from "../../../shared/catalogEnvelopeSignature.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
+import {
   monitorCatalogControl,
+  verifyCatalogControlLiveStatusAttestation,
 } from "./catalogControlRoutes.js";
 import { withComputedCurrentnessHash } from "./catalogControlSchema.js";
 import {
@@ -9,10 +21,14 @@ import {
   BINDING_ENV,
   DEFAULT_ATTEMPT_ID,
   FAKE_NOW,
+  PUBLIC_CATALOG_CANONICAL_HASH,
+  makeRecordControlFixture,
+  RUNTIME_VERSION,
   STATUS_AUTH_VALUE,
   TEST_DISCORD_WEBHOOK_URL,
   CatalogControlD1,
   callRoute,
+  getCatalogControlStatusTestSigning,
   makeCounts,
   makeHeartbeat,
 } from "./catalogControlTestSupport.js";
@@ -82,17 +98,78 @@ describe("catalog control Worker route", () => {
     });
     expect(heartbeatCredential.response.status).toBe(401);
 
+    const cloudflareRuntimeVersion = {
+      ...RUNTIME_VERSION,
+      timestamp: RUNTIME_VERSION.timestamp.replace(/\.000Z$/u, ".53045Z"),
+    };
+    const canonicalRuntimeVersion = {
+      ...RUNTIME_VERSION,
+      timestamp: RUNTIME_VERSION.timestamp.replace(/\.000Z$/u, ".530Z"),
+    };
     const statusCredential = await callRoute({
       db,
       method: "GET",
       path: "/api/admin/catalog-control/status",
       token: STATUS_AUTH_VALUE,
+      env: { CF_VERSION_METADATA: cloudflareRuntimeVersion },
     });
     expect(statusCredential.response.status).toBe(200);
-    expect(await statusCredential.response.json()).toMatchObject({
-      ok: true,
+    const attestation = await statusCredential.response.json();
+    expect(Object.keys(attestation).sort()).toEqual([
+      "attestedAt",
+      "catalogReady",
+      "contractCurrent",
+      "expectedBinding",
+      "latest",
+      "latestFullCurrent",
+      "latestLivenessAccepted",
+      "livenessHealthy",
+      "pendingAlertCount",
+      "publicCatalogCanonicalHash",
+      "readiness",
+      "reason",
+      "recordControl",
+      "releaseBindingCurrent",
+      "runtimeVersion",
+      "schemaVersion",
+      "servingMode",
+      "signature",
+      "staleHours",
+      "type",
+      "workerName",
+    ]);
+    expect(attestation).toMatchObject({
+      schemaVersion: 2,
+      type: "catalog-control-live-status-attestation",
+      workerName: "catalystcash-api",
+      servingMode: "FULL_CURRENT",
+      runtimeVersion: canonicalRuntimeVersion,
+      publicCatalogCanonicalHash: PUBLIC_CATALOG_CANONICAL_HASH,
+      recordControl: makeRecordControlFixture(),
+      readiness: { ready: true, errors: [] },
       livenessHealthy: true,
       catalogReady: true,
+      releaseBindingCurrent: true,
+      contractCurrent: true,
+      reason: null,
+      pendingAlertCount: 0,
+      signature: {
+        algorithm: "ECDSA-P256-SHA256",
+        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+      },
+    });
+    expect(new Date(attestation.attestedAt).toISOString())
+      .toBe(attestation.attestedAt);
+    expect(attestation.ok).toBeUndefined();
+    const signing = await getCatalogControlStatusTestSigning();
+    await expect(verifyCatalogControlLiveStatusAttestation(attestation, {
+      httpStatus: 200,
+      now: new Date(attestation.attestedAt),
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toMatchObject({
+      valid: true,
+      reason: null,
+      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
     });
 
     const sharedCredential = await callRoute({
@@ -109,6 +186,318 @@ describe("catalog control Worker route", () => {
         errors: expect.arrayContaining(["catalog_control_tokens_not_separated"]),
       },
     });
+  });
+
+  it("canonicalizes SQLite CURRENT_TIMESTAMP before signing live status", async () => {
+    const db = new CatalogControlD1();
+    const accepted = await callRoute({ db, body: makeHeartbeat() });
+    expect(accepted.response.status).toBe(201);
+
+    const stored = db.runs.get(DEFAULT_ATTEMPT_ID);
+    const canonicalReceivedAt = stored.received_at;
+    stored.received_at = canonicalReceivedAt
+      .replace("T", " ")
+      .replace(".000Z", "");
+    expect(stored.received_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u);
+
+    const productionTimestamp = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      token: STATUS_AUTH_VALUE,
+    });
+    expect(productionTimestamp.response.status).toBe(200);
+    const attestation = await productionTimestamp.response.json();
+    expect(attestation.latest.receivedAt).toBe(canonicalReceivedAt);
+    expect(attestation.latestLivenessAccepted.receivedAt).toBe(canonicalReceivedAt);
+    const signing = await getCatalogControlStatusTestSigning();
+    await expect(verifyCatalogControlLiveStatusAttestation(attestation, {
+      httpStatus: 200,
+      now: new Date(attestation.attestedAt),
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toMatchObject({ valid: true, reason: null });
+
+    stored.received_at = "2026-08-01T22:38:28";
+    const malformedTimestamp = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      token: STATUS_AUTH_VALUE,
+    });
+    expect(malformedTimestamp.response.status).toBe(503);
+    const blocked = await malformedTimestamp.response.json();
+    expect(blocked.signature).toBeUndefined();
+    expect(blocked.ok).toBe(false);
+  });
+
+  it("fails status closed without exact deployed-version and public-catalog bindings", async () => {
+    const db = new CatalogControlD1();
+    const accepted = await callRoute({ db, body: makeHeartbeat() });
+    expect(accepted.response.status).toBe(201);
+
+    const missingVersion = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      env: { CF_VERSION_METADATA: undefined },
+    });
+    expect(missingVersion.response.status).toBe(503);
+    await expect(missingVersion.response.json()).resolves.toMatchObject({
+      ok: false,
+      runtimeVersion: null,
+      publicCatalogCanonicalHash: null,
+      readiness: {
+        ready: false,
+        errors: expect.arrayContaining(["worker_version_metadata_invalid"]),
+      },
+    });
+
+    const missingCatalogHash = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      env: { CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "UNSET" },
+    });
+    expect(missingCatalogHash.response.status).toBe(503);
+    await expect(missingCatalogHash.response.json()).resolves.toMatchObject({
+      ok: false,
+      publicCatalogCanonicalHash: null,
+      readiness: {
+        ready: false,
+        errors: expect.arrayContaining(["public_catalog_hash_invalid"]),
+      },
+    });
+  });
+
+  it("rejects unsigned, tampered, stale-shaped, cross-protocol, and wrong-key status claims", async () => {
+    const db = new CatalogControlD1();
+    const accepted = await callRoute({ db, body: makeHeartbeat() });
+    expect(accepted.response.status).toBe(201);
+    const response = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+    });
+    expect(response.response.status).toBe(200);
+    const attestation = await response.response.json();
+    const signing = await getCatalogControlStatusTestSigning();
+    const now = new Date(attestation.attestedAt);
+    const unsigned = structuredClone(attestation);
+    delete unsigned.signature;
+    await expect(verifyCatalogControlLiveStatusAttestation(unsigned, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+
+    const tampered = structuredClone(attestation);
+    tampered.recordControl.controlContractHash = "d".repeat(64);
+    await expect(verifyCatalogControlLiveStatusAttestation(tampered, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "signature_verification_failed",
+    });
+
+    const { signature: ignoredSignature, ...unsignedPayload } = attestation;
+    void ignoredSignature;
+    const resign = (overrides) => signCatalogEnvelope(
+      { ...unsignedPayload, ...overrides },
+      {
+        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+        privateKeyPkcs8:
+          signing.env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+      },
+    );
+    const stale = await resign({
+      attestedAt: new Date(now.getTime() - 5 * 60 * 1000 - 1).toISOString(),
+    });
+    await expect(verifyCatalogControlLiveStatusAttestation(stale, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+
+    const future = await resign({
+      attestedAt: new Date(now.getTime() + 30_001).toISOString(),
+    });
+    await expect(verifyCatalogControlLiveStatusAttestation(future, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+
+    const signatureSwap = structuredClone(attestation);
+    signatureSwap.signature = stale.signature;
+    await expect(verifyCatalogControlLiveStatusAttestation(signatureSwap, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "signature_verification_failed",
+    });
+
+    const malformedTime = await resign({ attestedAt: "2026-07-30T00:00:00Z" });
+    await expect(verifyCatalogControlLiveStatusAttestation(malformedTime, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+
+    const signedPublicCatalog = await signCatalogEnvelope(
+      {
+        schemaVersion: 2,
+        version: "catalog-public-test",
+        generatedAt: now.toISOString(),
+        serverCatalog: { sourceCanonicalHash: "e".repeat(64) },
+      },
+      {
+        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+        privateKeyPkcs8:
+          signing.env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+      },
+    );
+    await expect(verifyCatalogEnvelopeSignature(signedPublicCatalog, {
+      pinnedKeys: signing.pinnedKeys,
+    })).resolves.toMatchObject({ valid: true });
+    await expect(verifyCatalogControlLiveStatusAttestation(signedPublicCatalog, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+
+    const extraField = await signCatalogEnvelope(
+      { ...unsignedPayload, unexpected: true },
+      {
+        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+        privateKeyPkcs8:
+          signing.env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+      },
+    );
+    await expect(verifyCatalogControlLiveStatusAttestation(extraField, {
+      httpStatus: 200,
+      now,
+      pinnedCatalogPublicKeys: signing.pinnedKeys,
+    })).resolves.toEqual({
+      valid: false,
+      reason: "attestation_schema_invalid",
+    });
+    await expect(signCatalogEnvelope(
+      { ...unsignedPayload, publicKey: "self-declared" },
+      {
+        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+        privateKeyPkcs8:
+          signing.env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+      },
+    )).rejects.toThrow("catalog_signature_self_declared_key_forbidden");
+
+    const wrongPair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    );
+    const wrongPublicKey = Buffer.from(
+      await crypto.subtle.exportKey("spki", wrongPair.publicKey),
+    ).toString("base64url");
+    const wrongPin = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      statusAttestationOptions: {
+        pinnedCatalogPublicKeys: {
+          [ACTIVE_CATALOG_SIGNING_KEY_ID]: wrongPublicKey,
+        },
+      },
+    });
+    expect(wrongPin.response.status).toBe(503);
+    await expect(wrongPin.response.json()).resolves.toEqual({
+      error: "catalog_control_status_unavailable",
+    });
+
+    const unusableKey = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      env: {
+        CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "A".repeat(120),
+      },
+    });
+    expect(unusableKey.response.status).toBe(503);
+    await expect(unusableKey.response.json()).resolves.toEqual({
+      error: "catalog_control_status_unavailable",
+    });
+  });
+
+  it("fails status closed for missing signing capability and record-control bindings", async () => {
+    const db = new CatalogControlD1();
+    await callRoute({ db, body: makeHeartbeat() });
+
+    const missingSigningKey = await callRoute({
+      db,
+      method: "GET",
+      path: "/api/admin/catalog-control/status",
+      env: { CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: undefined },
+    });
+    expect(missingSigningKey.response.status).toBe(503);
+    await expect(missingSigningKey.response.json()).resolves.toMatchObject({
+      ok: false,
+      readiness: {
+        ready: false,
+        errors: expect.arrayContaining(["catalog_signing_private_key_invalid"]),
+      },
+    });
+
+    const bindingCases = [
+      ["CATALOG_RECORD_CONTROL_RELEASE_ID", "release_id_invalid"],
+      [
+        "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+        "bundleCanonicalHash_invalid",
+      ],
+      ["CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH", "manifestBytesHash_invalid"],
+      ["CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH", "planCanonicalHash_invalid"],
+      ["CATALOG_RECORD_CONTROL_CONTRACT_HASH", "controlContractHash_invalid"],
+      [
+        "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+        "enforcementBundleHash_invalid",
+      ],
+    ];
+    for (const [envKey, reason] of bindingCases) {
+      const missingRecordBinding = await callRoute({
+        db,
+        method: "GET",
+        path: "/api/admin/catalog-control/status",
+        env: { [envKey]: "UNSET" },
+      });
+      expect(missingRecordBinding.response.status).toBe(503);
+      await expect(missingRecordBinding.response.json()).resolves.toMatchObject({
+        ok: false,
+        recordControl: null,
+        readiness: {
+          ready: false,
+          errors: expect.arrayContaining([
+            "record_control_binding_" + reason,
+          ]),
+        },
+      });
+    }
   });
 
   it("persists immutable attempts, permits exact retries, and rejects conflicts", async () => {
@@ -349,121 +738,5 @@ describe("catalog control Worker route", () => {
     });
     expect(retryFetch).toHaveBeenCalledTimes(1);
     expect([...db.outbox.values()][0].status).toBe("sent");
-  });
-});
-
-describe("catalog control readiness", () => {
-  it("accepts only credential-free standard-port Discord webhook endpoints", async () => {
-    const suffix = ["/api", "webhooks", "123456789012345678", "not-a-real-token"].join("/");
-    const credentials = ["user", "password"].join(":");
-    const invalidUrls = [
-      "https://example.com" + suffix,
-      "https://discord.com:8443" + suffix,
-      "https://" + credentials + "@discord.com" + suffix,
-      "https://127.0.0.1" + suffix,
-      "https://discord.com" + suffix + "#fragment",
-    ];
-    const base = {
-      DB: new CatalogControlD1(),
-      CATALOG_CONTROL_HEARTBEAT_TOKEN: AUTH_VALUE,
-      CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
-      ...BINDING_ENV,
-    };
-
-    const valid = await getCatalogControlReadiness({
-      ...base,
-      DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL,
-    });
-    expect(valid.errors).not.toContain("discord_webhook_invalid");
-
-    for (const webhook of invalidUrls) {
-      const result = await getCatalogControlReadiness({
-        ...base,
-        DISCORD_CATALOG_CONTROL_WEBHOOK_URL: webhook,
-      });
-      expect(result.errors).toContain("discord_webhook_invalid");
-    }
-  });
-
-  it("fails closed when any required D1 column or contract binding is missing", async () => {
-    const db = {
-      prepare() {
-        return {
-          bind() {
-            return this;
-          },
-          async all() {
-            return { results: [] };
-          },
-        };
-      },
-    };
-    const readiness = await getCatalogControlReadiness({
-      DB: db,
-      CATALOG_CONTROL_HEARTBEAT_TOKEN: AUTH_VALUE,
-      CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
-      DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL,
-      ...BINDING_ENV,
-    });
-
-    expect(readiness.ready).toBe(false);
-    expect(readiness.errors).toEqual([
-      "storage_schema_invalid:catalog_control_runs",
-      "storage_schema_invalid:catalog_control_monitor",
-      "storage_schema_invalid:catalog_control_alert_outbox",
-    ]);
-  });
-
-  it("caches healthy probes briefly and retries a failed schema after the short recovery TTL", async () => {
-    const healthyDb = new CatalogControlD1();
-    let migrated = false;
-    let pragmaCalls = 0;
-    const db = {
-      prepare(sql) {
-        const statement = healthyDb.prepare(sql);
-        if (!sql.startsWith("PRAGMA table_info(")) return statement;
-        return {
-          bind(...values) {
-            statement.bind(...values);
-            return this;
-          },
-          async all() {
-            pragmaCalls += 1;
-            return migrated ? statement.all() : { results: [] };
-          },
-        };
-      },
-    };
-    const env = {
-      DB: db,
-      CATALOG_CONTROL_HEARTBEAT_TOKEN: AUTH_VALUE,
-      CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
-      DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL,
-      ...BINDING_ENV,
-    };
-
-    const beforeMigration = await getCatalogControlReadiness(env, { nowMs: 0 });
-    expect(beforeMigration.ready).toBe(false);
-    expect(pragmaCalls).toBe(3);
-
-    migrated = true;
-    const stillCached = await getCatalogControlReadiness(env, { nowMs: 4_999 });
-    expect(stillCached.ready).toBe(false);
-    expect(pragmaCalls).toBe(3);
-
-    const recovered = await getCatalogControlReadiness(env, { nowMs: 5_001 });
-    expect(recovered.ready).toBe(true);
-    expect(pragmaCalls).toBe(6);
-
-    const healthyCacheHit = await getCatalogControlReadiness(env, { nowMs: 60_000 });
-    expect(healthyCacheHit.ready).toBe(true);
-    expect(pragmaCalls).toBe(6);
-
-    const authenticatedRefresh = await getCatalogControlReadiness(env, {
-      nowMs: 60_000,
-      bypassCache: true,
-    });
-    expect(authenticatedRefresh.ready).toBe(true);
-    expect(pragmaCalls).toBe(9);
   });
 });

@@ -48,9 +48,9 @@ export function evaluateRewardComparisonEvidence({
   const evidenceReferenceDate = Number.isFinite(parsedEvidenceReferenceDate.getTime())
     ? parsedEvidenceReferenceDate
     : new Date();
-  const bestRuleEvidence = getHomeRewardRuleEvidence(bestCard.name, evidenceReferenceDate);
+  const bestRuleEvidence = getHomeRewardRuleEvidence(bestCard.name, evidenceReferenceDate, { transactionDate });
   const usedRuleEvidence = usedCard
-    ? getHomeRewardRuleEvidence(usedCard.name, evidenceReferenceDate)
+    ? getHomeRewardRuleEvidence(usedCard.name, evidenceReferenceDate, { transactionDate })
     : { eligible: isKnownBankAccount, ruleReviewedAt: null, valuationReviewedAt: null };
   const customValuationApplied = [bestCard.currency, usedCardData?.currency]
     .filter(Boolean)

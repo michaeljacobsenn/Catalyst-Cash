@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { T } from "../constants.js";
 import {
   getBundledBrandAsset,
   getCanonicalBrandMetadata,
   getCanonicalDomain,
-  normalizeBrandDomain,
+  resolveBrandAssetDomain,
   normalizeBrandIdentifier,
   shouldRequestServerMerchantBrandResolution,
   type BrandAssetKind,
@@ -71,8 +71,8 @@ import {
   type LucideIcon,
 } from "../icons.js";
 import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
-import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
-import { isRemoteImageUrl } from "../imageBlobCache.js";
+import { useBrandMarkImageSource } from "../hooks/useBrandMarkImageSource.js";
+import { getAssetSymbolLabel, getBrandMonogram, hashBrandLabel } from "./brandMarkText.js";
 
 type BrandMarkSize = "sm" | "md" | "lg";
 
@@ -97,7 +97,6 @@ export interface BrandMarkProps {
 const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
 const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
 const BACKEND_BRAND_ASSET_VERSION = "v3";
-const loadedBrandImageSrcs = new Set<string>();
 
 type BrandGlyphTheme = {
   label: string;
@@ -232,7 +231,7 @@ export function getBackendBrandAssetImageUrl(
   sizePx: number,
   domainOverride?: string | null,
 ) {
-  const domain = normalizeBrandDomain(domainOverride) || getCanonicalDomain(identifier, kind) || normalizeBrandDomain(identifier);
+  const domain = resolveBrandAssetDomain(identifier, kind, domainOverride);
   const serverResolvable = !domain && kind === "merchant" && shouldRequestServerMerchantBrandResolution(identifier);
   if (!domain && !serverResolvable) return null;
   const requestedSize = Math.max(96, sizePx * 4);
@@ -242,34 +241,6 @@ export function getBackendBrandAssetImageUrl(
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
 }
 
-function hashString(value: string) {
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 31 + value.charCodeAt(index)) | 0;
-  }
-  return Math.abs(hash);
-}
-
-function getMonogram(value: string, fallbackValue?: string) {
-  const clean = String(value || "").replace(/[^a-z0-9]+/gi, " ").trim();
-  const fallbackClean = String(fallbackValue || "").replace(/[^a-z0-9]+/gi, " ").trim();
-  const source = clean || fallbackClean || "Brand";
-  const words = source.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return `${words[0]?.charAt(0) || ""}${words[1]?.charAt(0) || ""}`.toUpperCase();
-  }
-  const single = words[0] || source;
-  return single.slice(0, single.length >= 10 ? 2 : 1).toUpperCase() || "B";
-}
-
-function getAssetSymbolLabel(value: string, fallbackValue?: string) {
-  const source = String(value || fallbackValue || "")
-    .replace(/\s*(?:[-/.]|\s+)usd$/i, "")
-    .replace(/[^a-z0-9]+/gi, "")
-    .toUpperCase();
-  return source.slice(0, 8) || getMonogram(value, fallbackValue);
-}
-
 function getGenericCategoryTheme(identifier: string, fallback?: string) {
   const text = `${identifier || ""} ${fallback || ""}`.trim();
   for (const entry of GENERIC_CATEGORY_PATTERNS) {
@@ -277,7 +248,7 @@ function getGenericCategoryTheme(identifier: string, fallback?: string) {
   }
   return {
     icon: ReceiptText,
-    color: HASH_COLORS[hashString(text || "expense") % HASH_COLORS.length] || T.accent.primary,
+    color: HASH_COLORS[hashBrandLabel(text || "expense") % HASH_COLORS.length] || T.accent.primary,
   };
 }
 
@@ -420,29 +391,25 @@ export function BrandMark({
     },
     [allowBrandGlyphs, bundledSrc, domain, identifier, kind, officialIcon, preferBackendBrandAsset, sizePx],
   );
-  const [failedBundled, setFailedBundled] = useState(false);
-  const [failedBackendBrandAsset, setFailedBackendBrandAsset] = useState(false);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const imageRef = useRef<HTMLImageElement | null>(null);
-
-  useEffect(() => {
-    setFailedBundled(false);
-    setFailedBackendBrandAsset(false);
-    setLoadedSrc(null);
-  }, [bundledSrc, backendBrandAssetSrc, normalizedIdentifier]);
-
-  const src = !officialIcon && preferBackendBrandAsset && backendBrandAssetSrc && !failedBackendBrandAsset
-    ? backendBrandAssetSrc
-    : !officialIcon && bundledSrc && !failedBundled
-    ? bundledSrc
-    : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
-    ? backendBrandAssetSrc
-    : null;
-  const shouldPersistRemoteImage = Boolean(src && (kind === "institution" || kind === "issuer") && isRemoteImageUrl(src));
-  const persistentSource = usePersistentImageSource(src, shouldPersistRemoteImage);
-  const renderedSrc = persistentSource.src;
+  const {
+    src,
+    renderedSrc,
+    imageLoaded,
+    imageRef,
+    nearViewportRef,
+    handleImageError,
+    handleImageLoad,
+  } = useBrandMarkImageSource({
+    hasOfficialIcon: Boolean(officialIcon),
+    preferBackendBrandAsset,
+    bundledSrc,
+    backendBrandAssetSrc,
+    normalizedIdentifier,
+    persistableKind: Boolean(resolveBrandAssetDomain(identifier, kind, domain)),
+    imageLoading,
+  });
   const label = fallback || identifier || normalizedIdentifier || "Brand";
-  const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
+  const hashColor = HASH_COLORS[hashBrandLabel(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
   const financialThemeKey = kind === "institution" || kind === "issuer"
     ? getInstitutionThemeKey(identifier, fallback, normalizedIdentifier)
     : null;
@@ -464,9 +431,8 @@ export function BrandMark({
     ? (src === bundledSrc ? "bundled" : "backend-brand-asset")
     : terminalFallback ? "terminal-fallback" : financialTheme ? "financial-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
-  const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
-  const financialMonogram = financialThemeKey ? getMonogram(financialThemeKey, normalizedIdentifier) : monogram;
-  const imageLoaded = Boolean(src && renderedSrc && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
+  const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getBrandMonogram(label, normalizedIdentifier);
+  const financialMonogram = financialThemeKey ? getBrandMonogram(financialThemeKey, normalizedIdentifier) : monogram;
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
   const pendingAssetPlaceholder = pendingRemoteImage && kind === "asset" && src === backendBrandAssetSrc;
@@ -479,51 +445,11 @@ export function BrandMark({
   const visibleCategory = !visibleBrandGlyph && CategoryIcon ? CategoryIcon : null;
   const VisibleCategoryIcon = visibleCategory;
   const visibleCategoryColor = categoryColor;
-  const markImageSourceFailed = (failedSrc: string | null) => {
-    if (!failedSrc) return;
-    if (failedSrc === bundledSrc) setFailedBundled(true);
-    else if (failedSrc === backendBrandAssetSrc) setFailedBackendBrandAsset(true);
-  };
-  const markImageSourceLoaded = (loadedImageSrc: string | null) => {
-    if (!loadedImageSrc) return;
-    loadedBrandImageSrcs.add(loadedImageSrc);
-    setLoadedSrc(loadedImageSrc);
-  };
-
-  useEffect(() => {
-    if (!src || !renderedSrc || loadedSrc === src) return;
-    const image = imageRef.current;
-    if (!image || (image.currentSrc || image.src) !== renderedSrc) return;
-    if (image.naturalWidth > 0) {
-      markImageSourceLoaded(src);
-      return;
-    }
-    if (typeof image.decode !== "function") {
-      if (image.complete) {
-        if (persistentSource.fallBackToNetwork()) return;
-        markImageSourceFailed(src);
-      }
-      return;
-    }
-    let cancelled = false;
-    image.decode().then(() => {
-      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== renderedSrc) return;
-      if (image.naturalWidth > 0) markImageSourceLoaded(src);
-    }).catch(() => {
-      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== renderedSrc) return;
-      if (image.complete && image.naturalWidth <= 0) {
-        if (persistentSource.fallBackToNetwork()) return;
-        markImageSourceFailed(src);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [backendBrandAssetSrc, bundledSrc, loadedSrc, renderedSrc, src]);
-
   return (
     <span
+      ref={nearViewportRef}
       className={className}
+      role="img"
       aria-label={label}
       title={label}
       data-brand-kind={kind}
@@ -716,14 +642,8 @@ export function BrandMark({
             decoding="async"
             width={sizePx}
             height={sizePx}
-            onError={() => {
-              if (persistentSource.fallBackToNetwork()) return;
-              markImageSourceFailed(src);
-            }}
-            onLoad={() => {
-              persistentSource.markLoaded();
-              markImageSourceLoaded(src);
-            }}
+            onError={handleImageError}
+            onLoad={handleImageLoad}
             style={{
               position: "absolute",
               inset: 0,

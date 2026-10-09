@@ -108,7 +108,7 @@
       "mirrorPaths": [
         "site/privacy/index.html"
       ],
-      "sha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a"
+      "sha256": "ffdb9e8b2d03be469c372a0ed2e7e87e2024a61b1ee35045d8bbb007919a33d9"
     },
     {
       "canonicalPath": "site/ref.html",
@@ -155,52 +155,52 @@
     {
       "canonicalPath": "site/about.html",
       "path": "catalog/evidence/published-claim-shards/about.json",
-      "sha256": "de538ba3524a9b56e8b32935ce7c5d0edb9106c1078d73d7beab026cc0b7f746"
+      "sha256": "d777a57e947efa257429b33883dbed58636e43a375b98ceaec6d65db37d1c04c"
     },
     {
       "canonicalPath": "site/budget-without-linking-your-bank.html",
       "path": "catalog/evidence/published-claim-shards/budget-without-linking-your-bank.json",
-      "sha256": "4ecf4b50365c2d90e97b111d6f094fa8ec1d0c5516afa68a5846b911785551d1"
+      "sha256": "7910a952f770ad1254befd06a60668ee6708bf26c4bc8d03150f39fa51e5ac87"
     },
     {
       "canonicalPath": "site/compare.html",
       "path": "catalog/evidence/published-claim-shards/compare.json",
-      "sha256": "af8d3c81fc853962e260a42ab5ccfabba77146c47c3b3c702ee4800fc988776b"
+      "sha256": "21f854cd7a5a5d8ed78aa551e54fcb07cdf21eacd44a188ac8c4ab500b276d1e"
     },
     {
       "canonicalPath": "site/compare/cardpointers.html",
       "path": "catalog/evidence/published-claim-shards/compare/cardpointers.json",
-      "sha256": "1df3179b9a55f91d811ba682142dc5da3ff0cf5bd9cc66477b3a11f151eff099"
+      "sha256": "dab3867b16262a0f99d2b4d1f2cc2e2162beaa6f4d6b1256f9e15d7af035d556"
     },
     {
       "canonicalPath": "site/compare/maxrewards.html",
       "path": "catalog/evidence/published-claim-shards/compare/maxrewards.json",
-      "sha256": "428aff2710b2d1add3c462e1029deeb3b655a941faf666cb4ae08a985e33664c"
+      "sha256": "fe2f6eb4c16e336d00dc61009df5b8ede78bcf2d0ba60825c7c1ddd5561443bc"
     },
     {
       "canonicalPath": "site/compare/rocket-money.html",
       "path": "catalog/evidence/published-claim-shards/compare/rocket-money.json",
-      "sha256": "0d41ed39a5976aca11e0a10b9d9518261685f42deb17de144be55dce5e05e0c4"
+      "sha256": "a3a2025bf872cab442f89596f8f5d4f8d913405822a5027a084a796aadd7ddda"
     },
     {
       "canonicalPath": "site/compare/ynab.html",
       "path": "catalog/evidence/published-claim-shards/compare/ynab.json",
-      "sha256": "b7bc843c73c7b1ee5aa519691c6f534360699b6b5c44614e3b15455e33ae6440"
+      "sha256": "6ec8dd3fc344193e43847946bc7b01d22f4a06efd8660b4260ecf4041a236b11"
     },
     {
       "canonicalPath": "site/faq.html",
       "path": "catalog/evidence/published-claim-shards/faq.json",
-      "sha256": "a0df868772b69fd7bc8428f5fd5cfb20812899cf2161519e74c29571060631b2"
+      "sha256": "f3fd86ea22a075d862d91d4d339aa187f66bcbfb25126125f41853929265e4f1"
     },
     {
       "canonicalPath": "site/guide.html",
       "path": "catalog/evidence/published-claim-shards/guide.json",
-      "sha256": "4b762a66642731d14eb1d88c38d2be9d0273f5b942dd36c0daad31c11dcc8342"
+      "sha256": "052b29c2cc030eff47f1ce8c04c6b59e2020efe9258e9ae32fac37bd5d73c0af"
     },
     {
       "canonicalPath": "site/index.html",
       "path": "catalog/evidence/published-claim-shards/index.json",
-      "sha256": "4f7e9584fac83c48bb5f197fc53a52825ae9e6c54975c59115d7d59bd9f47a2c"
+      "sha256": "766d4e53f902ba8aba746164eccc9c659fd2161e2f4dde952f7662b7c51bd6fe"
     },
     {
       "canonicalPath": "site/plaid-oauth/index.html",
@@ -210,32 +210,32 @@
     {
       "canonicalPath": "site/privacy.html",
       "path": "catalog/evidence/published-claim-shards/privacy.json",
-      "sha256": "2e207b1042dd768c5cf1e05569d53c79d46d9a1c049c490c43d5dbc137ebfc29"
+      "sha256": "84db454c1f0e493856287ad5709b7f80cd0288657bd77006377c205227a88356"
     },
     {
       "canonicalPath": "site/ref.html",
       "path": "catalog/evidence/published-claim-shards/ref.json",
-      "sha256": "c71eb95a934575e621bbb8b1626d862cefd81d684c72f7a6f626e430dbaf64da"
+      "sha256": "8b3d9160f0543eb4d67ec98fc892834db3e8b2a36783e00b87dae40776210cd2"
     },
     {
       "canonicalPath": "site/security.html",
       "path": "catalog/evidence/published-claim-shards/security.json",
-      "sha256": "4d1969f710f4c0bb34ad075dc0600064e9f9b3c698b87bcd8bb220a18e07bb3e"
+      "sha256": "6372521a2c475099551db5500344ae41c439e6c89e8caae3d5546b4a240cdc25"
     },
     {
       "canonicalPath": "site/simple-safe-to-spend-replacement.html",
       "path": "catalog/evidence/published-claim-shards/simple-safe-to-spend-replacement.json",
-      "sha256": "2b8d9148b7cf0c266e00103d5d6403fffd2e8a0e06cc157be9ce45bb021a3293"
+      "sha256": "629b06ad0a0aa220a8222fa008c4272b1888702b9240c0cacc5912ce96a1c22c"
     },
     {
       "canonicalPath": "site/terms.html",
       "path": "catalog/evidence/published-claim-shards/terms.json",
-      "sha256": "a0fbe52b009c15a9cfe08983f6e55adcaba537ab7e4c420cf98f661f9589d404"
+      "sha256": "f0aa0e469c420a49096ad46b5b0fa6f5c7b012ede71e03ee95d3153e0a1707eb"
     },
     {
       "canonicalPath": "site/trust.html",
       "path": "catalog/evidence/published-claim-shards/trust.json",
-      "sha256": "ed2df97a4b59cc573039a523dc273b7c8d62a61a2a46e329678614180b53bf9b"
+      "sha256": "3900352f4070300324ccce812cb9fdd54b34a73a0b7d8273a8ccbd552510489c"
     }
   ],
   "appStoreClaims": [
@@ -711,7 +711,6 @@
         "product:062e16b94ed7c4c217518878f1fd2f5c",
         "product:0660b49f60095242021c37b1895476d3",
         "product:068fdcff274cbcb3151e18abfde64c23",
-        "product:06a704ca8c6cbf66212e357162e79ea6",
         "product:06efa0143de44369cf99f37321501cd1",
         "product:073f57e56f79e458662a0db1d023e128",
         "product:074fef2d565b9916ef1b97a1ada481fc",
@@ -740,7 +739,6 @@
         "product:0c0367bbfe1d473daced69f3c66c18f7",
         "product:0c0985a9b0aa3d470599cedd116b172c",
         "product:0c2ea6fe9eabf3956f70e309d885a0cf",
-        "product:0c388cbc15253003dc5ec3db1f4bc2e4",
         "product:0c79e71b39b553d0ceb91f56315c5005",
         "product:0c9a1f06ec07db021348876998de3e35",
         "product:0d7a5bf4238b62038be396f559b4b773",
@@ -753,7 +751,6 @@
         "product:0edfbe48047b032eba951a10b13a461e",
         "product:0ef2675bb954c3a90d1b86ae1bdabb2d",
         "product:0f5f94b20f1b2d1f8e2634b509ebbedf",
-        "product:0fa4cc372e04294462872d8ae0715434",
         "product:0fdeaa8a40b2923aba60ecfa774cf6ff",
         "product:0fe573d1e02a2747f514b0209ef97e64",
         "product:100197c304dfa49e1e1e5efe9b99efaa",
@@ -781,7 +778,6 @@
         "product:16cc2ae1b95bc0b684160b31077936b7",
         "product:16fbf21c97e7bb411b01b2af3d338520",
         "product:180d82e8839f9a6870f1ae1ecdf15b49",
-        "product:189b3006f97492f654bc4aff88e9efc0",
         "product:191cf9edc20ef56ac7f870842aed75e2",
         "product:193871db75615f2cceeaa6a87202f49d",
         "product:1989e41b52a266f2d02ab0d398fb563a",
@@ -796,6 +792,7 @@
         "product:1e07f0b5289d439bf36f27a9ef7cbe9f",
         "product:1e21d2adf8dcbad5d905f24e3a62c9d2",
         "product:1e964e089d5c6b0f9c1aa5dd6021bf76",
+        "product:1e98a5085bdd6bdff647f71705fa84be",
         "product:1f926a9d171c0d1dc4bf1f2b54cc1da8",
         "product:1fb075df2bc4fc3482cc2cdfb71ce3f9",
         "product:1fc771b5a11ab8cb9ef8044b0e5b571e",
@@ -834,6 +831,7 @@
         "product:2a171b5f1a80c7a325dbe3e1e79fc167",
         "product:2a66aa4c6e1a2597622ffbdfcc7435a1",
         "product:2aeb75cccf441b566dec56f034a06772",
+        "product:2b0efc1a6897ec11f924615b0e84adf8",
         "product:2ba20fef7353df32731a1d82f3595f67",
         "product:2bad1328bfcd2d7293e9ca31e30bb9bc",
         "product:2c1930fdfccfc34ceb38be4e4432b7f5",
@@ -853,6 +851,7 @@
         "product:311f84db16979830df054741ebddeb81",
         "product:315165a7cb477761b76bc761965449fd",
         "product:31555caafdb6e064215b52ea1bda82fc",
+        "product:320771cbff4070a040904e8bd3d683e7",
         "product:323511f4edfb6234ba4c65c241b7a97c",
         "product:3248bd03e42b48e6962e19d5943a7e43",
         "product:329927cf85b034d68ef102c8e4abc2b9",
@@ -863,6 +862,7 @@
         "product:346bc914a58db5d965b007891f1adac8",
         "product:34831efd537d89aea4abd67f8fb3e7f8",
         "product:348eb971a73bfb58df6e8de2d9a87450",
+        "product:3492b3a51b97729d485745f3d593c7f0",
         "product:349f89f79698b31fa9f659c82c6f2813",
         "product:365d6db14c00ad9c7df4c1ea97e2fcd7",
         "product:3690677277cc4f96dd8f5e10fab6bbf0",
@@ -890,7 +890,6 @@
         "product:3ddc61172084978e0ebbae2aa6cee9ef",
         "product:3debea3e9be6e403e8af4191276bbe62",
         "product:3e4a34f81d507c93df8a89b13198f6be",
-        "product:3eeefce45052765070051ce8bce32d5a",
         "product:3f1cbd0ee70bc5d78c38c440a372739d",
         "product:3f9f09982525c73109dae7143623316d",
         "product:402b16f7ee04b60179d910e5d0d494f4",
@@ -927,7 +926,6 @@
         "product:49802baa3a2f91701f359d5f8a3494d3",
         "product:49a7cec3ede89eab3c1b4cb700c24211",
         "product:49e19366a7e87798beb54f5547cea0a2",
-        "product:4a4953dae61ed0e929137228e64145fc",
         "product:4a89440b0c20f40550b5d2e0164582be",
         "product:4b228e5d814740c1b3897c2e0db066b5",
         "product:4b23eec1efb8ea3f3515da55472fcf61",
@@ -937,6 +935,7 @@
         "product:4c4d30f09fbb6e7f47d6095fc9044e5f",
         "product:4cadf13e6435bd6cbe45a2d15f86d9b5",
         "product:4dd1c9082bfa51c72127924c09a0cd29",
+        "product:4e2accadf699bfe7d39a01a268b80292",
         "product:4e67bb92c0335977e7342d2921e40481",
         "product:4f762f9249953abd35f8d58b5a899ed3",
         "product:4fbccdfae34a53f107f2b71eefa82993",
@@ -953,6 +952,7 @@
         "product:52e013a25039407fa27047ea8dcca972",
         "product:52e979bef2793a15d1090707870f9355",
         "product:52ff058149177d90fb765b84a0223443",
+        "product:532385b864f4d048992bf673dee63706",
         "product:5340ef2ec1eb6c0e4dd1ceda1f27c565",
         "product:538f25f1c68e088194b6f7c01123e148",
         "product:54bd2da7137b8c5ea8214c76e27809d2",
@@ -1013,7 +1013,6 @@
         "product:6851a82db913d0e581fd9b68d76815f8",
         "product:68725230307ade869863074bb5427b72",
         "product:69ae15fb617cb2f238ff21e5ceb5c815",
-        "product:6a33d080cb49f128eb4794cde937041d",
         "product:6a5d7a20291b1f0c887b5556b08aa3e1",
         "product:6a764dd7b35e9a1c77a75f721c03c802",
         "product:6abe577375e5cc155fcf944ddcd7a864",
@@ -1030,6 +1029,7 @@
         "product:6de586e4b96412626861f2a7cad5c0a0",
         "product:6e515cab7e44f38c5480383415bc3fe2",
         "product:6e60cb425fbf1b4942e824b4ad3151dd",
+        "product:6f26c4aec7cf2ab19dc0cb4b7ae03aac",
         "product:6f3c355657476ab34a0ea53c1a94b0f7",
         "product:6fc34d13b22ebaefb1edf0cd0d6723de",
         "product:7003062bc546b1d98d8f02ad76bf1c8c",
@@ -1058,7 +1058,6 @@
         "product:7643ac84d492426e9000dcdb15057f3d",
         "product:76512187ad982280d27d5749e33fdab3",
         "product:7660ecdfd02da18ade652af716483f07",
-        "product:7719c4dc9bea399ff15da3a4d047217f",
         "product:779a5e9f3e0d48cbe05774d5be5527b4",
         "product:77f05adf69da1a9d0fe71c87cca83be0",
         "product:7951c3ef5294e01a379303bc024d2f7f",
@@ -1148,12 +1147,12 @@
         "product:912767359933fafb6f8c8a12f6b8c403",
         "product:91878cd7c158197103cd2091ddebfdfc",
         "product:92609c9d962c4d2b89b0060cbf048048",
-        "product:92cd624bd76db02768eaa58a2b819866",
         "product:92fb22084e925863d2400ff0620a84bb",
         "product:932e06c70fb7cf4d9673ebe919f90a2f",
         "product:934e01669c39f8b24e551a7f90d0995e",
         "product:939fc129cdd4d0f900ea2576e305cf8e",
         "product:93a091171d0bd42d27bd174d2f79f8f6",
+        "product:941e41fe7d197103c48e5cbe878523ca",
         "product:9468f9ef9fc4f11a543cca0f0d6d4ae1",
         "product:9541e3495d008d9e988c7039a882c5d4",
         "product:954dfdef36e1751ee146060327b7bd0b",
@@ -1219,6 +1218,7 @@
         "product:af8fae0d320be41a4450f0a8e76ffd92",
         "product:b0c4cc6e44221cc241f63d04bf8abca5",
         "product:b11000a5f996fbeb9f00ccd24892e9e7",
+        "product:b11d379d01162fa325b19ba4dd262c96",
         "product:b15a3152e759dcfa85594a80f0645cfd",
         "product:b18be72a8ae820ba9e1343425aee184b",
         "product:b1bcc4eb31c305e3e470ba3f5560e07d",
@@ -1230,6 +1230,7 @@
         "product:b276aef60ac6007c89e4c9535831251f",
         "product:b28f490123a1843c8061d3fcbf180dce",
         "product:b2eaa1fcd6598f4e3391c3ccd200a11c",
+        "product:b2f9e7b6f84e081cac6417ed88acc84b",
         "product:b43254bb62eb9fdcf343bac49a862c86",
         "product:b454f5ba979b1f3950fc811b327e0fe9",
         "product:b45b5cfe8cbc15bd5b5e61ba6711d828",
@@ -1250,6 +1251,7 @@
         "product:b898f841f6d6d362fe88a9b84b38b68f",
         "product:b89a3c56f176401dd214ffd8048420e4",
         "product:b89f6eb7fc768a539a65c2eb7be414a6",
+        "product:b8a118ed340c0ba3d39230bcb6d6e33d",
         "product:b8bd83e147b8e162f2a216bf272c5c77",
         "product:b9024f2c5ad9dc70df012fffef19191f",
         "product:b93b5e4880a9f0047630f355bd42e3dd",
@@ -1259,7 +1261,6 @@
         "product:b9ff3231407d975f128e2b114492fe72",
         "product:ba1f971fe662887ea26f7ddba0eb2dd4",
         "product:bb39d41765b7a1522b41e88289ce7ffd",
-        "product:bcd0b79cfa0d33227c5ab90ac27f6bc1",
         "product:bce29b6ee0e00896a4fbfe368d944fc1",
         "product:bd230b121c22c6cbff8971fedc1b5fc5",
         "product:bd9f0e142a5c5c467910e4d3fb8a9d98",
@@ -1319,7 +1320,6 @@
         "product:cf9b57bea154530b7cf50003cd6f15e7",
         "product:cfcc6b272c80670615c3726dee457abb",
         "product:cfe4eee7afa5607262832b78eada4422",
-        "product:cfe8bf1085d82668521906cdb3275374",
         "product:d04e1501cfc8471a103b9f6a5fbacf6a",
         "product:d122218650d49b1d1d225f22882529c9",
         "product:d18da04a1424b14ac1485f903b45565b",
@@ -1405,6 +1405,7 @@
         "product:e72b1780991c112d7998898423c23172",
         "product:e73aca011961b79c906e3a8b158282a3",
         "product:e830a1db5267911f3c1f40260caab26f",
+        "product:e83dc4adb264167459b343aafd1de551",
         "product:e8ee2f9cf2951a78c476ace46e9dfab6",
         "product:e96f33001bddaaf90338cdb6b9c3ad4c",
         "product:e9d17c0716f0965a23963b5ba5d45508",
@@ -1466,7 +1467,6 @@
         "product:f7cc62bd5446c8906c264ee504fb9da8",
         "product:f7db133d6ed0b8b3b8ac0a09297d0441",
         "product:f847344c0c7b44919b5bf3e14f23c5ac",
-        "product:f87aa238b37ee88971754658a354db6d",
         "product:f89e714e6afdf8c094c79d8f3be6afa2",
         "product:f92850ab0dda83568fe38ccd78d305b3",
         "product:f9a9b9b1ae96efaea4e23bf989178916",
@@ -2071,7 +2071,7 @@
     },
     "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS": {
       "coverageUnitCount": 804,
-      "coverageUnitHash": "dace41c069e4412c8df4a2905db4231c2b5b275dce8fa2b9e67b565113859593",
+      "coverageUnitHash": "58e3c4f05c25687782d10882d875044211ef76af095bf13e65cabe27137761c9",
       "coverageUnitIds": [
         "claim:app-store:ai-provider",
         "claim:app-store:annual-price",
@@ -2098,7 +2098,6 @@
         "claim:product:062e16b94ed7c4c217518878f1fd2f5c",
         "claim:product:0660b49f60095242021c37b1895476d3",
         "claim:product:068fdcff274cbcb3151e18abfde64c23",
-        "claim:product:06a704ca8c6cbf66212e357162e79ea6",
         "claim:product:06efa0143de44369cf99f37321501cd1",
         "claim:product:073f57e56f79e458662a0db1d023e128",
         "claim:product:074fef2d565b9916ef1b97a1ada481fc",
@@ -2127,7 +2126,6 @@
         "claim:product:0c0367bbfe1d473daced69f3c66c18f7",
         "claim:product:0c0985a9b0aa3d470599cedd116b172c",
         "claim:product:0c2ea6fe9eabf3956f70e309d885a0cf",
-        "claim:product:0c388cbc15253003dc5ec3db1f4bc2e4",
         "claim:product:0c79e71b39b553d0ceb91f56315c5005",
         "claim:product:0c9a1f06ec07db021348876998de3e35",
         "claim:product:0d7a5bf4238b62038be396f559b4b773",
@@ -2140,7 +2138,6 @@
         "claim:product:0edfbe48047b032eba951a10b13a461e",
         "claim:product:0ef2675bb954c3a90d1b86ae1bdabb2d",
         "claim:product:0f5f94b20f1b2d1f8e2634b509ebbedf",
-        "claim:product:0fa4cc372e04294462872d8ae0715434",
         "claim:product:0fdeaa8a40b2923aba60ecfa774cf6ff",
         "claim:product:0fe573d1e02a2747f514b0209ef97e64",
         "claim:product:100197c304dfa49e1e1e5efe9b99efaa",
@@ -2168,7 +2165,6 @@
         "claim:product:16cc2ae1b95bc0b684160b31077936b7",
         "claim:product:16fbf21c97e7bb411b01b2af3d338520",
         "claim:product:180d82e8839f9a6870f1ae1ecdf15b49",
-        "claim:product:189b3006f97492f654bc4aff88e9efc0",
         "claim:product:191cf9edc20ef56ac7f870842aed75e2",
         "claim:product:193871db75615f2cceeaa6a87202f49d",
         "claim:product:1989e41b52a266f2d02ab0d398fb563a",
@@ -2183,6 +2179,7 @@
         "claim:product:1e07f0b5289d439bf36f27a9ef7cbe9f",
         "claim:product:1e21d2adf8dcbad5d905f24e3a62c9d2",
         "claim:product:1e964e089d5c6b0f9c1aa5dd6021bf76",
+        "claim:product:1e98a5085bdd6bdff647f71705fa84be",
         "claim:product:1f926a9d171c0d1dc4bf1f2b54cc1da8",
         "claim:product:1fb075df2bc4fc3482cc2cdfb71ce3f9",
         "claim:product:1fc771b5a11ab8cb9ef8044b0e5b571e",
@@ -2221,6 +2218,7 @@
         "claim:product:2a171b5f1a80c7a325dbe3e1e79fc167",
         "claim:product:2a66aa4c6e1a2597622ffbdfcc7435a1",
         "claim:product:2aeb75cccf441b566dec56f034a06772",
+        "claim:product:2b0efc1a6897ec11f924615b0e84adf8",
         "claim:product:2ba20fef7353df32731a1d82f3595f67",
         "claim:product:2bad1328bfcd2d7293e9ca31e30bb9bc",
         "claim:product:2c1930fdfccfc34ceb38be4e4432b7f5",
@@ -2240,6 +2238,7 @@
         "claim:product:311f84db16979830df054741ebddeb81",
         "claim:product:315165a7cb477761b76bc761965449fd",
         "claim:product:31555caafdb6e064215b52ea1bda82fc",
+        "claim:product:320771cbff4070a040904e8bd3d683e7",
         "claim:product:323511f4edfb6234ba4c65c241b7a97c",
         "claim:product:3248bd03e42b48e6962e19d5943a7e43",
         "claim:product:329927cf85b034d68ef102c8e4abc2b9",
@@ -2250,6 +2249,7 @@
         "claim:product:346bc914a58db5d965b007891f1adac8",
         "claim:product:34831efd537d89aea4abd67f8fb3e7f8",
         "claim:product:348eb971a73bfb58df6e8de2d9a87450",
+        "claim:product:3492b3a51b97729d485745f3d593c7f0",
         "claim:product:349f89f79698b31fa9f659c82c6f2813",
         "claim:product:365d6db14c00ad9c7df4c1ea97e2fcd7",
         "claim:product:3690677277cc4f96dd8f5e10fab6bbf0",
@@ -2277,7 +2277,6 @@
         "claim:product:3ddc61172084978e0ebbae2aa6cee9ef",
         "claim:product:3debea3e9be6e403e8af4191276bbe62",
         "claim:product:3e4a34f81d507c93df8a89b13198f6be",
-        "claim:product:3eeefce45052765070051ce8bce32d5a",
         "claim:product:3f1cbd0ee70bc5d78c38c440a372739d",
         "claim:product:3f9f09982525c73109dae7143623316d",
         "claim:product:402b16f7ee04b60179d910e5d0d494f4",
@@ -2314,7 +2313,6 @@
         "claim:product:49802baa3a2f91701f359d5f8a3494d3",
         "claim:product:49a7cec3ede89eab3c1b4cb700c24211",
         "claim:product:49e19366a7e87798beb54f5547cea0a2",
-        "claim:product:4a4953dae61ed0e929137228e64145fc",
         "claim:product:4a89440b0c20f40550b5d2e0164582be",
         "claim:product:4b228e5d814740c1b3897c2e0db066b5",
         "claim:product:4b23eec1efb8ea3f3515da55472fcf61",
@@ -2324,6 +2322,7 @@
         "claim:product:4c4d30f09fbb6e7f47d6095fc9044e5f",
         "claim:product:4cadf13e6435bd6cbe45a2d15f86d9b5",
         "claim:product:4dd1c9082bfa51c72127924c09a0cd29",
+        "claim:product:4e2accadf699bfe7d39a01a268b80292",
         "claim:product:4e67bb92c0335977e7342d2921e40481",
         "claim:product:4f762f9249953abd35f8d58b5a899ed3",
         "claim:product:4fbccdfae34a53f107f2b71eefa82993",
@@ -2340,6 +2339,7 @@
         "claim:product:52e013a25039407fa27047ea8dcca972",
         "claim:product:52e979bef2793a15d1090707870f9355",
         "claim:product:52ff058149177d90fb765b84a0223443",
+        "claim:product:532385b864f4d048992bf673dee63706",
         "claim:product:5340ef2ec1eb6c0e4dd1ceda1f27c565",
         "claim:product:538f25f1c68e088194b6f7c01123e148",
         "claim:product:54bd2da7137b8c5ea8214c76e27809d2",
@@ -2400,7 +2400,6 @@
         "claim:product:6851a82db913d0e581fd9b68d76815f8",
         "claim:product:68725230307ade869863074bb5427b72",
         "claim:product:69ae15fb617cb2f238ff21e5ceb5c815",
-        "claim:product:6a33d080cb49f128eb4794cde937041d",
         "claim:product:6a5d7a20291b1f0c887b5556b08aa3e1",
         "claim:product:6a764dd7b35e9a1c77a75f721c03c802",
         "claim:product:6abe577375e5cc155fcf944ddcd7a864",
@@ -2417,6 +2416,7 @@
         "claim:product:6de586e4b96412626861f2a7cad5c0a0",
         "claim:product:6e515cab7e44f38c5480383415bc3fe2",
         "claim:product:6e60cb425fbf1b4942e824b4ad3151dd",
+        "claim:product:6f26c4aec7cf2ab19dc0cb4b7ae03aac",
         "claim:product:6f3c355657476ab34a0ea53c1a94b0f7",
         "claim:product:6fc34d13b22ebaefb1edf0cd0d6723de",
         "claim:product:7003062bc546b1d98d8f02ad76bf1c8c",
@@ -2445,7 +2445,6 @@
         "claim:product:7643ac84d492426e9000dcdb15057f3d",
         "claim:product:76512187ad982280d27d5749e33fdab3",
         "claim:product:7660ecdfd02da18ade652af716483f07",
-        "claim:product:7719c4dc9bea399ff15da3a4d047217f",
         "claim:product:779a5e9f3e0d48cbe05774d5be5527b4",
         "claim:product:77f05adf69da1a9d0fe71c87cca83be0",
         "claim:product:7951c3ef5294e01a379303bc024d2f7f",
@@ -2535,12 +2534,12 @@
         "claim:product:912767359933fafb6f8c8a12f6b8c403",
         "claim:product:91878cd7c158197103cd2091ddebfdfc",
         "claim:product:92609c9d962c4d2b89b0060cbf048048",
-        "claim:product:92cd624bd76db02768eaa58a2b819866",
         "claim:product:92fb22084e925863d2400ff0620a84bb",
         "claim:product:932e06c70fb7cf4d9673ebe919f90a2f",
         "claim:product:934e01669c39f8b24e551a7f90d0995e",
         "claim:product:939fc129cdd4d0f900ea2576e305cf8e",
         "claim:product:93a091171d0bd42d27bd174d2f79f8f6",
+        "claim:product:941e41fe7d197103c48e5cbe878523ca",
         "claim:product:9468f9ef9fc4f11a543cca0f0d6d4ae1",
         "claim:product:9541e3495d008d9e988c7039a882c5d4",
         "claim:product:954dfdef36e1751ee146060327b7bd0b",
@@ -2606,6 +2605,7 @@
         "claim:product:af8fae0d320be41a4450f0a8e76ffd92",
         "claim:product:b0c4cc6e44221cc241f63d04bf8abca5",
         "claim:product:b11000a5f996fbeb9f00ccd24892e9e7",
+        "claim:product:b11d379d01162fa325b19ba4dd262c96",
         "claim:product:b15a3152e759dcfa85594a80f0645cfd",
         "claim:product:b18be72a8ae820ba9e1343425aee184b",
         "claim:product:b1bcc4eb31c305e3e470ba3f5560e07d",
@@ -2617,6 +2617,7 @@
         "claim:product:b276aef60ac6007c89e4c9535831251f",
         "claim:product:b28f490123a1843c8061d3fcbf180dce",
         "claim:product:b2eaa1fcd6598f4e3391c3ccd200a11c",
+        "claim:product:b2f9e7b6f84e081cac6417ed88acc84b",
         "claim:product:b43254bb62eb9fdcf343bac49a862c86",
         "claim:product:b454f5ba979b1f3950fc811b327e0fe9",
         "claim:product:b45b5cfe8cbc15bd5b5e61ba6711d828",
@@ -2637,6 +2638,7 @@
         "claim:product:b898f841f6d6d362fe88a9b84b38b68f",
         "claim:product:b89a3c56f176401dd214ffd8048420e4",
         "claim:product:b89f6eb7fc768a539a65c2eb7be414a6",
+        "claim:product:b8a118ed340c0ba3d39230bcb6d6e33d",
         "claim:product:b8bd83e147b8e162f2a216bf272c5c77",
         "claim:product:b9024f2c5ad9dc70df012fffef19191f",
         "claim:product:b93b5e4880a9f0047630f355bd42e3dd",
@@ -2646,7 +2648,6 @@
         "claim:product:b9ff3231407d975f128e2b114492fe72",
         "claim:product:ba1f971fe662887ea26f7ddba0eb2dd4",
         "claim:product:bb39d41765b7a1522b41e88289ce7ffd",
-        "claim:product:bcd0b79cfa0d33227c5ab90ac27f6bc1",
         "claim:product:bce29b6ee0e00896a4fbfe368d944fc1",
         "claim:product:bd230b121c22c6cbff8971fedc1b5fc5",
         "claim:product:bd9f0e142a5c5c467910e4d3fb8a9d98",
@@ -2706,7 +2707,6 @@
         "claim:product:cf9b57bea154530b7cf50003cd6f15e7",
         "claim:product:cfcc6b272c80670615c3726dee457abb",
         "claim:product:cfe4eee7afa5607262832b78eada4422",
-        "claim:product:cfe8bf1085d82668521906cdb3275374",
         "claim:product:d04e1501cfc8471a103b9f6a5fbacf6a",
         "claim:product:d122218650d49b1d1d225f22882529c9",
         "claim:product:d18da04a1424b14ac1485f903b45565b",
@@ -2792,6 +2792,7 @@
         "claim:product:e72b1780991c112d7998898423c23172",
         "claim:product:e73aca011961b79c906e3a8b158282a3",
         "claim:product:e830a1db5267911f3c1f40260caab26f",
+        "claim:product:e83dc4adb264167459b343aafd1de551",
         "claim:product:e8ee2f9cf2951a78c476ace46e9dfab6",
         "claim:product:e96f33001bddaaf90338cdb6b9c3ad4c",
         "claim:product:e9d17c0716f0965a23963b5ba5d45508",
@@ -2853,7 +2854,6 @@
         "claim:product:f7cc62bd5446c8906c264ee504fb9da8",
         "claim:product:f7db133d6ed0b8b3b8ac0a09297d0441",
         "claim:product:f847344c0c7b44919b5bf3e14f23c5ac",
-        "claim:product:f87aa238b37ee88971754658a354db6d",
         "claim:product:f89e714e6afdf8c094c79d8f3be6afa2",
         "claim:product:f92850ab0dda83568fe38ccd78d305b3",
         "claim:product:f9a9b9b1ae96efaea4e23bf989178916",

@@ -1,3 +1,5 @@
+import { getMissingCatalogReadinessWorkerBindings } from "../lib/runtimeConfig.js";
+import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
 import {
   ACTIONABLE_COUNT_KEYS,
   ADAPTER_STATUS_COUNT_KEYS,
@@ -12,8 +14,16 @@ import {
   isValidAdapterResolutionCore,
   isValidCurrentnessCore,
   isValidDiscordWebhookUrl,
+  validateCaptureExpectedCatalogControlBinding,
   validateExpectedCatalogControlBinding,
 } from "./catalogControlSchema.js";
+import { hasExactKeys, isPlainRecord } from "./catalogControlValidation.js";
+import { getStorageSchemaErrors } from "./catalogControlStorageSchema.js";
+import { catalogRecordControlBindingFromEnv, validateCatalogRecordControlBinding } from "./catalogRecordControlBinding.js";
+import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
 
 export const REQUIRED_STORAGE_COLUMNS = Object.freeze({
   catalog_control_runs: Object.freeze([
@@ -107,61 +117,34 @@ export const CATALOG_CONTROL_RUN_SELECT_COLUMNS = [
   "counts_json", "currentness_json", "payload_json",
 ].join(", ");
 
-const STORAGE_SCHEMA_CACHE = new WeakMap();
-const STORAGE_SCHEMA_HEALTHY_TTL_MS = 60_000;
-const STORAGE_SCHEMA_ERROR_TTL_MS = 5_000;
 const MAX_COUNTER = 10_000_000;
-
-function isPlainRecord(value) {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-function hasExactKeys(value, expectedKeys) {
-  if (!isPlainRecord(value)) return false;
-  const actual = Object.keys(value).sort();
-  const expected = [...expectedKeys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+const CATALOG_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{80,4096}$/;
+function canonicalD1ReceivedAt(value) {
+  if (typeof value !== "string") return null;
+  const candidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value)
+    ? value.replace(" ", "T") + ".000Z"
+    : value;
+  const timestamp = Date.parse(candidate);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === candidate
+    ? candidate
+    : null;
 }
 
 function isValidCounter(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
 }
 
-async function getStorageSchemaErrors(db, options = {}) {
-  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
-  const canCache = Boolean(db && (typeof db === "object" || typeof db === "function"));
-  const cached = canCache ? STORAGE_SCHEMA_CACHE.get(db) : null;
-  if (!options.bypassCache && cached && nowMs < cached.expiresAt) {
-    return [...cached.errors];
-  }
 
-  const errors = [];
-  try {
-    for (const [tableName, requiredColumns] of Object.entries(REQUIRED_STORAGE_COLUMNS)) {
-      const result = await db.prepare("PRAGMA table_info(" + tableName + ")").bind().all();
-      const columns = new Set((result?.results || []).map((row) => String(row?.name || "")));
-      if (requiredColumns.some((column) => !columns.has(column))) {
-        errors.push("storage_schema_invalid:" + tableName);
-      }
-    }
-  } catch {
-    errors.push("storage_schema_unavailable");
-  }
-
-  if (canCache) {
-    const ttl = errors.length === 0
-      ? STORAGE_SCHEMA_HEALTHY_TTL_MS
-      : STORAGE_SCHEMA_ERROR_TTL_MS;
-    STORAGE_SCHEMA_CACHE.set(db, {
-      errors: [...errors],
-      expiresAt: nowMs + ttl,
-    });
-  }
-  return errors;
-}
 
 export async function getCatalogControlReadiness(env = {}, options = {}) {
   const errors = [];
+  const catalogBindingsPresent = getMissingCatalogReadinessWorkerBindings(env).length === 0;
+  const catalogSigningKeyPairValid = catalogBindingsPresent
+    ? await validateConfiguredCatalogSigningKeyPair(env)
+    : false;
+  if (!catalogBindingsPresent || !catalogSigningKeyPairValid) {
+    errors.push("catalog_runtime_bindings_invalid");
+  }
   const heartbeatToken = String(env.CATALOG_CONTROL_HEARTBEAT_TOKEN || "").trim();
   const statusToken = String(env.CATALOG_CONTROL_STATUS_TOKEN || "").trim();
   if (heartbeatToken.length < 43 || heartbeatToken.length > 512) errors.push("heartbeat_token_invalid");
@@ -169,11 +152,32 @@ export async function getCatalogControlReadiness(env = {}, options = {}) {
   if (heartbeatToken && statusToken && !areCatalogControlTokensSeparated(heartbeatToken, statusToken)) {
     errors.push("catalog_control_tokens_not_separated");
   }
+  if (!HASH_PATTERN.test(String(env.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH || "").trim())) {
+    errors.push("public_catalog_hash_invalid");
+  }
+  if (!normalizeCatalogControlRuntimeVersion(env.CF_VERSION_METADATA)) {
+    errors.push("worker_version_metadata_invalid");
+  }
+  const recordControlBinding = catalogRecordControlBindingFromEnv(env);
+  errors.push(...validateCatalogRecordControlBinding(recordControlBinding).map(
+    (error) => "record_control_binding_" + error,
+  ));
+  if (String(env.CATALOG_SIGNING_KEY_ID || "").trim()
+    !== ACTIVE_CATALOG_SIGNING_KEY_ID) {
+    errors.push("catalog_signing_key_id_invalid");
+  }
+  if (!CATALOG_PRIVATE_KEY_PATTERN.test(String(
+    env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "",
+  ).trim())) {
+    errors.push("catalog_signing_private_key_invalid");
+  }
   if (!isValidDiscordWebhookUrl(env.DISCORD_CATALOG_CONTROL_WEBHOOK_URL)) {
     errors.push("discord_webhook_invalid");
   }
   const expectedBinding = expectedCatalogControlBindingFromEnv(env);
-  errors.push(...validateExpectedCatalogControlBinding(expectedBinding).map(
+  const validateBinding = options.capture === true
+    ? validateCaptureExpectedCatalogControlBinding : validateExpectedCatalogControlBinding;
+  errors.push(...validateBinding(expectedBinding).map(
     (error) => "catalog_control_binding_" + error
   ));
   if (!env.DB) {
@@ -181,7 +185,7 @@ export async function getCatalogControlReadiness(env = {}, options = {}) {
     return { ready: false, errors };
   }
 
-  errors.push(...await getStorageSchemaErrors(env.DB, options));
+  errors.push(...await getStorageSchemaErrors(env.DB, REQUIRED_STORAGE_COLUMNS, options));
   return { ready: errors.length === 0, errors };
 }
 
@@ -271,7 +275,7 @@ export function publicRunSummary(row) {
     attemptId: row.attempt_id,
     status: row.status,
     completedAt: row.completed_at,
-    receivedAt: row.received_at,
+    receivedAt: canonicalD1ReceivedAt(row.received_at),
     release: {
       appSnapshotCommit: row.app_snapshot_commit,
       releaseId: row.release_id,
@@ -370,8 +374,8 @@ function isAuthoritativeFullCurrent(summary, expectedBinding) {
   );
 }
 
-function hasCurrentReleaseBinding(summary, expectedBinding) {
-  if (!summary?.integrityValid || validateExpectedCatalogControlBinding(expectedBinding).length > 0) {
+export function hasCaptureReleaseBinding(summary, expectedBinding) {
+  if (!summary?.integrityValid || validateCaptureExpectedCatalogControlBinding(expectedBinding).length > 0) {
     return false;
   }
   const hashes = summary.hashes;
@@ -402,10 +406,9 @@ function hasCurrentReleaseBinding(summary, expectedBinding) {
     hashes.artifactIndexCanonicalHash === expectedBinding.artifactIndexCanonicalHash &&
     hashes.releaseBindingReceiptCanonicalHash ===
       expectedBinding.releaseBindingReceiptCanonicalHash &&
+    // Capture binds the release hashes and observed structural surface count.
+    // Publication separately requires the configured FULL_PASS adapter state.
     summary.adapterResolution.surfaceCount === expectedBinding.surfaceCount &&
-    ADAPTER_STATUS_COUNT_KEYS.every(
-      (key) => summary.adapterResolution.statusCounts[key] === expectedBinding.adapterStatusCounts[key]
-    ) &&
     summary.currentness.expectedSurfaceCount === expectedBinding.surfaceCount &&
     summary.currentness.expectedComponentCount === expectedBinding.componentCount
   );
@@ -440,11 +443,21 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
     (!Number.isFinite(acceptedAtMs) || (Number.isFinite(latestAtMs) && latestAtMs >= acceptedAtMs))
   );
   const livenessHealthy = !stale && !latestUnacceptedActive;
-  const releaseBindingCurrent = hasCurrentReleaseBinding(latestLivenessAccepted, expectedBinding);
+  const releaseBindingCurrent = hasCaptureReleaseBinding(latestLivenessAccepted, expectedBinding);
+  const captureReady = Boolean(livenessHealthy && releaseBindingCurrent);
+  // Publication binds the configured adapter state too (live 764b0b00 refused a heartbeat whose
+  // adapter resolution differed from the binding's; capture admission now accepts it, so the
+  // public gate must): the configured binding itself must be publishable (FULL_PASS, current)
+  // and state exactly the heartbeat's per-status counts.
+  const configuredAdapter = latestLivenessAccepted?.adapterResolution;
   const catalogReady = Boolean(
     livenessHealthy &&
     latestLivenessAccepted?.status === "completed" &&
     releaseBindingCurrent &&
+    validateExpectedCatalogControlBinding(expectedBinding).length === 0 &&
+    ADAPTER_STATUS_COUNT_KEYS.every(
+      (key) => configuredAdapter?.statusCounts?.[key] === expectedBinding.adapterStatusCounts?.[key]
+    ) &&
     isAuthoritativeFullCurrent(latestLivenessAccepted, expectedBinding)
   );
   const reason = latestUnacceptedActive
@@ -460,6 +473,7 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
   return {
     livenessHealthy,
     catalogReady,
+    captureReady,
     releaseBindingCurrent,
     contractCurrent: releaseBindingCurrent,
     reason,

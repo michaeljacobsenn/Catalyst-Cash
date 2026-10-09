@@ -54,6 +54,27 @@ const demoFeatureOutline = [
 ];
 
 describe("AppShellHeader", () => {
+  it("keeps the compact context label readable without opacity dimming", () => {
+    render(
+      <AppShellHeader
+        tab="dashboard"
+        topBarRef={createRef<HTMLDivElement>()}
+        headerHidden={false}
+        showGuide={false}
+        setShowGuide={vi.fn()}
+        privacyMode={false}
+        setPrivacyMode={vi.fn()}
+        navTo={vi.fn()}
+      />
+    );
+
+    const contextLabel = Array.from(container?.querySelectorAll("div") || [])
+      .find((node) => node.textContent === "Weekly Overview");
+    expect(contextLabel?.style.fontSize).toBe("10px");
+    expect(contextLabel?.style.color).toBe("rgb(127, 141, 166)");
+    expect(contextLabel?.style.opacity).toBe("");
+  });
+
   it("keeps the shared privacy toggle visible and wired on the Ask AI tab", () => {
     const setPrivacyMode = vi.fn();
 

@@ -213,6 +213,7 @@ export default {
     const marketResponse = await handleMarketRoute({
       request,
       url,
+      env,
       cors,
       buildHeaders,
       fetchWithTimeout,

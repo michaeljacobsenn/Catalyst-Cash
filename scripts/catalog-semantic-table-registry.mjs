@@ -14,6 +14,16 @@ const SEMANTIC_COLLECTION_PATTERN = /(?:catalog|database|registry|quick.*pick|me
 const NON_FACTUAL_DECLARATION_PATTERN = /(?:style|layout|color|padding|margin|z.?index|width|height|runtime|cache|counter|sequence|subscriber|dependencies|internals?|empty.*state|default.*state|timeout|delay)/i;
 const FACTUAL_SCALAR_NAME_PATTERN = /(?:price|pricing|apy|apr|fee|cost|amount|limit|cap|threshold|coverage|institution|audit|chat|retention|month|year|percent|currency|balance|spend|income|debt|saving|reward|offer|bonus|tax|rate)/i;
 const NON_FACTUAL_SCALAR_NAME_PATTERN = /(?:timeout|delay|_ms|width|height|padding|margin|z.?index|size|length|depth|sequence|counter|cache|retry|request|per_ip|storage_key|base_id|revision|version)/i;
+// Presentation geometry, gesture physics, and control-rendering switches. This is
+// deliberately NOT part of NON_FACTUAL_SCALAR_NAME_PATTERN: that pattern also vetoes
+// nested property claims, where names like feeGrid, apyGap or rewardRateGrid are
+// genuine financial facts. This one applies to module-scope scalar declarations only.
+const PRESENTATION_SCALAR_NAME_PATTERN = /(?:gap|spacing|grid|_px|velocity|dismiss.?threshold|native.?select)/i;
+// Money-bearing vocabulary. A binding naming any of this is never treated as
+// presentation, however the rest of its name reads, so SPEND_VELOCITY_LIMIT,
+// COVERAGE_GAP_THRESHOLD and AIRLINE_FEE_CREDIT_PX stay under census governance.
+const MONETARY_SCALAR_NAME_PATTERN =
+  /(?:price|pricing|fee|cost|amount|credit|balance|spend|income|coverage|valuation|interest|payout|refund|discount|cash.?back|bonus|tax|(?:^|_)(?:apr|apy|rates?|limits?|caps?|points?)(?:$|_))/i;
 const FACTUAL_SCALAR_VALUE_PATTERN = /(?:[$€£]\s*\d|\d[\d,]*(?:\.\d+)?\s*(?:%|\+|days?|months?|years?|institutions?|audits?|chats?)\b)/i;
 const SEMANTIC_BOOLEAN_NAME_PATTERN = /(?:allow|enable|disable|public|official|supported|eligible|available|required|feature|policy|catalog|offer|reward|plan|pricing|merchant|institution)/i;
 const SEMANTIC_WRAPPER_PATTERN = /^(?:define|create|make|build|register|load).*(?:catalog|database|registry|policy|config|offers?|rewards?|merchants?|institutions?|pricing|plans?)/i;
@@ -194,6 +204,30 @@ function topLevelDeclarations(sourceFile) {
     }
   }
   return declarations;
+}
+
+function mutableTopLevelBindings(sourceFile) {
+  const mutable = new Set();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    if ((statement.declarationList.flags & ts.NodeFlags.Const) !== 0) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name)) mutable.add(declaration.name.text);
+    }
+  }
+  return mutable;
+}
+
+// A module-scope scalar is suppressed only when it is unmistakably presentation or
+// transient session state. A binding that names a high-risk financial fact is never
+// suppressed, whatever else its name contains, so a constant like GAP_CARD_REWARD_RATE
+// or REWARD_RATE_GRID stays under census governance.
+function isSuppressedRuntimeScalar(binding, value, mutableBindings) {
+  if (HIGH_RISK_FINANCIAL_FACT_PATTERN.test(binding) || MONETARY_SCALAR_NAME_PATTERN.test(binding)) return false;
+  // Only a mutable boolean is a session flag. A mutable number or string can hold a
+  // lazily initialised or cached external fact, so those stay discoverable.
+  if (mutableBindings.has(binding)) return typeof value === "boolean";
+  return PRESENTATION_SCALAR_NAME_PATTERN.test(binding);
 }
 
 function resolvesToCollection(node, declarations, seen = new Set()) {
@@ -668,6 +702,7 @@ function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializer
 function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath, stableBindings = new Map()) {
   const sourceFile = parseSource(filePath);
   const declarations = topLevelDeclarations(sourceFile);
+  const mutableBindings = mutableTopLevelBindings(sourceFile);
   const candidates = [];
   const semanticPath = SEMANTIC_COLLECTION_PATTERN.test(path.basename(filePath));
   const protectedInitializers = new Set();
@@ -693,6 +728,7 @@ function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath, st
     const value = scalarLiteral(initializer, declarations);
     if (
       ["number", "string", "boolean"].includes(typeof value)
+      && !isSuppressedRuntimeScalar(binding, value, mutableBindings)
       && !NON_FACTUAL_SCALAR_NAME_PATTERN.test(binding)
       && (
         FACTUAL_SCALAR_NAME_PATTERN.test(binding)

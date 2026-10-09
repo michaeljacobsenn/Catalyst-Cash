@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-prepared-source-correction",
+  "status": "PREPARED_NOT_APPLIED",
+  "decision": "BECU source, authorized locally by Michael in the PR2 prompt (2026-09-28): prepare the dedicated Cash Back page, pending its fresh verification.",
+  "surfaceId": "REWARDS_CATALOG",
+  "cardName": "BECU Cash Back Credit Card",
+  "change": {
+    "field": "/source",
+    "from": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+    "to": "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card"
+  },
+  "canonicalCatalogSha256Before": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+  "why": "the approved URL is the Low Rate card's page (a different product); the dedicated page prints the catalog name exactly, so no alias is needed",
+  "evidence": [
+    {
+      "provenance": "UNSIGNED_DIAGNOSTIC",
+      "file": "CatalystCash Docs/Testing and QA/fresh-capture-diagnostic-v2-20260924/discovery-0.json",
+      "fileSha256": "f7ac2edff9ab9638fca181ada10b3e4e479e2bc4633dd3b4d45daaac24382573",
+      "rawSha256": "12efdb5ab8d52f5b492afaa4f21022a8f34cbbe777d48fc6ce7ebaa8a7448d98",
+      "retrievedAt": "2026-09-24T18:17:13.562Z",
+      "note": "engineering evidence from the D6 diagnostic discovery phase; never retained release evidence, never a registration basis"
+    }
+  ],
+  "issuerStatements": [
+    "The BECU Cash Back Credit Card makes it simple to earn cash back rewards",
+    "Earn 1.5% cash back on purchases"
+  ],
+  "proofSpecDraft": {
+    "surfaceId": "REWARDS_CATALOG",
+    "recordId": "rewards-card:becu-cash-back-credit-card",
+    "sourceUrl": "https://www.becu.org/everyday-banking/credit-card/cash-back-credit-card",
+    "pageShape": "SINGLE_PRODUCT",
+    "assertions": [
+      {
+        "fieldPath": "/cardKey",
+        "basis": "ISSUER_STATED",
+        "encoding": "EXACT_STRING",
+        "templates": [
+          "The {value} makes it simple to earn cash back rewards"
+        ]
+      },
+      {
+        "fieldPath": "/catch-all",
+        "basis": "ISSUER_STATED",
+        "encoding": "CANONICAL_JSON_SCALAR",
+        "templates": [
+          "Earn {value}% cash back on purchases"
+        ]
+      },
+      {
+        "fieldPath": "/currency",
+        "basis": "DERIVED_FROM_ISSUER_TEXT",
+        "encoding": "DECLARED_TERM",
+        "templates": [
+          "Earn 1.5% {value} on purchases"
+        ],
+        "renderings": {
+          "cash back": "CASH"
+        }
+      },
+      {
+        "fieldPath": "/lastReviewed",
+        "basis": "INTERNAL_REVIEW_METADATA"
+      },
+      {
+        "fieldPath": "/source",
+        "basis": "TRANSPORT_RECEIPT"
+      }
+    ],
+    "authoredAgainstWhenAdopted": "the governed fresh capture, not the unsigned 2026-09-24 bytes"
+  },
+  "measured": {
+    "where": "tmp/pr2-experiment, temporary manifest and TEST re-pins, harness pageFiles pointing at the unsigned capture",
+    "result": "compiled and prepared; app validateRewardsEvidenceReceipt (structural) accepts the compiled receipt",
+    "evidence": ".local-test-logs/pr2/exp9-harness.json, .local-test-logs/pr2/exp9-app-accept.txt (structural app check only)"
+  },
+  "adoptionPrerequisites": [
+    "a governed capture of the dedicated page (fresh-evidence packet PR2-FE-1) that still carries the statements",
+    "D-C7-3: a fresh accounted acquisition of this card's source against the corrected row (the authoritative manifest builder requires a VERIFIED observation whose rowFactHash matches the current row, scripts/option-b-pilot-package.mjs:240-244)",
+    "v6 receipt re-issue carrying the corrected row (the bundled v5 receipt binds every pilot row; any row change makes the app refuse it whole: src/modules/rewardsEvidenceRuntime.js:176-190)",
+    "census successor and floors acceptance for the changed row (verify:worker-release requires it)",
+    "one authoritative snapshot/manifest/registration/runtime pin cascade (PR3), never a manual re-pin"
+  ],
+  "limitations": [
+    "the /currency template \"Earn 1.5% {value} on purchases\" carries the rate, so a rate change would also break the currency proof; re-author it without the rate on the governed bytes if the page offers such a sentence"
+  ]
+}

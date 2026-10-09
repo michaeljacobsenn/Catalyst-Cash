@@ -17,7 +17,7 @@ import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { EmptyState as UIEmptyState, EmptyStateActionButton, EmptyStateActionRail } from "../components.js";
 import { Button } from "../components/Button.js";
 import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
-import { SignalCard, type SignalCardProps, type SignalSeverity } from "../components/SignalCard.js";
+import { SignalCard, type SignalSeverity } from "../components/SignalCard.js";
 import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.js";
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
 import { computeCycleIncome, paychecksPerMonth } from "../budgetEngine.js";
@@ -131,9 +131,10 @@ import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import DetectedSubscriptionEvidence from "./renewals/DetectedSubscriptionEvidence";
 import DetectedRenewalSaveError from "./renewals/DetectedRenewalSaveError";
-import DetectedSuggestionDecisionDialog from "./renewals/DetectedSuggestionDecisionDialog";
+import RenewalsReviewDialogs from "./renewals/RenewalsReviewDialogs";
+import { useExpectedChargeReview } from "./renewals/useExpectedChargeReview";
+import { useRenewalSignalCards } from "./renewals/useRenewalSignalCards";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
-import NegotiationPlaybookAction from "./renewals/NegotiationPlaybookAction";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalDateActionSheet from "./renewals/RenewalDateActionSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
@@ -301,7 +302,11 @@ export default memo(function RenewalsTab({
     if (isDemo) setDemoRenewals(nextRenewals);
     else portfolioContext.adoptPersistedRenewals(nextRenewals);
   }, [isDemo, portfolioContext.adoptPersistedRenewals]);
-  const { setRenewals, persistRenewalsAcknowledged } = useCanonicalRenewalMutations({
+  const {
+    setRenewals,
+    persistRenewalsAcknowledged,
+    persistRenewalMutationAcknowledged,
+  } = useCanonicalRenewalMutations({
     isDemo,
     renewals,
     setDemoRenewals,
@@ -510,6 +515,11 @@ export default memo(function RenewalsTab({
     () => buildGroupedRenewalItems(renewals || [], cardAnnualFees || []),
     [renewals, cardAnnualFees]
   );
+  const expectedChargeReview = useExpectedChargeReview({
+    renewals,
+    renewalLedgerLinks,
+    persistRenewalMutationAcknowledged,
+  });
   const activeItemCount = useMemo(() => countActiveRenewalItems(allItems), [allItems]);
   const inactiveItemCount = useMemo(() => countInactiveRenewalItems(allItems), [allItems]);
   const grouped = useMemo(
@@ -1303,107 +1313,21 @@ export default memo(function RenewalsTab({
   const topMissedRewardDetail = useMemo(() => {
     return [...renewalMissedRewardDetails].sort((left, right) => Number(right.delta || 0) - Number(left.delta || 0))[0] || null;
   }, [renewalMissedRewardDetails]);
-  const topRenewalSignals = useMemo<SignalCardProps[]>(() => {
-    const cards: Array<SignalCardProps & { sort: number; date: string; id: string }> = [];
-    const addCard = (signal: AuditSavingsSignal, props: SignalCardProps, sort: number) => {
-      const id = getRenewalSignalDismissalId(signal, String(props.title));
-      if (dismissedSignalIds[id]) return;
-      cards.push({ ...props, id, sort, date: signalRecencyValue(signal) });
-    };
-
-    for (const signal of subscriptionSignals.trialConversions) {
-      const days = Number(signal.daysSinceConversion);
-      const happened = Number.isFinite(days) && days >= 0;
-      addCard(
-        signal,
-        {
-          severity: happened ? "critical" : "warning",
-          title: `${signal.providerName || "Trial"} ${happened ? "Converted" : "Conversion Pending"}`,
-          description: `${signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)} monthly` : "Trial billing changed"}${happened && Number.isFinite(days) ? ` · ${days} days ago` : ""}`,
-          actionLabel: "Review",
-          onAction: () => reviewAuditSignal(signal),
-          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "trial-conversion")),
-        },
-        happened ? 0 : 2
-      );
-    }
-    for (const signal of subscriptionSignals.priceHikes) {
-      const pct = formatPercentIncrease(signal.pctIncrease);
-      const renewal = findRenewalForSignal(signal, allItems);
-      const negotiableMerchant = renewal ? getNegotiableMerchant(renewal.name) : null;
-      const description = `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} → ${fmt(signal.currentAmount)}` : ""}`;
-      addCard(
-        signal,
-        {
-          severity: "warning",
-          title: `${signal.providerName || "Subscription"} Price Increased`,
-          description,
-          footer: renewal && negotiableMerchant
-            ? <NegotiationPlaybookAction onClick={() => { openRenewalNegotiation(renewal); }} />
-            : undefined,
-          actionsBelow: Boolean(renewal && negotiableMerchant),
-          actionLabel: "Review",
-          onAction: () => reviewAuditSignal(signal),
-          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "price-hike")),
-        },
-        1
-      );
-    }
-    for (const signal of subscriptionSignals.zombieCandidates.filter((candidate) => candidate.confidence === "high")) {
-      addCard(
-        signal,
-        {
-          severity: "info",
-          title: `${signal.providerName || "Subscription"} May Be Unused`,
-          description: signal.lastActivityDate
-            ? `Billing continues; last verified activity was ${formatRenewalDueDate(signal.lastActivityDate)}.`
-            : `Billing continues with no verified activity in ${signal.lookbackDays || 90} days.`,
-          actionLabel: "Review",
-          onAction: () => reviewAuditSignal(signal),
-          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "inactivity")),
-        },
-        3
-      );
-    }
-    for (const signal of subscriptionSignals.bundleOpportunities || []) {
-      addCard(
-        signal,
-        {
-          severity: "info",
-          title: `Bundle Opportunity: ${signal.bundleName || signal.providerName || "Service Bundle"}`,
-          description:
-            signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
-              ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)}. Save ${fmt(signal.savingsMonthlyAmount)}/mo.`
-              : "Review whether a bundle would lower monthly subscription spend.",
-          actionLabel: "Review",
-          onAction: reviewBundleOpportunities,
-          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "bundle")),
-        },
-        4
-      );
-    }
-    if (showBestCardChip && missedRewardsMonthlyTotal > 1) {
-      cards.push({
-        id: "missed-rewards",
-        sort: 4,
-        date: "",
-        severity: "info",
-        title: `${fmt(missedRewardsMonthlyTotal)} Missed Rewards This Month`,
-        description: topMissedRewardDetail?.merchantName && topMissedRewardDetail?.optimalCard
-          ? `Top opportunity: use ${topMissedRewardDetail.optimalCard} at ${topMissedRewardDetail.merchantName}.`
-          : "Review card choices on recurring charges.",
-        actionLabel: "Best Card",
-        onAction: () => {
-          setShowBestCardChip(true);
-          if (topMissedRewardDetail?.merchantName) reviewAuditSignal({ providerName: topMissedRewardDetail.merchantName });
-        },
-      });
-    }
-
-    return cards
-      .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
-      .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
-  }, [allItems, dismissAuditSignal, dismissedSignalIds, missedRewardsMonthlyTotal, openRenewalNegotiation, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
+  const topRenewalSignals = useRenewalSignalCards({
+    allItems,
+    dismissAuditSignal,
+    dismissedSignalIds,
+    expectedChargeSignalCards: expectedChargeReview.signalCards,
+    missedRewardsMonthlyTotal,
+    openRenewalNegotiation,
+    privacyMode,
+    reviewAuditSignal,
+    reviewBundleOpportunities,
+    setShowBestCardChip,
+    showBestCardChip,
+    subscriptionSignals,
+    topMissedRewardDetail,
+  });
   const savingsOpportunities = useMemo(
     () =>
       detectRenewalSavingsOpportunities({
@@ -1989,27 +1913,28 @@ export default memo(function RenewalsTab({
           <DetectedSubscriptionsCard
             detected={detected}
             onReviewSuggestion={(suggestion) => {
-              const draft = buildDetectedSubscriptionDraft(suggestion, cards || [], bankAccounts || []);
-              if (draft) openAddReviewDraft(draft, suggestion);
+              detectedDecisions.open(suggestion, "review");
             }}
             onNotRecurring={(suggestion) => {
-              detectedDecisions.open(suggestion);
+              detectedDecisions.open(suggestion, "not_recurring");
             }}
           />
         )}
 
-        {detectedDecisions.suggestion ? (
-          <DetectedSuggestionDecisionDialog
-            suggestion={detectedDecisions.suggestion}
-            renewals={renewals || []}
-            saving={detectedDecisions.saving}
-            error={detectedDecisions.error}
-            onClose={detectedDecisions.close}
-            onOneTime={detectedDecisions.dismissLane}
-            onDismiss={detectedDecisions.dismissEvidence}
-            onAlreadyTracked={detectedDecisions.linkSelectedRenewal}
-          />
-        ) : null}
+        <RenewalsReviewDialogs
+          detectedDecisions={detectedDecisions}
+          expectedChargeReview={expectedChargeReview}
+          renewals={renewals || []}
+          cards={cards || []}
+          bankAccounts={bankAccounts || []}
+          onOpenAddReviewDraft={openAddReviewDraft}
+          onCancelRenewal={cancelRenewal}
+          onPauseRenewal={openPauseRenewal}
+          onOpenLedger={() => navTo("portfolio", {
+            portfolioView: "ledger",
+            ledgerFilter: { type: "browse" },
+          })}
+        />
         {reviewingRenewalLedger ? (
           <RenewalLedgerLinkDrawer
             renewal={reviewingRenewalLedger}
@@ -2171,7 +2096,7 @@ export default memo(function RenewalsTab({
                   key={stack.id}
                   merchantName={stack.parentName}
                   amount={stack.total}
-                  cadence={`${stack.childCount} ${stack.childCount === 1 ? "subscription" : "subscriptions"}`}
+                  cadence={`Monthly run rate · ${stack.childCount} ${stack.childCount === 1 ? "subscription" : "subscriptions"}`}
 	                  nextRenewalDate={getStackScheduleSummary(stack.children)}
 	                  variant="flat"
 	                  collapsible

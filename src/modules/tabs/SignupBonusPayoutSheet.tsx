@@ -13,6 +13,7 @@ import {
   manualEntryPrimaryActionStyle,
   manualEntrySecondaryActionStyle,
 } from "../portfolio/manualEntry.js";
+import { restrictedRewardProgram } from "../restrictedRewardCurrencies.js";
 import type { SignupBonus } from "../signupBonusTypes.js";
 import RewardsConfirmationToggle from "./RewardsConfirmationToggle.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
@@ -49,6 +50,9 @@ export default function SignupBonusPayoutSheet({
   const [error, setError] = useState<string | null>(null);
   const currency = String(bonus.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
   const isCash = currency === "CASH" || currency === "USD";
+  // A merchant-restricted program is shown by its name and restriction, never as a raw token or as cash.
+  const restricted = restrictedRewardProgram(currency);
+  const unitLabel = restricted?.label ?? currency;
 
   useEffect(() => {
     setPostedRewardAmount(evidence ? String(evidence.postedRewardAmount) : "");
@@ -99,7 +103,7 @@ export default function SignupBonusPayoutSheet({
       >
         <ManualFieldGrid minWidth={140}>
           <ManualField label="Posted Reward Amount" hint="Required">
-            <ManualAffixField prefix={isCash ? "$" : undefined} suffix={isCash ? undefined : currency}>
+            <ManualAffixField prefix={isCash ? "$" : undefined} suffix={isCash ? undefined : unitLabel}>
               <input
                 aria-label="Posted welcome bonus reward amount"
                 inputMode="decimal"
@@ -111,7 +115,7 @@ export default function SignupBonusPayoutSheet({
                 }}
                 style={{
                   ...manualEntryMonoInputStyle,
-                  ...(isCash ? { paddingLeft: 30 } : { paddingRight: Math.min(110, 18 + currency.length * 8) }),
+                  ...(isCash ? { paddingLeft: 30 } : { paddingRight: Math.min(110, 18 + unitLabel.length * 8) }),
                 }}
               />
             </ManualAffixField>
@@ -144,6 +148,7 @@ export default function SignupBonusPayoutSheet({
         I verified this exact reward and posting date in my issuer account.
       </RewardsConfirmationToggle>
 
+      {restricted ? <div style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.45 }}>{restricted.restriction}</div> : null}
       <div style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.45 }}>
         {isCash
           ? "This is user-confirmed receipt, not independent verification. It stays outside verified Value Proof totals."

@@ -1,24 +1,26 @@
+import { signPublicCatalogEnvelope } from "./catalogPublicSigning.js";
 import {
   CATALOG_SIGNATURE_ALGORITHM,
-  signCatalogEnvelope,
-  verifyCatalogEnvelopeSignature,
 } from "../../../shared/catalogEnvelopeSignature.js";
 import {
   assertGovernedCatalogSource,
   catalogSourceCanonicalHash,
 } from "../lib/catalogSourceIntegrity.js";
 export { catalogSourceCanonicalHash };
-import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
   PINNED_CATALOG_PUBLIC_KEYS,
 } from "../../../shared/catalogSigningKeys.js";
-import { validateOtaDataSections } from "../../../shared/otaDataSections.js";
 import {
-  normalizeIdleCashRatePolicy,
   reviewIdleCashRatePolicy,
   strictIdleCashDateKey,
 } from "../../../shared/idleCashRatePolicy.js";
+import {
+  catalogJsonResponse as jsonResponse,
+  hasAdminCatalogAccess,
+  inspectStoredPublicCatalog,
+} from "./catalogRuntimeValidity.js";
+import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
 
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
@@ -29,7 +31,6 @@ const PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS = 65;
 const PUBLIC_CARD_INCENTIVE_MAX_VERIFIED_AGE_DAYS = 180;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
-
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -244,40 +245,7 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
     stats: envelope.serverCatalog,
   };
 }
-
-export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
-  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
-  const recordCurrentnessErrors = await validateRecordCurrentnessEnvelopeBinding(
-    envelope,
-    { now },
-  );
-  if (recordCurrentnessErrors.length > 0) {
-    throw new Error("catalog_record_currentness_invalid:" + recordCurrentnessErrors[0]);
-  }
-  const otaDataSections = validateOtaDataSections(envelope, { now });
-  if (!otaDataSections.ok) throw new Error("catalog_ota_data_sections_invalid");
-  if (
-    envelope?.IDLE_CASH_RATE_POLICY != null &&
-    !normalizeIdleCashRatePolicy(envelope.IDLE_CASH_RATE_POLICY)
-  ) {
-    throw new Error("catalog_idle_cash_rate_policy_invalid");
-  }
-  const privateKeyPkcs8 = String(
-    env?.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || ""
-  ).trim();
-  if (!privateKeyPkcs8) throw new Error("catalog_signing_private_key_missing");
-  const keyId = normalizeVersion(
-    env?.CATALOG_SIGNING_KEY_ID,
-    ACTIVE_CATALOG_SIGNING_KEY_ID
-  );
-  if (keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) {
-    throw new Error("catalog_signing_key_id_unpinned");
-  }
-  return signCatalogEnvelope(envelope, {
-    privateKeyPkcs8,
-    keyId,
-  });
-}
+export { signPublicCatalogEnvelope };
 
 async function ensurePublicCatalogTable(db) {
   if (!db) return false;
@@ -370,6 +338,7 @@ export async function publishLatestPublicCatalog(env, options = {}) {
     now,
     idleCashRefresh: { status: "source_policy", fallbackReason: null },
   });
+  envelope.serverCatalog.sourceCanonicalHash = sourceCanonicalHash;
   const signedEnvelope = await signPublicCatalogEnvelope(envelope, env, { now });
   const stored = await storePublicCatalogSnapshot(env?.DB, signedEnvelope, stats, sourceUrl);
   return {
@@ -379,27 +348,6 @@ export async function publishLatestPublicCatalog(env, options = {}) {
     stored,
     sourceCanonicalHash,
   };
-}
-
-function jsonResponse(body, status, cors, buildHeaders, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: buildHeaders(cors, {
-      "Content-Type": "application/json",
-      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
-      ...extraHeaders,
-    }),
-  });
-}
-
-function readBearerToken(request) {
-  const authHeader = request.headers.get("Authorization") || "";
-  return authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-}
-
-function hasAdminCatalogAccess(request, env) {
-  const expected = String(env?.CATALOG_ADMIN_TOKEN || env?.ADMIN_TOKEN || "").trim();
-  return Boolean(expected && readBearerToken(request) === expected);
 }
 
 async function publishWithLogging(env, options) {
@@ -417,11 +365,12 @@ export async function handleCatalogRoute({
   request,
   url,
   env,
-  ctx,
   cors,
   buildHeaders,
   fetchWithTimeout,
   workerLog,
+  pinnedCatalogPublicKeys = PINNED_CATALOG_PUBLIC_KEYS,
+  getCatalogControlLiveReadiness = loadCatalogControlLiveReadiness,
 }) {
   const isCatalogRead = CATALOG_ROUTE_PATHS.has(url.pathname);
   const isAdminRefresh = url.pathname === "/api/admin/catalog/refresh";
@@ -455,43 +404,60 @@ export async function handleCatalogRoute({
   }
 
   const now = new Date();
+  let catalogControlLiveReadiness;
+  try {
+    catalogControlLiveReadiness = await getCatalogControlLiveReadiness(env, {
+      now,
+      bypassCache: true,
+    });
+  } catch {
+    catalogControlLiveReadiness = { catalogReady: false };
+  }
+  if (catalogControlLiveReadiness?.catalogReady !== true) {
+    return jsonResponse(
+      { error: "catalog_unavailable" },
+      503,
+      cors,
+      buildHeaders,
+      { "X-Catalog-Control": "blocked" },
+    );
+  }
+
   try {
     const stored = await loadStoredPublicCatalog(env?.DB);
-    const storedSignature = stored
-      ? await verifyCatalogEnvelopeSignature(stored, {
-          pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
-        })
-      : { valid: false, reason: "catalog_snapshot_missing" };
+    const storedInspection = await inspectStoredPublicCatalog(
+      stored,
+      env,
+      now,
+      pinnedCatalogPublicKeys,
+    );
     if (
-      stored &&
-      storedSignature.valid &&
-      !shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
+      !stored
+      || !storedInspection.valid
+      || shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
     ) {
-      return jsonResponse(stored, 200, cors, buildHeaders, { "X-Catalog-Source": "d1" });
+      return jsonResponse(
+        { error: "catalog_unavailable" },
+        503,
+        cors,
+        buildHeaders,
+        { "X-Catalog-Control": "ready" },
+      );
     }
-
-    const result = await publishWithLogging(env, { fetchWithTimeout, workerLog, now });
-    return jsonResponse(result.envelope, 200, cors, buildHeaders, {
-      "X-Catalog-Source": result.stored ? "source-d1" : "source",
+    return jsonResponse(stored, 200, cors, buildHeaders, {
+      "X-Catalog-Source": "d1",
+      "X-Catalog-Control": "ready",
     });
   } catch (error) {
     if (typeof workerLog === "function") {
-      workerLog(env, "warn", "catalog", "Serving fallback public catalog failed", { error });
+      workerLog(env, "warn", "catalog", "Serving governed public catalog failed", { error });
     }
-    const stored = await loadStoredPublicCatalog(env?.DB).catch(() => null);
-    const storedSignature = stored
-      ? await verifyCatalogEnvelopeSignature(stored, {
-          pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
-        })
-      : { valid: false, reason: "catalog_snapshot_missing" };
-    if (stored && storedSignature.valid) {
-      const { envelope } = prunePublicCatalog(stored, { now });
-      const signed = await signPublicCatalogEnvelope(envelope, env, { now });
-      if (ctx?.waitUntil) {
-        ctx.waitUntil(storePublicCatalogSnapshot(env?.DB, signed, signed.serverCatalog, "stored-fallback"));
-      }
-      return jsonResponse(signed, 200, cors, buildHeaders, { "X-Catalog-Source": "d1-pruned" });
-    }
-    return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders);
+    return jsonResponse(
+      { error: "catalog_unavailable" },
+      503,
+      cors,
+      buildHeaders,
+      { "X-Catalog-Control": "ready" },
+    );
   }
 }

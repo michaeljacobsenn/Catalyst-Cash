@@ -172,42 +172,49 @@ export function expectedCatalogControlBindingFromEnv(env = {}) {
   };
 }
 
-export function validateExpectedCatalogControlBinding(binding) {
+function validateCatalogControlBindingBase(binding) {
   const errors = [];
   if (!hasExactKeys(binding, EXPECTED_BINDING_KEYS)) return ["binding_shape_invalid"];
-  if (!COMMIT_PATTERN.test(String(binding.appSnapshotCommit || ""))) {
-    errors.push("app_snapshot_commit_invalid");
-  }
+  if (!COMMIT_PATTERN.test(String(binding.appSnapshotCommit || ""))) errors.push("app_snapshot_commit_invalid");
   if (!RELEASE_ID_PATTERN.test(String(binding.releaseId || ""))) errors.push("release_id_invalid");
   if (!isValidIsoTimestamp(binding.verifiedAt)) errors.push("release_verified_at_invalid");
-  if (!Number.isSafeInteger(binding.artifactCount) || binding.artifactCount < 8) {
-    errors.push("artifact_count_invalid");
-  }
+  if (!Number.isSafeInteger(binding.artifactCount) || binding.artifactCount < 8) errors.push("artifact_count_invalid");
   for (const [field] of BOUND_HASH_ENV) {
     if (!HASH_PATTERN.test(String(binding[field] || ""))) errors.push(field + "_invalid");
   }
-  if (!Number.isSafeInteger(binding.surfaceCount) || binding.surfaceCount < 1) {
-    errors.push("surface_count_invalid");
-  }
-  if (!Number.isInteger(binding.componentCount) || binding.componentCount < 1) {
-    errors.push("component_count_invalid");
-  }
+  if (!Number.isSafeInteger(binding.surfaceCount) || binding.surfaceCount < 1) errors.push("surface_count_invalid");
+  if (!Number.isInteger(binding.componentCount) || binding.componentCount < 1) errors.push("component_count_invalid");
   if (!isValidAdapterStatusCounts(binding.adapterStatusCounts, binding.surfaceCount)) {
     errors.push("adapter_status_counts_invalid");
   } else {
-    const derivedStatus = adapterStatusFromCounts(binding.adapterStatusCounts);
-    if (
-      binding.adapterStatus !== derivedStatus ||
-      binding.adapterStatus !== "FULL_PASS" ||
-      binding.adapterStatusCounts.FULL_PASS !== binding.surfaceCount ||
-      binding.adapterStatusCounts.BLOCKED !== 0 ||
-      binding.adapterStatusCounts.MIGRATION_REQUIRED !== 0 ||
-      binding.adapterStatusCounts.REVIEW_READY !== 0
-    ) {
+    // Live parity (764b0b00): the configured binding must state adapterCurrent
+    // truthfully, i.e. true exactly when every surface is FULL_PASS.
+    const fullPass = binding.adapterStatusCounts.FULL_PASS === binding.surfaceCount;
+    if (binding.adapterStatus !== adapterStatusFromCounts(binding.adapterStatusCounts)) {
       errors.push("adapter_status_invalid");
     }
-    if (binding.adapterCurrent !== true) errors.push("adapter_current_invalid");
+    if (typeof binding.adapterCurrent === "boolean" && binding.adapterCurrent !== fullPass) {
+      errors.push("adapter_current_invalid");
+    }
   }
+  if (typeof binding.adapterCurrent !== "boolean") errors.push("adapter_current_invalid");
+  return errors;
+}
+
+// Capture admission binds the same complete release identity and truthful adapter
+// resolution as publication, but cannot require a debt-bearing capture to be
+// publishable. Publication remains exclusively FULL_PASS/current:true below.
+export function validateCaptureExpectedCatalogControlBinding(binding) {
+  return validateCatalogControlBindingBase(binding);
+}
+
+export function validateExpectedCatalogControlBinding(binding) {
+  const errors = validateCatalogControlBindingBase(binding);
+  if (errors.length > 0) return errors;
+  if (binding.adapterStatus !== "FULL_PASS" || binding.adapterStatusCounts.FULL_PASS !== binding.surfaceCount
+    || binding.adapterStatusCounts.BLOCKED !== 0 || binding.adapterStatusCounts.MIGRATION_REQUIRED !== 0
+    || binding.adapterStatusCounts.REVIEW_READY !== 0) errors.push("adapter_status_invalid");
+  if (binding.adapterCurrent !== true) errors.push("adapter_current_invalid");
   return errors;
 }
 
@@ -348,19 +355,22 @@ export function normalizeHeartbeat(payload, now = new Date(), expectedBinding = 
   return { ok: true, value: normalized, canonicalPayload: JSON.stringify(normalized) };
 }
 
-export async function readRequestPayload(request) {
+export async function readRequestPayload(request, options = {}) {
+  const tooLargeError = options.tooLargeError || "heartbeat_too_large";
+  const invalidJsonError = options.invalidJsonError || "invalid_json";
+  const maxBytes = Number.isSafeInteger(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : MAX_BODY_BYTES;
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "heartbeat_too_large" };
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    return { ok: false, status: 413, error: tooLargeError };
   }
   const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "heartbeat_too_large" };
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    return { ok: false, status: 413, error: tooLargeError };
   }
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch {
-    return { ok: false, status: 400, error: "invalid_json" };
+    return { ok: false, status: 400, error: invalidJsonError };
   }
 }
 

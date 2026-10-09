@@ -4,6 +4,9 @@ compatibility_date = "2024-12-01"
 workers_dev = true
 preview_urls = true
 
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [vars]
 ALLOWED_ORIGIN = "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev"
 # Launch default: enforce live gating in production unless an environment overrides it.
@@ -17,7 +20,13 @@ REQUIRE_REFERRAL_IDENTITY = "true"
 AUDIT_LOG_RETENTION_DAYS = "30"
 PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json"
 CATALOG_PUBLIC_SOURCE_CANONICAL_HASH = "UNSET"
-CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07"
+CATALOG_RECORD_CONTROL_RELEASE_ID = "UNSET"
+CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH = "UNSET"
+CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH = "UNSET"
+CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH = "UNSET"
+CATALOG_RECORD_CONTROL_CONTRACT_HASH = "UNSET"
+CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH = "UNSET"
+CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30"
 CATALOG_CONTROL_STALE_HOURS = "27"
 CATALOG_CONTROL_ALERT_REPEAT_HOURS = "24"
 CATALOG_CONTROL_MAX_ATTEMPTS_PER_EPOCH = "8"
@@ -56,8 +65,10 @@ CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT = "-1"
 CATALOG_CONTROL_ADAPTER_STATUS = "UNSET"
 CATALOG_CONTROL_ADAPTER_CURRENT = "false"
 # CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL, CATALOG_CONTROL_HEARTBEAT_TOKEN,
-# CATALOG_CONTROL_STATUS_TOKEN, and DISCORD_CATALOG_CONTROL_WEBHOOK_URL are
-# Cloudflare secrets, not committed vars.
+# CATALOG_CONTROL_STATUS_TOKEN, CATALOG_A6_AUTHORITY_TOKEN,
+# CATALOG_A6_ISSUANCE_POLICY_JSON, and DISCORD_CATALOG_CONTROL_WEBHOOK_URL are
+# Cloudflare secrets, not committed vars. A6 bindings stay absent until the
+# separate supervised-pilot deployment decision.
 
 # Primary web traffic should use api.catalystcash.app; native and loopback builds keep
 # using the workers.dev hostname directly to avoid local-network and certificate drift.
@@ -82,4 +93,10 @@ tag = "v1"
 new_sqlite_classes = ["RateLimiter"]
 
 [triggers]
-crons = ["0 4 * * *", "17 * * * *"]
+# 13:30Z and 14:30Z are 09:30 America/New_York in EDT and EST respectively. Declaring both is
+# what lets a missed daily run be detected AT its 09:30 deadline in either season without a
+# twice-yearly edit: each day one of them is 09:30 local and detects, and the other is an hour
+# off, where the monitor's civil-time guard either defers it or finds the work already done.
+# They only drive scoped-occurrence monitoring when CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING
+# names them; otherwise they are two extra dead-man monitor passes and nothing more.
+crons = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"]

@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-supersession",
+  "supersessionId": "catalog-record-supersession-v19.5",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-activation-v19.4.json",
+    "rawSha256": "2625db577d6d0d53dcab7e2e74397690e08dccd1c0fb458efdf2c24857e2b85d",
+    "canonicalHash": "1172e500bc9b3459483e7f736f4dac6e9b6dd70e1e4f148e2c6caddaa4779b07",
+    "targetExternalRecordCount": 2033
+  },
+  "selector": {
+    "surfaceId": "PUBLIC_WELCOME_BONUSES",
+    "selectorId": "public-welcome-bonuses-v1",
+    "tombstoneCohortId": "retired-public-welcome-bonuses",
+    "predecessorPins": {
+      "expectedCount": 145,
+      "expectedIdHash": "4719d24d7bb7c3876b8618db58c4350f38531797933bfaa2ceac69b683a608e6",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "b75c62486336f32b889e67ca9852755059a8b9ac69611fcde403b6e35fd54467"
+    },
+    "successorPins": {
+      "expectedCount": 149,
+      "expectedIdHash": "33763d52de0e9c09ef1ea840f2cf029cb4c77e614146aa99b1f43ab08f04ba8d",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ihg-premier-140000-3000-90",
+        "bonus:chase-ihg-traveler-80000-2000-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:us-bank-cash-plus-250-1000-90",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "624cac898795c6f73a45a09fed5ec0b420d488d2f44988dbc72083dd2278f34c"
+    }
+  },
+  "supersessions": [
+    {
+      "retiredRecordId": "bonus:us-bank-cash-plus-250-1000-90",
+      "replacementRecordId": "bonus:us-bank-cash-plus-200-1000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/us-bank-cash-plus-250-1000-90-bonus-review-e4b2f3c936abacc46c8e9db96cae5cd6.json",
+        "sha256": "dabb99447196fcc09e7875458d64354dc8fe1e810c84cba73acba915b26059f5"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+      "replacementRecordId": "bonus:chase-marriott-bonvoy-bold-45000-1000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-marriott-bonvoy-bold-60000-1000-90-bonus-review-ec9f33e24aaa77258a57c9305e98553a.json",
+        "sha256": "1f66e9a72c66d61bfc737b4336d31c02a16861417bd22f30fac50a5bc6302581"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-ihg-premier-140000-3000-90",
+      "replacementRecordId": "bonus:chase-ihg-premier-180000-3000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-ihg-premier-140000-3000-90-bonus-review-8c643f15e01f7d3991fc3876f8304ee8.json",
+        "sha256": "19139e8903b8f7f12205922e2b8fd7c0a64438f25c5c4933cbc6c6105a5257db"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-ihg-traveler-80000-2000-90",
+      "replacementRecordId": "bonus:chase-ihg-traveler-125000-2000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-ihg-traveler-80000-2000-90-bonus-review-f9f8e2b21b2058800d64109b7635c627.json",
+        "sha256": "00172b30feea55ba7830018d0977037f35ffab4f93785b277b48aa46998a62ce"
+      }
+    }
+  ],
+  "reconciliation": {
+    "sourceExternalRecordCount": 2033,
+    "unchangedRecordCount": 2029,
+    "retiredRecordCount": 4,
+    "replacementRecordCount": 4,
+    "targetExternalRecordCount": 2037,
+    "removedRecordCount": 0
+  },
+  "artifactCanonicalHash": "601af0ca9b15ad2a1c079b2a86b951608212febda3a57dbd12b04ac0a4f2a0cb"
+}

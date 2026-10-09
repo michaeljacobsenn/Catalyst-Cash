@@ -11,10 +11,12 @@ import { buildRewardsDecisionData, sanitizePersonalRules } from "./promptBuilder
 import { createCurrencyFormatter, extractDashboardMetrics, runRetirementForecast } from "./promptSupport.js";
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
 import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
+import { buildInvestmentAccountsSection } from "./prompts/investmentAccounts.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 import { CREDIT_UTILIZATION_POLICY } from "../../shared/financialPolicy.js";
 import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
 import { sanitizeAnnualFeePromptContext } from "./lib/cardAnnualFeeSafety.js";
+import { describeRestrictedRewardEarn, formatRewardsComparisonAuthority } from "./lib/rewardsComparisonGuardrail.js";
 
 const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
@@ -745,26 +747,7 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
   }
 
   // ── Investment Holdings Summary ──
-  if (financialConfig?.holdings) {
-    const holdings = financialConfig.holdings;
-    const accounts = ["k401", "roth", "brokerage", "hsa", "crypto"];
-    const accountLabels = { k401: "401(k)", roth: "Roth IRA", brokerage: "Brokerage", hsa: "HSA", crypto: "Crypto" };
-    const summaries = [];
-    for (const key of accounts) {
-      const items = holdings[key];
-      if (items?.length > 0) {
-        const total = items.reduce((s, h) => s + (parseFloat(h.shares) || 0) * (parseFloat(h.lastKnownPrice) || 0), 0);
-        if (total > 0)
-          summaries.push(
-            `  - ${accountLabels[key]}: ~${money(Math.round(total))} (${items.length} holding${items.length !== 1 ? "s" : ""})`
-          );
-      }
-    }
-    if (summaries.length > 0) {
-      parts.push("\n## Investment Accounts");
-      parts.push(...summaries);
-    }
-  }
+  parts.push(...buildInvestmentAccountsSection(financialConfig?.holdings, money));
 
   // ── Computed Strategy (pre-computed by native engine) ──
   if (computedStrategy) {
@@ -1592,9 +1575,7 @@ function buildInvestmentPostureTool(financialBrief, money) {
 }
 
 /**
- * Renders a card's earn structure compactly: baseline rate, the categories that
- * beat it, and whether the card needs quarterly activation. Unmatched cards are
- * labelled so the model does not treat heuristic rates as catalog facts.
+ * Renders a card's earn structure compactly without promoting heuristic rates.
  */
 function formatCardEarnDetail(earn, money) {
   if (!earn || typeof earn !== "object") return null;
@@ -1612,7 +1593,7 @@ function formatCardEarnDetail(earn, money) {
     );
   }
   if (earn.currency && earn.currency !== "CASH") {
-    parts.push(`${earn.currency}${earn.centsPerPoint != null ? ` @ ${earn.centsPerPoint}cpp` : ""}`);
+    parts.push(describeRestrictedRewardEarn(earn.currency) ?? `${earn.currency}${earn.centsPerPoint != null ? ` @ ${earn.centsPerPoint}cpp` : ""}`);
   }
   if (Array.isArray(earn.rotatingCategories) && earn.rotatingCategories.length > 0) {
     parts.push(`rotating now ${earn.rotatingCategories.join("/")}`);
@@ -1654,6 +1635,7 @@ function buildCardPortfolioTool(financialBrief, money) {
   return buildCompactToolBlock("card_portfolio", [
     summary,
     rewardTrackingSummary,
+    formatRewardsComparisonAuthority(financialBrief),
     rankedCards.length > CARD_DETAIL_LIMIT
       ? `Showing ${CARD_DETAIL_LIMIT} of ${rankedCards.length} cards, ranked by fee and utilization relevance; ask before assuming the rest are irrelevant.`
       : null,

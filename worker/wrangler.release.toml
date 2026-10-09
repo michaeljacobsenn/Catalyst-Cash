@@ -1,0 +1,44 @@
+# Deployment-only Worker configuration.
+#
+# This is intentionally separate from wrangler.toml: the Controller owns the
+# live plain-text bindings and secrets. The only supported publication path
+# passes --keep-vars, and this file contains no [vars] section that could
+# redefine them. Its bytes are release-bundle and reservation inputs.
+name = "catalystcash-api"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+workers_dev = true
+preview_urls = true
+
+# Live parity (764b0b00): catalog-control readiness and the signed live-status
+# attestation read the deployed version from this binding; a deploy without it
+# would remove the binding from the live Worker.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[[routes]]
+pattern = "api.catalystcash.app"
+custom_domain = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "catalyst-cash-db"
+database_id = "624abdaa-25bd-432a-a12b-39e2dbd7530e"
+migrations_dir = "migrations"
+
+[durable_objects]
+bindings = [
+  { name = "RATE_LIMITER", class_name = "RateLimiter" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]
+
+[triggers]
+# Must match worker/wrangler.toml. 13:30Z and 14:30Z are 09:30 America/New_York in EDT and
+# EST; declaring both lets a missed daily run be detected at its deadline in either season.
+# They drive scoped-occurrence monitoring only when CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING
+# (a live Controller binding, not set here) names them; otherwise each is one extra
+# fingerprint-deduplicated dead-man pass.
+crons = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"]

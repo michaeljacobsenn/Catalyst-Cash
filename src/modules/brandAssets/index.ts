@@ -51,6 +51,7 @@ export {
   isBlockedMerchantBrandIdentifier,
   normalizeBrandDomain,
   normalizeBrandIdentifier,
+  resolveBrandAssetDomain,
   shouldRequestServerMerchantBrandResolution,
   type BrandAssetKind,
 } from "./domainRegistry.js";

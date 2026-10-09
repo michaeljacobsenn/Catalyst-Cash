@@ -95,6 +95,7 @@ export interface CompactFinancialBrief {
   cards: Array<{
     id: string;
     name: string;
+    canonicalProductName: string | null;
     institution: string;
     balance: number | null;
     limit: number | null;
@@ -135,6 +136,14 @@ export interface CompactFinancialBrief {
       items: Array<{ name: string; amount: number; usedAmount: number; cadence: string }>;
     } | null;
   }>;
+  rewardsComparison: {
+    comparisonEligible: boolean;
+    walletCardNames: string[];
+    eligibleCardCount: number;
+    walletCardCount: number;
+    globalEligibleRecordCount: number;
+    globalRecordCount: number;
+  };
   portfolio: {
     totalTrackedInvestments: number | null;
     manualHoldingCount: number;

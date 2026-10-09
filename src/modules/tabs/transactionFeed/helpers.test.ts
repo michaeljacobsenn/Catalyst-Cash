@@ -444,7 +444,7 @@ describe("transaction feed helpers", () => {
         linkedCardId: "custom",
       }],
       new Date("2026-07-27T12:00:00.000Z")
-    )).toEqual({});
+    )).toBeNull();
   });
 
   it("uses the correct cap period for annual and statement-cycle cards", () => {

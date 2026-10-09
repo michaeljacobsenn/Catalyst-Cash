@@ -235,10 +235,10 @@ describe("chatPromptBuilders", () => {
       "Which card should I use for a purchase?"
     );
 
-    expect(prompt).toContain("surplus CHF 1'200.00");
-    expect(prompt).toContain("Estimated Monthly Net Income: CHF 7'000.00");
+    expect(prompt).toContain("surplus CHF 1,200.00");
+    expect(prompt).toContain("Estimated Monthly Net Income: CHF 7,000.00");
     expect(prompt).toContain("cash_position: availAfterFloor7d CHF 800.00");
-    expect(prompt).toContain("checking CHF 2'500.00");
+    expect(prompt).toContain("checking CHF 2,500.00");
     expect(prompt).toContain("cap CHF 500.00/year");
     expect(prompt).toContain("user-confirmed received incentive payouts CHF 96.06");
     expect(prompt).toContain("This user has minimal debt (**CHF 300.00**).");

@@ -1,0 +1,77 @@
+diff -ruN a/lib/proposal-gateway.mjs b/lib/proposal-gateway.mjs
+--- a/lib/proposal-gateway.mjs	2026-09-30 17:07:56
++++ b/lib/proposal-gateway.mjs	2026-09-30 21:57:02
+@@ -5,6 +5,9 @@
+ import { readBoundedRegularFile, readVerifiedCaptureObject } from "./capture-integrity.mjs";
+ import { assertionsMatchExactScope } from "./content.mjs";
+ import {
++  isReviewedRegistrationFact, verifyGovernedRegistrationContract, verifyReviewedRealPageFinding,
++} from "./pilot-real-page-registration.mjs";
++import {
+   ControlPlaneError,
+   canonicalJson,
+   hashJson,
+@@ -307,7 +310,9 @@
+   const fact = source.facts.find((item) => item.factId === finding.factId);
+   const surface = ledger.surfaceSnapshot(fact.surfaceId)?.manifest;
+   if (!surface?.active) fail("REGISTRY_DRIFT", "candidate fact targets an inactive surface");
+-  for (const lifecycleField of surface.lifecycleFields) {
++  // A reviewed schema-2 registration fact proves identity at one reviewed URL; lifecycle stays the catalog's.
++  const lifecycleFields = isReviewedRegistrationFact(packet, source, fact) ? [] : surface.lifecycleFields;
++  for (const lifecycleField of lifecycleFields) {
+     if (!fact.lifecycleFields.includes(lifecycleField) || !fact.assertions.some((assertion) => assertion.field === lifecycleField)) {
+       fail("GATEWAY_BINDING_MISMATCH", "candidate source omits a surface lifecycle contract");
+     }
+@@ -481,7 +486,10 @@
+         citedUrls.add(requestedUrl);
+         capture = readVerifiedCandidateCapture(ledger, candidateSource, citation);
+       }
+-      if (!assertionsMatchExactScope(capture.bytes.toString("utf8"), assertions)) {
++      if (packet.schemaVersion === 2) {
++        verifyReviewedRealPageFinding({ packet, source: candidateSource, finding, citation,
++          capture: { ...capture, receiptHash: citation.receiptHash } });
++      } else if (!assertionsMatchExactScope(capture.bytes.toString("utf8"), assertions)) {
+         fail("GATEWAY_CLAIM_UNPROVEN", field + " claims are not jointly present in the exact scoped capture");
+       }
+       cited.set(requirement, citation);
+@@ -587,14 +595,17 @@
+ }
+ 
+ export function validateDiscoveryProposal(ledger, packet, now = ledger.clock()) {
++  const reviewedRealPage = packet?.schemaVersion === 2;
+   exactKeys(
+     packet,
+-    ["schemaVersion", "packetType", "proposalId", "generatedAt", "actor", "kind", "targetEventId", "observationRef", "mutation", "contractEvidenceHashes", "findings"],
++    ["schemaVersion", "packetType", "proposalId", "generatedAt", "actor", "kind", "targetEventId", "observationRef", "mutation", "contractEvidenceHashes", "findings",
++      ...(reviewedRealPage ? ["registrationPolicyHash"] : [])],
+     "packet",
+   );
+-  if (packet.schemaVersion !== 1 || packet.packetType !== "DISCOVERY_PROPOSAL") {
++  if (![1, 2].includes(packet.schemaVersion) || packet.packetType !== "DISCOVERY_PROPOSAL") {
+     fail("SCHEMA_INVALID", "proposal identity is invalid");
+   }
++  if (reviewedRealPage) assertHash(packet.registrationPolicyHash, "packet.registrationPolicyHash");
+   assertId(packet.proposalId, "packet.proposalId");
+   assertId(packet.actor, "packet.actor");
+   if (!KINDS.has(packet.kind)) fail("SCHEMA_INVALID", "packet.kind is invalid");
+@@ -634,7 +645,8 @@
+   validateFindingEvidence(ledger, packet, observation, candidateSource);
+   if (candidateSource) deriveOfficialHostAttestationBindings(ledger, packet);
+   const surfaces = [...new Set(packet.findings.map((finding) => finding.surfaceId))].sort();
+-  validateCurrentCoverageProof(ledger, surfaces, packet.contractEvidenceHashes, { now });
++  if (packet.schemaVersion === 2) verifyGovernedRegistrationContract(ledger, surfaces, packet.contractEvidenceHashes, now);
++  else validateCurrentCoverageProof(ledger, surfaces, packet.contractEvidenceHashes, { now });
+   return packet;
+ }
+ 
+@@ -674,7 +686,9 @@
+   const citations = packet.findings.flatMap((finding) => finding.citations);
+   const evidenceHashes = [...new Set([
+     ...citations.flatMap((citation) => citation.receiptHash ? [citation.objectHash, citation.receiptHash] : [citation.objectHash]),
+-    ...packet.contractEvidenceHashes,
++    // A schema-2 registration's contract hashes echo the registered governed release; the gateway
++    // verified the release itself, and they are not durable ledger evidence.
++    ...(packet.schemaVersion === 2 ? [] : packet.contractEvidenceHashes),
+   ])];
+   ledger.resolveEvidenceHashes(evidenceHashes);
+   const surfaces = [...new Set(packet.findings.map((finding) => finding.surfaceId))];

@@ -276,6 +276,23 @@ describe("buildCardRetentionReview", () => {
     expect(cfu?.verdict).toBe("keep");
   });
 
+  it("never screens a merchant-restricted reward as a $0 cash value", () => {
+    // 2% in T-Mobile Rewards is redeemable only with T-Mobile: its cash value is unknown, not zero.
+    const review = buildCardRetentionReview(
+      [card({ id: "tmo", name: "T-Mobile Visa", limit: 5000, annualFee: 0, ownedSince: "2020-01-01" })],
+      {
+        benefitCreditsByCard: new Map([["tmo", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([["tmo", { spend: 1000, count: 10 }]]),
+        earnProfiles: new Map([["tmo", {
+          catalogKey: "T-Mobile Visa", catalogMatched: true, currency: "TMOBILE_REWARDS", centsPerPoint: 0,
+          catchAllMultiplier: 2, catchAllYield: 0, bonusRates: [], rotatingCategories: [], requiresCategorySelection: false,
+        }]]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+    expect(findingFor(review, "T-Mobile Visa")?.minimumRewardValue).toBeNull();
+  });
+
   it("never claims active use for a no-fee card with unattributed usage", () => {
     const review = buildCardRetentionReview(
       [card({ id: "manual", name: "Chase Freedom Unlimited", limit: 5000, ownedSince: "2019-01-01" })],

@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 import { REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION } from "../src/modules/rewardsEvidenceReceipt.js";
+import {
+  isRewardsEvidenceReceiptIdentityAdmitted,
+  isSupportedRewardsEvidenceAlgorithmVersion,
+} from "../src/modules/rewardsEvidenceRuntime.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLED_SOURCE_PATH = path.join(ROOT, "src/modules/rewardsCatalog.js");
@@ -45,11 +49,16 @@ export function validateBundledRewardsPayload(payload) {
   }
   if (!isPlainObject(payload.REWARDS_EVIDENCE)
     || payload.REWARDS_EVIDENCE.schemaVersion !== REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION
-    || payload.REWARDS_EVIDENCE.algorithmVersion !== "rewards-semantic-evidence-v4"
+    || !isSupportedRewardsEvidenceAlgorithmVersion(payload.REWARDS_EVIDENCE.algorithmVersion)
     || payload.REWARDS_EVIDENCE.freshnessSlaDays !== 1
     || !isPlainObject(payload.REWARDS_EVIDENCE.rows)
     || Object.keys(payload.REWARDS_EVIDENCE.rows).length === 0) {
     throw new Error("Bundled rewards evidence receipt is missing or invalid");
+  }
+  // The runtime's identity rules: a v5 label only for the pinned historical receipt, and its
+  // observations never under another label.
+  if (!isRewardsEvidenceReceiptIdentityAdmitted(payload.REWARDS_EVIDENCE)) {
+    throw new Error("Bundled rewards evidence receipt fails the evaluator identity rules");
   }
   for (const [cardName, row] of Object.entries(payload.REWARDS_CATALOG)) {
     if (!cardName.trim() || !isPlainObject(row)) {

@@ -257,8 +257,13 @@ async function governedCatalogEnv(overrides = {}, sourceCatalog = SOURCE_CATALOG
     ...TEST_SIGNING_ENV,
     CATALOG_PUBLIC_SOURCE_CANONICAL_HASH:
       await catalogSourceCanonicalHash(sourceCatalog),
+    CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: "f".repeat(40),
     ...overrides,
   };
+}
+
+async function readyCatalogControl() {
+  return { catalogReady: true, livenessHealthy: true, reason: null };
 }
 
 describe("Worker public catalog route", () => {
@@ -400,6 +405,25 @@ describe("Worker public catalog route", () => {
       .rejects.toThrow("catalog_signing_private_key_missing");
   });
 
+  it("rejects missing or unpinned signing key IDs without fallback", async () => {
+    const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    const now = new Date("2026-06-07T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
+    const privateKeyOnly = {
+      CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL:
+        TEST_SIGNING_ENV.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+    };
+
+    await expect(signPublicCatalogEnvelope(governedEnvelope, privateKeyOnly, { now }))
+      .rejects.toThrow("catalog_signing_key_id_missing");
+    await expect(signPublicCatalogEnvelope(governedEnvelope, {
+      ...privateKeyOnly,
+      CATALOG_SIGNING_KEY_ID: "catalog-unpinned-test-key",
+    }, { now })).rejects.toThrow("catalog_signing_key_id_unpinned");
+  });
+
   it("refuses a source whose canonical hash was not release-pinned", async () => {
     await expect(publishLatestPublicCatalog({
       ...TEST_SIGNING_ENV,
@@ -515,7 +539,273 @@ describe("Worker public catalog route", () => {
       refreshStatus: "source_policy",
       fallbackReason: null,
     });
+    expect(db.snapshot.serverCatalog.sourceCanonicalHash)
+      .toBe(await catalogSourceCanonicalHash(sourceCatalog));
     expect(db.snapshot.signature.algorithm).toBe("ECDSA-P256-SHA256");
+  });
+
+  it("serves a fresh signed D1 snapshot only when currentness and the source pin match", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const now = new Date();
+      const db = new CatalogFakeD1();
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, now);
+      const env = await governedCatalogEnv({
+        DB: db,
+        PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+      }, sourceCatalog);
+      await publishLatestPublicCatalog(env, { now });
+
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env,
+        ctx: { waitUntil: vi.fn() },
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: vi.fn(),
+        workerLog: vi.fn(),
+        pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness: readyCatalogControl,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-Catalog-Source")).toBe("d1");
+      expect(response.headers.get("X-Catalog-Control")).toBe("ready");
+      expect(response.headers.get("Cache-Control")).toContain("must-revalidate");
+      expect(response.headers.get("Cache-Control")).not.toContain("stale-while-revalidate");
+      await expect(response.json()).resolves.toMatchObject({
+        serverCatalog: {
+          sourceCanonicalHash: await catalogSourceCanonicalHash(sourceCatalog),
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["action-required", async () => ({
+      catalogReady: false,
+      livenessHealthy: true,
+      reason: "catalog_action_required",
+    })],
+    ["readiness-exception", async () => {
+      throw new Error("readiness unavailable");
+    }],
+  ])("blocks a valid D1 snapshot when live control is %s", async (_label, readinessBehavior) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const now = new Date();
+      const db = new CatalogFakeD1();
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, now);
+      const env = await governedCatalogEnv({
+        DB: db,
+        PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+      }, sourceCatalog);
+      await publishLatestPublicCatalog(env, { now });
+      const dbPrepare = vi.spyOn(db, "prepare");
+      dbPrepare.mockClear();
+      const fetcher = vi.fn();
+      const getCatalogControlLiveReadiness = vi.fn(readinessBehavior);
+
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env,
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: fetcher,
+        workerLog: vi.fn(),
+        pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness,
+      });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("X-Catalog-Control")).toBe("blocked");
+      await expect(response.json()).resolves.toEqual({ error: "catalog_unavailable" });
+      expect(getCatalogControlLiveReadiness).toHaveBeenCalledWith(
+        env,
+        { now: expect.any(Date), bypassCache: true },
+      );
+      expect(dbPrepare).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a signed D1 snapshot from a different app commit", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const now = new Date();
+      const db = new CatalogFakeD1();
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, now);
+      const env = await governedCatalogEnv({
+        DB: db,
+        PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+      }, sourceCatalog);
+      await publishLatestPublicCatalog(env, { now });
+      const fetcher = vi.fn();
+
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: {
+          ...env,
+          CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: "e".repeat(40),
+        },
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: fetcher,
+        workerLog: vi.fn(),
+        pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness: readyCatalogControl,
+      });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({ error: "catalog_unavailable" });
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns 503 instead of serving a signed D1 snapshot with expired currentness", async () => {
+    vi.useFakeTimers();
+    try {
+      const publishedAt = new Date("2026-06-07T12:00:00.000Z");
+      const db = new CatalogFakeD1();
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now: publishedAt }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, publishedAt);
+      const env = await governedCatalogEnv({
+        DB: db,
+        PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+      }, sourceCatalog);
+      await publishLatestPublicCatalog(env, { now: publishedAt });
+      vi.setSystemTime(new Date(publishedAt.getTime() + 24 * 60 * 60 * 1000 + 1));
+      const fetcher = vi.fn(async () => {
+        throw new Error("source unavailable");
+      });
+
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: { ...env, PUBLIC_CATALOG_JSON: "" },
+        ctx: { waitUntil: vi.fn() },
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: fetcher,
+        workerLog: vi.fn(),
+        pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness: readyCatalogControl,
+      });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        error: "catalog_unavailable",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns 503 instead of serving a signed D1 snapshot from a stale source pin", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
+    try {
+      const now = new Date();
+      const db = new CatalogFakeD1();
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, now);
+      const env = await governedCatalogEnv({
+        DB: db,
+        PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+      }, sourceCatalog);
+      await publishLatestPublicCatalog(env, { now });
+      const fetcher = vi.fn(async () => {
+        throw new Error("source unavailable");
+      });
+
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: {
+          ...env,
+          PUBLIC_CATALOG_JSON: "",
+          CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "0".repeat(64),
+        },
+        ctx: { waitUntil: vi.fn() },
+        cors: { "Access-Control-Allow-Origin": "*" },
+        buildHeaders,
+        fetchWithTimeout: fetcher,
+        workerLog: vi.fn(),
+        pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness: readyCatalogControl,
+      });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        error: "catalog_unavailable",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never serves a signed stored snapshot whose currentness binding has expired, even inside the refresh window", async () => {
+    const publishedAt = new Date("2026-06-07T00:30:00.000Z");
+    // The binding expires at the earliest evidence expiry, which can be far
+    // sooner than the 25h snapshot refresh window. Bind for 6h and serve 8h30m
+    // later: every row is still inside its own window and the snapshot is
+    // young enough that signature + age alone would serve it.
+    const later = new Date(publishedAt.getTime() + (8 * 60 + 30) * 60 * 1000);
+    vi.useFakeTimers();
+    vi.setSystemTime(publishedAt);
+    try {
+      const db = new CatalogFakeD1();
+      const bound = await withRecordCurrentness(prunePublicCatalog(SOURCE_CATALOG, { now: publishedAt }).envelope, publishedAt);
+      const sourceCatalog = {
+        ...bound,
+        RECORD_CURRENTNESS: {
+          ...bound.RECORD_CURRENTNESS,
+          expiresAt: new Date(publishedAt.getTime() + 6 * 60 * 60 * 1000).toISOString(),
+        },
+      };
+      await publishLatestPublicCatalog(await governedCatalogEnv({ DB: db, PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog) }, sourceCatalog), { now: publishedAt });
+      expect(shouldRefreshStoredPublicCatalog(db.snapshot, later, { requiresSignature: true })).toBe(false);
+
+      vi.setSystemTime(later);
+      const fetcher = vi.fn(async () => { throw new Error("source unavailable"); });
+      const workerLog = vi.fn();
+      const response = await handleCatalogRoute({
+        request: new Request("https://api.catalystcash.app/data/catalog.json"),
+        url: new URL("https://api.catalystcash.app/data/catalog.json"),
+        env: await governedCatalogEnv({ DB: db }, sourceCatalog),
+        ctx: { waitUntil: vi.fn() }, cors: { "Access-Control-Allow-Origin": "*" }, buildHeaders,
+        fetchWithTimeout: fetcher, workerLog, pinnedCatalogPublicKeys: TEST_PINNED_KEYS,
+        getCatalogControlLiveReadiness: readyCatalogControl,
+      });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "catalog_unavailable" });
+      expect(response.headers.get("X-Catalog-Source")).toBeNull();
+      // G0 (live parity): reads never publish or re-sign; the expired binding is
+      // refused by the serve-time inspection, with no source fetch.
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a canonical-hash-pinned source when a decision child changed after currentness approval", async () => {
@@ -533,7 +823,7 @@ describe("Worker public catalog route", () => {
     );
   });
 
-  it("serves the Worker catalog endpoint from source when D1 is empty", async () => {
+  it("does not publish from the public source when D1 is empty", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
     try {
@@ -555,19 +845,13 @@ describe("Worker public catalog route", () => {
         buildHeaders,
         fetchWithTimeout: fetcher,
         workerLog: vi.fn(),
+        getCatalogControlLiveReadiness: readyCatalogControl,
       });
 
-      expect(response.status).toBe(200);
-      expect(fetcher).toHaveBeenCalledWith(
-        "https://catalystcash.app/data/catalog.json",
-        { headers: { Accept: "application/json" } },
-        10000
-      );
-      const body = await response.json();
-      expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
-      expect(body.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
-      expect(body.IDLE_CASH_RATE_POLICY).toEqual(sourceCatalog.IDLE_CASH_RATE_POLICY);
-      expect(body.signature.algorithm).toBe("ECDSA-P256-SHA256");
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(fetcher).not.toHaveBeenCalled();
+      await expect(response.json()).resolves.toEqual({ error: "catalog_unavailable" });
     } finally {
       vi.useRealTimers();
     }

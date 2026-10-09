@@ -1,0 +1,605 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-pilot-proof-spec",
+  "records": [
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:american-airlines-aadvantage-mileup-card",
+      "sourceUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-1.json",
+        "rawSha256": "c4c56e8216174951168aef9600df24f679810dcf1f74a7875f920b43f7f40c8f",
+        "retrievedAt": "2026-09-12T02:08:06.194Z",
+        "finalUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "Earn 2 AAdvantage miles for every $1 spent on eligible {value} purchases"
+          ],
+          "renderings": {
+            "American Airlines": "american_airlines"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/0/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "Earn {value} AAdvantage miles for every $1 spent on eligible American Airlines purchases",
+            "cardmembers earn {value} AAdvantage miles for every dollar spent on eligible American Airlines purchases"
+          ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "Absolutely! The {value} issued by Citi was designed"
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "Earn {value} AAdvantage mile for every $1 spent on all other purchases",
+            "Earn {value} AAdvantage mile for every dollar spent on all other purchases"
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "{value} for every $1 spent on eligible American Airlines purchases"
+          ],
+          "renderings": {
+            "AAdvantage miles": "AA_AADVANTAGE"
+          }
+        },
+        {
+          "fieldPath": "/groceries",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "Earn {value} AAdvantage miles for each $1 spent at grocery stores, including grocery delivery services",
+            "Earn {value} AAdvantage miles for every dollar spent at grocery stores and on eligible American Airlines purchases"
+          ]
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:costco-anywhere-visa-business-card-by-citi",
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-6.json",
+        "rawSha256": "2f7ebe921d200419e7d34241dc4c6acfd98620e9a90337ce88e20b90769c6e24",
+        "retrievedAt": "2026-09-12T02:08:12.255Z",
+        "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-business-card"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/bonusRules/0/categories/0",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "5% cash back on {value} purchased at Costco warehouse locations worldwide."
+          ]
+        },
+        {
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "5% cash back on gas purchased at {value} warehouse locations worldwide."
+          ],
+          "renderings": {
+            "Costco": "costco"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/0/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on gas purchased at Costco warehouse locations worldwide.",
+            "{value}% and 4% earn is on a combined $7,000 spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/bonusRules/1/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "2% cash back on all other purchases from {value} and Costco.com"
+          ],
+          "renderings": {
+            "Costco": "costco"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/1/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on all other purchases from Costco and Costco.com"
+          ]
+        },
+        {
+          "fieldPath": "/capPeriods/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "for the first $7,000 per {value} in combined Costco and other eligible gas",
+            "earn is on a combined $7,000 spend per {value}, 1% thereafter"
+          ]
+        },
+        {
+          "fieldPath": "/caps/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "GROUPED_DECIMAL_NUMBER",
+          "templates": [
+            "for the first ${value} per year in combined Costco and other eligible gas",
+            "earn is on a combined ${value} spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "Can you use the {value} for small business?"
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on all other purchases, including non-qualifying purchases listed above."
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "1% {value} on all other purchases, including non-qualifying purchases listed above."
+          ],
+          "renderings": {
+            "cash back": "CASH"
+          }
+        },
+        {
+          "fieldPath": "/dining",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on restaurant purchases (including cafes, bars, lounges, and fast food restaurants)"
+          ]
+        },
+        {
+          "fieldPath": "/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on other eligible gas and electric vehicle (EV) charging purchases worldwide",
+            "5% and {value}% earn is on a combined $7,000 spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        },
+        {
+          "fieldPath": "/travel",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on restaurant purchases (including cafes, bars, lounges, and fast food restaurants) and eligible travel purchases worldwide"
+          ]
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:costco-anywhere-visa-card-by-citi",
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-7.json",
+        "rawSha256": "517509836d8f3883e49e13250af308b18b106e2df58cfd1e9d454c3abfa7006c",
+        "retrievedAt": "2026-09-12T02:08:12.949Z",
+        "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-card"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/bonusRules/0/categories/0",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "5% cash back on {value} purchased at Costco warehouse locations worldwide."
+          ]
+        },
+        {
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "5% cash back on gas purchased at {value} warehouse locations worldwide."
+          ],
+          "renderings": {
+            "Costco": "costco"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/0/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on gas purchased at Costco warehouse locations worldwide.",
+            "{value}% and 4% earn is on a combined $7,000 spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/bonusRules/1/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "2% cash back on all other purchases from {value} and Costco.com"
+          ],
+          "renderings": {
+            "Costco": "costco"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/1/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on all other purchases from Costco and Costco.com"
+          ]
+        },
+        {
+          "fieldPath": "/capPeriods/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "for the first $7,000 per {value} in combined Costco and other eligible gas",
+            "earn is on a combined $7,000 spend per {value}, 1% thereafter"
+          ]
+        },
+        {
+          "fieldPath": "/caps/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "GROUPED_DECIMAL_NUMBER",
+          "templates": [
+            "for the first ${value} per year in combined Costco and other eligible gas",
+            "earn is on a combined ${value} spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "Cash back earned from your {value} will be provided as an annual credit card reward certificate"
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on all other purchases, including non-qualifying purchases listed above."
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "1% {value} on all other purchases, including non-qualifying purchases listed above."
+          ],
+          "renderings": {
+            "cash back": "CASH"
+          }
+        },
+        {
+          "fieldPath": "/dining",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on restaurant purchases (including cafes, bars, lounges, and fast food restaurants)"
+          ]
+        },
+        {
+          "fieldPath": "/gas",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on other eligible gas and electric vehicle (EV) charging purchases worldwide",
+            "5% and {value}% earn is on a combined $7,000 spend per year"
+          ]
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        },
+        {
+          "fieldPath": "/travel",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% cash back on restaurant purchases (including cafes, bars, lounges, and fast food restaurants) and eligible travel purchases worldwide"
+          ]
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:l-l-bean-mastercard",
+      "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-9.json",
+        "rawSha256": "49825e92f08bed57046eadad90483c7aee6998717f0f0b198dc144dafedf51f5",
+        "retrievedAt": "2026-09-12T02:08:14.110Z",
+        "finalUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "5% at {value}, 2% at restaurants, 1% all other purchases."
+          ],
+          "renderings": {
+            "L.L.Bean": "llbean"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/0/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "{value}% at L.L.Bean, 2% at restaurants, 1% all other purchases.",
+            "{value}% at L.L.Bean 2% at restaurants 1% all other purchases"
+          ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "At L.L.Bean upon approval with the {value} ."
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "5% at L.L.Bean, 2% at restaurants, {value}% all other purchases.",
+            "5% at L.L.Bean 2% at restaurants {value}% all other purchases"
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "Earn {value} everywhere you shop"
+          ],
+          "renderings": {
+            "Bean Bucks": "LLBEAN_BEAN_BUCKS"
+          }
+        },
+        {
+          "fieldPath": "/dining",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "5% at L.L.Bean, {value}% at restaurants, 1% all other purchases.",
+            "5% at L.L.Bean {value}% at restaurants 1% all other purchases"
+          ]
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:onepay-cashrewards-world-mastercard",
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-10.json",
+        "rawSha256": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+        "retrievedAt": "2026-09-12T02:08:14.726Z",
+        "finalUrl": "https://www.onepay.com/credit-card"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/bonusRules/0/merchantBrands/0",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "earns unlimited 3% cash back at {value} (and 5% cash back for Walmart+ members)"
+          ],
+          "renderings": {
+            "Walmart": "walmart"
+          }
+        },
+        {
+          "fieldPath": "/bonusRules/0/multiplier",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "Walmart+ members earn unlimited 5% cash back at Walmart, non-members earn {value}% cash back.",
+            "earns unlimited {value}% cash back at Walmart (and 5% cash back for Walmart+ members)"
+          ]
+        },
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED_REVIEWED_ALIAS",
+          "encoding": "REVIEWED_IDENTITY_ALIAS",
+          "templates": [
+            "The {value} is issued by Synchrony Bank pursuant to a license by Mastercard International Incorporated."
+          ],
+          "aliases": {
+            "OnePay CashRewards Mastercard": "OnePay CashRewards World Mastercard"
+          }
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "After your first 90 days, earn {value}% cash back everywhere else.",
+            "It also earns {value}% cash back on all other purchases, everywhere Mastercard is accepted."
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "It also earns 1.5% {value} on all other purchases, everywhere Mastercard is accepted."
+          ],
+          "renderings": {
+            "cash back": "CASH"
+          }
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:paypal-cashback-mastercard",
+      "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-11.json",
+        "rawSha256": "e3da527d026f0d9789bf1f5839648a89c51d8844ac60e657e827ed15296bbebb",
+        "retrievedAt": "2026-09-12T02:08:15.601Z",
+        "finalUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "There is no annual fee with the {value}."
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "earn {value}% cash back on all other purchases everywhere Mastercard is accepted",
+            "unlimited {value}% cash back on all other purchases everywhere Mastercard is accepted",
+            "and {value}% cash back on all other eligible purchases everywhere Mastercard is accepted"
+          ]
+        },
+        {
+          "fieldPath": "/currency",
+          "basis": "DERIVED_FROM_ISSUER_TEXT",
+          "encoding": "DECLARED_TERM",
+          "templates": [
+            "earn 1.5% {value} on all other purchases everywhere Mastercard is accepted"
+          ],
+          "renderings": {
+            "cash back": "CASH"
+          }
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        }
+      ]
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "recordId": "rewards-card:t-mobile-visa",
+      "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "authoredAgainst": {
+        "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-14.json",
+        "rawSha256": "4d3484294d7b9095cf20cd235dda6c31d6e10ef46e672ee8fc2fd075faab343b",
+        "retrievedAt": "2026-09-12T02:08:17.992Z",
+        "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/"
+      },
+      "pageShape": "SINGLE_PRODUCT",
+      "assertions": [
+        {
+          "fieldPath": "/cardKey",
+          "basis": "ISSUER_STATED",
+          "encoding": "EXACT_STRING",
+          "templates": [
+            "There is no annual fee with the {value}."
+          ]
+        },
+        {
+          "fieldPath": "/catch-all",
+          "basis": "ISSUER_STATED",
+          "encoding": "CANONICAL_JSON_SCALAR",
+          "templates": [
+            "Earn {value}% in rewards on every purchase, every day and 5% in rewards on T-Mobile purchases.",
+            "Earn {value}% in rewards on every purchase, every day."
+          ]
+        },
+        {
+          "fieldPath": "/lastReviewed",
+          "basis": "INTERNAL_REVIEW_METADATA"
+        },
+        {
+          "fieldPath": "/source",
+          "basis": "TRANSPORT_RECEIPT"
+        }
+      ]
+    }
+  ]
+}

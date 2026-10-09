@@ -438,6 +438,8 @@ export default function EmptyDashboard({
           ref={restoreInputRef}
           type="file"
           accept="*/*"
+          aria-label="Restore Catalyst Cash backup"
+          tabIndex={-1}
           onChange={(e: ChangeEvent<HTMLInputElement>) => {
             const f = e.target.files?.[0];
             e.target.value = "";

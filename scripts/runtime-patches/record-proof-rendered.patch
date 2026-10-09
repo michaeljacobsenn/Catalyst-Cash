@@ -1,0 +1,563 @@
+diff -ruN a/lib/catalog-record-html-proof.mjs b/lib/catalog-record-html-proof.mjs
+--- a/lib/catalog-record-html-proof.mjs
++++ b/lib/catalog-record-html-proof.mjs
+@@ -8,8 +8,13 @@
+ export const CATALOG_RECORD_HTML_PROOF_SCOPE_MODES = Object.freeze({
+   WHOLE_DOCUMENT_SINGLE_RECORD: "WHOLE_DOCUMENT_SINGLE_RECORD",
+   MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE: "MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE",
++  DEDICATED_SOURCE_DOMINANT_IDENTITY: "DEDICATED_SOURCE_DOMINANT_IDENTITY",
+ });
+ export const CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION = 3;
++// Rendered locators (version 4) read issuer pages as issued: presentation marks removed, an
++// identity that dominates rather than appears once, grouped numbers, and declared terms.
++// Version 3 locators keep their exact meaning.
++export const CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION = 4;
+ export const CATALOG_RECORD_HTML_PROOF_CONTRACT_VERSION = 2;
+ export const CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM =
+   "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2";
+@@ -87,6 +92,21 @@
+   "valueHash",
+ ]);
+ const VALUE_ENCODINGS = new Set(["CANONICAL_JSON_SCALAR", "EXACT_STRING"]);
++const RENDERED_VALUE_ENCODINGS = new Set([
++  "CANONICAL_JSON_SCALAR", "DECLARED_TERM", "EXACT_STRING", "GROUPED_DECIMAL_NUMBER",
++]);
++const RENDERED_LOCATOR_KEYS = Object.freeze([
++  ...LOCATOR_KEYS, "competingIdentityTextsHash", "declaredValue",
++].sort());
++const GROUPED_DECIMAL_RE = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/u;
++const DECLARED_TERM_VALUE_RE = /^[A-Za-z0-9_]{1,64}$/u;
++const PRESENTATION_MARK_RE = /[\u00ae\u2120\u2122]/gu;
++// The only issuer wordings a rendered locator may read as one of our string tokens, by field
++// pattern. A wording outside this reviewed table is refused by the reader, whatever a signer says.
++const DECLARED_TERM_VOCABULARY = Object.freeze({
++  "/bonusRules/*/merchantBrands/*": Object.freeze({ Costco: "costco" }),
++  "/currency": Object.freeze({ "cash back": "CASH" }),
++});
+ const SCOPE_CONTAINER_TAGS = Object.freeze([
+   "article", "catalog-scope", "div", "li", "main", "section", "tr",
+ ]);
+@@ -135,6 +155,31 @@
+   return crypto.createHash("sha256").update(Buffer.from(value, "utf8")).digest("hex");
+ }
+ 
++// Registered-trademark, service-mark and trademark signs are typography, not wording:
++// "Visa<sup>®</sup> Card" and "Visa Card" state the same name.
++function fieldPatternOf(pointer) {
++  return pointer.split("/").map((segment) => /^\d+$/u.test(segment) ? "*" : segment).join("/");
++}
++
++function declaredTermPermitted(pointer, valueText, declaredValue) {
++  const vocabulary = DECLARED_TERM_VOCABULARY[fieldPatternOf(pointer)];
++  return Boolean(vocabulary) && Object.hasOwn(vocabulary, valueText) && vocabulary[valueText] === declaredValue;
++}
++
++// Read as printed: the value's own characters are the whole token on the page, not a piece of a
++// longer word or number ("14%" does not state 4; "$7,000,000" and "$7,000.50" do not state 7,000).
++function valueStandsAlone(scope, index, valueText, numeric) {
++  const before = scope.slice(0, index);
++  const after = scope.slice(index + valueText.length);
++  if (/[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(valueText)) return false;
++  if (/^[\p{L}\p{N}]/u.test(after) && /[\p{L}\p{N}]$/u.test(valueText)) return false;
++  return !numeric || !(/\p{N}[.,]$/u.test(before) || /^[.,]\p{N}/u.test(after));
++}
++
++function presentationNormalized(value) {
++  return String(value).replace(PRESENTATION_MARK_RE, " ").replace(/\s+/gu, " ").trim();
++}
++
+ function isHash(value) {
+   return typeof value === "string" && HASH_RE.test(value);
+ }
+@@ -583,12 +628,24 @@
+   expectedRecordIdentity,
+   expectedSiblingRecordIdentities,
+   expectedCanonicalEntityId = null,
++  expectedCompetingRecordIdentities = null,
+ } = {}) {
+   if (typeof extractText !== "string"
+     || Buffer.byteLength(extractText, "utf8") > MAX_EXTRACT_BYTES) {
+     return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
+   }
+   const locator = parseCanonicalLocator(locatorText);
++  if (locator?.locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION) {
++    return resolveRenderedCatalogRecordHtmlProof({
++      extractText,
++      locator,
++      fieldPath,
++      expectedRecordIdentity,
++      expectedSiblingRecordIdentities,
++      expectedCanonicalEntityId,
++      expectedCompetingRecordIdentities,
++    });
++  }
+   if (!exactKeys(locator, LOCATOR_KEYS)
+     || locator.kind !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE"
+     || locator.locatorVersion !== CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION
+@@ -681,7 +738,19 @@
+   valueEncoding = "EXACT_STRING",
+   recordIdentity,
+   siblingRecordIdentities = [],
++  locatorVersion = CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION,
++  competingRecordIdentities = null,
++  declaredValue = null,
+ } = {}) {
++  if (locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION) {
++    return buildRenderedCatalogRecordHtmlProofLocator({
++      sourcePointer, context, contextOccurrence, valueText, valueOccurrence, valueEncoding,
++      recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue,
++    });
++  }
++  if (locatorVersion !== CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION) {
++    throw new TypeError("catalog record HTML proof locator version is unsupported");
++  }
+   const identity = structuralIdentityDescriptor(recordIdentity);
+   const siblings = identity
+     ? siblingAnchorSetsFromRecordIdentities(
+@@ -744,6 +813,17 @@
+       "TYPED_SOURCE_VISIBLE_SAFE_JSON_SCALAR_EXACT_UNIQUE_WITH_UNICODE_ALPHANUMERIC_BOUNDARIES",
+     locatorVersion: CATALOG_RECORD_HTML_PROOF_LOCATOR_VERSION,
+     proofMode: CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2,
++    renderedLocatorPolicy: {
++      declaredTerm: "STRING_TOKEN_FROM_THE_PINNED_VOCABULARY_FOR_AN_EXACT_ISSUER_RENDERING_IN_CONTEXT",
++      declaredTermVocabulary: DECLARED_TERM_VOCABULARY,
++      valueToken: "VALUE_IS_A_WHOLE_TOKEN_OF_THE_PAGE_AND_A_NUMBER_IS_NOT_PART_OF_A_LONGER_NUMBER",
++      dedicatedSourceIdentity:
++        "EVERY_TARGET_ANCHOR_PRESENT_IN_ITS_OWN_CASE_AND_STRICTLY_MORE_FREQUENT_CASE_INSENSITIVELY_THAN_EVERY_COMPETING_PLAN_IDENTITY_LONGEST_NAME_CLAIMS_OVERLAP",
++      groupedDecimal: "COMMA_GROUPED_THOUSANDS_DECIMAL_PARSED_TO_JSON_NUMBER",
++      locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
++      presentationNormalization: "REMOVE_REGISTERED_SERVICE_TRADE_MARK_SIGNS_COLLAPSE_WHITESPACE_V1",
++      valueEncodings: [...RENDERED_VALUE_ENCODINGS].sort(),
++    },
+     scopeModes: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES,
+     scopePolicy: {
+       sharedSource:
+@@ -762,4 +842,321 @@
+ 
+ export function hashCatalogRecordHtmlProofContract() {
+   return sha256Canonical(catalogRecordHtmlProofContractDescriptor());
++}
++
++// ---- Rendered locators (version 4) ------------------------------------------------------
++
++/** The text a rendered locator's context and value are read from: one definition for both sides. */
++export function presentationNormalizedCatalogRecordHtmlProofText(text) {
++  return presentationNormalized(text);
++}
++
++/**
++ * Every other structural identity in the plan: the names a dedicated page must out-number.
++ * A malformed structural identity refuses rather than silently shrinking the competition;
++ * dataset-row identities render no page text and cannot compete.
++ */
++export function catalogRecordHtmlProofCompetingIdentities(recordIdentities, canonicalEntityId) {
++  if (!Array.isArray(recordIdentities) || !canonicalEntityIdentity(canonicalEntityId)) return null;
++  const competing = [];
++  for (const identity of recordIdentities) {
++    if (identity?.mode !== "STRUCTURAL_SCOPE_V1") continue;
++    const descriptor = structuralIdentityDescriptor(identity);
++    if (!descriptor) return null;
++    if (descriptor.canonicalEntityId !== canonicalEntityId) competing.push(identity);
++  }
++  return competing;
++}
++
++function renderedAnchorText(anchor) {
++  return presentationNormalized(typedIdentityAnchorValueText(anchor));
++}
++
++function competingIdentityTexts(anchorFields, competingDescriptors) {
++  return anchorFields.map((anchor) => {
++    const own = renderedAnchorText(anchor);
++    const texts = new Set();
++    for (const descriptor of competingDescriptors) {
++      for (const rival of descriptor.anchorFields) {
++        if (rival.fieldPath !== anchor.fieldPath) continue;
++        const text = renderedAnchorText(rival);
++        if (text && text !== own) texts.add(text);
++      }
++    }
++    return { fieldPath: anchor.fieldPath, texts: [...texts].sort() };
++  }).sort((left, right) => left.fieldPath.localeCompare(right.fieldPath));
++}
++
++// An occurrence of a name inside an occurrence of a longer name belongs to the longer name,
++// so "Visa Card" cannot borrow the mentions of "Visa Business Card" or the reverse.
++function claimedOccurrenceCounts(text, names) {
++  const unique = [...new Set(names)];
++  const spans = new Map(unique.map((name) => [name,
++    exactTypedOccurrences(text, name).map((start) => [start, start + name.length])]));
++  const counts = new Map();
++  for (const name of unique) {
++    const longer = unique.filter((other) => other.length > name.length && other.includes(name));
++    counts.set(name, spans.get(name).filter(([start, end]) => !longer.some((other) =>
++      spans.get(other).some(([otherStart, otherEnd]) => otherStart <= start && end <= otherEnd))).length);
++  }
++  return counts;
++}
++
++function renderedAnchorSetAppears(candidate, anchorFields, { requireUnique = false } = {}) {
++  return anchorFields.every((anchor) => {
++    const occurrences = exactTypedOccurrences(candidate, renderedAnchorText(anchor));
++    return requireUnique ? occurrences.length === 1 : occurrences.length > 0;
++  });
++}
++
++function resolveRenderedScope(text, identityAnchorFields, siblingAnchorSets, competingTexts) {
++  const tree = sourceVisibleScopeTree(text);
++  if (!tree.valid) return { errors: ["SOURCE_LOCATOR_STRUCTURE_INVALID"] };
++  if (text.includes(V2_STRUCTURE_UNCHECKED)) {
++    return { errors: ["SOURCE_LOCATOR_SCOPE_UNCHECKED_EMBED"] };
++  }
++  if (siblingAnchorSets.length === 0) {
++    // Names are counted without regard to case, so a rival printed in capitals still competes.
++    const folded = text.toLowerCase();
++    for (const anchor of identityAnchorFields) {
++      const own = renderedAnchorText(anchor).toLowerCase();
++      const rivals = [...new Set((competingTexts.find((entry) => entry.fieldPath === anchor.fieldPath)?.texts || [])
++        .map((rival) => rival.toLowerCase()))].filter((rival) => rival !== own);
++      const counts = claimedOccurrenceCounts(folded, [own, ...rivals]);
++      // Presence needs the name as the record states it; only the rival comparison folds case.
++      if (counts.get(own) === 0 || exactTypedOccurrences(text, renderedAnchorText(anchor)).length === 0) {
++        return { errors: ["SOURCE_LOCATOR_SCOPE_ANCHOR_UNRESOLVED"] };
++      }
++      if (rivals.some((rival) => counts.get(rival) >= counts.get(own))) {
++        return { errors: ["SOURCE_LOCATOR_SCOPE_IDENTITY_NOT_DOMINANT"] };
++      }
++    }
++    return {
++      errors: [],
++      scope: text,
++      scopeMode: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY,
++    };
++  }
++  const eligibleNodes = allScopeNodes(tree.roots).filter((node) => {
++    const candidate = scopeNodeText(tree, node);
++    return renderedAnchorSetAppears(candidate, identityAnchorFields, { requireUnique: true })
++      && !siblingAnchorSets.some((sibling) =>
++        renderedAnchorSetAppears(candidate, sibling.anchorFields));
++  });
++  const eligible = new Set(eligibleNodes);
++  const minimal = eligibleNodes.filter((node) => !hasEligibleDescendant(node, eligible));
++  if (minimal.length === 0) return { errors: ["SOURCE_LOCATOR_SCOPE_UNRESOLVED"] };
++  if (minimal.length !== 1) return { errors: ["SOURCE_LOCATOR_SCOPE_AMBIGUOUS"] };
++  return {
++    errors: [],
++    scope: scopeNodeText(tree, minimal[0]),
++    scopeMode: CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE,
++  };
++}
++
++function renderedValue(valueEncoding, valueText, declaredValue) {
++  if (valueEncoding !== "DECLARED_TERM" && declaredValue !== null) return { valid: false };
++  if (valueEncoding === "EXACT_STRING") return { valid: true, value: valueText };
++  if (valueEncoding === "DECLARED_TERM") {
++    return typeof declaredValue === "string" && DECLARED_TERM_VALUE_RE.test(declaredValue)
++      ? { valid: true, value: declaredValue }
++      : { valid: false };
++  }
++  if (valueEncoding === "GROUPED_DECIMAL_NUMBER") {
++    if (!GROUPED_DECIMAL_RE.test(valueText)) return { valid: false };
++    const value = Number(valueText.replaceAll(",", ""));
++    return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value))
++      ? { valid: true, value }
++      : { valid: false };
++  }
++  if (valueEncoding === "CANONICAL_JSON_SCALAR") {
++    let value;
++    try {
++      value = parseStrictJson(valueText, { maximumDepth: 1, maximumNodes: 2 });
++    } catch {
++      return { valid: false };
++    }
++    return (value === null || ["string", "number", "boolean"].includes(typeof value))
++      && canonicalJson(value) === valueText
++      ? { valid: true, value }
++      : { valid: false };
++  }
++  return { valid: false };
++}
++
++function renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities) {
++  const identity = structuralIdentityDescriptor(recordIdentity);
++  if (!identity) return null;
++  const siblings = siblingAnchorSetsFromRecordIdentities(siblingRecordIdentities, identity.canonicalEntityId);
++  if (siblings === null || !Array.isArray(competingRecordIdentities)) return null;
++  const competing = [];
++  for (const value of competingRecordIdentities) {
++    const descriptor = structuralIdentityDescriptor(value);
++    if (!descriptor || descriptor.canonicalEntityId === identity.canonicalEntityId) return null;
++    competing.push(descriptor);
++  }
++  if (new Set(competing.map((entry) => entry.canonicalEntityId)).size !== competing.length) return null;
++  const texts = competingIdentityTexts(identity.anchorFields, competing);
++  return { identity, siblings, texts, textsHash: sha256Canonical(texts) };
++}
++
++function buildRenderedCatalogRecordHtmlProofLocator({
++  sourcePointer, context, contextOccurrence, valueText, valueOccurrence, valueEncoding,
++  recordIdentity, siblingRecordIdentities, competingRecordIdentities, declaredValue,
++}) {
++  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
++  const normalizedContext = normalizedAuditedText(context, MAX_LOCATOR_CONTEXT_LENGTH);
++  const normalizedValueText = normalizedAuditedText(valueText, MAX_LOCATOR_VALUE_LENGTH);
++  if (!inputs
++    || pointerSegments(sourcePointer) === null
++    || !normalizedContext
++    || !normalizedValueText
++    || presentationNormalized(normalizedContext) !== normalizedContext
++    || presentationNormalized(normalizedValueText) !== normalizedValueText
++    || !Number.isSafeInteger(contextOccurrence)
++    || contextOccurrence < 0
++    || !Number.isSafeInteger(valueOccurrence)
++    || valueOccurrence < 0
++    || !RENDERED_VALUE_ENCODINGS.has(valueEncoding)
++    || !renderedValue(valueEncoding, normalizedValueText, declaredValue).valid
++    || (valueEncoding === "DECLARED_TERM"
++      && !declaredTermPermitted(sourcePointer, normalizedValueText, declaredValue))
++    || exactTypedOccurrences(normalizedContext, normalizedValueText)[valueOccurrence] === undefined) {
++    throw new TypeError("catalog record HTML proof rendered locator is invalid");
++  }
++  const { identity, siblings, textsHash } = inputs;
++  const locator = canonicalJson({
++    canonicalEntityId: identity.canonicalEntityId,
++    competingIdentityTextsHash: textsHash,
++    context: normalizedContext,
++    contextHash: textHash(normalizedContext),
++    contextOccurrence,
++    declaredValue,
++    identityAnchorFields: identity.anchorFields,
++    identityAnchorFieldsHash: identity.anchorFieldsHash,
++    identityContractHash: identity.identityContractHash,
++    kind: "SOURCE_VISIBLE_STRUCTURAL_SCOPE",
++    locatorVersion: CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
++    proofMode: CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2,
++    runtimeAssertion: identity.runtimeAssertion,
++    scopeMode: siblings.length === 0
++      ? CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY
++      : CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE,
++    siblingAnchorSets: siblings,
++    siblingAnchorSetsHash: sha256Canonical(siblings),
++    sourcePointer,
++    valueEncoding,
++    valueOccurrence,
++    valueText: normalizedValueText,
++    valueTextHash: textHash(normalizedValueText),
++  });
++  if (locator.length > MAX_LOCATOR_LENGTH) {
++    throw new TypeError("catalog record HTML proof locator exceeds the size limit");
++  }
++  return locator;
++}
++
++function resolveRenderedCatalogRecordHtmlProof({
++  extractText, locator, fieldPath, expectedRecordIdentity, expectedSiblingRecordIdentities,
++  expectedCanonicalEntityId, expectedCompetingRecordIdentities,
++}) {
++  if (!exactKeys(locator, RENDERED_LOCATOR_KEYS)
++    || locator.kind !== "SOURCE_VISIBLE_STRUCTURAL_SCOPE"
++    || locator.proofMode
++      !== CATALOG_RECORD_HTML_PROOF_MODES.SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2) {
++    return { errors: ["SOURCE_LOCATOR_CANONICAL_JSON_REQUIRED"] };
++  }
++  if (locator.sourcePointer !== fieldPath || pointerSegments(locator.sourcePointer) === null) {
++    return { errors: ["SOURCE_LOCATOR_POLICY_FIELD_MISMATCH"] };
++  }
++  const canonicalEntityId = canonicalEntityIdentity(locator.canonicalEntityId);
++  const anchorFields = canonicalTypedIdentityAnchorFields(
++    locator.identityAnchorFields, { requireCanonical: true });
++  const siblingAnchorSets = canonicalSiblingAnchorSetPayloads(
++    locator.siblingAnchorSets, canonicalEntityId, { requireCanonical: true });
++  const context = normalizedAuditedText(locator.context, MAX_LOCATOR_CONTEXT_LENGTH);
++  const valueText = normalizedAuditedText(locator.valueText, MAX_LOCATOR_VALUE_LENGTH);
++  const expectedScopeMode = siblingAnchorSets?.length === 0
++    ? CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.DEDICATED_SOURCE_DOMINANT_IDENTITY
++    : CATALOG_RECORD_HTML_PROOF_SCOPE_MODES.MINIMAL_UNIQUE_CONTAINER_SHARED_SOURCE;
++  const runtimeAssertion = locator.runtimeAssertion;
++  if (!canonicalEntityId
++    || !isHash(locator.identityContractHash)
++    || !isHash(locator.competingIdentityTextsHash)
++    || !exactKeys(runtimeAssertion, RUNTIME_ASSERTION_KEYS)
++    || runtimeAssertion.field !== "canonicalEntityId"
++    || runtimeAssertion.operator !== "IDENTITY"
++    || runtimeAssertion.value !== canonicalEntityId
++    || runtimeAssertion.unit !== null
++    || runtimeAssertion.scope !== canonicalEntityId
++    || anchorFields === null
++    || locator.identityAnchorFieldsHash !== sha256Canonical(anchorFields)
++    || siblingAnchorSets === null
++    || locator.siblingAnchorSetsHash !== sha256Canonical(siblingAnchorSets)
++    || locator.scopeMode !== expectedScopeMode
++    || !context
++    || !valueText
++    || presentationNormalized(context) !== context
++    || presentationNormalized(valueText) !== valueText
++    || locator.contextHash !== textHash(context)
++    || locator.valueTextHash !== textHash(valueText)
++    || !Number.isSafeInteger(locator.contextOccurrence)
++    || locator.contextOccurrence < 0
++    || !Number.isSafeInteger(locator.valueOccurrence)
++    || locator.valueOccurrence < 0
++    || !RENDERED_VALUE_ENCODINGS.has(locator.valueEncoding)) {
++    return { errors: ["SOURCE_LOCATOR_SOURCE_VISIBLE_STRUCTURAL_INVALID"] };
++  }
++  const decoded = renderedValue(locator.valueEncoding, valueText, locator.declaredValue);
++  if (!decoded.valid) return { errors: ["SOURCE_LOCATOR_VALUE_ENCODING_INVALID"] };
++  if (locator.valueEncoding === "DECLARED_TERM"
++    && !declaredTermPermitted(locator.sourcePointer, valueText, locator.declaredValue)) {
++    return { errors: ["SOURCE_LOCATOR_DECLARED_TERM_UNDECLARED"] };
++  }
++  const inputs = renderedIdentityInputs(
++    expectedRecordIdentity, expectedSiblingRecordIdentities, expectedCompetingRecordIdentities);
++  if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
++  const { identity: expectedIdentity, siblings: expectedSiblings, texts, textsHash } = inputs;
++  if ((expectedCanonicalEntityId !== null && expectedCanonicalEntityId !== canonicalEntityId)
++    || expectedIdentity.canonicalEntityId !== canonicalEntityId
++    || expectedIdentity.identityContractHash !== locator.identityContractHash
++    || expectedIdentity.anchorFieldsHash !== locator.identityAnchorFieldsHash
++    || canonicalJson(expectedIdentity.anchorFields) !== canonicalJson(anchorFields)
++    || canonicalJson(expectedIdentity.runtimeAssertion) !== canonicalJson(runtimeAssertion)) {
++    return { errors: ["SOURCE_LOCATOR_RECORD_IDENTITY_MISMATCH"] };
++  }
++  if (canonicalJson(expectedSiblings) !== canonicalJson(siblingAnchorSets)) {
++    return { errors: ["SOURCE_LOCATOR_SIBLING_ROSTER_MISMATCH"] };
++  }
++  if (textsHash !== locator.competingIdentityTextsHash) {
++    return { errors: ["SOURCE_LOCATOR_COMPETING_IDENTITIES_MISMATCH"] };
++  }
++  const scope = resolveRenderedScope(presentationNormalized(extractText), anchorFields, siblingAnchorSets, texts);
++  if (scope.errors.length > 0) return scope;
++  if (scope.scopeMode !== locator.scopeMode) return { errors: ["SOURCE_LOCATOR_SCOPE_MODE_MISMATCH"] };
++  const contextIndex = exactOccurrences(scope.scope, context)[locator.contextOccurrence];
++  if (contextIndex === undefined) return { errors: ["SOURCE_LOCATOR_CONTEXT_UNRESOLVED"] };
++  const valueIndex = exactTypedOccurrences(context, valueText)[locator.valueOccurrence];
++  if (valueIndex === undefined) return { errors: ["SOURCE_LOCATOR_VALUE_UNRESOLVED"] };
++  if (!valueStandsAlone(scope.scope, contextIndex + valueIndex, valueText, typeof decoded.value === "number")) {
++    return { errors: ["SOURCE_LOCATOR_VALUE_NOT_A_WHOLE_TOKEN"] };
++  }
++  return { errors: [], value: decoded.value };
++}
++
++/**
++ * The scope a rendered locator for this record is read from, resolved exactly as the reader
++ * resolves it: the whole page when the identity dominates a dedicated source, or the one minimal
++ * container of a shared source. Lets a builder read a fact from the text the reader will use.
++ */
++export function renderedCatalogRecordHtmlProofScope({
++  extractText, recordIdentity, siblingRecordIdentities = [], competingRecordIdentities,
++} = {}) {
++  if (typeof extractText !== "string" || Buffer.byteLength(extractText, "utf8") > MAX_EXTRACT_BYTES) {
++    return { errors: ["SOURCE_EXTRACT_SIZE_INVALID"] };
++  }
++  const inputs = renderedIdentityInputs(recordIdentity, siblingRecordIdentities, competingRecordIdentities);
++  if (!inputs) return { errors: ["SOURCE_LOCATOR_EXPECTED_IDENTITY_INVALID"] };
++  return resolveRenderedScope(
++    presentationNormalized(extractText), inputs.identity.anchorFields, inputs.siblings, inputs.texts);
+ }
+diff -ruN a/lib/record-control.mjs b/lib/record-control.mjs
+--- a/lib/record-control.mjs
++++ b/lib/record-control.mjs
+@@ -11,7 +11,9 @@
+ import { writeImmutableFile } from "./immutable-write.mjs";
+ import {
+   CATALOG_RECORD_HTML_PROOF_EXTRACTION_ALGORITHM,
++  CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION,
+   CATALOG_RECORD_HTML_PROOF_WATCHER_EXTRACTION_ALGORITHM,
++  catalogRecordHtmlProofCompetingIdentities,
+   deriveCatalogRecordHtmlProofExtract,
+   hashCatalogRecordHtmlProofContract,
+   resolveCatalogRecordHtmlProof,
+@@ -262,6 +264,9 @@
+   "DETERMINISTIC_WATCHER", "SOURCE_CAPABILITY_QUEUE", "SOURCE_DISCOVERY_QUEUE",
+ ]);
+ const EXPANSION_GATE_STATES = new Set(["NOT_APPLICABLE", "WEEKLY_EXPANSION_REQUIRED"]);
++// Our own review dates are carried with the record, never proven by an issuer page: a binding
++// names them as internal metadata and the reader accepts that kind for nothing else.
++const INTERNAL_REVIEW_DATE_PATTERNS = new Set(["/lastReviewed", "/verifiedAt"]);
+ const ASSERTION_ROLES = new Set([
+   "SOURCE_FACT", "SOURCE_URL", "LIFECYCLE_SOURCE", "MONETARY_FACT",
+ ]);
+@@ -1821,8 +1826,22 @@
+     resolved = resolveJsonPointer(extract, locator.sourcePointer);
+   } else if (locator.kind === "SOURCE_VISIBLE_STRUCTURAL_SCOPE") {
+     const siblingIdentities = expectedHtmlSiblingIdentities(record, source, plan);
++    const rendered = locator.locatorVersion === CATALOG_RECORD_HTML_PROOF_RENDERED_LOCATOR_VERSION;
++    const competingIdentities = rendered
++      ? catalogRecordHtmlProofCompetingIdentities(
++          plan.records.map((candidate) => candidate.recordIdentity),
++          record.recordIdentity.canonicalEntityId,
++        )
++      : null;
++    // A declared term names an issuer's wording for one of our string tokens. It may never
++    // stand in for a number, a boolean or a monetary fact, which must be read as printed.
++    if (rendered && locator.valueEncoding === "DECLARED_TERM"
++      && (assertion.role !== "SOURCE_FACT" || assertion.type !== "string")) {
++      fail("RECORD_RELEASE_INVALID", "record receipt declared term is not permitted for this assertion");
++    }
+     const result = siblingIdentities && extractBytes
+       && source.extractionAlgorithm === EXTRACTION_ALGORITHMS.HTML_V2
++      && (!rendered || competingIdentities)
+       ? resolveCatalogRecordHtmlProof({
+           extractText: extractBytes.toString("utf8"),
+           locator: assertion.locator,
+@@ -1830,6 +1849,7 @@
+           expectedRecordIdentity: record.recordIdentity,
+           expectedSiblingRecordIdentities: siblingIdentities,
+           expectedCanonicalEntityId: record.recordIdentity.canonicalEntityId,
++          expectedCompetingRecordIdentities: competingIdentities,
+         })
+       : { errors: ["SOURCE_LOCATOR_RUNTIME_INPUT_INVALID"] };
+     if (result.errors.length > 0) {
+@@ -1855,6 +1875,20 @@
+           ? source.observedAt.slice(0, 10)
+           : source.observedAt;
+     resolved = { found: true, value };
++  } else if (locator.kind === "INTERNAL_RECORD_METADATA") {
++    const observedDate = source.observedAt.slice(0, 10);
++    if (!exactKeys(locator, ["kind", "metadataClass", "sourcePointer"])
++      || locator.sourcePointer !== assertion.fieldPath
++      || locator.metadataClass !== "INTERNAL_REVIEW_DATE"
++      || assertion.role !== "LIFECYCLE_SOURCE"
++      || !INTERNAL_REVIEW_DATE_PATTERNS.has(assertion.fieldPattern)
++      || assertion.type !== "string"
++      || !/^\d{4}-\d{2}-\d{2}$/u.test(assertion.value)
++      || !isCanonicalIso(assertion.value + "T00:00:00.000Z")
++      || assertion.value > observedDate) {
++      fail("RECORD_RELEASE_INVALID", "record receipt internal metadata locator is invalid");
++    }
++    resolved = { found: true, value: assertion.value };
+   } else {
+     fail(
+       "RECORD_RELEASE_INVALID",
+diff -ruN a/runtime-package-manifest-v19.1.json b/runtime-package-manifest-v19.1.json
+--- a/runtime-package-manifest-v19.1.json
++++ b/runtime-package-manifest-v19.1.json
+@@ -81,8 +81,8 @@
+     },
+     {
+       "path": "lib/catalog-record-html-proof.mjs",
+-      "byteLength": 27937,
+-      "sha256": "14473bb344c411932b3666d84c6dbcd5c4b4f89da9e7c7c84c187787ac45cd93"
++      "byteLength": 48264,
++      "sha256": "35ca021cc40963937aace653499d2ef601e279e1313528337789c3f0b5006e0b"
+     },
+     {
+       "path": "lib/content.mjs",
+@@ -196,8 +196,8 @@
+     },
+     {
+       "path": "lib/record-control.mjs",
+-      "byteLength": 138329,
+-      "sha256": "7e71bcb7c17a3aeeef1515571c1081e91924730c54f1e761b3bb317e6457d113"
++      "byteLength": 140339,
++      "sha256": "e5d88cbeb54a82cb8b84641578b979ad9aead2de2891363941a12c904de16ac8"
+     },
+     {
+       "path": "lib/record-denominator-reconciliation.mjs",
+@@ -3485,5 +3485,5 @@
+       "sha256": "0c6babecb6a0e73ecfde6936e3739cbf0b2826f3be92908526fd0443de89d4fd"
+     }
+   ],
+-  "rootHash": "d0c8354fb7a991b9a787d44b4b906db0f30c8308f5738f6c10f3e2e7d05a7a32"
++  "rootHash": "ace940ee6922891a3142c453b2799d4c98087c6d65a7fb34ab9b2f658ac1da10"
+ }

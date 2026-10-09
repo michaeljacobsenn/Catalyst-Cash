@@ -8,8 +8,12 @@ import {
   resetMerchantIdentityRulesToBundled,
 } from "../../../shared/merchantIdentityRules.js";
 import {
+  DECISION_RUNTIME_PAYLOAD_KEYS,
   revokeAllDecisionSectionRuntimeAuthorizations,
 } from "../../../shared/recordCurrentnessRuntime.js";
+import {
+  forgetSectionsResetToBundled,
+} from "./sectionRollback.js";
 import {
   resetIdleCashRatePolicyToBundled,
 } from "../idleCashRatePolicy.js";
@@ -34,6 +38,7 @@ import {
 import {
   resetRewardsCatalogToBundled,
 } from "../rewardsCatalog.js";
+import { resetRewardsRecords } from "./rewardsRecordAdmission.js";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 let decisionStateRevocationTimer = null;
@@ -42,6 +47,11 @@ function clearDecisionStateRevocationTimer() {
   if (decisionStateRevocationTimer == null) return;
   globalThis.clearTimeout(decisionStateRevocationTimer);
   decisionStateRevocationTimer = null;
+}
+
+export function suspendDecisionStateAuthorization() {
+  clearDecisionStateRevocationTimer();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 }
 
 /**
@@ -62,12 +72,17 @@ export async function revokeDecisionSensitiveCatalogState(options = {}) {
   resetPublicCardIncentivesToBundled();
   resetPublicOffersToBundled();
   resetPublicWelcomeBonusesToBundled();
+  resetRewardsRecords();
   resetRewardsCatalogToBundled();
 
   const { resetCancellationLinksToBundled } = await import(
     "../tabs/renewals/helpers.ts"
   );
   resetCancellationLinksToBundled();
+  // Every decision-sensitive surface above is bundled again, which is a known
+  // state. The rollback ledger must stop claiming payloads the runtime no longer
+  // holds, and a section this reset made knowable is no longer unresolved.
+  forgetSectionsResetToBundled(DECISION_RUNTIME_PAYLOAD_KEYS);
 }
 
 /**

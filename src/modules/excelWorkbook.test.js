@@ -180,6 +180,26 @@ describe("excelWorkbook", () => {
     );
   });
 
+  it("rejects ZIP64-marked compressed-size metadata before decompression", async () => {
+    const archive = new Uint8Array(
+      zipSync({ "[Content_Types].xml": strToU8("<Types/>") }, { level: 6 })
+    );
+    const centralDirectoryOffset = archive.findIndex(
+      (value, index) =>
+        value === 0x50 &&
+        archive[index + 1] === 0x4b &&
+        archive[index + 2] === 0x01 &&
+        archive[index + 3] === 0x02
+    );
+
+    expect(centralDirectoryOffset).toBeGreaterThanOrEqual(0);
+    archive.fill(0xff, centralDirectoryOffset + 20, centralDirectoryOffset + 24);
+
+    await expect(loadWorkbookRows(archive.buffer)).rejects.toThrow(
+      "Workbook archive uses unsupported ZIP64 metadata."
+    );
+  });
+
   it("rejects extreme cell references before padding row arrays", async () => {
     const files = {
       "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?>

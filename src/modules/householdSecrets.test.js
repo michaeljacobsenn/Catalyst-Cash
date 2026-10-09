@@ -54,6 +54,37 @@ describe("householdSecrets", () => {
     expect(utils.db.del).toHaveBeenCalledWith("household-passcode-protected");
   });
 
+  it("cleans up both secure values when either credential write fails", async () => {
+    const nativeStore = new Map();
+    vi.resetModules();
+    vi.doMock("./secureStore.js", () => ({
+      hasNativeSecureStore: vi.fn(async () => true),
+      getNativeSecureItem: vi.fn(async (key) => nativeStore.get(key) ?? null),
+      setNativeSecureItem: vi.fn(async (key, value) => {
+        if (key === "household-passcode") return false;
+        nativeStore.set(key, value);
+        return true;
+      }),
+      deleteNativeSecureItem: vi.fn(async (key) => {
+        nativeStore.delete(key);
+        return true;
+      }),
+    }));
+    vi.doMock("./utils.js", () => ({
+      db: {
+        get: vi.fn(async () => null),
+        del: vi.fn(async () => {}),
+      },
+    }));
+
+    const mod = await import("./householdSecrets.js");
+    await expect(mod.setHouseholdCredentials("FamilyOne", "Secret123")).resolves.toEqual({
+      householdId: "",
+      passcode: "",
+    });
+    expect(nativeStore.size).toBe(0);
+  });
+
   it("stores household credentials only in native secure storage when available", async () => {
     const nativeStore = new Map();
     vi.resetModules();

@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-supersession",
+  "supersessionId": "catalog-record-supersession-v19.3",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-supersession-v19.2.json",
+    "rawSha256": "f743f1fb5c9b702251c84a9003ca7b7496129dbe3ad3c93c2b7488437033a44e",
+    "canonicalHash": "527f3b1e6bdcfc9641335e555e0f9e62bccd08a887dc42c683d6d715917f185a",
+    "targetExternalRecordCount": 2026
+  },
+  "selector": {
+    "surfaceId": "PUBLIC_WELCOME_BONUSES",
+    "selectorId": "public-welcome-bonuses-v1",
+    "tombstoneCohortId": "retired-public-welcome-bonuses",
+    "predecessorPins": {
+      "expectedCount": 140,
+      "expectedIdHash": "8212ea421ef2e118af22e045cbdf77602bf51ff8b63e8e55ec2a846ce20ca189",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180"
+      ],
+      "tombstoneExpectedIdHash": "a61e196de346cb0d45acaffd9cd6b545a3febdd792252cc79a3aaf80f187525e"
+    },
+    "successorPins": {
+      "expectedCount": 145,
+      "expectedIdHash": "4719d24d7bb7c3876b8618db58c4350f38531797933bfaa2ceac69b683a608e6",
+      "tombstoneRecordIds": [
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "b75c62486336f32b889e67ca9852755059a8b9ac69611fcde403b6e35fd54467"
+    }
+  },
+  "supersessions": [
+    {
+      "retiredRecordId": "bonus:chase-freedom-flex-200-500-90",
+      "replacementRecordId": "bonus:chase-freedom-flex-250-500-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-quarter-research/chase-q4-program-f5d7c9bdd7f96d244776d4e2585a2561.json",
+        "sha256": "9c49ae7e8c75f340a17c3bc28b32fd79e7865b47b5de9a1e7062bc267c92c407"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-ink-business-cash-1000-8000-120",
+      "replacementRecordId": "bonus:chase-ink-business-cash-750-6000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-ink-cash-bonus-ff457b213e293c5120db653c27b26c2e.json",
+        "sha256": "52e799cd9cea8a9914e2cccde4f4666261adfae28aade97531908886b91d287b"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:chase-ink-business-unlimited-1000-8000-120",
+      "replacementRecordId": "bonus:chase-ink-business-unlimited-750-6000-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/chase-ink-unlimited-bonus-f7af38d3960d805f014046c0088a67fc.json",
+        "sha256": "d19e7b97101db50d87fb02dcec7f646fd30d098e928776771c694127fd75195d"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:capital-one-savor-250-500-90",
+      "replacementRecordId": "bonus:capital-one-savor-200-500-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/capital-one-savor-250-500-90-bonus-review-f8e417f437f8731bbc9c971a1206d904.json",
+        "sha256": "b66cd3d974d353a43357a2be6e2350d608fe183d691e28eeb848b8ed3ac7e990"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:wells-fargo-active-cash-200-500-90",
+      "replacementRecordId": "bonus:wells-fargo-active-cash-100-500-90",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-bonus-research/wells-fargo-active-cash-200-500-90-bonus-review-fda9ce7ed9a2cfe5433d7556b108c833.json",
+        "sha256": "604df6d2c25dbefc0c3efab6007a1beb20b4952a9397617fc14e87c17f489217"
+      }
+    }
+  ],
+  "reconciliation": {
+    "sourceExternalRecordCount": 2026,
+    "unchangedRecordCount": 2021,
+    "retiredRecordCount": 5,
+    "replacementRecordCount": 5,
+    "targetExternalRecordCount": 2031,
+    "removedRecordCount": 0
+  },
+  "artifactCanonicalHash": "e93c50b8db59f8fee257813a06e41a88933a92b6ec47ebf4d9a0b1ad9bf96a70"
+}

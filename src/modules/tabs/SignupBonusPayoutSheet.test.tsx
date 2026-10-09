@@ -87,6 +87,35 @@ describe("SignupBonusPayoutSheet", () => {
     });
   });
 
+  it("names a merchant-restricted reward by its program and restriction, never its raw token or as cash", async () => {
+    const render = async (rewardCurrency: string) => {
+      await act(async () => {
+        root?.render(
+          <SignupBonusPayoutSheet bonus={{ ...bonus, rewardCurrency }} cardName="Travel Card" onClose={vi.fn()} onConfirm={vi.fn(async () => true)} />
+        );
+      });
+      const input = document.querySelector<HTMLInputElement>('[aria-label="Posted welcome bonus reward amount"]');
+      // The amount field's own affixes (a "$" prefix for cash, a unit suffix otherwise), apart from the page text.
+      const affixes = [...(input?.parentElement?.querySelectorAll('span[aria-hidden="true"]') ?? [])].map((span) => span.textContent);
+      return { text: document.body.textContent || "", affixes };
+    };
+    const beanBucks = await render("LLBEAN_BEAN_BUCKS");
+    expect(beanBucks.affixes).toEqual(["Bean Bucks"]);
+    expect(beanBucks.text).not.toContain("LLBEAN_BEAN_BUCKS");
+    expect(beanBucks.text).toContain("Redeemable only toward future L.L.Bean purchases");
+    const tmobile = await render("TMOBILE_REWARDS");
+    expect(tmobile.affixes).toEqual(["T-Mobile Rewards"]);
+    expect(tmobile.text).not.toContain("TMOBILE_REWARDS");
+    expect(tmobile.text).toContain("Redeemable only toward a T-Mobile wireless bill");
+    // Ordinary points and cash keep their existing presentation.
+    const points = await render("MR");
+    expect(points.affixes).toEqual(["MR"]);
+    expect(points.text).not.toContain("Redeemable only");
+    const cash = await render("CASH");
+    expect(cash.affixes).toEqual(["$"]);
+    expect(cash.text).not.toContain("Redeemable only");
+  });
+
   it("preloads a saved confirmation but requires re-attestation before edits or removal", async () => {
     const confirmedAt = "2026-07-20T12:00:00.000Z";
     const payoutEvidence = buildSignupBonusPayoutEvidence({

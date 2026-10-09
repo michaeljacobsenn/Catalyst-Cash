@@ -11,6 +11,7 @@ import type {
   SignupBonusProgress,
   SignupBonusProgressCache,
 } from "../../signupBonuses.js";
+import { REWARDS_RUNTIME_UPDATED_EVENT } from "../../rewardsRuntime.js";
 import { reconcileSignupBonusProgressCache } from "../../signupBonusProgressCache.js";
 import { resolveSignupBonusTransactionScopeCompleteness } from "../../signupBonusTransactionScope.js";
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../../storedTransactions.js";
@@ -86,7 +87,7 @@ export function useSignupBonusProgress({
   const [transactionSource, setTransactionSource] = useState<RewardTransactionSource>(
     EMPTY_REWARD_TRANSACTION_SOURCE
   );
-  const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap>({});
+  const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap | null>(null);
   const [pendingProgressCacheWrite, setPendingProgressCacheWrite] =
     useState<SignupBonusProgressCache | null>(null);
   const [progressCacheWriteAttempt, setProgressCacheWriteAttempt] = useState(0);
@@ -116,27 +117,34 @@ export function useSignupBonusProgress({
           setTransactionSource(stored);
           setStatementCycleSpend(estimateRewardCapUsage(
             activeCreditCards,
-            stored.data as Parameters<typeof estimateRewardCapUsage>[1]
+            stored.data as Parameters<typeof estimateRewardCapUsage>[1],
+            referenceDate
           ));
         })
         .catch(() => {
           if (cancelled) return;
           setTransactionSource(EMPTY_REWARD_TRANSACTION_SOURCE);
-          setStatementCycleSpend({});
+          setStatementCycleSpend(null);
         });
     };
     const startupTimer = typeof window !== "undefined"
       ? window.setTimeout(syncRewardTransactions, 250)
       : null;
     if (startupTimer == null) syncRewardTransactions();
-    if (!isDemoRewardsMode && typeof window !== "undefined") {
-      window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+    if (typeof window !== "undefined") {
+      window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, syncRewardTransactions);
+      if (!isDemoRewardsMode) {
+        window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+      }
     }
     return () => {
       cancelled = true;
       if (startupTimer != null) window.clearTimeout(startupTimer);
-      if (!isDemoRewardsMode && typeof window !== "undefined") {
-        window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+      if (typeof window !== "undefined") {
+        window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, syncRewardTransactions);
+        if (!isDemoRewardsMode) {
+          window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+        }
       }
     };
   }, [activeCreditCards, financialConfig, referenceDate]);

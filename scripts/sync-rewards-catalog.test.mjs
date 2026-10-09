@@ -1,13 +1,15 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "../src/modules/rewardsEvidenceReceipt.js";
+import { SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION } from "../src/modules/rewardsEvidenceRuntime.js";
 
 import {
   loadBundledRewardsPayload,
@@ -15,6 +17,11 @@ import {
   validateBundledRewardsPayload,
   writeRewardsCatalogAtomically,
 } from "./sync-rewards-catalog.mjs";
+
+afterEach(() => {
+  vi.doUnmock("../src/modules/rewardsEvidenceReceipt.js");
+  vi.resetModules();
+});
 
 function fixturePayload() {
   return {
@@ -26,7 +33,7 @@ function fixturePayload() {
     ),
     REWARDS_EVIDENCE: {
       schemaVersion: REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
-      algorithmVersion: "rewards-semantic-evidence-v4",
+      algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
       generatedAt: "2026-07-27T10:15:00.844Z",
       freshnessSlaDays: 1,
       surfaceContractHash: "a".repeat(64),
@@ -68,6 +75,48 @@ describe("rewards catalog synchronization", () => {
       VALUATIONS: {},
       VALUATIONS_METADATA: {},
     })).toThrow(/fewer than 300 rows/);
+  });
+
+  it("rejects a generated receipt algorithm the consumer runtime does not support", async () => {
+    vi.resetModules();
+    vi.doMock("../src/modules/rewardsEvidenceReceipt.js", async () => {
+      const actual = await vi.importActual("../src/modules/rewardsEvidenceReceipt.js");
+      return {
+        ...actual,
+        REWARDS_EVIDENCE_RECEIPT: {
+          ...actual.REWARDS_EVIDENCE_RECEIPT,
+          algorithmVersion: "rewards-semantic-evidence-future",
+        },
+      };
+    });
+    const { validateBundledRewardsPayload: validateWithFutureReceipt } = await import("./sync-rewards-catalog.mjs");
+    const payload = fixturePayload();
+    payload.REWARDS_EVIDENCE.algorithmVersion = "rewards-semantic-evidence-future";
+    expect(() => validateWithFutureReceipt(payload))
+      .toThrow(/evidence receipt is missing or invalid/);
+  });
+
+  it("keeps the current v6 receipt distinct from pinned v5 receipt history and rejects relabelling", () => {
+    const current = fixturePayload();
+    current.REWARDS_EVIDENCE = structuredClone(REWARDS_EVIDENCE_RECEIPT);
+    expect(current.REWARDS_EVIDENCE.algorithmVersion).toBe("rewards-semantic-evidence-v6");
+    expect(() => validateBundledRewardsPayload(current)).not.toThrow();
+    const historicalBytes = fs.readFileSync(new URL("./test-fixtures/rewards-receipt-v5-46bf0f78.json", import.meta.url));
+    expect(createHash("sha256").update(historicalBytes).digest("hex"))
+      .toBe("939d83295e8dc301f12426379cd8365206a2cfef315e0746cbee149cee295844");
+    const historical = JSON.parse(historicalBytes).receipt;
+    const pinned = fixturePayload();
+    pinned.REWARDS_EVIDENCE = structuredClone(historical);
+    expect(pinned.REWARDS_EVIDENCE.algorithmVersion).toBe("rewards-semantic-evidence-v5");
+    expect(() => validateBundledRewardsPayload(pinned)).not.toThrow();
+    const edited = fixturePayload();
+    edited.REWARDS_EVIDENCE = structuredClone(historical);
+    edited.REWARDS_EVIDENCE.generatedAt = new Date(Date.parse(historical.generatedAt) + 1000).toISOString();
+    expect(() => validateBundledRewardsPayload(edited)).toThrow(/fails the evaluator identity rules/);
+    const relabelled = fixturePayload();
+    relabelled.REWARDS_EVIDENCE = { ...structuredClone(historical), algorithmVersion: SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION,
+      generatedAt: "2026-09-24T00:00:00.000Z" };
+    expect(() => validateBundledRewardsPayload(relabelled)).toThrow(/fails the evaluator identity rules/);
   });
 
   it("loads the real app-bundle rewards source through a no-write build", async () => {

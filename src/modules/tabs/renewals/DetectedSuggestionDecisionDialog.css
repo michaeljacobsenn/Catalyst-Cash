@@ -118,9 +118,9 @@
 
 .detected-decision__existing-panel {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   margin-left: 38px;
-  padding: 2px 2px 12px;
+  padding: 3px 2px 14px;
 }
 
 .detected-decision__existing-panel label {
@@ -144,26 +144,35 @@
 }
 
 .detected-decision__link {
+  width: 100%;
   min-height: 44px;
-  justify-self: end;
-  border: 0;
-  background: transparent;
+  justify-self: stretch;
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.10);
   color: #c4b5fd;
-  padding: 0 8px;
+  padding: 0 12px;
   font-weight: 850;
   cursor: pointer;
 }
 
 .detected-decision__link:hover:not(:disabled) {
   color: #ddd6fe;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: rgba(139, 92, 246, 0.16);
 }
 
 .detected-decision__link:disabled,
 .detected-decision__option:disabled {
   cursor: not-allowed;
   opacity: 0.48;
+}
+
+.detected-decision__status {
+  margin-top: 10px;
+  color: rgba(203, 213, 225, 0.78);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
 }
 
 .detected-decision__error {

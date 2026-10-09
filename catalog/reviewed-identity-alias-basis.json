@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-reviewed-identity-alias-basis",
+  "note": "The recorded human basis for each reviewed identity alias the accepted record-proof reader carries (REVIEWED_IDENTITY_ALIASES). The reader pins each entry by the sha256 of its canonical JSON (basisSha256). An alias is the issuer's own name for the record's product on the record's registered source; it is never a rename we assert, and it never stands for any other fact.",
+  "entries": [
+    {
+      "canonicalEntityId": "REWARDS_CATALOG:rewards-card:onepay-cashrewards-world-mastercard",
+      "fieldPath": "/cardKey",
+      "value": "OnePay CashRewards World Mastercard",
+      "sourceUrl": "https://www.onepay.com/credit-card",
+      "aliases": [
+        "OnePay CashRewards Card",
+        "OnePay CashRewards Mastercard"
+      ],
+      "basisKind": "ISSUER_STATED_PRODUCT_NAME_ON_THE_REGISTERED_SOURCE",
+      "issuerStatements": [
+        "Individuals who apply for and are approved for a OnePay CashRewards Mastercard (“CashRewards Card”)",
+        "The OnePay CashRewards Mastercard is issued by Synchrony Bank pursuant to a license by Mastercard International Incorporated.",
+        "World Mastercard offers even more perks and benefits",
+        "you will first be considered for the OnePay CashRewards Card",
+        "if you do not qualify for a OnePay CashRewards Card, you will be considered for a OnePay Walmart Spend Card",
+        "You may not apply for the Walmart Spend Card directly"
+      ],
+      "documentTitle": "OnePay CashRewards Card | Credit card that earns unlimited cash back",
+      "reading": "The record's registered source is the issuer's page for one own general-purpose credit card. The issuer names it formally \"OnePay CashRewards Mastercard\" (issued by Synchrony Bank) and defines the short name \"CashRewards Card\" for it; the page title and FAQ call it \"OnePay CashRewards Card\". The page states the card's network tier as World Mastercard. The catalog's \"OnePay CashRewards World Mastercard\" is that product named with its tier; the catalog wording itself is printed nowhere (0 of 0 in every retained capture). The page also names a second OnePay credit product, the OnePay Walmart Spend Card (usable only at Walmart), for which applicants who do not qualify are considered: it is a rival, never an alias.",
+      "competingProducts": [
+        {
+          "names": ["Builder Card"],
+          "reading": "a separate OnePay credit-building card (\"Builder Cards through OneProgress Services LLC\")"
+        },
+        {
+          "names": ["OnePay Card"],
+          "reading": "the umbrella phrase for applying to either OnePay credit product"
+        },
+        {
+          "names": ["OnePay Debit Card", "Debit Card"],
+          "reading": "the OnePay deposit account's debit card"
+        },
+        {
+          "names": ["OnePay Walmart Spend Card", "Walmart Spend Card", "Walmart Spend"],
+          "reading": "the second OnePay credit product, named at three specificities on the page"
+        }
+      ],
+      "measuredCounts": {
+        "method": "claimed whole-token occurrences, case-insensitive, in the reader's read / read-joined / superset / superset-joined views (identical in all four)",
+        "OnePay CashRewards World Mastercard": 0,
+        "OnePay CashRewards Card": 15,
+        "OnePay CashRewards Mastercard": 4,
+        "OnePay Walmart Spend Card group (all three names)": 11,
+        "Builder Card": 3,
+        "OnePay Debit Card group": 2,
+        "OnePay Card": 1
+      },
+      "evidence": [
+        {
+          "provenance": "RETAINED_RELEASE_EVIDENCE_PACKAGE",
+          "retainedPackage": "real-source-evidence-20260910/release-evidence-package/capture-10.json",
+          "fixture": "scripts/test-fixtures/retained-evidence/onepay-cashrewards-capture-10.json",
+          "fileSha256": "f8b32f40eae1613ed9b4dad500cfa3626109c79b46c53dac732e1e00fb3075ae",
+          "rawSha256": "59c59ec7fda115873f7d01e72b2d0be2c0b3e1cb0b1d511b35e1945596c8af6c",
+          "extractSha256": "b1a23293f8af97f5bb29b4a67bd6a813af35a1fe8835391f89032ce0c3ebeba5",
+          "retrievedAt": "2026-09-12T02:08:14.726Z"
+        },
+        {
+          "provenance": "UNSIGNED_DIAGNOSTIC",
+          "fixture": "scripts/test-fixtures/retained-evidence/onepay-cashrewards-diagnostic-v2-round-1-3.json",
+          "fileSha256": "48d58c9754ebdc18a984911d814efea2e4db30ec3bb9241cef97fd3f19970d4d",
+          "rawSha256": "f2aa0d27e456d9dcfd119d0dd18327387c6fbc55bb033eb2cd2a98edf6869d23",
+          "extractSha256": "25d262e58c47b23e6eea2377d070c61ce8c0e7b0a20dbe25ba18d258340600c5",
+          "retrievedAt": "2026-09-24T18:17:24.605Z",
+          "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+        },
+        {
+          "provenance": "UNSIGNED_DIAGNOSTIC",
+          "fixture": "scripts/test-fixtures/retained-evidence/onepay-cashrewards-diagnostic-v2-round-2-3.json",
+          "fileSha256": "f6d3731428756af0c0d796d6c4002d02a0a5e663e8eed9c6ddf39ac452fdd411",
+          "rawSha256": "a4b31a9019f9ca90b84e5d8f71f31af7034bb70d4719f2dfb4cec2a894f9d83e",
+          "extractSha256": "25d262e58c47b23e6eea2377d070c61ce8c0e7b0a20dbe25ba18d258340600c5",
+          "retrievedAt": "2026-09-24T18:22:24.605Z",
+          "resultSha256": "dd23af159213c426a02e84b7846b8dcb2ba0b380c67ab41a1facbafef42b47f4"
+        }
+      ],
+      "review": "Prepared in S3c (2026-09-25) from retained bytes only; accepted only with the S3c independent trust review. Currentness is not established: no capture is signed as current, and the 09-24 captures are unsigned engineering evidence."
+    }
+  ]
+}

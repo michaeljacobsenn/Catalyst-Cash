@@ -19,7 +19,6 @@ const MOBILE_VISUAL_PROOF = new Map<string, string>([
   ["33-ledger-tracking-loading-900x900.png", "08-expense-tracking-loading-440x956.png"],
   ["14-not-recurring-choices-390x844.png", "09-suggestion-review-390x844.png"],
   ["16-suggestion-decision-failure-390x844.png", "10-suggestion-review-retained-failure-390x844.png"],
-  ["03b-payment-method-440x956.png", "11-review-transaction-payment-440x956.png"],
 ]);
 
 const card = {
@@ -287,6 +286,9 @@ test("preserves detector evidence through review and keeps cancel side-effect fr
   await capture(page, "01-suggestions-390x844.png");
 
   await page.getByRole("button", { name: "Review suggested recurring expense Spotify" }).click();
+  const reviewDecision = page.getByRole("dialog", { name: "Review Spotify" });
+  await expect(reviewDecision.getByRole("button", { name: /Already tracked/ })).toBeVisible();
+  await reviewDecision.getByRole("button", { name: /Track as new expense/ }).click();
   await expect(page.getByText("Catalyst found 3 monthly charges.")).toBeVisible();
   await capture(page, "02-evidence-review-390x844.png");
   await page.getByRole("button", { name: "Next →" }).click();
@@ -307,11 +309,6 @@ test("links, reassigns, and unlinks a Ledger charge across reloads", async ({ pa
   await expect(page.getByText("No confident match", { exact: true })).toBeVisible();
   await capture(page, "03-manual-link-440x956.png");
 
-  await page.getByRole("button", { name: /Payment method/ }).click();
-  await expect(page.getByPlaceholder("Search cards")).toBeVisible();
-  await capture(page, "03b-payment-method-440x956.png");
-  await page.getByRole("button", { name: /Recurring expense/ }).click();
-
   await page.getByRole("button", { name: "Choose an expense" }).click();
   await page.getByRole("textbox", { name: "Search active expenses" }).fill("Music");
   await capture(page, "04a-search-expense-440x956.png");
@@ -327,7 +324,7 @@ test("links, reassigns, and unlinks a Ledger charge across reloads", async ({ pa
     const store = await readAppStorage(page, "renewal-ledger-links-v1") as typeof relationshipStore;
     return store?.byRenewalId?.[music.id]?.anchors?.some((anchor: { transactionId?: string }) => anchor.transactionId === "spotify-jul");
   }).toBe(true);
-  await expect(page.getByText("Music plan", { exact: true }).first()).toBeVisible();
+  await expect(page.getByLabel("Linked recurring expense Music plan")).toBeVisible();
   await capture(page, "13a-ledger-linked-before-reload-440x956.png");
 
   await page.reload();
@@ -539,6 +536,7 @@ test("shows expanded detector evidence, the final linking command, and a retaine
   await openBills(page);
 
   await page.getByRole("button", { name: "Review suggested recurring expense Spotify" }).click();
+  await page.getByRole("dialog", { name: "Review Spotify" }).getByRole("button", { name: /Track as new expense/ }).click();
   await expect(page.getByText("Catalyst found 4 monthly charges.")).toBeVisible();
   await expect(page.getByRole("button", { name: "View all evidence" })).toBeVisible();
   await capture(page, "02a-evidence-collapsed-390x844.png");
@@ -573,6 +571,7 @@ test("adds a detected expense with linked evidence and suppresses it after reloa
   await openBills(page);
 
   await page.getByRole("button", { name: "Review suggested recurring expense Spotify" }).click();
+  await page.getByRole("dialog", { name: "Review Spotify" }).getByRole("button", { name: /Track as new expense/ }).click();
   await page.getByRole("button", { name: "Next →" }).click();
   await page.getByRole("button", { name: "Next →" }).click();
   await page.getByRole("button", { name: "Add expense & link 3 charges" }).click();
@@ -586,6 +585,35 @@ test("adds a detected expense with linked evidence and suppresses it after reloa
   await expect(page.getByRole("button", { name: "Review suggested recurring expense Spotify" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Expand Spotify details" })).toBeVisible();
   await capture(page, "18a-no-repeat-after-reload-390x844.png");
+});
+
+test("auto-links an exact strong series to one uniquely matching tracked expense", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const spotifyRenewal = { ...music, id: "renewal-spotify", name: "Spotify Premium" };
+  await prepare(page, { ...baseSeed, renewals: [netflix, spotifyRenewal, cloudVault] });
+  await openBills(page);
+
+  await expect(page.getByRole("button", { name: "Review suggested recurring expense Spotify" })).toHaveCount(0);
+  await expect.poll(async () => {
+    const store = await readAppStorage(page, "renewal-ledger-links-v1") as {
+      byRenewalId?: Record<string, {
+        anchors?: Array<{ transactionId?: string; origin?: string }>;
+        futureMatching?: { periods?: Array<{ openedBy?: string }> };
+      }>;
+    };
+    const record = store?.byRenewalId?.[spotifyRenewal.id];
+    return {
+      anchors: record?.anchors?.map((anchor) => `${anchor.transactionId}:${anchor.origin}`).sort(),
+      openedBy: record?.futureMatching?.periods?.at(-1)?.openedBy,
+    };
+  }).toEqual({
+    anchors: [
+      "spotify-jul:detected_auto_match",
+      "spotify-jun:detected_auto_match",
+      "spotify-may:detected_auto_match",
+    ],
+    openedBy: "detected_auto_match",
+  });
 });
 
 test("explains a unique suggested expense", async ({ page }) => {
@@ -666,9 +694,10 @@ test("shows overlap choices before creating a duplicate expense", async ({ page 
   await prepare(page, { ...baseSeed, renewals: [...baseSeed.renewals, existingSpotify] });
   await openBills(page);
   await page.getByRole("button", { name: "Review suggested recurring expense Spotify" }).click();
-  await expect(page.getByText("This evidence may belong to Spotify.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Link to Spotify" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create separate expense" })).toBeVisible();
+  const reviewDialog = page.getByRole("dialog", { name: "Review Spotify" });
+  await expect(reviewDialog.getByRole("button", { name: /Track as new expense/ })).toBeVisible();
+  await reviewDialog.getByRole("button", { name: /Already tracked/ }).click();
+  await expect(reviewDialog.getByLabel("Select an existing expense")).toContainText("Spotify");
   await capture(page, "22-existing-expense-overlap-440x956.png");
 });
 
@@ -814,7 +843,7 @@ test("reviews linked, suggested, excluded, removed, and reassigned Ledger charge
   await expect(drawer.getByLabel("Match summary")).toContainText("3Linked1Suggested1Excluded");
   await capture(page, "25-review-matches-overview-900x900.png");
 
-  await drawer.getByText(/Excluded Activity/).click();
+  await drawer.getByText(/Excluded activity/).click();
   await expect(drawer.getByText("You excluded this activity from this expense.", { exact: true })).toBeVisible();
   await drawer.locator(".renewal-ledger-drawer__scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -837,9 +866,48 @@ test("reviews linked, suggested, excluded, removed, and reassigned Ledger charge
   });
   await capture(page, "25b-search-another-ledger-charge-900x900.png");
   await netflixSearchResult.check();
-  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await drawer.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByRole("alertdialog", { name: "Move this entry to Cloud Vault?" })).toBeVisible();
   await capture(page, "27-review-matches-reassignment-900x900.png");
+});
+
+test("saves exact links while an unsafe automatic rule stays off", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sourceMismatch = {
+    ...cloudVault,
+    chargedTo: "Different payment source",
+    chargedToId: "different-card",
+    linkedCardId: "different-card",
+  };
+  await prepare(page, {
+    ...baseSeed,
+    renewals: [netflix, music, sourceMismatch],
+  });
+  await openBills(page);
+  await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
+  await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "Review matches" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Review matches for Cloud Vault" });
+  const automaticSwitch = drawer.getByRole("switch", { name: /Automatically link future charges/ });
+  await expect(automaticSwitch).not.toBeChecked();
+  await drawer.locator(".renewal-ledger-future__switch").click();
+  await expect(drawer.getByText("The selected charges and this expense do not share one payment source. Update the expense or narrow the selection.")).toBeVisible();
+
+  const saveExactLinks = drawer.getByRole("button", { name: "Save Exact Links" });
+  await expect(saveExactLinks).toBeEnabled();
+  await saveExactLinks.click();
+  await expect(drawer).toHaveCount(0);
+  await expect.poll(async () => {
+    const store = await readAppStorage(page, "renewal-ledger-links-v1") as {
+      byRenewalId?: Record<string, {
+        mode?: string;
+        futureMatchingApproved?: boolean;
+        futureMatching?: { state?: string };
+      }>;
+    };
+    const record = store?.byRenewalId?.[cloudVault.id];
+    return [record?.mode, record?.futureMatchingApproved, record?.futureMatching?.state || null];
+  }).toEqual(["manual_only", false, null]);
 });
 
 test("masks match-level amounts and retains drawer choices after a failed save", async ({ page }) => {
@@ -883,9 +951,9 @@ test("masks match-level amounts and retains drawer choices after a failed save",
       return original.call(this, key, value);
     };
   });
-  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await drawer.getByRole("button", { name: "Save Changes" }).click();
   await expect(drawer.getByText("Catalyst could not save these Ledger links. Your selections are preserved; try again.", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Try saving again" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Try Saving Again" })).toBeVisible();
   await expect(drawer).toContainText("$••••••");
   await expect(drawer).not.toContainText("$9.99");
   await drawer.locator(".renewal-ledger-drawer__scroll").evaluate((element) => {

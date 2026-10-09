@@ -10,7 +10,9 @@ import {
   auditRecordMaintenanceReclassification,
 } from "./catalog-record-maintenance-reclassification.mjs";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const REGISTRY = JSON.parse(
   fs.readFileSync(path.join(ROOT, "catalog/maintenance-surface-registry.json"), "utf8"),
 );
@@ -38,7 +40,7 @@ describe("record maintenance reclassification audit", () => {
     expect(audit).toMatchObject({
       reclassifiedUnitCount: 1654,
       sourceExternalRecordCount: 3678,
-      targetExternalRecordCount: 2024,
+      targetExternalRecordCount: EXTERNAL_RECORD_COUNT,
     });
     expect(ARTIFACT.reclassifications).toHaveLength(2);
     const brand = ARTIFACT.reclassifications.find((mapping) =>
@@ -83,12 +85,12 @@ describe("record maintenance reclassification audit", () => {
     expect(census.errors).toEqual([]);
     expect(census.surfaceCount).toBe(41);
     expect(census.externalRecordSurfaceCount).toBe(19);
-    expect(census.externalRecordDenominator).toBe(2024);
+    expect(census.externalRecordDenominator).toBe(EXTERNAL_RECORD_COUNT);
     expect(census.nonExternalMaintenanceSurfaceCount).toBe(22);
     expect(census.maintenanceReclassification).toMatchObject({
       reclassifiedUnitCount: 1654,
       sourceExternalRecordCount: 3678,
-      targetExternalRecordCount: 2024,
+      targetExternalRecordCount: EXTERNAL_RECORD_COUNT,
     });
     expect(census.records.some((record) => ["BRAND_ASSET_REGISTRY", "MERCHANT_DATABASE"]
       .includes(record.surfaceId))).toBe(false);

@@ -112,6 +112,7 @@ describe("useLedgerRewardReviewMode", () => {
     const homeEvidence = buildHomeRewardOpportunityEvidence({
       sourceStale: false,
       sourceFetchedAt: "2026-07-21T12:00:00.000Z",
+      referenceTime: "2026-07-21T12:00:00.000Z",
       missedTransactions: [
         {
           id: "nys-tax",

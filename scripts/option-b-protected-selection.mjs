@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+// One immutable runtime/config selection and atomic pointer. No launchd writer.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullConfiguration,
+  PRIOR_ROOT, REPOSITORY } from './option-b-installation-contract.mjs';
+import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
+import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
+import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-governed-tuple.mjs';
+import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
+  QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
+
+import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
+import { a6PilotScope, a6PilotScopeNameForRecords, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from '../shared/catalogSigningKeys.js';
+
+export { EXECUTABLE_INPUTS };
+
+function fail(code) { throw new Error('selection: ' + code); }
+export const QUALIFIED_CANDIDATE_ROOT = '87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35';
+export const QUALIFIED_MANIFEST_DIGEST = '3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7';
+export const QUALIFIED_FULL_PLIST_HASH = '3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd';
+const json = value => JSON.stringify(value, null, 2) + '\n';
+// The plist's program is this module, resolved from its own URL rather than
+// named as a literal. A generated exact selector is a copy of this file under a
+// different name, so a literal made every generated stage write a plist naming
+// the canonical selector — which pins a different candidate root and could
+// never launch the candidate that stage qualified. The program must also be one
+// of the hash-pinned dependencies below, so the only executable a plist can
+// name is one whose bytes this stage already covers and reverifies.
+const SELECTOR_MODULE = fileURLToPath(import.meta.url);
+const SELECTOR_NAME = path.relative(REPOSITORY, SELECTOR_MODULE);
+function selectorProgram(dependencies) {
+  if (!SELECTOR_NAME || SELECTOR_NAME.split(path.sep).includes('..') || path.isAbsolute(SELECTOR_NAME)) fail('SELECTOR_OUTSIDE_REPOSITORY');
+  if (!Object.hasOwn(dependencies ?? {}, SELECTOR_NAME)) fail('SELECTOR_PROGRAM_NOT_PINNED');
+  return SELECTOR_MODULE;
+}
+const SUCCESSOR_BUILDER = 'option-b-pilot-manifest-successor/v1';
+// Evidence a successor manifest may rest on in operation. TEST evidence (and any other label) never qualifies.
+const OPERATIONAL_EVIDENCE = new Set(['ACCOUNTED_V6', 'RETAINED_V5_BASIS', 'MIXED_ACCOUNTED_V6_AND_RETAINED_V5_BASIS']);
+export function requireReconciledOperationalPreparation(manifest) {
+  const preparation = manifest?.preparationQualification;
+  if (!preparation || preparation.currentSemanticEvidence !== 'EVIDENCE_DEBT'
+    || preparation.freshRecordBoundProofRequired !== true
+    || !Array.isArray(preparation.currentSemanticClaimBindingDrift)
+    || preparation.currentSemanticClaimBindingDrift.length) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+  if (preparation.builder === undefined) {
+    // A historical manifest: the ten-record builder's own shape, and nothing a successor would add.
+    if (manifest.evidenceAuthority !== undefined || manifest.selectedRecords?.some((record) => record.currentSemanticEvidence !== undefined)
+      || !isExactA6PilotScope('EXACT_TEN_RECORD_CAPTURE', manifest.selectedRecords?.map((record) => record.recordId))) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+    return;
+  }
+  // A successor manifest (review PR3, TEST-acceptance defect): never TEST evidence, never a TEST delivery target, every
+  // record's own evidence non-TEST, and its records exactly its named, approved scope.
+  if (preparation.builder !== SUCCESSOR_BUILDER || !OPERATIONAL_EVIDENCE.has(manifest.evidenceAuthority)
+    || manifest.deliveryTarget !== 'LOCAL_SUPERVISED_PILOT_ADMISSION'
+    || !Array.isArray(manifest.selectedRecords) || manifest.selectedRecords.some((record) => record.currentSemanticEvidence?.test !== false)
+    || !isExactA6PilotScope(preparation.pilotScope, manifest.selectedRecords.map((record) => record.recordId))) fail('SUCCESSOR_PREPARATION_NOT_OPERATIONAL');
+}
+function sync(root) { const fd = fs.openSync(root, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function durable(file, bytes) { const fd = fs.openSync(file, 'wx', 0o600); try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+function sealRuntime(target) {
+  const stat = fs.lstatSync(target);
+  if (stat.isSymbolicLink()) fail('RUNTIME_COPY_SYMLINK');
+  if (stat.isDirectory()) {
+    for (const entry of fs.readdirSync(target)) sealRuntime(path.join(target, entry));
+    fs.chmodSync(target, 0o500);
+  } else if (stat.isFile()) fs.chmodSync(target, 0o400);
+  else fail('RUNTIME_COPY_UNSAFE_ENTRY');
+}
+function removeStagedTree(target) {
+  if (!fs.existsSync(target)) return;
+  const writable = file => {
+    const stat = fs.lstatSync(file);
+    if (stat.isDirectory()) {
+      fs.chmodSync(file, 0o700);
+      for (const entry of fs.readdirSync(file)) writable(path.join(file, entry));
+    } else if (!stat.isSymbolicLink()) fs.chmodSync(file, 0o600);
+  };
+  writable(target); fs.rmSync(target, { recursive: true, force: true });
+}
+function rootPath(root) {
+  root = path.resolve(root);
+  if (fs.realpathSync(root) !== root || !fs.statSync(root).isDirectory()) fail('UNSAFE_ROOT');
+  const s = fs.statSync(root);
+  if (s.uid !== process.getuid() || (s.mode & 0o077)) fail('PROTECTED_ROOT_REQUIRED');
+  return root;
+}
+function lock(root) {
+  const directory = path.join(root, '.selection.lock');
+  try { fs.mkdirSync(directory, { mode: 0o700 }); } catch { fail('CONCURRENT_OR_INTERRUPTED_SELECTION'); }
+  let owner;
+  try {
+    const before = fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
+    owner = { pid: process.pid, token: crypto.randomUUID(), phase: 'PREPARED',
+      beforeBase64: before?.toString('base64') ?? null };
+    durable(path.join(directory, 'owner.json'), json(owner)); sync(directory); sync(root);
+  } catch (error) {
+    fs.rmSync(directory, { recursive: true, force: true }); sync(root); throw error;
+  }
+  return { directory, owner, release() {
+    if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== owner.token) fail('LOCK_OWNER_CHANGED');
+    fs.rmSync(directory, { recursive: true }); sync(root);
+  } };
+}
+function executableInputHash(value) {
+  if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(["algorithm", "digest", "encoding"])
+    || value.algorithm !== "sha256" || value.encoding !== "hex"
+    || !/^[a-f0-9]{64}$/.test(String(value.digest || ""))) return null;
+  return value.digest;
+}
+
+export async function stageExecutableSelection({ output, candidateRoot, manifestFile, frozenApp, priorRuntime, fullPlist }) {
+  const parent = rootPath(path.dirname(path.resolve(output)));
+  if (fs.existsSync(output) || !path.resolve(output).startsWith(parent + path.sep)) fail('NEW_STAGE_REQUIRED');
+  const metadata = JSON.parse(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+  if (metadata.status !== 'INACTIVE' || metadata.installed !== false || metadata.scheduled !== false || !metadata.executablePatchHash) fail('INACTIVE_EXECUTABLE_CANDIDATE_REQUIRED');
+  if (metadata.outputRootHash !== QUALIFIED_CANDIDATE_ROOT) fail('UNQUALIFIED_CANDIDATE_ROOT');
+  const verifiedCandidate = await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT);
+  const manifest = JSON.parse(readRegular(manifestFile));
+  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
+  // The manifest's scope decides its group and start counts; a historical manifest is the ten-record scope only.
+  const scopeName = a6PilotScopeNameForRecords(manifest.selectedRecords?.map((record) => record.recordId));
+  const scopeSize = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
+  if (scopeName === null || manifest.sourceGroups.length !== scopeSize || manifest.accounting.maximumPilotStarts !== 5 * scopeSize
+    || (manifest.preparationQualification?.builder === undefined ? scopeName !== 'EXACT_TEN_RECORD_CAPTURE'
+      : manifest.preparationQualification.pilotScope !== scopeName)
+    || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+    if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
+      || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
+      || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
+  }
+  if (manifest.preparationQualification?.builder !== undefined) {
+    // After the pin comparison above (which refuses a self-consistent manifest with an unpinned input on its own), a
+    // successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
+    // every production acquisition block against that ledger, its snapshot boundary, and its non-TEST evidence.
+    requireReconciledOperationalPreparation(manifest);
+    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
+    try { await validateSuccessorPilotManifest(manifest); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }
+  }
+  const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
+  const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
+  const fullBytes = readRegular(fullPlist), full = parsePlist(fullBytes);
+  if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
+  validateFullConfiguration(full, prior.root);
+  const dependencies = Object.fromEntries(['scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+    'scripts/disposable-governed-tuple.mjs',
+    'scripts/a6-authority-revocation-floor.mjs',
+    'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
+    'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
+    'scripts/freshness-maintenance-bridge.mjs', 'scripts/bounded-scoped-compiler.mjs',
+    'scripts/record-proof-native-verifier.mjs', 'scripts/runtime-patches/record-proof-rendered.mjs',
+    'scripts/runtime-patches/record-proof-rendered.patch', 'scripts/runtime-patches/record-proof-rendered.pins.json',
+    'scripts/runtime-patches/pilot-real-page-registration-package.mjs',
+    'scripts/runtime-patches/pilot-real-page-registration.mjs',
+    'scripts/runtime-patches/pilot-real-page-registration.patch',
+    'scripts/runtime-patches/pilot-real-page-candidate-capture.mjs',
+    'scripts/runtime-patches/pilot-real-page-test-candidate-capture.mjs',
+    'scripts/runtime-patches/pilot-real-page-test-replay-package.mjs',
+    'scripts/test-fixtures/retained-evidence/paypal-cashback-capture-11.json',
+    'scripts/freshness-pilot-proof-spec.mjs', 'catalog/pilot-real-page-registration.json',
+    'catalog/pilot-record-proof-spec.json', 'catalog/option-b-pilot-manifest.json',
+     'scripts/bounded-scoped-selector-execution.mjs', 'scripts/bounded-scoped-selector-result.mjs',
+     'scripts/bounded-scoped-provenance.mjs', 'shared/a6AuthorityRevocation.js',
+     'shared/catalogSigningKeys.js', 'shared/recordCurrentnessRuntime.js', 'shared/a6PilotScopes.js',
+     'scripts/option-b-pilot-package-successor.mjs',
+    'src/modules/ota/releaseAdmission.js'].map(name => [name, hash(readRegular(path.join(REPOSITORY, name)))]));
+  const config = { Label: full.Label, Disabled: true, ProgramArguments: [process.execPath,
+    selectorProgram(dependencies), '--supervised', '<protected-selection-root>'],
+    WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
+  const body = { schemaVersion: 1, type: 'inactive-executable-bounded-selection', mode: 'SCOPED',
+    candidate: { rootHash: verifiedCandidate.rootHash, fileCount: verifiedCandidate.fileCount },
+    manifestFile: path.resolve(manifestFile), manifestDigest: manifest.manifestDigest, app, prior,
+    priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json'))),
+    signerKeyId: ACTIVE_CATALOG_SIGNING_KEY_ID, ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
+  const temporary = fs.mkdtempSync(path.join(parent, '.selection-preparing-'));
+  try {
+    fs.cpSync(candidateRoot, path.join(temporary, 'runtime'), { recursive: true, errorOnExist: true });
+    sealRuntime(path.join(temporary, 'runtime'));
+    const nativeVerifier = await prepareRecordProofNativeVerifier({ priorRuntime: prior.root,
+      output: path.join(temporary, 'native-verifier') });
+    sealRuntime(path.join(temporary, 'native-verifier'));
+    durable(path.join(temporary, 'candidate-metadata.json'), readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+    body.nativeVerifier = { rootHash: nativeVerifier.rootHash, fileCount: nativeVerifier.fileCount };
+    durable(path.join(temporary, 'selection.json'), json({ ...body, selectionHash: hash(Buffer.from(json(body))) }));
+    durable(path.join(temporary, 'prior-full.plist'), fullBytes);
+    durable(path.join(temporary, 'bounded-disabled.plist'), plistBytes(config));
+    sync(temporary); await verifyExecutableSelection(temporary); fs.renameSync(temporary, output); sync(parent);
+  } catch (e) { removeStagedTree(temporary); throw e; }
+  return verifyExecutableSelection(output);
+}
+export async function verifyExecutableSelection(directory) {
+  directory = rootPath(directory);
+  const doc = JSON.parse(readRegular(path.join(directory, 'selection.json'))), { selectionHash, ...body } = doc;
+  if (hash(Buffer.from(json(body))) !== selectionHash || body.type !== 'inactive-executable-bounded-selection'
+    || body.mode !== 'SCOPED' || body.scheduled !== false || body.config.Disabled !== true
+    || Object.keys(body.config).some(k => ['RunAtLoad', 'KeepAlive', 'StartCalendarInterval', 'StartInterval', 'WatchPaths'].includes(k))) fail('STAGE_TAMPERED_OR_FULL_EXPANSION');
+  const expectedConfig = { Label: body.config.Label, Disabled: true, ProgramArguments: [process.execPath,
+    selectorProgram(body.dependencies), '--supervised', '<protected-selection-root>'],
+    WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
+  if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
+  for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
+  if (body.candidate.rootHash !== QUALIFIED_CANDIDATE_ROOT || body.manifestDigest !== QUALIFIED_MANIFEST_DIGEST) fail('UNQUALIFIED_SELECTION');
+  const candidateRoot = path.join(directory, 'runtime');
+  await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT); await verifyRuntime(body.prior.root, body.prior.rootHash);
+  if (body.prior.rootHash !== PRIOR_ROOT || hash(readRegular(path.join(directory, 'prior-full.plist'))) !== body.priorFullHash
+    || hash(readRegular(path.join(directory, 'candidate-metadata.json'))) !== body.metadataHash) fail('PRIOR_OR_METADATA_CHANGED');
+  if (body.nativeVerifier?.rootHash !== QUALIFIED_RECORD_PROOF_VERIFIER_ROOT) fail('NATIVE_VERIFIER_NOT_QUALIFIED');
+  const nativeVerifier = await verifyRecordProofNativeVerifier(path.join(directory, 'native-verifier'));
+  if (body.nativeVerifier.fileCount !== nativeVerifier.fileCount) fail('NATIVE_VERIFIER_CHANGED');
+  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
+  verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
+  return { ...doc, directory };
+}
+// The sha256 of a ledger's first `lines` lines (each with its newline), or null when it has fewer or cannot be read.
+function ledgerBaselineHash(file, lines) {
+  let bytes;
+  try { bytes = readRegular(file); } catch { return null; }
+  let end = 0;
+  for (let line = 0; line < lines; line += 1) {
+    const next = bytes.indexOf(0x0a, end);
+    if (next < 0) return null;
+    end = next + 1;
+  }
+  return hash(bytes.subarray(0, end));
+}
+async function authorization(root, stage, file, { restoreOnly = false, authorityBytes = null } = {}) {
+  const bytes = authorityBytes || readRegular(file);
+  const stat = authorityBytes ? null : fs.statSync(file);
+  const a = JSON.parse(bytes);
+  const offline = a.mode === 'OFFLINE_QUALIFICATION';
+  const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-pilot-authorization.json');
+  const destination = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities/bounded-selection');
+  if ((!authorityBytes && (stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077)))
+    || a.type !== 'governed-bounded-pilot-authorization' || a.manifestDigest !== stage.manifestDigest
+    || a.appSnapshotCommit !== stage.app.applicationSnapshotCommit || a.runtimeRootHash !== stage.candidate.rootHash || a.selectionHash !== stage.selectionHash
+    || a.closedAggregates !== true || a6PilotScope(a.scope) === null) fail('UNAUTHORIZED_SELECTION');
+  // The authority's scope is exactly the staged manifest's records. A successor manifest's ledger baseline lies inside
+  // the authority's own allocation prefix of the ledger it spends: that ledger opens with exactly the baseline's bytes
+  // (its first `baselineStarts` lines hash to `baselineLedgerHash`), and a SUPERVISED authority spends the manifest's
+  // own ledger. An offline qualification spends a disposable copy, bound by the same content.
+  const stagedManifest = JSON.parse(readRegular(stage.manifestFile));
+  if (!isExactA6PilotScope(a.scope, stagedManifest.selectedRecords?.map((record) => record.recordId))) fail('UNAUTHORIZED_SELECTION');
+  if (stagedManifest.preparationQualification?.builder !== undefined) {
+    const { baselineStarts, baselineLedgerHash, ledgerPath } = stagedManifest.accounting;
+    // SUPERVISED also needs its signed allocation (admission refuses an allocation-free start anyway); an offline
+    // qualification's allocation, when it carries one, is held to the same prefix.
+    const prefix = a.allocation?.ledgerPrefixRecords;
+    if (typeof a.ledgerPath !== 'string' || ledgerBaselineHash(a.ledgerPath, baselineStarts) !== baselineLedgerHash
+      || (!offline && (a.ledgerPath !== ledgerPath || a.allocation === undefined))
+      || (a.allocation !== undefined && (!Number.isSafeInteger(prefix) || prefix < baselineStarts))) fail('UNAUTHORIZED_SELECTION');
+  }
+  if (offline ? !root.startsWith(path.dirname(file) + path.sep) || !root.split(path.sep).some(p => p.startsWith('bounded-offline-'))
+    : root !== destination || path.resolve(file) !== fixed || a.mode !== 'SUPERVISED') fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  const verifier = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/bounded-pilot-authorization.mjs')).href);
+  await verifier.verifyBoundedPilotAuthorization(a, { offline, restoreOnly });
+  let needsGenesis = false;
+  if (!restoreOnly) {
+    const floorRoot = path.join(a.stateRoot, 'a6-authority-revocations');
+    const markers = ['genesis.json', 'events', 'floor.json'].map(name => fs.existsSync(path.join(floorRoot, name)));
+    needsGenesis = markers.every(value => !value);
+    if (needsGenesis && a.authorityEpoch !== 1) fail('GENESIS_AUTHORITY_REQUIRED');
+    if (!needsGenesis) {
+      const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);
+      floor.verifyA6RuntimeRevocationFloor({ root: floorRoot, authority: a });
+    }
+  }
+  return { bytes, a, needsGenesis };
+}
+const pointer = root => fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
+function switchPointer(root, bytes) {
+  if (bytes === null) { fs.unlinkSync(path.join(root, 'current.json')); sync(root); return; }
+  const temp = path.join(root, '.pointer-' + crypto.randomUUID()); durable(temp, bytes);
+  fs.renameSync(temp, path.join(root, 'current.json')); sync(root);
+}
+export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {
+  root = rootPath(root); const held = lock(root); let intent;
+  try {
+    const before = pointer(root);
+    if ((before ? hash(before) : null) !== expectedCurrentHash) fail('STALE_CUTOVER');
+    const stage = await verifyExecutableSelection(stageDirectory);
+    const auth = await authorization(root, stage, authorityFile);
+    if (auth.a.mode !== 'OFFLINE_QUALIFICATION') requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
+    if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
+    const after = Buffer.from(json({ stageDirectory: stage.directory, selectionHash: stage.selectionHash,
+      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), authorityBase64: auth.bytes.toString('base64'),
+      previousBase64: before?.toString('base64') ?? null }));
+    intent = { ...held.owner, beforeBase64: before?.toString('base64') ?? null, afterBase64: after.toString('base64'),
+      authorityFile: path.resolve(authorityFile), authorityHash: hash(auth.bytes), authorityBase64: auth.bytes.toString('base64'),
+      stageDirectory: stage.directory };
+    durable(path.join(held.directory, 'transaction.json'), json(intent)); sync(held.directory);
+    if (fault === 'before-switch') throw new Error('injected-before-switch');
+    if (!readRegular(authorityFile).equals(auth.bytes)) fail('AUTHORITY_CHANGED');
+    const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);
+    if (auth.needsGenesis) {
+      floor.initializeA6RuntimeRevocationFloor({
+        root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
+        authority: auth.a,
+      });
+    }
+    floor.verifyA6RuntimeRevocationFloor({
+      root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
+      authority: auth.a,
+    });
+    switchPointer(root, after);
+    if (fault === 'after-switch') throw new Error('injected-after-switch');
+    if (fault === 'crash-after-switch') process.exit(92);
+    durable(path.join(root, 'history-' + held.owner.token + '.json'), json({ ...intent, state: 'COMMITTED' })); sync(root);
+    held.release(); return { state: 'COMMITTED', selectionHash: stage.selectionHash, scheduled: false };
+  } catch (e) {
+    if (intent) { const current = pointer(root); if (current && current.toString('base64') === intent.afterBase64) switchPointer(root, intent.beforeBase64 === null ? null : Buffer.from(intent.beforeBase64, 'base64')); }
+    held.release(); throw e;
+  }
+}
+export async function rollbackExecutableSelection({ root, authorityFile }) {
+  root = rootPath(root); const held = lock(root);
+  try {
+    const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+    const authorityBytes = Buffer.from(current.authorityBase64 || '', 'base64');
+    if (path.resolve(authorityFile) !== current.authorityFile
+      || hash(authorityBytes) !== current.authorityHash) fail('ROLLBACK_AUTHORITY_MISMATCH');
+    await authorization(root, stage, authorityFile, { restoreOnly: true, authorityBytes });
+    const before = pointer(root), restored = current.previousBase64 === null ? null : Buffer.from(current.previousBase64, 'base64');
+    durable(path.join(held.directory, 'transaction.json'), json({ ...held.owner, beforeBase64: before.toString('base64'),
+      afterBase64: restored?.toString('base64') ?? null, stageDirectory: stage.directory,
+      authorityFile: current.authorityFile, authorityHash: current.authorityHash,
+      authorityBase64: current.authorityBase64 })); sync(held.directory);
+    switchPointer(root, restored);
+    durable(path.join(root, 'history-' + held.owner.token + '.json'), json({ state: 'ROLLED_BACK', from: hash(before), to: restored ? hash(restored) : null })); sync(root);
+    held.release(); return { state: 'ROLLED_BACK', ledgerRestored: false, evidenceRemoved: false };
+  } catch (e) { held.release(); throw e; }
+}
+export async function recoverExecutableSelection({ root, authorityFile, ownerToken }) {
+  root = rootPath(root); const directory = path.join(root, '.selection.lock');
+  const owner = JSON.parse(readRegular(path.join(directory, 'owner.json')));
+  if (owner.token !== ownerToken || owner.phase !== 'PREPARED'
+    || !(owner.beforeBase64 === null || typeof owner.beforeBase64 === 'string')) fail('RECOVERY_OWNER_MISMATCH');
+  try { process.kill(owner.pid, 0); fail('RECOVERY_LIVE_WRITER'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+  try { fs.mkdirSync(path.join(directory, 'recovery')); } catch { fail('CONCURRENT_RECOVERY'); }
+  const transactionFile = path.join(directory, 'transaction.json');
+  if (!fs.existsSync(transactionFile)) {
+    const current = pointer(root), current64 = current?.toString('base64') ?? null;
+    if (current64 !== owner.beforeBase64) fail('UNKNOWN_PREPARATION_STATE');
+    durable(path.join(root, 'history-' + ownerToken + '.json'), json({
+      state: 'RECOVERED_PREPARATION', beforeBase64: owner.beforeBase64,
+    })); sync(root);
+    fs.rmSync(directory, { recursive: true }); sync(root);
+    return { state: 'RECOVERED_PREPARATION', ledgerRestored: false };
+  }
+  const intent = JSON.parse(readRegular(transactionFile)), stage = await verifyExecutableSelection(intent.stageDirectory);
+  const authorityBytes = Buffer.from(intent.authorityBase64 || '', 'base64');
+  if (path.resolve(authorityFile) !== path.resolve(intent.authorityFile)
+    || hash(authorityBytes) !== intent.authorityHash) fail('RECOVERY_AUTHORITY_MISMATCH');
+  await authorization(root, stage, authorityFile, { restoreOnly: true, authorityBytes });
+  const current = pointer(root), current64 = current?.toString('base64') ?? null;
+  if (current64 !== intent.beforeBase64 && current64 !== intent.afterBase64) fail('UNKNOWN_PARTIAL_CUTOVER');
+  if (current64 === intent.afterBase64) switchPointer(root, intent.beforeBase64 === null ? null : Buffer.from(intent.beforeBase64, 'base64'));
+  durable(path.join(root, 'history-' + ownerToken + '.json'), json({ state: 'RECOVERED_TO_PRIOR', intent })); sync(root);
+  if (JSON.parse(readRegular(path.join(directory, 'owner.json'))).token !== ownerToken) fail('RECOVERY_OWNER_CHANGED');
+  fs.rmSync(directory, { recursive: true }); sync(root); return { state: 'RECOVERED_TO_PRIOR', ledgerRestored: false };
+}
+// The scheduler's target is `--supervised <root>` with no claim. Under a SCOPED authority the
+// runtime refuses to start without a claim-bound occurrence context, so that path cannot be
+// a bare spawn: when the protected root carries `scoped-run.json` it becomes the production
+// occurrence — composed in the pinned bridge, which calls back into THIS module with the
+// claim — and `--reconcile <root>` settles what an earlier process left behind without
+// claiming or executing anything. Without the configuration the bare spawn is kept for the
+// offline harness, where the child's own refusal is part of the evidence.
+async function productionScopedRun(root, stage, a, bytes, { claimNew }) {
+  const bridge = await import(pathToFileURL(path.join(REPOSITORY, 'scripts/freshness-maintenance-bridge.mjs')).href);
+  return bridge.productionScopedRunBridge({ root, stage: stage.directory, authority: a, authorityBytes: bytes, claimNew,
+    executeSelection: supervisedExecutableSelection, verifySelection: verifyExecutableSelection });
+}
+export async function reconcileExecutableSelection(root) {
+  root = rootPath(root);
+  if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
+  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
+  const { bytes, a } = await authorization(root, stage, current.authorityFile, { restoreOnly: true });
+  if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
+  if (!fs.existsSync(path.join(root, 'scoped-run.json'))) fail('SCOPED_RUN_CONFIGURATION_REQUIRED');
+  return productionScopedRun(root, stage, a, bytes, { claimNew: false });
+}
+export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {
+  root = rootPath(root);
+  if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
+  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
+  const { bytes, a } = await authorization(root, stage, current.authorityFile);
+  if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
+  if (claim === null && authorityHash === null && fs.existsSync(path.join(root, 'scoped-run.json'))) return productionScopedRun(root, stage, a, bytes, { claimNew: true });
+  const environment = { PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME: os.homedir(),
+    ...a.watcherEnvironment, CC_REPO: stage.app.checkout, WATCHER_STATE_DIR: a.stateRoot,
+    CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: current.authorityFile };
+  if (!a.stateRoot || !a.releaseBundle || !a.releaseBinding || !a.watcherEnvironment) fail('GOVERNED_RELEASE_AND_WATCHER_REFERENCES_REQUIRED');
+  await verifyRuntime(path.join(stage.directory, 'runtime'), QUALIFIED_CANDIDATE_ROOT);
+  const args = [path.join(stage.directory, 'runtime/tools/run-bounded-pilot.mjs'), '--pilot-manifest', stage.manifestFile,
+    '--pilot-manifest-digest', stage.manifestDigest, '--release-bundle', a.releaseBundle,
+    '--release-binding', a.releaseBinding, '--expected-app-commit', stage.app.applicationSnapshotCommit,
+    '--max-bundle-age-seconds', '604800'];
+  if (claim !== null || authorityHash !== null) return executeVerifiedScopedSelection({ stage, authority: a, authorityBytes: bytes, args, environment, claim, authorityHash });
+  const child = spawn(process.execPath, args, { cwd: path.join(stage.directory, 'runtime'), env: environment, stdio: 'inherit' });
+  return new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', (code, signal) => resolve({ code: code ?? 78, signal, scheduled: false })); });
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const [mode, input] = process.argv.slice(2);
+    const result = mode === '--supervised' ? await supervisedExecutableSelection(input) : mode === '--verify' ? await verifyExecutableSelection(input)
+      : mode === '--stage' ? await stageExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--cutover' ? await cutoverExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--rollback' ? await rollbackExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--recover' ? await recoverExecutableSelection(JSON.parse(readRegular(input)))
+      : mode === '--reconcile' ? await reconcileExecutableSelection(input) : fail('EXACT_MODE_REQUIRED');
+    console.log(json(result)); if (result.code) process.exitCode = result.code;
+  } catch (e) { console.error(e.message); process.exitCode = 78; }
+}

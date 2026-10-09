@@ -59,6 +59,64 @@ describe("provider structured output contracts", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("passes through and attests the exact GPT-5.6 eval reasoning effort", async () => {
+    const fetchMock = vi.fn(async (_input, init) => {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        model: `${body.model}-snapshot`,
+        choices: [{ message: { content: "ok" } }],
+        usage: {
+          prompt_tokens: 40,
+          completion_tokens: 8,
+          prompt_tokens_details: { cached_tokens: 10 },
+        },
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (const [model, reasoningEffort] of [
+      ["gpt-5.6-luna", "none"],
+      ["gpt-5.6-terra", "low"],
+    ]) {
+      const result = await callOpenAI("test-key", {
+        snapshot: "fixed scenario",
+        systemPrompt: "Return JSON.",
+        history: [],
+        model,
+        reasoningEffort,
+        stream: false,
+        responseFormat: "json",
+      });
+      const requestBody = JSON.parse(fetchMock.mock.calls.at(-1)?.[1]?.body);
+      expect(requestBody).toMatchObject({
+        model,
+        reasoning_effort: reasoningEffort,
+      });
+      expect(result.transport).toEqual({
+        endpoint: "chat_completions",
+        requestedModel: model,
+        providerModel: `${model}-snapshot`,
+        reasoningEffort,
+      });
+    }
+  });
+
+  it("rejects an unsupported reasoning effort before calling OpenAI", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(callOpenAI("test-key", {
+      snapshot: "fixed scenario",
+      systemPrompt: "Return JSON.",
+      history: [],
+      model: "gpt-5.6-luna",
+      reasoningEffort: "turbo",
+      stream: false,
+      responseFormat: "json",
+    })).rejects.toThrow("Unsupported OpenAI reasoning effort");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("passes the prompt cache key through the non-reasoning OpenAI branch", async () => {
     const fetchMock = vi.fn(async (_input, init) => {
       const body = JSON.parse(init.body);

@@ -14,9 +14,11 @@ import {
   buildTypedRecordProofPolicy,
 } from "./catalog-typed-record-adapters.mjs";
 
+import { adoptedExternalRecordCount } from "./catalog-record-supersession.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const EXTERNAL_RECORD_COUNT = adoptedExternalRecordCount({ root: ROOT, base: 2024 });
 const PINS = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/typed-record-adapter-pins.json"), "utf8"),
+  fs.readFileSync(path.join(ROOT, JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/maintenance-surface-registry.json"), "utf8")).typedRecordAdapterPinsPath), "utf8"),
 );
 let cachedRecords;
 
@@ -36,7 +38,7 @@ describe("surface-specific typed record adapters", () => {
     expect(audit.adapterCount).toBe(19);
     expect(audit.surfaceSummaries).toHaveLength(19);
     expect(audit.surfaceSummaries.reduce((sum, surface) => sum + surface.recordCount, 0))
-      .toBe(2024);
+      .toBe(EXTERNAL_RECORD_COUNT);
     expect(audit.surfaceSummaries.every((surface) =>
       surface.validRecordCount === surface.recordCount)).toBe(true);
     expect(audit.surfaceSummaries.find((surface) =>

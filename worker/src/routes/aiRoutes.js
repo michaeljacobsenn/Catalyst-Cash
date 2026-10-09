@@ -8,7 +8,12 @@ import {
   FREE_MODEL_ID,
   canonicalizeModelId,
 } from "../lib/quota.js";
-import { buildHeaders } from "../lib/http.js";
+import { buildHeaders, quotaExceededResponse } from "../lib/http.js";
+import {
+  auditEvalRejectionResponse,
+  createProviderAttemptTracker,
+  resolveAuditEvalRequest,
+} from "./aiAuditEval.js";
 import {
   checkAiUsageAbuseGuard,
   commitRateLimitSet,
@@ -24,6 +29,7 @@ import {
   getAuditStructuredModel,
   getDefaultModelForTier,
   getProviderTimeoutMs,
+  getRequestedStructuredAuditModel,
   isModelAllowedForTier,
   isSonnetTreatmentModel,
   logPromptProfile,
@@ -52,7 +58,6 @@ import {
   enforceSubscriptionSavingsAskAiOutput,
 } from "../lib/subscriptionSavingsAi.js";
 import {
-  buildUsage,
   captureStreamAuditLog,
   generateAuditLogId,
   insertAuditLogRow,
@@ -76,32 +81,6 @@ import {
 } from "../lib/auditPrompting.js";
 import { coerceStructuredJsonResult } from "../lib/auditStructuredJson.js";
 import { forwardToAmplitude } from "../lib/amplitude.js";
-
-function getRequestedStructuredAuditModel(model, tier, env) {
-  const requestedModel = canonicalizeModelId(model || "");
-  if (!requestedModel) return null;
-  // Keep explicit structured-audit models tied to the central tier allowlist
-  // so only models approved for billing and quality can reach a provider.
-  return isModelAllowedForTier(requestedModel, tier, env) ? requestedModel : null;
-}
-
-function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
-  return new Response(
-    JSON.stringify({
-      error,
-      retryAfter,
-      ...extra,
-    }),
-    {
-      status: 429,
-      headers: buildHeaders(cors, {
-        "Content-Type": "application/json",
-        "Retry-After": String(retryAfter),
-        ...tierHeaders,
-      }),
-    }
-  );
-}
 
 const UTILITY_CATEGORIZATION_VARIANTS = new Set(["location-categorization", "batch-categorization"]);
 
@@ -342,6 +321,14 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
       });
     }
+    const auditEval = resolveAuditEvalRequest({
+      body,
+      testingBypass,
+      subscriptionTier,
+      requestedProvider,
+    });
+    const auditEvalRejection = auditEvalRejectionResponse(auditEval, { cors, tierHeaders });
+    if (auditEvalRejection) return auditEvalRejection;
     const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
     const sonnetExperiment = resolveSonnetExperimentAssignment({
       env,
@@ -367,6 +354,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const explicitModelAllowedForPath =
       !explicitlyRequestedSonnetModel || sonnetExperiment.eligible;
     if (
+      !auditEval.active &&
       !isUtilityCategorization &&
       subscriptionTier === "pro" &&
       explicitlyRequestedModel &&
@@ -387,25 +375,27 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         }
       );
     }
-    let resolvedModel = isUtilityCategorization
-      ? FREE_MODEL_ID
-      : isStructuredAuditRequest
-        ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
-        : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
-    if (!explicitlyRequestedModel && sonnetExperiment.arm === "treatment") {
+    let resolvedModel = auditEval.active
+      ? auditEval.model
+      : isUtilityCategorization
+        ? FREE_MODEL_ID
+        : isStructuredAuditRequest
+          ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
+          : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
+    if (!auditEval.active && !explicitlyRequestedModel && sonnetExperiment.arm === "treatment") {
       selectedProvider = "anthropic";
       resolvedModel = sonnetExperiment.treatmentModel;
     } else if (isSonnetTreatmentModel(resolvedModel, env) && sonnetExperiment.eligible) {
       selectedProvider = "anthropic";
     }
-    if (isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
+    if (auditEval.active || isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
-    if (subscriptionTier !== "pro") {
+    if (!auditEval.active && subscriptionTier !== "pro") {
       selectedProvider = "openai";
       resolvedModel = FREE_MODEL_ID;
     }
-    if (!isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier, env)) {
+    if (!auditEval.active && !isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier, env)) {
       return new Response(
         JSON.stringify({
           error:
@@ -493,6 +483,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     if (
+      !auditEval.active &&
       !clientSystemPrompt &&
       resolvedType === "chat" &&
       selectedProvider === "openai" &&
@@ -590,13 +581,19 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Execute Provider Call ─────────────────────────────
+    const { callProvider, getAuditEvalHeaders, getProviderUsage } = createProviderAttemptTracker({
+      auditEval,
+      handler,
+      apiKey,
+    });
+
     try {
       // Structured audits should not stream. The app parses them as strict JSON,
       // so a complete one-shot response is more reliable than partial SSE chunks.
       const shouldStream = stream !== false && responseFormat === "text";
       const providerShouldStream = shouldStream && resolvedType !== "chat";
 
-      let result = await handler(apiKey, {
+      let result = await callProvider({
         snapshot: effectiveSnapshot,
         systemPrompt: resolvedSystemPrompt,
         history: effectiveHistory,
@@ -672,7 +669,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           provider: selectedProvider,
           model: resolvedModel,
         });
-        const retryResult = await handler(apiKey, {
+        const retryResult = await callProvider({
           snapshot: effectiveSnapshot,
           systemPrompt: resolvedSystemPrompt,
           history: effectiveHistory,
@@ -721,7 +718,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
             hitDegradedFallback = true;
           } else {
           try {
-            const retryResult = await handler(apiKey, {
+            const retryResult = await callProvider({
               snapshot: effectiveSnapshot,
               systemPrompt: buildCriticalRetryPrompt({
                 computedStrategy: effectiveContext?.computedStrategy || {},
@@ -774,7 +771,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         resultText = replaceUnsafeChatOutput(env, selectedProvider, resolvedModel, resultText, effectiveContext);
         const blockedGateChatGuard = await enforceBlockedGateChatOutput({
           env,
-          handler,
+          handler: (_ignoredApiKey, args) => callProvider(args),
           apiKey,
           effectiveSnapshot,
           resolvedSystemPrompt,
@@ -802,13 +799,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           subscriptionSavingsGuardrailResult
         );
       }
-      const usage = typeof result === "string"
-        ? buildUsage()
-        : buildUsage(
-            result?.usage?.promptTokens,
-            result?.usage?.completionTokens,
-            result?.usage?.cachedPromptTokens
-          );
+      const usage = getProviderUsage();
       trackAiUsage(ctx, env, {
         userId: auditUserId,
         feature: resolvedType,
@@ -865,6 +856,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           "Content-Type": "application/json",
           "X-Audit-Log-ID": auditLogId,
           "X-Catalyst-Degraded": hitDegradedFallback ? "1" : "0",
+          ...getAuditEvalHeaders(),
           "X-RateLimit-Remaining": String(committedRateResult.remaining),
           "X-RateLimit-Limit": String(committedRateResult.limit),
           ...tierHeaders,
@@ -911,6 +903,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
             "Content-Type": "application/json",
             "X-Audit-Log-ID": auditLogId,
             "X-Catalyst-Degraded": "1",
+            ...getAuditEvalHeaders(),
             ...tierHeaders,
           }),
         });
@@ -930,7 +923,11 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
       return new Response(JSON.stringify({ error: message }), {
         status: 502,
-        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          ...getAuditEvalHeaders(),
+          ...tierHeaders,
+        }),
       });
     }
 

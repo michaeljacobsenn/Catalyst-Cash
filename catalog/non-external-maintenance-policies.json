@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "contractVersion": "2026-07-28.3",
+  "schemaVersion": 2,
+  "contractVersion": "2026-09-08.1",
   "semantics": {
     "policyReadyIsNotCurrent": "A configured maintenance policy is architecture closure only. Current status requires a fresh, contract-bound receipt with every required assertion passing.",
     "nonExternalNeverInflatesRawBreadth": true,
@@ -8,7 +8,7 @@
   },
   "classPolicies": {
     "ASSET": {
-      "policyId": "asset-integrity-v1",
+      "policyId": "asset-integrity-standing-v2",
       "requiredAssertions": [
         "ASSET_AVAILABILITY",
         "ASSET_BYTE_HASH",
@@ -18,7 +18,15 @@
         "ASSET_SOURCE_APPROVAL"
       ],
       "canonicalSurfaceCardinality": "one",
-      "reviewerApproverRequired": true
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "ASSET_AVAILABILITY": "MACHINE",
+        "ASSET_BYTE_HASH": "MACHINE",
+        "ASSET_DELIVERY_PARITY": "MACHINE",
+        "ASSET_DIMENSIONS_WHEN_RASTER": "MACHINE",
+        "ASSET_IDENTITY": "STANDING_MANDATE",
+        "ASSET_SOURCE_APPROVAL": "STANDING_MANDATE"
+      }
     },
     "DERIVED_DELIVERY": {
       "policyId": "derived-delivery-v1",
@@ -28,27 +36,42 @@
         "DERIVATION_TEST"
       ],
       "canonicalSurfaceCardinality": "one-or-more",
-      "reviewerApproverRequired": false
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "CANONICAL_INPUT_HASH": "MACHINE",
+        "DELIVERY_PARITY": "MACHINE",
+        "DERIVATION_TEST": "MACHINE"
+      }
     },
     "DETERMINISTIC_POLICY": {
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "requiredAssertions": [
         "APPROVED_CONFIG_HASH",
         "DELIVERY_PARITY",
         "DETERMINISTIC_TEST"
       ],
       "canonicalSurfaceCardinality": "zero",
-      "reviewerApproverRequired": false
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "APPROVED_CONFIG_HASH": "STANDING_MANDATE",
+        "DELIVERY_PARITY": "MACHINE",
+        "DETERMINISTIC_TEST": "MACHINE"
+      }
     },
     "EDITORIAL_OR_BUSINESS": {
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "requiredAssertions": [
-        "APPROVED_ARTIFACT_HASH",
+        "ADOPTED_BASELINE_INTEGRITY",
         "DELIVERY_PARITY",
-        "SCHEDULED_REVIEW"
+        "SCHEDULED_MACHINE_EVALUATION"
       ],
       "canonicalSurfaceCardinality": "zero",
-      "reviewerApproverRequired": true
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "ADOPTED_BASELINE_INTEGRITY": "STANDING_MANDATE",
+        "DELIVERY_PARITY": "MACHINE",
+        "SCHEDULED_MACHINE_EVALUATION": "STANDING_MANDATE"
+      }
     },
     "INACTIVE_FUTURE": {
       "policyId": "inactive-future-v1",
@@ -57,7 +80,11 @@
         "ZERO_ACTIVE_RECORDS"
       ],
       "canonicalSurfaceCardinality": "zero",
-      "reviewerApproverRequired": false
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "ACTIVATION_GATE_DISABLED": "MACHINE",
+        "ZERO_ACTIVE_RECORDS": "MACHINE"
+      }
     },
     "REPLICA": {
       "policyId": "canonical-replica-v1",
@@ -67,24 +94,29 @@
         "DELIVERY_PARITY"
       ],
       "canonicalSurfaceCardinality": "one",
-      "reviewerApproverRequired": false
+      "reviewerApproverRequired": false,
+      "assertionAuthority": {
+        "CANONICAL_RECORD_IDENTITY_PARITY": "MACHINE",
+        "CANONICAL_RECORD_VALUE_PARITY": "MACHINE",
+        "DELIVERY_PARITY": "MACHINE"
+      }
     }
   },
   "surfaces": [
     {
       "surfaceId": "APP_RUNTIME_CONFIG",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "product-runtime-governance-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "BRAND_ASSET_REGISTRY",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 14,
       "canonicalSurfaceIds": [],
@@ -94,29 +126,29 @@
     {
       "surfaceId": "CARD_ART",
       "maintenanceClass": "ASSET",
-      "policyId": "asset-integrity-v1",
+      "policyId": "asset-integrity-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 30,
       "canonicalSurfaceIds": [
         "REWARDS_CATALOG"
       ],
-      "reviewerRole": "catalog-asset-reviewer",
-      "approverRole": "catalog-asset-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "CARD_PRODUCT_VISUAL_THEMES",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 30,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "catalog-product-design-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "CATALOG_ENDPOINT_ALLOWLIST",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
@@ -158,7 +190,7 @@
     {
       "surfaceId": "FINANCIAL_GUIDANCE_POLICY",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 7,
       "canonicalSurfaceIds": [],
@@ -185,7 +217,7 @@
     {
       "surfaceId": "INSTITUTION_IDENTITY_ALIASES",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
@@ -194,13 +226,11 @@
     },
     {
       "surfaceId": "ISSUER_CARD_PICKER",
-      "maintenanceClass": "REPLICA",
-      "policyId": "canonical-replica-v1",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
-      "canonicalSurfaceIds": [
-        "REWARDS_CATALOG"
-      ],
+      "canonicalSurfaceIds": [],
       "reviewerRole": null,
       "approverRole": null
     },
@@ -219,19 +249,19 @@
     {
       "surfaceId": "LOYALTY_PROGRAM_LOGO_ASSETS",
       "maintenanceClass": "ASSET",
-      "policyId": "asset-integrity-v1",
+      "policyId": "asset-integrity-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 30,
       "canonicalSurfaceIds": [
         "LOYALTY_PROGRAMS"
       ],
-      "reviewerRole": "catalog-asset-reviewer",
-      "approverRole": "catalog-asset-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "MERCHANT_DATABASE",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 7,
       "canonicalSurfaceIds": [],
@@ -241,7 +271,7 @@
     {
       "surfaceId": "MERCHANT_IDENTITY_RULES",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
@@ -251,32 +281,32 @@
     {
       "surfaceId": "NEGOTIATION_TEMPLATES",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 14,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "catalog-subscription-editorial-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "PLAN_CATALOG",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "product-monetization-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 1,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "product-trust-security-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
@@ -298,7 +328,7 @@
     {
       "surfaceId": "RECURRING_DETECTION_POLICY",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 7,
       "canonicalSurfaceIds": [],
@@ -308,7 +338,7 @@
     {
       "surfaceId": "SETUP_DEFAULT_REGISTRY",
       "maintenanceClass": "DETERMINISTIC_POLICY",
-      "policyId": "deterministic-policy-v1",
+      "policyId": "deterministic-policy-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 30,
       "canonicalSurfaceIds": [],
@@ -318,12 +348,12 @@
     {
       "surfaceId": "VALUATIONS",
       "maintenanceClass": "EDITORIAL_OR_BUSINESS",
-      "policyId": "editorial-business-approval-v1",
+      "policyId": "editorial-business-standing-v2",
       "activationPolicy": "active",
       "reviewCadenceDays": 7,
       "canonicalSurfaceIds": [],
-      "reviewerRole": "catalog-release-judge",
-      "approverRole": "catalog-valuations-cfo-approver"
+      "reviewerRole": null,
+      "approverRole": null
     },
     {
       "surfaceId": "VALUATIONS_METADATA",

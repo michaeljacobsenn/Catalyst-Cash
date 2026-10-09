@@ -479,13 +479,13 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [activeOffers, categorizedTransactions]
   );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, activeCreditCards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules, cardIncentives }),
-    [filtered, activeCreditCards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules, cardIncentives]
+    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules, cardIncentives }),
+    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules, cardIncentives]
   );
   const { reviewTransactions, ledgerReviewMode, reviewModeActive, reviewModeGated, exitReviewMode } = useLedgerRewardReviewMode({
     ledgerFilter: ledgerFilter ?? navigationLedgerFilter,
     categorizedTransactions,
-    cards: activeCreditCards,
+    cards,
     customValuations: financialConfig?.customValuations,
     activeOffers: trackedActiveOffers,
     merchantCategoryRules,

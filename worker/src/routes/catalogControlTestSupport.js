@@ -1,5 +1,8 @@
 import { vi } from "vitest";
 import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../../shared/catalogSigningKeys.js";
+import {
   CatalogControlD1,
   TEST_COMPLETED_MS,
 } from "./catalogControlD1TestSupport.js";
@@ -35,6 +38,22 @@ export const TEST_COMPLETED_AT = new Date(testCompletedMs).toISOString();
 export const TEST_STARTED_AT = new Date(testCompletedMs - 10 * 60 * 1000).toISOString();
 export const TEST_EPOCH = TEST_STARTED_AT.slice(0, 10);
 export const DEFAULT_ATTEMPT_ID = "watcher-test-default-attempt";
+export const PUBLIC_CATALOG_CANONICAL_HASH = "7".repeat(64);
+export function makeRecordControlFixture() {
+  return Object.freeze({
+    releaseId: "catalog-record-release-test-0001",
+    bundleCanonicalHash: "8".repeat(64),
+    manifestBytesHash: "9".repeat(64),
+    planCanonicalHash: "a".repeat(64),
+    controlContractHash: "b".repeat(64),
+    enforcementBundleHash: "c".repeat(64),
+  });
+}
+export const RUNTIME_VERSION = Object.freeze({
+  id: "11111111-1111-4111-8111-111111111111",
+  tag: "catalog-test-v1",
+  timestamp: TEST_COMPLETED_AT,
+});
 export const FAKE_NOW = new Date(testCompletedMs + 60_000);
 export const EXPECTED = {
   appSnapshotCommit: APP_SNAPSHOT_COMMIT,
@@ -73,6 +92,18 @@ export const EXPECTED = {
   adapterCurrent: true,
 };
 export const BINDING_ENV = {
+  CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: PUBLIC_CATALOG_CANONICAL_HASH,
+  CATALOG_RECORD_CONTROL_RELEASE_ID: makeRecordControlFixture().releaseId,
+  CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH:
+    makeRecordControlFixture().bundleCanonicalHash,
+  CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH: makeRecordControlFixture().manifestBytesHash,
+  CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH: makeRecordControlFixture().planCanonicalHash,
+  CATALOG_RECORD_CONTROL_CONTRACT_HASH: makeRecordControlFixture().controlContractHash,
+  CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH:
+    makeRecordControlFixture().enforcementBundleHash,
+  CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+  CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "A".repeat(120),
+  CF_VERSION_METADATA: RUNTIME_VERSION,
   CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: EXPECTED.appSnapshotCommit,
   CATALOG_CONTROL_RELEASE_ID: EXPECTED.releaseId,
   CATALOG_CONTROL_RELEASE_VERIFIED_AT: EXPECTED.verifiedAt,
@@ -346,6 +377,37 @@ function requestFor(path, options = {}) {
   return new Request("https://example.invalid" + path, options);
 }
 
+let statusSigningPromise = null;
+
+async function exportBase64Url(format, key) {
+  return Buffer.from(await crypto.subtle.exportKey(format, key))
+    .toString("base64url");
+}
+
+export async function getCatalogControlStatusTestSigning() {
+  if (!statusSigningPromise) {
+    statusSigningPromise = (async () => {
+      const pair = await crypto.subtle.generateKey(
+        { name: "ECDSA", namedCurve: "P-256" },
+        true,
+        ["sign", "verify"],
+      );
+      const privateKeyPkcs8 = await exportBase64Url("pkcs8", pair.privateKey);
+      const publicKeySpki = await exportBase64Url("spki", pair.publicKey);
+      return Object.freeze({
+        env: Object.freeze({
+          CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+          CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: privateKeyPkcs8,
+        }),
+        pinnedKeys: Object.freeze({
+          [ACTIVE_CATALOG_SIGNING_KEY_ID]: publicKeySpki,
+        }),
+      });
+    })();
+  }
+  return statusSigningPromise;
+}
+
 export async function callRoute({
   db = new CatalogControlD1(),
   body,
@@ -354,6 +416,7 @@ export async function callRoute({
   token = path.endsWith("/status") ? STATUS_AUTH_VALUE : AUTH_VALUE,
   env = {},
   signHeartbeat = true,
+  statusAttestationOptions = {},
 } = {}) {
   const requestBody = signHeartbeat &&
     path.endsWith("/heartbeat") &&
@@ -369,6 +432,9 @@ export async function callRoute({
     headers,
     body: requestBody === undefined ? undefined : JSON.stringify(requestBody),
   });
+  const statusSigning = path.endsWith("/status")
+    ? await getCatalogControlStatusTestSigning()
+    : { env: {}, pinnedKeys: {} };
   const response = await handleCatalogControlRoute({
     request,
     url: new URL(request.url),
@@ -378,9 +444,14 @@ export async function callRoute({
       CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
       DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL,
       ...BINDING_ENV,
+      ...statusSigning.env,
       ...env,
     },
     workerLog: vi.fn(),
+    statusAttestationOptions: {
+      pinnedCatalogPublicKeys: statusSigning.pinnedKeys,
+      ...statusAttestationOptions,
+    },
   });
   return { response, db };
 }

@@ -1090,7 +1090,7 @@ function CatalogOfferRow({
     <div data-rewards-list-row="catalog-offer" style={rewardsCompactBrowseRowStyle}>
       <div style={rewardsCatalogRowHeaderStyle}>
         <div style={rewardsCatalogRowIdentityStyle}>
-          <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
+          <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} imageLoading="lazy" style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{catalogOffer.displayTitle || catalogOffer.title || target}</div>
             <div style={{ fontSize: 10.5, fontWeight: 850, color: T.status.green, marginTop: 2 }}>

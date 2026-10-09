@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-record-supersession",
+  "supersessionId": "catalog-record-supersession-v19.8",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/record-supersession-v19.7.json",
+    "rawSha256": "06499af3e61e2625fcd8f9996870b26f9f75381aaf142be384180c0a9f978290",
+    "canonicalHash": "274f585ed964f00e0e8cbf2a979e6e8285e18cd2b4c331418e1d3970cbb278e6",
+    "targetExternalRecordCount": 2057
+  },
+  "selector": {
+    "surfaceId": "PUBLIC_WELCOME_BONUSES",
+    "selectorId": "public-welcome-bonuses-v1",
+    "tombstoneCohortId": "retired-public-welcome-bonuses",
+    "predecessorPins": {
+      "expectedCount": 169,
+      "expectedIdHash": "1e035c062be5072e152e32bffe294a3372b734d30bf88842cf614ca11833cc26",
+      "tombstoneRecordIds": [
+        "bonus:amex-delta-gold-80000-2000-180",
+        "bonus:amex-delta-gold-business-60000-4000-180",
+        "bonus:amex-delta-platinum-90000-3000-180",
+        "bonus:amex-delta-platinum-business-70000-6000-180",
+        "bonus:amex-delta-reserve-100000-5000-180",
+        "bonus:amex-delta-reserve-business-80000-10000-180",
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-aeroplan-60000-3000-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ihg-premier-140000-3000-90",
+        "bonus:chase-ihg-premier-business-140000-4000-90",
+        "bonus:chase-ihg-traveler-80000-2000-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-southwest-premier-business-60000-3000-90",
+        "bonus:chase-united-business-100000-5000-90",
+        "bonus:chase-united-club-business-100000-5000-90",
+        "bonus:chase-united-club-infinite-80000-5000-90",
+        "bonus:chase-united-explorer-50000-3000-90",
+        "bonus:chase-united-gateway-30000-1000-90",
+        "bonus:chase-united-quest-60000-4000-90",
+        "bonus:chase-world-of-hyatt-45000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:navy-federal-flagship-35000-3500-90",
+        "bonus:td-business-solutions-400-3000-90",
+        "bonus:us-bank-altitude-connect-20000-1000-90",
+        "bonus:us-bank-altitude-go-20000-1000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:us-bank-cash-plus-250-1000-90",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "96de94a4728bf1ab31185480ac661611c63ad6dbb3d6f913fe69d2e0ed90cb9f"
+    },
+    "successorPins": {
+      "expectedCount": 171,
+      "expectedIdHash": "d0845cc6c9999037e10b1990c8ea21b42b1e2333debe30b88c29a62760739363",
+      "tombstoneRecordIds": [
+        "bonus:amex-delta-gold-80000-2000-180",
+        "bonus:amex-delta-gold-business-60000-4000-180",
+        "bonus:amex-delta-platinum-90000-3000-180",
+        "bonus:amex-delta-platinum-business-70000-6000-180",
+        "bonus:amex-delta-reserve-100000-5000-180",
+        "bonus:amex-delta-reserve-business-80000-10000-180",
+        "bonus:amex-gold-100000-6000-180",
+        "bonus:amex-marriott-bevy-135000-7000-180",
+        "bonus:amex-marriott-brilliant-150000-8000-180",
+        "bonus:andrews-titanium-10000-1500-90",
+        "bonus:barclays-princess-20000-1000-90",
+        "bonus:capital-one-savor-250-500-90",
+        "bonus:chase-aeroplan-60000-3000-90",
+        "bonus:chase-freedom-flex-200-500-90",
+        "bonus:chase-ihg-premier-140000-3000-90",
+        "bonus:chase-ihg-premier-business-140000-4000-90",
+        "bonus:chase-ihg-traveler-80000-2000-90",
+        "bonus:chase-ink-business-cash-1000-8000-120",
+        "bonus:chase-ink-business-unlimited-1000-8000-120",
+        "bonus:chase-marriott-bonvoy-bold-60000-1000-90",
+        "bonus:chase-sapphire-preferred-100000-5000-90",
+        "bonus:chase-southwest-premier-business-60000-3000-90",
+        "bonus:chase-united-business-100000-5000-90",
+        "bonus:chase-united-club-business-100000-5000-90",
+        "bonus:chase-united-club-infinite-80000-5000-90",
+        "bonus:chase-united-explorer-50000-3000-90",
+        "bonus:chase-united-gateway-30000-1000-90",
+        "bonus:chase-united-quest-60000-4000-90",
+        "bonus:chase-world-of-hyatt-45000-5000-90",
+        "bonus:chase-world-of-hyatt-business-60000-5000-90",
+        "bonus:navy-federal-flagship-35000-3500-90",
+        "bonus:td-business-solutions-400-3000-90",
+        "bonus:us-bank-altitude-connect-20000-1000-90",
+        "bonus:us-bank-altitude-go-20000-1000-90",
+        "bonus:us-bank-business-altitude-connect-75000-6000-180",
+        "bonus:us-bank-cash-plus-250-1000-90",
+        "bonus:wells-fargo-active-cash-200-500-90"
+      ],
+      "tombstoneExpectedIdHash": "0791b4d18e8973ba6fa2ed9e8af5a165422b867ae84e04ac787cb22974bf492b"
+    }
+  },
+  "supersessions": [
+    {
+      "retiredRecordId": "bonus:amex-marriott-brilliant-150000-8000-180",
+      "replacementRecordId": "bonus:amex-marriott-brilliant-100000-6000-180",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-full-source-research/marriott-amex-current-product-dom-ownership-828508015ad5100b88b3a51c1b83cd3e.html",
+        "sha256": "0cacee8a555c32e915f997567f1120cb37a80a4b5a7673e373e0adb14ec261d6"
+      }
+    },
+    {
+      "retiredRecordId": "bonus:amex-marriott-bevy-135000-7000-180",
+      "replacementRecordId": "bonus:amex-marriott-bevy-85000-5000-180",
+      "retiredAs": "RECORD_TOMBSTONE",
+      "evidence": {
+        "kind": "retained-official-source-package",
+        "package": "Testing and QA/github-synchronization-20261003/source-full-source-research/marriott-amex-current-product-dom-ownership-828508015ad5100b88b3a51c1b83cd3e.html",
+        "sha256": "0cacee8a555c32e915f997567f1120cb37a80a4b5a7673e373e0adb14ec261d6"
+      }
+    }
+  ],
+  "reconciliation": {
+    "sourceExternalRecordCount": 2057,
+    "unchangedRecordCount": 2055,
+    "retiredRecordCount": 2,
+    "replacementRecordCount": 2,
+    "targetExternalRecordCount": 2059,
+    "removedRecordCount": 0
+  },
+  "artifactCanonicalHash": "1aa527a33457edb788146f69e6bce142b4239402789f9f9450d9bb8fe810ee44"
+}

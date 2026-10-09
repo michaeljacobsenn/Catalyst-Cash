@@ -1,3 +1,5 @@
+import { assertionAuthority } from "./catalog-maintenance-authority-modes.mjs";
+import { requireProtectedStandingBaseline, standingArtifactHash } from "./catalog-standing-release.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -267,6 +269,9 @@ function targetForSurface({ root, row, summary, surface, surfaceById, contractBy
     approverRole: row.approverRole,
     reviewerApproverRequired: classPolicy.reviewerApproverRequired,
     requiredAssertions: Object.freeze([...classPolicy.requiredAssertions]),
+    ...(classPolicy.assertionAuthority ? { assertionAuthority: classPolicy.assertionAuthority,
+      standingArtifactHash: standingArtifactHash({ surfaceId: row.surfaceId, fileBindings,
+        sourceFileSetHash: descriptor.sourceFileSetHash }) } : {}),
     gateContractHash: summary.gateContractHash,
     targetKind: descriptor.targetKind,
     maintainedValueHash: sha256Canonical(descriptor),
@@ -286,6 +291,8 @@ function publicTarget(target) {
     approverRole: target.approverRole,
     reviewerApproverRequired: target.reviewerApproverRequired,
     requiredAssertions: [...target.requiredAssertions],
+    ...(target.assertionAuthority ? { assertionAuthority: target.assertionAuthority,
+      standingArtifactHash: target.standingArtifactHash } : {}),
     gateContractHash: target.gateContractHash,
     targetKind: target.targetKind,
     maintainedValueHash: target.maintainedValueHash,
@@ -317,6 +324,7 @@ export function buildNonExternalMaintenanceTargetSet({
   policyContract,
   policy,
   contract = null,
+  standingAuthority = null,
 } = {}) {
   if (!isNonBlank(root, 4096)) fail("root is required");
   assertTargetInputs({ policyContract, policy });
@@ -385,6 +393,7 @@ export function buildNonExternalMaintenanceTargetSet({
     targets,
     targetSetHash,
     originBindings,
+    standingAuthority,
   });
   return publicValue;
 }
@@ -400,15 +409,30 @@ export function describeNonExternalMaintenanceProofRequirements(targetSet) {
     targetKind: target.targetKind,
     maintainedValueHash: target.maintainedValueHash,
     assertion,
+    reviewCadenceDays: target.reviewCadenceDays,
     targetSetHash: internal.targetSetHash,
     reviewerRole: target.reviewerRole,
     approverRole: target.approverRole,
-    reviewerApproverRequired: target.reviewerApproverRequired,
+    reviewerApproverRequired: assertionAuthority({ ...target, assertion }) === "INDEPENDENT_HUMAN_REVIEW",
+    ...(target.assertionAuthority ? { authorityMode: assertionAuthority({ ...target, assertion }),
+      standingArtifactHash: target.standingArtifactHash } : {}),
   })));
 }
 
 function proofKey(surfaceId, assertion) {
   return String(surfaceId) + "\u0000" + String(assertion);
+}
+
+function validateStandingProof(requirement, body, now) {
+  const expected = requireProtectedStandingBaseline({
+    capability: requirement.standingAuthority, root: requirement.root, now,
+    surfaceId: requirement.surfaceId, maintenanceClass: requirement.maintenanceClass,
+    maintainedValueHash: requirement.maintainedValueHash, gateContractHash: requirement.gateContractHash,
+    artifactHash: requirement.standingArtifactHash,
+  });
+  for (const [key, value] of Object.entries(expected)) {
+    if (body[key] !== value) fail("standing proof authority binding mismatch: " + key);
+  }
 }
 
 function validateEvidence(evidence, requirement, field) {
@@ -428,7 +452,8 @@ function validateEvidence(evidence, requirement, field) {
   }
   const { artifactHash, ...bodyBase } = isPlainObject(body) ? body : {};
   if (!isPlainObject(body)
-    || !exactKeys(body, EVIDENCE_BODY_KEYS)
+    || !exactKeys(body, requirement.authorityMode === "STANDING_MANDATE"
+      ? [...EVIDENCE_BODY_KEYS, "mandateHash", "authorityHash", "ownerAdoptedAt"] : EVIDENCE_BODY_KEYS)
     || !isHash(artifactHash)
     || artifactHash !== sha256Canonical(bodyBase)
     || body.schemaVersion !== NON_EXTERNAL_MAINTENANCE_PROOF_SCHEMA_VERSION
@@ -443,6 +468,9 @@ function validateEvidence(evidence, requirement, field) {
     || !isNonBlank(body.verifier, 256)
     || canonicalProofBytes(body).toString("utf8") !== evidence.body) {
     fail(field + ".evidence.body must be one exact target-bound self-hashed verification result");
+  }
+  if (requirement.authorityMode === "STANDING_MANDATE") {
+    validateStandingProof(requirement, body, requirement.validatedAt);
   }
 }
 
@@ -469,6 +497,12 @@ function validateIndependentReview(document, requirement, generatedAt, field) {
     || Date.parse(document.approval.approvedAt) > Date.parse(generatedAt)) {
     fail(field + " is missing distinct proof-bound reviewer and approver ownership");
   }
+  // A fresh observation cannot renew an expired scheduled human review.
+  if (requirement.assertion === "SCHEDULED_REVIEW"
+    && Date.parse(generatedAt) - Date.parse(document.reviewer.reviewedAt)
+      >= requirement.reviewCadenceDays * DAY_MS) {
+    fail(field + " has a stale scheduled review");
+  }
 }
 
 function validateProofDocument(document, requirement, generatedAt, field) {
@@ -488,7 +522,7 @@ function validateProofDocument(document, requirement, generatedAt, field) {
     fail(field + " does not bind the exact surface, policy, assertion, and maintained target");
   }
   validateIndependentReview(document, requirement, generatedAt, field);
-  validateEvidence(document.evidence, requirement, field);
+  validateEvidence(document.evidence, { ...requirement, validatedAt: generatedAt }, field);
 }
 
 function decodeProofArtifacts(artifacts, requirements, generatedAt) {
@@ -545,6 +579,13 @@ function decodeProofArtifacts(artifacts, requirements, generatedAt) {
   return { proofByKey, proofByHash };
 }
 
+function receiptExpiry(target, observedAt, proofResolution) {
+  const review = proofResolution.proofByKey.get(proofKey(target.surfaceId, "SCHEDULED_REVIEW"));
+  const start = review ? Math.min(Date.parse(observedAt), Date.parse(review.document.reviewer.reviewedAt))
+    : Date.parse(observedAt);
+  return new Date(start + target.reviewCadenceDays * DAY_MS).toISOString();
+}
+
 function validateReceipt(receipt, target, proofResolution, usedProofHashes, field) {
   if (!isPlainObject(receipt)
     || !exactKeys(receipt, RECEIPT_KEYS)
@@ -558,9 +599,7 @@ function validateReceipt(receipt, target, proofResolution, usedProofHashes, fiel
     || receipt.approverRole !== target.approverRole) {
     fail(field + " does not bind its exact census-derived target");
   }
-  const expectedExpiry = new Date(
-    Date.parse(receipt.observedAt) + target.reviewCadenceDays * DAY_MS,
-  ).toISOString();
+  const expectedExpiry = receiptExpiry(target, receipt.observedAt, proofResolution);
   if (receipt.expiresAt !== expectedExpiry) fail(field + " expiry is not policy-derived");
   if (!Array.isArray(receipt.assertions)
     || canonicalJson(receipt.assertions.map((assertion) => assertion?.assertion))
@@ -589,11 +628,14 @@ function expectedRequirements(targetInternal) {
       ...publicTarget(target),
       assertion,
       targetSetHash: targetInternal.targetSetHash,
+      reviewerApproverRequired: assertionAuthority({ ...target, assertion }) === "INDEPENDENT_HUMAN_REVIEW",
+      authorityMode: assertionAuthority({ ...target, assertion }),
+      standingAuthority: targetInternal.standingAuthority, root: targetInternal.root,
     })));
 }
 
-function packageFromProofDocuments(targetInternal, generatedAt, proofDocuments) {
-  const expected = expectedRequirements(targetInternal);
+function packageFromProofDocuments(targetInternal, generatedAt, proofDocuments,
+  expected = expectedRequirements(targetInternal)) {
   if (!Array.isArray(proofDocuments) || proofDocuments.length !== expected.length) {
     fail("exactly one proof document is required for every policy assertion");
   }
@@ -623,10 +665,10 @@ function packageFromProofDocuments(targetInternal, generatedAt, proofDocuments) 
   return { artifacts, proofResolution };
 }
 
-function brandBridge(bundle, targetInternal, proofResolution) {
+function brandBridge(bundle, targetInternal, proofResolution, assertionOnly = false) {
   const publicValue = Object.freeze({
     schemaVersion: NON_EXTERNAL_MAINTENANCE_PROOF_SCHEMA_VERSION,
-    type: BRIDGE_TYPE,
+    type: assertionOnly ? "validated-maintenance-assertion-observations" : BRIDGE_TYPE,
     generatedAt: bundle.generatedAt,
     policyContractHash: bundle.policyContractHash,
     targetSetHash: bundle.targetSetHash,
@@ -645,6 +687,9 @@ function brandBridge(bundle, targetInternal, proofResolution) {
       document: structuredClone(document),
     })),
     targets: targetInternal.targets.map(publicTarget),
+    assertionOnly,
+    authorityRequirements: expectedRequirements(targetInternal).filter((row) =>
+      row.authorityMode === "STANDING_MANDATE" && proofResolution.proofByKey.has(proofKey(row.surfaceId, row.assertion))),
   });
   return publicValue;
 }
@@ -714,9 +759,7 @@ export function buildNonExternalMaintenanceProofBridge({
     gateContractHash: target.gateContractHash,
     maintainedValueHash: target.maintainedValueHash,
     observedAt: generatedAt,
-    expiresAt: new Date(
-      Date.parse(generatedAt) + target.reviewCadenceDays * DAY_MS,
-    ).toISOString(),
+    expiresAt: receiptExpiry(target, generatedAt, built.proofResolution),
     reviewerRole: target.reviewerRole,
     approverRole: target.approverRole,
     assertions: target.requiredAssertions.map((assertion) => ({
@@ -743,13 +786,27 @@ export function buildNonExternalMaintenanceProofBridge({
   }, { targetSet, asOf: generatedAt });
 }
 
-export function resolveNonExternalMaintenanceProofBridge(bridge, { root } = {}) {
+export function resolveNonExternalMaintenanceProofBridge(bridge, { root, asOf } = {}) {
   if (!PROOF_BRIDGES.has(bridge)) {
     fail("receipts must be a validated hash-closed proof bridge capability");
   }
   const internal = PROOF_BRIDGE_INTERNALS.get(bridge);
   if (!isNonBlank(root, 4096)) fail("root is required to revalidate the authoritative target files");
   verifyOriginBindings(root, internal);
+  if (internal.assertionOnly && asOf !== undefined) {
+    if (!isCanonicalIso(asOf)) fail("invalid consumption time");
+    for (const proof of internal.proofs) {
+      const target = internal.targets.find((row) => row.surfaceId === proof.document.surfaceId);
+      const observed = Date.parse(proof.document.observedAt);
+      if (observed > Date.parse(asOf)
+        || Date.parse(asOf) >= observed + target.reviewCadenceDays * DAY_MS) fail("proof observation expired or from future");
+    }
+  }
+  for (const requirement of internal.authorityRequirements) {
+    const proof = internal.proofs.find((item) => item.document.surfaceId === requirement.surfaceId
+      && item.document.assertion === requirement.assertion);
+    validateStandingProof({ ...requirement, root }, JSON.parse(proof.document.evidence.body), asOf);
+  }
   return {
     policyContractHash: bridge.policyContractHash,
     targetSetHash: bridge.targetSetHash,
@@ -764,5 +821,26 @@ export function serializeNonExternalMaintenanceProofBridge(bridge) {
   if (!PROOF_BRIDGES.has(bridge)) {
     fail("bridge must be a validated hash-closed proof capability");
   }
+  if (PROOF_BRIDGE_INTERNALS.get(bridge).assertionOnly) fail("assertion observations are not a receipt bundle");
   return structuredClone(PROOF_BRIDGE_INTERNALS.get(bridge).bundle);
+}
+
+/** Validate selected real proofs without supplying unrelated assertions or issuing receipts. */
+export function buildNonExternalMaintenanceAssertionBridge({ targetSet, generatedAt, proofDocuments }) {
+  const internal = requireTargetSet(targetSet);
+  if (!isCanonicalIso(generatedAt) || !Array.isArray(proofDocuments) || proofDocuments.length === 0) {
+    fail("assertion observations require a time and nonempty proof list");
+  }
+  verifyOriginBindings(internal.root, internal);
+  const keys = new Set(proofDocuments.map((value) => {
+    const document = JSON.parse(normalizedBytes(value).toString("utf8"));
+    return proofKey(document.surfaceId, document.assertion);
+  }));
+  const expected = expectedRequirements(internal).filter((row) => keys.has(proofKey(row.surfaceId, row.assertion)));
+  const built = packageFromProofDocuments(internal, generatedAt, proofDocuments, expected);
+  const bundle = { generatedAt, policyContractHash: internal.policyContractHash,
+    targetSetHash: internal.targetSetHash, receiptCount: 0, proofCount: built.artifacts.length,
+    receipts: [], artifacts: built.artifacts };
+  return brandBridge({ ...bundle, bundleCanonicalHash: sha256Canonical(bundle) },
+    internal, built.proofResolution, true);
 }

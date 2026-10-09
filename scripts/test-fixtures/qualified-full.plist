@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.catalystcash.catalog-control</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19/tools/run-control-cycle.mjs</string>
+    <string>--release-bundle</string>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19/governed-release/current</string>
+    <string>--release-binding</string>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19/governed-release/current/release-binding.json</string>
+    <string>--expected-app-commit</string>
+      <string>c959c2ab9b29199f9a0847285bcd1c30d7d9e013</string>
+    <string>--max-bundle-age-seconds</string>
+    <string>604800</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/source-watcher-v19</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CC_REPO</key>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/catalog-control-app-v19</string>
+    <key>WATCHER_STATE_DIR</key>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19</string>
+    <key>CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH</key>
+    <string>/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-trust-store.json</string>
+    <key>CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256</key>
+    <string>945d98ec33d674369e15bdc8b44e849f11d0435e1dff2a520d6961790f1d8072</string>
+    <key>CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH</key>
+    <string>/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/official-host-role-trust-store.json</string>
+    <key>CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256</key>
+    <string>19d3c1ad572cd8cdcbcec51300f82df4a70ad7adba08f35c761bb6324818f854</string>
+    <key>CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH</key>
+    <string>/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities/watcher-transport-signing-credential.json</string>
+    <key>CATALOG_CONTROL_HEARTBEAT_URL</key>
+    <string>https://catalystcash-api.portfoliopro-app.workers.dev/api/admin/catalog-control/heartbeat</string>
+    <key>CATALOG_CONTROL_HEARTBEAT_TOKEN_FILE</key>
+    <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19/secrets/heartbeat-token</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19/logs/stdout.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/michaeljacobsen/.codex/automations/catalyst-cash-catalog-refresh/trust/catalog/control-v19/logs/stderr.log</string>
+</dict>
+</plist>

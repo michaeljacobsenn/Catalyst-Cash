@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { resolveCompiledNativeRecordBindings } from "./rewards-native-record-consumer-compiler.mjs";
+import { resolveAuthenticatedRewardsConsumerEvidence } from "./rewards-record-consumer-preparation.mjs";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +18,10 @@ import {
   stableHash,
   validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
+import {
+  SUPPORTED_PARSERS,
+  SUPPORTED_VALUE_TYPES,
+} from "./catalog-record-value-extractors.mjs";
 import { evaluateNonExternalMaintenance } from "./catalog-non-external-maintenance.mjs";
 import { auditRecordMaintenanceReclassification } from "./catalog-record-maintenance-reclassification.mjs";
 import {
@@ -34,6 +40,7 @@ import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "../src/modules/rewardsEvidenceReceipt.js";
+import { overlayCatalogRecordRows } from "./catalog-record-proposed-records.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DAY_MS = 86_400_000;
@@ -43,6 +50,8 @@ const VERIFIED = "VERIFIED";
 const EVIDENCE_DEBT = "EVIDENCE_DEBT";
 const INACCESSIBLE = "INACCESSIBLE";
 const EVIDENCE_STATES = Object.freeze([VERIFIED, EVIDENCE_DEBT, INACCESSIBLE]);
+export const requiresAuthenticatedNativeRecordProof = (surfaceId) =>
+  surfaceId === "REWARDS_CATALOG" || surfaceId === "ROTATING_CATEGORIES";
 const BINDING_KEYS = Object.freeze([
   "schemaVersion",
   "adapterId",
@@ -59,12 +68,16 @@ const BINDING_KEYS = Object.freeze([
   "officialHostAttestations",
 ]);
 const ASSERTION_KEYS = Object.freeze([
+  "entityKey",
+  "fieldPath",
+  "parser",
   "proofUnit",
   "valueHash",
   "sourceIndex",
   "sourceContentHash",
   "locator",
   "locatorHash",
+  "valueType",
 ]);
 const SOURCE_KEYS = Object.freeze([
   "url",
@@ -257,6 +270,26 @@ export function validateRecordEvidenceBinding({
       })) {
         errors.push(field + ":CONTENT_LOCATOR_HASH_MISMATCH");
       }
+      // The parser and value type are part of the binding, not decoration. This
+      // validator sees the binding but not the source bytes, so it insists the
+      // extraction the bridge performed used a parser the contract supports;
+      // anything else is evidence debt rather than a soft pass.
+      if (!SUPPORTED_PARSERS.includes(assertion.parser)) {
+        errors.push(field + ":UNSUPPORTED_EXTRACTION_PARSER");
+      }
+      if (!SUPPORTED_VALUE_TYPES.includes(assertion.valueType)) {
+        errors.push(field + ":UNSUPPORTED_EXTRACTION_VALUE_TYPE");
+      }
+      // The field the extraction resolved must be the field the adapter recipe
+      // requires for this proof unit, and the entity must be this record. An
+      // assertion that may address any field is how the right value from the
+      // wrong field passed.
+      if (assertion.fieldPath !== expected?.fieldPath) {
+        errors.push(field + ":ASSERTION_FIELD_PATH_MISMATCH");
+      }
+      if (assertion.entityKey !== record.recordId) {
+        errors.push(field + ":ASSERTION_ENTITY_MISMATCH");
+      }
     }
   }
   if (JSON.stringify([...actualProofUnits].sort())
@@ -337,6 +370,8 @@ function buildRewardsVerification({
     now: new Date(asOf),
     freshnessSlaDays,
     enforcePromotedGate: false,
+    // S3h (C-2): earlier generations resolve from the history store beside this root's artifact.
+    historyStorePaths: [path.join(root, "catalog/evidence/history")],
   });
   const artifactErrors = [...validation.structuralErrors];
   if (artifact.policy?.hostAttestationOwners?.reviewer !== OFFICIAL_HOST_ATTESTATION_OWNERS.reviewer
@@ -423,10 +458,24 @@ export async function buildCatalogRecordEvidence(options = {}) {
     root = DEFAULT_ROOT,
     asOf = new Date().toISOString(),
     receiptBridge = null,
+    nativeReceiptBridge = null,
+    authenticatedRewardsConsumerEvidence = null,
     inaccessibleRecords = [],
     maintenanceReceipts = [],
+    proposedRecords = [],
   } = options;
   if (!canonicalIso(asOf)) throw new TypeError("asOf must be a canonical ISO timestamp");
+  if (!Array.isArray(proposedRecords)) throw new TypeError("proposedRecords must be an array");
+  if (authenticatedRewardsConsumerEvidence !== null && nativeReceiptBridge !== null) {
+    throw new TypeError("choose one authenticated native or joined consumer evidence capability");
+  }
+  const joined = authenticatedRewardsConsumerEvidence === null ? null
+    : resolveAuthenticatedRewardsConsumerEvidence(authenticatedRewardsConsumerEvidence, asOf);
+  const nativeResolution = resolveCompiledNativeRecordBindings(joined?.nativeCapability ?? nativeReceiptBridge, asOf);
+  const nativeByKey = new Map(nativeResolution.bindings.map((binding) => [bindingKey(binding.surfaceId, binding.recordId), binding]));
+  const compilerOutcomeByKey = new Map((joined?.compilerOutcomes || []).map((outcome) => [
+    bindingKey("REWARDS_CATALOG", outcome.recordId), outcome,
+  ]));
   const bridgeResolution = resolveCatalogRecordReceiptBridge(receiptBridge);
   const receiptBindings = bridgeResolution.bindings;
   const extraction = await extractCatalogRecordSelectors({ root });
@@ -437,7 +486,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
     contract,
     selectorResults: extraction.selectorResults,
   });
-  const rawRecords = validation.rows;
+  const rawRecords = overlayCatalogRecordRows(validation.rows, proposedRecords);
   const maintenanceReclassification = await auditRecordMaintenanceReclassification({
     root,
     registry: extraction.registry,
@@ -518,6 +567,8 @@ export async function buildCatalogRecordEvidence(options = {}) {
       adapterContractHash: typedAdapterAudit.contractHash,
     });
     const binding = bindingByKey.get(key);
+    const nativeBinding = nativeByKey.get(key);
+    const compilerOutcome = compilerOutcomeByKey.get(key);
     const inaccessibleRecord = inaccessible.byKey.get(key);
     let state = EVIDENCE_DEBT;
     let reasonCodes = ["RECEIPT_MISSING"];
@@ -533,7 +584,38 @@ export async function buildCatalogRecordEvidence(options = {}) {
       }];
     } else if (!contractSystemHealthy) {
       reasonCodes = ["CATALOG_RECORD_CONTRACT_INVALID"];
+    } else if (nativeBinding) {
+      const sameRecord = nativeBinding.recordValueHash === sha256Canonical(record.value)
+        && nativeBinding.adapterId === proofPolicy.adapterId
+        && nativeBinding.adapterContractHash === proofPolicy.adapterContractHash
+        && nativeBinding.proofTargetHash === proofPolicy.proofTargetHash;
+      const expiresMs = Date.parse(nativeBinding.expiresAt);
+      if (!sameRecord || !Number.isFinite(expiresMs) || expiresMs <= Date.parse(asOf)) {
+        reasonCodes = ["AUTHENTICATED_NATIVE_RECORD_OR_LIFECYCLE_MISMATCH"];
+      } else {
+        state = VERIFIED;
+        reasonCodes = [];
+        evidence = [{
+          adapterId: nativeBinding.adapterId, adapterContractHash: nativeBinding.adapterContractHash,
+          observedAt: nativeBinding.observedAt, expiresAt: nativeBinding.expiresAt,
+          sourceUrls: nativeBinding.sources.map((source) => source.url).sort(),
+          contentHashes: nativeBinding.sources.map((source) => source.contentHash).sort(),
+          assertedFieldCount: nativeBinding.assertions.length,
+          authenticatedNativeBridgeHash: nativeResolution.bridgeHash,
+          nativeBindingHash: sha256Canonical(nativeBinding),
+          receiptRowHash: nativeResolution.receipt?.rows?.[record.value.cardKey]
+            ? sha256Canonical(nativeResolution.receipt.rows[record.value.cardKey])
+            : null,
+        }];
+      }
+    } else if (compilerOutcome?.runtimeBindingPrepared === false
+      && requiresAuthenticatedNativeRecordProof(record.surfaceId)) {
+      reasonCodes = [...new Set(compilerOutcome.reasonCodes)].sort();
     } else if (binding) {
+      if (requiresAuthenticatedNativeRecordProof(record.surfaceId)) {
+        reasonCodes = ["AUTHENTICATED_NATIVE_RECORD_PROOF_REQUIRED"];
+        if (rewardResult?.partialEvidence) evidence = [rewardResult.partialEvidence];
+      } else {
       const bindingErrors = validateRecordEvidenceBinding({
         binding,
         record,
@@ -557,6 +639,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
       } else {
         reasonCodes = bindingErrors;
         if (rewardResult?.partialEvidence) evidence = [rewardResult.partialEvidence];
+      }
       }
     } else if (rewardResult?.partialEvidence) {
       reasonCodes = rewardResult.errors;
@@ -589,7 +672,7 @@ export async function buildCatalogRecordEvidence(options = {}) {
       servingDisposition: state === VERIFIED ? "RECEIPT_BACKED" : "WITHHOLD",
       automaticMonetaryGuidanceEligible,
       tombstone: record.tombstone === true,
-      partialEvidence: Boolean(rewardResult?.partialEvidence),
+      partialEvidence: nativeBinding ? false : Boolean(rewardResult?.partialEvidence),
       evidence,
     };
   }).sort((left, right) =>

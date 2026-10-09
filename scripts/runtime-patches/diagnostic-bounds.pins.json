@@ -1,0 +1,118 @@
+{
+  "lib/fetch.mjs": {
+    "before": "310a173dadb6c688bf9da46513567382172c101f89498994e049ecffe200bba5",
+    "after": "c25402084d0a3a658aa8e175a2998afd473a94fa6f50540aa1e7b51d985224ce"
+  },
+  "lib/official-index-discovery.mjs": {
+    "before": null,
+    "after": "0565b2d45c943297537b6462488af87a708bcb5973404304b728fee7dc78284a"
+  },
+  "lib/request-admission.mjs": {
+    "before": null,
+    "after": "71b8fd98bb7704266979ed81b34a3acbff816d056bced6a6e4c6d22e51ebd8bf"
+  },
+  "lib/retention-health.mjs": {
+    "before": "84b0e9c4d23ebcda4908c89d381baf0fab8d49fb320083e883fd0b2d8f5040e7",
+    "after": "64123a6dedcb27de7ae0191cbe9541747b129a0255309d20cb99b62799608771"
+  },
+  "lib/retention.mjs": {
+    "before": "3cd89d976d1a137f1f5f0b66ee7776730366e5a4f986214ed72d8dce15c1bcd8",
+    "after": "919c56a37457e3d648ab20ef113664506f84d39d02490f535c72f58eefd2bd02"
+  },
+  "lib/secure-transport.mjs": {
+    "before": "25e02028ff71b2a8639de4d68a8f3c5f84d3cba9761f4d3d12359d5ba270669f",
+    "after": "3fd15e90823a5f77535b3590eced05a0aeabb6f579f14114bdd87423ff62625e"
+  },
+  "run.mjs": {
+    "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
+    "after": "b758c28274bc504e62e6849a3f56b7784c98f757eea026543347c34cad84f9b4"
+  },
+  "test/diagnostic-entry.test.mjs": {
+    "before": null,
+    "after": "2fb534f098983cded3ad909d0133c25174bc483e5bfbf828e891d2d8644d3e98"
+  },
+  "test/discovery-entry.test.mjs": {
+    "before": null,
+    "after": "c1726ec2827ab793499a04176906cfa3c946a8ea1863c23ffcc04b0a33102863"
+  },
+  "test/fixtures/admission-network.mjs": {
+    "before": null,
+    "after": "77e5442ae27964145946e873868a85ddb12d5d7041d362f6f4c69aa13ccdf389"
+  },
+  "test/fixtures/diagnostic-network.mjs": {
+    "before": null,
+    "after": "3abf85d9f8daf78386db327c839550c87622402619a1bc83e92e76bbe35466c9"
+  },
+  "test/fixtures/settlement-fault.mjs": {
+    "before": null,
+    "after": "260b127beb9f735b5258680ce1ac59f5ce812ad31a85c6b5a04383d5d3d8134c"
+  },
+  "test/full-admission-entry.test.mjs": {
+    "before": null,
+    "after": "30fc70bf92afde0c266adea85ca67365e46f7414b72d4606dca5b21ec76070b4"
+  },
+  "test/full-governed-entry.test.mjs": {
+    "before": null,
+    "after": "cd950245b2f396d11493558065bf8c6685c1eab10418b6ab94f3bc7b5641e0b4"
+  },
+  "test/governed-release.test.mjs": {
+    "before": "89b01475ee08b32bb13d10aa3f3e62a75c6a2ec8cf442ef7c40b27162908f720",
+    "after": "e3981db0233d6d07d0c9450bbf931d67ac939a6c1e51c0647bafb1cbd1fe7aab"
+  },
+  "test/helpers/governed-record-fixture.mjs": {
+    "before": null,
+    "after": "de9d4b58ae6defe40a06785beb0e07e940c24710ca9991e3faeb7ceb6cbad865"
+  },
+  "test/helpers/governed-release-fixture.mjs": {
+    "before": null,
+    "after": "8d10a04808591226b08f0b4dfe74b76fd8776918ae1e908d58f712186a42cc7a"
+  },
+  "test/official-index-discovery.test.mjs": {
+    "before": null,
+    "after": "e9222111290ad9ed4a48e81a3e6106e063099f202cd8a527347559c9ce0ea963"
+  },
+  "test/retention-health.test.mjs": {
+    "before": "ecf23bf169f383e5896a2019184158f99920b02d5cb78f2e81d5942bd71e1298",
+    "after": "084987d14d4bd96f61b52228c7952f222b02a79eaae00a7d36f53b1a74511ee7"
+  },
+  "test/retention-inflight-accounting.test.mjs": {
+    "before": null,
+    "after": "23593c7c315d48b163ccdd109f56e2581e284923e7a134fd96cc138ed51a025b"
+  },
+  "test/retention.test.mjs": {
+    "before": "591c20f111928c7c374b5cd00f42da3446fa31b3c6510a3238a4e33d088395f4",
+    "after": "ac1211a68a02c6d84287ae18b21f37e69294f41bd422f4142154e370a7be9371"
+  },
+  "test/run-capture.test.mjs": {
+    "before": "8211269c7eef847e8736cd4e909c1fd56ab948129a7123df513c20650b76df1d",
+    "after": "b0ab22cc789c6757b4f2e72f6337f437b4f49672a72422fb17bc5154669bd8ae"
+  },
+  "test/runtime-package-manifest.test.mjs": {
+    "before": "27cc30f6668f6bc3c84707933bf6b25adec93884dead58b46a04e49243ebd065",
+    "after": "fbc28a9d333c8577ba4b315c3d1a122e66a41f1fe0dd24bce3f3db1c36427b3d"
+  },
+  "tools/discover-official-index.mjs": {
+    "before": null,
+    "after": "729eebc0fb49d6c15491753be627a0fd6ebad72d66ae374b0cb8fec781a61c11"
+  },
+  "lib/control-plane.mjs": {
+    "before": "627fdfd6a3b1d67aaa054a3d795b57415101ce71ea2d956c1c3b38d4d59892fd",
+    "after": "0fd1a647d250049c87cb3998cc768774f838b7995794ebf2026669de057d8581"
+  },
+  "lib/native-thin-proof.mjs": {
+    "before": null,
+    "after": "b4133885e31f4c00f54064cf12c7ee87cc061d395323d7693bd836f03ac249e0"
+  },
+  "test/native-thin-proof.test.mjs": {
+    "before": null,
+    "after": "2f1603d03a3433c1213790cd2ca52128c84e5c5976dbd273e439de2a14275cb0"
+  },
+  "test/native-thin-entry.test.mjs": {
+    "before": null,
+    "after": "771287a55d174589a2ebaa7a48ff8d7156bf52b2e312b8b8d76f87cc666f4d9b"
+  },
+  "test/fixtures/native-thin-network.mjs": {
+    "before": null,
+    "after": "de8d270d7d77d344857ceccba53e0692268c922921889c9451b3e901ddcdf405"
+  }
+}

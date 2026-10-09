@@ -6,6 +6,7 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { computeFireProjection } from "../fire.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
+import { computeStreak, localIsoDate } from "../dateHelpers.js";
 import {
   getPlaidInvestmentSourceId,
   isManualHoldingExcluded,
@@ -242,7 +243,7 @@ export default function useDashboardData() {
       renewals,
       cards,
       portfolioMarketValue: advisoryInvestmentTotal,
-      asOfDate: current?.date || new Date().toISOString().split("T")[0],
+      asOfDate: current?.date || localIsoDate(),
     });
   }, [financialConfig, renewals, cards, advisoryInvestmentTotal, current?.date, current?.isTest]);
 
@@ -258,7 +259,7 @@ export default function useDashboardData() {
         cards,
         healthScore: current?.parsed?.healthScore?.score ?? null,
         auditStatus: current?.parsed?.status || "UNKNOWN",
-        todayStr: current?.date || new Date().toISOString().split("T")[0],
+        todayStr: current?.date || localIsoDate(),
       }),
     [
       portfolioMetrics?.spendableCash,
@@ -283,41 +284,12 @@ export default function useDashboardData() {
         cards,
         bankAccounts,
         dashboardMetrics,
-        asOfDate: current?.date || new Date().toISOString().split("T")[0],
+        asOfDate: current?.date || localIsoDate(),
       }),
     [safetySnapshot, financialConfig, renewals, cards, bankAccounts, dashboardMetrics, current?.date]
   );
 
-  // Weekly streak counter (existing)
-  const streak = useMemo(() => {
-    const realAudits = history.filter(a => !a.isTest);
-    if (!realAudits.length) return 0;
-    const getISOWeek = d => {
-      const dt = new Date(d);
-      dt.setHours(0, 0, 0, 0);
-      dt.setDate(dt.getDate() + 3 - ((dt.getDay() + 6) % 7));
-      const w1 = new Date(dt.getFullYear(), 0, 4);
-      return `${dt.getFullYear()}-W${String(1 + Math.round(((dt - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7)).padStart(2, "0")}`;
-    };
-    const weeks = [...new Set(realAudits.map(a => (a.date ? getISOWeek(a.date) : null)).filter(Boolean))]
-      .sort()
-      .reverse();
-    if (!weeks.length) return 0;
-    const currentWeek = getISOWeek(new Date().toISOString().split("T")[0]);
-    let count = 0;
-    const startWeek = weeks[0] === currentWeek ? currentWeek : weeks[0];
-    const checkDate = new Date(startWeek.slice(0, 4), 0, 1);
-    const weekNum = parseInt(startWeek.slice(6), 10);
-    checkDate.setDate(checkDate.getDate() + (weekNum - 1) * 7);
-    for (let i = 0; i < weeks.length && i < 52; i++) {
-      const expected = getISOWeek(checkDate.toISOString().split("T")[0]);
-      if (weeks.includes(expected)) {
-        count++;
-        checkDate.setDate(checkDate.getDate() - 7);
-      } else break;
-    }
-    return count;
-  }, [history]);
+  const streak = useMemo(() => computeStreak(history), [history]);
 
   // Daily No-Spend Streak
   const noSpendStreak = useMemo(() => {

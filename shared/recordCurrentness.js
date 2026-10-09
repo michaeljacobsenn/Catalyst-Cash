@@ -2,8 +2,12 @@ import {
   canonicalCatalogJson,
   isVerifiedCatalogEnvelope,
 } from "./catalogEnvelopeSignature.js";
+import { validateRewardsAvailabilityProjection } from "./recordAvailability.js";
+import { deriveRewardsAvailabilityRecords } from "./rewardsRecordIdentity.js";
+import { hashCatalogValueSync } from "./catalogValueHash.js";
 
 export const RECORD_CURRENTNESS_SCHEMA_VERSION = 1;
+export const RECORD_CURRENTNESS_SCHEMA_VERSION_PER_RECORD = 2;
 export const RECORD_CURRENTNESS_TYPE = "catalog-record-currentness";
 export const RECORD_CURRENTNESS_MAX_LIFETIME_MS = 25 * 60 * 60 * 1000;
 
@@ -77,6 +81,11 @@ const SECTION_KEYS = Object.freeze([
   "surfaceStates",
   "withheldRecordCount",
 ]);
+const SECTION_KEYS_PER_RECORD = Object.freeze([
+  ...SECTION_KEYS,
+  "authorizationMode",
+  "recordAvailability",
+]);
 const SURFACE_STATE_KEYS = Object.freeze([
   "current",
   "evidenceHash",
@@ -128,10 +137,20 @@ function expectedSurfaceDescriptors(payloadKey) {
   return DECISION_SECTION_SURFACES[payloadKey] || null;
 }
 
+function deriveExpectedRewardsRecords(value) {
+  if (!isPlainObject(value)) return undefined;
+  try {
+    return deriveRewardsAvailabilityRecords(value);
+  } catch {
+    return undefined;
+  }
+}
+
 export function validateRecordCurrentnessPayload(payload, options = {}) {
   const errors = [];
   if (!exactKeys(payload, ROOT_KEYS)) return ["record_currentness_shape_invalid"];
-  if (payload.schemaVersion !== RECORD_CURRENTNESS_SCHEMA_VERSION
+  if (![RECORD_CURRENTNESS_SCHEMA_VERSION, RECORD_CURRENTNESS_SCHEMA_VERSION_PER_RECORD]
+    .includes(payload.schemaVersion)
     || payload.type !== RECORD_CURRENTNESS_TYPE) {
     errors.push("record_currentness_header_invalid");
   }
@@ -180,7 +199,10 @@ export function validateRecordCurrentnessPayload(payload, options = {}) {
 
   for (const section of payload.sections) {
     const prefix = "record_currentness_section:" + String(section?.payloadKey || "unknown");
-    if (!exactKeys(section, SECTION_KEYS)) {
+    const sectionKeys = payload.schemaVersion === RECORD_CURRENTNESS_SCHEMA_VERSION_PER_RECORD
+      ? SECTION_KEYS_PER_RECORD
+      : SECTION_KEYS;
+    if (!exactKeys(section, sectionKeys)) {
       errors.push(prefix + ":shape_invalid");
       continue;
     }
@@ -192,6 +214,35 @@ export function validateRecordCurrentnessPayload(payload, options = {}) {
         : section.payloadValueHash !== null)) {
       errors.push(prefix + ":identity_invalid");
       continue;
+    }
+    if (payload.schemaVersion === RECORD_CURRENTNESS_SCHEMA_VERSION_PER_RECORD) {
+      const isPerRecord = section.payloadKey === "REWARDS_CATALOG"
+        && section.authorizationMode === "PER_RECORD";
+      if (!isPerRecord && section.authorizationMode !== "FULL_SECTION") {
+        errors.push(prefix + ":authorization_mode_invalid");
+      }
+      if (isPerRecord) {
+        const availabilityErrors = validateRewardsAvailabilityProjection(
+          section.recordAvailability,
+          {
+            trustedBaseline: options.trustedRewardsBaseline,
+            expectedRecords: options.expectedRewardsRecords
+              || deriveExpectedRewardsRecords(payload.REWARDS_CATALOG),
+            rewardsEvidenceReceipt: options.rewardsEvidenceReceipt
+              || payload.REWARDS_EVIDENCE,
+            evidenceRows: options.evidenceRows,
+            acceptedNativeBridgeCapability: options.acceptedNativeBridgeCapability,
+            signedEnvelope: options.signedEnvelope,
+            releaseId: payload.releaseId,
+            appSnapshotCommit: payload.appSnapshotCommit,
+            generatedAt: payload.generatedAt,
+            now,
+          },
+        );
+        errors.push(...availabilityErrors.map((error) => prefix + ":" + error));
+      } else if (section.recordAvailability !== null) {
+        errors.push(prefix + ":record_availability_forbidden");
+      }
     }
     if (!Array.isArray(section.surfaceStates)
       || section.surfaceStates.length !== descriptors.length) {
@@ -253,9 +304,25 @@ export async function validateRecordCurrentnessEnvelopeBinding(
   envelope,
   options = {},
 ) {
+  const signedEvidence = envelope?.REWARDS_EVIDENCE?.recordEvidenceState;
+  const perRecord = envelope?.RECORD_CURRENTNESS?.sections?.some((section) => section.authorizationMode === "PER_RECORD");
+  if (perRecord && (!signedEvidence || !Array.isArray(signedEvidence.rows)
+    || signedEvidence.generatedAt !== envelope.RECORD_CURRENTNESS.generatedAt
+    || hashCatalogValueSync({ schemaVersion: 1, type: "catalog-record-evidence-state",
+      generatedAt: signedEvidence.generatedAt, rows: signedEvidence.rows }) !== envelope.RECORD_CURRENTNESS.evidenceRowsHash
+    || (options.evidenceRows && hashCatalogValueSync(options.evidenceRows) !== hashCatalogValueSync(signedEvidence.rows)))) {
+    return ["record_currentness_envelope:signed_evidence_state_required"];
+  }
   const errors = validateRecordCurrentnessPayload(
     envelope?.RECORD_CURRENTNESS,
-    options,
+    {
+      ...options,
+      signedEnvelope: options.compilerOnly && !options.acceptedNativeBridgeCapability ? null : envelope,
+      evidenceRows: options.evidenceRows || envelope?.REWARDS_EVIDENCE?.recordEvidenceState?.rows,
+      expectedRewardsRecords: options.expectedRewardsRecords
+        || deriveExpectedRewardsRecords(envelope?.REWARDS_CATALOG),
+      rewardsEvidenceReceipt: options.rewardsEvidenceReceipt || envelope?.REWARDS_EVIDENCE,
+    },
   );
   if (errors.length > 0) return errors;
 
@@ -267,7 +334,10 @@ export async function validateRecordCurrentnessEnvelopeBinding(
       continue;
     }
     if (!hasPayload) continue;
-    if (!section.current) {
+    const perRecordRewards = envelope.RECORD_CURRENTNESS.schemaVersion === 2
+      && section.payloadKey === "REWARDS_CATALOG"
+      && section.authorizationMode === "PER_RECORD";
+    if (!section.current && !perRecordRewards) {
       errors.push(prefix + ":uncurrent_payload_forbidden");
       continue;
     }

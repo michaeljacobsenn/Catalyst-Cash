@@ -32,6 +32,7 @@ import {
 } from "../rewardsBillsIntelligence.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 import { Badge, Card as SurfaceCard } from "../ui.js";
+import { formatRestrictedRewardRate } from "../restrictedRewardCurrencies.js";
 
 type GeoSuggestStatus = "idle" | "locating" | "fetching" | "choosing" | "success" | "error";
 
@@ -178,15 +179,13 @@ function RadiusDropdown({
 function formatRewardLabel(card: SuggestedCard | null) {
   if (!card) return "See best card";
   const multiplier = Number(card.multiplier || 0);
-  if (card.currency === "CASH") return `${multiplier}% cash back`;
-  return `${multiplier}x points`;
+  return formatRestrictedRewardRate(multiplier, card.currency) ?? (card.currency === "CASH" ? `${multiplier}% cash back` : `${multiplier}x points`);
 }
 
 function formatRewardChipLabel(card: SuggestedCard | null) {
   if (!card) return "Compare";
   const multiplier = Number(card.multiplier || 0);
-  if (card.currency === "CASH") return `${multiplier}%`;
-  return `${multiplier}x`;
+  return formatRestrictedRewardRate(multiplier, card.currency, { short: true }) ?? (card.currency === "CASH" ? `${multiplier}%` : `${multiplier}x`);
 }
 
 function formatCategoryLabel(category: string) {

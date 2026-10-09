@@ -52,7 +52,10 @@ describe("image blob cache", () => {
     const result = await cache.load(url);
     expect(result.type).toBe("image/webp");
     expect(fetchImage).toHaveBeenCalledOnce();
-    expect(fetchImage).toHaveBeenCalledWith(url, { cache: "default" });
+    // objectContaining because every request now also carries an abort signal
+    // so a hung origin cannot hold the deduplication slot open forever. The
+    // cache mode is still pinned.
+    expect(fetchImage).toHaveBeenCalledWith(url, expect.objectContaining({ cache: "default" }));
     expect(storage.delete).toHaveBeenCalledWith(url);
     expect(records.get(url)?.blob).toBe(result);
   });
@@ -67,7 +70,7 @@ describe("image blob cache", () => {
 
     const refreshed = await cache.refresh(url, requestUrl);
 
-    expect(fetchImage).toHaveBeenCalledWith(requestUrl, { cache: "no-store" });
+    expect(fetchImage).toHaveBeenCalledWith(requestUrl, expect.objectContaining({ cache: "no-store" }));
     expect(records.has(requestUrl)).toBe(false);
     expect(records.get(url)?.blob).toBe(refreshed);
     fetchImage.mockClear();

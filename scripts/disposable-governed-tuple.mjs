@@ -1,0 +1,244 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
+import { a6PilotScope, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+
+const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
+const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
+export const EXECUTABLE_INPUTS = Object.freeze({
+  "lib/bounded-campaign.mjs": "scripts/runtime-patches/bounded-executable/campaign.mjs",
+  "lib/bounded-pilot-authorization.mjs": "scripts/runtime-patches/bounded-executable/authorization.mjs",
+  "lib/a6-authority-revocation-floor.mjs": "scripts/runtime-patches/bounded-executable/revocation-floor.mjs",
+  "lib/catalog-envelope-signature.mjs": "shared/catalogEnvelopeSignature.js",
+  "lib/catalog-signing-keys.mjs": "shared/catalogSigningKeys.js",
+  "lib/acquisition-grant-ledger.mjs": "scripts/acquisition-grant-ledger.mjs",
+  "lib/acquisition-approved-extension.mjs": "scripts/acquisition-approved-extension.mjs",
+  "lib/catalog-refresh-grant-policy.mjs": "scripts/catalog-refresh-grant-policy.mjs",
+  "lib/a6-pilot-allocation.mjs": "shared/a6PilotAllocation.js",
+  "lib/a6-freshness-capacity.mjs": "shared/a6FreshnessCapacity.js",
+  "lib/acquisition-freshness-reservation.mjs": "scripts/acquisition-freshness-reservation.mjs",
+  "lib/a6-pilot-scopes.mjs": "shared/a6PilotScopes.js",
+  "lib/a6-bounded-watcher-admission.mjs": "scripts/a6-bounded-watcher-admission.mjs",
+  "lib/a6-capture-standing-policy.mjs": "shared/a6CaptureStandingPolicy.js",
+  "test/fixtures/bounded-offline-network.mjs": "scripts/runtime-patches/bounded-executable/offline-network.mjs",
+});
+
+export function sha256(bytes) {
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+export function executableInputSourceBytes(runtimeFile, sourceBytes) {
+  if (!Object.hasOwn(EXECUTABLE_INPUTS, runtimeFile)) fail(`unknown executable runtime input: ${runtimeFile}`);
+  if (["lib/acquisition-grant-ledger.mjs", "lib/a6-bounded-watcher-admission.mjs"].includes(runtimeFile)) {
+    return Buffer.from(sourceBytes.toString("utf8").replace("../shared/a6PilotAllocation.js", "./a6-pilot-allocation.mjs")
+      .replace("../shared/a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+  }
+  if (runtimeFile === "lib/acquisition-freshness-reservation.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("../shared/a6FreshnessCapacity.js", "./a6-freshness-capacity.mjs")
+      .replace("../shared/a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+  }
+  if (runtimeFile === "lib/a6-pilot-allocation.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+  }
+  return sourceBytes;
+}
+
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function canonicalHash(value) {
+  return sha256(Buffer.from(canonicalJson(value)));
+}
+
+function fail(message) {
+  throw new Error(`disposable governed tuple: ${message}`);
+}
+
+function executableInputHash(value) {
+  if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(["algorithm", "digest", "encoding"])
+    || value.algorithm !== "sha256" || value.encoding !== "hex"
+    || !/^[a-f0-9]{64}$/.test(String(value.digest || ""))) return null;
+  return value.digest;
+}
+
+export async function verifyReviewedCandidate({ candidateRoot, implementationRoot, applicationRoot = null, exactTuple = null }) {
+  const metadataPath = path.join(path.dirname(candidateRoot), "candidate.json");
+  const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf8"));
+  const verifierBytes = fs.readFileSync(path.join(candidateRoot, "lib/runtime-package-integrity.mjs"));
+  if (sha256(verifierBytes) !== RUNTIME_VERIFIER_HASH) fail("untrusted runtime verifier");
+  const verifier = await import(`data:text/javascript;base64,${verifierBytes.toString("base64")}`);
+  const integrity = verifier.verifyRuntimePackageIntegrity({ root: candidateRoot });
+  if (integrity.rootHash !== metadata.outputRootHash || metadata.status !== "INACTIVE"
+    || metadata.installed !== false || metadata.scheduled !== false) {
+    fail("candidate integrity or inactive metadata mismatch");
+  }
+  if (exactTuple) {
+    verifyExactTuple({ tuple: exactTuple, applicationRoot, implementationRoot, runtimeRoot: candidateRoot });
+    if (metadata.localMaintenanceTupleDigest !== exactTuple.digest || metadata.sourceCommit !== exactTuple.implementation.commit || metadata.applicationSnapshotCommit !== exactTuple.application.commit) fail("candidate exact tuple mismatch");
+    for (const [field, file] of Object.entries({ patchHash: "diagnostic-bounds.patch", boundedPatchHash: "bounded-pilot.patch", patchPinsHash: "diagnostic-bounds.pins.json" })) {
+      if (metadata[field] !== sha256(fs.readFileSync(path.join(implementationRoot, "scripts/runtime-patches", file)))) fail("runtime patch input mismatch");
+    }
+  }
+  const executablePatchHash = sha256(fs.readFileSync(path.join(implementationRoot, "scripts/runtime-patches/bounded-executable.patch")));
+  if (executablePatchHash !== metadata.executablePatchHash) fail("reviewed executable patch mismatch");
+  const executableWatcherInputs = {};
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const sourceBytes = executableInputSourceBytes(runtimeFile, fs.readFileSync(path.join(implementationRoot, sourceFile)));
+    const sourceHash = sha256(sourceBytes);
+    if (executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== sourceHash) {
+      fail(`reviewed executable input mismatch: ${runtimeFile}`);
+    }
+    if (sha256(fs.readFileSync(path.join(candidateRoot, runtimeFile))) !== sourceHash) {
+      fail(`reviewed executable runtime input mismatch: ${runtimeFile}`);
+    }
+    executableWatcherInputs[sourceFile] = sourceHash;
+  }
+  return Object.freeze({
+    ...(exactTuple ? { exactTuple } : {}),
+    rootHash: integrity.rootHash,
+    fileCount: integrity.fileCount,
+    executablePatchHash,
+    executableWatcherInputs: Object.freeze(executableWatcherInputs),
+  });
+}
+
+// Current source facts are admitted only for inactive synthetic qualification. Historical
+// production manifests and retained proofs remain untouched; the real plan projection still
+// verifies every rebound assertion against the exact checkout.
+export function reviewedSyntheticRecordBindings(original, exactTuple) {
+  if (original.manifestDigest !== "3114a59c881d37cdc1ac5c80d6d3889d026c71f3befd2be1c29cd64fe6f01fe7") {
+    return structuredClone(original.selectedRecords);
+  }
+  if (!exactTuple || exactTuple.mode !== "LOCAL_SYNTHETIC_PREP" || exactTuple.enabled !== false
+    || exactTuple.transport !== "SYNTHETIC_ONLY" || exactTuple.runtimeAI !== 0) {
+    fail("reviewed record binding requires inactive synthetic tuple");
+  }
+  const bytes = fs.readFileSync(new URL("./test-fixtures/current-ten-record-qualification-v46.json", import.meta.url));
+  if (sha256(bytes) !== "1a953faa342365b3fda9dbeeb4d20cc9fcba5bcc899ccfb4ec876b0c098ee9c4") fail("reviewed record fixture changed");
+  const fixture = JSON.parse(bytes);
+  if (fixture.rows.length !== original.selectedRecords.length) fail("reviewed record roster changed");
+  return original.selectedRecords.map((row, index) => {
+    const binding = fixture.rows[index];
+    if (binding.recordId !== row.recordId || canonicalHash(row) !== binding.beforeRowHash) fail("reviewed historical record changed");
+    return { ...structuredClone(row), ...structuredClone(binding.fields) };
+  });
+}
+
+export function deriveDisposableManifest(original, tuple, { ledgerPath = null } = {}) {
+  const { manifestDigest: originalDigest, ...body } = structuredClone(original);
+  // The roster is exactly one approved scope. A historical manifest is the ten-record scope at the 431 baseline; a
+  // successor manifest names its scope and an explicit baseline its own validator checks against the ledger.
+  const scopeName = a6PilotScopeNameForRecords(body.selectedRecords?.map((record) => record.recordId));
+  const size = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
+  const successor = body.preparationQualification?.builder !== undefined;
+  if (canonicalHash(body) !== originalDigest || scopeName === null || body.sourceGroups?.length !== size
+    || body.policy?.globalRecordDenominator !== 339 || body.policy?.selectedTargetCount !== size
+    || (successor ? body.preparationQualification.pilotScope !== scopeName || !Number.isSafeInteger(body.accounting?.baselineStarts)
+      : scopeName !== "EXACT_TEN_RECORD_CAPTURE" || body.accounting?.baselineStarts !== 431)
+    || body.accounting?.maximumPilotStarts !== 5 * size
+    || body.operationallyReady !== false) {
+    fail("canonical roster, limits, policy, baseline, or inactive state drifted");
+  }
+  // A successor manifest's executable pins are never rewritten: its builder computed them from these same files, so they
+  // must already equal the tuple's. (A committed manifest cannot name the commit that contains it, so its application
+  // snapshot is rebound to the tuple exactly as a historical manifest's is; the successor's validator rebuilds from it.)
+  if (successor && (!tuple.exactTuple || body.inputs?.executableWatcherPatchSha256 !== tuple.executablePatchHash
+    || canonicalJson(body.inputs?.executableWatcherInputs) !== canonicalJson(tuple.executableWatcherInputs))) {
+    fail("successor manifest executable pins differ from this exact tuple");
+  }
+  if (tuple.exactTuple) {
+    if (!successor) body.selectedRecords = reviewedSyntheticRecordBindings(original, tuple.exactTuple);
+    body.applicationSnapshotCommit = tuple.exactTuple.application.commit;
+    const overlayFiles = Object.fromEntries(Object.keys(body.applicationSnapshot.overlayFiles).map(name => {
+      const entry = tuple.exactTuple.application.files[name];
+      if (!entry) fail("application input omitted");
+      return [name, entry.sha256];
+    }));
+    body.applicationSnapshot = { baseCommit: body.applicationSnapshotCommit, overlayFiles, overlayDigest: canonicalHash({ baseCommit: body.applicationSnapshotCommit, overlayFiles }) };
+    body.localMaintenanceTuple = exactTupleReference(tuple.exactTuple);
+  }
+  if (!successor) {
+    body.inputs.executableWatcherPatchSha256 = tuple.executablePatchHash;
+    body.inputs.executableWatcherInputs = tuple.executableWatcherInputs;
+  }
+  if (ledgerPath !== null) {
+    // Rebind only an inactive exact qualification's read-only accounting source,
+    // authenticated against the original approved baseline. Production pins stay untouched.
+    if (!tuple.exactTuple || tuple.exactTuple.mode !== "LOCAL_SYNTHETIC_PREP"
+      || tuple.exactTuple.enabled !== false || tuple.exactTuple.transport !== "SYNTHETIC_ONLY"
+      || typeof ledgerPath !== "string" || !path.isAbsolute(ledgerPath)
+      || fs.realpathSync(ledgerPath) !== ledgerPath || !fs.lstatSync(ledgerPath).isFile()
+      || sha256(fs.readFileSync(ledgerPath)) !== body.accounting.baselineLedgerHash) {
+      fail("disposable ledger differs from authenticated inactive baseline");
+    }
+    body.accounting.ledgerPath = ledgerPath;
+  }
+  return Object.freeze({ ...body, manifestDigest: canonicalHash(body) });
+}
+
+export function buildDisposableContract({ source, rootHash, exactTuple = null, manifestDigest = null }) {
+  const original = fs.readFileSync(source, "utf8");
+  const candidateLiteral = /candidateRootHash: '[a-f0-9]{64}',/;
+  if ((original.match(candidateLiteral) || []).length !== 1) fail("contract candidate pin is not singular");
+  let generated = original.replace(candidateLiteral, "candidateRootHash: '" + rootHash + "',");
+  if (exactTuple) {
+    generated = generated.replace(/pilotSnapshot: '[a-f0-9]{40}',/, `pilotSnapshot: '${exactTuple.application.commit}',`).replace(/acceptedCommit: '[a-f0-9]{40}',/, `acceptedCommit: '${exactTuple.implementation.commit}',`).replace(/manifestDigest: '[a-f0-9]{64}',/, `manifestDigest: '${manifestDigest}',`);
+  }
+  if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("contract specialization is not disposable");
+  return Object.freeze({
+    content: generated,
+    originalHash: sha256(Buffer.from(original)),
+    generatedHash: sha256(Buffer.from(generated)),
+    delta: Object.freeze({ candidateRootHash: [CANONICAL_SELECTOR_ROOT, rootHash] }),
+  });
+}
+
+export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null }) {
+  const original = fs.readFileSync(source, "utf8");
+  const rootLiteral = /export const QUALIFIED_CANDIDATE_ROOT = '[a-f0-9]{64}';/;
+  const digestLiteral = /export const QUALIFIED_MANIFEST_DIGEST = '([a-f0-9]{64})';/;
+  const originalDigest = original.match(digestLiteral)?.[1];
+  if ((original.match(rootLiteral) || []).length !== 1 || !originalDigest) {
+    fail("selector literals are not singular");
+  }
+  let generated = original.replace(rootLiteral, `export const QUALIFIED_CANDIDATE_ROOT = '${rootHash}';`)
+    .replace(digestLiteral, `export const QUALIFIED_MANIFEST_DIGEST = '${manifestDigest}';`)
+    .replace("from './option-b-installation-contract.mjs';", "from './disposable-option-b-installation-contract.mjs';");
+  if (exactTuple) {
+    generated = generated.replace("#!/usr/bin/env node\n", "#!/usr/bin/env node\nimport { verifyExactTuple } from \"./freshness-exact-tuple.mjs\";\n");
+    generated = generated.replace("const dependencies = Object.fromEntries([", "const dependencies = Object.fromEntries(['scripts/disposable-option-b-installation-contract.mjs', 'scripts/disposable-option-b-protected-selection.mjs', 'scripts/freshness-maintenance-bridge.mjs', 'scripts/freshness-exact-tuple.mjs', " );
+    generated = generated.replace("  const app = verifyFrozenPilotApplication", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: frozenApp, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
+  if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
+  const app = verifyFrozenPilotApplication`);
+    // A successor manifest's snapshot boundary tolerates exactly the harness's own generated modules in this checkout.
+    const successorCall = "await validateSuccessorPilotManifest(manifest);";
+    if (generated.split(successorCall).length !== 2) fail("selector successor validation is not singular");
+    generated = generated.replace(successorCall, "await validateSuccessorPilotManifest(manifest, { exactHarnessGenerated: true });");
+    generated = generated.replace("  return { ...doc, directory };", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: body.app.checkout, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
+  if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
+  return { ...doc, directory };`);
+  }
+  if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
+  return Object.freeze({
+    content: generated,
+    originalHash: sha256(Buffer.from(original)),
+    generatedHash: sha256(Buffer.from(generated)),
+    delta: Object.freeze({
+      qualifiedCandidateRoot: [CANONICAL_SELECTOR_ROOT, rootHash],
+      qualifiedManifestDigest: [originalDigest, manifestDigest],
+    }),
+  });
+}
+
+export function writeDisposableSelector({ target, selector }) {
+  fs.writeFileSync(target, selector.content, { mode: 0o600 });
+  return selector;
+}

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog-prepared-row-correction",
+  "status": "PREPARED_NOT_APPLIED",
+  "decision": "D1, authorized locally by Michael in the PR2 prompt (2026-09-28): explicit TMOBILE_REWARDS semantics with its redemption restriction preserved. Applying the row change in the tracked catalog is deferred: it invalidates the bundled receipt (see adoptionPrerequisites).",
+  "surfaceId": "REWARDS_CATALOG",
+  "cardName": "T-Mobile Visa",
+  "change": {
+    "field": "/currency",
+    "from": "CASH",
+    "to": "TMOBILE_REWARDS"
+  },
+  "canonicalCatalogSha256Before": "909f86ea519392f423adff9f5826c0ef00a6753aff1f8c863939e70ba7d026e5",
+  "program": {
+    "id": "TMOBILE_REWARDS",
+    "definedIn": "shared/restrictedRewardPrograms.js",
+    "admission": "S2d NEW_EVIDENCED_FACT_UNIT (census v34.1): the program names this exact catalog key"
+  },
+  "evidence": [
+    {
+      "provenance": "RETAINED_RELEASE_EVIDENCE_PACKAGE",
+      "fixture": "scripts/test-fixtures/retained-evidence/t-mobile-visa-capture-14.json",
+      "fileSha256": "71692f466345976451b2df49c1b3579a5181a6b4d505a46b9cccadfce3b1f402",
+      "rawSha256": "4d3484294d7b9095cf20cd235dda6c31d6e10ef46e672ee8fc2fd075faab343b",
+      "retrievedAt": "2026-09-12T02:08:17.992Z"
+    }
+  ],
+  "issuerStatements": [
+    "Enjoy your T-Mobile Visa with no annual fee.",
+    "When redeeming T-Mobile Rewards, your T-Mobile Visa must be used to pay any portion of the transaction not covered by T-Mobile Rewards.",
+    "T-Mobile Visa Signature® cardholders earn 2% back in T-Mobile Rewards on all other net purchases"
+  ],
+  "proofSpecDelta": {
+    "recordId": "rewards-card:t-mobile-visa",
+    "replace": {
+      "fieldPath": "/cardKey",
+      "from": [
+        "There is no annual fee with the {value}."
+      ],
+      "to": [
+        "Enjoy your {value} with no annual fee."
+      ],
+      "reason": "the authored sentence is inside a display:none FAQ item the reader never reads (measured: PILOT_PROOF_FACT_MISSING /cardKey); the replacement is visible issuer text naming the same product"
+    },
+    "add": {
+      "fieldPath": "/currency",
+      "basis": "DERIVED_FROM_ISSUER_TEXT",
+      "encoding": "DECLARED_TERM",
+      "templates": [
+        "When redeeming {value}, your T-Mobile Visa must be used"
+      ],
+      "renderings": {
+        "T-Mobile Rewards": "TMOBILE_REWARDS"
+      }
+    }
+  },
+  "readerVocabularyDelta": {
+    "file": "scripts/runtime-patches/source-visible-html.patch",
+    "table": "DECLARED_TERM_VOCABULARY[\"/currency\"]",
+    "add": {
+      "T-Mobile Rewards": "TMOBILE_REWARDS"
+    },
+    "reason": "the reader, not the spec, decides which issuer wording may stand for a token; without this entry it refuses the currency locator (measured: rendered locator is invalid). Mirrors the reviewed \"Bean Bucks\" entry."
+  },
+  "measured": {
+    "where": "disposable checkout tmp/pr2-experiment with a temporary manifest and temporary TEST re-pins (outside the reviewed manifest builder)",
+    "result": "compiled and prepared on the retained 2026-09-12 bytes; the app's validateRewardsEvidenceReceipt (structural) accepts the compiled receipt against the corrected catalog",
+    "evidence": ".local-test-logs/pr2/exp9-harness.json, .local-test-logs/pr2/exp9-app-accept.txt (structural app check only)"
+  },
+  "adoptionPrerequisites": [
+    "D-C7-4: one authorized fetch proving HTTP access and fresh bytes that still carry the three statements",
+    "D-C7-3: a fresh accounted acquisition of this card's source against the corrected row (the authoritative manifest builder requires a VERIFIED observation whose rowFactHash matches the current row, scripts/option-b-pilot-package.mjs:240-244)",
+    "v6 receipt re-issue carrying the corrected row (the bundled v5 receipt binds every pilot row; any row change makes the app refuse it whole: src/modules/rewardsEvidenceRuntime.js:176-190)",
+    "census successor and floors acceptance for the changed row (verify:worker-release requires it)",
+    "one authoritative snapshot/manifest/registration/runtime pin cascade (PR3), never a manual re-pin",
+    "review and pin of the reader vocabulary entry within that cascade"
+  ]
+}

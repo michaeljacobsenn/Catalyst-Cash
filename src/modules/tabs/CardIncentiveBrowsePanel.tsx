@@ -86,6 +86,7 @@ export default function CardIncentiveBrowsePanel({
                       kind="institution"
                       size="sm"
                       fallback={issuerLabel}
+                      imageLoading="lazy"
                       style={{
                         width: 30,
                         height: 30,

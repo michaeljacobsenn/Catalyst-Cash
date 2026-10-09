@@ -8,6 +8,7 @@ import {
   dateKey,
   localCalendarDateKey,
 } from "./candidateBuilders.js";
+import { localIsoDate } from "../dateHelpers.js";
 import type { DecisionRankFactors } from "./candidateBuilderUtils.js";
 
 export type PotentialOpportunitySourceType =
@@ -215,7 +216,7 @@ export function buildPotentialOpportunities(
   }
 
   const referenceDate = dateKey(input.referenceDate || input.idleCash?.referenceDate)
-    || new Date().toISOString().slice(0, 10);
+    || localIsoDate();
   const maxItems = Math.max(1, Math.min(3, Math.floor(Number(input.maxItems) || 3)));
   const candidates: PotentialOpportunityItem[] = [];
 

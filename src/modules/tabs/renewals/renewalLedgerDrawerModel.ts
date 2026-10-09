@@ -1,9 +1,38 @@
-import { describeFutureMatchingStatus } from "../../renewalLedgerLinks/futureMatching.js";
+import { describeFutureMatchingStatus, hasOpenFutureMatchingPeriod } from "../../renewalLedgerLinks/futureMatching.js";
 import type { FutureMatchingStatus } from "../../renewalLedgerLinks/futureMatching.js";
+import {
+  assessRenewalFutureMatchingSelection,
+  futureMatchingReviewMessage,
+} from "../../renewalLedgerLinks/futureMatchingReview.js";
+import type { FutureMatchingReviewReason } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import type { Renewal } from "../../../types/index.js";
-import type { RenewalLedgerLinkRecord } from "../../renewalLedgerLinks/types.js";
+import type {
+  RenewalLedgerLinkRecord,
+  RenewalLedgerMatchResult,
+  RenewalLedgerTransaction,
+  RenewalLedgerTransactionMatch,
+} from "../../renewalLedgerLinks/types.js";
 
 export type DrawerTrackingChange = "enable" | "disable" | null;
+
+export function drawerRowsFor(
+  matches: RenewalLedgerTransactionMatch[],
+  result: RenewalLedgerMatchResult,
+) {
+  const seen = new Set<string>();
+  return matches.flatMap((match) => {
+    const id = String(match.transactionId || "");
+    if (!id || seen.has(id)) return [];
+    const transaction = result.transactionsById.get(id);
+    if (!transaction) return [];
+    seen.add(id);
+    return [{ match, transaction }];
+  });
+}
+
+export function drawerIdSetsMatch(left: Set<string>, right: Set<string>) {
+  return left.size === right.size && [...left].every((id) => right.has(id));
+}
 
 export function initialFutureMatchingChecked(record: RenewalLedgerLinkRecord | undefined | null) {
   if (!record) return true;
@@ -35,7 +64,8 @@ export function drawerToggleDirty(
 }
 
 function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const label = count === 1 ? noun : noun.endsWith("y") ? `${noun.slice(0, -1)}ies` : `${noun}s`;
+  return `${count} ${label}`;
 }
 
 export function drawerChangeParts({
@@ -50,12 +80,48 @@ export function drawerChangeParts({
   trackingChange: DrawerTrackingChange;
 }) {
   return [
-    newLinkCount > 0 ? `${plural(newLinkCount, "entry")} will be linked` : "",
-    reassignedCount > 0 ? `${plural(reassignedCount, "entry")} will move here` : "",
-    removedCount > 0 ? `${plural(removedCount, "entry")} will be unlinked` : "",
-    trackingChange === "enable" ? "future matching charges will link automatically" : "",
-    trackingChange === "disable" ? "future charges will wait for your review" : "",
+    newLinkCount > 0 ? `${plural(newLinkCount, "Entry")} will be linked` : "",
+    reassignedCount > 0 ? `${plural(reassignedCount, "Entry")} will move here` : "",
+    removedCount > 0 ? `${plural(removedCount, "Entry")} will be unlinked` : "",
+    trackingChange === "enable" ? "Future matching charges will link automatically" : "",
+    trackingChange === "disable" ? "Future charges will wait for your review" : "",
   ].filter(Boolean);
+}
+
+export function drawerFutureApprovalWarning(reason: FutureMatchingReviewReason) {
+  return futureMatchingReviewMessage(reason);
+}
+
+export function drawerFutureApprovalState({
+  checked,
+  record,
+  renewal,
+  ruleNeedsReview,
+  selectedTransactions,
+  selectedTransactionCount,
+}: {
+  checked: boolean;
+  record: RenewalLedgerLinkRecord | undefined | null;
+  renewal: Renewal;
+  ruleNeedsReview: boolean;
+  selectedTransactions: RenewalLedgerTransaction[];
+  selectedTransactionCount: number;
+}) {
+  const approvalNeeded = checked && (!record || !hasOpenFutureMatchingPeriod(record) || ruleNeedsReview);
+  const selectionComplete = selectedTransactions.length === selectedTransactionCount;
+  const assessment = approvalNeeded && selectionComplete
+    ? assessRenewalFutureMatchingSelection({
+        renewal,
+        transactions: selectedTransactions,
+        relationship: record || null,
+      })
+    : null;
+  const warning = approvalNeeded && !selectionComplete
+    ? drawerFutureApprovalWarning("missing_evidence")
+    : assessment && !assessment.eligible && assessment.reason && (Boolean(record) || selectedTransactions.length > 0)
+      ? drawerFutureApprovalWarning(assessment.reason)
+      : null;
+  return { warning, approveFutureMatching: checked && !warning };
 }
 
 export function drawerSaveLabel({
@@ -64,24 +130,27 @@ export function drawerSaveLabel({
   removedCount,
   trackingChange,
   hadError,
+  automaticMatchingBlocked = false,
 }: {
   newLinkCount: number;
   reassignedCount: number;
   removedCount: number;
   trackingChange: DrawerTrackingChange;
   hadError: boolean;
+  automaticMatchingBlocked?: boolean;
 }) {
-  if (hadError) return "Try saving again";
+  if (hadError) return "Try Saving Again";
+  if (automaticMatchingBlocked) return "Save Exact Links";
   const totalLinked = newLinkCount + reassignedCount;
   if (trackingChange === "enable") {
     return totalLinked > 0
-      ? `Link ${plural(totalLinked, "charge")} & turn on tracking`
-      : "Turn on tracking";
+      ? `Link ${plural(totalLinked, "Charge")} & Turn On Tracking`
+      : "Turn On Tracking";
   }
   if (trackingChange === "disable") {
-    return totalLinked > 0 || removedCount > 0 ? "Save & turn off tracking" : "Turn off tracking";
+    return totalLinked > 0 || removedCount > 0 ? "Save & Turn Off Tracking" : "Turn Off Tracking";
   }
-  return "Save changes";
+  return "Save Changes";
 }
 
 export function drawerFutureMatchingStatus({

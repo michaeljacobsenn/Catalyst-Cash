@@ -2,8 +2,12 @@ import { verifyAppleIdentityToken } from "../lib/appleIdentity.js";
 import { buildAppConfig } from "../lib/appConfig.js";
 import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
 import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
-import { getMissingRequiredWorkerSecrets } from "../lib/runtimeConfig.js";
 import { buildRotatingCategoriesConfig } from "../lib/rotatingCategoriesConfig.js";
+import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
+import { loadCatalogServingReadiness } from "./catalogRuntimeValidity.js";
+import { handleHealthRoute } from "./healthRoute.js";
+
+export { loadCatalogControlLiveReadiness };
 
 // ── Recovery Vault rate limiting ────────────────────────────────
 const VAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -176,6 +180,8 @@ export async function handleSystemRoute({
   DEFAULTS,
   getWorkerGatingMode,
   getCatalogControlReadiness = async () => ({ ready: true, errors: [] }),
+  getCatalogControlLiveReadiness = loadCatalogControlLiveReadiness,
+  getCatalogServingReadiness = loadCatalogServingReadiness,
   resolveAuthenticatedActor,
   resolveVerifiedRevenueCatAppUserId,
   createIdentityChallenge,
@@ -190,31 +196,8 @@ export async function handleSystemRoute({
   const jsonHeaders = buildHeaders(cors, { "Content-Type": "application/json" });
 
   if (url.pathname === "/health") {
-    const requiredSecretsConfigured = getMissingRequiredWorkerSecrets(env).length === 0;
-    let catalogControlReadiness;
-    try {
-      catalogControlReadiness = await getCatalogControlReadiness(env);
-    } catch {
-      catalogControlReadiness = { ready: false, errors: ["readiness_check_failed"] };
-    }
-    const ready = requiredSecretsConfigured && catalogControlReadiness.ready;
-    return new Response(
-      JSON.stringify({
-        status: ready ? "ok" : "degraded",
-        version: "1.1",
-        providers: ["openai"],
-        defaultProvider: "openai",
-        defaultModel: DEFAULTS.openai,
-        plaid: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
-        requiredSecretsConfigured,
-        catalogControlReady: catalogControlReadiness.ready,
-        catalogControlStatus: catalogControlReadiness.ready ? "ready" : "unavailable",
-      }),
-      {
-        status: ready ? 200 : 503,
-        headers: jsonHeaders,
-      }
-    );
+    return handleHealthRoute({ env, cors, buildHeaders, DEFAULTS, getCatalogControlReadiness, getCatalogControlLiveReadiness,
+      getCatalogServingReadiness });
   }
 
   if (url.pathname === "/config" && request.method === "GET") {

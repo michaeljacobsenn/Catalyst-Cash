@@ -60,7 +60,10 @@ export class RateLimiter {
       }
     }
 
-    return new Response(JSON.stringify({ count }), {
+    return new Response(JSON.stringify({
+      count,
+      ...(reserve ? { allowed: true, reserved: true } : {}),
+    }), {
       headers: { "Content-Type": "application/json" },
     });
   }

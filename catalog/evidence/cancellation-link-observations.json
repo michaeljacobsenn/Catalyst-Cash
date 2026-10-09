@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026-07-27.1",
-  "cancellationLinksHash": "487c5bbde23db25dac8f198bb1fe5a471b0af77a3e872906869dc8bdb295aa47",
-  "generatedAt": "2026-07-27T08:15:17.980Z",
+  "catalogVersion": "2026-09-11.1",
+  "cancellationLinksHash": "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c",
+  "generatedAt": "2026-10-05T19:20:40.303Z",
   "policy": {
     "defaultBatchLimit": 25,
-    "timeoutMs": 15000,
-    "concurrency": 3,
+    "timeoutMs": 8000,
+    "concurrency": 1,
     "observationUnit": "unique-url",
     "freshnessSlaDays": 7,
     "successPolicy": "HTTP status is recorded, not assumed to prove an authenticated cancellation flow"
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 23,
-      "REACHABLE": 114
+      "ACCESS_RESTRICTED": 27,
+      "REACHABLE": 110
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -27,7 +27,7 @@
         "adobe",
         "adobe creative cloud"
       ],
-      "observedAt": "2026-07-27T08:15:17.797Z",
+      "observedAt": "2026-10-04T15:23:03.862Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -44,7 +44,7 @@
       "aliases": [
         "grammarly"
       ],
-      "observedAt": "2026-07-27T03:23:34.962Z",
+      "observedAt": "2026-10-04T15:23:04.399Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -67,7 +67,7 @@
         "xbox",
         "xbox game pass"
       ],
-      "observedAt": "2026-07-27T03:36:27.763Z",
+      "observedAt": "2026-10-04T16:00:25.517Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -89,7 +89,7 @@
       "aliases": [
         "noom"
       ],
-      "observedAt": "2026-07-27T03:23:34.962Z",
+      "observedAt": "2026-10-04T15:28:05.341Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -106,7 +106,7 @@
       "aliases": [
         "proton"
       ],
-      "observedAt": "2026-07-27T03:23:35.165Z",
+      "observedAt": "2026-10-04T15:28:05.580Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -123,7 +123,7 @@
       "aliases": [
         "protonvpn"
       ],
-      "observedAt": "2026-07-27T03:23:35.289Z",
+      "observedAt": "2026-10-04T15:28:06.382Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -140,7 +140,7 @@
       "aliases": [
         "ring"
       ],
-      "observedAt": "2026-07-27T03:23:35.298Z",
+      "observedAt": "2026-10-04T15:38:01.972Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -158,16 +158,18 @@
       "aliases": [
         "tidal"
       ],
-      "observedAt": "2026-07-27T03:23:35.552Z",
+      "observedAt": "2026-10-04T15:38:02.655Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 403,
-      "finalUrl": "https://account.tidal.com/subscription",
-      "finalHost": "account.tidal.com",
-      "redirectCount": 0,
+      "finalUrl": "https://login.tidal.com/authorize",
+      "finalHost": "login.tidal.com",
+      "redirectCount": 2,
       "redirectHosts": [
-        "account.tidal.com"
+        "account.tidal.com",
+        "account.tidal.com",
+        "login.tidal.com"
       ]
     },
     {
@@ -177,7 +179,7 @@
         "uber one",
         "uber pass"
       ],
-      "observedAt": "2026-07-27T03:23:35.597Z",
+      "observedAt": "2026-10-04T16:00:08.050Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -196,7 +198,7 @@
         "intuit turbotax",
         "turbotax"
       ],
-      "observedAt": "2026-07-27T03:23:35.612Z",
+      "observedAt": "2026-10-04T16:00:08.742Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -214,11 +216,11 @@
       "aliases": [
         "shopify"
       ],
-      "observedAt": "2026-07-27T03:23:35.640Z",
+      "observedAt": "2026-10-04T16:00:10.791Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
+      "httpStatus": 401,
       "finalUrl": "https://admin.shopify.com/settings/billing",
       "finalHost": "admin.shopify.com",
       "redirectCount": 0,
@@ -231,7 +233,7 @@
       "aliases": [
         "dashlane"
       ],
-      "observedAt": "2026-07-27T03:23:35.684Z",
+      "observedAt": "2026-10-04T16:00:11.311Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -248,7 +250,7 @@
       "aliases": [
         "whoop"
       ],
-      "observedAt": "2026-07-27T03:23:35.708Z",
+      "observedAt": "2026-10-04T16:00:11.773Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -281,7 +283,7 @@
         "icloud+",
         "tinder"
       ],
-      "observedAt": "2026-07-27T03:23:35.793Z",
+      "observedAt": "2026-10-04T16:00:12.295Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -301,7 +303,7 @@
         "hbo max",
         "max"
       ],
-      "observedAt": "2026-07-27T03:23:35.796Z",
+      "observedAt": "2026-10-04T16:00:14.631Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -320,7 +322,7 @@
         "sirius xm",
         "siriusxm"
       ],
-      "observedAt": "2026-07-27T03:23:35.932Z",
+      "observedAt": "2026-10-04T16:00:15.458Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -338,7 +340,7 @@
       "aliases": [
         "bitdefender"
       ],
-      "observedAt": "2026-07-27T03:23:35.998Z",
+      "observedAt": "2026-10-04T16:00:16.587Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -355,16 +357,17 @@
       "aliases": [
         "chatgpt"
       ],
-      "observedAt": "2026-07-27T03:23:36.148Z",
+      "observedAt": "2026-10-04T16:00:17.130Z",
       "method": "HEAD",
-      "reachability": "ACCESS_RESTRICTED",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
-      "finalUrl": "https://chatgpt.com/settings/subscription",
+      "httpStatus": 200,
+      "finalUrl": "https://chatgpt.com/",
       "finalHost": "chatgpt.com",
-      "redirectCount": 1,
+      "redirectCount": 2,
       "redirectHosts": [
         "chat.openai.com",
+        "chatgpt.com",
         "chatgpt.com"
       ]
     },
@@ -373,7 +376,7 @@
       "aliases": [
         "classpass"
       ],
-      "observedAt": "2026-07-27T03:23:36.185Z",
+      "observedAt": "2026-10-04T16:00:18.733Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -390,15 +393,16 @@
       "aliases": [
         "claude"
       ],
-      "observedAt": "2026-07-27T03:23:36.202Z",
+      "observedAt": "2026-10-04T16:00:19.090Z",
       "method": "HEAD",
-      "reachability": "ACCESS_RESTRICTED",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
-      "finalUrl": "https://claude.ai/settings",
+      "httpStatus": 200,
+      "finalUrl": "https://claude.ai/settings/general",
       "finalHost": "claude.ai",
-      "redirectCount": 0,
+      "redirectCount": 1,
       "redirectHosts": [
+        "claude.ai",
         "claude.ai"
       ]
     },
@@ -408,7 +412,7 @@
         "wall street journal",
         "wsj"
       ],
-      "observedAt": "2026-07-27T03:23:36.264Z",
+      "observedAt": "2026-10-04T16:00:20.165Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -426,7 +430,7 @@
         "costco",
         "costco membership"
       ],
-      "observedAt": "2026-07-27T08:15:14.481Z",
+      "observedAt": "2026-10-04T18:22:26.198Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -444,7 +448,7 @@
         "nintendo",
         "nintendo switch online"
       ],
-      "observedAt": "2026-07-27T03:23:36.271Z",
+      "observedAt": "2026-10-04T16:00:20.730Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -461,7 +465,7 @@
       "aliases": [
         "github copilot"
       ],
-      "observedAt": "2026-07-27T03:23:36.276Z",
+      "observedAt": "2026-10-04T16:00:21.249Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -480,7 +484,7 @@
         "dashpass",
         "doordash"
       ],
-      "observedAt": "2026-07-27T08:15:14.484Z",
+      "observedAt": "2026-10-04T18:22:27.168Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -499,7 +503,7 @@
         "lyft",
         "lyft pink"
       ],
-      "observedAt": "2026-07-27T08:15:14.484Z",
+      "observedAt": "2026-10-04T18:22:52.793Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -512,16 +516,16 @@
       ]
     },
     {
-      "url": "https://help.nytimes.com/hc/en-us/articles/115015385887-Contact-The-New-York-Times",
+      "url": "https://help.nytimes.com/hc/en-us/articles/360003499613",
       "aliases": [
         "the athletic"
       ],
-      "observedAt": "2026-07-27T08:15:14.776Z",
+      "observedAt": "2026-10-04T18:23:23.928Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://help.nytimes.com/115003860627-Contact-The-New-York-Times/115015385887-Contact-The-New-York-Times",
+      "finalUrl": "https://help.nytimes.com/115003007668-Manage-Account/360003499613-Cancel-Your-Subscription",
       "finalHost": "help.nytimes.com",
       "redirectCount": 1,
       "redirectHosts": [
@@ -534,7 +538,7 @@
       "aliases": [
         "talkspace"
       ],
-      "observedAt": "2026-07-27T08:15:14.956Z",
+      "observedAt": "2026-10-04T18:22:53.694Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -552,11 +556,11 @@
         "wapo",
         "washington post"
       ],
-      "observedAt": "2026-07-27T08:15:15.045Z",
+      "observedAt": "2026-10-04T18:22:53.970Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
       "finalHost": "helpcenter.washingtonpost.com",
       "redirectCount": 0,
@@ -565,20 +569,20 @@
       ]
     },
     {
-      "url": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+      "url": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
       "aliases": [
         "hinge"
       ],
-      "observedAt": "2026-07-27T03:23:36.496Z",
+      "observedAt": "2026-10-05T19:16:17.825Z",
       "method": "HEAD",
-      "reachability": "ACCESS_RESTRICTED",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
-      "finalUrl": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
-      "finalHost": "hingeapp.zendesk.com",
+      "httpStatus": 200,
+      "finalUrl": "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription",
+      "finalHost": "help.hinge.co",
       "redirectCount": 0,
       "redirectHosts": [
-        "hingeapp.zendesk.com"
+        "help.hinge.co"
       ]
     },
     {
@@ -586,7 +590,7 @@
       "aliases": [
         "fabfitfun"
       ],
-      "observedAt": "2026-07-27T08:15:15.256Z",
+      "observedAt": "2026-10-04T18:22:54.298Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -603,7 +607,7 @@
       "aliases": [
         "wix"
       ],
-      "observedAt": "2026-07-27T03:23:36.530Z",
+      "observedAt": "2026-10-04T16:00:24.257Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -621,7 +625,7 @@
       "aliases": [
         "medium"
       ],
-      "observedAt": "2026-07-27T07:55:29.722Z",
+      "observedAt": "2026-10-04T16:00:29.188Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -639,7 +643,7 @@
         "crunch",
         "crunch fitness"
       ],
-      "observedAt": "2026-07-27T07:55:29.726Z",
+      "observedAt": "2026-10-04T16:00:29.621Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -657,7 +661,7 @@
       "aliases": [
         "mubi"
       ],
-      "observedAt": "2026-07-27T07:55:29.726Z",
+      "observedAt": "2026-10-04T16:02:29.315Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -676,7 +680,7 @@
       "aliases": [
         "1password"
       ],
-      "observedAt": "2026-07-27T07:55:29.805Z",
+      "observedAt": "2026-10-04T16:02:30.556Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -693,7 +697,7 @@
       "aliases": [
         "kaspersky"
       ],
-      "observedAt": "2026-07-27T07:55:29.922Z",
+      "observedAt": "2026-10-04T16:02:31.052Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -710,7 +714,7 @@
       "aliases": [
         "lifetime fitness"
       ],
-      "observedAt": "2026-07-27T08:15:15.387Z",
+      "observedAt": "2026-10-04T15:22:59.689Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -727,7 +731,7 @@
       "aliases": [
         "malwarebytes"
       ],
-      "observedAt": "2026-07-27T07:55:30.027Z",
+      "observedAt": "2026-10-04T16:02:34.600Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -744,7 +748,7 @@
       "aliases": [
         "nordvpn"
       ],
-      "observedAt": "2026-07-27T07:55:30.100Z",
+      "observedAt": "2026-10-04T16:02:34.818Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -761,16 +765,15 @@
       "aliases": [
         "norton"
       ],
-      "observedAt": "2026-07-27T07:55:30.385Z",
+      "observedAt": "2026-10-04T16:02:35.280Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://my.norton.com/Errors/Home/404",
+      "httpStatus": 403,
+      "finalUrl": "https://my.norton.com/extspa/subscriptions",
       "finalHost": "my.norton.com",
-      "redirectCount": 1,
+      "redirectCount": 0,
       "redirectHosts": [
-        "my.norton.com",
         "my.norton.com"
       ]
     },
@@ -779,7 +782,7 @@
       "aliases": [
         "surfshark"
       ],
-      "observedAt": "2026-07-27T07:55:30.559Z",
+      "observedAt": "2026-10-04T16:02:35.815Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -802,19 +805,18 @@
         "google ai",
         "google ai pro"
       ],
-      "observedAt": "2026-07-27T07:55:31.320Z",
+      "observedAt": "2026-10-04T16:02:38.027Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
       "finalUrl": "https://accounts.google.com/v3/signin/identifier",
       "finalHost": "accounts.google.com",
-      "redirectCount": 5,
+      "redirectCount": 4,
       "redirectHosts": [
         "myaccount.google.com",
         "myaccount.google.com",
         "myaccount.google.com",
-        "accounts.google.com",
         "accounts.google.com",
         "accounts.google.com"
       ]
@@ -824,15 +826,16 @@
       "aliases": [
         "mcafee"
       ],
-      "observedAt": "2026-07-27T08:15:15.455Z",
+      "observedAt": "2026-10-04T15:23:00.304Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://myaccount.mcafee.com/",
+      "finalUrl": "https://myaccount.mcafee.com/v2/",
       "finalHost": "myaccount.mcafee.com",
-      "redirectCount": 0,
+      "redirectCount": 1,
       "redirectHosts": [
+        "myaccount.mcafee.com",
         "myaccount.mcafee.com"
       ]
     },
@@ -842,7 +845,7 @@
         "new york times",
         "nytimes"
       ],
-      "observedAt": "2026-07-27T07:55:31.902Z",
+      "observedAt": "2026-10-04T16:02:40.524Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -861,17 +864,16 @@
         "google one",
         "google storage"
       ],
-      "observedAt": "2026-07-27T07:55:32.198Z",
+      "observedAt": "2026-10-04T16:02:41.727Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
       "finalUrl": "https://accounts.google.com/v3/signin/identifier",
       "finalHost": "accounts.google.com",
-      "redirectCount": 3,
+      "redirectCount": 2,
       "redirectHosts": [
         "one.google.com",
-        "accounts.google.com",
         "accounts.google.com",
         "accounts.google.com"
       ]
@@ -881,11 +883,11 @@
       "aliases": [
         "openai"
       ],
-      "observedAt": "2026-07-27T07:55:32.697Z",
+      "observedAt": "2026-10-04T16:02:43.113Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://platform.openai.com/settings/organization/billing",
       "finalHost": "platform.openai.com",
       "redirectCount": 0,
@@ -898,7 +900,7 @@
       "aliases": [
         "quizlet"
       ],
-      "observedAt": "2026-07-27T07:55:33.236Z",
+      "observedAt": "2026-10-04T16:02:43.573Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -915,7 +917,7 @@
       "aliases": [
         "hulu"
       ],
-      "observedAt": "2026-07-27T07:55:33.312Z",
+      "observedAt": "2026-10-04T16:02:44.090Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -933,7 +935,7 @@
       "aliases": [
         "slack"
       ],
-      "observedAt": "2026-07-27T07:55:33.472Z",
+      "observedAt": "2026-10-04T16:02:46.182Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -952,7 +954,7 @@
         "playstation plus",
         "ps plus"
       ],
-      "observedAt": "2026-07-27T07:55:33.722Z",
+      "observedAt": "2026-10-04T16:02:46.791Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -970,11 +972,11 @@
       "aliases": [
         "babbel"
       ],
-      "observedAt": "2026-07-27T08:15:15.619Z",
+      "observedAt": "2026-10-04T18:22:54.974Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://support.babbel.com/hc/en-us/articles/205600298-Canceling-a-subscription",
       "finalHost": "support.babbel.com",
       "redirectCount": 0,
@@ -987,7 +989,7 @@
       "aliases": [
         "blinkist"
       ],
-      "observedAt": "2026-07-27T08:15:15.634Z",
+      "observedAt": "2026-10-04T18:22:55.345Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1004,11 +1006,11 @@
       "aliases": [
         "calm"
       ],
-      "observedAt": "2026-07-27T08:15:15.785Z",
+      "observedAt": "2026-10-04T18:22:56.140Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://support.calm.com/hc/en-us/articles/115002473607-How-to-Cancel-Your-Subscription-or-Free-Trial",
       "finalHost": "support.calm.com",
       "redirectCount": 0,
@@ -1022,7 +1024,7 @@
         "espn plus",
         "espn+"
       ],
-      "observedAt": "2026-07-27T08:15:15.914Z",
+      "observedAt": "2026-10-04T15:23:01.295Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1035,11 +1037,29 @@
       ]
     },
     {
+      "url": "https://support.google.com/youtube/answer/6308278",
+      "aliases": [
+        "youtube music",
+        "youtube premium"
+      ],
+      "observedAt": "2026-10-04T18:23:22.960Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.google.com/youtube/answer/6308278",
+      "finalHost": "support.google.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.google.com"
+      ]
+    },
+    {
       "url": "https://support.rosettastone.com/cancel-your-subscription/",
       "aliases": [
         "rosetta stone"
       ],
-      "observedAt": "2026-07-27T08:15:16.090Z",
+      "observedAt": "2026-10-04T18:22:56.457Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1052,11 +1072,28 @@
       ]
     },
     {
+      "url": "https://support.spotify.com/us/article/cancel-premium/",
+      "aliases": [
+        "spotify"
+      ],
+      "observedAt": "2026-10-04T18:23:22.077Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.spotify.com/us/article/cancel-premium/",
+      "finalHost": "support.spotify.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.spotify.com"
+      ]
+    },
+    {
       "url": "https://support.wagwalking.com/en_us/what-is-wag-premium-pp-S1ZIz0mQ5",
       "aliases": [
         "wag"
       ],
-      "observedAt": "2026-07-27T08:15:16.206Z",
+      "observedAt": "2026-10-04T18:22:57.445Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1073,7 +1110,7 @@
       "aliases": [
         "tubi"
       ],
-      "observedAt": "2026-07-27T07:55:34.697Z",
+      "observedAt": "2026-10-04T16:02:47.902Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1091,7 +1128,7 @@
       "aliases": [
         "youtube tv"
       ],
-      "observedAt": "2026-07-27T07:55:35.484Z",
+      "observedAt": "2026-10-04T16:02:49.100Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1108,7 +1145,7 @@
       "aliases": [
         "zoom"
       ],
-      "observedAt": "2026-07-27T07:55:35.563Z",
+      "observedAt": "2026-10-04T16:02:49.299Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1126,7 +1163,7 @@
       "aliases": [
         "simplisafe"
       ],
-      "observedAt": "2026-07-27T08:15:16.494Z",
+      "observedAt": "2026-10-04T15:23:01.770Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1143,7 +1180,7 @@
       "aliases": [
         "webflow"
       ],
-      "observedAt": "2026-07-27T07:55:53.470Z",
+      "observedAt": "2026-10-04T16:02:50.466Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1161,17 +1198,16 @@
       "aliases": [
         "google workspace"
       ],
-      "observedAt": "2026-07-27T07:55:53.470Z",
+      "observedAt": "2026-10-04T16:02:51.397Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
       "finalUrl": "https://accounts.google.com/v3/signin/identifier",
       "finalHost": "accounts.google.com",
-      "redirectCount": 3,
+      "redirectCount": 2,
       "redirectHosts": [
         "workspace.google.com",
-        "accounts.google.com",
         "accounts.google.com",
         "accounts.google.com"
       ]
@@ -1181,7 +1217,7 @@
       "aliases": [
         "24 hour fitness"
       ],
-      "observedAt": "2026-07-27T07:55:53.708Z",
+      "observedAt": "2026-10-04T16:13:21.100Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1198,8 +1234,8 @@
       "aliases": [
         "alltrails"
       ],
-      "observedAt": "2026-07-27T07:55:53.752Z",
-      "method": "GET",
+      "observedAt": "2026-10-04T16:13:22.619Z",
+      "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 403,
@@ -1216,11 +1252,11 @@
         "kindle",
         "kindle unlimited"
       ],
-      "observedAt": "2026-07-27T07:55:54.163Z",
+      "observedAt": "2026-10-04T16:13:22.832Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ax/claim",
       "finalHost": "www.amazon.com",
       "redirectCount": 2,
@@ -1237,7 +1273,7 @@
         "prime",
         "prime video"
       ],
-      "observedAt": "2026-07-27T07:55:54.305Z",
+      "observedAt": "2026-10-04T16:13:25.153Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1256,11 +1292,11 @@
       "aliases": [
         "amazon music"
       ],
-      "observedAt": "2026-07-27T07:55:54.321Z",
+      "observedAt": "2026-10-04T16:13:27.259Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ap/signin",
       "finalHost": "www.amazon.com",
       "redirectCount": 1,
@@ -1274,7 +1310,7 @@
       "aliases": [
         "amc+"
       ],
-      "observedAt": "2026-07-27T07:55:54.997Z",
+      "observedAt": "2026-10-04T16:13:28.789Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1291,11 +1327,11 @@
       "aliases": [
         "audible"
       ],
-      "observedAt": "2026-07-27T07:55:55.010Z",
+      "observedAt": "2026-10-04T16:13:29.151Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://www.amazon.com/ap/signin",
       "finalHost": "www.amazon.com",
       "redirectCount": 1,
@@ -1310,7 +1346,7 @@
         "bark box",
         "barkbox"
       ],
-      "observedAt": "2026-07-27T07:55:55.294Z",
+      "observedAt": "2026-10-04T16:13:30.844Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1327,16 +1363,17 @@
       "aliases": [
         "beachbody"
       ],
-      "observedAt": "2026-07-27T07:55:55.368Z",
+      "observedAt": "2026-10-04T16:13:31.136Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://www.bodi.com/",
+      "finalUrl": "https://www.bodi.com/products/bodi-subscription",
       "finalHost": "www.bodi.com",
-      "redirectCount": 1,
+      "redirectCount": 2,
       "redirectHosts": [
         "www.beachbodyondemand.com",
+        "shop.bodi.com",
         "www.bodi.com"
       ]
     },
@@ -1345,7 +1382,7 @@
       "aliases": [
         "betterhelp"
       ],
-      "observedAt": "2026-07-27T07:55:55.534Z",
+      "observedAt": "2026-10-04T16:13:33.098Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1363,7 +1400,7 @@
       "aliases": [
         "birchbox"
       ],
-      "observedAt": "2026-07-27T07:55:55.732Z",
+      "observedAt": "2026-10-04T16:13:33.855Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1380,7 +1417,7 @@
       "aliases": [
         "blue apron"
       ],
-      "observedAt": "2026-07-27T07:55:56.026Z",
+      "observedAt": "2026-10-04T16:13:34.866Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1397,7 +1434,7 @@
       "aliases": [
         "britbox"
       ],
-      "observedAt": "2026-07-27T07:55:56.101Z",
+      "observedAt": "2026-10-04T16:13:35.310Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1417,15 +1454,16 @@
       "aliases": [
         "canva"
       ],
-      "observedAt": "2026-07-27T07:55:56.438Z",
+      "observedAt": "2026-10-04T16:13:37.436Z",
       "method": "HEAD",
-      "reachability": "ACCESS_RESTRICTED",
+      "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 403,
-      "finalUrl": "https://www.canva.com/settings/billing",
+      "httpStatus": 200,
+      "finalUrl": "https://www.canva.com/login/",
       "finalHost": "www.canva.com",
-      "redirectCount": 0,
+      "redirectCount": 1,
       "redirectHosts": [
+        "www.canva.com",
         "www.canva.com"
       ]
     },
@@ -1435,7 +1473,7 @@
         "care com",
         "care.com"
       ],
-      "observedAt": "2026-07-27T08:15:16.624Z",
+      "observedAt": "2026-10-04T18:22:58.142Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1452,11 +1490,11 @@
       "aliases": [
         "chegg"
       ],
-      "observedAt": "2026-07-27T07:55:56.747Z",
+      "observedAt": "2026-10-04T16:13:38.489Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://www.chegg.com/my/account",
       "finalHost": "www.chegg.com",
       "redirectCount": 0,
@@ -1470,7 +1508,7 @@
         "chewy",
         "chewy autoship"
       ],
-      "observedAt": "2026-07-27T08:15:16.713Z",
+      "observedAt": "2026-10-04T15:23:02.278Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1487,7 +1525,7 @@
       "aliases": [
         "coursera"
       ],
-      "observedAt": "2026-07-27T07:55:57.165Z",
+      "observedAt": "2026-10-04T16:13:39.011Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1505,7 +1543,7 @@
       "aliases": [
         "crunchyroll"
       ],
-      "observedAt": "2026-07-27T07:59:36.666Z",
+      "observedAt": "2026-10-04T16:13:40.266Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1522,7 +1560,7 @@
       "aliases": [
         "dazn"
       ],
-      "observedAt": "2026-07-27T07:59:36.669Z",
+      "observedAt": "2026-10-04T16:19:18.902Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1539,7 +1577,7 @@
       "aliases": [
         "deezer"
       ],
-      "observedAt": "2026-07-27T07:59:36.669Z",
+      "observedAt": "2026-10-04T16:19:19.369Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1557,7 +1595,7 @@
       "aliases": [
         "discovery+"
       ],
-      "observedAt": "2026-07-27T07:59:36.927Z",
+      "observedAt": "2026-10-04T16:19:20.333Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1576,7 +1614,7 @@
         "disney plus",
         "disney+"
       ],
-      "observedAt": "2026-07-27T07:59:37.189Z",
+      "observedAt": "2026-10-04T16:19:21.211Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1594,7 +1632,7 @@
       "aliases": [
         "dollar shave club"
       ],
-      "observedAt": "2026-07-27T07:59:37.235Z",
+      "observedAt": "2026-10-04T16:19:22.161Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1613,7 +1651,7 @@
       "aliases": [
         "dropbox"
       ],
-      "observedAt": "2026-07-27T07:59:37.967Z",
+      "observedAt": "2026-10-04T16:19:23.990Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1631,7 +1669,7 @@
       "aliases": [
         "duolingo"
       ],
-      "observedAt": "2026-07-27T07:59:38.183Z",
+      "observedAt": "2026-10-04T16:19:24.861Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1650,7 +1688,7 @@
         "ea play",
         "electronic arts"
       ],
-      "observedAt": "2026-07-27T07:59:38.267Z",
+      "observedAt": "2026-10-04T16:19:25.313Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1667,7 +1705,7 @@
       "aliases": [
         "equinox"
       ],
-      "observedAt": "2026-07-27T07:59:38.279Z",
+      "observedAt": "2026-10-04T16:19:26.299Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1688,7 +1726,7 @@
       "aliases": [
         "esporta"
       ],
-      "observedAt": "2026-07-27T07:59:38.682Z",
+      "observedAt": "2026-10-04T16:19:28.592Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1706,7 +1744,7 @@
       "aliases": [
         "evernote"
       ],
-      "observedAt": "2026-07-27T07:59:39.243Z",
+      "observedAt": "2026-10-04T16:35:31.129Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1727,7 +1765,7 @@
       "aliases": [
         "experian"
       ],
-      "observedAt": "2026-07-27T08:15:16.781Z",
+      "observedAt": "2026-10-04T18:22:58.977Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1744,7 +1782,7 @@
       "aliases": [
         "expressvpn"
       ],
-      "observedAt": "2026-07-27T07:59:39.483Z",
+      "observedAt": "2026-10-04T16:35:33.293Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1765,7 +1803,7 @@
         "factor",
         "factor meals"
       ],
-      "observedAt": "2026-07-27T08:15:17.064Z",
+      "observedAt": "2026-10-04T18:22:59.464Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1782,7 +1820,7 @@
       "aliases": [
         "figma"
       ],
-      "observedAt": "2026-07-27T07:59:39.918Z",
+      "observedAt": "2026-10-04T16:35:35.378Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1800,7 +1838,7 @@
       "aliases": [
         "fitbit"
       ],
-      "observedAt": "2026-07-27T07:59:40.026Z",
+      "observedAt": "2026-10-04T16:35:36.687Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1818,7 +1856,7 @@
         "fubo",
         "fubotv"
       ],
-      "observedAt": "2026-07-27T07:59:40.182Z",
+      "observedAt": "2026-10-04T16:35:37.154Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1835,7 +1873,7 @@
       "aliases": [
         "funimation"
       ],
-      "observedAt": "2026-07-27T07:59:40.305Z",
+      "observedAt": "2026-10-04T16:35:37.502Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1854,7 +1892,7 @@
         "grubhub",
         "grubhub+"
       ],
-      "observedAt": "2026-07-27T07:59:40.448Z",
+      "observedAt": "2026-10-04T17:04:07.560Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1872,7 +1910,7 @@
         "harry's",
         "harrys"
       ],
-      "observedAt": "2026-07-27T07:59:40.529Z",
+      "observedAt": "2026-10-04T17:04:07.662Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1890,7 +1928,7 @@
       "aliases": [
         "headspace"
       ],
-      "observedAt": "2026-07-27T07:59:40.553Z",
+      "observedAt": "2026-10-04T17:04:08.929Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1908,7 +1946,7 @@
         "hello fresh",
         "hellofresh"
       ],
-      "observedAt": "2026-07-27T08:15:17.149Z",
+      "observedAt": "2026-10-04T18:23:19.576Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1925,7 +1963,7 @@
       "aliases": [
         "home chef"
       ],
-      "observedAt": "2026-07-27T07:59:54.890Z",
+      "observedAt": "2026-10-04T17:09:32.941Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1945,7 +1983,7 @@
         "hr block",
         "hrblock"
       ],
-      "observedAt": "2026-07-27T07:59:54.893Z",
+      "observedAt": "2026-10-04T17:11:28.770Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1963,7 +2001,7 @@
         "instacart",
         "instacart+"
       ],
-      "observedAt": "2026-07-27T07:59:54.893Z",
+      "observedAt": "2026-10-04T17:11:59.852Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1981,7 +2019,7 @@
       "aliases": [
         "ipsy"
       ],
-      "observedAt": "2026-07-27T07:59:54.982Z",
+      "observedAt": "2026-10-04T17:12:47.343Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -1998,7 +2036,7 @@
       "aliases": [
         "la fitness"
       ],
-      "observedAt": "2026-07-27T08:15:17.163Z",
+      "observedAt": "2026-10-04T18:23:20.424Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2016,7 +2054,7 @@
         "linkedin",
         "linkedin premium"
       ],
-      "observedAt": "2026-07-27T07:59:55.378Z",
+      "observedAt": "2026-10-04T18:21:43.287Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2034,7 +2072,7 @@
       "aliases": [
         "masterclass"
       ],
-      "observedAt": "2026-07-27T07:59:55.764Z",
+      "observedAt": "2026-10-04T18:21:44.051Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2051,7 +2089,7 @@
       "aliases": [
         "match"
       ],
-      "observedAt": "2026-07-27T07:59:55.847Z",
+      "observedAt": "2026-10-04T18:21:44.423Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2069,7 +2107,7 @@
       "aliases": [
         "midjourney"
       ],
-      "observedAt": "2026-07-27T07:59:56.036Z",
+      "observedAt": "2026-10-04T18:21:45.729Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2086,16 +2124,15 @@
       "aliases": [
         "netflix"
       ],
-      "observedAt": "2026-07-27T07:59:56.103Z",
-      "method": "GET",
-      "reachability": "REACHABLE",
+      "observedAt": "2026-10-04T18:21:45.995Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://www.netflix.com/login",
+      "httpStatus": 403,
+      "finalUrl": "https://www.netflix.com/cancelplan",
       "finalHost": "www.netflix.com",
-      "redirectCount": 1,
+      "redirectCount": 0,
       "redirectHosts": [
-        "www.netflix.com",
         "www.netflix.com"
       ]
     },
@@ -2104,16 +2141,17 @@
       "aliases": [
         "notion"
       ],
-      "observedAt": "2026-07-27T07:59:56.212Z",
+      "observedAt": "2026-10-04T18:21:46.520Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 401,
-      "finalUrl": "https://www.notion.so/my-account",
-      "finalHost": "www.notion.so",
-      "redirectCount": 0,
+      "finalUrl": "https://app.notion.com/space/my-account",
+      "finalHost": "app.notion.com",
+      "redirectCount": 1,
       "redirectHosts": [
-        "www.notion.so"
+        "www.notion.so",
+        "app.notion.com"
       ]
     },
     {
@@ -2121,7 +2159,7 @@
       "aliases": [
         "geforce now"
       ],
-      "observedAt": "2026-07-27T07:59:56.384Z",
+      "observedAt": "2026-10-04T18:21:47.666Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2138,7 +2176,7 @@
       "aliases": [
         "peloton"
       ],
-      "observedAt": "2026-07-27T08:15:17.197Z",
+      "observedAt": "2026-10-04T15:23:03.010Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2156,7 +2194,7 @@
       "aliases": [
         "orangetheory"
       ],
-      "observedAt": "2026-07-27T07:59:56.880Z",
+      "observedAt": "2026-10-04T18:21:48.106Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2174,7 +2212,7 @@
       "aliases": [
         "pandora"
       ],
-      "observedAt": "2026-07-27T07:59:56.991Z",
+      "observedAt": "2026-10-04T18:21:49.161Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2192,7 +2230,7 @@
         "paramount plus",
         "paramount+"
       ],
-      "observedAt": "2026-07-27T07:59:57.097Z",
+      "observedAt": "2026-10-04T18:21:49.646Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2210,7 +2248,7 @@
       "aliases": [
         "peacock"
       ],
-      "observedAt": "2026-07-27T07:59:57.303Z",
+      "observedAt": "2026-10-04T18:21:50.881Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2229,7 +2267,7 @@
       "aliases": [
         "philo"
       ],
-      "observedAt": "2026-07-27T07:59:57.572Z",
+      "observedAt": "2026-10-04T18:21:52.279Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2248,7 +2286,7 @@
       "aliases": [
         "planet fitness"
       ],
-      "observedAt": "2026-07-27T07:59:57.914Z",
+      "observedAt": "2026-10-04T18:22:16.982Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2266,7 +2304,7 @@
         "sam's club",
         "sams club"
       ],
-      "observedAt": "2026-07-27T07:59:57.992Z",
+      "observedAt": "2026-10-04T18:22:17.053Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2283,7 +2321,7 @@
       "aliases": [
         "showtime"
       ],
-      "observedAt": "2026-07-27T07:59:58.213Z",
+      "observedAt": "2026-10-04T18:22:18.175Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2302,7 +2340,7 @@
       "aliases": [
         "skillshare"
       ],
-      "observedAt": "2026-07-27T07:59:58.385Z",
+      "observedAt": "2026-10-04T18:22:19.508Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2322,7 +2360,7 @@
         "sling",
         "sling tv"
       ],
-      "observedAt": "2026-07-27T08:00:12.219Z",
+      "observedAt": "2026-10-04T18:22:21.025Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2335,30 +2373,11 @@
       ]
     },
     {
-      "url": "https://www.spotify.com/us/account/overview/",
-      "aliases": [
-        "spotify"
-      ],
-      "observedAt": "2026-07-27T08:15:17.418Z",
-      "method": "HEAD",
-      "reachability": "REACHABLE",
-      "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://accounts.spotify.com/en/login",
-      "finalHost": "accounts.spotify.com",
-      "redirectCount": 2,
-      "redirectHosts": [
-        "www.spotify.com",
-        "accounts.spotify.com",
-        "accounts.spotify.com"
-      ]
-    },
-    {
       "url": "https://www.squarespace.com/account/billing",
       "aliases": [
         "squarespace"
       ],
-      "observedAt": "2026-07-27T08:00:12.222Z",
+      "observedAt": "2026-10-04T18:22:21.818Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2376,7 +2395,7 @@
       "aliases": [
         "starz"
       ],
-      "observedAt": "2026-07-27T08:00:12.318Z",
+      "observedAt": "2026-10-04T18:22:22.557Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2394,7 +2413,7 @@
       "aliases": [
         "state farm"
       ],
-      "observedAt": "2026-07-27T08:00:12.550Z",
+      "observedAt": "2026-10-04T18:22:23.637Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2411,7 +2430,7 @@
       "aliases": [
         "stitch fix"
       ],
-      "observedAt": "2026-07-27T08:00:12.726Z",
+      "observedAt": "2026-10-04T18:22:24.099Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2429,7 +2448,7 @@
       "aliases": [
         "strava"
       ],
-      "observedAt": "2026-07-27T08:00:12.787Z",
+      "observedAt": "2026-10-04T18:22:25.074Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2447,17 +2466,16 @@
       "aliases": [
         "tonal"
       ],
-      "observedAt": "2026-07-27T08:00:13.036Z",
+      "observedAt": "2026-10-04T15:22:58.047Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
       "httpStatus": 200,
-      "finalUrl": "https://shopify.com/authentication/87937679642/login",
+      "finalUrl": "https://shopify.com/authentication/87937679642/oauth/authorize",
       "finalHost": "shopify.com",
-      "redirectCount": 3,
+      "redirectCount": 2,
       "redirectHosts": [
         "www.tonal.com",
-        "shopify.com",
         "shopify.com",
         "shopify.com"
       ]
@@ -2468,7 +2486,7 @@
         "walmart plus",
         "walmart+"
       ],
-      "observedAt": "2026-07-27T08:00:13.066Z",
+      "observedAt": "2026-10-04T18:23:20.989Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -2485,37 +2503,16 @@
       "aliases": [
         "ymca"
       ],
-      "observedAt": "2026-07-27T08:00:13.299Z",
+      "observedAt": "2026-10-04T15:22:59.493Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 403,
       "finalUrl": "https://www.ymca.org/",
       "finalHost": "www.ymca.org",
       "redirectCount": 0,
       "redirectHosts": [
         "www.ymca.org"
-      ]
-    },
-    {
-      "url": "https://www.youtube.com/paid_memberships",
-      "aliases": [
-        "youtube music",
-        "youtube premium"
-      ],
-      "observedAt": "2026-07-27T08:00:13.454Z",
-      "method": "HEAD",
-      "reachability": "REACHABLE",
-      "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
-      "finalHost": "accounts.google.com",
-      "redirectCount": 3,
-      "redirectHosts": [
-        "www.youtube.com",
-        "accounts.google.com",
-        "accounts.google.com",
-        "accounts.google.com"
       ]
     }
   ]

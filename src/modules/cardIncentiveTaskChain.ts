@@ -1,3 +1,5 @@
+import { localIsoDate } from "./dateHelpers.js";
+
 export interface TaskProgressEntry {
   taskId: string;
   completedAt: string;
@@ -86,6 +88,12 @@ function completionFor(taskId: string, taskProgress: TaskProgressEntry[]) {
   return taskProgress.find((entry) => entry.taskId === taskId)?.completedAt || null;
 }
 
+function referenceCalendarDate(value: string | Date): string | null {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(parsed.getTime()) ? localIsoDate(parsed) : null;
+}
+
 export function deriveTaskChainTimeline({
   accountOpenedAt,
   qualification,
@@ -139,9 +147,8 @@ export function getTaskChainStatus(
   if (currentStatus === "received" || currentStatus === "cancelled" || currentStatus === "missed") {
     return currentStatus;
   }
-  const now = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
-  if (!Number.isFinite(now.getTime())) return currentStatus;
-  const today = now.toISOString().slice(0, 10);
+  const today = referenceCalendarDate(referenceDate);
+  if (!today) return currentStatus;
   if (!timeline.enrolledAt) {
     return today > timeline.enrollmentDeadlineAt ? "missed" : "action_required";
   }

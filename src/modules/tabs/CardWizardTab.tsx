@@ -106,6 +106,8 @@ import type { SignupBonusPurchaseProjection } from "./cardWizard/signupBonusGuid
 import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
 import { useSignupBonusProgress } from "./cardWizard/useSignupBonusProgress.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
+import { isRestrictedRewardCurrency } from "../restrictedRewardCurrencies.js";
+import { RewardValueBadge } from "./cardWizard/RewardValueBadge.js";
 
 export { USED_CAPS_KEY };
 export { RewardsTrackerHeader };
@@ -734,8 +736,8 @@ export default function CardWizardTab({
       if (timer != null) window.clearTimeout(timer);
     };
   }, [activeCreditCards, customValuations, rewardTransactions, trackedActiveOffers]);
-
   const categoryLeaders = useMemo<RewardCategoryLeader[]>(() => {
+    if (statementCycleSpend === null) return [];
     return QUICK_CATEGORIES.slice(0, 6)
       .flatMap((category) => {
         const sorted = activeCreditCards
@@ -1084,7 +1086,7 @@ export default function CardWizardTab({
   const merchantIdentityRulesReady = isMerchantIdentityRulesDecisionReady();
   const recommendations = useMemo<Recommendation[]>(() => {
     if (getDecisionRuntimeRevision() !== catalogAuthorizationRevision) return [];
-    if (!resolvedCategory || activeCreditCards.length === 0) return [];
+    if (!resolvedCategory || activeCreditCards.length === 0 || statementCycleSpend === null) return [];
 
     const merchantName = resolvedMerchant?.name;
     const merchantIdentity = resolveAutomaticGuidanceMerchantIdentity({
@@ -2395,7 +2397,7 @@ export default function CardWizardTab({
                     <span style={{ fontSize: 11, fontWeight: 800 }}>Lower balance impact broke the tie.</span>
                   </div>
                 )}
-                {winner.cpp !== 1.0 && (
+                {winner.cpp !== 1.0 && !isRestrictedRewardCurrency(winner.currency) && (
                   <p className="fade-in" style={{ fontSize: 12, fontWeight: 500, color: T.text.secondary, display: "flex", alignItems: "center", gap: 6, margin: "16px 0 12px 12px", animationDelay: "0.3s" }}>
                      <Info size={14} color={T.text.dim} />
                      Value assumes <span style={{ color: T.text.primary, fontWeight: 700 }}>{winner.cpp}¢</span> per point ({formatRewardRate(winner.currentMultiplier, winner.currency)} current earn rate).
@@ -2548,7 +2550,7 @@ export default function CardWizardTab({
                   const profile = allCats.flatMap(cat => {
                     const info = getVerifiedCardMultiplier(winner, cat, {
                       evidenceReferenceDate: rewardReferenceDate,
-                      usedCaps: { [String(winner.id)]: statementCycleSpend[String(winner.id)] || {} },
+                      usedCaps: { [String(winner.id)]: statementCycleSpend?.[String(winner.id)] || {} },
                     });
                     return info
                       ? [{ cat, label: formatRewardCategoryLabel(cat), multiplier: info.multiplier, currency: info.currency, yield: info.effectiveYield, active: cat === (winner.effectiveCategory || resolvedCategory) }]
@@ -2636,9 +2638,7 @@ export default function CardWizardTab({
                              </span>
                            </div>
                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 7 }}>
-                             {card.currency !== "CASH" && card.cpp !== 1.0 && (
-                               <Badge variant="gray" style={{ fontSize: 9, padding: "2px 6px" }}>{card.cpp}¢ / pt</Badge>
-                             )}
+                             <RewardValueBadge currency={card.currency} cpp={card.cpp} />
                              <span style={{ fontSize: 11, fontWeight: 500, color: T.text.muted }}>{formatRewardRate(card.currentMultiplier, card.currency)} on {formatRewardCategoryLabel(card.effectiveCategory || resolvedCategory)}</span>
                              {card.issuerCategory && card.issuerCategory !== resolvedCategory && (
                                <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>Coded as {formatRewardCategoryLabel(card.issuerCategory)}</Badge>

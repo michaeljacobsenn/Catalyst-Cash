@@ -10,12 +10,21 @@ import {
   decodeEvidenceBody,
   decodeNormalizedEvidenceCapture,
   encodeNormalizedEvidenceCapture,
+  REWARDS_EVIDENCE_ALGORITHM_VERSION,
   REWARDS_EVIDENCE_CAPTURE_VERSION,
+  REWARDS_EVIDENCE_V5_ALGORITHM_VERSION,
+  REWARDS_EVIDENCE_V6_ALGORITHM_VERSION,
   extractPdfTextBounded,
   isPublicNetworkAddress,
 } from "./catalog-rewards-evidence-security.mjs";
 
 describe("catalog rewards evidence security controls", () => {
+  it("emits the successor identity and keeps v5 as a distinct historical identity", () => {
+    expect(REWARDS_EVIDENCE_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v6");
+    expect(REWARDS_EVIDENCE_V6_ALGORITHM_VERSION).toBe(REWARDS_EVIDENCE_ALGORITHM_VERSION);
+    expect(REWARDS_EVIDENCE_V5_ALGORITHM_VERSION).toBe("rewards-semantic-evidence-v5");
+  });
+
   it("round-trips a compressed normalized capture and rejects payload tampering", () => {
     const capture = {
       text: "proof card earns 3x points on dining",

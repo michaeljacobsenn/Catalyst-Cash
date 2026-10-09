@@ -1,5 +1,6 @@
 import type { Card as PortfolioCard, CatalystCashConfig, Renewal } from "../../types/index.js";
 import { getFlag, getNotificationRuleConfig } from "../appConfig.js";
+import { localIsoDate } from "../dateHelpers.js";
 import { CARD_BENEFITS_KEY, normalizeCardBenefitCredits } from "../cardBenefits.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
 import { LOYALTY_PROGRAMS_KEY, normalizeLoyaltyPrograms } from "../loyaltyPrograms.js";
@@ -74,14 +75,14 @@ interface SchedulerDependencies {
 }
 
 function dayKey(date: Date) {
-  return date.toISOString().slice(0, 10);
+  return localIsoDate(date);
 }
 
 function weekKey(date: Date) {
-  const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const day = copy.getUTCDay() || 7;
-  copy.setUTCDate(copy.getUTCDate() - day + 1);
-  return copy.toISOString().slice(0, 10);
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = copy.getDay() || 7;
+  copy.setDate(copy.getDate() - day + 1);
+  return localIsoDate(copy);
 }
 
 function normalizeLedger(value: unknown): NotificationRuleLedger {
