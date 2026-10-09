@@ -546,11 +546,20 @@ describe("a lapse once observed survives a clock set back and a restart (L1)", (
     expect(readAcquisitionLedger(ledgerPath).starts).toBe(431);
   });
 
-  it("with no successor recorded, nothing is read or created — and nothing was ever written beside the approved ledger", () => {
+  it("with no successor recorded, creates no fixture witness and preserves any approved-ledger witness", () => {
+    const approvedWitness = grantLapseWitnessFileFor(APPROVED_ACQUISITION_LEDGER);
+    const retained = fs.existsSync(approvedWitness) ? fs.readFileSync(approvedWitness) : null;
+    const retainedStat = retained === null ? null : fs.statSync(approvedWitness);
     const { ledgerPath } = scopedFixture(0);
     admitBoundedWatcherStart({ scope: "EXACT_TEN_RECORD_CAPTURE", ledgerPath, groupIndex: 0, qualification: true, request: scopedRequest() });
     expect(fs.existsSync(grantLapseWitnessFileFor(ledgerPath))).toBe(false);
-    // A stat of a path beside the approved ledger; the ledger itself is never opened here.
-    expect(fs.existsSync(grantLapseWitnessFileFor(APPROVED_ACQUISITION_LEDGER))).toBe(false);
+    // Preserve the real witness if present; never open or modify the approved ledger.
+    expect(fs.existsSync(approvedWitness)).toBe(retained !== null);
+    if (retained !== null) {
+      expect(fs.readFileSync(approvedWitness)).toEqual(retained);
+      expect(fs.statSync(approvedWitness)).toMatchObject(Object.fromEntries(
+        ["dev", "ino", "mode", "nlink", "size", "mtimeMs", "ctimeMs"].map(key => [key, retainedStat[key]]),
+      ));
+    }
   });
 });

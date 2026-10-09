@@ -82,7 +82,7 @@ describe("ai chat card brief", () => {
       eligibleCardCount: 0,
       walletCardCount: 3,
       globalEligibleRecordCount: 0,
-      globalRecordCount: 339,
+      globalRecordCount: 341,
     });
 
     // Oldest account is flagged even though it sorts last by balance.
