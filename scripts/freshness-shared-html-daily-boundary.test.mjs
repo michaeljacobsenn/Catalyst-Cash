@@ -319,8 +319,10 @@ describe("daily: a later FULL capture of the modified page, through the anchor b
   }, 300_000);
   afterAll(() => {
     f?.cleanup();
-    fs.mkdirSync(".local-test-logs/s3b", { recursive: true });
-    fs.writeFileSync(".local-test-logs/s3b/daily-boundary-outcomes.json", JSON.stringify(outcomes, null, 2) + "\n");
+    const outputRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "daily-boundary-outcomes-"));
+    const outputPath = path.join(outputRoot, "daily-boundary-outcomes.json");
+    fs.writeFileSync(outputPath, JSON.stringify(outcomes, null, 2) + "\n", { mode: 0o600 });
+    console.info("Daily boundary diagnostic: " + outputPath);
   });
   it.each(CASES.map((row, index) => [...row, index]))("%s", async (label, modify, _renders, _deviation, expected, expectedV2, index) => {
     const bytes = modify(r2.bytes);
