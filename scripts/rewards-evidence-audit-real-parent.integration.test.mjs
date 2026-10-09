@@ -154,6 +154,9 @@ function artifactWithReconciliation(base, reconciliation, catalog, targets, gene
 }
 
 describe("rewards audit real-parent construction; injected prepare mode only", () => {
+  // Repeated exact-parent validation measured 3.76/4.17s and hit the local 5s
+  // ceiling at 5.117s. Allow a finite 30s execution budget for this full proof;
+  // all assertions and the production request timeout remain unchanged.
   it("uses the real 220-record parent and real validator while refusing a synthetic mismatched replacement without a governed semantic-successor identity", async () => {
     const { parentBytes: parentArtifactBytes, catalogBytes } = historicalV5PromotionFixture();
     const existing = JSON.parse(parentArtifactBytes);
@@ -320,7 +323,7 @@ describe("rewards audit real-parent construction; injected prepare mode only", (
     for (const observation of existing.observations) {
       expect(preserved.get(observation.cardName)).toEqual(observation);
     }
-  });
+  }, 30_000);
 
   it("S3h (C-2): the artifact validator and receipt generation resolve a referenced parent from the store beside their root", async () => {
     const { parentBytes: parentArtifactBytes, catalogBytes } = historicalV5PromotionFixture();
