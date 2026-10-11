@@ -5,6 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { calendarStatus, verifyLocalOwnerClaim } from "./freshness-calendar-owner.mjs";
+import { outboxStatus } from "./freshness-notification-outbox.mjs";
+import { ANCHOR_RENEWAL_CONFIG, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -34,6 +37,9 @@ function repository(root, commit) {
   requireValue(COMMIT.test(commit), "OPS_COMMIT_INVALID");
   const observed = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
   requireValue(observed === commit, "OPS_COMMIT_CHANGED");
+  const dirty = execFileSync("git", ["-C", root, "status", "--porcelain", "--untracked-files=all"],
+    { encoding: "utf8", timeout: 10_000 }).trim();
+  requireValue(dirty === "", "OPS_SNAPSHOT_DIRTY");
 }
 function pinned(input) {
   exact(input, ["path", "sha256"]);
@@ -60,12 +66,19 @@ function inspect(spec) {
     && selection.manifestDigest === spec.manifestDigest && selection.app?.applicationSnapshotCommit === spec.applicationCommit
     && selection.app?.checkout === spec.applicationRoot && selection.scheduled === false && selection.config?.Disabled === true,
   "OPS_SELECTION_MISMATCH");
-  const renewal = document(spec.inputs.renewalDescriptor.path);
-  requireValue(renewal.activation === "INACTIVE", "OPS_RENEWAL_NOT_INACTIVE");
-  for (const role of ["calendar", "outbox"]) {
-    const state = document(spec.inputs[role].path);
-    requireValue(path.dirname(spec.inputs[role].path) === spec.maintenanceRoot
-      && state.owner === spec.owner && state.epoch === spec.epoch && state.ownership === "ACTIVE", "OPS_OWNER_MISMATCH");
+  requireValue(path.basename(spec.inputs.selection.path) === "selection.json"
+    && path.basename(spec.inputs.renewalDescriptor.path) === ANCHOR_RENEWAL_CONFIG, "OPS_CONSUMER_PATH_MISMATCH");
+  requireValue(document(spec.inputs.renewalDescriptor.path).activation === "INACTIVE", "OPS_RENEWAL_NOT_INACTIVE");
+  const renewal = readAnchorRenewalConfiguration(path.dirname(spec.inputs.renewalDescriptor.path));
+  requireValue(renewal.appSnapshotCommit === spec.applicationCommit && renewal.ownerPrincipalId === spec.owner
+    && renewal.ownerEpoch === spec.epoch, "OPS_RENEWAL_BINDING_MISMATCH");
+  const calendar = calendarStatus(spec.maintenanceRoot);
+  verifyLocalOwnerClaim(spec.maintenanceRoot, calendar);
+  const states = { calendar, outbox: outboxStatus(spec.maintenanceRoot) };
+  for (const [role, state] of Object.entries(states)) {
+    const ownershipValid = state.ownership === "ACTIVE" || role === "outbox" && state.ownership === undefined;
+    requireValue(spec.inputs[role].path === path.join(spec.maintenanceRoot, role + ".json")
+      && state.owner === spec.owner && state.epoch === spec.epoch && ownershipValid, "OPS_OWNER_MISMATCH");
   }
   const entrypoints = Object.fromEntries(COMMANDS.map(name => [name, { path: path.join(spec.implementationRoot, name),
     sha256: operationsHash(regular(path.join(spec.implementationRoot, name))) }]));

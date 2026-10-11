@@ -5,6 +5,9 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { initializeCalendar } from "./freshness-calendar-owner.mjs";
+import { initializeOutbox } from "./freshness-notification-outbox.mjs";
+import { ANCHOR_RENEWAL_CONFIG, SIGNING_PATH } from "./freshness-pilot-anchor-renewal.mjs";
 import { buildInactiveOperationsPackage, operationsHash, operationsPackageCLI, writeInactiveOperationsPackage,
   verifyInactiveOperationsPackage, MONITOR_CRONS } from "./freshness-inactive-operations-package.mjs";
 
@@ -14,7 +17,7 @@ function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "inactive-ops-package-")));
   roots.push(root);
   const repository = path.join(root, "repository"), stage = path.join(root, "stage"), maintenance = path.join(root, "maintenance");
-  for (const directory of [repository, stage, maintenance]) fs.mkdirSync(directory);
+  for (const directory of [repository, stage, maintenance]) fs.mkdirSync(directory, { mode: 0o700 });
   fs.mkdirSync(path.join(repository, "scripts"));
   for (const name of ["freshness-pilot-daily-cycle.mjs", "freshness-maintenance-bridge.mjs"])
     fs.writeFileSync(path.join(repository, "scripts", name), "// Fixture target; never executed.\n");
@@ -25,14 +28,21 @@ function fixture() {
   const selectionBody = { candidate: { rootHash: runtimeRootHash }, manifestDigest,
     app: { applicationSnapshotCommit: commit, checkout: repository }, scheduled: false, config: { Disabled: true } };
   const selectionHash = operationsHash(json(selectionBody));
+  initializeOutbox(maintenance, "ops-owner");
+  initializeCalendar(maintenance, { owner: "ops-owner", now: "2026-10-11T13:00:00.000Z" });
   const content = { runtimeDescriptor: { rootHash: runtimeRootHash }, selection: { ...selectionBody, selectionHash },
-    renewalDescriptor: { activation: "INACTIVE" }, calendar: { owner: "ops-owner", epoch: 1, ownership: "ACTIVE" },
-    outbox: { owner: "ops-owner", epoch: 1, ownership: "ACTIVE", messages: [] }, priorLaunchConfig: "prior configuration bytes\n" };
+    renewalDescriptor: { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE",
+      signingPath: SIGNING_PATH.SUPERVISED, stateRoot: maintenance, ledgerPath: path.join(maintenance, "acquisition-ledger.jsonl"),
+      appSnapshotCommit: commit, ownerPrincipalId: "ops-owner", ownerEpoch: 1, expectedHosts: ["www.onepay.com", "www.paypal.com"],
+      expectedSourceCount: 2, maximumStarts: 10, environmentModule: null, environmentModuleSha256: null,
+      delegation: null, revocation: null }, calendar: JSON.parse(fs.readFileSync(path.join(maintenance, "calendar.json"))),
+    outbox: JSON.parse(fs.readFileSync(path.join(maintenance, "outbox.json"))), priorLaunchConfig: "prior configuration bytes\n" };
   const inputs = {};
   for (const [role, value] of Object.entries(content)) {
     const directory = ["calendar", "outbox"].includes(role) ? maintenance : stage;
-    const file = path.join(directory, role + ".json"), bytes = typeof value === "string" ? value : json(value);
-    fs.writeFileSync(file, bytes);
+    const fileName = role === "renewalDescriptor" ? ANCHOR_RENEWAL_CONFIG : role + ".json";
+    const file = path.join(directory, fileName), bytes = typeof value === "string" ? value : json(value);
+    fs.writeFileSync(file, bytes, { mode: 0o600 });
     inputs[role] = { path: file, sha256: operationsHash(bytes) };
   }
   const spec = { schemaVersion: 1, implementationRoot: repository, implementationCommit: commit,
@@ -65,7 +75,7 @@ test("input and entrypoint pins reject mutations while original prior config sta
   const f = fixture(), prior = fs.readFileSync(f.spec.inputs.priorLaunchConfig.path);
   writeInactiveOperationsPackage(f);
   fs.appendFileSync(path.join(f.repository, "scripts/freshness-maintenance-bridge.mjs"), "// drift\n");
-  assert.throws(() => verifyInactiveOperationsPackage(f.output), /OPS_PACKAGE_CHANGED/);
+  assert.throws(() => verifyInactiveOperationsPackage(f.output), /OPS_SNAPSHOT_DIRTY/);
   assert.deepEqual(fs.readFileSync(f.spec.inputs.priorLaunchConfig.path), prior);
 });
 for (const role of ["runtimeDescriptor", "selection", "renewalDescriptor", "calendar", "outbox", "priorLaunchConfig"]) {
@@ -147,5 +157,45 @@ test("active renewal and stale epoch refuse even when their exact input hashes m
     if (role === "renewalDescriptor") state.activation = "ACTIVE"; else state.epoch = 2;
     fs.writeFileSync(file, json(state)); f.spec.inputs[role].sha256 = operationsHash(fs.readFileSync(file));
     assert.throws(() => buildInactiveOperationsPackage(f.spec), /OPS_RENEWAL_NOT_INACTIVE|OPS_OWNER_MISMATCH/);
+  }
+});
+test("real outbox absent ownership is accepted but invalid ownership and calendar custody are refused", () => {
+  const original = fixture();
+  assert.equal(JSON.parse(fs.readFileSync(original.spec.inputs.outbox.path)).ownership, undefined);
+  assert.equal(buildInactiveOperationsPackage(original.spec).status, "INACTIVE");
+  for (const role of ["calendar", "outbox"]) {
+    for (const ownership of ["QUIESCED", "TRANSFERRED", "INVALID", null, false, ""]) {
+      const f = fixture(), file = f.spec.inputs[role].path, state = JSON.parse(fs.readFileSync(file));
+      state.ownership = ownership;
+      fs.writeFileSync(file, json(state)); f.spec.inputs[role].sha256 = operationsHash(fs.readFileSync(file));
+      assert.throws(() => buildInactiveOperationsPackage(f.spec), /OPS_OWNER_MISMATCH|INVALID_CALENDAR_STATE/);
+    }
+  }
+});
+
+test("actual consumer filenames cannot be replaced by a pinned alias", () => {
+  for (const role of ["selection", "renewalDescriptor", "calendar", "outbox"]) {
+    const f = fixture(), source = f.spec.inputs[role].path, renamed = path.join(path.dirname(source), "other-" + path.basename(source));
+    fs.copyFileSync(source, renamed);
+    f.spec.inputs[role] = { path: renamed, sha256: operationsHash(fs.readFileSync(renamed)) };
+    assert.throws(() => buildInactiveOperationsPackage(f.spec), /OPS_CONSUMER_PATH_MISMATCH|OPS_OWNER_MISMATCH/);
+  }
+});
+test("declared snapshot refuses modified, staged or untracked source before preparing output", () => {
+  for (const mutation of ["modified", "staged", "untracked"]) {
+    const f = fixture();
+    const target = path.join(f.repository, "scripts", mutation === "untracked" ? "extra.mjs" : "freshness-pilot-daily-cycle.mjs");
+    fs.appendFileSync(target, "// source drift\n");
+    if (mutation === "staged") f.git(["add", target]);
+    assert.throws(() => buildInactiveOperationsPackage(f.spec), /OPS_SNAPSHOT_DIRTY/);
+    assert.equal(fs.existsSync(f.output), false);
+  }
+});
+test("renewal owner and application snapshot remain bound under rehashed inputs", () => {
+  for (const field of ["ownerPrincipalId", "ownerEpoch", "appSnapshotCommit"]) {
+    const f = fixture(), file = f.spec.inputs.renewalDescriptor.path, state = JSON.parse(fs.readFileSync(file));
+    state[field] = field === "ownerEpoch" ? 2 : field === "appSnapshotCommit" ? "e".repeat(40) : "other-owner";
+    fs.writeFileSync(file, json(state)); f.spec.inputs.renewalDescriptor.sha256 = operationsHash(fs.readFileSync(file));
+    assert.throws(() => buildInactiveOperationsPackage(f.spec), /OPS_RENEWAL_BINDING_MISMATCH/);
   }
 });
