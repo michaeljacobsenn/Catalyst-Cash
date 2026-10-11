@@ -23,7 +23,7 @@ const SCOPE_STEP = VERIFY_WORKFLOW.slice(
 );
 const CODE_VERIFICATION_STEP = VERIFY_WORKFLOW.slice(
   VERIFY_WORKFLOW.indexOf("- name: Code verification"),
-  VERIFY_WORKFLOW.indexOf("- name: Structural integration verification"),
+  VERIFY_WORKFLOW.indexOf("- name: Upload Playwright failure artifacts"),
 );
 const SCOPE_ELSE_INDEX = SCOPE_STEP.indexOf("\n          else\n");
 const PR_WIRING = SCOPE_STEP.slice(0, SCOPE_ELSE_INDEX);

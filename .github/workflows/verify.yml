@@ -56,9 +56,6 @@ jobs:
         # Dev-only GHSA-gv7w-rqvm-qjhr is waived until the planned Vite 8 upgrade; production deps stay strict.
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Install Playwright Chromium
-        run: node ./node_modules/playwright/cli.js install --with-deps chromium
-
       # Scope is derived only from an immutable base commit and the exact set of
       # changed paths, never from a label, branch name, or actor, so a change
       # cannot be re-scoped by metadata. This is a visibility control, not an
@@ -88,17 +85,20 @@ jobs:
             node scripts/verify-scope.mjs --base="${{ github.event.before }}" --github-output
           fi
 
+      # Fail structural prerequisites before paying for the full code suite.
+      # A successful verify still requires all 17 structural and all 10 code gates.
+      - name: Structural integration verification
+        run: npm run verify:catalog-integration
+
+      - name: Install Playwright Chromium
+        run: node ./node_modules/playwright/cli.js install --with-deps chromium
+
       - name: Code verification
         env:
           # The same release-root base the scope step resolved, so the per-file size
           # rule measures the change that would land, not the stacked delta.
           SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}
         run: npm run verify:code
-
-      # Integration requires all code and structural release gates.
-      # Catalog publication readiness runs independently below and stays strict.
-      - name: Structural integration verification
-        run: npm run verify:catalog-integration
 
       - name: Upload Playwright failure artifacts
         if: failure()
@@ -111,6 +111,9 @@ jobs:
           if-no-files-found: ignore
 
   freshness-kernel-qualification:
+    # Preserve every native proof on eligible heads; failed verify cannot integrate.
+    # Waiting avoids billing macOS for a head already refused by code or structure.
+    needs: verify
     env:
       # Exact rejected historical bytes; preservation alone grants no authority.
       CC_V6_REJECTED_PROTOTYPE: ${{ github.workspace }}/scripts/fixtures/rewards-v6-historical/rejected-prototype.json
