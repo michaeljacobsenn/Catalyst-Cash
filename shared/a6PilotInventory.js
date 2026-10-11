@@ -1,11 +1,11 @@
-import { REWARDS_RECORD_INVENTORIES, resolveRewardsInventoryDescriptor } from "./rewardsRecordInventoryContracts.js";
+import { LEGACY_REWARDS_RECORD_INVENTORY, CURRENT_REWARDS_RECORD_INVENTORY, resolveRewardsInventoryDescriptor } from "./rewardsRecordInventoryContracts.js";
 import { isExactA6PilotScope } from "./a6PilotScopes.js";
 
 // The selected acquisition scope stays the same. The signed manifest digest binds
 // its inventory version; a bare count cannot establish current inventory authority.
 export function pilotInventoryContract(manifest) {
-  const legacy = REWARDS_RECORD_INVENTORIES.legacy339;
-  const current = REWARDS_RECORD_INVENTORIES.current341;
+  const legacy = LEGACY_REWARDS_RECORD_INVENTORY;
+  const current = CURRENT_REWARDS_RECORD_INVENTORY;
   let contract;
   if (manifest?.schemaVersion === 1 && manifest.recordInventory === undefined) {
     contract = legacy;

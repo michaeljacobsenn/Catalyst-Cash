@@ -1,9 +1,7 @@
 import { hashCatalogValueSync } from "./catalogValueHash.js";
-import { REWARDS_RECORD_INVENTORIES } from "./rewardsRecordInventoryContracts.js";
+import { LEGACY_REWARDS_RECORD_INVENTORY as LEGACY, CURRENT_REWARDS_RECORD_INVENTORY as CURRENT } from "./rewardsRecordInventoryContracts.js";
 
 // Exact adopted rosters and addition values; inventory alone grants no eligibility.
-const LEGACY = REWARDS_RECORD_INVENTORIES.legacy339;
-const CURRENT = REWARDS_RECORD_INVENTORIES.current341;
 const ADDITIONS_HASH = "3f27b2f913a3b2fd847bc1bcba23519769a6e423e854f0645aad742f99ab91af";
 const isAddition = (row) => row.surfaceId === "ROTATING_CATEGORIES"
   && /^rotating:chase-freedom(?:-flex)?:2026-Q4$/.test(row.recordId);

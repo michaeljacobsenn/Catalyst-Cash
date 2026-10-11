@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { validateBoundedPilotManifest } from "./bounded-pilot-entry.mjs";
 import { assertPilotInventoryContract, pilotInventoryContract } from "../shared/a6PilotInventory.js";
-import { REWARDS_RECORD_INVENTORIES, resolveRewardsInventoryDescriptor } from "../shared/rewardsRecordInventoryContracts.js";
+import { LEGACY_REWARDS_RECORD_INVENTORY, CURRENT_REWARDS_RECORD_INVENTORY, resolveRewardsInventoryDescriptor } from "../shared/rewardsRecordInventoryContracts.js";
 import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
@@ -18,7 +17,7 @@ const legacy = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-man
 const roots = [];
 const close = body => { const { manifestDigest: _digest, ...rest } = body; return { ...rest, manifestDigest: sha256Canonical(rest) }; };
 const current = () => close({ ...structuredClone(legacy), schemaVersion: 2,
-  recordInventory: { ...REWARDS_RECORD_INVENTORIES.current341 },
+  recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY },
   policy: { ...legacy.policy, globalRecordDenominator: 341, currentUnavailableRecordCount: 341 } });
 const admission = manifest => validateBoundedPilotManifest(manifest, manifest.manifestDigest, manifest.applicationSnapshotCommit);
 let child, appPlan;
@@ -43,8 +42,8 @@ const childAdmission = manifest => {
 
 describe("versioned pilot inventory admission, before any authority or transport", () => {
   it("retains schema1 legacy339 and admits schema2 only for the exact current341 two-card scope", () => {
-    expect(pilotInventoryContract(legacy)).toBe(REWARDS_RECORD_INVENTORIES.legacy339);
-    expect(pilotInventoryContract(current())).toBe(REWARDS_RECORD_INVENTORIES.current341);
+    expect(pilotInventoryContract(legacy)).toBe(LEGACY_REWARDS_RECORD_INVENTORY);
+    expect(pilotInventoryContract(current())).toBe(CURRENT_REWARDS_RECORD_INVENTORY);
     for (const manifest of [legacy, current()]) { expect(admission(manifest).manifestDigest).toBe(manifest.manifestDigest);
       expect(childAdmission(manifest).manifestDigest).toBe(manifest.manifestDigest); }
   });
@@ -54,7 +53,7 @@ describe("versioned pilot inventory admission, before any authority or transport
     ["unknown contract", m => { m.recordInventory.contractId = "unapproved"; }],
     ["wrong roster", m => { m.recordInventory.identitySetHash = "0".repeat(64); }],
     ["extra descriptor field", m => { m.recordInventory.authorized = true; }],
-    ["legacy descriptor", m => { m.recordInventory = { ...REWARDS_RECORD_INVENTORIES.legacy339 }; }],
+    ["legacy descriptor", m => { m.recordInventory = { ...LEGACY_REWARDS_RECORD_INVENTORY }; }],
     ["missing member", m => { m.selectedRecords.pop(); }],
     ["duplicate member", m => { m.selectedRecords[1] = structuredClone(m.selectedRecords[0]); }],
     ["substituted member", m => { m.selectedRecords[0].recordId = "rewards-card:unapproved"; }],
@@ -82,11 +81,11 @@ describe("versioned pilot inventory admission, before any authority or transport
     expect(transformed).toContain('"./rewards-record-inventory-contracts.mjs"');
     expect(transformed).toContain('"./a6-pilot-scopes.mjs"');
     expect(transformed).not.toContain(".js");
-    expect(() => resolveRewardsInventoryDescriptor({ ...REWARDS_RECORD_INVENTORIES.current341, authority: true })).toThrow();
+    expect(() => resolveRewardsInventoryDescriptor({ ...CURRENT_REWARDS_RECORD_INVENTORY, authority: true })).toThrow();
   });
   it("checks actual roster and adopted Q4 values independently of a descriptor", () => {
     const rows = deriveRewardsAvailabilityRecords(JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url))).REWARDS_CATALOG);
-    expect(assertPilotInventoryContract(current(), resolveRewardsRecordInventory(rows))).toBe(REWARDS_RECORD_INVENTORIES.current341);
+    expect(assertPilotInventoryContract(current(), resolveRewardsRecordInventory(rows))).toBe(CURRENT_REWARDS_RECORD_INVENTORY);
     expect(() => assertPilotInventoryContract(legacy, resolveRewardsRecordInventory(rows))).toThrow(/drifted/);
     const changed = structuredClone(rows); changed[0].recordId = "rewards-card:substitution";
     expect(() => resolveRewardsRecordInventory(changed)).toThrow();

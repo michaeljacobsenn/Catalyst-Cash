@@ -63,7 +63,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Defaulted admission resolver only; twice reproduced, predecessor authority is test-only.
     // Versioned inventory admission: reproduced twice; only the bounded child reader,
     // two inventory modules and their package-manifest entries change. Production selector pins stay unchanged.
-    outputRootHash: "74347e8a6df91f0516ad87a9b7824cfa7fbc0325bbba23897dc6e15844171aca",
+    // Direct inventory constants retain the original protocol identities without a collection wrapper.
+    // Reproduced twice; only the two inventory modules and their manifest entries differ from 74347e8a….
+    outputRootHash: "63958a3ee9d2f4d58198c201fc24947015f3f753de677d435247e58fcb4d50c4",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
