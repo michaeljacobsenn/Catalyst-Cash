@@ -37,6 +37,8 @@ describe("approved bounded catalog source-refresh authority", () => {
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(baseline);
     expect(knownRewardsAcquisitionGrant("caller-invented-grant")).toBe(false);
   });
+  // Hosted macOS run 38140780957 timed out the durable witness test at 5 seconds.
+  // Keep the lapse/rollback and immutable-ledger assertions with a finite filesystem execution budget.
   it("durably keeps the expired successor closed through clock rollback in the owned TEST ledger", () => {
     vi.setSystemTime(new Date("2026-10-08T12:00:00.000Z"));
     expect(currentRewardsAcquisitionGrant(APPROVED_ACQUISITION_LEDGER)).toBe(APPROVED_EXTENSION_GRANT_ID);
@@ -45,7 +47,7 @@ describe("approved bounded catalog source-refresh authority", () => {
     expect(currentRewardsAcquisitionGrant(APPROVED_ACQUISITION_LEDGER)).toBe(APPROVED_EXTENSION_GRANT_ID);
     expect(fs.readFileSync(grantLapseWitnessFileFor(APPROVED_ACQUISITION_LEDGER))).toEqual(witness);
     expect(fs.readFileSync(APPROVED_ACQUISITION_LEDGER)).toEqual(baseline);
-  });
+  }, 30_000);
   it("requires an exact host and refuses the reviewed tranche boundary before admission", () => {
     expect(() => enforceCatalogRefreshAdmission(APPROVED_ACQUISITION_LEDGER, { starts: 453, records }, null)).toThrow(expect.objectContaining({ code: "ACQUISITION_HOST_REQUIRED" }));
     expect(() => enforceCatalogRefreshAdmission(APPROVED_ACQUISITION_LEDGER, { starts: CATALOG_REFRESH_BATCH_CEILING, records }, "www.chase.com")).toThrow(expect.objectContaining({ code: "ACQUISITION_BATCH_CEILING_REACHED" }));
