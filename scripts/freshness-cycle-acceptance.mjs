@@ -13,6 +13,7 @@
 //
 // This module decides nothing operational. It reads a receipt and returns a verdict.
 import { createHash } from "node:crypto";
+import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,11 +99,16 @@ function ledgerGrowth({ ledgerPath, ledgerPrefixSha256, allocation, scope }) {
     scoped, anchor, foreign, scopedGrant, anchorGrant };
 }
 
-function compilationScope(compilation, scope) {
+function compilationScope(compilation, scope, receipt) {
   const accounting = compilation?.accounting;
   if (!plain(accounting)) return { ok: false, observed: "compilation accounting absent" };
   // The count and the identities: the compiled outcomes are exactly the day's scope.
-  const ok = accounting.recordDenominator === A6_PILOT_RECORD_DENOMINATOR
+  const inventoryOk = accounting.recordDenominator === 341
+    ? countedInventoryMatches(compilation, receipt, scope.name)
+    : accounting.recordDenominator === A6_PILOT_RECORD_DENOMINATOR
+      && ((compilation.recordInventory === undefined && compilation.inventoryWitness === undefined)
+        || countedInventoryMatches(compilation, receipt, scope.name));
+  const ok = inventoryOk
     && accounting.selectedRecordCount === scope.size
     && isExactA6PilotScope(scope.name, Array.isArray(compilation.outcomes) ? compilation.outcomes.map((outcome) => outcome?.recordId) : null);
   return { ok, observed: `denominator ${accounting.recordDenominator}, selected ${accounting.selectedRecordCount}` };
@@ -190,7 +196,7 @@ export function evaluateCountedCycle({
   const ownNotices = plain(receipt.notification) && Array.isArray(receipt.notification.messages)
     ? receipt.notification.messages.filter((message) => message?.occurrence === occurrenceId).length
     : null;
-  const scope = compilationScope(compilation, dayScope);
+  const scope = compilationScope(compilation, dayScope, receipt);
   const closure = outcomeClosure(compilation, dayScope);
   const eligible = Number.isSafeInteger(compilation?.eligibleRecordCount) ? compilation.eligibleRecordCount : null;
 
@@ -221,7 +227,7 @@ export function evaluateCountedCycle({
       compilation?.ok === true ? `anchor ${String(compilation.nativeReleaseId)}` : `failed: ${compilation?.code || "absent"}`),
 
     criterion("e3-scope", "the compile covered the agreed pilot scope",
-      scope.ok, `denominator ${A6_PILOT_RECORD_DENOMINATOR}, selected ${dayScope.size}`, scope.observed),
+      scope.ok, `denominator ${compilation?.accounting?.recordDenominator === 341 ? 341 : A6_PILOT_RECORD_DENOMINATOR}, selected ${dayScope.size}`, scope.observed),
 
     criterion("e3-closure", "every selected record has an accounted outcome",
       closure.ok, `${countWord(dayScope.size)} distinct outcomes, each eligible or reasoned`, closure.observed),

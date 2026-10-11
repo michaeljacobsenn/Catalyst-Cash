@@ -8,6 +8,7 @@ import { maintenanceCLI } from "./freshness-local-maintenance.mjs";
 import { reconcileScopedOccurrence, recoverInterruptedScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { admitAuthenticatedScopedOccurrence } from "./freshness-scoped-admission.mjs";
 import { compileVerifiedScopedOccurrence } from "./bounded-scoped-compiler.mjs";
+import { projectScopedCompilationReceipt } from "./freshness-counted-inventory.mjs";
 import { createScopedReportTransport, resolveScopedReportAuthorization } from "./freshness-scoped-report-transport.mjs";
 import { describeCredentialReference } from "./freshness-notification-credential.mjs";
 import { publishTask } from "./freshness-notification-outbox.mjs";
@@ -275,7 +276,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
         let selected;
         try { selected = await executeSelection(protectedRoot, { claim, authorityHash: admitted.authorityHash }); }
         catch (error) { execution = { ok: false, code: reasonOf(error) }; throw new Error(execution.code, { cause: error }); }
-        execution = { ok: selected.code === 0, code: selected.code, attemptId: selected.attemptId ?? null };
+        execution = { ok: selected.code === 0, code: selected.code, attemptId: selected.attemptId ?? null, scopedOccurrence: structuredClone(selected.expected ?? null) };
         retainExecution(selected);
         try {
           const compiled = compileScoped ? await compileScoped({ execution: selected, selection, manifest, authority: admitted.authority, now }) : await compile(selected);
@@ -284,12 +285,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
           // The accounting and the per-record outcomes ride along so a day's counted-cycle
           // verdict is computable from the receipt alone (`freshness-cycle-acceptance.mjs`)
           // rather than needing the live compile object a scheduled run no longer holds.
-          compilation = { ok: true, eligibleRecordCount: compiled.accounting.eligibleRecordCount, nativeReleaseDirectory: config.nativeReleaseDirectory,
-            nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null,
-            accounting: { ...compiled.accounting },
-            outcomes: (Array.isArray(compiled.nativeOutcomes) ? compiled.nativeOutcomes : []).map((outcome) => ({
-              recordId: outcome?.recordId ?? null, runtimeBindingPrepared: outcome?.runtimeBindingPrepared,
-              reasonCodes: [...(outcome?.reasonCodes || [])] })) }; return compiled;
+          compilation = projectScopedCompilationReceipt(compiled, config.nativeReleaseDirectory); return compiled;
         }
         catch (error) {
           compilation = { ok: false, code: reasonOf(error) };
@@ -320,7 +316,8 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   const unsettled = reconciliation.some((item) => item.status !== "COMPLETED" || item.refused);
   const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled ? 78 : 0;
   return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash,
-    admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, floorSequence: admitted.floorSequence ?? null },
+    admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, manifestDigest: admitted.authority.manifestDigest,
+      appSnapshotCommit: admitted.authority.appSnapshotCommit, floorSequence: admitted.floorSequence ?? null },
     credential: describeCredentialReference(config.reportCredentialRef), endpoint: config.endpoint,
     reconciliation, occurrence, execution, compilation, ledger: { before: ledgerBefore, after: ledgerAfter, appended: ledgerAfter.lines - ledgerBefore.lines },
     transport: transport.trace(), notification, operationalCredit: "NONE" };

@@ -6,11 +6,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
+import { verifyExecutableSelection } from "./option-b-protected-selection.mjs";
+import { plistBytes } from "./option-b-installation-contract.mjs";
 import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTestDependencies, exactTupleReference, resolveExactTuple } from "./freshness-exact-tuple.mjs";
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
-const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
+const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "freshness-counted-inventory.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
 function fixture({ launcher = false, omitted = null } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-exact-input-")));
   roots.push(root);
@@ -63,12 +65,13 @@ it("compact bounded manifest reference retains full sealed inventory and refuses
   fs.writeFileSync(file, JSON.stringify(altered));
   expect(() => verifyExactTuple({ tuple: reference, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toThrow("INVALID_PREP_CONTRACT");
 });
-it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled", "runtime"])("refuses discriminating exact input change: %s", fault => {
+it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled", "runtime", "witness-required"])("refuses discriminating exact input change: %s", fault => {
   const f = fixture();
   if (fault === "product") fs.appendFileSync(path.join(f.root, "src/product.js"), "drift");
   if (fault === "wrapper") fs.appendFileSync(path.join(f.root, "scripts/freshness-notification-outbox.mjs"), "drift");
   if (fault === "untracked") fs.writeFileSync(path.join(f.root, "scripts/required-but-omitted.mjs"), "drift");
   if (fault === "omission") delete f.tuple.implementation.files["scripts/freshness-calendar-owner.mjs"];
+  if (fault === "witness-required") delete f.tuple.implementation.files["scripts/freshness-counted-inventory.mjs"];
   if (fault === "old-commit") f.tuple.application.commit = "0".repeat(40);
   if (fault === "enabled") f.tuple.enabled = true;
   const { digest: _digest, ...body } = f.tuple;
@@ -78,7 +81,8 @@ it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled",
     fs.mkdirSync(path.join(runtime, "lib"), { recursive: true });
     fs.writeFileSync(path.join(runtime, "lib/local-maintenance-inputs.json"), "{}");
     expect(() => verifyExactTuple({ tuple: f.tuple, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toThrow("RUNTIME_INPUT_CLOSURE_MISMATCH");
-  } else expect(f.verify).toThrow();
+  } else if (fault === "witness-required") expect(f.verify).toThrow("REQUIRED_INPUT_OMITTED");
+  else expect(f.verify).toThrow();
 });
 it("specializes only disposable contract and selector for the new application/source tuple", () => {
   const f = fixture(), candidate = "c".repeat(64);
@@ -105,9 +109,10 @@ it("specializes only disposable contract and selector for the new application/so
   expect(() => execFileSync(process.execPath, ["--check", file])).not.toThrow();
 });
 
-it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
+it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission", "witness-helper-drift", "witness-helper-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
   const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs"
-    : fault === "inventory-required-omission" ? "shared/a6PilotInventory.js" : null;
+    : fault === "inventory-required-omission" ? "shared/a6PilotInventory.js"
+      : fault === "witness-helper-required-omission" ? "scripts/freshness-counted-inventory.mjs" : null;
   const f = fixture({ launcher: true, omitted });
   const output = path.join(f.root, ".git/never-created-output");
   if (fault === "generator-drift") fs.appendFileSync(path.join(f.root, "scripts/disposable-governed-tuple.mjs"), "\nthrow new Error(\"UNBOUND_GENERATOR_EXECUTED\");\n");
@@ -115,6 +120,7 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
   if (fault === "historical-admission-drift") fs.appendFileSync(path.join(f.root, "scripts/test-helpers/historical-pilot-admission.mjs"), "\n// synthetic admission drift\n");
   if (fault === "inventory-admission-drift") fs.appendFileSync(path.join(f.root, "shared/a6PilotInventory.js"), "\n// synthetic inventory admission drift\n");
   if (fault === "inventory-contract-drift") fs.appendFileSync(path.join(f.root, "shared/rewardsRecordInventoryContracts.js"), "\n// synthetic inventory contract drift\n");
+  if (fault === "witness-helper-drift") fs.appendFileSync(path.join(f.root, "scripts/freshness-counted-inventory.mjs"), "\nthrow new Error(\"UNBOUND_WITNESS_HELPER_EXECUTED\");\n");
   const env = { ...process.env, OPTION_B_EXACT_APPLICATION_COMMIT: f.commit, OPTION_B_EXACT_SOURCE_COMMIT: f.commit, OPTION_B_PRIOR_RUNTIME: f.root, OPTION_B_MANIFEST: path.join(f.root, "catalog/option-b-pilot-manifest.json"), OPTION_B_QUALIFICATION_OUTPUT: output };
   const args = [path.join(f.root, "scripts/run-bounded-governed-tests.mjs"), ...(fault === "clean" ? ["--preflight-only"] : [])];
   const result = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: "utf8", timeout: 15_000 });
@@ -125,6 +131,7 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(omitted ? /UNTRACKED_INPUT/ : /TRACKED_INPUT_DRIFT/);
     expect(result.stderr).not.toContain("UNBOUND_GENERATOR_EXECUTED");
+    expect(result.stderr).not.toContain("UNBOUND_WITNESS_HELPER_EXECUTED");
   }
   expect(fs.existsSync(output)).toBe(false);
   expect(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: f.root, encoding: "utf8" }).match(/^worktree /gm)).toHaveLength(1);
@@ -208,4 +215,28 @@ it("a parser closure file that is missing from, or differs in, the source instal
   expect(make(() => {})).not.toThrow();
   expect(make((file) => fs.writeFileSync(file, "tampered bytes"))).toThrow("TEST_DEPENDENCY_CLOSURE_MISMATCH");
   expect(make((file) => fs.rmSync(file))).toThrow("TEST_DEPENDENCY_CLOSURE_MISSING");
+});
+
+it.each(["missing", "wrong", "correct"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-witness-selection-")));
+  roots.push(root);
+  const repository = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
+  const selectorName = "scripts/option-b-protected-selection.mjs";
+  const helperName = "scripts/freshness-counted-inventory.mjs";
+  const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+  const dependencies = { [selectorName]: digest(fs.readFileSync(path.join(repository, selectorName))) };
+  if (fault !== "missing") dependencies[helperName] = fault === "wrong" ? "0".repeat(64)
+    : digest(fs.readFileSync(path.join(repository, helperName)));
+  const config = { Label: "synthetic-witness-selection", Disabled: true,
+    ProgramArguments: [process.execPath, path.join(repository, selectorName), "--supervised", "<protected-selection-root>"],
+    WorkingDirectory: repository, EnvironmentVariables: {}, ProcessType: "Background", Umask: 63 };
+  const body = { type: "inactive-executable-bounded-selection", mode: "SCOPED", scheduled: false,
+    config, dependencies, candidate: { rootHash: "0".repeat(64) }, manifestDigest: "0".repeat(64) };
+  const selectionHash = digest(Buffer.from(JSON.stringify(body, null, 2) + "\n"));
+  fs.writeFileSync(path.join(root, "selection.json"), JSON.stringify({ ...body, selectionHash }));
+  fs.writeFileSync(path.join(root, "bounded-disabled.plist"), plistBytes(config));
+  const code = fault === "missing" ? "IMPLEMENTATION_DEPENDENCY_NOT_PINNED"
+    : fault === "wrong" ? "IMPLEMENTATION_DEPENDENCY_CHANGED" : "UNQUALIFIED_SELECTION";
+  // Correct helper bytes reach the next independent guard; no fixture grants authority.
+  await expect(verifyExecutableSelection(root)).rejects.toThrow(code);
 });
