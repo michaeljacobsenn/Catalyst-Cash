@@ -268,6 +268,23 @@ export async function validateCurrentInventoryManifestBytes(bytes, { root = ROOT
   return { manifestDigest, inventory: rebuilt.inventory, authorizedStarts: 0, operationallyReady: false };
 }
 
+function externalManifestPath(input) {
+  if (!input || !path.isAbsolute(input)) fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+  const destination = path.resolve(input);
+  const roots = [ROOT, fs.realpathSync(ROOT)];
+  const insideSource = candidate => roots.some(root => candidate === root || candidate.startsWith(root + path.sep));
+  if (insideSource(destination)) fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+  try {
+    const parent = fs.realpathSync(path.dirname(destination));
+    if (parent !== path.dirname(destination) || insideSource(parent) || !fs.lstatSync(parent).isDirectory()) {
+      fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+    }
+    const entry = fs.lstatSync(destination, { throwIfNoEntry: false });
+    if (entry && !entry.isFile()) fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+  } catch { fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED"); }
+  return destination;
+}
+
 export async function runCurrentInventoryPackage(args = process.argv.slice(2)) {
   const prepare = args.includes("--prepare");
   const check = args.includes("--check");
@@ -277,8 +294,7 @@ export async function runCurrentInventoryPackage(args = process.argv.slice(2)) {
     fail("CURRENT341_USAGE");
   }
   const option = name => args.find(arg => arg.startsWith("--" + name + "="))?.slice(name.length + 3);
-  const destination = option("manifest");
-  if (!destination || !path.isAbsolute(destination) || destination.startsWith(ROOT + path.sep)) fail("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+  const destination = externalManifestPath(option("manifest"));
   if (check) {
     process.stdout.write(serialize(await validateCurrentInventoryManifestBytes(fs.readFileSync(destination))));
     return;
@@ -289,7 +305,7 @@ export async function runCurrentInventoryPackage(args = process.argv.slice(2)) {
   const bytes = currentInventoryManifestBytes(body);
   // Construct and rebuild before a new local artifact can be written; never replace an existing package.
   await validateCurrentInventoryManifestBytes(bytes);
-  const descriptor = fs.openSync(destination, "wx", 0o600);
+  const descriptor = fs.openSync(externalManifestPath(destination), "wx", 0o600);
   try { fs.writeFileSync(descriptor, bytes); fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
   process.stdout.write(serialize({ manifestPath: destination, manifestSha256: sha256Bytes(bytes), authorizedStarts: 0 }));
 }

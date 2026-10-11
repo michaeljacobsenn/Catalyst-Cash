@@ -74,6 +74,56 @@ describe("CURRENT341 fixed basis and actual inventory bindings", () => {
     expect(() => bind({ adapterContractHash: "0".repeat(64) })).toThrow("CURRENT341_ADAPTER_AUTHORITY_CHANGED");
   });
 });
+
+describe("CURRENT341 CLI external output boundary", () => {
+  let temporary;
+  const prepare = destination => runCurrentInventoryPackage(["--prepare", "--manifest=" + destination,
+    "--application-snapshot=invalid", "--prepared-at=" + PREPARED_AT]);
+  beforeAll(() => { temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "TEST-current341-output-"))); });
+  afterAll(() => { if (temporary) fs.rmSync(temporary, { recursive: true, force: true }); });
+  it.each([
+    ["checkout root", () => ROOT],
+    ["lexical checkout child", () => path.join(ROOT, "catalog/TEST-forbidden-output.json")],
+    ["dot-segment checkout traversal", () => "/tmp/.." + ROOT + "/catalog/TEST-forbidden-output.json"],
+    ["relative output", () => "TEST-forbidden-output.json"],
+    ["missing parent", () => path.join(temporary, "missing/manifest.json")],
+  ])("refuses %s before snapshot validation or artifact creation", async (_label, destination) => {
+    await expect(prepare(destination())).rejects.toThrow("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+    expect(fs.existsSync(path.join(ROOT, "catalog/TEST-forbidden-output.json"))).toBe(false);
+  });
+  it.each([
+    ["checkout alias", () => ROOT],
+    ["external parent alias", () => temporary],
+  ])("refuses %s through a symlink ancestor", async (label, target) => {
+    const alias = path.join(temporary, label.replaceAll(" ", "-"));
+    fs.symlinkSync(target(), alias, "dir");
+    await expect(prepare(path.join(alias, "manifest.json"))).rejects.toThrow("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+    expect(fs.existsSync(path.join(target(), "manifest.json"))).toBe(false);
+  });
+  it.each([
+    ["existing checkout file", () => path.join(ROOT, "catalog/maintenance-surface-registry.json")],
+    ["dangling checkout file", () => path.join(ROOT, "catalog/TEST-forbidden-output.json")],
+  ])("refuses a destination symlink to %s for prepare and check", async (label, target) => {
+    const destination = path.join(temporary, label.replaceAll(" ", "-") + ".json");
+    fs.symlinkSync(target(), destination);
+    await expect(prepare(destination)).rejects.toThrow("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+    await expect(runCurrentInventoryPackage(["--check", "--manifest=" + destination]))
+      .rejects.toThrow("CURRENT341_EXTERNAL_MANIFEST_REQUIRED");
+  });
+  it("accepts a canonical external parent and proceeds to snapshot validation", async () => {
+    const destination = path.join(temporary, "new-manifest.json");
+    await expect(prepare(destination)).rejects.toThrow("CURRENT341_SNAPSHOT_REQUIRED");
+    expect(fs.existsSync(destination)).toBe(false);
+  });
+  it("accepts an existing regular external file for check", async () => {
+    const destination = path.join(temporary, "invalid-manifest.json");
+    fs.writeFileSync(destination, "{}\n");
+    await expect(runCurrentInventoryPackage(["--check", "--manifest=" + destination]))
+      .rejects.toThrow("CURRENT341_MANIFEST_DIGEST_MISMATCH");
+    expect(fs.readFileSync(destination, "utf8")).toBe("{}\n");
+  });
+});
+
 describe.skipIf(!mounted)("actual884 ledger continuity grants zero operational starts", () => {
   it("binds exact complete884 bytes and immutable870 prefix, and preserves the expired103 reservation", () => {
     const bytes = fs.readFileSync(CURRENT341_LEDGER.path);
