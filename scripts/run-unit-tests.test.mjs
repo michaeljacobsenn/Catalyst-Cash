@@ -31,10 +31,10 @@ describe("exhaustive unit isolation", () => {
       return { status: calls.filter((call) => call[1] === "run").length === 1 ? status : 0 };
     });
     const runs = calls.filter((call) => call[1] === "run");
-    expect(runs).toHaveLength(5);
+    expect(runs).toHaveLength(ISOLATED_UNIT_FILES.length + 1);
     expect(result).toBe(status === 0 ? 0 : 1);
-    for (const args of runs.slice(0, 4)) expect(args).toContain("--maxWorkers=1");
-    expect(runs[4].filter((arg) => arg === "--exclude")).toHaveLength(4);
+    for (const args of runs.slice(0, -1)) expect(args).toContain("--maxWorkers=1");
+    expect(runs.at(-1).filter((arg) => arg === "--exclude")).toHaveLength(ISOLATED_UNIT_FILES.length);
   });
   it("fails closed before running any suite if discovery fails", () => {
     expect(() => runUnitTests([], () => ({ status: 1, stderr: "broken config" }))).toThrow("discovery failed");
