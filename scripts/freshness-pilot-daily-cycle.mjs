@@ -23,8 +23,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
-import { civilDateOf, configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
+
+import { readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 
 const fail = (code, detail) => {
   throw Object.assign(new TypeError("pilot daily cycle: " + code + (detail ? ": " + detail : "")), { code });
@@ -47,6 +49,8 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
   }
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");
+  const dayState = readPilotDayState(config);
+  if (!dayState.newDayAllowed) return Object.freeze({ ...refused("PILOT_DAY_" + dayState.state, dayState.action), dayState });
   const { module, checkout } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof module.bindAnchorRenewalEnvironment !== "function" || typeof module.bindDailyCycleEnvironment !== "function") {
     fail("PILOT_ENVIRONMENT_MODULE_INVALID", "the environment module binds neither the renewal nor the day");
@@ -56,13 +60,13 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const environment = await module.bindAnchorRenewalEnvironment({ config, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt, captureLaunch: qualification.captureLaunch } : null });
   try {
-    const receipt = await runDailyPilotCycle({
+    const receipt = await runRecordedPilotDay({ config, execute: ({ recordProgress, civilDate }) => runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation: cycle.allocation,
       renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
         qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null }),
       registerAnchor: cycle.registerAnchor, runScoped: cycle.runScoped,
-      workerStatus, tick, civilDate: civilDateOf(new Date()),
-    });
+      workerStatus, tick, civilDate, recordProgress,
+    }) });
     return Object.freeze({ ...receipt, environment: Object.freeze({ checkoutCommit: checkout.commit, checkoutDigest: checkout.digest,
       descriptorSha256: cycle.descriptorSha256, configSha256: config.configSha256 }) });
   } finally {
