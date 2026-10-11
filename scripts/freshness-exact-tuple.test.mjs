@@ -18,13 +18,13 @@ function fixture({ launcher = false, omitted = null } = {}) {
   roots.push(root);
   const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git(["init", "--quiet"]);
-  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js", "shared/a6PilotScopes.js", "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js"]) {
+  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js", "shared/a6PilotScopes.js", "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/a6ScopedInventoryBinding.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js"]) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), "synthetic committed input\n");
   }
   if (launcher) {
     for (const name of names) fs.copyFileSync(new URL(`./${name}`, import.meta.url), path.join(root, "scripts", name));
-    for (const name of ["a6PilotScopes.js", "a6PilotInventory.js", "rewardsRecordInventoryContracts.js"]) {
+    for (const name of ["a6PilotScopes.js", "a6PilotInventory.js", "rewardsRecordInventoryContracts.js", "a6ScopedInventoryBinding.js", "catalogValueHash.js", "catalogEnvelopeSignature.js"]) {
       fs.copyFileSync(new URL("../shared/" + name, import.meta.url), path.join(root, "shared", name));
     }
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
@@ -109,10 +109,11 @@ it("specializes only disposable contract and selector for the new application/so
   expect(() => execFileSync(process.execPath, ["--check", file])).not.toThrow();
 });
 
-it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission", "witness-helper-drift", "witness-helper-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
+it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission", "witness-helper-drift", "witness-helper-required-omission", "report-binding-drift", "report-binding-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
   const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs"
     : fault === "inventory-required-omission" ? "shared/a6PilotInventory.js"
-      : fault === "witness-helper-required-omission" ? "scripts/freshness-counted-inventory.mjs" : null;
+      : fault === "witness-helper-required-omission" ? "scripts/freshness-counted-inventory.mjs"
+        : fault === "report-binding-required-omission" ? "shared/a6ScopedInventoryBinding.js" : null;
   const f = fixture({ launcher: true, omitted });
   const output = path.join(f.root, ".git/never-created-output");
   if (fault === "generator-drift") fs.appendFileSync(path.join(f.root, "scripts/disposable-governed-tuple.mjs"), "\nthrow new Error(\"UNBOUND_GENERATOR_EXECUTED\");\n");
@@ -121,6 +122,7 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
   if (fault === "inventory-admission-drift") fs.appendFileSync(path.join(f.root, "shared/a6PilotInventory.js"), "\n// synthetic inventory admission drift\n");
   if (fault === "inventory-contract-drift") fs.appendFileSync(path.join(f.root, "shared/rewardsRecordInventoryContracts.js"), "\n// synthetic inventory contract drift\n");
   if (fault === "witness-helper-drift") fs.appendFileSync(path.join(f.root, "scripts/freshness-counted-inventory.mjs"), "\nthrow new Error(\"UNBOUND_WITNESS_HELPER_EXECUTED\");\n");
+  if (fault === "report-binding-drift") fs.appendFileSync(path.join(f.root, "shared/a6ScopedInventoryBinding.js"), "\nthrow new Error(\"UNBOUND_REPORT_BINDING_EXECUTED\");\n");
   const env = { ...process.env, OPTION_B_EXACT_APPLICATION_COMMIT: f.commit, OPTION_B_EXACT_SOURCE_COMMIT: f.commit, OPTION_B_PRIOR_RUNTIME: f.root, OPTION_B_MANIFEST: path.join(f.root, "catalog/option-b-pilot-manifest.json"), OPTION_B_QUALIFICATION_OUTPUT: output };
   const args = [path.join(f.root, "scripts/run-bounded-governed-tests.mjs"), ...(fault === "clean" ? ["--preflight-only"] : [])];
   const result = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: "utf8", timeout: 15_000 });
@@ -132,6 +134,7 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
     expect(result.stderr).toMatch(omitted ? /UNTRACKED_INPUT/ : /TRACKED_INPUT_DRIFT/);
     expect(result.stderr).not.toContain("UNBOUND_GENERATOR_EXECUTED");
     expect(result.stderr).not.toContain("UNBOUND_WITNESS_HELPER_EXECUTED");
+    expect(result.stderr).not.toContain("UNBOUND_REPORT_BINDING_EXECUTED");
   }
   expect(fs.existsSync(output)).toBe(false);
   expect(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: f.root, encoding: "utf8" }).match(/^worktree /gm)).toHaveLength(1);
@@ -217,14 +220,18 @@ it("a parser closure file that is missing from, or differs in, the source instal
   expect(make((file) => fs.rmSync(file))).toThrow("TEST_DEPENDENCY_CLOSURE_MISSING");
 });
 
-it.each(["missing", "wrong", "correct"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
+it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-binding"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-witness-selection-")));
   roots.push(root);
   const repository = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
   const selectorName = "scripts/option-b-protected-selection.mjs";
   const helperName = "scripts/freshness-counted-inventory.mjs";
   const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-  const dependencies = { [selectorName]: digest(fs.readFileSync(path.join(repository, selectorName))) };
+  const dependencies = Object.fromEntries([selectorName, "shared/a6ScopedInventoryBinding.js",
+    "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js"]
+    .map(name => [name, digest(fs.readFileSync(path.join(repository, name)))]));
+  if (fault === "missing-report-binding") delete dependencies["shared/a6ScopedInventoryBinding.js"];
+  if (fault === "wrong-report-binding") dependencies["shared/a6ScopedInventoryBinding.js"] = "0".repeat(64);
   if (fault !== "missing") dependencies[helperName] = fault === "wrong" ? "0".repeat(64)
     : digest(fs.readFileSync(path.join(repository, helperName)));
   const config = { Label: "synthetic-witness-selection", Disabled: true,
@@ -235,8 +242,8 @@ it.each(["missing", "wrong", "correct"])("protected selector authenticates witne
   const selectionHash = digest(Buffer.from(JSON.stringify(body, null, 2) + "\n"));
   fs.writeFileSync(path.join(root, "selection.json"), JSON.stringify({ ...body, selectionHash }));
   fs.writeFileSync(path.join(root, "bounded-disabled.plist"), plistBytes(config));
-  const code = fault === "missing" ? "IMPLEMENTATION_DEPENDENCY_NOT_PINNED"
-    : fault === "wrong" ? "IMPLEMENTATION_DEPENDENCY_CHANGED" : "UNQUALIFIED_SELECTION";
+  const code = ["missing", "missing-report-binding"].includes(fault) ? "IMPLEMENTATION_DEPENDENCY_NOT_PINNED"
+    : ["wrong", "wrong-report-binding"].includes(fault) ? "IMPLEMENTATION_DEPENDENCY_CHANGED" : "UNQUALIFIED_SELECTION";
   // Correct helper bytes reach the next independent guard; no fixture grants authority.
   await expect(verifyExecutableSelection(root)).rejects.toThrow(code);
 });

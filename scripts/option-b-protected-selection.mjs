@@ -158,7 +158,9 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
     'scripts/freshness-maintenance-bridge.mjs', 'scripts/bounded-scoped-compiler.mjs',
-    'scripts/freshness-counted-inventory.mjs',
+    'scripts/freshness-counted-inventory.mjs', 'shared/a6ScopedInventoryBinding.js',
+    'shared/a6PilotInventory.js', 'shared/rewardsRecordInventoryContracts.js',
+    'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js',
     'scripts/record-proof-native-verifier.mjs', 'scripts/runtime-patches/record-proof-rendered.mjs',
     'scripts/runtime-patches/record-proof-rendered.patch', 'scripts/runtime-patches/record-proof-rendered.pins.json',
     'scripts/runtime-patches/pilot-real-page-registration-package.mjs',
@@ -209,7 +211,9 @@ export async function verifyExecutableSelection(directory) {
     selectorProgram(body.dependencies), '--supervised', '<protected-selection-root>'],
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
-  if (!Object.hasOwn(body.dependencies ?? {}, 'scripts/freshness-counted-inventory.mjs')) fail('IMPLEMENTATION_DEPENDENCY_NOT_PINNED');
+  if (['scripts/freshness-counted-inventory.mjs', 'shared/a6ScopedInventoryBinding.js', 'shared/a6PilotInventory.js',
+    'shared/rewardsRecordInventoryContracts.js', 'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js']
+    .some(name => !Object.hasOwn(body.dependencies ?? {}, name))) fail('IMPLEMENTATION_DEPENDENCY_NOT_PINNED');
   for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
   if (body.candidate.rootHash !== QUALIFIED_CANDIDATE_ROOT || body.manifestDigest !== QUALIFIED_MANIFEST_DIGEST) fail('UNQUALIFIED_SELECTION');
   const candidateRoot = path.join(directory, 'runtime');

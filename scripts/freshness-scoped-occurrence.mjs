@@ -11,6 +11,8 @@ import { digest, durableWrite, instant, requireValue } from "./freshness-notific
 import { scopedClaimAuthorityEvidence, verifyPersistedScopedAuthorityEvidence, verifyScopedAttemptEvidence, verifyScopedAuthorityPairEvidence } from "./freshness-scoped-authority-evidence.mjs";
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 
+import { validCurrentScopedInventoryBinding, sameScopedInventoryBinding } from "../shared/a6ScopedInventoryBinding.js";
+
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const token = (value) => typeof value === "string" && TOKEN.test(value);
@@ -57,7 +59,7 @@ function laneStatuses(code, lanes) {
 }
 function reportPayload(claim, assignment, authority, outcomes, code, lanes = null) {
   const status = laneStatuses(code, lanes);
-  return { occurrence: claim.occurrence, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, owner: claim.owner, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), denominator: 339, outcomes, status: "SCOPED", liveness: { status: status.liveness }, capture: { status: status.capture }, compilation: { status: status.compilation }, delivery: { status: status.delivery } };
+  return { occurrence: claim.occurrence, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, owner: claim.owner, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), denominator: assignment.inventoryBinding ? 341 : 339, ...(assignment.inventoryBinding ? { inventoryBinding: structuredClone(assignment.inventoryBinding) } : {}), outcomes, status: "SCOPED", liveness: { status: status.liveness }, capture: { status: status.capture }, compilation: { status: status.compilation }, delivery: { status: status.delivery } };
 }
 function refusalOutcomes(assignment, reason) {
   return assignment.cohort.map((recordId) => ({ recordId, status: "debt", reasons: [reason], evidenceHash: digest(JSON.stringify({ recordId, reason })) }));
@@ -96,6 +98,18 @@ function read(root) {
   const ids = new Set();
   for (const row of state.rows) {
     requireValue(/^daily:\d{4}-\d\d-\d\d$/.test(row.id) && !ids.has(row.id) && ["CLAIMED", "COMPLETED", "FAILED", "REPORT_PENDING", "REPORT_CONFLICT"].includes(row.status) && HASH.test(row.selectionHash) && Array.isArray(row.cohort) && row.cohort.every(token) && a6PilotScopeNameForRecords(row.cohort) !== null, "INVALID_SCOPED_OCCURRENCE_ROW");
+    if (row.inventoryBinding) {
+      requireValue(validCurrentScopedInventoryBinding(row.inventoryBinding, { ...row.inventoryBinding,
+        cohort: row.cohort, selectionHash: row.selectionHash, authorityId: row.authority.id,
+        authorityEpoch: row.authority.epoch, manifestDigest: row.authority.manifestDigest,
+        appSnapshotCommit: row.authority.appSnapshotCommit, cohortHash: row.authority.cohortHash, authorityHash: row.admissionAuthorityHash })
+        && row.claimEvidence && row.claimEvidence.admissionCanonicalHash === row.inventoryBinding.authorityHash
+        && row.claimEvidence.executionCanonicalHash === row.inventoryBinding.authorityHash
+        && (!row.report || row.report.payload.denominator === 341
+          && sameScopedInventoryBinding(row.report.payload.inventoryBinding, row.inventoryBinding)),
+      "SCOPED_INVENTORY_BINDING_REQUIRED");
+    } else requireValue(!row.report || row.report.payload.denominator === 339
+      && row.report.payload.inventoryBinding === undefined, "SCOPED_INVENTORY_BINDING_REQUIRED");
     verifyPersistedScopedAuthorityEvidence(row);
     ids.add(row.id);
   }
@@ -174,6 +188,13 @@ export async function runScopedOccurrence({ root, owner, epoch, now, assignment,
   verifyBinding(root, owner, epoch, now, assignment, authority);
   const pair = authorityEvidence === null ? null : verifyScopedAuthorityPairEvidence(authorityEvidence, admissionAuthorityHash);
   requireValue(admissionAuthorityHash === null || HASH.test(admissionAuthorityHash), "SCOPED_AUTHORITY_EVIDENCE_MISMATCH");
+  if (assignment.inventoryBinding !== undefined) requireValue(
+    validCurrentScopedInventoryBinding(assignment.inventoryBinding, { ...authority, cohort: assignment.cohort,
+      authorityId: authority.id, authorityEpoch: authority.epoch, authorityHash: admissionAuthorityHash })
+      && pair && pair.admissionCanonicalHash === admissionAuthorityHash && pair.executionCanonicalHash === admissionAuthorityHash,
+    "SCOPED_INVENTORY_BINDING_REQUIRED");
+  if (assignment.inventoryBinding) assignment = { ...assignment, cohort: [...assignment.cohort],
+    inventoryBinding: structuredClone(assignment.inventoryBinding) };
   const claim = transact(root, (state) => {
     requireValue(state.owner === owner && state.epoch === epoch, "STALE_SCOPED_OWNER");
     const unresolved = state.rows.find((row) => row.status === "CLAIMED");
@@ -184,6 +205,11 @@ export async function runScopedOccurrence({ root, owner, epoch, now, assignment,
     // `claimPid` is what interrupted-claim recovery checks: a claim whose process is gone
     // can never finish, and is the one CLAIMED row that reconciliation cannot resolve.
     const row = { ...selected, status: "CLAIMED", owner, epoch, attempt: 1, selectionHash: assignment.selectionHash, cohort: [...assignment.cohort].sort(), authority: { id: authority.id, epoch: authority.epoch, cohortHash: authority.cohortHash }, assignmentIdentity: digest(JSON.stringify([authority.id, authority.epoch, assignment.selectionHash, authority.cohortHash])), claimToken: crypto.randomUUID(), claimedAt: now, claimPid: process.pid };
+    if (assignment.inventoryBinding) {
+      row.inventoryBinding = structuredClone(assignment.inventoryBinding);
+      row.authority.manifestDigest = authority.manifestDigest;
+      row.authority.appSnapshotCommit = authority.appSnapshotCommit;
+    }
     if (admissionAuthorityHash !== null) row.admissionAuthorityHash = admissionAuthorityHash;
     if (pair) {
       row.claimEvidence = scopedClaimAuthorityEvidence({ occurrence: row.id, claimToken: row.claimToken, owner,
@@ -255,7 +281,7 @@ export async function recoverInterruptedScopedOccurrence({ root, owner, epoch, n
     requireValue(row?.status === "CLAIMED" && !row.report && token(row.claimToken), "SCOPED_INTERRUPTED_RECOVERY_REQUIRED");
     if (isAlive(row.claimPid)) return { status: "CLAIMED", occurrence, live: true, dispatched: 0 };
     const claim = { occurrence: row.id, claimToken: row.claimToken, owner: row.owner, ownerEpoch: row.epoch };
-    const assignment = { selectionHash: row.selectionHash, cohort: row.cohort };
+    const assignment = { selectionHash: row.selectionHash, cohort: row.cohort, ...(row.inventoryBinding ? { inventoryBinding: row.inventoryBinding } : {}) };
     const reason = "SCOPED_EXECUTION_INTERRUPTED";
     const result = { code: 78, signal: reason, outcomes: refusalOutcomes(assignment, reason) };
     const payload = reportPayload(claim, assignment, row.authority, result.outcomes, result.code);

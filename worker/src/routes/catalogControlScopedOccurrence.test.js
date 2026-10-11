@@ -1,8 +1,10 @@
+import { CURRENT_REWARDS_RECORD_INVENTORY } from "../../../shared/rewardsRecordInventoryContracts.js";
+import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
-import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
+import { catalogControlScopedOccurrenceInternals, monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
 import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
 import { normalizeScopedOccurrenceReport } from "./catalogControlScopedOccurrence.js";
@@ -173,4 +175,92 @@ describe("scoped occurrence reports are bound to one approved pilot scope's exac
     const response = await monitorScopedOccurrences({ ...env(db), CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(synthetic) }, { now: new Date("2026-03-08T15:00:00.000Z") });
     expect(response).toMatchObject({ ok: false, error: "scoped_occurrence_monitor_not_configured" });
   });
+});
+
+function currentFixture() {
+  const cohort = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds];
+  const cohortHash = hashCatalogValueSync([...cohort].sort()), authorityHash = "b".repeat(64);
+  const current = { ...standing, cohort, cohortHash, denominator: 341, windowStart: "2026-03-08", windowEnd: "2026-03-08",
+    assignmentIdentity: hashCatalogValueSync([standing.authorityId, standing.authorityEpoch, standing.selectionHash, cohortHash]) };
+  current.inventoryBinding = { recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY },
+    manifestDigest: "c".repeat(64), appSnapshotCommit: "d".repeat(40), selectionHash: current.selectionHash,
+    authorityId: current.authorityId, authorityEpoch: current.authorityEpoch, authorityHash, cohortHash };
+  const payload = { ...report(), assignmentIdentity: current.assignmentIdentity, cohort, denominator: 341,
+    inventoryBinding: structuredClone(current.inventoryBinding),
+    authority: { id: current.authorityId, epoch: current.authorityEpoch, cohortHash },
+    outcomes: cohort.map(recordId => ({ recordId, status: "eligible", reasons: [], evidenceHash: "e".repeat(64) })),
+    authorityEvidence: { admissionCanonicalHash: authorityHash, executionCanonicalHash: authorityHash,
+      executionBytesHash: "f".repeat(64), occurrence: "daily:2026-03-08", claimToken: "claim", owner: current.owner,
+      ownerEpoch: 1, selectionHash: current.selectionHash, authorityEpoch: current.authorityEpoch, cohortHash, attemptId: "attempt" } };
+  return { current, payload, options: { env: { CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(current) } } };
+}
+describe("current341 authenticated operator report association, no execution grant", () => {
+  it("accepts exact341201 with strict bearer, and preserves status/monitor/conflict semantics", async () => {
+    const { current, payload, options } = currentFixture(), db = d1();
+    expect((await dispatch(db, payload, { ...options, token: "wrong".repeat(12) })).status).toBe(401);
+    expect((await dispatch(db, payload, options)).status).toBe(201);
+    const stored = db.database.prepare("SELECT status, payload_json FROM catalog_control_scoped_occurrence_reports").get();
+    expect(stored.status).toBe("COMPLETED");
+    expect(JSON.parse(stored.payload_json)).toEqual(payload);
+    expect((await dispatch(db, { ...payload, delivery: { status: "failed" } }, options)).status).toBe(409);
+    const currentEnv = env(db, options.env);
+    expect(await monitorScopedOccurrences(currentEnv, { now: new Date("2026-03-08T13:30:00.000Z") })).toMatchObject({ ok: true });
+    expect(db.database.prepare("SELECT COUNT(*) AS n FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity=? AND occurrence=?")
+      .get(current.assignmentIdentity, payload.occurrence).n).toBe(0);
+  });
+  it.each(["recordInventory", "manifestDigest", "appSnapshotCommit", "selectionHash", "authorityId", "authorityEpoch", "authorityHash", "cohortHash"])(
+    "rejects copied/mixed inventory association %s", async field => {
+      const { payload, options } = currentFixture(), db = d1();
+      if (field === "recordInventory") payload.inventoryBinding.recordInventory.recordDenominator = 339;
+      else payload.inventoryBinding[field] = field === "authorityEpoch" ? 2 : field === "authorityId" ? "other-authority"
+        : field === "appSnapshotCommit" ? "0".repeat(40) : "0".repeat(64);
+      expect((await dispatch(db, payload, options)).status).toBe(400);
+      expect(db.batches()).toBe(0);
+    });
+  it.each(["bare341", "descriptor-only", "unknown-field", "ten-cohort", "missing-evidence", "null-completed-attempt", "wrong-pair", "wrong-window", "outcome-duplicate", "unknown-config-field"])(
+    "refuses incomplete or widened current report %s", async fault => {
+      const { payload, options, current } = currentFixture(), db = d1();
+      if (fault === "bare341") delete payload.inventoryBinding;
+      if (fault === "descriptor-only") payload.inventoryBinding = { recordInventory: payload.inventoryBinding.recordInventory };
+      if (fault === "unknown-field") payload.inventoryBinding.extra = true;
+      if (fault === "ten-cohort") payload.cohort = cohort;
+      if (fault === "missing-evidence") delete payload.authorityEvidence;
+      if (fault === "null-completed-attempt") payload.authorityEvidence.attemptId = null;
+      if (fault === "wrong-pair") payload.authorityEvidence.executionCanonicalHash = "0".repeat(64);
+      if (fault === "wrong-window") { payload.occurrence = "daily:2026-03-10"; payload.authorityEvidence.occurrence = payload.occurrence; }
+      if (fault === "outcome-duplicate") payload.outcomes[1] = payload.outcomes[0];
+      if (fault === "unknown-config-field") { current.extra = true; options.env.CATALOG_CONTROL_SCOPED_STANDING_CONFIG = JSON.stringify(current); }
+      expect((await dispatch(db, payload, options)).status).toBe(fault === "unknown-config-field" ? 503 : 400);
+      expect(db.batches()).toBe(0);
+    });
+  it("accepts failed null-attempt341 as INCOMPLETE and classifies one durable outbox at0930", async () => {
+    const { payload, options, current } = currentFixture(), db = d1();
+    payload.authorityEvidence.attemptId = null;
+    payload.liveness.status = "failed"; payload.capture.status = "unavailable"; payload.compilation.status = "unavailable";
+    payload.outcomes = payload.outcomes.map(row => ({ ...row, status: "debt", reasons: ["INTERRUPTED"] }));
+    expect((await dispatch(db, payload, options)).status).toBe(201);
+    expect(db.database.prepare("SELECT status FROM catalog_control_scoped_occurrence_reports").get().status).toBe("INCOMPLETE");
+    const monitor = await monitorScopedOccurrences(env(db, options.env), { now: new Date("2026-03-08T13:30:00.000Z") });
+    expect(monitor.ok).toBe(true);
+    const row = db.database.prepare("SELECT status FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity=? AND occurrence=?").get(current.assignmentIdentity, payload.occurrence);
+    expect(row.status).toBe("INCOMPLETE");
+    expect(db.database.prepare("SELECT COUNT(*) AS n FROM catalog_control_scoped_occurrence_outbox WHERE assignment_identity=? AND occurrence=?").get(current.assignmentIdentity, payload.occurrence).n).toBe(1);
+  });
+});
+
+it("preserves descriptor-absent339 standing and report bytes and refuses mixed shapes", async () => {
+  const payload = report(), configured = catalogControlScopedOccurrenceInternals.configured(env(d1()));
+  expect(JSON.stringify(configured.config)).toBe(JSON.stringify(standing));
+  expect(JSON.stringify(normalizeScopedOccurrenceReport(payload, standing).value)).toBe(JSON.stringify(payload));
+  const current = currentFixture();
+  expect((await dispatch(d1(), { ...payload, inventoryBinding: current.payload.inventoryBinding })).status).toBe(400);
+  const mixed = { ...standing, inventoryBinding: current.payload.inventoryBinding };
+  expect(catalogControlScopedOccurrenceInternals.configured(env(d1(), {
+    CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(mixed),
+  }))).toBeNull();
+});
+it("registers only the exact newly reachable shared path and matching reachability hash", () => {
+  const floor = JSON.parse(readFileSync(new URL("../../../catalog/surface-inventory-floors.json", import.meta.url)));
+  expect(floor.reachability.paths.filter(path => path === "shared/a6ScopedInventoryBinding.js")).toHaveLength(1);
+  expect(floor.reachability.acceptedPathHash).toBe(hashCatalogValueSync(floor.reachability.paths));
 });

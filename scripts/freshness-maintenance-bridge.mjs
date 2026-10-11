@@ -16,6 +16,10 @@ import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { verifyRecordProofNativeVerifier } from "./record-proof-native-verifier.mjs";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
+import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
+import { validCurrentScopedInventoryBinding } from "../shared/a6ScopedInventoryBinding.js";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Only the generated selector beside this committed bridge is eligible by default; the
 // canonical production selector pins a different root. Harness callers inject the same
@@ -249,6 +253,18 @@ export async function productionScopedRunBridge({ root, stage, authority, author
     owner: config.owner, ownerEpoch: config.epoch, now, trusted: { authority, policy, pinnedKeys, floorRoot, cohort } });
   // The admission and execution authorities are one document here; the pair records that
   // the bytes the child will read are the bytes admission verified.
+  let inventoryBinding;
+  if (manifest.schemaVersion === 2 || manifest.recordInventory !== undefined) {
+    const { manifestDigest, ...body } = manifest;
+    inventoryBinding = { recordInventory: { ...pilotInventoryContract(manifest) }, manifestDigest,
+      appSnapshotCommit: manifest.applicationSnapshotCommit, selectionHash: selection.selectionHash,
+      authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch,
+      authorityHash: admitted.authorityHash, cohortHash: admitted.authority.cohortHash };
+    if (manifest.schemaVersion !== 2 || manifestDigest !== hashCatalogValueSync(body)
+      || !validCurrentScopedInventoryBinding(inventoryBinding, { ...admitted.authority,
+        cohort, authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch,
+        authorityHash: admitted.authorityHash })) throw new Error("SCOPED_INVENTORY_BINDING_REQUIRED");
+  }
   const authorityEvidence = Object.freeze({ admissionCanonicalHash: admitted.authorityHash, executionCanonicalHash: admitted.authorityHash,
     executionBytesHash: createHash("sha256").update(authorityBytes).digest("hex") });
   const transport = createScopedReportTransport({ endpoint: config.endpoint, authorization: resolveScopedReportAuthorization(config.reportCredentialRef), fetch, timeoutMs: config.timeoutMs });
@@ -270,7 +286,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   let occurrence = null, execution = null, compilation = null;
   if (claimNew) {
     const compile = (selected) => compileProductionScopedOccurrence({ selection, authority, config, execution: selected, manifest, now, ledgerPath });
-    occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort },
+    occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort, ...(inventoryBinding ? { inventoryBinding } : {}) },
       authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence, report: transport.report,
       execute: async (protectedRoot, claim, retainExecution) => {
         let selected;

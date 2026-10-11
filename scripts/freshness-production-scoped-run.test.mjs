@@ -20,7 +20,11 @@ import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-eviden
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { makeAuthority, makePolicy, makeStandingPolicy, signTestStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
-import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
+import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { a6AuthorityInternals } from "../shared/a6BoundedPilotAuthority.js";
+import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
+import { A6_PILOT_SCOPES, a6PilotScopeDecision } from "../shared/a6PilotScopes.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NOW = "2026-09-20T13:05:00.000Z";
@@ -42,7 +46,9 @@ function d1() {
   return { database, prepare, async batch(statements) { database.exec("BEGIN IMMEDIATE"); try { const results = []; for (const statement of statements) results.push(await statement.run()); database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } } };
 }
 
-async function fixture({ now = NOW, validForMs, mode = null } = {}) {
+async function fixture({ now = NOW, validForMs, mode = null, current = false } = {}) {
+  const cohort = [...A6_PILOT_SCOPES[current ? "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" : "EXACT_TEN_RECORD_CAPTURE"].recordIds];
+  const cohortHash = sha(JSON.stringify([...cohort].sort()));
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "production-scoped-run-")));
   cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const maintenanceRoot = fs.realpathSync(fs.mkdtempSync(path.join(REPO, ".tmp-production-scoped-run-")));
@@ -61,9 +67,38 @@ async function fixture({ now = NOW, validForMs, mode = null } = {}) {
   const standingPolicy = await makeStandingPolicy(material, { now: new Date(NOW) });
   const policy = await makePolicy(material, { standingPolicy, now: new Date(NOW) });
   policy.stateRoot = stateRoot; policy.ledgerPath = ledgerPath; policy.allocation.ledgerPath = ledgerPath;
+  let currentManifest;
+  if (current) {
+    currentManifest = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest-two-record.json", import.meta.url)));
+    currentManifest.schemaVersion = 2;
+    currentManifest.recordInventory = { ...CURRENT_REWARDS_RECORD_INVENTORY };
+    currentManifest.policy.globalRecordDenominator = 341;
+    currentManifest.policy.currentUnavailableRecordCount = 341;
+    currentManifest.accounting.ledgerPath = ledgerPath;
+    currentManifest.localMaintenanceTuple = {};
+    const { manifestDigest: _oldDigest, ...finalBody } = currentManifest;
+    currentManifest.manifestDigest = sha256Canonical(finalBody);
+    fs.writeFileSync(manifestFile, JSON.stringify(currentManifest));
+    policy.scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+    policy.budget.sourceGroupMaxStarts = 25;
+    policy.manifestDigest = currentManifest.manifestDigest;
+    policy.appSnapshotCommit = currentManifest.applicationSnapshotCommit;
+    Object.assign(policy.allocation, { manifestDigest: policy.manifestDigest, appSnapshotCommit: policy.appSnapshotCommit,
+      groupConsumedStarts: [0, 0], futureGroupStarts: [25, 25] });
+  }
   // The standing policy binds the allocation (schema 2), so it is signed over the policy as finally edited.
   policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW) });
   const unsigned = { ...(await makeAuthority(material, policy, new Date(NOW), validForMs ? { validForMs } : {})), ...(mode ? { mode } : {}) };
+  if (current) {
+    for (const role of ["reviewer", "judge"]) {
+      const { signatureBase64: _oldSignature, ...core } = unsigned.roleAuthorizations[role];
+      core.decision = a6PilotScopeDecision(unsigned.scope);
+      if (role === "judge") core.nonce = await a6AuthorityInternals.reviewerBindingNonce(unsigned.roleAuthorizations.reviewer);
+      const signature = await crypto.webcrypto.subtle.sign("Ed25519", material[role].privateKey,
+        await a6AuthorityInternals.roleSigningBytes(core));
+      unsigned.roleAuthorizations[role] = { ...core, signatureBase64: Buffer.from(signature).toString("base64") };
+    }
+  }
   const authority = await signCatalogEnvelope(unsigned, { keyId: KEY_ID, privateKeyPkcs8: material.appPrivateKeyPkcs8 });
   const authorityBytes = Buffer.from(JSON.stringify(authority));
   await initializeA6AuthorityRevocationFloor({ root: path.join(stateRoot, "a6-authority-revocations"), authority });
@@ -79,6 +114,13 @@ async function fixture({ now = NOW, validForMs, mode = null } = {}) {
   // The Worker: real route + SQL, standing config bound to this authority, reached through fetch.
   const db = d1();
   const standing = { assignmentIdentity: sha(JSON.stringify([authority.authorityId, authority.authorityEpoch, policy.selectionHash, cohortHash])), authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, cohort, cohortHash, denominator: 339, owner: OWNER, selectionHash: policy.selectionHash, timeZone: "America/New_York", windowStart: "2026-09-20", windowEnd: "2026-09-20" };
+  if (current) standing.inventoryBinding = {
+    recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY }, manifestDigest: policy.manifestDigest,
+    appSnapshotCommit: policy.appSnapshotCommit, selectionHash: policy.selectionHash,
+    authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch,
+    authorityHash: await a6UnsignedAuthorityHash(authority), cohortHash,
+  };
+  if (current) standing.denominator = 341;
   const env = { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing) };
   const worker = { fail: null, calls: [] };
   const fetch = vi.fn(async (url, init) => {
@@ -101,7 +143,7 @@ async function fixture({ now = NOW, validForMs, mode = null } = {}) {
       fullAnchor: { nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64), appSnapshotCommit: "0".repeat(40) } },
     provenance: { attemptId: execution.attemptId } }));
   const run = (overrides = {}) => productionScopedRunBridge({ root, stage, authority, authorityBytes, executeSelection, verifySelection, verifyTuple: () => ({ authority: "NONE" }), fetch, now, pinnedKeys: { [KEY_ID]: material.appPublicKeySpki }, compileScoped, ...overrides });
-  return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, verifySelection, executeSelection, compileScoped, run };
+  return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, currentManifest, standing, env, verifySelection, executeSelection, compileScoped, run };
 }
 
 beforeEach(() => {
@@ -360,5 +402,36 @@ describe("refusals happen before any claim, report or spend", () => {
     expect(f.executeSelection).not.toHaveBeenCalled();
     expect(f.worker.calls).toEqual([]);
     expect(fs.readFileSync(f.ledgerPath, "utf8").split("\n").filter(Boolean)).toHaveLength(5);
+  });
+});
+
+describe("current341 private reporter association (signed TEST fixture, no operational authority)", () => {
+  it("passes the admitted exact manifest/cohort to a durable341claim and receives actual201", async () => {
+    const f = await fixture({ current: true });
+    expect(await f.run()).toMatchObject({ code: 0, occurrence: { status: "COMPLETED" } });
+    const row = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(row.inventoryBinding).toEqual(f.standing.inventoryBinding);
+    expect(row.report.payload).toMatchObject({ denominator: 341, inventoryBinding: f.standing.inventoryBinding });
+    expect(row.report.payload.authorityEvidence.admissionCanonicalHash).toBe(row.inventoryBinding.authorityHash);
+    expect((await f.remote()).report.status).toBe("COMPLETED");
+  });
+  it("retains341association and reports compile debt without a completed compiler witness", async () => {
+    const f = await fixture({ current: true });
+    f.compileScoped.mockRejectedValueOnce(new TypeError("selected compile failed"));
+    expect(await f.run()).toMatchObject({ code: 78, occurrence: { status: "FAILED" }, notification: { status: "PUBLISHED" } });
+    const row = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(row.report.payload).toMatchObject({ denominator: 341, inventoryBinding: f.standing.inventoryBinding,
+      capture: { status: "completed" }, compilation: { status: "failed" } });
+    expect(row.report.payload.authorityEvidence.attemptId).toMatch(/^attempt-/);
+    expect((await f.remote()).report.status).toBe("INCOMPLETE");
+  });
+  it("refuses a manifest inventory association changed after verified selection before execution", async () => {
+    const f = await fixture({ current: true });
+    const file = path.join(f.stage, "manifest.json");
+    const changed = JSON.parse(fs.readFileSync(file)); changed.applicationSnapshotCommit = "0".repeat(40);
+    fs.writeFileSync(file, JSON.stringify(changed));
+    await expect(f.run()).rejects.toThrow("SCOPED_INVENTORY_BINDING_REQUIRED");
+    expect(f.executeSelection).not.toHaveBeenCalled();
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toEqual([]);
   });
 });
