@@ -62,6 +62,31 @@ export function requireReconciledOperationalPreparation(manifest) {
     || !Array.isArray(manifest.selectedRecords) || manifest.selectedRecords.some((record) => record.currentSemanticEvidence?.test !== false)
     || !isExactA6PilotScope(preparation.pilotScope, manifest.selectedRecords.map((record) => record.recordId))) fail('SUCCESSOR_PREPARATION_NOT_OPERATIONAL');
 }
+// Fixed reviewed bytes, never a caller-supplied or self-derived dependency map.
+const PREPARATION_CONSUMER_INPUTS = Object.freeze({
+  'scripts/freshness-current341-preparation-consumption.mjs': '44839e40c4ba4185e71cda39ed31909f9f75a58102ab01b2d85436d71cd4dd9c',
+  'scripts/freshness-exact-tuple.mjs': 'fa68025cb147165cc84250d3b808efece0ee506c28b3d8eda2a2f11373a5d2fe',
+  'scripts/catalog-maintenance-adapter-contracts.mjs': '6a91d3a2b2876ecf471cbd34912167f9f51a46d9a5325d9a5ec4c0336d467e73',
+  'shared/a6PilotInventory.js': 'fb5c20e4b5fe8d76540efeb629cdf3c4deccaaee79114c58e2916612222fb6be',
+  'shared/rewardsRecordInventoryContracts.js': '4819b2d725259f0c0ee8905beb405fc7c07922c1df3fb6e4a20d055ceb7db834',
+  'shared/a6PilotScopes.js': '7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a',
+});
+function authenticatePreparationConsumer() {
+  for (const [name, expected] of Object.entries(PREPARATION_CONSUMER_INPUTS))
+    if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('PREPARATION_CONSUMER_DEPENDENCY_CHANGED');
+}
+// This separate path verifies inactive preparation; it never selects or starts a runtime.
+export function verifyInactiveCurrent341Preparation(input) {
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).length !== 2 || !Object.hasOwn(input, 'frozenRoot') || !Object.hasOwn(input, 'manifestPath')
+    || [input.frozenRoot, input.manifestPath].some(value => typeof value !== 'string'
+      || !path.isAbsolute(value) || path.resolve(value) !== value)) fail('EXACT_PREPARATION_INPUT_REQUIRED');
+  authenticatePreparationConsumer();
+  return import('./freshness-current341-preparation-consumption.mjs').then(({ verifyFrozenCurrent341Preparation }) => {
+    authenticatePreparationConsumer();
+    return verifyFrozenCurrent341Preparation({ frozenRoot: input.frozenRoot, manifestPath: input.manifestPath });
+  });
+}
 function sync(root) { const fd = fs.openSync(root, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 function durable(file, bytes) { const fd = fs.openSync(file, 'wx', 0o600); try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
 function sealRuntime(target) {
@@ -158,7 +183,8 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
     'scripts/freshness-maintenance-bridge.mjs', 'scripts/bounded-scoped-compiler.mjs',
-    'scripts/freshness-counted-inventory.mjs', 'shared/a6ScopedInventoryBinding.js',
+    'scripts/freshness-counted-inventory.mjs', 'scripts/freshness-current341-preparation-consumption.mjs',
+    'scripts/freshness-exact-tuple.mjs', 'scripts/catalog-maintenance-adapter-contracts.mjs', 'shared/a6ScopedInventoryBinding.js',
     'shared/a6PilotInventory.js', 'shared/rewardsRecordInventoryContracts.js',
     'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js',
     'scripts/record-proof-native-verifier.mjs', 'scripts/runtime-patches/record-proof-rendered.mjs',
@@ -211,7 +237,9 @@ export async function verifyExecutableSelection(directory) {
     selectorProgram(body.dependencies), '--supervised', '<protected-selection-root>'],
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
-  if (['scripts/freshness-counted-inventory.mjs', 'shared/a6ScopedInventoryBinding.js', 'shared/a6PilotInventory.js',
+  if (['scripts/freshness-counted-inventory.mjs', 'scripts/freshness-current341-preparation-consumption.mjs',
+    'scripts/freshness-exact-tuple.mjs', 'scripts/catalog-maintenance-adapter-contracts.mjs',
+    'shared/a6ScopedInventoryBinding.js', 'shared/a6PilotInventory.js',
     'shared/rewardsRecordInventoryContracts.js', 'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js']
     .some(name => !Object.hasOwn(body.dependencies ?? {}, name))) fail('IMPLEMENTATION_DEPENDENCY_NOT_PINNED');
   for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
@@ -420,7 +448,9 @@ export async function supervisedExecutableSelection(root, { claim = null, author
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [mode, input] = process.argv.slice(2);
-    const result = mode === '--supervised' ? await supervisedExecutableSelection(input) : mode === '--verify' ? await verifyExecutableSelection(input)
+    if (mode === '--verify-current341-preparation' && process.argv.length !== 4) fail('EXACT_PREPARATION_INPUT_REQUIRED');
+    const result = mode === '--verify-current341-preparation' ? await verifyInactiveCurrent341Preparation(JSON.parse(readRegular(input)))
+      : mode === '--supervised' ? await supervisedExecutableSelection(input) : mode === '--verify' ? await verifyExecutableSelection(input)
       : mode === '--stage' ? await stageExecutableSelection(JSON.parse(readRegular(input)))
       : mode === '--cutover' ? await cutoverExecutableSelection(JSON.parse(readRegular(input)))
       : mode === '--rollback' ? await rollbackExecutableSelection(JSON.parse(readRegular(input)))

@@ -40,6 +40,15 @@ describe("protected selection's operational preparation rule", () => {
     expect(code(successor({ preparationQualification: { ...successor().preparationQualification, pilotScope: "EXACT_TEN_RECORD_CAPTURE" } }))).toMatch(/SUCCESSOR_PREPARATION_NOT_OPERATIONAL/);
     expect(code(successor({ preparationQualification: { ...successor().preparationQualification, builder: "other/v1" } }))).toMatch(/SUCCESSOR_PREPARATION_NOT_OPERATIONAL/);
   });
+  it("keeps known v2 current341 PREPARATION inactive despite forged operational labels", () => {
+    const current = successor({ schemaVersion: 2,
+      preparationQualification: { ...successor().preparationQualification, builder: "option-b-current-inventory-package/v2" },
+      deliveryTarget: "LOCAL_SUPERVISED_PILOT_PREPARATION", authorityStatus: "INACTIVE_NO_EXECUTION_AUTHORITY",
+      operationallyReady: false, accounting: { ...historical.accounting, grantedStarts: 0 } });
+    expect(code(current)).toMatch(/SUCCESSOR_PREPARATION_NOT_OPERATIONAL/);
+    expect(code({ ...current, deliveryTarget: "LOCAL_SUPERVISED_PILOT_ADMISSION",
+      authorityStatus: "ACTIVE", operationallyReady: true })).toMatch(/SUCCESSOR_PREPARATION_NOT_OPERATIONAL/);
+  });
   it("refuses a historical-shaped manifest that carries successor fields or another roster", () => {
     expect(code({ ...historical, evidenceAuthority: "RETAINED_V5_BASIS" })).toMatch(/UNRESOLVED_SEMANTIC_CLAIM_BINDING/);
     expect(code({ ...historical, selectedRecords: historical.selectedRecords.slice(0, 2) })).toMatch(/UNRESOLVED_SEMANTIC_CLAIM_BINDING/);

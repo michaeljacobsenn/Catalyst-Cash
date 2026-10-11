@@ -12,7 +12,7 @@ import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTes
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
-const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "freshness-counted-inventory.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
+const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "freshness-counted-inventory.mjs", "freshness-current341-preparation-consumption.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
 function fixture({ launcher = false, omitted = null } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-exact-input-")));
   roots.push(root);
@@ -65,13 +65,14 @@ it("compact bounded manifest reference retains full sealed inventory and refuses
   fs.writeFileSync(file, JSON.stringify(altered));
   expect(() => verifyExactTuple({ tuple: reference, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toThrow("INVALID_PREP_CONTRACT");
 });
-it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled", "runtime", "witness-required"])("refuses discriminating exact input change: %s", fault => {
+it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled", "runtime", "witness-required", "preparation-consumer-required"])("refuses discriminating exact input change: %s", fault => {
   const f = fixture();
   if (fault === "product") fs.appendFileSync(path.join(f.root, "src/product.js"), "drift");
   if (fault === "wrapper") fs.appendFileSync(path.join(f.root, "scripts/freshness-notification-outbox.mjs"), "drift");
   if (fault === "untracked") fs.writeFileSync(path.join(f.root, "scripts/required-but-omitted.mjs"), "drift");
   if (fault === "omission") delete f.tuple.implementation.files["scripts/freshness-calendar-owner.mjs"];
   if (fault === "witness-required") delete f.tuple.implementation.files["scripts/freshness-counted-inventory.mjs"];
+  if (fault === "preparation-consumer-required") delete f.tuple.implementation.files["scripts/freshness-current341-preparation-consumption.mjs"];
   if (fault === "old-commit") f.tuple.application.commit = "0".repeat(40);
   if (fault === "enabled") f.tuple.enabled = true;
   const { digest: _digest, ...body } = f.tuple;
@@ -81,7 +82,7 @@ it.each(["product", "wrapper", "untracked", "omission", "old-commit", "enabled",
     fs.mkdirSync(path.join(runtime, "lib"), { recursive: true });
     fs.writeFileSync(path.join(runtime, "lib/local-maintenance-inputs.json"), "{}");
     expect(() => verifyExactTuple({ tuple: f.tuple, applicationRoot: f.root, implementationRoot: f.root, runtimeRoot: runtime })).toThrow("RUNTIME_INPUT_CLOSURE_MISMATCH");
-  } else if (fault === "witness-required") expect(f.verify).toThrow("REQUIRED_INPUT_OMITTED");
+  } else if (["witness-required", "preparation-consumer-required"].includes(fault)) expect(f.verify).toThrow("REQUIRED_INPUT_OMITTED");
   else expect(f.verify).toThrow();
 });
 it("specializes only disposable contract and selector for the new application/source tuple", () => {
@@ -109,11 +110,12 @@ it("specializes only disposable contract and selector for the new application/so
   expect(() => execFileSync(process.execPath, ["--check", file])).not.toThrow();
 });
 
-it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission", "witness-helper-drift", "witness-helper-required-omission", "report-binding-drift", "report-binding-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
+it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission", "witness-helper-drift", "witness-helper-required-omission", "report-binding-drift", "report-binding-required-omission", "preparation-consumer-drift", "preparation-consumer-required-omission", "preparation-adapter-drift"])("real launcher preflight binds executing source before output creation: %s", fault => {
   const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs"
     : fault === "inventory-required-omission" ? "shared/a6PilotInventory.js"
       : fault === "witness-helper-required-omission" ? "scripts/freshness-counted-inventory.mjs"
-        : fault === "report-binding-required-omission" ? "shared/a6ScopedInventoryBinding.js" : null;
+        : fault === "report-binding-required-omission" ? "shared/a6ScopedInventoryBinding.js"
+          : fault === "preparation-consumer-required-omission" ? "scripts/freshness-current341-preparation-consumption.mjs" : null;
   const f = fixture({ launcher: true, omitted });
   const output = path.join(f.root, ".git/never-created-output");
   if (fault === "generator-drift") fs.appendFileSync(path.join(f.root, "scripts/disposable-governed-tuple.mjs"), "\nthrow new Error(\"UNBOUND_GENERATOR_EXECUTED\");\n");
@@ -123,6 +125,8 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
   if (fault === "inventory-contract-drift") fs.appendFileSync(path.join(f.root, "shared/rewardsRecordInventoryContracts.js"), "\n// synthetic inventory contract drift\n");
   if (fault === "witness-helper-drift") fs.appendFileSync(path.join(f.root, "scripts/freshness-counted-inventory.mjs"), "\nthrow new Error(\"UNBOUND_WITNESS_HELPER_EXECUTED\");\n");
   if (fault === "report-binding-drift") fs.appendFileSync(path.join(f.root, "shared/a6ScopedInventoryBinding.js"), "\nthrow new Error(\"UNBOUND_REPORT_BINDING_EXECUTED\");\n");
+  if (fault === "preparation-consumer-drift") fs.appendFileSync(path.join(f.root, "scripts/freshness-current341-preparation-consumption.mjs"), "\nthrow new Error(\"UNBOUND_PREPARATION_CONSUMER_EXECUTED\");\n");
+  if (fault === "preparation-adapter-drift") fs.appendFileSync(path.join(f.root, "scripts/catalog-maintenance-adapter-contracts.mjs"), "\n// synthetic adapter byte drift: existing launcher bootstrap imports this hash adapter\n");
   const env = { ...process.env, OPTION_B_EXACT_APPLICATION_COMMIT: f.commit, OPTION_B_EXACT_SOURCE_COMMIT: f.commit, OPTION_B_PRIOR_RUNTIME: f.root, OPTION_B_MANIFEST: path.join(f.root, "catalog/option-b-pilot-manifest.json"), OPTION_B_QUALIFICATION_OUTPUT: output };
   const args = [path.join(f.root, "scripts/run-bounded-governed-tests.mjs"), ...(fault === "clean" ? ["--preflight-only"] : [])];
   const result = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: "utf8", timeout: 15_000 });
@@ -135,6 +139,8 @@ it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-adm
     expect(result.stderr).not.toContain("UNBOUND_GENERATOR_EXECUTED");
     expect(result.stderr).not.toContain("UNBOUND_WITNESS_HELPER_EXECUTED");
     expect(result.stderr).not.toContain("UNBOUND_REPORT_BINDING_EXECUTED");
+    expect(result.stderr).not.toContain("UNBOUND_PREPARATION_CONSUMER_EXECUTED");
+    expect(result.stderr).not.toContain("UNBOUND_PREPARATION_ADAPTER_EXECUTED");
   }
   expect(fs.existsSync(output)).toBe(false);
   expect(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: f.root, encoding: "utf8" }).match(/^worktree /gm)).toHaveLength(1);
@@ -220,18 +226,24 @@ it("a parser closure file that is missing from, or differs in, the source instal
   expect(make((file) => fs.rmSync(file))).toThrow("TEST_DEPENDENCY_CLOSURE_MISSING");
 });
 
-it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-binding"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
+it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-binding", "missing-preparation-consumer", "wrong-preparation-consumer", "missing-preparation-tuple", "wrong-preparation-tuple", "missing-preparation-adapter", "wrong-preparation-adapter"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-witness-selection-")));
   roots.push(root);
   const repository = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));
   const selectorName = "scripts/option-b-protected-selection.mjs";
   const helperName = "scripts/freshness-counted-inventory.mjs";
   const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-  const dependencies = Object.fromEntries([selectorName, "shared/a6ScopedInventoryBinding.js",
+  const dependencies = Object.fromEntries([selectorName, "scripts/freshness-current341-preparation-consumption.mjs",
+    "scripts/freshness-exact-tuple.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs", "shared/a6ScopedInventoryBinding.js",
     "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js"]
     .map(name => [name, digest(fs.readFileSync(path.join(repository, name)))]));
   if (fault === "missing-report-binding") delete dependencies["shared/a6ScopedInventoryBinding.js"];
   if (fault === "wrong-report-binding") dependencies["shared/a6ScopedInventoryBinding.js"] = "0".repeat(64);
+  const preparationDependency = fault.endsWith("consumer") ? "scripts/freshness-current341-preparation-consumption.mjs"
+    : fault.endsWith("tuple") ? "scripts/freshness-exact-tuple.mjs"
+      : fault.endsWith("adapter") ? "scripts/catalog-maintenance-adapter-contracts.mjs" : null;
+  if (preparationDependency && fault.startsWith("missing-")) delete dependencies[preparationDependency];
+  if (preparationDependency && fault.startsWith("wrong-")) dependencies[preparationDependency] = "0".repeat(64);
   if (fault !== "missing") dependencies[helperName] = fault === "wrong" ? "0".repeat(64)
     : digest(fs.readFileSync(path.join(repository, helperName)));
   const config = { Label: "synthetic-witness-selection", Disabled: true,
@@ -242,8 +254,8 @@ it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-
   const selectionHash = digest(Buffer.from(JSON.stringify(body, null, 2) + "\n"));
   fs.writeFileSync(path.join(root, "selection.json"), JSON.stringify({ ...body, selectionHash }));
   fs.writeFileSync(path.join(root, "bounded-disabled.plist"), plistBytes(config));
-  const code = ["missing", "missing-report-binding"].includes(fault) ? "IMPLEMENTATION_DEPENDENCY_NOT_PINNED"
-    : ["wrong", "wrong-report-binding"].includes(fault) ? "IMPLEMENTATION_DEPENDENCY_CHANGED" : "UNQUALIFIED_SELECTION";
+  const code = fault.startsWith("missing") ? "IMPLEMENTATION_DEPENDENCY_NOT_PINNED"
+    : fault.startsWith("wrong") ? "IMPLEMENTATION_DEPENDENCY_CHANGED" : "UNQUALIFIED_SELECTION";
   // Correct helper bytes reach the next independent guard; no fixture grants authority.
   await expect(verifyExecutableSelection(root)).rejects.toThrow(code);
 });
