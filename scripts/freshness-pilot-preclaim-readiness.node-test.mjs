@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { pilotInvocationCivilEligibility, inspectPilotPreclaimReadiness, pilotPreclaimCLI } from "./freshness-pilot-preclaim-readiness.mjs";
+import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
+import { civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
+
+function fixture(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-preclaim-")));
+  fs.chmodSync(root, 0o700);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const ledgerPath = path.join(root, "ledger.jsonl");
+  fs.writeFileSync(ledgerPath, fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-429.jsonl", import.meta.url)), { mode: 0o600 });
+  const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "ACTIVE",
+    signingPath: "K1_SUPERVISED", stateRoot: root, ledgerPath,
+    appSnapshotCommit: "b".repeat(40), ownerPrincipalId: "test-preclaim-owner", ownerEpoch: 1,
+    expectedHosts: ["www.paypal.com", "www.onepay.com"], expectedSourceCount: 2, maximumStarts: 4,
+    environmentModule: path.join(root, "must-not-import.mjs"), environmentModuleSha256: "c".repeat(64),
+    delegation: null, revocation: null };
+  const configBytes = JSON.stringify(config, null, 2) + "\n";
+  fs.writeFileSync(path.join(root, "pilot-anchor-renewal.json"), configBytes, { mode: 0o600 });
+  fs.writeFileSync(config.environmentModule, 'throw new Error("PRODUCTION_MODULE_IMPORTED");\n', { mode: 0o600 });
+  return { root, config: { ...config, configSha256: crypto.createHash("sha256").update(configBytes).digest("hex") } };
+}
+function tree(root) {
+  return fs.readdirSync(root, { recursive: true }).sort().map(name => {
+    const file = path.join(root, name);
+    return [name, fs.statSync(file).isFile() ? fs.readFileSync(file).toString("base64") : null];
+  });
+}
+test("civil eligibility is today-only across EST and EDT and refuses before09", () => {
+  for (const [instant, eligibleToday] of [
+    ["2026-01-12T13:59:59.000Z", false], ["2026-01-12T14:00:00.000Z", true],
+    ["2026-07-12T12:59:59.000Z", false], ["2026-07-12T13:00:00.000Z", true],
+    ["2026-07-13T03:59:59.000Z", true], ["2026-07-13T04:00:00.000Z", false],
+  ]) {
+    const result = pilotInvocationCivilEligibility(new Date(instant));
+    assert.equal(result.eligibleToday, eligibleToday);
+    assert.equal(result.civilDate, civilDateOf(new Date(instant)));
+  }
+  assert.throws(() => pilotInvocationCivilEligibility(new Date(NaN)), /CLOCK_INVALID/);
+});
+test("expired grant diagnostic creates no claim, lapse witness or file change", t => {
+  const { root, config } = fixture(t), before = tree(root);
+  const result = inspectPilotPreclaimReadiness(config);
+  assert.equal(result.status, "HOLD");
+  assert.equal(result.qualification, "NOT_OPERATIONAL_QUALIFICATION");
+  assert.equal(result.launchAllowed, false);
+  assert.equal(result.grant.status, "EXPIRED");
+  assert.equal(result.grant.executionAuthority, false);
+  assert.equal(result.grant.lapseWitnessWritten, false);
+  assert.equal(result.presence, "UNAVAILABLE_NAME_IS_NOT_PRESENCE");
+  assert.equal(result.scopedAuthorityAndFloor, "NOT_QUALIFIED");
+  assert.deepEqual(tree(root), before);
+});
+test("direct production command refuses before import and claim even with supervisor name", async t => {
+  const { root } = fixture(t), before = tree(root);
+  const receipt = await runPilotDailyCycleCommand({ root, supervisor: "test-preclaim-owner" });
+  assert.equal(receipt.code, 78); assert.equal(receipt.counted, false);
+  assert.equal(receipt.preclaim.claimCreated, false);
+  assert.deepEqual(tree(root), before);
+});
+test("diagnostic retains live/completed-or-ambiguous recovery decisions without changing claim", t => {
+  const { root, config } = fixture(t);
+  const directory = path.join(root, "pilot-anchor-renewal", "cycle-days");
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const claim = { schemaVersion: 1, type: "pilot-cycle-day-claim", civilDate: civilDateOf(new Date()),
+    configSha256: config.configSha256, appSnapshotCommit: config.appSnapshotCommit,
+    ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: 1, pid: process.pid };
+  const file = path.join(directory, claim.civilDate + ".claim.json");
+  fs.writeFileSync(file, JSON.stringify(claim), { mode: 0o600 });
+  const before = tree(root), result = inspectPilotPreclaimReadiness(config);
+  assert.equal(result.stoppedAt, "PILOT_DAY_IN_PROGRESS");
+  assert.deepEqual(tree(root), before);
+});
+test("unsafe or malformed ledger remains unknown and never becomes zero allowance", t => {
+  const { root, config } = fixture(t);
+  fs.writeFileSync(config.ledgerPath, "{torn");
+  const before = tree(root), result = inspectPilotPreclaimReadiness(config);
+  assert.equal(result.grant.status, "UNREADABLE_OR_UNQUALIFIED");
+  assert.equal(result.grant.starts, undefined);
+  assert.equal(result.launchAllowed, false); assert.deepEqual(tree(root), before);
+});
+test("diagnostic CLI rejects presence, clock, qualification and execution flags", () => {
+  for (const flag of ["--now", "--supervised-by", "--present", "--qualification", "--launch"])
+    assert.throws(() => pilotPreclaimCLI([flag, "true"]), /USAGE_ROOT_ONLY/);
+});

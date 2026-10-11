@@ -27,6 +27,7 @@ import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./fresh
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
 import { readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
+import { inspectPilotPreclaimReadiness } from "./freshness-pilot-preclaim-readiness.mjs";
 
 const fail = (code, detail) => {
   throw Object.assign(new TypeError("pilot daily cycle: " + code + (detail ? ": " + detail : "")), { code });
@@ -47,6 +48,10 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const config = readAnchorRenewalConfiguration(root);
   if (qualification === null && config.activation !== "ACTIVE") {
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
+  }
+  if (qualification === null) {
+    const preclaim = inspectPilotPreclaimReadiness(config);
+    return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
   }
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");
   const dayState = readPilotDayState(config);

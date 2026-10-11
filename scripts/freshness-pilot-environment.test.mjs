@@ -629,7 +629,15 @@ describe("the loader proves the checkout is the configured snapshot before impor
       const run = spawnSync(process.execPath, [path.join(HERE, entry), "--root", space.root, "--supervised-by", "michael-supervising"],
         { encoding: "utf8", timeout: 60_000 });
       expect(run.status, run.stdout).toBe(78);
-      expect(run.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+      if (entry === "freshness-pilot-anchor-renewal.mjs") {
+        expect(run.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+      } else {
+        const receipt = JSON.parse(run.stdout);
+        expect(receipt).toMatchObject({ code: 78, counted: false,
+          preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false,
+            qualification: "NOT_OPERATIONAL_QUALIFICATION", scopedAuthorityAndFloor: "NOT_QUALIFIED" } });
+        expect(run.stderr).toBe("");
+      }
     }
     expect(spent(space)).toEqual(NOTHING_SPENT);
   });
