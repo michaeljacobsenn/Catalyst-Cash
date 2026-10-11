@@ -36,12 +36,36 @@ export function canonicalPublishedIntakeRoot(root) {
   return full;
 }
 export function publishedIntakeGit(root, args, encoding = "utf8", maxBuffer = LIMIT) {
+  const started = performance.now();
   try {
     return execFileSync("/usr/bin/git", args, {
       cwd: root, env: PUBLISHED_INTAKE_GIT_ENV, encoding, maxBuffer,
-      timeout: 15000, stdio: ["ignore", "pipe", "ignore"],
+      timeout: 15000, stdio: ["ignore", "pipe", "pipe"],
     });
-  } catch { refuse("Git object or ancestry unavailable"); }
+  } catch (failure) {
+    // Keep bounded diagnostics without echoing repository text, paths or credentials.
+    const stderr = Buffer.from(failure.stderr ?? "").toString("utf8");
+    const categories = [
+      ["NO_SPACE", /no space left on device/i], ["READ_ONLY", /read-only file system/i],
+      ["PERMISSION", /permission denied/i], ["LOCK", /unable to create.*lock|index.lock/i],
+      ["MISSING_OBJECT", /bad object|invalid object|unknown revision|not a valid object|ambiguous argument/i],
+      ["MISSING_REPOSITORY", /not a git repository/i],
+    ].filter(([, pattern]) => pattern.test(stderr)).map(([category]) => category);
+    const diagnostic = {
+      operation: args.find(value => ["clone", "checkout", "sparse-checkout", "rev-parse",
+        "cat-file", "ls-tree", "merge-base"].includes(value)) ?? "git",
+      status: Number.isInteger(failure.status) ? failure.status : null,
+      signal: ["SIGTERM", "SIGKILL", "SIGABRT", "SIGSEGV"].includes(failure.signal) ? failure.signal : null,
+      code: ["ETIMEDOUT", "ENOBUFS", "ENOENT", "EACCES"].includes(failure.code) ? failure.code : null,
+      elapsedMs: Math.round(performance.now() - started),
+      stderrBytes: Buffer.byteLength(stderr),
+      stderrCategories: categories.length ? categories : ["UNCLASSIFIED"],
+    };
+    const error = new Error("published current intake: Git object or ancestry unavailable "
+      + JSON.stringify(diagnostic));
+    error.gitFailure = Object.freeze(diagnostic);
+    throw error;
+  }
 }
 function samePhysical(first, second) {
   return ["dev", "ino", "size", "mode", "uid", "nlink", "mtimeNs", "ctimeNs"]
