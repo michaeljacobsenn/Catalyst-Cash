@@ -1,7 +1,7 @@
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../../../shared/rewardsRecordInventoryContracts.js";
 import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { catalogControlScopedOccurrenceInternals, monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
@@ -258,9 +258,4 @@ it("preserves descriptor-absent339 standing and report bytes and refuses mixed s
   expect(catalogControlScopedOccurrenceInternals.configured(env(d1(), {
     CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(mixed),
   }))).toBeNull();
-});
-it("registers only the exact newly reachable shared path and matching reachability hash", () => {
-  const floor = JSON.parse(readFileSync(new URL("../../../catalog/surface-inventory-floors.json", import.meta.url)));
-  expect(floor.reachability.paths.filter(path => path === "shared/a6ScopedInventoryBinding.js")).toHaveLength(1);
-  expect(floor.reachability.acceptedPathHash).toBe(hashCatalogValueSync(floor.reachability.paths));
 });

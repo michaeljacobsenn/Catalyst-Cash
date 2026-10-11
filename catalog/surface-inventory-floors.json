@@ -18,7 +18,7 @@
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "78a5b97a2914aa13f73b54794a0ead4b16d10a300b28240e4c4040dee9b8ec6d",
+    "acceptedPathHash": "964bf12d14a8d4470b4d2ea026d497f0b019994e1faa43f25e4018bea4fcb29f",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -323,7 +323,6 @@
       "shared/a6PilotAllocation.js",
       "shared/a6PilotScopes.js",
       "shared/a6ScopedCaptureLiveness.js",
-      "shared/a6ScopedInventoryBinding.js",
       "shared/automaticGuidanceCurrency.js",
       "shared/catalogEnvelopeSignature.js",
       "shared/catalogSigningKeys.js",
