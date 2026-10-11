@@ -23,7 +23,7 @@ const REQUIRED = [
   "scripts/prepare-freshness-runtime.mjs", "scripts/runtime-patches/diagnostic-bounds.patch",
   "scripts/runtime-patches/diagnostic-bounds.pins.json", "scripts/runtime-patches/bounded-pilot.patch",
   "scripts/runtime-patches/bounded-executable.patch", "package.json", "package-lock.json",
-  "shared/a6PilotScopes.js",
+  "shared/a6PilotScopes.js", "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js",
 ];
 function fail(code) { throw new Error(`exact tuple: ${code}`); }
 function git(root, args) { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim(); }

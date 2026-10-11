@@ -10,6 +10,8 @@
 //
 // It acquires nothing, signs nothing, registers nothing. The caller hands the written directory to
 // `prepareScopedPilotStateRoot`, which is where registration happens and is authenticated.
+import { assertPilotInventoryContract } from "../shared/a6PilotInventory.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
 import { validateCatalogRecordWatchPlan as validateAppRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { assemblePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
@@ -71,6 +73,8 @@ export function buildPilotBootstrapRecordRelease({
     || plan.recordCount !== authorizedDenominator) {
     fail("PILOT_RECORD_DENOMINATOR_DRIFTED", `${plan.recordCount} records; manifest authorizes ${authorizedDenominator}`);
   }
+  try { assertPilotInventoryContract(manifest, resolveRewardsRecordInventory(plan.records)); }
+  catch (error) { fail("PILOT_RECORD_INVENTORY_DRIFTED", String(error.message)); }
   const guidance = pilotGuidance(hashJson);
   const receiptBridge = buildNativeRewardsBridgeCandidate({ generatedAt, recordContractHash: plan.recordContractHash,
     manifestId: EMPTY_BRIDGE_MANIFEST_ID,

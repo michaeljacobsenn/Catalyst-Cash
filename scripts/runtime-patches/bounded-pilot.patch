@@ -1,9 +1,10 @@
 diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
 --- a/lib/bounded-pilot.mjs	1969-12-31 19:00:00
 +++ b/lib/bounded-pilot.mjs	2026-09-12 18:12:07
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +import fs from "node:fs";
 +import { hashJson } from "./control-plane.mjs";
++import { pilotInventoryContract } from "./a6-pilot-inventory.mjs";
 +
 +const HASH = /^[a-f0-9]{64}$/;
 +const COMMIT = /^[a-f0-9]{40}$/;
@@ -18,10 +19,10 @@ diff -ruN a/lib/bounded-pilot.mjs b/lib/bounded-pilot.mjs
 +  const { manifestDigest, ...body } = manifest;
 +  if (hashJson(body) !== manifestDigest) fail("MANIFEST_NOT_CANONICAL");
 +  if (!COMMIT.test(String(expectedSnapshot || "")) || manifest.applicationSnapshotCommit !== expectedSnapshot) fail("SNAPSHOT_MISMATCH");
-+  if (manifest.type !== "option-b-supervised-pilot-package" || manifest.schemaVersion !== 1) fail("MANIFEST_UNSUPPORTED");
++  if (manifest.type !== "option-b-supervised-pilot-package" || ![1, 2].includes(manifest.schemaVersion)) fail("MANIFEST_UNSUPPORTED");
 +  const policy = plain(manifest.policy, "policy");
-+  if (policy.globalRecordDenominator !== 339 || policy.currentEligibleRecordCount !== 0
-+    || policy.currentUnavailableRecordCount !== 339 || policy.rotatingDemonstration !== "WITHHELD") fail("POLICY_INVALID");
++  try { pilotInventoryContract(manifest); }
++  catch { fail("POLICY_INVALID"); }
 +  if (manifest.operationallyReady !== false) fail("INACTIVE_REQUIRED");
 +  if (!Array.isArray(manifest.selectedRecords) || !Array.isArray(manifest.sourceGroups)
 +    || manifest.selectedRecords.length !== policy.selectedTargetCount

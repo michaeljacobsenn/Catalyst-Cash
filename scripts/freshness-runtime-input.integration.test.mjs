@@ -61,7 +61,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Reproduced twice with the reservation/capacity and catalog admission policy dependencies.
     // Adding the byte-identical policy changes only that module and the runtime manifest.
     // Defaulted admission resolver only; twice reproduced, predecessor authority is test-only.
-    outputRootHash: "8acd7d9ef9fdeb663ed4ca1522713fd5ec7811871c3614bf7ff9d8b939f8c9d5",
+    // Versioned inventory admission: reproduced twice; only the bounded child reader,
+    // two inventory modules and their package-manifest entries change. Production selector pins stay unchanged.
+    outputRootHash: "74347e8a6df91f0516ad87a9b7824cfa7fbc0325bbba23897dc6e15844171aca",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

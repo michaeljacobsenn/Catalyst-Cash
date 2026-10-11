@@ -70,6 +70,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
     'lib/a6-freshness-capacity.mjs': 'shared/a6FreshnessCapacity.js',
     'lib/acquisition-freshness-reservation.mjs': 'scripts/acquisition-freshness-reservation.mjs',
     'lib/a6-pilot-scopes.mjs': 'shared/a6PilotScopes.js',
+    'lib/a6-pilot-inventory.mjs': 'shared/a6PilotInventory.js',
+    'lib/rewards-record-inventory-contracts.mjs': 'shared/rewardsRecordInventoryContracts.js',
     'lib/a6-bounded-watcher-admission.mjs': 'scripts/a6-bounded-watcher-admission.mjs',
     'lib/a6-capture-standing-policy.mjs': 'shared/a6CaptureStandingPolicy.js',
     'test/fixtures/bounded-offline-network.mjs': 'scripts/runtime-patches/bounded-executable/offline-network.mjs',
@@ -83,7 +85,10 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
         ? Buffer.from(bytes.toString('utf8').replace('../shared/a6FreshnessCapacity.js', './a6-freshness-capacity.mjs')
           .replace('../shared/a6PilotScopes.js', './a6-pilot-scopes.mjs'))
       : name === 'lib/a6-pilot-allocation.mjs'
-        ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs')) : bytes];
+        ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs'))
+      : name === 'lib/a6-pilot-inventory.mjs'
+        ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs')
+          .replace('./rewardsRecordInventoryContracts.js', './rewards-record-inventory-contracts.mjs')) : bytes];
   }));
   const pinBytes = fs.readFileSync(pinPath);
   const pins = JSON.parse(pinBytes);

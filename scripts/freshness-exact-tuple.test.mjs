@@ -16,13 +16,15 @@ function fixture({ launcher = false, omitted = null } = {}) {
   roots.push(root);
   const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git(["init", "--quiet"]);
-  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js", "shared/a6PilotScopes.js"]) {
+  for (const name of [...names.map(name => `scripts/${name}`), "package.json", "package-lock.json", "src/product.js", "shared/a6PilotScopes.js", "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js"]) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), "synthetic committed input\n");
   }
   if (launcher) {
     for (const name of names) fs.copyFileSync(new URL(`./${name}`, import.meta.url), path.join(root, "scripts", name));
-    fs.copyFileSync(new URL("../shared/a6PilotScopes.js", import.meta.url), path.join(root, "shared/a6PilotScopes.js"));
+    for (const name of ["a6PilotScopes.js", "a6PilotInventory.js", "rewardsRecordInventoryContracts.js"]) {
+      fs.copyFileSync(new URL("../shared/" + name, import.meta.url), path.join(root, "shared", name));
+    }
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module" }));
     fs.mkdirSync(path.join(root, "scripts/test-fixtures"));
     for (const name of ["qualified-full.plist", "approved-ledger-prefix-429.jsonl", "approved-ledger-prefix-431.jsonl", "approved-ledger-prefix-453.jsonl"]) fs.copyFileSync(new URL(`./test-fixtures/${name}`, import.meta.url), path.join(root, "scripts/test-fixtures", name));
@@ -103,13 +105,16 @@ it("specializes only disposable contract and selector for the new application/so
   expect(() => execFileSync(process.execPath, ["--check", file])).not.toThrow();
 });
 
-it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "required-untracked-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
-  const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs" : null;
+it.each(["clean", "generator-drift", "canonical-selector-drift", "historical-admission-drift", "inventory-admission-drift", "inventory-contract-drift", "required-untracked-omission", "inventory-required-omission"])("real launcher preflight binds executing source before output creation: %s", fault => {
+  const omitted = fault === "required-untracked-omission" ? "scripts/freshness-maintenance-bridge.mjs"
+    : fault === "inventory-required-omission" ? "shared/a6PilotInventory.js" : null;
   const f = fixture({ launcher: true, omitted });
   const output = path.join(f.root, ".git/never-created-output");
   if (fault === "generator-drift") fs.appendFileSync(path.join(f.root, "scripts/disposable-governed-tuple.mjs"), "\nthrow new Error(\"UNBOUND_GENERATOR_EXECUTED\");\n");
   if (fault === "canonical-selector-drift") fs.appendFileSync(path.join(f.root, "scripts/option-b-protected-selection.mjs"), "\n// synthetic canonical selector drift\n");
   if (fault === "historical-admission-drift") fs.appendFileSync(path.join(f.root, "scripts/test-helpers/historical-pilot-admission.mjs"), "\n// synthetic admission drift\n");
+  if (fault === "inventory-admission-drift") fs.appendFileSync(path.join(f.root, "shared/a6PilotInventory.js"), "\n// synthetic inventory admission drift\n");
+  if (fault === "inventory-contract-drift") fs.appendFileSync(path.join(f.root, "shared/rewardsRecordInventoryContracts.js"), "\n// synthetic inventory contract drift\n");
   const env = { ...process.env, OPTION_B_EXACT_APPLICATION_COMMIT: f.commit, OPTION_B_EXACT_SOURCE_COMMIT: f.commit, OPTION_B_PRIOR_RUNTIME: f.root, OPTION_B_MANIFEST: path.join(f.root, "catalog/option-b-pilot-manifest.json"), OPTION_B_QUALIFICATION_OUTPUT: output };
   const args = [path.join(f.root, "scripts/run-bounded-governed-tests.mjs"), ...(fault === "clean" ? ["--preflight-only"] : [])];
   const result = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: "utf8", timeout: 15_000 });

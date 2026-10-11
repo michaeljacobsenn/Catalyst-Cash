@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 import { a6PilotScope, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
@@ -19,6 +20,8 @@ export const EXECUTABLE_INPUTS = Object.freeze({
   "lib/a6-freshness-capacity.mjs": "shared/a6FreshnessCapacity.js",
   "lib/acquisition-freshness-reservation.mjs": "scripts/acquisition-freshness-reservation.mjs",
   "lib/a6-pilot-scopes.mjs": "shared/a6PilotScopes.js",
+  "lib/a6-pilot-inventory.mjs": "shared/a6PilotInventory.js",
+  "lib/rewards-record-inventory-contracts.mjs": "shared/rewardsRecordInventoryContracts.js",
   "lib/a6-bounded-watcher-admission.mjs": "scripts/a6-bounded-watcher-admission.mjs",
   "lib/a6-capture-standing-policy.mjs": "shared/a6CaptureStandingPolicy.js",
   "test/fixtures/bounded-offline-network.mjs": "scripts/runtime-patches/bounded-executable/offline-network.mjs",
@@ -40,6 +43,10 @@ export function executableInputSourceBytes(runtimeFile, sourceBytes) {
   }
   if (runtimeFile === "lib/a6-pilot-allocation.mjs") {
     return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+  }
+  if (runtimeFile === "lib/a6-pilot-inventory.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs")
+      .replace("./rewardsRecordInventoryContracts.js", "./rewards-record-inventory-contracts.mjs"));
   }
   return sourceBytes;
 }
@@ -139,8 +146,10 @@ export function deriveDisposableManifest(original, tuple, { ledgerPath = null } 
   const scopeName = a6PilotScopeNameForRecords(body.selectedRecords?.map((record) => record.recordId));
   const size = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
   const successor = body.preparationQualification?.builder !== undefined;
+  let inventory;
+  try { inventory = pilotInventoryContract(body); } catch { fail("canonical inventory policy drifted"); }
   if (canonicalHash(body) !== originalDigest || scopeName === null || body.sourceGroups?.length !== size
-    || body.policy?.globalRecordDenominator !== 339 || body.policy?.selectedTargetCount !== size
+    || body.policy?.globalRecordDenominator !== inventory.recordDenominator || body.policy?.selectedTargetCount !== size
     || (successor ? body.preparationQualification.pilotScope !== scopeName || !Number.isSafeInteger(body.accounting?.baselineStarts)
       : scopeName !== "EXACT_TEN_RECORD_CAPTURE" || body.accounting?.baselineStarts !== 431)
     || body.accounting?.maximumPilotStarts !== 5 * size
