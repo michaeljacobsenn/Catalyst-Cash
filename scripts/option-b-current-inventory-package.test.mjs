@@ -186,6 +186,11 @@ describe.skipIf(!mounted)("clean committed local TEST fixture qualifies authenti
   });
   it("rebuilds every byte with341 unavailable, historical evidence, all role debt, and zero operational allowance", async () => {
     expect(body.schemaVersion).toBe(2);
+    expect(body.recordInventory).toEqual({
+      contractId: "rewards-inventory-chase-q4-2026-341-v1", recordDenominator: 341,
+      identitySetHash: "cf0bf341fe634e67401a7889a0cda90bc9ca16dddd20c4c4e109f21b25e9cb25",
+    });
+    expect(body).not.toHaveProperty("inventory");
     expect(body.applicationSnapshot.qualification).toBe("CLEAN_COMMITTED_SOURCE");
     expect(body.preparationQualification.builder).toBe(CURRENT_INVENTORY_BUILDER_ID);
     expect(body.policy).toMatchObject({ globalRecordDenominator: 341, selectedTargetCount: 2,
@@ -213,7 +218,8 @@ describe.skipIf(!mounted)("clean committed local TEST fixture qualifies authenti
   });
   it.each([
     ["extra field", value => { value.unreviewedAuthority = true; }],
-    ["339 substitution", value => { value.policy.globalRecordDenominator = 339; value.inventory.recordDenominator = 339; }],
+    ["339 substitution", value => { value.policy.globalRecordDenominator = 339; value.recordInventory.recordDenominator = 339; }],
+    ["legacy inventory alias", value => { value.inventory = value.recordInventory; delete value.recordInventory; }],
     ["record value substitution", value => { value.selectedRecords[0].recordValueHash = "0".repeat(64); }],
     ["assertion role substitution", value => { value.selectedRecords[0].requiredAssertions[0].role = "MONETARY_FACT"; }],
     ["role authority substitution", value => { value.authority.reviewer.roleId = value.authority.judge.roleId; }],

@@ -205,7 +205,7 @@ export async function buildCurrentInventoryManifestBody(options) {
     deliveryTarget: "LOCAL_SUPERVISED_PILOT_PREPARATION",
     excludedDeliveryTargets: structuredClone(basis.excludedDeliveryTargets),
     evidenceAuthority: basis.evidenceAuthority, authorityStatus: "INACTIVE_NO_EXECUTION_AUTHORITY",
-    inventory: structuredClone(inventory),
+    recordInventory: structuredClone(inventory),
     policy: { ...basis.policy, globalRecordDenominator: inventory.recordDenominator,
       currentEligibleRecordCount: 0, currentUnavailableRecordCount: inventory.recordDenominator },
     operationallyReady: false,
@@ -265,7 +265,7 @@ export async function validateCurrentInventoryManifestBytes(bytes, { root = ROOT
     root, applicationSnapshotCommit: body.applicationSnapshotCommit, preparedAt: body.preparedAt,
   });
   if (!bytes.equals(currentInventoryManifestBytes(rebuilt))) fail("CURRENT341_MANIFEST_REBUILD_MISMATCH");
-  return { manifestDigest, inventory: rebuilt.inventory, authorizedStarts: 0, operationallyReady: false };
+  return { manifestDigest, inventory: rebuilt.recordInventory, authorizedStarts: 0, operationallyReady: false };
 }
 
 function externalManifestPath(input) {
