@@ -74,7 +74,6 @@ describe("CURRENT341 fixed basis and actual inventory bindings", () => {
     expect(() => bind({ adapterContractHash: "0".repeat(64) })).toThrow("CURRENT341_ADAPTER_AUTHORITY_CHANGED");
   });
 });
-
 describe.skipIf(!mounted)("actual884 ledger continuity grants zero operational starts", () => {
   it("binds exact complete884 bytes and immutable870 prefix, and preserves the expired103 reservation", () => {
     const bytes = fs.readFileSync(CURRENT341_LEDGER.path);

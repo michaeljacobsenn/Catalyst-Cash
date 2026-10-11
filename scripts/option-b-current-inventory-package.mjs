@@ -295,4 +295,3 @@ export async function runCurrentInventoryPackage(args = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await runCurrentInventoryPackage();
-
