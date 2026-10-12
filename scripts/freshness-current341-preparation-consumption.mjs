@@ -1,6 +1,8 @@
 // Trusted frozen preparation consumption only; reconstruction confers no execution authority.
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { captureExactInputs } from "./freshness-exact-tuple.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -62,28 +64,46 @@ function preparation(bytes) {
   return manifest;
 }
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const READONLY_POLICY_INPUTS = Object.freeze({
+  "scripts/readonly-frozen-cli-policy.mjs": "9322b14b77eb7438807a160a2d6579f049adf79a664f52730e5f3f0f93d1978c",
+  "scripts/current341-frozen-readonly-preload.mjs": "05add5ca9f8d602b1311b9b52376b851cee32780cc51bedc249175e97323290b",
+});
+function authenticateReadonlyPolicy() {
+  for (const [name, expected] of Object.entries(READONLY_POLICY_INPUTS)) {
+    const file = path.join(ROOT, name), stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || fs.realpathSync(file) !== file
+      || sha256Bytes(fs.readFileSync(file)) !== expected) fail("READONLY_POLICY_CHANGED");
+  }
+}
 /** No imported or adjacent builder is trusted. Authenticate its complete frozen Git bytes first. */
 export function verifyFrozenCurrent341Preparation({ frozenRoot, manifestPath } = {}) {
-  const before = snapshot(frozenRoot);
-  const bytes = manifestBytes(manifestPath);
-  const manifest = preparation(bytes);
-  // An allowlisted environment excludes Node preload/module lookup hooks and shell execution hooks.
-  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME,
-    TMPDIR: process.env.TMPDIR || "/tmp", LANG: "en_US.UTF-8" };
-  const result = spawnSync(process.execPath, [path.join(frozenRoot, pins.builder), "--check", "--manifest=" + manifestPath],
-    { cwd: frozenRoot, env, encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024, killSignal: "SIGKILL" });
-  // Even a refused or interrupted rebuild must not hide an intervening source/manifest change.
-  if (sha256Canonical(snapshot(frozenRoot)) !== sha256Canonical(before)
-    || !manifestBytes(manifestPath).equals(bytes)) fail("PREPARATION_CHANGED_DURING_CHECK");
-  if (result.error || result.signal || result.status !== 0) fail("FROZEN_REBUILD_REFUSED");
-  let checked;
-  try { checked = JSON.parse(result.stdout); } catch { fail("FROZEN_REBUILD_OUTPUT_INVALID"); }
-  if (checked.manifestDigest !== manifest.manifestDigest || checked.authorizedStarts !== 0
-    || checked.operationallyReady !== false
-    || sha256Canonical(checked.inventory) !== sha256Canonical(manifest.recordInventory)) fail("FROZEN_REBUILD_OUTPUT_INVALID");
-  return Object.freeze({ type: "verified-frozen-current341-preparation", sourceCommit: before.commit,
-    sourceTree: before.tree, sourceDigest: before.digest, builderSha256: pins.builderSha256,
-    manifestSha256: sha256Bytes(bytes), manifestDigest: checked.manifestDigest,
-    recordInventory: Object.freeze({ ...checked.inventory }), authorizedStarts: 0,
-    operationallyReady: false, operationalAuthorization: false, reconstruction: "ORIGINAL_FROZEN_CLI_CHECK" });
+  const before = snapshot(frozenRoot), bytes = manifestBytes(manifestPath), manifest = preparation(bytes);
+  authenticateReadonlyPolicy();
+  const namespace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "current341-frozen-readonly-")));
+  fs.chmodSync(namespace, 0o700);
+  try {
+    // Original CLI reads the FULL actual ledger. This path never uses historical routing.
+    const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME, TMPDIR: namespace,
+      LANG: "en_US.UTF-8", CC_FROZEN_CLI_ROOT: frozenRoot, CC_FROZEN_CLI_NAMESPACE: namespace,
+      CC_FROZEN_CLI_MANIFEST: manifestPath };
+    const result = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", "--allow-child-process",
+      "--allow-worker", "--import", path.join(ROOT, "scripts/current341-frozen-readonly-preload.mjs"),
+      path.join(frozenRoot, pins.builder), "--check", "--manifest=" + manifestPath],
+      { cwd: frozenRoot, env, encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024, killSignal: "SIGKILL" });
+    authenticateReadonlyPolicy();
+    if (sha256Canonical(snapshot(frozenRoot)) !== sha256Canonical(before)
+      || !manifestBytes(manifestPath).equals(bytes)) fail("PREPARATION_CHANGED_DURING_CHECK");
+    if (result.error || result.signal || result.status !== 0) fail("FROZEN_REBUILD_REFUSED");
+    let checked;
+    try { checked = JSON.parse(result.stdout); } catch { fail("FROZEN_REBUILD_OUTPUT_INVALID"); }
+    if (checked.manifestDigest !== manifest.manifestDigest || checked.authorizedStarts !== 0
+      || checked.operationallyReady !== false
+      || sha256Canonical(checked.inventory) !== sha256Canonical(manifest.recordInventory)) fail("FROZEN_REBUILD_OUTPUT_INVALID");
+    return Object.freeze({ type: "verified-frozen-current341-preparation", sourceCommit: before.commit,
+      sourceTree: before.tree, sourceDigest: before.digest, builderSha256: pins.builderSha256,
+      manifestSha256: sha256Bytes(bytes), manifestDigest: checked.manifestDigest,
+      recordInventory: Object.freeze({ ...checked.inventory }), authorizedStarts: 0,
+      operationallyReady: false, operationalAuthorization: false, reconstruction: "ORIGINAL_FROZEN_CLI_CHECK" });
+  } finally { fs.rmSync(namespace, { recursive: true, force: true }); }
 }

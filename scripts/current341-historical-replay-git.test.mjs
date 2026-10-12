@@ -10,8 +10,8 @@ import { afterEach, it } from "vitest";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
-function fixture(kind) {
-  const namespace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "current341-historical-basis-")));
+function fixture(kind, domain = "historical") {
+  const namespace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), domain === "historical" ? "current341-historical-basis-" : "current341-frozen-readonly-")));
   roots.push(namespace); fs.chmodSync(namespace, 0o700);
   const source = path.join(namespace, "source"); fs.mkdirSync(path.join(source, "scripts"), { recursive: true });
   const git = args => execFileSync("/usr/bin/git", args, { cwd: source, encoding: "utf8" }).trim();
@@ -26,7 +26,7 @@ function fixture(kind) {
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 const bytes = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"],
-  { cwd: process.env.CC_HISTORICAL341_FROZEN_ROOT, maxBuffer: 1024 * 1024 });
+  { cwd: process.env.CC_HISTORICAL341_FROZEN_ROOT || process.env.CC_FROZEN_CLI_ROOT, maxBuffer: 1024 * 1024 });
 if (bytes.length) throw new Error("DIRTY_SOURCE");
 console.log("READONLY_CHILD_STATUS_TEST_ONLY");
 `);
@@ -44,7 +44,12 @@ console.log("READONLY_CHILD_STATUS_TEST_ONLY");
     "--allow-child-process", "--import", preload, script, "--check", "--manifest=" + manifest],
     { encoding: "utf8", timeout: 15000, env: { PATH: "/usr/bin:/bin", TMPDIR: namespace,
       CC_HISTORICAL341_NAMESPACE: namespace, CC_HISTORICAL341_FROZEN_ROOT: source, CC_HISTORICAL341_MANIFEST: manifest } });
-  return { namespace, source, script, marker, old, invoke, git };
+  const actualInvoke = () => spawnSync(process.execPath, ["--permission", "--allow-fs-read=*",
+    "--allow-child-process", "--import", path.join(ROOT, "scripts/current341-frozen-readonly-preload.mjs"),
+    script, "--check", "--manifest=" + manifest], { encoding: "utf8", timeout: 15000,
+    env: { PATH: "/usr/bin:/bin", TMPDIR: namespace, CC_FROZEN_CLI_ROOT: source,
+      CC_FROZEN_CLI_NAMESPACE: namespace, CC_FROZEN_CLI_MANIFEST: manifest } });
+  return { namespace, source, script, marker, old, invoke, actualInvoke, git };
 }
 it.each(["clean", "process"])("old child executes unsealed %s filter; current child authenticates clean bytes without it", kind => {
   const f = fixture(kind), old = f.invoke(f.old);
@@ -66,4 +71,23 @@ it.each(["tracked-bytes", "staged-bytes", "untracked", "mode"])("current child r
   assert.notEqual(child.status, 0);
   assert.match(child.stderr, /CHILD_SOURCE_DIRTY/);
   assert.equal(fs.existsSync(f.marker), false);
+});
+
+it.each(["clean", "process"])("actual-ledger child ignores %s filter without historical ledger substitution", kind => {
+  const f = fixture(kind, "actual");
+  // Deliberately invalid historical bytes cannot affect this different child's actual reads.
+  fs.writeFileSync(path.join(f.namespace, "historical-full884.jsonl"), "NOT_A_HISTORICAL_LEDGER\n");
+  const ledger = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl";
+  const before = fs.readFileSync(ledger);
+  fs.appendFileSync(f.script, '\nimport crypto from "node:crypto";\nconst ledger=' + JSON.stringify(ledger) + ';\n'
+    + 'const actual=fs.readFileSync(ledger);\n'
+    + 'if(crypto.createHash("sha256").update(actual).digest("hex") !== "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd")throw new Error("ACTUAL_USAGE_SUBSTITUTED");\n'
+    + 'if(process.permission.has("fs.write",ledger))throw new Error("ACTUAL_WRITE_ALLOWED");\n');
+  f.git(["-c", "filter.unsealed.clean=", "-c", "filter.unsealed.process=", "add", "."]);
+  f.git(["-c", "filter.unsealed.clean=", "-c", "filter.unsealed.process=",
+    "-c", "user.name=TEST", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "TEST actual-domain"]);
+  const child = f.actualInvoke();
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(fs.existsSync(f.marker), false);
+  assert.deepEqual(fs.readFileSync(ledger), before);
 });

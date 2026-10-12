@@ -16,7 +16,9 @@ export const HISTORICAL_CURRENT341_LEDGER = Object.freeze({
 });
 const history = HISTORICAL_CURRENT341_LEDGER;
 const PRELOAD = "scripts/current341-historical-replay-preload.mjs";
-const PRELOAD_HASH = "35e642f5f99f0680b453b88947e87cce77eb0473ddd6b070d441eff1483bf855";
+const PRELOAD_HASH = "47a88445181106d942fafddf22e198e8b67341a6e6aa56a6e2f69351c88603d9";
+const POLICY = "scripts/readonly-frozen-cli-policy.mjs";
+const POLICY_HASH = "9322b14b77eb7438807a160a2d6579f049adf79a664f52730e5f3f0f93d1978c";
 const FIXTURE = "scripts/test-fixtures/approved-ledger-prefix-884.jsonl";
 const fail = code => { throw new TypeError("historical341 basis: " + code); };
 
@@ -85,7 +87,7 @@ export function verifyHistoricalCurrent341Basis(options = {}) {
   if (Object.keys(options).sort().join(",") !== "frozenRoot,manifestPath,sourceCommit") fail("EXACT_OPTIONS_REQUIRED");
   const { frozenRoot, manifestPath, sourceCommit } = options;
   const source = captureExactInputs(ROOT, sourceCommit);
-  if (source.files[PRELOAD]?.sha256 !== PRELOAD_HASH || source.files[FIXTURE]?.sha256 !== history.sha256) {
+  if (source.files[PRELOAD]?.sha256 !== PRELOAD_HASH || source.files[POLICY]?.sha256 !== POLICY_HASH || source.files[FIXTURE]?.sha256 !== history.sha256) {
     fail("REPLAY_SOURCE_MISMATCH");
   }
   const frozen = frozenSnapshot(frozenRoot), { bytes: manifestBytes, manifest } = checkedManifest(manifestPath);

@@ -53,7 +53,8 @@ export function captureExactInputs(root, commit, { generated = false } = {}) {
   if (untracked.some((name) => !generated || !GENERATED.has(name))) fail("UNTRACKED_INPUT");
   const tree = filesAt(root, commit);
   const files = Object.fromEntries(Object.entries(tree).map(([name, { mode, object }]) => {
-    const file = path.join(root, name), stat = fs.lstatSync(file);
+    const file = path.join(root, name), stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) fail("TRACKED_INPUT_DRIFT");
     if (!stat.isFile() || stat.isSymbolicLink() || fs.realpathSync(file) !== file) fail("UNSAFE_INPUT");
     if (Boolean(stat.mode & 0o100) !== (mode === "100755")) fail("TRACKED_INPUT_DRIFT");
     const bytes = fs.readFileSync(file);

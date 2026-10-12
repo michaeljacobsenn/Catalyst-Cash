@@ -121,3 +121,18 @@ it("portable missing source refuses without launching a builder or reading a man
   }));
   assert.deepEqual(fs.readdirSync(root), []);
 });
+
+mountedIt.each(["readonly-frozen-cli-policy.mjs", "current341-frozen-readonly-preload.mjs"])(
+  "refuses changed %s before evaluation of its readonly child policy", async changed => {
+    const root = temp(), clone = path.join(root, "source"), marker = path.join(root, "policy-evaluated");
+    const repository = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", repository, clone]);
+    execFileSync("git", ["checkout", "--quiet", "--detach", "HEAD"], { cwd: clone });
+    for (const name of ["freshness-current341-preparation-consumption.mjs", "freshness-exact-tuple.mjs",
+      "readonly-frozen-cli-policy.mjs", "current341-frozen-readonly-preload.mjs"])
+      fs.copyFileSync(path.join(repository, "scripts", name), path.join(clone, "scripts", name));
+    fs.appendFileSync(path.join(clone, "scripts", changed), '\nfs.writeFileSync(' + JSON.stringify(marker) + ', "bad");\n');
+    const { verifyFrozenCurrent341Preparation: verify } = await import(new URL("file://" + path.join(clone, "scripts/freshness-current341-preparation-consumption.mjs")));
+    assert.throws(() => verify({ frozenRoot, manifestPath: actualManifest }), /READONLY_POLICY_CHANGED/);
+    assert.equal(fs.existsSync(marker), false);
+  });
