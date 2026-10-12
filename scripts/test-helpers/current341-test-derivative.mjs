@@ -7,7 +7,7 @@ import { captureExactInputs, verifyExactTuple, exactTupleReference, resolveExact
 import { verifyReviewedCandidate } from "../disposable-governed-tuple.mjs";
 import { buildCatalogRecordWatchPlan } from "../catalog-record-watch-plan.mjs";
 import { reconcileCurrent341Records } from "../option-b-current-inventory-operational.mjs";
-import { buildCurrent884TestData, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
+import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const CURRENT341_TEST_BASIS = Object.freeze({
@@ -25,7 +25,8 @@ const same = (a, b) => sha256Canonical(a) === sha256Canonical(b);
 const capabilities = new WeakMap();
 const REQUIRED = ["scripts/test-helpers/current341-test-derivative.mjs", "scripts/test-helpers/current884-test-data.mjs",
   "scripts/current341-test-derivative.test.mjs", "scripts/disposable-governed-tuple.mjs",
-  "scripts/test-helpers/scoped-qualification-bootstrap.mjs", "scripts/option-b-current-inventory-operational.mjs"];
+  "scripts/test-helpers/scoped-qualification-bootstrap.mjs", "scripts/option-b-current-inventory-operational.mjs",
+  "scripts/test-helpers/current884-test-ledger-continuity.mjs"];
 function privateBytes(file, expectedHash) {
   if (typeof file !== "string" || !path.isAbsolute(file) || path.resolve(file) !== file
     || fs.realpathSync(file) !== file) fail("BASIS_PATH_REFUSED");
@@ -87,7 +88,8 @@ export async function buildCurrent341TestDerivative(options) {
     applicationRoot: pinned.applicationRoot, exactTuple: tuple });
   const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
   const ledgerBytes = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
-  const data = buildCurrent884TestData({ sources, ledgerBytes, root: pinned.root, at: pinned.at });
+  // Revalidate the sealed full884 seed and every append without rebasing manifest identity or usage.
+  const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes, root: pinned.root, at: pinned.at });
   if (Date.now() >= Date.parse(data.descriptor.fixtureExpiresAt)) fail("TEST_WINDOW_EXPIRED");
   const { manifestDigest: _basisDigest, ...body } = structuredClone(basis.manifest);
   const originalAccounting = structuredClone(body.accounting), originalInputs = structuredClone(body.inputs);

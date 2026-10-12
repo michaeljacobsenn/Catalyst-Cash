@@ -24,8 +24,9 @@ beforeAll(async () => {
   const head = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   const exactTuple = createExactTuple({ applicationRoot, implementationRoot: ROOT,
     applicationCommit: CURRENT341_TEST_BASIS.commit, implementationCommit: head });
-  fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"),
-    fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl")), { mode: 0o600 });
+  const ledgerSeed = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
+  fs.writeFileSync(path.join(root, "full884-seed.jsonl"), ledgerSeed, { flag: "wx", mode: 0o400 });
+  fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"), ledgerSeed, { flag: "wx", mode: 0o600 });
   const candidate = path.join(root, "candidate");
   await prepareFreshnessRuntime({ source: priorRuntime, output: candidate, exactTuple, applicationRoot, nodeModules: path.join(ROOT, "node_modules") });
   options = { applicationRoot, implementationRoot: ROOT, candidateRoot: path.join(candidate, "runtime"), exactTuple,

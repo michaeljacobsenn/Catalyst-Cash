@@ -28,8 +28,9 @@ beforeAll(async () => {
   const head = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   const exactTuple = createExactTuple({ applicationRoot, implementationRoot: ROOT,
     applicationCommit: CURRENT341_TEST_BASIS.commit, implementationCommit: head });
-  fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"),
-    fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl")), { mode: 0o600 });
+  const ledgerSeed = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
+  fs.writeFileSync(path.join(root, "full884-seed.jsonl"), ledgerSeed, { flag: "wx", mode: 0o400 });
+  fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"), ledgerSeed, { flag: "wx", mode: 0o600 });
   fs.mkdirSync(path.join(root, "runtime-output"), { mode: 0o700 });
   const output = path.join(root, "runtime-output", "candidate");
   await prepareFreshnessRuntime({ source: priorRuntime, output, exactTuple, applicationRoot,
@@ -118,7 +119,7 @@ mountedIt("repaired basis digest cannot replace accepted bytes or ledger continu
   await assert.rejects(buildCurrent341TestDerivative({ ...options, basisManifestFile: badBasis }), /ACCEPTED_BASIS_BYTES_REQUIRED/);
   const ledger = path.join(root, "shared-acquisition-ledger.jsonl"), before = fs.readFileSync(ledger);
   fs.writeFileSync(ledger, before.subarray(0, -1));
-  try { await assert.rejects(buildCurrent341TestDerivative(options), /TEST_LEDGER_COPY_CHANGED/); }
+  try { await assert.rejects(buildCurrent341TestDerivative(options), /FULL884_PREFIX_REQUIRED/); }
   finally { fs.writeFileSync(ledger, before); }
 });
 mountedIt("generated selector/bootstrap reconstructs and stages an inert disabled exact-two candidate", async () => {
@@ -171,3 +172,57 @@ mountedIt("generated selector drift refuses before import, and basis/ledger stil
   assert.equal(sha256Bytes(fs.readFileSync(path.join(root, "shared-acquisition-ledger.jsonl"))),
     result.manifest.accounting.baselineLedgerHash);
 }, 120000);
+
+mountedIt("later registration/anchor/scoped TEST appends preserve complete derivative identity, stage validation and authority holds", async () => {
+  const ledger = result.data.descriptor.ledgerPath, seed = fs.readFileSync(path.join(root, "full884-seed.jsonl"));
+  const attempt = "a".repeat(32);
+  const phases = [
+    { campaign: "pilot-real-page-registration-" + attempt, transport: "accounted:" + attempt + ":1" },
+    { campaign: "pilot-record-anchor-capture", transport: "https.request" },
+    { campaign: "approved-option-b-two-record-pilot-20260929-group-0", transport: "watcher-pinned-https:" + "a".repeat(64) },
+  ];
+  for (const [index, phase] of phases.entries()) {
+    // Closed TEST rows only: these are fixture mutations, not network/source evidence or genuine admission starts.
+    const row = { type: "START", at: new Date().toISOString(), host: "www.onepay.com", ...phase };
+    fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
+    const before = fs.readFileSync(ledger), rebuilt = await buildCurrent341TestDerivative(options);
+    assert.deepEqual(rebuilt.bytes, result.bytes); assert.deepEqual(rebuilt.data, result.data);
+    assert.deepEqual(fs.readFileSync(ledger), before);
+    assert.deepEqual(before.subarray(0, seed.length), seed);
+    assert.equal(before.toString("utf8").trim().split("\n").length, 885 + index);
+    const authenticated = await authenticateCurrent341TestDerivative(result.bytes, options);
+    assert.equal(current341TestDerivativeBinding(authenticated).manifestDigest, stage.manifestDigest);
+    const { selector: verified } = await verifiedScopedQualification(capability);
+    assert.equal((await verified.verifyExecutableSelection(path.join(root, "inactive-stage"))).manifestDigest, stage.manifestDigest);
+    assert.equal(authenticated.operationalAuthorization, false); assert.equal(authenticated.authorizedStarts, 0);
+    assert.equal(authenticated.executionAdmission, "NOT_QUALIFIED");
+  }
+  assert.equal(fs.statSync(path.join(root, "full884-seed.jsonl")).mode & 0o777, 0o400);
+  console.log("CURRENT341_TEST_CONTINUITY " + JSON.stringify({ implementationCommit: options.exactTuple.implementation.commit,
+    baselineStarts: 884, fixtureStarts: 887, manifestDigest: result.manifest.manifestDigest, ledgerReset: false,
+    operationalAuthorization: false, authorizedStarts: 0, counted: false }));
+}, 120000);
+mountedIt.each(["missing-seed", "writable-seed", "unknown-phase", "unknown-host", "future-time", "over913"])(
+  "later %s corruption refuses complete authentication and leaves the tested bytes untouched", async fault => {
+    const seedPath = path.join(root, "full884-seed.jsonl"), ledger = result.data.descriptor.ledgerPath;
+    const seed = fs.readFileSync(seedPath), before = fs.readFileSync(ledger);
+    const row = { type: "START", at: new Date().toISOString(), host: "www.onepay.com",
+      campaign: "pilot-record-anchor-capture", transport: "https.request" };
+    if (fault === "missing-seed") fs.rmSync(seedPath);
+    if (fault === "writable-seed") fs.chmodSync(seedPath, 0o600);
+    if (fault === "unknown-phase") row.campaign = "unrepresented";
+    if (fault === "unknown-host") row.host = "evil.example";
+    if (fault === "future-time") row.at = new Date(Date.now() + 60000).toISOString();
+    if (["unknown-phase", "unknown-host", "future-time"].includes(fault)) fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
+    if (fault === "over913") fs.appendFileSync(ledger, Array.from({ length: 27 }, () => JSON.stringify(row) + "\n").join(""));
+    const invalid = fs.readFileSync(ledger);
+    try {
+      await assert.rejects(authenticateCurrent341TestDerivative(result.bytes, options), /ENOENT|PRIVATE_FILE_REQUIRED|UNREPRESENTED_TEST_PHASE|APPEND_SHAPE_OR_HOST_INVALID|APPEND_TIME_INVALID|OPERATING_CEILING_EXCEEDED/);
+      assert.deepEqual(fs.readFileSync(ledger), invalid);
+    } finally {
+      // Restore only this deliberately corrupted fixture; the three accepted TEST suffix rows remain intact.
+      if (fault === "missing-seed") fs.writeFileSync(seedPath, seed, { flag: "wx", mode: 0o400 });
+      if (fault === "writable-seed") fs.chmodSync(seedPath, 0o400);
+      fs.writeFileSync(ledger, before);
+    }
+  }, 60000);
