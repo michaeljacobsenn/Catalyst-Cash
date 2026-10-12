@@ -22,7 +22,8 @@ const required = [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helper
   "scripts/test-helpers/current884-test-data.mjs", "scripts/test-helpers/current884-test-ledger-continuity.mjs"];
 export function current884RuntimeEnvironment(root) {
   return { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
-    LANG: "C", LC_ALL: "C", CC_CURRENT884_RUNTIME_CONTEXT: path.join(root, "runtime-context.json") };
+    LANG: "C", LC_ALL: "C", __CF_USER_TEXT_ENCODING: "0x" + process.getuid().toString(16).toUpperCase() + ":0x0:0x0",
+    CC_CURRENT884_RUNTIME_CONTEXT: path.join(root, "runtime-context.json") };
 }
 export function current884RuntimeNodeArgs(role) {
   if (!["preflight", "source", "runtime", "expiry"].includes(role)) fail("ROLE_REFUSED");
