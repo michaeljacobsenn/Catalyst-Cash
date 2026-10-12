@@ -129,9 +129,16 @@ if (["source", "runtime", "expiry"].includes(role)) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
     const qualified = input => {
       if (!input || input.qualification !== true || input.ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
+      if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
     };
     mock.module(url, { namedExports: { ...actual, createBoundedWatcherAdmission(dependencies) {
-      const admission = actual.createBoundedWatcherAdmission(dependencies);
+      const admission = actual.createBoundedWatcherAdmission({ ...dependencies,
+        withLedgerLock(ledgerPath, critical, options) {
+          return dependencies.withLedgerLock(ledgerPath, () => {
+            if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+            return critical();
+          }, options);
+        } });
       return { ...admission, admitBoundedWatcherStart(input) { qualified(input); return admission.admitBoundedWatcherStart(input); },
         recoverBoundedWatcherAppend(input) { qualified(input); return admission.recoverBoundedWatcherAppend(input); },
         safeAcquisitionLedgerAggregate(ledgerPath, options) {

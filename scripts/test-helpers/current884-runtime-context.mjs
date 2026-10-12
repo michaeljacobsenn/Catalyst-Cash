@@ -1,5 +1,6 @@
 // Fixed offline source/runtime probes only. No operational or production launch authority.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,7 @@ export async function prepareCurrent884RuntimeContext(options) {
   for (const name of required) if (!tuple.implementation.files[name]) fail("REQUIRED_SOURCE_OMITTED");
   const owner = fs.lstatSync(root);
   if (!owner.isDirectory() || owner.isSymbolicLink() || owner.uid !== process.getuid() || (owner.mode & 0o777) !== 0o700
+    || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
     || fs.realpathSync(root) !== root || !path.basename(root).startsWith("bounded-offline-current884-")
     || !candidateRoot.startsWith(root + path.sep) || fs.realpathSync(candidateRoot) !== candidateRoot) fail("PRIVATE_ROOT_REQUIRED");
   const { verifyReviewedCandidate, EXECUTABLE_INPUTS, executableInputSourceBytes } = await import("../disposable-governed-tuple.mjs");

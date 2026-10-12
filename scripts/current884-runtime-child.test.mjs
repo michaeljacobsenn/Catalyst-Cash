@@ -122,3 +122,20 @@ it.runIf(mounted).each(["ordinary", "no-loader", "NODE_OPTIONS", "NODE_PATH", "c
       assert.deepEqual(fs.readFileSync(ledger), before);
     } finally { fs.rmSync(canary); }
   }, 30000);
+
+it.runIf(mounted)("913 operating ceiling refuses before another TEST START while preserving the full884 seed", () => {
+  const ledger = originalContext.data.descriptor.ledgerPath, before = fs.readFileSync(ledger);
+  // Closed TEST anchor fixtures exercise the boundary; these are not source observations or actual transport starts.
+  const suffix = Array.from({ length: 27 }, () => ({ type: "START", at: new Date().toISOString(),
+    campaign: "pilot-record-anchor-capture", host: "www.onepay.com", transport: "https.request" }));
+  fs.appendFileSync(ledger, suffix.map(row => JSON.stringify(row) + "\n").join(""));
+  const exhausted = fs.readFileSync(ledger), canary = root + "-forbidden.txt";
+  fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+  try {
+    const result = launchCurrent884RuntimeRole(prepared, "runtime");
+    assert.notEqual(result.status, 0); assert.match(result.stderr, /RUNTIME_TEST_OPERATING_CEILING_REFUSED/);
+    assert.deepEqual(fs.readFileSync(ledger), exhausted);
+    assert.deepEqual(exhausted.subarray(0, before.length), before);
+    assert.equal(fs.existsSync(ledger + ".lock"), false);
+  } finally { fs.rmSync(canary); }
+});
