@@ -109,7 +109,11 @@ export function verifyHistoricalCurrent341Basis(options = {}) {
       || !privateBytes(manifestPath, 256 * 1024).equals(manifestBytes)
       || !actual.bytes.equals(after.bytes)
       || Boolean(actualLapse) !== Boolean(afterLapse) || (actualLapse && !actualLapse.equals(afterLapse))) fail("INPUT_CHANGED_DURING_REPLAY");
-    if (child.error || child.signal || child.status !== 0) fail("ORIGINAL_FROZEN_REPLAY_REFUSED");
+    if (child.error || child.signal || child.status !== 0) {
+      const error = new TypeError("historical341 basis: ORIGINAL_FROZEN_REPLAY_REFUSED: " + String(child.stderr || child.error?.code || child.signal));
+      error.replayStatus = child.status;
+      throw error;
+    }
     let checked;
     try { checked = JSON.parse(child.stdout); } catch { fail("FROZEN_OUTPUT_INVALID"); }
     if (Object.keys(checked).sort().join(",") !== "authorizedStarts,inventory,manifestDigest,operationallyReady"
