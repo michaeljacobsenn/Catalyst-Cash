@@ -43,7 +43,18 @@ beforeAll(async () => {
 }, 120000);
 afterAll(() => {
   for (const file of ownedGenerated) fs.rmSync(file);
-  if (root) fs.rmSync(root, { recursive: true, force: true });
+  if (root) {
+    // Stage sealing makes directories readonly; restore only this exclusively owned TEST tree before removal.
+    const unseal = directory => {
+      fs.chmodSync(directory, 0o700);
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) unseal(file);
+        else if (!entry.isSymbolicLink()) fs.chmodSync(file, 0o600);
+      }
+    };
+    unseal(root); fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 it.each(["grant", "clock", "authority", "qualification", "ledgerPath", "builder", "deliveryTarget", "runtimeRootHash"])(
   "caller %s option refuses before any basis or ledger I/O", async field => {
