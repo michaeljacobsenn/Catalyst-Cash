@@ -65,7 +65,7 @@ export function requireReconciledOperationalPreparation(manifest) {
 // Fixed reviewed bytes, never a caller-supplied or self-derived dependency map.
 const PREPARATION_CONSUMER_INPUTS = Object.freeze({
   'scripts/freshness-current341-preparation-consumption.mjs': '44839e40c4ba4185e71cda39ed31909f9f75a58102ab01b2d85436d71cd4dd9c',
-  'scripts/freshness-exact-tuple.mjs': 'fa68025cb147165cc84250d3b808efece0ee506c28b3d8eda2a2f11373a5d2fe',
+  'scripts/freshness-exact-tuple.mjs': '4d7d867584df5786c217e8c5087655953bb9c38ab2bda7f0f528fe8d635cd624',
   'scripts/catalog-maintenance-adapter-contracts.mjs': '6a91d3a2b2876ecf471cbd34912167f9f51a46d9a5325d9a5ec4c0336d467e73',
   'shared/a6PilotInventory.js': 'fb5c20e4b5fe8d76540efeb629cdf3c4deccaaee79114c58e2916612222fb6be',
   'shared/rewardsRecordInventoryContracts.js': '4819b2d725259f0c0ee8905beb405fc7c07922c1df3fb6e4a20d055ceb7db834',

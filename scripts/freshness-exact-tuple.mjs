@@ -28,7 +28,14 @@ const REQUIRED = [
   "shared/a6ScopedInventoryBinding.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
 ];
 function fail(code) { throw new Error(`exact tuple: ${code}`); }
-function git(root, args) { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim(); }
+// Git configuration is outside the sealed source tree; parent authentication must not execute its hooks.
+function git(root, args) {
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME, LANG: "C", LC_ALL: "C",
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1",
+    GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", GIT_NO_REPLACE_OBJECTS: "1" };
+  return execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+    { cwd: root, env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim();
+}
 function filesAt(root, commit) {
   const entries = git(root, ["ls-tree", "-rz", "--full-tree", commit]).split("\0").filter(Boolean);
   return Object.fromEntries(entries.map((entry) => {
