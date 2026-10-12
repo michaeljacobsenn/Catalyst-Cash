@@ -16,7 +16,7 @@ export const HISTORICAL_CURRENT341_LEDGER = Object.freeze({
 });
 const history = HISTORICAL_CURRENT341_LEDGER;
 const PRELOAD = "scripts/current341-historical-replay-preload.mjs";
-const PRELOAD_HASH = "781932195bb15df33bafeb86ab27e13e44447313f5550e24417b1b7c759cd2f5";
+const PRELOAD_HASH = "a6c9482c4d23e41c0dea5edf0d91bd4d9bbb332d4112c989e6aa79a2d3f0e248";
 const FIXTURE = "scripts/test-fixtures/approved-ledger-prefix-884.jsonl";
 const fail = code => { throw new TypeError("historical341 basis: " + code); };
 
@@ -90,16 +90,18 @@ export function verifyHistoricalCurrent341Basis(options = {}) {
   }
   const frozen = frozenSnapshot(frozenRoot), { bytes: manifestBytes, manifest } = checkedManifest(manifestPath);
   const actual = currentUsage(), actualLapse = lapseBytes();
+  if (!actualLapse) fail("AUTHENTIC_LAPSE_WITNESS_REQUIRED");
   const historical = fs.readFileSync(path.join(ROOT, FIXTURE));
   if (historical.length !== history.bytes || sha256Bytes(historical) !== history.sha256) fail("HISTORICAL_BYTES_CHANGED");
   const namespace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "current341-historical-basis-")));
   fs.chmodSync(namespace, 0o700);
   try {
     fs.writeFileSync(path.join(namespace, "historical-full884.jsonl"), historical, { flag: "wx", mode: 0o600 });
+    fs.writeFileSync(path.join(namespace, "historical-lapse-witness.jsonl"), actualLapse, { flag: "wx", mode: 0o600 });
     const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME,
       TMPDIR: namespace, LANG: "en_US.UTF-8", CC_HISTORICAL341_NAMESPACE: namespace,
       CC_HISTORICAL341_FROZEN_ROOT: frozenRoot, CC_HISTORICAL341_MANIFEST: manifestPath };
-    const child = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", "--allow-fs-write=" + namespace,
+    const child = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*",
       "--allow-child-process", "--allow-worker", "--import", path.join(ROOT, PRELOAD),
       path.join(frozenRoot, pins.builder), "--check", "--manifest=" + manifestPath],
       { cwd: frozenRoot, env, encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024, killSignal: "SIGKILL" });
@@ -127,6 +129,7 @@ export function verifyHistoricalCurrent341Basis(options = {}) {
       manifestSha256: pins.manifestSha256, manifestDigest: pins.manifestDigest,
       recordInventory: Object.freeze({ ...checked.inventory }),
       historicalLedger: history, fullCurrentUsage: Object.freeze(after.usage),
+      actualGrantLapseSha256: sha256Bytes(afterLapse), childFilesystemWritesAllowed: false,
       authorizedStarts: 0, operationallyReady: false, operationalAuthorization: false,
       reconstruction: "ORIGINAL_FROZEN_CLI_EXPLICIT_HISTORICAL_LEDGER_VIEW",
       originalOutputSha256: sha256Bytes(Buffer.from(child.stdout)) });

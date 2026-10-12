@@ -51,6 +51,7 @@ function isolationProbe({ fault = null } = {}) {
   if (fault === "symlink") {
     const actual = path.join(namespace, "actual.jsonl"); fs.renameSync(file, actual); fs.symlinkSync(actual, file);
   }
+  fs.writeFileSync(path.join(namespace, "historical-lapse-witness.jsonl"), "TEST_DISPOSABLE_WITNESS_ONLY\n", { mode: 0o600 });
   const manifest = path.join(namespace, "manifest.json");
   fs.writeFileSync(manifest, "{}\n", { mode: 0o600 });
   const marker = path.join(foreign, "never-written");
@@ -82,11 +83,13 @@ assert.throws(() => fs.writeFileSync(${JSON.stringify(marker)}, "bad"), /Access 
 const ledger = ${JSON.stringify(history.path)};
 const bytes = fs.readFileSync(ledger);
 assert.equal(bytes.length, 141259);
-const fd = fs.openSync(ledger + ".grant-lapses.jsonl", "wx", 0o600);
-fs.writeSync(fd, "TEST_DISPOSABLE_WITNESS_ONLY\\n"); fs.closeSync(fd);
+const fd = fs.openSync(ledger + ".grant-lapses.jsonl", fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+assert.equal(fs.readFileSync(fd, "utf8"), "TEST_DISPOSABLE_WITNESS_ONLY\\n"); fs.closeSync(fd);
+assert.throws(() => fs.openSync(ledger + ".grant-lapses.jsonl", "wx", 0o600), /HISTORICAL_WRITE_FORBIDDEN/);
+assert.throws(() => fs.writeFileSync(process.env.CC_HISTORICAL341_NAMESPACE + "/never-written", "bad"), /Access to this API has been restricted/);
 console.log(JSON.stringify({ domain: "TEST_ISOLATION_ONLY", historicalRows: bytes.toString().split("\\n").length - 1, networkDispatches: 0, outsideWrites: 0 }));
 `);
-  const child = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", "--allow-fs-write=" + namespace,
+  const child = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*",
     "--allow-child-process", "--import", preload, script, "--check", "--manifest=" + manifest],
     { env: { PATH: "/usr/bin:/bin", TMPDIR: namespace, CC_HISTORICAL341_NAMESPACE: namespace,
       CC_HISTORICAL341_FROZEN_ROOT: source, CC_HISTORICAL341_MANIFEST: manifest }, encoding: "utf8" });
@@ -106,7 +109,7 @@ it.each(["wronghash", "publicmode", "hardlink", "symlink"])("refuses historical 
   const { child, namespace } = isolationProbe({ fault });
   assert.notEqual(child.status, 0);
   assert.match(child.stderr, /HISTORICAL_(?:FILE|BYTES)_REFUSED/);
-  assert.equal(fs.existsSync(path.join(namespace, "historical-lapse-witness.jsonl")), false);
+  assert.equal(fs.readFileSync(path.join(namespace, "historical-lapse-witness.jsonl"), "utf8"), "TEST_DISPOSABLE_WITNESS_ONLY\n");
 });
 
 const frozenRoot = process.env.CURRENT341_FROZEN_SOURCE_ROOT;
@@ -129,6 +132,7 @@ it.runIf(Boolean(frozenRoot && manifestPath && sourceCommit))(
       assert.equal(result.recordInventory.recordDenominator, 341);
       assert.equal(result.authorizedStarts, 0); assert.equal(result.operationalAuthorization, false);
       assert.equal(result.operationallyReady, false);
+      console.log("HISTORICAL_BASIS_MOUNTED_RECEIPT " + JSON.stringify(result));
       assert.deepEqual(fs.readFileSync(history.path), before);
       assert.deepEqual(fs.existsSync(lapseFile) ? fs.readFileSync(lapseFile) : null, lapseBefore);
       assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: frozenRoot }).length, 0);

@@ -23,7 +23,7 @@ if (!namespace || !frozenRoot || !manifest
   || !path.basename(namespace).startsWith("current341-historical-basis-")
   || !fs.statSync(namespace).isDirectory() || fs.statSync(namespace).uid !== process.getuid()
   || (fs.statSync(namespace).mode & 0o077) !== 0
-  || !process.permission?.has("fs.write", namespace) || process.permission.has("fs.write", LEDGER)
+  || !process.permission || process.permission.has("fs.write", namespace) || process.permission.has("fs.write", LEDGER)
   || process.permission.has("fs.write", path.join(frozenRoot, "scripts/option-b-current-inventory-package.mjs"))
   || process.argv.length !== 4 || process.argv[1] !== path.join(frozenRoot, "scripts/option-b-current-inventory-package.mjs")
   || process.argv[2] !== "--check" || process.argv[3] !== "--manifest=" + manifest) fail("CHILD_CONTEXT_REFUSED");
@@ -52,8 +52,13 @@ fs.readFileSync = function (input, options) {
   const encoding = typeof options === "string" ? options : options?.encoding;
   return encoding ? bytes.toString(encoding) : Buffer.from(bytes);
 };
-fs.openSync = function (input, ...args) {
-  return open.call(this, input === LEDGER + ".grant-lapses.jsonl" ? lapse : input, ...args);
+fs.openSync = function (input, flags, ...args) {
+  if (input === LEDGER + ".grant-lapses.jsonl") {
+    if (typeof flags !== "number" || (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT
+      | fs.constants.O_APPEND | fs.constants.O_TRUNC))) fail("HISTORICAL_WRITE_FORBIDDEN");
+    return open.call(this, lapse, flags, ...args);
+  }
+  return open.call(this, input, flags, ...args);
 };
 const denyTransport = () => fail("TRANSPORT_FORBIDDEN");
 globalThis.fetch = denyTransport;
