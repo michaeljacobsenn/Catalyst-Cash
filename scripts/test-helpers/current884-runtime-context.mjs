@@ -1,0 +1,89 @@
+// Fixed offline source/runtime probes only. No operational or production launch authority.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { createExactTuple, verifyExactTuple } from "../freshness-exact-tuple.mjs";
+import { verifyReviewedCandidate, EXECUTABLE_INPUTS, executableInputSourceBytes } from "../disposable-governed-tuple.mjs";
+import { buildCurrent884TestData, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
+import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
+import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { scanGeneratedContent } from "../scan-generated-content.mjs";
+
+export const RUNTIME_TEST_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const RUNTIME_TEST_ENTRY = "scripts/current884-runtime-child.node-test.mjs";
+export const RUNTIME_TEST_PRELOAD = "scripts/test-helpers/current884-runtime-preload.mjs";
+export const RUNTIME_TEST_APPLICATION = "c701948808b635c7568cc57c83f398a88e9daaf8";
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const fail = code => { throw new Error("current884 runtime boundary: " + code); };
+const required = [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helpers/current884-runtime-context.mjs",
+  "scripts/test-helpers/current884-test-data.mjs", "scripts/test-helpers/current884-test-ledger-continuity.mjs"];
+export function current884RuntimeEnvironment(root) {
+  return { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
+    LANG: "C", LC_ALL: "C", CC_CURRENT884_RUNTIME_CONTEXT: path.join(root, "runtime-context.json") };
+}
+export function current884RuntimeNodeArgs(role) {
+  if (!["preflight", "source", "runtime", "expiry"].includes(role)) fail("ROLE_REFUSED");
+  return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
+    path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_ENTRY), role];
+}
+export async function prepareCurrent884RuntimeContext(options) {
+  if (!options || Object.keys(options).sort().join("\n") !== "applicationRoot\ncandidateRoot\nimplementationCommit\nroot") fail("EXACT_OPTIONS_REQUIRED");
+  const { root, applicationRoot, candidateRoot, implementationCommit } = options;
+  const tuple = createExactTuple({ applicationRoot, implementationRoot: RUNTIME_TEST_ROOT,
+    applicationCommit: RUNTIME_TEST_APPLICATION, implementationCommit });
+  for (const name of required) if (!tuple.implementation.files[name]) fail("REQUIRED_SOURCE_OMITTED");
+  const owner = fs.lstatSync(root);
+  if (!owner.isDirectory() || owner.isSymbolicLink() || owner.uid !== process.getuid() || (owner.mode & 0o777) !== 0o700
+    || fs.realpathSync(root) !== root || !path.basename(root).startsWith("bounded-offline-current884-")
+    || !candidateRoot.startsWith(root + path.sep) || fs.realpathSync(candidateRoot) !== candidateRoot) fail("PRIVATE_ROOT_REQUIRED");
+  const reviewed = await verifyReviewedCandidate({ candidateRoot, implementationRoot: RUNTIME_TEST_ROOT,
+    applicationRoot, exactTuple: tuple });
+  const seed = fs.readFileSync(path.join(RUNTIME_TEST_ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
+  // Never overwrite either file, including after another child has appended.
+  fs.writeFileSync(path.join(root, "full884-seed.jsonl"), seed, { flag: "wx", mode: 0o400 });
+  fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"), seed, { flag: "wx", mode: 0o600 });
+  const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS)
+    .map(name => [name, fs.readFileSync(path.join(RUNTIME_TEST_ROOT, name))]));
+  const data = buildCurrent884TestData({ sources, ledgerBytes: seed, root, at: new Date(Date.now() - 1000).toISOString() });
+  const runtimeOverlay = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS)
+    .filter(([, source]) => Object.hasOwn(data.modules, source)).map(([runtime, source]) => [runtime, {
+      source, originalSha256: hash(executableInputSourceBytes(runtime, sources[source])),
+      executingTestSha256: hash(executableInputSourceBytes(runtime, Buffer.from(data.modules[source]))) }]));
+  const body = { schemaVersion: 1, type: "current884-runtime-child-test-context", mode: "OFFLINE_QUALIFICATION",
+    operationalAuthorization: false, authorizedStarts: 0, counted: false, root,
+    applicationRoot, implementationRoot: RUNTIME_TEST_ROOT, tuple, candidateRoot,
+    productionRuntimeRootHash: reviewed.rootHash, runtimeOverlay,
+    entry: RUNTIME_TEST_ENTRY, preload: RUNTIME_TEST_PRELOAD, data,
+    boundaryProfileSha256: hash(Buffer.from(current884AccountingSandboxProfile(root))) };
+  const context = { ...body, contextDigest: sha256Canonical(body) }, contextPath = path.join(root, "runtime-context.json");
+  const text = JSON.stringify(context, null, 2) + "\n"; scanGeneratedContent("runtime-context.json", text);
+  fs.writeFileSync(contextPath, text, { flag: "wx", mode: 0o600 });
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: RUNTIME_TEST_ROOT, runtimeRoot: candidateRoot });
+  return { context, contextPath };
+}
+export function launchCurrent884RuntimeRole(prepared, role) {
+  const { context } = prepared;
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(context.root),
+    process.execPath, ...current884RuntimeNodeArgs(role)], { cwd: RUNTIME_TEST_ROOT,
+    env: current884RuntimeEnvironment(context.root), encoding: "utf8", timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+}
+export function runCurrent884RuntimeProbes(prepared) {
+  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) fail("SANDBOX_UNAVAILABLE");
+  const canary = prepared.context.root + "-forbidden.txt";
+  fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+  try {
+    const preflight = launchCurrent884RuntimeRole(prepared, "preflight");
+    if (preflight.status !== 0 || fs.readFileSync(canary, "utf8") !== "TEST_BOUNDARY_CANARY") fail("PREFLIGHT_FAILED:" + preflight.stderr);
+    const result = launchCurrent884RuntimeRole(prepared, "source");
+    verifyExactTuple({ tuple: prepared.context.tuple, applicationRoot: prepared.context.applicationRoot,
+      implementationRoot: RUNTIME_TEST_ROOT, runtimeRoot: prepared.context.candidateRoot });
+    const continuity = verifyCurrent884TestLedgerContinuity({ root: prepared.context.root,
+      fixtureAt: prepared.context.data.descriptor.fixtureAt });
+    return { ...result, preflight, continuity, contextDigest: prepared.context.contextDigest,
+      productionRuntimeRootHash: prepared.context.productionRuntimeRootHash,
+      runtimeOverlay: prepared.context.runtimeOverlay, operationalAuthorization: false, authorizedStarts: 0, counted: false };
+  } finally { fs.rmSync(canary); }
+}
