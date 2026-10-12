@@ -4,6 +4,7 @@ import path from "node:path";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 import { a6PilotScope, a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
+import { current341TestDerivativeBinding } from "./test-helpers/current341-test-derivative.mjs";
 
 const RUNTIME_VERIFIER_HASH = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const CANONICAL_SELECTOR_ROOT = "87da665dec699110a3f417ff30f8aa65f5dc623a8203e20723781237ea9ceb35";
@@ -211,7 +212,12 @@ export function buildDisposableContract({ source, rootHash, exactTuple = null, m
   });
 }
 
-export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null }) {
+export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null, current341TestCapability = null }) {
+  const testBinding = current341TestCapability === null ? null : current341TestDerivativeBinding(current341TestCapability);
+  if (testBinding && (!exactTuple || testBinding.runtimeRootHash !== rootHash || testBinding.manifestDigest !== manifestDigest
+    || testBinding.tupleDigest !== exactTuple.digest || source !== path.join(testBinding.options.implementationRoot, "scripts/option-b-protected-selection.mjs"))) {
+    fail("authenticated current341 TEST pins differ");
+  }
   const original = fs.readFileSync(source, "utf8");
   const rootLiteral = /export const QUALIFIED_CANDIDATE_ROOT = '[a-f0-9]{64}';/;
   const digestLiteral = /export const QUALIFIED_MANIFEST_DIGEST = '([a-f0-9]{64})';/;
@@ -236,6 +242,7 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   return { ...doc, directory };`);
   }
+  if (testBinding) generated = specializeCurrent341TestStage(generated, testBinding);
   if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
   return Object.freeze({
     content: generated,
@@ -251,4 +258,41 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
 export function writeDisposableSelector({ target, selector }) {
   fs.writeFileSync(target, selector.content, { mode: 0o600 });
   return selector;
+}
+
+function specializeCurrent341TestStage(source, binding) {
+  const { exactTuple: _tuple, ...context } = binding.options;
+  const literal = JSON.stringify(context), helper = "scripts/test-helpers/current341-test-derivative.mjs";
+  const replaceOne = (before, after) => {
+    if (source.split(before).length !== 2) fail("current341 TEST selector shape differs");
+    source = source.replace(before, after);
+  };
+  replaceOne("import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';",
+    "import { verifyCurrent341TestApplication as verifyFrozenPilotApplication, validateGeneratedCurrent341TestDerivative } from './test-helpers/current341-test-derivative.mjs';");
+  const successorBlock = "    requireReconciledOperationalPreparation(manifest);\n"
+    + "    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');\n"
+    + "    try { await validateSuccessorPilotManifest(manifest, { exactHarnessGenerated: true }); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }";
+  replaceOne(successorBlock, "    await validateGeneratedCurrent341TestDerivative(manifest, " + literal + ");");
+  replaceOne("const dependencies = Object.fromEntries([", "const dependencies = Object.fromEntries(['" + helper + "', 'scripts/test-helpers/current884-test-data.mjs', ");
+  replaceOne("  const parent = rootPath(path.dirname(path.resolve(output)));",
+    "  if (typeof output !== 'string' || path.resolve(output) !== output || !output.startsWith("
+      + JSON.stringify(context.root + path.sep) + ")) fail('TEST_STAGE_PATH_REFUSED');\n"
+      + "  const parent = rootPath(path.dirname(path.resolve(output)));\n"
+      + "  if (parent !== " + JSON.stringify(context.root) + ") fail('TEST_STAGE_PATH_REFUSED');");
+  replaceOne("  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);",
+    "  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);\n"
+      + "  if (candidateRoot !== " + JSON.stringify(context.candidateRoot) + " || frozenApp !== "
+      + JSON.stringify(context.applicationRoot) + ") fail('TEST_STAGE_INPUT_REFUSED');");
+  replaceOne("  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);",
+    "  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);\n"
+      + "  await validateGeneratedCurrent341TestDerivative(manifest, " + literal + ");");
+  // Staging acceptance never opens pointer mutation, execution, recovery or production scheduling.
+  for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
+    "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
+    const pattern = new RegExp("export async function " + name + "\\([^\\n]+\\) \\{", "g");
+    const matches = source.match(pattern);
+    if (!matches || matches.length !== 1) fail("current341 TEST forbidden entry shape differs:" + name);
+    replaceOne(matches[0], matches[0] + "\n  fail('CURRENT341_TEST_EXECUTION_NOT_QUALIFIED');");
+  }
+  return source;
 }
