@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
 
 export const CURRENT884_TEST_DATA_PINS = Object.freeze({
   "shared/a6FreshnessCapacity.js": "e8287e9bf9ba6e55cd7de37053b90cc48323f0034f2ae4a4a62ad7828bba761f",
@@ -41,7 +42,7 @@ function ledgerBinding(bytes) {
   if (rows.length !== pin.starts || rows.some(row => row.type !== "START")) fail("FULL884_LEDGER_REQUIRED");
   return { ...pin, latestAt: rows.reduce((latest, row) => Math.max(latest, Date.parse(row.at)), 0) };
 }
-function privateFixture(root, bytes) {
+function privateFixture(root, bytes, recordedFixtureAt = null) {
   if (typeof root !== "string" || !path.isAbsolute(root)
     || !path.basename(root).startsWith("bounded-offline-current884-")
     || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)) fail("PRIVATE_TEST_ROOT_REQUIRED");
@@ -54,7 +55,10 @@ function privateFixture(root, bytes) {
   const fd = fs.openSync(ledgerPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
     const opened = fs.fstatSync(fd);
-    if (opened.dev !== stat.dev || opened.ino !== stat.ino || !fs.readFileSync(fd).equals(bytes)) {
+    const activeBytes = fs.readFileSync(fd);
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino
+      || (recordedFixtureAt === null ? !activeBytes.equals(bytes)
+        : verifyCurrent884TestLedgerContinuity({ root, fixtureAt: recordedFixtureAt }).activeSha256 !== hash(activeBytes))) {
       fail("TEST_LEDGER_COPY_CHANGED");
     }
   } finally { fs.closeSync(fd); }
@@ -72,7 +76,13 @@ function replace(source, before, after) {
 }
 
 /** A reviewable data overlay only. Execution requires a separate exact-entry isolation boundary. */
-export function buildCurrent884TestData(options) {
+export function buildCurrent884TestData(options) { return constructTestData(options); }
+
+// Separate future-child reconstruction; immutable seed plus every represented append must validate.
+// This function still installs no loader or grant and leaves executionAdmission NOT_INSTALLED.
+export function reconstructCurrent884TestDataAfterStarts(options) { return constructTestData(options, true); }
+
+function constructTestData(options, recordedAppends = false) {
   if (!exact(options, ["sources", "ledgerBytes", "root", "at"])
     || !exact(options.sources, Object.keys(CURRENT884_TEST_DATA_PINS))) fail("EXACT_OPTIONS_REQUIRED");
   const { sources, ledgerBytes, root, at } = options;
@@ -84,7 +94,7 @@ export function buildCurrent884TestData(options) {
     if (!Buffer.isBuffer(sources[file]) || hash(sources[file]) !== pin) fail("SOURCE_PIN_MISMATCH:" + file);
     return [file, sources[file].toString("utf8")];
   }));
-  const ledgerPath = privateFixture(root, ledgerBytes);
+  const ledgerPath = privateFixture(root, ledgerBytes, recordedAppends ? at : null);
   const contextId = sha256Canonical({ root, at, ledgerSha256: binding.sha256 });
   const capacityGrantId = "TEST-current884-freshness-" + contextId.slice(0, 24);
   const catalogGrantId = "TEST-current884-catalog-" + contextId.slice(0, 24);
