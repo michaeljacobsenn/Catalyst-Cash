@@ -262,7 +262,7 @@ export function writeDisposableSelector({ target, selector }) {
 
 function specializeCurrent341TestStage(source, binding) {
   const { exactTuple: _tuple, ...context } = binding.options;
-  const literal = JSON.stringify(context), helper = "scripts/test-helpers/current341-test-derivative.mjs";
+  const literal = canonicalJson(context), helper = "scripts/test-helpers/current341-test-derivative.mjs";
   const replaceOne = (before, after) => {
     if (source.split(before).length !== 2) fail("current341 TEST selector shape differs");
     source = source.replace(before, after);

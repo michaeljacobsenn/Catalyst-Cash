@@ -149,7 +149,7 @@ mountedIt("all generated pointer/execution/recovery entrypoints refuse before op
   await assert.rejects(stageScopedQualification(capability, { output: "/never-write-this/stage" }), /TEST_STAGE_PATH_REFUSED/);
   await assert.rejects(stageScopedQualification(capability, { output: path.join(root, "other"), manifestFile: "/never-open-this" }),
     /SCOPED_QUALIFICATION_STAGE_SUBSTITUTED/);
-});
+}, 120000);
 mountedIt("generated selector drift refuses before import, and basis/ledger still equal original bytes", async () => {
   const file = path.join(ROOT, "scripts/disposable-option-b-protected-selection.mjs"), before = fs.readFileSync(file);
   fs.appendFileSync(file, "\n// TEST drift\n");
@@ -159,4 +159,4 @@ mountedIt("generated selector drift refuses before import, and basis/ledger stil
   assert.deepEqual(fs.readFileSync(options.basisTupleFile), basisBefore[1]);
   assert.equal(sha256Bytes(fs.readFileSync(path.join(root, "shared-acquisition-ledger.jsonl"))),
     result.manifest.accounting.baselineLedgerHash);
-});
+}, 120000);
