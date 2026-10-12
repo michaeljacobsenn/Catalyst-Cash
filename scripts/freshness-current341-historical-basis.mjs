@@ -16,7 +16,7 @@ export const HISTORICAL_CURRENT341_LEDGER = Object.freeze({
 });
 const history = HISTORICAL_CURRENT341_LEDGER;
 const PRELOAD = "scripts/current341-historical-replay-preload.mjs";
-const PRELOAD_HASH = "a6c9482c4d23e41c0dea5edf0d91bd4d9bbb332d4112c989e6aa79a2d3f0e248";
+const PRELOAD_HASH = "58c1f96bbdd784d0da5511d0579b9f4473c4f7223978f15c77cb735469320274";
 const FIXTURE = "scripts/test-fixtures/approved-ledger-prefix-884.jsonl";
 const fail = code => { throw new TypeError("historical341 basis: " + code); };
 

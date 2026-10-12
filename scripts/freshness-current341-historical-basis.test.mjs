@@ -55,6 +55,10 @@ function isolationProbe({ fault = null } = {}) {
   const manifest = path.join(namespace, "manifest.json");
   fs.writeFileSync(manifest, "{}\n", { mode: 0o600 });
   const marker = path.join(foreign, "never-written");
+  const hook = path.join(foreign, "fsmonitor-hook.sh");
+  fs.writeFileSync(hook, "#!/bin/sh\ntouch '" + marker + "'\n", { mode: 0o700 });
+  execFileSync("git", ["init", "--quiet"], { cwd: source });
+  execFileSync("git", ["config", "core.fsmonitor", hook], { cwd: source });
   const script = path.join(source, "scripts/option-b-current-inventory-package.mjs");
   // This substitute is only a labelled disposable isolation probe. The parent rejects its Git identity.
   fs.writeFileSync(script, `
@@ -79,6 +83,7 @@ refused(() => dnsPromises.lookup("localhost"));
 refused(() => dgram.createSocket("udp4"));
 assert.throws(() => childProcess.spawn(process.execPath, ["-e", "throw 0"]), /CHILD_PROCESS_FORBIDDEN/);
 assert.throws(() => childProcess.execFileSync("git", ["status"], { cwd: "/" }), /CHILD_PROCESS_FORBIDDEN/);
+childProcess.execFileSync("git", ["status", "--porcelain"], { cwd: process.env.CC_HISTORICAL341_FROZEN_ROOT });
 assert.throws(() => fs.writeFileSync(${JSON.stringify(marker)}, "bad"), /Access to this API has been restricted/);
 const ledger = ${JSON.stringify(history.path)};
 const bytes = fs.readFileSync(ledger);

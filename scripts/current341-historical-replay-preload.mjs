@@ -82,6 +82,9 @@ childProcess.execFileSync = function (executable, args, options) {
     || args.some(arg => typeof arg !== "string" || /[\0\r\n]/.test(arg))
     || options?.cwd !== frozenRoot
     || Object.keys(options).some(key => !["cwd", "maxBuffer"].includes(key))) fail("CHILD_PROCESS_FORBIDDEN");
-  return exec.call(this, executable, args, options);
+  return exec.call(this, executable, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+    { ...options, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME, TMPDIR: namespace,
+      LANG: "en_US.UTF-8", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_ATTR_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat" } });
 };
 syncBuiltinESMExports();
