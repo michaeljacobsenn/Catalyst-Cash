@@ -1,0 +1,166 @@
+// Fixed source/runtime probe dispatcher. Actual watcher/G3 commands remain closed.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import tls from "node:tls";
+import dns from "node:dns";
+import dnsPromises from "node:dns/promises";
+import dgram from "node:dgram";
+import childProcess from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
+import { mock } from "node:test";
+import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
+import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
+import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
+  RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT } from "./current884-runtime-context.mjs";
+
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
+const role = process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
+if (!["preflight", "source", "runtime", "expiry"].includes(role) || process.argv.length !== 3
+  || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY) || process.env.NODE_OPTIONS || process.env.NODE_PATH
+  || process.permission || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")
+  || !file || !path.isAbsolute(file) || path.basename(file) !== "runtime-context.json") fail("RUNTIME_TEST_ENTRY_REFUSED");
+const root = path.dirname(file);
+if (sha256Canonical(process.env) !== sha256Canonical(current884RuntimeEnvironment(root))) fail("RUNTIME_TEST_ENV_REFUSED");
+function privateBytes(target, mode) {
+  const stat = fs.lstatSync(target);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
+    || (stat.mode & 0o777) !== mode || fs.realpathSync(target) !== target) fail("RUNTIME_TEST_PRIVATE_FILE_REFUSED");
+  return fs.readFileSync(target);
+}
+const { contextDigest, ...c } = JSON.parse(privateBytes(file, 0o600));
+if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== "current884-runtime-child-test-context"
+  || c.mode !== "OFFLINE_QUALIFICATION" || c.operationalAuthorization !== false || c.authorizedStarts !== 0
+  || c.counted !== false || c.root !== root || c.implementationRoot !== ROOT
+  || c.entry !== RUNTIME_TEST_ENTRY || c.preload !== RUNTIME_TEST_PRELOAD
+  || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
+const canary = root + "-forbidden.txt", stat = fs.lstatSync(canary);
+if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
+  || (stat.mode & 0o777) !== 0o600 || fs.realpathSync(canary) !== canary) fail("RUNTIME_TEST_BOUNDARY_REFUSED");
+for (const operation of [() => fs.readFileSync(canary), () => fs.openSync(canary, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW)]) {
+  let denied = false;
+  try { operation(); } catch (error) { if (error.code === "EPERM") denied = true; }
+  if (!denied) fail("RUNTIME_TEST_BOUNDARY_REFUSED");
+}
+function sourceClosure(directory, binding) {
+  const { digest, ...body } = binding ?? {};
+  if (digest !== sha256Canonical(body) || !/^[a-f0-9]{40}$/.test(body.commit)
+    || !/^[a-f0-9]{40}$/.test(body.tree) || fs.realpathSync(directory) !== directory) fail("RUNTIME_TEST_SOURCE_REFUSED");
+  for (const [name, pin] of Object.entries(body.files)) {
+    if (path.isAbsolute(name) || name.split("/").some(part => ["", ".", ".."].includes(part))
+      || !["100644", "100755"].includes(pin.mode)) fail("RUNTIME_TEST_SOURCE_REFUSED");
+    const target = path.join(directory, name), info = fs.lstatSync(target);
+    if (!info.isFile() || info.isSymbolicLink() || fs.realpathSync(target) !== target
+      || Boolean(info.mode & 0o100) !== (pin.mode === "100755") || hash(fs.readFileSync(target)) !== pin.sha256) fail("RUNTIME_TEST_SOURCE_REFUSED");
+  }
+}
+const { digest, ...tuple } = c.tuple ?? {};
+if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" || tuple.enabled !== false
+  || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
+  || tuple.application?.digest !== "4577124e1fd549bb42c6b71e7ce0beba863631f76f07e57de7a20a7bf8c4d98c") fail("RUNTIME_TEST_TUPLE_REFUSED");
+sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
+for (const name of [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helpers/current884-runtime-context.mjs",
+  "scripts/test-helpers/current884-test-data.mjs", "scripts/test-helpers/current884-test-ledger-continuity.mjs",
+  "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", ...Object.keys(CURRENT884_TEST_DATA_PINS)]) {
+  if (!tuple.implementation.files[name]) fail("RUNTIME_TEST_SOURCE_REFUSED");
+}
+if (!c.candidateRoot.startsWith(root + path.sep) || fs.realpathSync(c.candidateRoot) !== c.candidateRoot) fail("RUNTIME_TEST_CANDIDATE_REFUSED");
+const verifierBytes = fs.readFileSync(path.join(c.candidateRoot, "lib/runtime-package-integrity.mjs"));
+if (hash(verifierBytes) !== "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd") fail("RUNTIME_TEST_VERIFIER_REFUSED");
+const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+if (verifier.verifyRuntimePackageIntegrity({ root: c.candidateRoot }).rootHash !== c.productionRuntimeRootHash
+  || sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.candidateRoot, "lib/local-maintenance-inputs.json")))) !== sha256Canonical(c.tuple)) fail("RUNTIME_TEST_CANDIDATE_REFUSED");
+const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
+const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes: privateBytes(path.join(root, "full884-seed.jsonl"), 0o400),
+  root, at: c.data?.descriptor?.fixtureAt });
+if (sha256Canonical(data) !== sha256Canonical(c.data)) fail("RUNTIME_TEST_DATA_REFUSED");
+const before = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
+const modules = new Map();
+for (const [name, source] of Object.entries(data.modules)) {
+  modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
+}
+// These three data modules have no import transformation; verify through the shared helper after admission wrappers exist.
+const runtimeDataPaths = { "shared/a6FreshnessCapacity.js": "lib/a6-freshness-capacity.mjs",
+  "scripts/acquisition-approved-extension.mjs": "lib/acquisition-approved-extension.mjs",
+  "scripts/catalog-refresh-grant-policy.mjs": "lib/catalog-refresh-grant-policy.mjs" };
+for (const [source, runtime] of Object.entries(runtimeDataPaths)) {
+  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(sources[source])) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href,
+    { original: sources[source], test: Buffer.from(data.modules[source]) });
+}
+registerHooks({ load(url, loadContext, nextLoad) {
+  const loaded = nextLoad(url, loadContext), overlay = modules.get(url);
+  if (!overlay || role === "expiry" || role === "preflight") return loaded;
+  if (hash(Buffer.from(loaded.source)) !== hash(overlay.original)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
+  return { ...loaded, source: overlay.test };
+} });
+const originalSpawnSync = childProcess.spawnSync;
+for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) {
+  childProcess[method] = () => fail("RUNTIME_TEST_CHILD_REFUSED");
+}
+childProcess.spawnSync = (executable, args, options) => {
+  if (role !== "source" || executable !== process.execPath
+    || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs("runtime"))
+    || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884RuntimeEnvironment(root),
+      encoding: "utf8", timeout: 30000 })) fail("RUNTIME_TEST_CHILD_REFUSED");
+  return originalSpawnSync(executable, args, options);
+};
+if (role !== "preflight") {
+  const refused = () => fail("RUNTIME_TEST_TRANSPORT_REFUSED");
+  globalThis.fetch = refused;
+  for (const object of [http, https]) for (const method of ["request", "get"]) object[method] = refused;
+  for (const method of ["connect", "createConnection"]) net[method] = refused;
+  net.Socket.prototype.connect = refused; tls.connect = refused; dgram.createSocket = refused;
+  for (const object of [dns, dnsPromises]) for (const method of Object.keys(object)) {
+    if ((method === "lookup" || method === "lookupService" || method.startsWith("resolve")) && typeof object[method] === "function") object[method] = refused;
+  }
+}
+syncBuiltinESMExports();
+if (["source", "runtime", "expiry"].includes(role)) {
+  for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
+    path.join(c.candidateRoot, "lib/a6-bounded-watcher-admission.mjs")]) {
+    const url = pathToFileURL(admissionFile).href, actual = await import(url);
+    const qualified = input => {
+      if (!input || input.qualification !== true || input.ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
+      if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+    };
+    mock.module(url, { namedExports: { ...actual, createBoundedWatcherAdmission(dependencies) {
+      const admission = actual.createBoundedWatcherAdmission({ ...dependencies,
+        withLedgerLock(ledgerPath, critical, options) {
+          return dependencies.withLedgerLock(ledgerPath, () => {
+            if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+            return critical();
+          }, options);
+        } });
+      return { ...admission, admitBoundedWatcherStart(input) { qualified(input); return admission.admitBoundedWatcherStart(input); },
+        recoverBoundedWatcherAppend(input) { qualified(input); return admission.recoverBoundedWatcherAppend(input); },
+        safeAcquisitionLedgerAggregate(ledgerPath, options) {
+          if (ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
+          return admission.safeAcquisitionLedgerAggregate(ledgerPath, options);
+        } };
+    } } });
+  }
+}
+// Importing the transform helper reaches the historical builder's source ledger module: wrappers must precede it.
+const { EXECUTABLE_INPUTS, executableInputSourceBytes } = await import("../disposable-governed-tuple.mjs");
+const runtimeOverlay = {};
+for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
+  const original = executableInputSourceBytes(runtime, fs.readFileSync(path.join(ROOT, source)));
+  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(original)) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  if (Object.hasOwn(data.modules, source)) {
+    const test = executableInputSourceBytes(runtime, Buffer.from(data.modules[source]));
+    runtimeOverlay[runtime] = { source, originalSha256: hash(original), executingTestSha256: hash(test) };
+    modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href, { original, test });
+  }
+}
+if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
+globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
+  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay,
+});
