@@ -115,7 +115,7 @@ const run = (space, overrides = {}) => runDailyPilotCycle({
   registerAnchor: "registerAnchor" in overrides ? overrides.registerAnchor : async () => ({ status: 0 }),
   workerStatus: "workerStatus" in overrides ? overrides.workerStatus : worker,
   tick: "tick" in overrides ? overrides.tick : tick,
-  asOf: ASOF, civilDate: overrides.civilDate,
+  asOf: ASOF, civilDate: overrides.civilDate, recordProgress: overrides.recordProgress ?? null,
 });
 
 describe("a day that counts", () => {
@@ -256,4 +256,42 @@ describe("the day stops at the step that failed", () => {
     await expect(runDailyPilotCycle({ ledgerPath: space.ledgerPath, allocation, runScoped: async () => ({}) }))
       .rejects.toThrow(/CYCLE_STEP_REQUIRED/);
   });
+  it("does not capture if preserving the initial ledger prefix failed", async () => {
+    const space = workspace();
+    let acquired = 0;
+    const result = await run(space, {
+      renewAnchor: async () => { acquired += 1; },
+      recordProgress: async () => { throw new Error("disk failure"); },
+    });
+    expect(result).toMatchObject({ stoppedAt: "CYCLE_EVIDENCE_WRITE_FAILED", code: 78, counted: false });
+    expect(acquired).toBe(0);
+  });
+
+  it("preserves successful registration before scoped dispatch and never repeats it after evidence failure", async () => {
+    const space = workspace();
+    let registered = 0, scoped = 0;
+    const result = await run(space, {
+      renewAnchor: async () => ({ receipt: { testAnchor: true } }),
+      registerAnchor: async () => { registered += 1; return { status: 0 }; },
+      runScoped: async () => { scoped += 1; },
+      recordProgress: async ({ step }) => { if (step === "REGISTER_ANCHOR") throw new Error("disk failure"); },
+    });
+    expect(result).toMatchObject({ stoppedAt: "CYCLE_EVIDENCE_WRITE_FAILED", code: 78, counted: false });
+    expect(result.detail).toContain("registration succeeded");
+    expect(registered).toBe(1);
+    expect(scoped).toBe(0);
+  });
+
+  it("preserves the actual prefix, anchor, registration, scoped receipt and acceptance in order", async () => {
+    const space = workspace();
+    const preserved = [];
+    const result = await run(space, { recordProgress: async row => { preserved.push(row); } });
+    expect(preserved.map(row => row.step)).toEqual(CYCLE_STEPS);
+    expect(preserved[0].evidence.ledgerPrefixSha256).toBe(result.ledgerPrefixSha256);
+    expect(preserved[1].evidence.anchorReceipt).toEqual(result.anchorReceipt);
+    expect(preserved[2].evidence).toEqual({ status: 0, anchorReceipt: result.anchorReceipt });
+    expect(preserved[3].evidence.runReceipt).toEqual(result.runReceipt);
+    expect(preserved[4].evidence.verdict).toEqual(result.verdict);
+  });
+
 });
