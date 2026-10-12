@@ -81,3 +81,27 @@ it("inherited repository and worktree paths cannot redirect authenticated reads"
     assert.deepEqual(captureExactInputs(f.root, f.commit), f.baseline);
   });
 });
+
+it.each(["clean", "process"])("unsealed %s filter runs in the old parent but never current authentication", async kind => {
+  const f = fixture(), source = path.join(f.root, ".git/old-filter-code"); fs.mkdirSync(source);
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const old = execFileSync("git", ["show", "0e44185081881c94425b0f2a30c2ba94d06533e3:scripts/freshness-exact-tuple.mjs"],
+    { cwd: path.resolve(here, "..") });
+  fs.writeFileSync(path.join(source, "freshness-exact-tuple.mjs"), old);
+  fs.copyFileSync(path.join(here, "catalog-maintenance-adapter-contracts.mjs"), path.join(source, "catalog-maintenance-adapter-contracts.mjs"));
+  const { captureExactInputs: oldCapture } = await import(pathToFileURL(path.join(source, "freshness-exact-tuple.mjs")).href);
+  const hook = path.join(f.root, ".git/filter.sh");
+  fs.writeFileSync(hook, "#!/bin/sh\ntouch '" + f.marker + "'\n" + (kind === "clean" ? "cat\n" : "exit 1\n"), { mode: 0o700 });
+  fs.writeFileSync(path.join(f.root, ".git/info/attributes"), "product.js filter=unsealed\n");
+  f.git(["config", "filter.unsealed." + kind, hook]);
+  fs.appendFileSync(path.join(f.root, "product.js"), "// TEST dirty\n");
+  assert.throws(() => oldCapture(f.root, f.commit));
+  assert.equal(fs.existsSync(f.marker), true);
+  fs.unlinkSync(f.marker);
+  assert.throws(() => captureExactInputs(f.root, f.commit), /TRACKED_INPUT_DRIFT/);
+  assert.equal(fs.existsSync(f.marker), false);
+});
+it("raw input authentication rejects executable mode drift without Git conversion", () => {
+  const f = fixture(); fs.chmodSync(path.join(f.root, "product.js"), 0o755);
+  assert.throws(() => captureExactInputs(f.root, f.commit), /TRACKED_INPUT_DRIFT/);
+});

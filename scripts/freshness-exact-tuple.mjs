@@ -47,16 +47,18 @@ function filesAt(root, commit) {
 }
 export function captureExactInputs(root, commit, { generated = false } = {}) {
   if (!/^[a-f0-9]{40}$/.test(commit) || fs.realpathSync(root) !== path.resolve(root) || git(root, ["rev-parse", "HEAD"]) !== commit) fail("EXACT_COMMIT_REQUIRED");
-  if (git(root, ["diff", "HEAD", "--name-only"])) fail("TRACKED_INPUT_DRIFT");
+  // Index comparison reads stored objects only; worktree diff can execute unsealed clean/process filters.
+  if (git(root, ["diff", "--cached", "--no-ext-diff", "--no-textconv", "HEAD", "--name-only"])) fail("TRACKED_INPUT_DRIFT");
   const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
   if (untracked.some((name) => !generated || !GENERATED.has(name))) fail("UNTRACKED_INPUT");
   const tree = filesAt(root, commit);
   const files = Object.fromEntries(Object.entries(tree).map(([name, { mode, object }]) => {
     const file = path.join(root, name), stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.isSymbolicLink() || fs.realpathSync(file) !== file) fail("UNSAFE_INPUT");
+    if (Boolean(stat.mode & 0o100) !== (mode === "100755")) fail("TRACKED_INPUT_DRIFT");
     const bytes = fs.readFileSync(file);
     const blob = crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
-    if (blob !== object) fail("INPUT_BYTES_DRIFT");
+    if (blob !== object) fail("TRACKED_INPUT_DRIFT");
     return [name, { mode, sha256: sha256Bytes(bytes) }];
   }));
   const body = { commit, tree: git(root, ["rev-parse", `${commit}^{tree}`]), files };
