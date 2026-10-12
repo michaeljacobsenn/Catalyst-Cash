@@ -94,6 +94,10 @@ assert.throws(() => fs.openSync(ledger + ".grant-lapses.jsonl", "wx", 0o600), /H
 assert.throws(() => fs.writeFileSync(process.env.CC_HISTORICAL341_NAMESPACE + "/never-written", "bad"), /Access to this API has been restricted/);
 console.log(JSON.stringify({ domain: "TEST_ISOLATION_ONLY", historicalRows: bytes.toString().split("\\n").length - 1, networkDispatches: 0, outsideWrites: 0 }));
 `);
+  const gitOptions = { cwd: source };
+  execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "add", "."], gitOptions);
+  execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+    "-c", "user.name=TEST", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "TEST isolation"], gitOptions);
   const child = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*",
     "--allow-child-process", "--import", preload, script, "--check", "--manifest=" + manifest],
     { env: { PATH: "/usr/bin:/bin", TMPDIR: namespace, CC_HISTORICAL341_NAMESPACE: namespace,
