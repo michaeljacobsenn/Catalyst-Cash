@@ -1,0 +1,103 @@
+// Continuity-only TEST view, not a grant/admission/transport/native child qualification.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, it } from "vitest";
+import { verifyCurrent884TestLedgerContinuity as verify } from "./test-helpers/current884-test-ledger-continuity.mjs";
+const bytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url)), roots = [];
+afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+function fixture() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
+  roots.push(root); fs.chmodSync(root, 0o700);
+  const seed = path.join(root, "full884-seed.jsonl"), ledger = path.join(root, "shared-acquisition-ledger.jsonl");
+  fs.writeFileSync(seed, bytes, { mode: 0o400 }); fs.writeFileSync(ledger, bytes, { mode: 0o600 });
+  return { root, seed, ledger, fixtureAt: new Date(Date.now() - 60000).toISOString() };
+}
+function row(f, kind, index = 1, host = "www.onepay.com") {
+  const at = new Date(Date.parse(f.fixtureAt) + index * 1000).toISOString(), attempt = "a".repeat(32);
+  return { type: "START", at, host,
+    campaign: kind === "registration" ? "pilot-real-page-registration-" + attempt : kind === "anchor"
+      ? "pilot-record-anchor-capture" : "approved-option-b-two-record-pilot-20260929-group-" + (host === "www.onepay.com" ? "0" : "1"),
+    transport: kind === "registration" ? "accounted:" + attempt + ":" + index : kind === "anchor"
+      ? "https.request" : "watcher-pinned-https:" + "a".repeat(64) };
+}
+const options = f => ({ root: f.root, fixtureAt: f.fixtureAt });
+const append = (f, rows) => fs.appendFileSync(f.ledger, rows.map(value => JSON.stringify(value) + "\n").join(""));
+it("empty suffix remains884, seed readonly and zero-authority; later phases keep one growing ledger without recopy", () => {
+  const f = fixture(); assert.equal(verify(options(f)).starts, 884);
+  const records = [row(f, "registration", 1), row(f, "registration", 2), row(f, "anchor", 3),
+    row(f, "scoped", 4), row(f, "scoped", 5, "www.paypal.com")];
+  for (const [index, record] of records.entries()) {
+    append(f, [record]); const before = fs.readFileSync(f.ledger), result = verify(options(f));
+    assert.equal(result.starts, 885 + index); assert.equal(result.nextStartOrdinal, 886 + index);
+    assert.equal(result.authorizedStarts, 0); assert.equal(result.counted, false); assert.equal(result.executionAdmission, "NOT_INSTALLED");
+    assert.deepEqual(fs.readFileSync(f.ledger), before); assert.deepEqual(before.subarray(0, bytes.length), bytes);
+    assert.deepEqual(fs.readFileSync(f.seed), bytes);
+  }
+  assert.deepEqual(verify(options(f)).phaseStarts, { registration: 2, anchor: 1, scoped: 2 });
+  assert.deepEqual(verify(options(f)).groupStarts, [1, 1]);
+});
+it.each(["ledgerPath", "grant", "successors", "ceiling", "qualification", "transport"])("refuses caller %s override before path I/O", field => {
+  assert.throws(() => verify({ root: "/not-opened", fixtureAt: "", [field]: true }), /EXACT_OPTIONS_REQUIRED/);
+});
+it.each(["seed-change", "seed-writable", "seed-link", "ledger-change", "ledger-truncation", "ledger-link", "ledger-public", "root-public"])(
+  "refuses %s without modifying files or accepting a shorter baseline", fault => {
+    const f = fixture();
+    if (fault === "seed-change" || fault === "ledger-change") {
+      const target = fault === "seed-change" ? f.seed : f.ledger, changed = Buffer.from(bytes); changed[100] ^= 1;
+      if (fault === "seed-change") fs.chmodSync(target, 0o600);
+      fs.writeFileSync(target, changed);
+      if (fault === "seed-change") fs.chmodSync(target, 0o400);
+    }
+    if (fault === "seed-writable") fs.chmodSync(f.seed, 0o600);
+    if (fault === "seed-link") fs.linkSync(f.seed, path.join(f.root, "alias"));
+    if (fault === "ledger-link") fs.linkSync(f.ledger, path.join(f.root, "alias"));
+    if (fault === "ledger-truncation") fs.writeFileSync(f.ledger, bytes.subarray(0, -1));
+    if (fault === "ledger-public") fs.chmodSync(f.ledger, 0o644);
+    if (fault === "root-public") fs.chmodSync(f.root, 0o755);
+    const seed = fs.readFileSync(f.seed), ledger = fs.readFileSync(f.ledger);
+    assert.throws(() => verify(options(f)), /PRIVATE_|FULL884_PREFIX_REQUIRED/);
+    assert.deepEqual(fs.readFileSync(f.seed), seed); assert.deepEqual(fs.readFileSync(f.ledger), ledger);
+  });
+it.each(["torn", "bad-json", "empty", "unknown-field", "browser", "foreign-host", "fake-phase", "wrong-group-host",
+  "wrong-transport", "backdated", "future", "duplicate-registration", "oversized-registration"])(
+  "refuses %s suffix; no caller row can become consumption proof", fault => {
+    const f = fixture(), record = row(f, "registration"), before = fs.readFileSync(f.ledger);
+    if (fault === "torn") fs.appendFileSync(f.ledger, "{");
+    else if (fault === "bad-json") fs.appendFileSync(f.ledger, "{\n");
+    else if (fault === "empty") fs.appendFileSync(f.ledger, "\n");
+    else {
+      if (fault === "unknown-field") record.authorized = true;
+      if (fault === "browser") record.type = "BROWSER";
+      if (fault === "foreign-host") record.host = "evil.example";
+      if (fault === "fake-phase") record.campaign = "TEST-invented";
+      if (fault === "wrong-group-host") {
+        Object.assign(record, row(f, "scoped")); record.host = "www.paypal.com";
+      }
+      if (fault === "wrong-transport") record.transport = "unaccounted";
+      if (fault === "backdated") record.at = new Date(Date.parse(f.fixtureAt) - 1).toISOString();
+      if (fault === "future") record.at = "2099-01-01T00:00:00.000Z";
+      if (fault === "oversized-registration") record.transport = record.transport.replace(":1", ":7");
+      append(f, fault === "duplicate-registration" ? [record, record] : [record]);
+    }
+    const failed = fs.readFileSync(f.ledger); assert.throws(() => verify(options(f)));
+    assert.deepEqual(fs.readFileSync(f.ledger), failed); assert.deepEqual(failed.subarray(0, before.length), before);
+  });
+it("913 operating cap is unchanged and counters cannot treat an overrun as a new884 baseline", () => {
+  const f = fixture(); append(f, Array.from({ length: 29 }, (_, i) => row(f, "anchor", i + 1)));
+  const allowed = verify(options(f)); assert.equal(allowed.starts, 913); assert.equal(allowed.globalCeiling, 1250);
+  assert.equal(allowed.reservationStarts, 103); assert.equal(allowed.authorizedStarts, 0);
+  append(f, [row(f, "anchor", 30)]); const before = fs.readFileSync(f.ledger);
+  assert.throws(() => verify(options(f)), /OPERATING_CEILING_EXCEEDED/); assert.deepEqual(fs.readFileSync(f.ledger), before);
+});
+it("exact-two10-per-group20-pilot bounds remain subordinate to913", () => {
+  const f = fixture(); append(f, Array.from({ length: 10 }, (_, i) => row(f, "scoped", i + 1)));
+  assert.equal(verify(options(f)).groupStarts[0], 10);
+  append(f, [row(f, "scoped", 11)]); assert.throws(() => verify(options(f)), /PILOT_LIMIT_EXCEEDED/);
+});
+it.each(["invalid", "2099-01-01T00:00:00.000Z", new Date(Date.now() - 3_600_001).toISOString()])(
+  "invalid/expired/future fixture time %s refuses without grant resolution or write", fixtureAt => {
+    const f = fixture(); assert.throws(() => verify({ root: f.root, fixtureAt }), /TEST_WINDOW_INVALID/);
+    assert.deepEqual(fs.readFileSync(f.ledger), bytes); assert.equal(fs.existsSync(f.ledger + ".grant-lapses.jsonl"), false);
+  });
