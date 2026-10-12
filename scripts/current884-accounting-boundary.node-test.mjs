@@ -48,14 +48,13 @@ test("real ledger, lapse witness and production identity directories are permiss
   const actual = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl";
   for (const target of [actual, actual + ".grant-lapses.jsonl",
     "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities"]) {
-    assert.equal(process.permission.has("fs.read", target), false); assert.equal(process.permission.has("fs.write", target), false);
-    assert.throws(() => fs.readFileSync(target), code("ERR_ACCESS_DENIED"));
-    assert.throws(() => fs.openSync(target, "a"), code("ERR_ACCESS_DENIED"));
+    assert.throws(() => fs.readFileSync(target), error => ["EPERM", "EACCES"].includes(error.code));
+    assert.throws(() => fs.openSync(target, "a"), error => ["EPERM", "EACCES"].includes(error.code));
   }
 });
-test("raw transport and arbitrary child process are denied", async () => {
+test("raw transport and arbitrary child process are denied", () => {
   assert.throws(() => net.connect(443, "www.paypal.com"), code("CURRENT884_TEST_TRANSPORT_REFUSED"));
-  await assert.rejects(fetch("https://www.paypal.com"), code("CURRENT884_TEST_TRANSPORT_REFUSED"));
+  assert.throws(() => fetch("https://www.paypal.com"), code("CURRENT884_TEST_TRANSPORT_REFUSED"));
   assert.throws(() => spawnSync(process.execPath, ["-e", "process.exit(0)"]), code("CURRENT884_TEST_CHILD_REFUSED"));
 });
 test("general scheduler counts against the same884 history and913 policy still refuses", async () => {
@@ -79,5 +78,6 @@ test("TEST expiry leaves only a temporary lapse witness; clock rollback does not
   console.log("CURRENT884_ACCOUNTING_BOUNDARY " + JSON.stringify({ contextDigest: context.contextDigest,
     implementationCommit: context.implementationCommit, originalStarts: 884, finalTestStarts: 887,
     originalLedgerSha256: hash(original), actualTransportCalls: 0, actualLedgerPermission: "DENIED",
+    boundaryProfileSha256: context.boundary.profileSha256, realFsync: true,
     authorizedStarts: 0, operationalAuthorization: false, counted: false, domain: "OFFLINE_QUALIFICATION_ONLY" }));
 });

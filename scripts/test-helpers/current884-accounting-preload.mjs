@@ -15,12 +15,11 @@ import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
 import { buildCurrent884TestData, validateCurrent884TestData, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ENTRY = path.join(ROOT, "scripts/current884-accounting-boundary.node-test.mjs");
 const PRELOAD = fileURLToPath(import.meta.url);
-const LEDGER = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl";
-const KEYS = "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 accounting TEST: " + code), { code }); };
 const file = process.env.CC_CURRENT884_ACCOUNTING_CONTEXT;
@@ -29,13 +28,8 @@ if (process.argv.length !== 2 || process.argv[1] !== ENTRY || !file || !path.isA
   fail("CURRENT884_TEST_ENTRY_REFUSED");
 }
 const root = path.dirname(file);
-const expectedArgs = ["--permission", "--allow-fs-read=" + ROOT, "--allow-fs-read=" + root,
-  "--allow-fs-write=" + root, "--allow-worker", "--experimental-test-module-mocks", "--import", PRELOAD];
-if (process.execArgv.join("\0") !== expectedArgs.join("\0") || !process.permission
-  || !process.permission.has("fs.write", root) || process.permission.has("fs.write", ROOT)
-  || process.permission.has("fs.read", LEDGER) || process.permission.has("fs.write", LEDGER)
-  || process.permission.has("fs.read", KEYS) || process.permission.has("fs.write", KEYS)
-  || process.permission.has("child") || process.permission.has("addons")) fail("CURRENT884_TEST_PERMISSIONS_REFUSED");
+const expectedArgs = ["--experimental-test-module-mocks", "--import", PRELOAD];
+if (process.execArgv.join("\0") !== expectedArgs.join("\0") || process.permission) fail("CURRENT884_TEST_PERMISSIONS_REFUSED");
 const stat = fs.lstatSync(file);
 if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
   || (stat.mode & 0o077) || fs.realpathSync(file) !== file) fail("CURRENT884_TEST_CONTEXT_REFUSED");
@@ -45,6 +39,16 @@ if (contextDigest !== sha256Canonical(body) || body.schemaVersion !== 1
   || body.operationalAuthorization !== false || body.counted !== false || body.authorizedStarts !== 0
   || body.implementationRoot !== ROOT || body.root !== root
   || body.entry !== path.relative(ROOT, ENTRY) || body.preload !== path.relative(ROOT, PRELOAD)) fail("CURRENT884_TEST_CONTEXT_REFUSED");
+const boundary = body.boundary;
+if (boundary?.mechanism !== "macOS sandbox-exec" || boundary.status !== 0 || boundary.realFsync !== true
+  || boundary.profile !== current884AccountingSandboxProfile(root) || boundary.profileSha256 !== hash(Buffer.from(boundary.profile))
+  || boundary.externalWrite !== "DENIED" || boundary.protectedReadCanary !== "DENIED"
+  || boundary.localNetwork !== "DENIED") fail("CURRENT884_TEST_BOUNDARY_REFUSED");
+for (const readOrWrite of [() => fs.readFileSync(root + "-forbidden.txt"), () => fs.openSync(root + "-forbidden.txt", "w")]) {
+  let denied = false;
+  try { readOrWrite(); } catch (error) { if (["EPERM", "EACCES"].includes(error.code)) denied = true; }
+  if (!denied) fail("CURRENT884_TEST_BOUNDARY_REFUSED");
+}
 const { digest, ...implementation } = body.implementation;
 if (digest !== sha256Canonical(implementation) || !/^[a-f0-9]{40}$/.test(implementation.commit)
   || !/^[a-f0-9]{40}$/.test(implementation.tree)) fail("CURRENT884_TEST_SOURCE_REFUSED");
@@ -106,6 +110,6 @@ mock.module(admissionUrl, { namedExports: { ...actualAdmission, createBoundedWat
     } };
 } } });
 globalThis[Symbol.for("CatalystCash.current884.accountingTest")] = Object.freeze({
-  contextDigest, descriptor: data.descriptor, implementationCommit: implementation.commit,
+  contextDigest, descriptor: data.descriptor, implementationCommit: implementation.commit, boundary,
   operationalAuthorization: false, authorizedStarts: 0, counted: false,
 });
