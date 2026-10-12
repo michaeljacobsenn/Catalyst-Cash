@@ -1,11 +1,12 @@
 import fs from "node:fs";
+import { EventEmitter } from "node:events";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { installAcquisitionAccounting } from "./acquisition-grant-ledger.mjs";
+import { installAcquisitionAccounting, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 
 import {
   cancellationLinksHash,
@@ -296,5 +297,133 @@ describe("catalog cancellation-link audit", () => {
     });
     expect(result.errors).toEqual([]);
     expect(result.healthDebtUniqueUrlCount).toBe(0);
+  });
+
+  const group = { url: "https://public.example/cancel", aliases: ["public"] };
+  const now = () => new Date("2026-10-12T12:00:00.000Z");
+  const priorGet = () => ({ ...group, aliases: [...group.aliases], method: "GET", httpStatus: 200,
+    reachability: "REACHABLE", cancellationFlowProof: "NOT_REVIEWED", observedAt: "2026-10-04T12:00:00.000Z",
+    finalUrl: group.url, finalHost: "public.example", redirectCount: 0, redirectHosts: ["public.example"] });
+  const resolver = async () => [{ address: "8.8.8.8", family: 4 }];
+
+  it.each([404, 405, 410, 501])("keeps the default HEAD%s fallback to one bounded GET", async status => {
+    const calls = [];
+    const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now,
+      fetchImpl: async (_url, request) => { calls.push(request); return new Response(null, { status: request.method === "HEAD" ? status : 200 }); } });
+    expect(calls.map(call => call.method)).toEqual(["HEAD", "GET"]);
+    expect(calls[1].headers.range).toBe("bytes=0-4095");
+    expect(result).toMatchObject({ method: "GET", cancellationFlowProof: "NOT_REVIEWED" });
+  });
+
+  it("uses valid sameURL retained GET knowledge only as a fresh bounded request method", async () => {
+    const calls = [], prior = priorGet();
+    const before = JSON.stringify(prior);
+    const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation: prior,
+      fetchImpl: async (_url, request) => { calls.push(request); return new Response(null, { status: 206 }); } });
+    expect(calls.map(call => call.method)).toEqual(["GET"]);
+    expect(calls[0]).toMatchObject({ redirect: "manual", headers: { range: "bytes=0-4095" } });
+    expect(result).toMatchObject({ method: "GET", observedAt: now().toISOString(), httpStatus: 206,
+      reachability: "REACHABLE", cancellationFlowProof: "NOT_REVIEWED" });
+    expect(JSON.stringify(prior)).toBe(before);
+  });
+
+  it.each([
+    ["foreignURL", { url: "https://foreign.example/cancel" }],
+    ["foreignAlias", { aliases: ["another"] }], ["duplicateAlias", { aliases: ["public", "public"] }],
+    ["HEAD", { method: "HEAD" }], ["failedGET", { httpStatus: 403 }],
+    ["statusString", { httpStatus: "200" }], ["restricted", { reachability: "ACCESS_RESTRICTED" }],
+    ["claimedFlow", { cancellationFlowProof: "REVIEWED" }],
+    ["future", { observedAt: "2026-10-12T12:00:01.000Z" }], ["invalidTime", { observedAt: "unknown" }],
+    ["objectTime", { observedAt: { toString: null } }],
+    ["privateFinal", { finalUrl: "https://127.0.0.1/cancel", finalHost: "127.0.0.1" }],
+    ["foreignFinalHost", { finalHost: "another.example" }], ["tooManyRedirects", { redirectCount: 6 }],
+    ["foreignInitialHost", { redirectHosts: ["another.example"] }],
+    ["unredactedFinal", { finalUrl: group.url + "?token=fixture" }],
+  ])("does not select directGET from invalid %s metadata", async (_name, change) => {
+    const calls = [];
+    const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now,
+      priorObservation: { ...priorGet(), ...change },
+      fetchImpl: async (_url, request) => { calls.push(request.method); return new Response(null, { status: 200 }); } });
+    expect(calls).toEqual(["HEAD"]);
+    expect(result.cancellationFlowProof).toBe("NOT_REVIEWED");
+  });
+
+  it("does not repeat a direct GET failure or reuse prior success as fresh health", async () => {
+    let calls = 0;
+    const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation: priorGet(),
+      fetchImpl: async () => { calls += 1; return new Response(null, { status: 404 }); } });
+    expect(calls).toBe(1);
+    expect(result).toMatchObject({ method: "GET", reachability: "BROKEN", httpStatus: 404,
+      cancellationFlowProof: "NOT_REVIEWED" });
+  });
+
+  it("reports GET on direct and fallback GET errors without claiming flow proof", async () => {
+    for (const priorObservation of [undefined, priorGet()]) {
+      const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation,
+        fetchImpl: async (_url, request) => {
+          if (request.method === "HEAD") return new Response(null, { status: 405 });
+          throw new Error("offline transport refusal");
+        } });
+      expect(result).toMatchObject({ method: "GET", reachability: "NETWORK_ERROR", httpStatus: null,
+        cancellationFlowProof: "NOT_REVIEWED" });
+    }
+  });
+
+  it("fresh DNS review still blocks cachedGET knowledge before any transport", async () => {
+    let calls = 0;
+    const result = await fetchCancellationLinkObservation(group, 5_000, { now, priorObservation: priorGet(),
+      resolver: async () => [{ address: "10.0.0.1", family: 4 }],
+      fetchImpl: async () => { calls += 1; return new Response(null, { status: 200 }); } });
+    expect(calls).toBe(0);
+    expect(result).toMatchObject({ method: "GET", reachability: "SECURITY_BLOCKED",
+      cancellationFlowProof: "NOT_REVIEWED" });
+  });
+
+  it("counts every native redirect before transport and reduces HEAD-toGET four calls to two", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cancellation-efficiency-"));
+    const ledgerPath = path.join(directory, "ledger.jsonl"), calls = [];
+    const originalRequest = https.request;
+    https.request = (url, request, callback) => {
+      calls.push({ method: request.method, url: String(url), starts: readAcquisitionLedger(ledgerPath).starts, range: request.headers.range });
+      const outgoing = new EventEmitter();
+      outgoing.end = () => callback({ statusCode: new URL(url).pathname === "/cancel" ? 302 : request.method === "HEAD" ? 405 : 206,
+        headers: { location: "/final" }, destroy() {} });
+      return outgoing;
+    };
+    const grant = installAcquisitionAccounting({ ledgerPath, campaign: "cancellation-TEST-efficiency" });
+    try {
+      const first = await fetchCancellationLinkObservation(group, 5_000, { resolver, now });
+      expect(calls.map(call => call.method)).toEqual(["HEAD", "HEAD", "GET", "GET"]);
+      expect(readAcquisitionLedger(ledgerPath).starts).toBe(4);
+      const second = await fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation: first });
+      expect(calls.slice(4).map(call => call.method)).toEqual(["GET", "GET"]);
+      expect(calls.map(call => call.starts)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(calls.slice(2).every(call => call.range === "bytes=0-4095")).toBe(true);
+      expect(readAcquisitionLedger(ledgerPath).starts).toBe(6);
+      expect(second).toMatchObject({ redirectCount: 1, method: "GET", cancellationFlowProof: "NOT_REVIEWED" });
+    } finally { grant.restore(); https.request = originalRequest; fs.rmSync(directory, { recursive: true, force: true }); }
+  });
+
+  it("directGET cannot conceal accounting refusal or dispatch before ledger I/O succeeds", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cancellation-GET-accounting-"));
+    const originalRequest = https.request, originalFsync = fs.fsyncSync;
+    let calls = 0;
+    https.request = () => { calls += 1; return {}; };
+    const grant = installAcquisitionAccounting({ ledgerPath: path.join(directory, "ledger.jsonl"), campaign: "cancellation-TEST-GET-refusal" });
+    fs.fsyncSync = () => { throw Object.assign(new Error("offline sync failure"), { code: "EIO" }); };
+    try {
+      await expect(fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation: priorGet() }))
+        .rejects.toMatchObject({ code: "ACQUISITION_ACCOUNTING_IO_FAILED", nativeCode: "EIO" });
+      expect(calls).toBe(0);
+    } finally { fs.fsyncSync = originalFsync; grant.restore(); https.request = originalRequest;
+      fs.rmSync(directory, { recursive: true, force: true }); }
+  });
+
+  it("directGET still stops at the existing six-request redirect bound", async () => {
+    let calls = 0;
+    const result = await fetchCancellationLinkObservation(group, 5_000, { resolver, now, priorObservation: priorGet(),
+      fetchImpl: async () => { calls += 1; return new Response(null, { status: 302, headers: { location: "/loop" } }); } });
+    expect(calls).toBe(6);
+    expect(result).toMatchObject({ method: "GET", reachability: "REDIRECT_LIMIT", cancellationFlowProof: "NOT_REVIEWED" });
   });
 });
