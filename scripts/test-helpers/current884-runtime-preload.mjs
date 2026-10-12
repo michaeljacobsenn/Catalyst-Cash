@@ -16,7 +16,6 @@ import { mock } from "node:test";
 import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "../disposable-governed-tuple.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT } from "./current884-runtime-context.mjs";
@@ -64,11 +63,12 @@ function sourceClosure(directory, binding) {
 }
 const { digest, ...tuple } = c.tuple ?? {};
 if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" || tuple.enabled !== false
-  || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION) fail("RUNTIME_TEST_TUPLE_REFUSED");
+  || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
+  || tuple.application?.digest !== "4577124e1fd549bb42c6b71e7ce0beba863631f76f07e57de7a20a7bf8c4d98c") fail("RUNTIME_TEST_TUPLE_REFUSED");
 sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
 for (const name of [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helpers/current884-runtime-context.mjs",
   "scripts/test-helpers/current884-test-data.mjs", "scripts/test-helpers/current884-test-ledger-continuity.mjs",
-  "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", ...Object.values(EXECUTABLE_INPUTS)]) {
+  "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", ...Object.keys(CURRENT884_TEST_DATA_PINS)]) {
   if (!tuple.implementation.files[name]) fail("RUNTIME_TEST_SOURCE_REFUSED");
 }
 if (!c.candidateRoot.startsWith(root + path.sep) || fs.realpathSync(c.candidateRoot) !== c.candidateRoot) fail("RUNTIME_TEST_CANDIDATE_REFUSED");
@@ -86,17 +86,15 @@ const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
   modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
 }
-const runtimeOverlay = {};
-for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
-  const original = executableInputSourceBytes(runtime, fs.readFileSync(path.join(ROOT, source)));
-  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(original)) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
-  if (Object.hasOwn(data.modules, source)) {
-    const test = executableInputSourceBytes(runtime, Buffer.from(data.modules[source]));
-    runtimeOverlay[runtime] = { source, originalSha256: hash(original), executingTestSha256: hash(test) };
-    modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href, { original, test });
-  }
+// These three data modules have no import transformation; verify through the shared helper after admission wrappers exist.
+const runtimeDataPaths = { "shared/a6FreshnessCapacity.js": "lib/a6-freshness-capacity.mjs",
+  "scripts/acquisition-approved-extension.mjs": "lib/acquisition-approved-extension.mjs",
+  "scripts/catalog-refresh-grant-policy.mjs": "lib/catalog-refresh-grant-policy.mjs" };
+for (const [source, runtime] of Object.entries(runtimeDataPaths)) {
+  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(sources[source])) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href,
+    { original: sources[source], test: Buffer.from(data.modules[source]) });
 }
-if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
 registerHooks({ load(url, loadContext, nextLoad) {
   const loaded = nextLoad(url, loadContext), overlay = modules.get(url);
   if (!overlay || role === "expiry" || role === "preflight") return loaded;
@@ -143,6 +141,19 @@ if (["source", "runtime", "expiry"].includes(role)) {
     } } });
   }
 }
+// Importing the transform helper reaches the historical builder's source ledger module: wrappers must precede it.
+const { EXECUTABLE_INPUTS, executableInputSourceBytes } = await import("../disposable-governed-tuple.mjs");
+const runtimeOverlay = {};
+for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
+  const original = executableInputSourceBytes(runtime, fs.readFileSync(path.join(ROOT, source)));
+  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(original)) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  if (Object.hasOwn(data.modules, source)) {
+    const test = executableInputSourceBytes(runtime, Buffer.from(data.modules[source]));
+    runtimeOverlay[runtime] = { source, originalSha256: hash(original), executingTestSha256: hash(test) };
+    modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href, { original, test });
+  }
+}
+if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
   contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay,
 });

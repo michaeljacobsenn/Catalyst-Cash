@@ -5,7 +5,6 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createExactTuple, verifyExactTuple } from "../freshness-exact-tuple.mjs";
-import { verifyReviewedCandidate, EXECUTABLE_INPUTS, executableInputSourceBytes } from "../disposable-governed-tuple.mjs";
 import { buildCurrent884TestData, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
@@ -40,6 +39,7 @@ export async function prepareCurrent884RuntimeContext(options) {
   if (!owner.isDirectory() || owner.isSymbolicLink() || owner.uid !== process.getuid() || (owner.mode & 0o777) !== 0o700
     || fs.realpathSync(root) !== root || !path.basename(root).startsWith("bounded-offline-current884-")
     || !candidateRoot.startsWith(root + path.sep) || fs.realpathSync(candidateRoot) !== candidateRoot) fail("PRIVATE_ROOT_REQUIRED");
+  const { verifyReviewedCandidate, EXECUTABLE_INPUTS, executableInputSourceBytes } = await import("../disposable-governed-tuple.mjs");
   const reviewed = await verifyReviewedCandidate({ candidateRoot, implementationRoot: RUNTIME_TEST_ROOT,
     applicationRoot, exactTuple: tuple });
   const seed = fs.readFileSync(path.join(RUNTIME_TEST_ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
