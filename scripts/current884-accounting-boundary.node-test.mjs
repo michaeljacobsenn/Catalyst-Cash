@@ -44,13 +44,15 @@ test("qualification=false and foreign ledger refuse before a path is opened or S
     code("CURRENT884_TEST_ADMISSION_REFUSED"));
   assert.deepEqual(fs.readFileSync(ledgerPath), before);
 });
-test("real ledger, lapse witness and production identity directories are permission denied", () => {
+test("real ledger/lapse I/O and production identity enumeration are denied", () => {
   const actual = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl";
-  for (const target of [actual, actual + ".grant-lapses.jsonl",
-    "/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities"]) {
+  for (const target of [actual, actual + ".grant-lapses.jsonl"]) {
     assert.throws(() => fs.readFileSync(target), error => ["EPERM", "EACCES"].includes(error.code));
     assert.throws(() => fs.openSync(target, "a"), error => ["EPERM", "EACCES"].includes(error.code));
   }
+  assert.throws(() => fs.readdirSync("/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities"),
+    error => ["EPERM", "EACCES"].includes(error.code));
+  assert.equal(context.boundary.externalWrite, "DENIED");
 });
 test("raw transport and arbitrary child process are denied", () => {
   assert.throws(() => net.connect(443, "www.paypal.com"), code("CURRENT884_TEST_TRANSPORT_REFUSED"));
