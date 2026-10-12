@@ -44,9 +44,13 @@ if (boundary?.mechanism !== "macOS sandbox-exec" || boundary.status !== 0 || bou
   || boundary.profile !== current884AccountingSandboxProfile(root) || boundary.profileSha256 !== hash(Buffer.from(boundary.profile))
   || boundary.externalWrite !== "DENIED" || boundary.protectedReadCanary !== "DENIED"
   || boundary.localNetwork !== "DENIED") fail("CURRENT884_TEST_BOUNDARY_REFUSED");
-for (const readOrWrite of [() => fs.readFileSync(root + "-forbidden.txt"), () => fs.openSync(root + "-forbidden.txt", "w")]) {
+const canary = root + "-forbidden.txt", canaryStat = fs.lstatSync(canary);
+if (!canaryStat.isFile() || canaryStat.isSymbolicLink() || canaryStat.nlink !== 1
+  || canaryStat.uid !== process.getuid() || (canaryStat.mode & 0o777) !== 0o600
+  || fs.realpathSync(canary) !== canary) fail("CURRENT884_TEST_BOUNDARY_REFUSED");
+for (const readOrWrite of [() => fs.readFileSync(canary), () => fs.openSync(canary, fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW)]) {
   let denied = false;
-  try { readOrWrite(); } catch (error) { if (["EPERM", "EACCES"].includes(error.code)) denied = true; }
+  try { readOrWrite(); } catch (error) { if (error.code === "EPERM") denied = true; }
   if (!denied) fail("CURRENT884_TEST_BOUNDARY_REFUSED");
 }
 const { digest, ...implementation } = body.implementation;

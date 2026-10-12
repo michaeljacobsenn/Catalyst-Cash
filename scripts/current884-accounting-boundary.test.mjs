@@ -33,10 +33,16 @@ function save(f) {
   const { contextDigest: _old, ...body } = f.prepared.context;
   fs.writeFileSync(f.prepared.contextPath, JSON.stringify({ ...body, contextDigest: sha256Canonical(body) }) + "\n");
 }
-function launch(f, wrapped = true, extraEnv = {}) {
+function launch(f, wrapped = true, extraEnv = {}, canaryKind = "regular600") {
   const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: f.directory, TMPDIR: path.dirname(f.directory),
     CC_CURRENT884_ACCOUNTING_CONTEXT: f.prepared.contextPath, ...extraEnv };
-  fs.writeFileSync(f.directory + "-forbidden.txt", "TEST_BOUNDARY_CANARY", { mode: 0o600 });
+  const canary = f.directory + "-forbidden.txt";
+  fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { mode: 0o600 });
+  if (canaryKind === "mode000") fs.chmodSync(canary, 0o000);
+  if (canaryKind === "symlink") {
+    fs.rmSync(canary); const target = path.join(f.directory, "fake-canary.txt");
+    fs.writeFileSync(target, "TEST_BOUNDARY_CANARY", { mode: 0o000 }); fs.symlinkSync(target, canary);
+  }
   return wrapped ? spawnSync("/usr/bin/sandbox-exec", ["-p", f.profile, process.execPath, ...current884AccountingNodeArgs()],
     { cwd: ROOT, env, encoding: "utf8", timeout: 15000 })
     : spawnSync(process.execPath, current884AccountingNodeArgs(), { cwd: ROOT, env, encoding: "utf8", timeout: 15000 });
@@ -83,4 +89,14 @@ it.runIf(sandbox)("a forged sandbox marker outside the OS boundary cannot load o
   assert.notEqual(result.status, 0); assert.match(result.stderr, /CURRENT884_TEST_BOUNDARY_REFUSED/);
   assert.deepEqual(fs.readFileSync(f.prepared.context.data.descriptor.ledgerPath),
     fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl")));
+});
+
+it.runIf(sandbox).each(["mode000", "symlink"])("ordinary %s denial cannot launder an OS boundary marker", canaryKind => {
+  const f = candidate(); f.prepared.context.boundary = f.boundary; save(f);
+  const before = fs.readFileSync(f.prepared.context.data.descriptor.ledgerPath);
+  const result = launch(f, false, {}, canaryKind);
+  assert.notEqual(result.status, 0); assert.match(result.stderr, /CURRENT884_TEST_BOUNDARY_REFUSED/);
+  assert.doesNotMatch(result.stdout, /CURRENT884_ACCOUNTING_BOUNDARY/);
+  assert.deepEqual(fs.readFileSync(f.prepared.context.data.descriptor.ledgerPath), before);
+  assert.equal(fs.existsSync(f.prepared.context.data.descriptor.ledgerPath + ".lock"), false);
 });

@@ -53,7 +53,7 @@ export function current884AccountingSandboxProfile(root) {
     + "(deny file-write* (require-not (subpath " + quote(root) + ")))"
     + "(deny file-read* (subpath " + quote("/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910")
     + ") (subpath " + quote("/Users/michaeljacobsen/.config/catalystcash/catalog-control-v19-identities")
-    + ") (literal " + quote(root + "-forbidden.txt") + "))";
+    + "))" + "(deny file-read-data (literal " + quote(root + "-forbidden.txt") + "))";
 }
 async function proveBoundary(root, env) {
   if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) fail("SANDBOX_UNAVAILABLE");
@@ -65,7 +65,7 @@ async function proveBoundary(root, env) {
     const source = [
       'import fs from "node:fs"; import net from "node:net";',
       'const root=' + JSON.stringify(root) + ',canary=' + JSON.stringify(canary) + ';',
-      'const denied=run=>{try{run();process.exit(21);}catch(e){if(!["EPERM","EACCES"].includes(e.code))process.exit(22);}};',
+      'const denied=run=>{try{run();process.exit(21);}catch(e){if(e.code!=="EPERM")process.exit(22);}};',
       'denied(()=>fs.readFileSync(canary)); denied(()=>fs.openSync(canary,"w"));',
       'const fd=fs.openSync(root+"/preflight-fsync.txt","wx",0o600); fs.writeSync(fd,"TEST"); fs.fsyncSync(fd); fs.closeSync(fd);',
       'const dir=fs.openSync(root,"r"); fs.fsyncSync(dir); fs.closeSync(dir);',
