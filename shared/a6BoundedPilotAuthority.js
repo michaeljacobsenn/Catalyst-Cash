@@ -188,7 +188,7 @@ export function validateA6IssuancePolicy(policy) {
       || budget.sourceGroupMaxStarts !== 5 || budget.choiceARemainingStarts !== 88
       || budget.reserveStarts !== 31 || budget.baselineStarts + budget.pilotMaxStarts
         + budget.choiceARemainingStarts + budget.reserveStarts !== budget.globalCeiling) fail("policy_budget_invalid");
-  } else if (budget.globalCeiling !== 600 || budget.baselineStarts !== policy.allocation.globalConsumedStarts
+  } else if (budget.globalCeiling !== policy.allocation?.globalCeiling || budget.baselineStarts !== policy.allocation.globalConsumedStarts
     || budget.pilotMaxStarts !== policy.allocation.futurePilotStarts
     || budget.sourceGroupMaxStarts !== Math.max(...policy.allocation.futureGroupStarts)
     || budget.choiceARemainingStarts !== policy.allocation.choiceARemainingStarts
@@ -306,6 +306,8 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
     || validFrom > nowMs || nowMs >= validUntil) fail("authority_time_invalid");
   if (policy.schemaVersion === 2 && (validFrom < Date.parse(policy.standingPolicy.windowStart)
     || validUntil > Date.parse(policy.standingPolicy.windowEnd))) fail("standing_policy_window_invalid");
+  if (policy.allocation?.schemaVersion === 3 && (validFrom < Date.parse(policy.allocation.capacity.effectiveFrom)
+    || validUntil > Date.parse(policy.allocation.capacity.expiresAt))) fail("capacity_window_invalid");
   const revocation = authority.revocationAuthorization;
   const revocationKeys = [
     "appSnapshotCommit", "authorityId", "contract", "manifestDigest", "releaseBinding",

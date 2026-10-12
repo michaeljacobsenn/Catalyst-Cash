@@ -42,7 +42,8 @@ export function executableInputSourceBytes(runtimeFile, sourceBytes) {
       .replace("../shared/a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
   }
   if (runtimeFile === "lib/a6-pilot-allocation.mjs") {
-    return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs"));
+    return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs")
+      .replace("./a6FreshnessCapacity.js", "./a6-freshness-capacity.mjs"));
   }
   if (runtimeFile === "lib/a6-pilot-inventory.mjs") {
     return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs")

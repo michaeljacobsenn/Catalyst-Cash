@@ -85,7 +85,8 @@ export async function prepareFreshnessRuntime({ source, output, exactTuple = nul
         ? Buffer.from(bytes.toString('utf8').replace('../shared/a6FreshnessCapacity.js', './a6-freshness-capacity.mjs')
           .replace('../shared/a6PilotScopes.js', './a6-pilot-scopes.mjs'))
       : name === 'lib/a6-pilot-allocation.mjs'
-        ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs'))
+        ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs')
+          .replace('./a6FreshnessCapacity.js', './a6-freshness-capacity.mjs'))
       : name === 'lib/a6-pilot-inventory.mjs'
         ? Buffer.from(bytes.toString('utf8').replace('./a6PilotScopes.js', './a6-pilot-scopes.mjs')
           .replace('./rewardsRecordInventoryContracts.js', './rewards-record-inventory-contracts.mjs')) : bytes];

@@ -65,7 +65,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // two inventory modules and their package-manifest entries change. Production selector pins stay unchanged.
     // Direct inventory constants retain the original protocol identities without a collection wrapper.
     // Reproduced twice; only the two inventory modules and their manifest entries differ from 74347e8a….
-    outputRootHash: "63958a3ee9d2f4d58198c201fc24947015f3f753de677d435247e58fcb4d50c4",
+    // Recovered reviewed capacity/allocation admission: only the two corresponding runtime modules
+    // and their manifest entries differ from the retained63958 tree; inactive CLI output is reverified.
+    outputRootHash: "ff26e2392c6121e4ccb5cddb212a3624cb0a99e6b64b88be94025bee3be4ecf0",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

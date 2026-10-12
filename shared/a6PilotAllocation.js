@@ -1,4 +1,5 @@
 import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
+import { validateA6FreshnessCapacity } from "./a6FreshnessCapacity.js";
 
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -42,7 +43,8 @@ function fail(code) {
 const SCOPE_GROUP_COUNTS = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
 
 export function validateA6PilotAllocation(allocation, binding) {
-  if (!exact(allocation, ALLOCATION_KEYS) || allocation.schemaVersion !== 2
+  const successor = allocation?.schemaVersion === 3;
+  if (!exact(allocation, successor ? [...ALLOCATION_KEYS, "capacity"] : ALLOCATION_KEYS) || ![2, 3].includes(allocation.schemaVersion)
     || allocation.type !== "a6-pilot-start-allocation" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(allocation.allocationId || "")
     || !COMMIT.test(allocation.appSnapshotCommit || "") || !HASH.test(allocation.manifestDigest || "")
     || !HASH.test(allocation.runtimeRootHash || "") || !HASH.test(allocation.selectionHash || "")
@@ -51,10 +53,19 @@ export function validateA6PilotAllocation(allocation, binding) {
     || !count(allocation.ledgerPrefixRecords) || !count(allocation.ledgerPrefixStarts) || !count(allocation.globalConsumedStarts)
     || !count(allocation.pilotConsumedStarts) || !count(allocation.futurePilotStarts)
     || !count(allocation.choiceARemainingStarts) || !count(allocation.reserveStarts)
-    || allocation.globalCeiling !== 600 || !Array.isArray(allocation.groupConsumedStarts)
+    || allocation.globalCeiling !== (successor ? 1250 : 600) || !Array.isArray(allocation.groupConsumedStarts)
     || !Array.isArray(allocation.futureGroupStarts) || !SCOPE_GROUP_COUNTS.has(allocation.groupConsumedStarts.length)
     || allocation.futureGroupStarts.length !== allocation.groupConsumedStarts.length || allocation.groupConsumedStarts.some((value) => !count(value))
     || allocation.futureGroupStarts.some((value) => !count(value))) fail("invalid");
+  if (successor) {
+    const capacity = validateA6FreshnessCapacity(allocation.capacity);
+    if (allocation.ledgerPath !== capacity.ledgerPath || allocation.globalConsumedStarts < capacity.baselineStarts
+      || allocation.ledgerPrefixRecords < capacity.baselineLines || allocation.reserveStarts !== capacity.reserveStarts
+      || allocation.futurePilotStarts > capacity.futurePilotMaxStarts || allocation.groupConsumedStarts.length !== 2
+      || allocation.futureGroupStarts.some(value => value > capacity.futureGroupMaxStarts)
+      || (allocation.globalConsumedStarts === capacity.baselineStarts && allocation.ledgerPrefixSha256 !== capacity.baselineSha256)
+      || (binding && binding.scope !== capacity.scope)) fail("capacity_binding_invalid");
+  }
   if (binding && (
     allocation.appSnapshotCommit !== binding.appSnapshotCommit || allocation.manifestDigest !== binding.manifestDigest
     || allocation.runtimeRootHash !== binding.runtimeRootHash || allocation.selectionHash !== binding.selectionHash
@@ -67,7 +78,7 @@ export function validateA6PilotAllocation(allocation, binding) {
     || allocation.pilotConsumedStarts !== consumedPilot || allocation.futurePilotStarts !== futurePilot
     || allocation.globalConsumedStarts < allocation.pilotConsumedStarts
     || allocation.globalConsumedStarts + allocation.futurePilotStarts + allocation.choiceARemainingStarts
-      + allocation.reserveStarts !== allocation.globalCeiling
+      + allocation.reserveStarts + (successor ? allocation.capacity.programmeStarts - allocation.futurePilotStarts : 0) !== allocation.globalCeiling
     || allocation.ledgerPrefixStarts !== allocation.globalConsumedStarts) fail("accounting_invalid");
   return Object.freeze({ ...allocation, groupConsumedStarts: Object.freeze([...allocation.groupConsumedStarts]),
     futureGroupStarts: Object.freeze([...allocation.futureGroupStarts]) });
