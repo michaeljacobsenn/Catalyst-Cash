@@ -47,13 +47,14 @@ export function verifyCurrent884AnchorArtifacts(context) {
     watcherTransportSigningCredentialPath: "watcher-transport-signing-credential.json", provisioningReceiptPath: "provisioning-receipt.json" };
   for (const [field, name] of Object.entries(names)) {
     const target = path.join(directory, name);
-    if (provisioned[field] !== target || !Object.hasOwn(a.artifacts, target)) fail("TEST_CREDENTIAL_PATH_REFUSED");
+    if (provisioned[field] !== target || !a.artifacts.some(item => item.file === target)) fail("TEST_CREDENTIAL_PATH_REFUSED");
     protectedFile(root, target);
   }
   if (a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH !== provisioned.officialHostTrustStorePath
     || a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 !== provisioned.officialHostTrustStoreCanonicalHash
     || metadata.trust.trustStoreCanonicalHash !== provisioned.officialHostTrustStoreCanonicalHash) fail("TEST_TRUST_BINDING_REFUSED");
-  for (const [file, pin] of Object.entries(a.artifacts)) if (hash(protectedFile(root, file)) !== pin) fail("ARTIFACT_HASH_REFUSED");
+  if (!Array.isArray(a.artifacts) || new Set(a.artifacts.map(item => item.file)).size !== a.artifacts.length) fail("ARTIFACT_INVENTORY_REFUSED");
+  for (const { file, sha256 } of a.artifacts) if (hash(protectedFile(root, file)) !== sha256) fail("ARTIFACT_HASH_REFUSED");
   const pilot = JSON.parse(protectedFile(root, a.manifestFile));
   const { manifestDigest, ...body } = pilot;
   if (manifestDigest !== sha256Canonical(body) || manifestDigest !== a.manifestDigest
@@ -64,9 +65,9 @@ export function verifyCurrent884AnchorArtifacts(context) {
     || body.selectedRecords?.length !== 2 || body.accounting?.baselineStarts !== 884
     || body.accounting?.ledgerPath !== a.ledgerPath || body.accounting?.maximumPilotStarts !== 10
     || sha256Canonical(body.sourceGroups) !== a.sourceGroupsHash) fail("MANIFEST_REFUSED");
-  for (const [name, pin] of Object.entries(a.nativeTestVerifier.files)) {
+  for (const { path: name, sha256 } of a.nativeTestVerifier.files) {
     const file = path.join(a.nativeTestVerifier.root, name);
-    if (!protectedFile(root, file).equals(fs.readFileSync(file)) || hash(fs.readFileSync(file)) !== pin) fail("TEST_NATIVE_VERIFIER_CHANGED");
+    if (!protectedFile(root, file).equals(fs.readFileSync(file)) || hash(fs.readFileSync(file)) !== sha256) fail("TEST_NATIVE_VERIFIER_CHANGED");
   }
   const descriptor = JSON.parse(protectedFile(root, a.descriptorFile));
   if (descriptor.runtime.root !== a.runtimeRoot || descriptor.runtime.rootHash !== a.runtimeRootHash
@@ -215,10 +216,11 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       sources: f.sources, recordsBySource: [...f.recordsBySource], rawById: [...f.rawById],
       trust: { keys: f.trust.keys, provisioned: f.trust.provisioned,
         trustStoreCanonicalHash: f.trust.trustStoreCanonicalHash } }) + "\n", { flag: "wx", mode: 0o600 });
-    const artifacts = {};
+    const artifacts = [];
     const add = file => {
       if (!file.startsWith(root + path.sep) || fs.realpathSync(file) !== file) fail("FIXTURE_ARTIFACT_PATH_REFUSED");
-      fs.chmodSync(file, 0o600); artifacts[file] = hash(fs.readFileSync(file));
+      fs.chmodSync(file, 0o600);
+      if (!artifacts.some(item => item.file === file)) artifacts.push({ file, sha256: hash(fs.readFileSync(file)) });
     };
     for (const file of [manifestFile, descriptorFile, configFile, pageTable, registrationPageTable, registrationMetadata, specFile, governed.binding,
       ...Object.entries(f.trust.provisioned).filter(([name]) => name.endsWith("Path") && name !== "directoryPath").map(([, file]) => file),
@@ -278,8 +280,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
         locations: (report.findings || report.diagnostics || []).map(item => ({
           code: item.code, ruleId: item.ruleId, shape: shape(item), assignmentName: assignmentName(item.startColumn),
         })),
-        matchedArtifactPaths: Object.entries(prepared.context.anchor.artifacts)
-          .filter(([, pin]) => reportText.includes(pin)).map(([file]) => path.relative(root, file)),
+        matchedArtifactPaths: prepared.context.anchor.artifacts
+          .filter(item => reportText.includes(item.sha256)).map(item => path.relative(root, item.file)),
       };
       fail("ANCHOR_CONTEXT_SCAN_REFUSED:" + JSON.stringify(safe));
     }
@@ -314,12 +316,12 @@ export async function reconstructCurrent884AnchorNative(context) {
   if (!nativeRoot.startsWith(context.root + path.sep) || fs.realpathSync(nativeRoot) !== nativeRoot
     || verifier.verifyRuntimePackageIntegrity({ root: nativeRoot }).rootHash !== expectedRoot
     || verifier.verifyRuntimePackageIntegrity({ root: path.join(context.anchor.stageDirectory, "native-verifier") }).rootHash !== expectedRoot) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
-  const files = {};
+  const files = [];
   const walk = (directory, relative) => {
     for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
       const name = relative ? relative + "/" + item.name : item.name, target = path.join(directory, item.name);
       if (item.isSymbolicLink()) fail("NATIVE_SYMLINK_REFUSED");
-      if (item.isDirectory()) walk(target, name); else files[name] = hash(fs.readFileSync(target));
+      if (item.isDirectory()) walk(target, name); else files.push({ path: name, sha256: hash(fs.readFileSync(target)) });
     }
   };
   walk(nativeRoot, "");

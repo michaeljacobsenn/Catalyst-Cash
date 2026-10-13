@@ -107,7 +107,9 @@ it.runIf(mounted).each(["native-root", "credential-path", "manifest-body", "nati
     const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
     const rewrite = (file, bytes) => {
       restored.push([file, fs.readFileSync(file), fs.statSync(file).mode & 0o777]);
-      fs.chmodSync(file, 0o600); fs.writeFileSync(file, bytes); c.anchor.artifacts[file] = hash(bytes);
+      fs.chmodSync(file, 0o600); fs.writeFileSync(file, bytes);
+      const artifact = c.anchor.artifacts.find(item => item.file === file);
+      if (artifact) artifact.sha256 = hash(bytes); else c.anchor.artifacts.push({ file, sha256: hash(bytes) });
     };
     if (["native-root", "credential-path"].includes(fault)) {
       const metadata = JSON.parse(fs.readFileSync(c.anchor.registrationMetadata));
@@ -126,7 +128,8 @@ it.runIf(mounted).each(["native-root", "credential-path", "manifest-body", "nati
       const name = "lib/candidate-capture.mjs", file = path.join(c.anchor.nativeTestVerifier.root, name);
       const bytes = Buffer.concat([fs.readFileSync(file), Buffer.from("\n// TEST_CHANGED_EXECUTABLE\n")]);
       rewrite(file, bytes); fs.chmodSync(file, 0o400);
-      delete c.anchor.artifacts[file]; c.anchor.nativeTestVerifier.files[name] = hash(bytes);
+      c.anchor.artifacts = c.anchor.artifacts.filter(item => item.file !== file);
+      c.anchor.nativeTestVerifier.files.find(item => item.path === name).sha256 = hash(bytes);
       c.anchor.nativeTestVerifier.closureSha256 = sha256Canonical(c.anchor.nativeTestVerifier.files);
     }
     save(c); canary();
