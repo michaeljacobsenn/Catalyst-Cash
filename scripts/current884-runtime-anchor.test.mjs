@@ -342,6 +342,18 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     const result = launchCurrent884ScopedRuntime(prepared);
     const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
     console.log(lines.join("\n"));
+    if (result.status !== 0) {
+      const stateFile = path.join(root, "maintenance/scoped-occurrences.json");
+      const rows = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile)).rows : [];
+      const processFile = path.join(root, "scoped-processes.jsonl");
+      const children = fs.existsSync(processFile) ? fs.readFileSync(processFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+      const starts = fs.readFileSync(original.data.descriptor.ledgerPath, "utf8").trim().split("\n").filter(Boolean)
+        .map(JSON.parse).filter(row => row.type === "START").length;
+      console.log("CURRENT884_SCOPED_RUNTIME_FAILURE_STATE " + JSON.stringify({ status: result.status,
+        signal: result.signal, errorCode: result.error?.code, testStarts: starts, children: children.map(row => row.role),
+        rows: rows.map(row => ({ id: row.id, status: row.status, inventory: Boolean(row.inventoryBinding),
+          hasExecution: Boolean(row.executionEvidence), hasReport: Boolean(row.report) })) }));
+    }
     assert.equal(result.status, 0, lines.join("\n") || result.stderr);
     const line = lines.find(row => row.startsWith("CURRENT884_ORIGINAL_SCOPED_RUNTIME "));
     assert.ok(line); const receipt = JSON.parse(line.slice("CURRENT884_ORIGINAL_SCOPED_RUNTIME ".length));
