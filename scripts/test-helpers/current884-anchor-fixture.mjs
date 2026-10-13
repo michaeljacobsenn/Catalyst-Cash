@@ -5,11 +5,50 @@ import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { scanGeneratedContent } from "../scan-generated-content.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, current884AnchorWatcherEnvironment } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 anchor fixture: " + code); };
+const generatedSourcePaths = ["disposable-option-b-protected-selection.mjs", "disposable-option-b-installation-contract.mjs"]
+  .map(name => path.join(ROOT, "scripts", name));
+export function assertCurrent884GeneratedSourcesAbsent() {
+  for (const file of generatedSourcePaths) {
+    try { fs.lstatSync(file); } catch (error) { if (error.code === "ENOENT") continue; throw error; }
+    fail("GENERATED_SOURCE_ALREADY_EXISTS");
+  }
+}
+// The owner gets cleanup only for this call's successful exclusive creations.
+export function writeCurrent884GeneratedSources(selector, contract) {
+  assertCurrent884GeneratedSourcesAbsent();
+  const owned = [];
+  const cleanup = () => {
+    for (const item of [...owned].reverse()) {
+      let stat;
+      try { stat = fs.lstatSync(item.file); } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        owned.splice(owned.indexOf(item), 1); continue;
+      }
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.dev !== item.dev || stat.ino !== item.ino
+        || stat.uid !== item.uid || stat.nlink !== 1) fail("GENERATED_SOURCE_OWNERSHIP_CHANGED");
+      fs.unlinkSync(item.file); owned.splice(owned.indexOf(item), 1);
+    }
+  };
+  try {
+    for (const [index, text] of [selector, contract].entries()) {
+      const file = generatedSourcePaths[index];
+      scanGeneratedContent(path.relative(ROOT, file), text);
+      const fd = fs.openSync(file, "wx", 0o600);
+      try {
+        const { dev, ino, uid } = fs.fstatSync(fd);
+        owned.push({ file, dev, ino, uid });
+        fs.writeFileSync(fd, text);
+      } finally { fs.closeSync(fd); }
+    }
+    return cleanup;
+  } catch (error) { cleanup(); throw error; }
+}
 const retained = [
   ["rewards-card:paypal-cashback-mastercard", "paypal-cashback-diagnostic-v2-round-1-5.json", "919fa2460e6a2a8578ef0419375f06588b4aa62ca9fa4a7c85b9655227c16add",
     "paypal-cashback-diagnostic-v2-round-2-5.json", "2bec9c82b08dbd58d0072cd00c64ac48d663ad457c52ef30d5378f4657392e3e"],
@@ -98,8 +137,9 @@ export function verifyCurrent884AnchorArtifacts(context) {
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
 export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null }) {
-  const c = prepared.context, { root, tuple, applicationRoot } = c;
   if (![null, "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"].includes(profile)) fail("CLOSED_PROFILE_REQUIRED");
+  assertCurrent884GeneratedSourcesAbsent();
+  const c = prepared.context, { root, tuple, applicationRoot } = c;
   const { verifyExactTuple } = await import("../freshness-exact-tuple.mjs");
   verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot: c.candidateRoot });
   const { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
@@ -110,7 +150,6 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
   const result = await buildCurrent341TestDerivative(options), pilot = result.manifest;
   const derivative = await authenticateCurrent341TestDerivative(result.bytes, options);
   const { buildDisposableSelector, buildDisposableContract } = await import("../disposable-governed-tuple.mjs");
-  const { scanGeneratedContent } = await import("../scan-generated-content.mjs");
   const { bootstrapScopedQualification, stageScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
     const native = name => import(pathToFileURL(path.join(c.candidateRoot, name)).href);
     const now = new Date(Date.now() - 15000).toISOString();
@@ -134,17 +173,13 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
         appSnapshotCommit: tuple.application.commit, generatedAt: now, hashJson, reconciliationVersion }); return bootstrap.plan; } });
     } finally { if (previousTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTmp; }
   const scopedOwner = profile ? await prepareScopedRuntimeOwner(root, pilot) : null;
-  const ownedGenerated = [];
+  let cleanupGenerated = () => {}, retainedGenerated = false;
   try {
     const selector = buildDisposableSelector({ source: path.join(ROOT, "scripts/option-b-protected-selection.mjs"),
       rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple, current341TestCapability: derivative, current341ScopedTestProfile: profile });
     const contract = buildDisposableContract({ source: path.join(ROOT, "scripts/option-b-installation-contract.mjs"),
       rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple });
-    for (const [name, text] of [["scripts/disposable-option-b-protected-selection.mjs", selector.content],
-      ["scripts/disposable-option-b-installation-contract.mjs", contract.content]]) {
-      scanGeneratedContent(name, text); const target = path.join(ROOT, name);
-      fs.writeFileSync(target, text, { flag: "wx", mode: 0o600 }); ownedGenerated.push(target);
-    }
+    cleanupGenerated = writeCurrent884GeneratedSources(selector.content, contract.content);
     const manifestFile = path.join(root, "anchor-manifest.json");
     fs.writeFileSync(manifestFile, result.bytes, { flag: "wx", mode: 0o600 });
     const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot,
@@ -321,9 +356,12 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600 });
 
     f.ledger.close();
-    return { prepared, registrationBase, functionPreparation: preparation.steps,
-      registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-  } finally { if (!profile) for (const file of ownedGenerated) fs.rmSync(file); }
+    const fixtureResult = { prepared, registrationBase, functionPreparation: preparation.steps,
+      registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES",
+      cleanupGeneratedSources: profile ? cleanupGenerated : null };
+    retainedGenerated = Boolean(profile);
+    return fixtureResult;
+  } finally { if (!retainedGenerated) cleanupGenerated(); }
 }
 
 /** The source-pinned production native package root closes every executable byte; context hashes alone confer no trust. */

@@ -6,12 +6,12 @@ import path from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { beforeAll, afterAll, it } from "vitest";
+import { beforeAll, afterAll, it, vi } from "vitest";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884RuntimeContext, runCurrent884RuntimeProbes, launchCurrent884Anchor,
   launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile, current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
-import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
+import { prepareCurrent884AnchorFixture, assertCurrent884GeneratedSourcesAbsent, writeCurrent884GeneratedSources } from "./test-helpers/current884-anchor-fixture.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./test-helpers/current884-accounting-context.mjs";
 
@@ -22,6 +22,7 @@ const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && proce
 let root, prepared, original, setup;
 beforeAll(async () => {
   if (!mounted) return;
+  assertCurrent884GeneratedSourcesAbsent();
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-"))); fs.chmodSync(root, 0o700);
   const implementationCommit = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   const exactTuple = createExactTuple({ applicationRoot, implementationRoot: ROOT,
@@ -38,6 +39,7 @@ beforeAll(async () => {
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
+  setup?.cleanupGeneratedSources?.();
   if (!root) return;
   fs.rmSync(root + "-forbidden.txt", { force: true });
   const unseal = directory => {
@@ -48,8 +50,61 @@ afterAll(() => {
     }
   };
   unseal(root); fs.rmSync(root, { recursive: true, force: true });
-  if (scopedOnly) for (const name of ["disposable-option-b-protected-selection.mjs", "disposable-option-b-installation-contract.mjs"])
-    fs.rmSync(path.join(ROOT, "scripts", name), { force: true });
+});
+
+const generated = ["disposable-option-b-protected-selection.mjs", "disposable-option-b-installation-contract.mjs"]
+  .map(name => path.join(ROOT, "scripts", name));
+const generatedText = 'export const qualification = "TEST_ONLY";\n';
+it.runIf(!mounted).each([0, 1])("generated source ownership preserves preexisting target %s", index => {
+  assertCurrent884GeneratedSourcesAbsent();
+  fs.writeFileSync(generated[index], "TEST_PREEXISTING", { flag: "wx", mode: 0o600 });
+  try {
+    assert.throws(() => assertCurrent884GeneratedSourcesAbsent(), /GENERATED_SOURCE_ALREADY_EXISTS/);
+    assert.throws(() => writeCurrent884GeneratedSources(generatedText, generatedText), /GENERATED_SOURCE_ALREADY_EXISTS/);
+    assert.equal(fs.readFileSync(generated[index], "utf8"), "TEST_PREEXISTING");
+    assert.equal(fs.existsSync(generated[1 - index]), false);
+  } finally { fs.unlinkSync(generated[index]); }
+});
+it.runIf(!mounted)("generated source ownership cleans only its first write after a racing second target", () => {
+  assertCurrent884GeneratedSourcesAbsent();
+  const originalWrite = fs.writeFileSync, originalOpen = fs.openSync;
+  let createdOther = false;
+  const spy = vi.spyOn(fs, "openSync").mockImplementation((file, ...args) => {
+    if (file === generated[1]) {
+      const fd = originalOpen(generated[1], "wx", 0o600); createdOther = true;
+      try { originalWrite(fd, "TEST_OTHER_OWNER"); } finally { fs.closeSync(fd); }
+    }
+    return originalOpen(file, ...args);
+  });
+  try {
+    assert.throws(() => writeCurrent884GeneratedSources(generatedText, generatedText), /EEXIST/);
+    assert.equal(fs.existsSync(generated[0]), false);
+    assert.equal(fs.readFileSync(generated[1], "utf8"), "TEST_OTHER_OWNER");
+  } finally { spy.mockRestore(); if (createdOther) fs.unlinkSync(generated[1]); }
+});
+it.runIf(!mounted)("generated source ownership transfers cleanup once after both successful writes", () => {
+  const cleanup = writeCurrent884GeneratedSources(generatedText, generatedText);
+  try { for (const file of generated) assert.equal(fs.readFileSync(file, "utf8"), generatedText); }
+  finally { cleanup(); }
+  assertCurrent884GeneratedSourcesAbsent();
+  cleanup(); assertCurrent884GeneratedSourcesAbsent();
+});
+it.runIf(!mounted)("generated source ownership preserves a replacement instead of deleting it", () => {
+  const cleanup = writeCurrent884GeneratedSources(generatedText, generatedText);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "current884-generated-owner-"));
+  const retained = path.join(directory, "original-selector.mjs");
+  let replaced = false;
+  try {
+    fs.renameSync(generated[0], retained);
+    fs.writeFileSync(generated[0], "TEST_REPLACEMENT_OWNER", { flag: "wx", mode: 0o600 }); replaced = true;
+    assert.throws(cleanup, /GENERATED_SOURCE_OWNERSHIP_CHANGED/);
+    assert.equal(fs.readFileSync(generated[0], "utf8"), "TEST_REPLACEMENT_OWNER");
+    assert.equal(fs.existsSync(generated[1]), false);
+  } finally {
+    if (replaced) fs.unlinkSync(generated[0]);
+    if (fs.existsSync(retained)) fs.renameSync(retained, generated[0]);
+    cleanup(); fs.rmdirSync(directory);
+  }
 });
 it.runIf(process.platform === "darwin")("anchor-only null sink profile preserves the default deny boundary", async () => {
   const privateRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
