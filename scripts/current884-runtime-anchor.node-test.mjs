@@ -92,6 +92,13 @@ try {
   if (result.status !== 0) throw new Error("ACTUAL_ANCHOR_CHILD_REFUSED:" + result.status + ":" + result.stderr);
   assert.equal(result.proofError, null); assert.equal(result.proof.maximumStarts, 4);
   assert.equal(result.proof.ledgerPath, a.ledgerPath); assert.equal(result.proof.campaign, "pilot-record-anchor-capture");
+  const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  console.log("CURRENT884_ANCHOR_CAPTURE_DIAGNOSTIC " + JSON.stringify({
+    openingStarts: result.proof.openingStarts, afterStarts: after.starts, maximumStarts: result.proof.maximumStarts,
+    capRefusals: result.proof.capRefusals?.length, status: result.status, runtimeExitCode: result.runtimeExitCode,
+    activeSources: ledger.db.prepare("SELECT count(*) AS count FROM sources WHERE active=1").get().count,
+    runtimeCodes: [...new Set((result.stdout + result.stderr).match(/\\b(?:FETCH|RECORD|ACQUISITION|HOST|SOURCE|CONTROL|BOUNDARY|CATALOG|FULL|RELEASE|RUNTIME_TEST)_[A-Z0-9_]{2,80}\\b/g) || [])],
+  }));
   const metered = assertAnchorCaptureMetered({ ledgerPath: a.ledgerPath, beforeBytesSha256: beforeSha256,
     expectedSourceCount: 2, expectedHosts: config.expectedHosts, maximumStarts: 4 });
   const continuity = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
