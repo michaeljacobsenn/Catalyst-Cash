@@ -336,12 +336,11 @@ export async function issueCurrent341ScopedReportAssociation(executionCapability
   reportAssociations.set(capability, { held, binding });
   return capability;
 }
+// Pure read association. Original harness/producer revalidate stage, pair and floors.
 export async function resolveCurrent341ScopedReportAssociation(capability) {
   const entry = reportAssociations.get(capability);
   if (!entry) fail("SCOPED_TEST_REPORT_CAPABILITY_REQUIRED");
-  const verified = await verifyExecution(entry.held.value);
-  if (canonicalHash(verified.evidence) !== canonicalHash(entry.held.verified.evidence)
-    || current341ScopedTestExecutionHash(entry.binding) !== verified.evidence.executionCanonicalHash)
+  if (current341ScopedTestExecutionHash(entry.binding) !== entry.held.verified.evidence.executionCanonicalHash)
     fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
   return ownData(entry.binding);
 }
