@@ -367,6 +367,7 @@ for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
   }
 }
 if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
+let nativeGuardLedgerIdentity = null;
 if (anchorRole) {
   reconstructing = true;
   try {
@@ -384,6 +385,16 @@ if (anchorRole) {
       const custody = await import("../native-reviewed-candidate-custody.test-adapter.mjs");
       custody.configureCurrent341TestCandidateCustody(capability);
       await custody.provisionTestReviewedCandidateCustody(c.candidateRoot);
+      // The original renewal guard must compare against the actual protected identity, not the TEST accounting alias.
+      const extensionName = "scripts/acquisition-approved-extension.mjs", extensionURL = pathToFileURL(path.join(ROOT, extensionName)).href;
+      const testExtension = await import(extensionURL);
+      const originalExtension = await import("data:text/javascript;base64," + sources[extensionName].toString("base64"));
+      if (originalExtension.APPROVED_ACQUISITION_LEDGER === data.descriptor.ledgerPath) fail("NATIVE_CANONICAL_LEDGER_IDENTITY_REFUSED");
+      mock.module(extensionURL, { namedExports: { ...testExtension,
+        APPROVED_ACQUISITION_LEDGER: originalExtension.APPROVED_ACQUISITION_LEDGER } });
+      nativeGuardLedgerIdentity = { sourceSha256: hash(sources[extensionName]),
+        canonicalPathSha256: hash(Buffer.from(originalExtension.APPROVED_ACQUISITION_LEDGER)),
+        domain: "ORIGINAL_CANONICAL_IDENTITY_ONLY_NO_GRANT_OR_LEDGER_READ" };
       mock.module(pathToFileURL(path.join(ROOT, "scripts/native-reviewed-candidate-custody.mjs")).href, {
         namedExports: { resolveReviewedCandidateCustody() {
           reconstructing = true;
@@ -407,5 +418,5 @@ if (anchorRole) {
   } finally { reconstructing = false; }
 }
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
-  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay,
+  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity,
 });

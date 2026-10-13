@@ -85,6 +85,7 @@ if (c.role === "registration-driver") {
   let environment;
   try {
     assert.equal(a.nativeAssembly?.type, "current884-original-native-assembly-test");
+    assert.equal(c.nativeGuardLedgerIdentity?.domain, "ORIGINAL_CANONICAL_IDENTITY_ONLY_NO_GRANT_OR_LEDGER_READ");
     environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
     const renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
       qualification: {}, expectedConfigSha256: config.configSha256 });
@@ -123,7 +124,8 @@ if (c.role === "registration-driver") {
         console.log("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY " + JSON.stringify({ implementationCommit: c.tuple.implementation.commit,
           applicationCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest,
           stagedProductionRuntimeRootHash: a.runtimeRootHash, nativeRuntimeRootHash: "d8bde86b9f27dbfdbb15ebb1f057852f9225aeaf5be8ed1257bfad11fb30cf13",
-          executingTestDataOverlay: c.runtimeOverlay, beforeStarts: before.starts, afterStarts: after.starts,
+          executingTestDataOverlay: c.runtimeOverlay, nativeGuardLedgerIdentity: c.nativeGuardLedgerIdentity,
+          beforeStarts: before.starts, afterStarts: after.starts,
           meteredAttemptId: renewal.meteredAttemptId, releaseId: anchor.receipt.releaseId,
           bindingCount: 2, readerAccepted: true, promotionStatus: promoted.status, nativeAccounting: compiled.accounting,
           sourceMachineCurrentness: "UNQUALIFIED_STRUCTURAL_BASELINE_STATUS_PROBATION_POLICY_LIFECYCLE_DEBT",
