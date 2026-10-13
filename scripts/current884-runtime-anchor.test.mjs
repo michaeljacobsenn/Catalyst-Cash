@@ -113,18 +113,18 @@ it.runIf(mounted).each(["native-root", "credential-path", "manifest-body", "nati
       const metadata = JSON.parse(fs.readFileSync(c.anchor.registrationMetadata));
       if (fault === "native-root") metadata.nativeRoot = c.candidateRoot;
       else metadata.trust.provisioned.reviewerSigningCredentialPath = "/never-open-this/credential";
-      rewrite(c.anchor.registrationMetadata, JSON.stringify(metadata) + "\\n");
+      rewrite(c.anchor.registrationMetadata, JSON.stringify(metadata) + "\n");
     } else if (fault === "manifest-body") {
       const { manifestDigest: _old, ...body } = JSON.parse(fs.readFileSync(c.anchor.manifestFile));
       body.testDerivation.counted = false; body.repairedCallerField = "TEST_UNAUTHENTICATED";
       c.anchor.manifestDigest = sha256Canonical(body);
-      rewrite(c.anchor.manifestFile, JSON.stringify({ ...body, manifestDigest: c.anchor.manifestDigest }) + "\\n");
+      rewrite(c.anchor.manifestFile, JSON.stringify({ ...body, manifestDigest: c.anchor.manifestDigest }) + "\n");
       const descriptor = JSON.parse(fs.readFileSync(c.anchor.descriptorFile));
       descriptor.capture.boundedPilotDigest = c.anchor.manifestDigest;
-      rewrite(c.anchor.descriptorFile, JSON.stringify(descriptor) + "\\n");
+      rewrite(c.anchor.descriptorFile, JSON.stringify(descriptor) + "\n");
     } else {
       const name = "lib/candidate-capture.mjs", file = path.join(c.anchor.nativeTestVerifier.root, name);
-      const bytes = Buffer.concat([fs.readFileSync(file), Buffer.from("\\n// TEST_CHANGED_EXECUTABLE\\n")]);
+      const bytes = Buffer.concat([fs.readFileSync(file), Buffer.from("\n// TEST_CHANGED_EXECUTABLE\n")]);
       rewrite(file, bytes); fs.chmodSync(file, 0o400);
       delete c.anchor.artifacts[file]; c.anchor.nativeTestVerifier.files[name] = hash(bytes);
       c.anchor.nativeTestVerifier.closureSha256 = sha256Canonical(c.anchor.nativeTestVerifier.files);
