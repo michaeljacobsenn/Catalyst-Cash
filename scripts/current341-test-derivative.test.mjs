@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, it } from "vitest";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -16,18 +16,6 @@ import { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative, cu
 import { requireReconciledOperationalPreparation } from "./option-b-protected-selection.mjs";
 import { scanGeneratedContent } from "./scan-generated-content.mjs";
 
-import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
-import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
-import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
-import { signingMaterial, makePolicy, makeAuthority } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
-import { signTestStandingPolicy } from "./test-helpers/a6-standing-test-signer.mjs";
-import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
-import { initializeCalendar } from "./freshness-calendar-owner.mjs";
-import { initializeScopedOccurrenceState, runScopedOccurrence } from "./freshness-scoped-occurrence.mjs";
-import { admitAuthenticatedScopedOccurrence } from "./freshness-scoped-admission.mjs";
-const gateMode = process.env.CURRENT341_SCOPED_GATE_TEST === "1";
-let gateOwner, gateMaterial, gateExecution, gatePair, gateToken, gateFacade;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const Q = process.env.CURRENT341_TEST_EVIDENCE_ROOT, applicationRoot = process.env.CURRENT341_TEST_APPLICATION_ROOT;
 const priorRuntime = process.env.CURRENT341_TEST_PRIOR_RUNTIME;
@@ -53,14 +41,7 @@ beforeAll(async () => {
     at: new Date(Date.now() - 1000).toISOString() };
   basisBefore.push(fs.readFileSync(options.basisManifestFile), fs.readFileSync(options.basisTupleFile));
   result = await buildCurrent341TestDerivative(options);
-  if (gateMode) {
-    gateMaterial = { admission: await signingMaterial(), execution: await signingMaterial() };
-    gateOwner = { admissionKeys: { "catalog-p256-2026-07-30": gateMaterial.admission.appPublicKeySpki },
-      executionKeyId: "test-scoped-gate", executionPublicKey: gateMaterial.execution.appPublicKeySpki,
-      offlineTransport: { bodies: Object.fromEntries(result.manifest.sourceGroups.map(row => [row.sourceUrl, "TEST gate body; never transported"])),
-        log: path.join(root, "scoped-dispatches.jsonl") }, owner: "scoped-test-owner", ownerEpoch: 1,
-      cohort: result.manifest.selectedRecords.map(row => row.recordId).sort() };
-  }
+
 }, 120000);
 afterAll(() => {
   for (const file of ownedGenerated) fs.rmSync(file);
@@ -147,7 +128,7 @@ mountedIt("generated selector/bootstrap reconstructs and stages an inert disable
   selector = buildDisposableSelector({ source: path.join(ROOT, "scripts/option-b-protected-selection.mjs"),
     rootHash: result.manifest.testDerivation.runtimeRootHash, manifestDigest: result.manifest.manifestDigest,
     exactTuple: options.exactTuple, current341TestCapability: derivativeCapability,
-    current341ScopedTestProfile: gateMode ? "OPAQUE_POSTSTAGE_GATE_ONLY" : null });
+    current341ScopedTestProfile: null });
   const contract = buildDisposableContract({ source: path.join(ROOT, "scripts/option-b-installation-contract.mjs"),
     rootHash: result.manifest.testDerivation.runtimeRootHash, exactTuple: options.exactTuple,
     manifestDigest: result.manifest.manifestDigest });
@@ -160,7 +141,7 @@ mountedIt("generated selector/bootstrap reconstructs and stages an inert disable
   bootstrapPins = { implementationRoot: ROOT, applicationRoot, candidateRoot: options.candidateRoot,
     runtimeRootHash: result.manifest.testDerivation.runtimeRootHash, manifestDigest: result.manifest.manifestDigest,
     manifestFile, exactTuple: options.exactTuple, current341Test: { basisManifestFile: options.basisManifestFile,
-      basisTupleFile: options.basisTupleFile, root, at: options.at }, ...(gateMode ? { scopedTestOwner: gateOwner } : {}) };
+      basisTupleFile: options.basisTupleFile, root, at: options.at } };
   capability = await bootstrapScopedQualification(bootstrapPins);
   stage = await stageScopedQualification(capability, { output: path.join(root, "inactive-stage"), priorRuntime,
     fullPlist: path.join(ROOT, "scripts/test-fixtures/qualified-full.plist") });
@@ -265,139 +246,5 @@ it("bootstrap rejects accessor and proxy owner pins without invoking hooks", asy
   await assert.rejects(bootstrapScopedQualification(proxy), /OWN_DATA_REQUIRED/);
   assert.equal(hooks, 0);
 });
-const gateIt = it.runIf(mounted && gateMode);
-gateIt("scoped gate signs original post-stage pair and qualifies private pointer only", async () => {
-  for (const name of ["protected-selector", "maintenance", "scoped-admission-state", "scoped-execution-state"])
-    fs.mkdirSync(path.join(root, name), { mode: 0o700 });
-  const now = new Date(), capacity = result.data.descriptor.testCapacity, scope = a6PilotScopeNameForRecords(gateOwner.cohort);
-  const prefix = fs.readFileSync(capacity.ledgerPath), consumed = prefix.toString("utf8").trim().split("\n").length;
-  const bindingHash = "4".repeat(64), releaseBinding = path.join(root, "gate-binding.json"), releaseBundle = path.join(root, "gate-bundle");
-  fs.mkdirSync(releaseBundle, { mode: 0o700 }); fs.writeFileSync(releaseBinding, "{}\n", { mode: 0o600 });
-  const allocation = { schemaVersion: 3, type: "a6-pilot-start-allocation", allocationId: "test-gate-allocation",
-    appSnapshotCommit: CURRENT341_TEST_BASIS.commit, manifestDigest: stage.manifestDigest, runtimeRootHash: stage.candidate.rootHash,
-    selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(result.manifest.sourceGroups), releaseBindingHash: bindingHash,
-    ledgerPath: capacity.ledgerPath, ledgerPrefixSha256: sha256Bytes(prefix), ledgerPrefixRecords: consumed, ledgerPrefixStarts: consumed,
-    globalConsumedStarts: consumed, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
-    choiceARemainingStarts: 1250 - consumed - capacity.programmeStarts - 31, reserveStarts: 31, globalCeiling: 1250, capacity };
-  const policy = await makePolicy(gateMaterial.admission, { standingPolicy: { pending: true }, now });
-  Object.assign(policy, { scope, appSnapshotCommit: allocation.appSnapshotCommit, manifestDigest: allocation.manifestDigest,
-    runtimeRootHash: allocation.runtimeRootHash, selectionHash: allocation.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash,
-    releaseBindingHash: bindingHash, ledgerPath: capacity.ledgerPath, stateRoot: path.join(root, "scoped-admission-state"),
-    releaseBundle, releaseBinding, allocation, budget: { baselineStarts: consumed, choiceARemainingStarts: allocation.choiceARemainingStarts,
-      globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 } });
-  const validFrom = new Date(Math.max(now.getTime() - 100, Date.parse(capacity.effectiveFrom))).toISOString();
-  const validUntil = new Date(Math.min(now.getTime() + 600000, Date.parse(capacity.expiresAt))).toISOString();
-  const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
-  process.env.OPTION_B_CANDIDATE_ROOT = path.join(stage.directory, "runtime");
-  let role;
-  try {
-    const { createOfflineRoleAuthority } = await import("./test-helpers/bounded-offline.mjs");
-    role = await createOfflineRoleAuthority(root, { ...allocation, scope, lifecycleId: "a6-" + bindingHash,
-      authorityId: "a6-" + bindingHash + "-e1", authorityEpoch: 1, releaseBundle, releaseBinding, validFrom, validUntil });
-  } finally {
-    if (previousRuntime === undefined) delete process.env.OPTION_B_CANDIDATE_ROOT;
-    else process.env.OPTION_B_CANDIDATE_ROOT = previousRuntime;
-  }
-  policy.roles = { ...policy.roles, ...role.roles };
-  policy.roleKeys = Object.fromEntries(Object.entries(role.standingRoleKeys).map(([name, key]) =>
-    [name, { credentialId: key.credentialId, principalId: key.principalId, publicKeySpkiBase64: key.publicKeySpkiBase64,
-      trustStoreSha256: role.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }]));
-  policy.watcherEnvironment = { ...policy.watcherEnvironment, CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: role.trustStorePath,
-    CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: role.trustStoreCanonicalHash };
-  policy.standingPolicy = await signTestStandingPolicy(policy, { owner: gateOwner.owner, now, windowStart: validFrom, windowEnd: validUntil });
-  const unsigned = await makeAuthority(gateMaterial.admission, policy, now);
-  Object.assign(unsigned, { validFrom, validUntil, policyHash: await a6IssuancePolicyHash(policy),
-    roleAuthorizations: role.roleAuthorizations, revocationAuthorization: role.revocationAuthorization });
-  const admission = await signCatalogEnvelope(unsigned, { keyId: "catalog-p256-2026-07-30", privateKeyPkcs8: gateMaterial.admission.appPrivateKeyPkcs8 });
-  gateExecution = await signCatalogEnvelope({ ...unsigned, mode: "OFFLINE_QUALIFICATION", stateRoot: path.join(root, "scoped-execution-state"),
-    roles: { ...unsigned.roles, appSignerKeyId: gateOwner.executionKeyId }, offlineTransport: gateOwner.offlineTransport,
-    qualificationPublicKey: gateOwner.executionPublicKey }, { keyId: gateOwner.executionKeyId, privateKeyPkcs8: gateMaterial.execution.appPrivateKeyPkcs8 });
-  for (const [file, value] of [["scoped-admission.json", admission], ["scoped-execution.json", gateExecution], ["scoped-policy.json", policy]])
-    fs.writeFileSync(path.join(root, file), JSON.stringify(value), { mode: 0o600, flag: "wx" });
-  for (const authority of [admission, gateExecution]) await initializeA6AuthorityRevocationFloor({
-    root: path.join(authority.stateRoot, "a6-authority-revocations"), authority });
-  initializeCalendar(path.join(root, "maintenance"), { owner: gateOwner.owner, now: now.toISOString() });
-  initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: gateOwner.owner, now: now.toISOString() });
-  const file = path.join(root, "scoped-execution.json"), before = fs.readFileSync(file);
-  const wrong = await signCatalogEnvelope({ ...gateExecution, selectionHash: "e".repeat(64) },
-    { keyId: gateOwner.executionKeyId, privateKeyPkcs8: gateMaterial.execution.appPrivateKeyPkcs8 });
-  fs.writeFileSync(file, JSON.stringify(wrong));
-  const bad = await bootstrapScopedQualification(bootstrapPins);
-  try { await assert.rejects(issueCurrent341ScopedExecution(bad), /STAGE_PAIR_MISMATCH/); }
-  finally { fs.writeFileSync(file, before); }
-  gateToken = await issueCurrent341ScopedExecution(capability);
-  await assert.rejects(issueCurrent341ScopedExecution(capability), /BOOTSTRAP_REQUIRED/);
-  gateFacade = (await verifiedScopedQualification(capability)).selector;
-  const pointer = await gateFacade.cutoverExecutableSelection({ root: path.join(root, "protected-selector"), stageDirectory: stage.directory,
-    authorityFile: file, expectedCurrentHash: null });
-  assert.equal(pointer.state, "COMMITTED"); assert.equal(pointer.scheduled, false);
-  gatePair = { admissionCanonicalHash: await a6UnsignedAuthorityHash(admission), executionCanonicalHash: await a6UnsignedAuthorityHash(gateExecution),
-    executionBytesHash: sha256Bytes(before) };
-  assert.equal(fs.existsSync(gateOwner.offlineTransport.log), false);
-  assert.deepEqual(fs.readFileSync(capacity.ledgerPath), prefix);
-}, 120000);
-gateIt("scoped gate rechecks pair floor prefix and input integrity before any child", async () => {
-  const fixed = { root: path.join(root, "protected-selector"), stageDirectory: stage.directory,
-    authorityFile: path.join(root, "scoped-execution.json"), expectedCurrentHash: null };
-  let hooks = 0;
-  const accessor = Object.defineProperty({}, "root", { get: () => { hooks++; return fixed.root; } });
-  await assert.rejects(resolveCurrent341ScopedExecution(gateToken, "cutover", [accessor]), /OWN_DATA_REQUIRED/);
-  await assert.rejects(resolveCurrent341ScopedExecution(gateToken, "cutover", [new Proxy(fixed, {})]), /OWN_DATA_REQUIRED/);
-  assert.equal(hooks, 0);
-  for (const key of ["root", "stageDirectory", "authorityFile"]) await assert.rejects(
-    resolveCurrent341ScopedExecution(gateToken, "cutover", [{ ...fixed, [key]: "/never-open" }]), /OPERATION_REFUSED/);
-  for (const filename of ["scoped-execution.json", "shared-acquisition-ledger.jsonl"]) {
-    const file = path.join(root, filename), before = fs.readFileSync(file);
-    fs.writeFileSync(file, filename.endsWith(".jsonl") ? before.subarray(0, -1) : "{}");
-    try { await assert.rejects(resolveCurrent341ScopedExecution(gateToken, "cutover", [fixed])); }
-    finally { fs.writeFileSync(file, before); }
-  }
-  const floor = path.join(root, "scoped-execution-state/a6-authority-revocations/genesis.json"), beforeFloor = fs.readFileSync(floor);
-  fs.writeFileSync(floor, "{}");
-  try { await assert.rejects(resolveCurrent341ScopedExecution(gateToken, "cutover", [fixed]), /GENESIS_INVALID/); }
-  finally { fs.writeFileSync(floor, beforeFloor); }
-  const duplicate = await import(pathToFileURL(path.join(ROOT, "scripts/test-helpers/scoped-qualification-bootstrap.mjs")).href + "?duplicate-gate");
-  await assert.rejects(duplicate.issueCurrent341ScopedExecution(capability), /BOOTSTRAP_REQUIRED/);
-  await assert.rejects(duplicate.bootstrapScopedQualification(bootstrapPins), /CANONICAL_HELPER_REQUIRED/);
-  assert.equal(fs.existsSync(gateOwner.offlineTransport.log), false);
-}, 120000);
-gateIt("scoped gate authenticates durable original claim and reserves once before awaits; never executes", async () => {
-  const now = new Date().toISOString(), file = path.join(root, "scoped-admission.json"), admission = JSON.parse(fs.readFileSync(file)),
-    policy = JSON.parse(fs.readFileSync(path.join(root, "scoped-policy.json")));
-  const assignment = { selectionHash: stage.selectionHash, cohort: gateOwner.cohort, stageRoot: path.join(root, "protected-selector") };
-  const admitted = await admitAuthenticatedScopedOccurrence({ assignment, owner: gateOwner.owner, ownerEpoch: 1, now,
-    trusted: { authority: admission, policy, pinnedKeys: gateOwner.admissionKeys,
-      floorRoot: path.join(admission.stateRoot, "a6-authority-revocations"), cohort: gateOwner.cohort } });
-  let originalClaim, release, pending;
-  const reached = new Promise(resolve => {
-    pending = runScopedOccurrence({ root: path.join(root, "maintenance"), owner: gateOwner.owner, epoch: 1, now,
-      assignment, authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence: gatePair,
-      execute: async (_root, claim) => { originalClaim = claim; resolve(); await new Promise(done => { release = done; });
-        throw new Error("SCOPED_TEST_CHILD_BOUNDARY_NOT_QUALIFIED"); }, report: async () => {} });
-  });
-  await reached;
-  try {
-    const call = claim => gateFacade.supervisedExecutableSelection(assignment.stageRoot, { claim, authorityHash: gatePair.executionCanonicalHash });
-    for (const changed of [{ ...originalClaim, claimToken: "foreign-token" }, { ...originalClaim, owner: "foreign-owner" },
-      { ...originalClaim, ownerEpoch: 2 }, { ...originalClaim, selectionHash: "f".repeat(64) },
-      { ...originalClaim, authorityEvidence: { ...gatePair, executionBytesHash: "f".repeat(64) } }]) {
-      await assert.rejects(call(changed), /DURABLE_CLAIM_REQUIRED|AUTHORITY_EVIDENCE_MISMATCH/);
-    }
-    const stateFile = path.join(root, "maintenance/scoped-occurrences.json"), stateBefore = fs.readFileSync(stateFile);
-    const mutated = JSON.parse(stateBefore); mutated.rows[0].authority.id = "foreign-id";
-    fs.writeFileSync(stateFile, JSON.stringify(mutated));
-    try { await assert.rejects(call(originalClaim), /DURABLE_CLAIM_REQUIRED/); }
-    finally { fs.writeFileSync(stateFile, stateBefore); }
-    const first = call(originalClaim), concurrent = call(originalClaim);
-    await assert.rejects(concurrent, /CLAIM_ALREADY_RESERVED/);
-    await assert.rejects(first, /SCOPED_TEST_CHILD_BOUNDARY_NOT_QUALIFIED/);
-    await assert.rejects(call(originalClaim), /CLAIM_ALREADY_RESERVED/);
-  } finally { release(); }
-  const ended = await pending;
-  assert.equal(ended.status, "FAILED");
-  assert.equal(fs.existsSync(gateOwner.offlineTransport.log), false);
-  assert.deepEqual(fs.readFileSync(path.join(root, "shared-acquisition-ledger.jsonl")),
-    fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl")));
-  console.log("CURRENT341_SCOPED_GATE " + JSON.stringify({ selected: 2, denominator: 341, starts: 884,
-    childInvocations: 0, durableClaim: true, reservedInvocations: 1, executionQualified: false, operationalAuthorization: false }));
-}, 120000);
+// The three former host-Vitest pair/claim graph cases are qualified only by the fixed
+// SOURCE child in current341-scoped-gate.test.mjs; failed 6904 receipts remain historical.

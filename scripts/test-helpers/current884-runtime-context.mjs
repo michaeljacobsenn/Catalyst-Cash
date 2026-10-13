@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createExactTuple, verifyExactTuple } from "../freshness-exact-tuple.mjs";
 import { buildCurrent884TestData, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
@@ -217,4 +217,58 @@ export function launchCurrent884NativeRenewal(prepared) {
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "native-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "native-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
+}
+
+// Separate source-only gate vectors. Existing probe and anchor vectors remain unchanged.
+export const CURRENT341_SCOPED_GATE_ENTRY = "scripts/current341-scoped-gate.node-test.mjs";
+function gateSnapshot(value) {
+  const visit = item => {
+    if (item === null || ["string", "number", "boolean", "undefined"].includes(typeof item)) return;
+    if (typeof item !== "object" || types.isProxy(item)
+      || ![Object.prototype, Array.prototype].includes(Object.getPrototypeOf(item))) fail("GATE_OWN_DATA_REQUIRED");
+    for (const key of Reflect.ownKeys(item)) {
+      const descriptor = Object.getOwnPropertyDescriptor(item, key);
+      if (typeof key !== "string" || !Object.hasOwn(descriptor, "value")) fail("GATE_OWN_DATA_REQUIRED");
+      visit(descriptor.value);
+    }
+  };
+  visit(value);
+  return structuredClone(value);
+}
+export function current341ScopedGateNodeArgs(role) {
+  if (!["scoped-gate-preflight", "scoped-gate"].includes(role)) fail("GATE_ROLE_REFUSED");
+  return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
+    path.join(RUNTIME_TEST_ROOT, CURRENT341_SCOPED_GATE_ENTRY), role];
+}
+export function current341ScopedGateEnvironment(root) {
+  if (typeof root !== "string" || path.resolve(root) !== root
+    || !path.basename(root).startsWith("bounded-offline-current884-")) fail("GATE_ROOT_REFUSED");
+  return { ...current884RuntimeEnvironment(root), OPTION_B_CANDIDATE_ROOT: path.join(root, "inactive-stage", "runtime") };
+}
+export function current341ScopedGateSandboxProfile(input, role) {
+  const c = gateSnapshot(input);
+  if (!["scoped-gate-preflight", "scoped-gate"].includes(role) || c.gate?.type !== "current341-fixed-source-gate"
+    || c.entry !== CURRENT341_SCOPED_GATE_ENTRY || c.implementationRoot !== RUNTIME_TEST_ROOT
+    || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false
+    || c.gate.stageDirectory !== path.join(c.root, "inactive-stage")
+    || c.gate.runtimeRoot !== path.join(c.root, "inactive-stage", "runtime")) fail("GATE_PROFILE_REFUSED");
+  if (sha256Canonical(authenticateCurrent884AnchorNullSink()) !== sha256Canonical(c.gate.nullSinkIdentity))
+    fail("GATE_NULL_DEVICE_REFUSED");
+  return current884AccountingSandboxProfile(c.root) + '(allow file-write-data (literal "/dev/null"))';
+}
+export async function launchCurrent341ScopedGate(input, role) {
+  const prepared = gateSnapshot(input);
+  if (!prepared || Object.keys(prepared).sort().join() !== "context,contextPath"
+    || prepared.contextPath !== path.join(prepared.context?.root || "", "runtime-context.json")) fail("GATE_CONTEXT_REFUSED");
+  const c = prepared.context, args = current341ScopedGateNodeArgs(role), env = current341ScopedGateEnvironment(c.root);
+  const profile = current341ScopedGateSandboxProfile(c, role);
+  if (c.gate.profileSha256 !== hash(Buffer.from(profile))) fail("GATE_PROFILE_REFUSED");
+  const helperPath = path.join(RUNTIME_TEST_ROOT, "scripts/test-helpers/current341-scoped-gate-fixture.mjs");
+  if (hash(fs.readFileSync(helperPath)) !== c.tuple?.implementation?.files?.["scripts/test-helpers/current341-scoped-gate-fixture.mjs"]?.sha256)
+    fail("GATE_SOURCE_REFUSED");
+  const helper = await import(pathToFileURL(helperPath).href);
+  await helper.authenticateCurrent341ScopedGate(c);
+  if (sha256Canonical(JSON.parse(fs.readFileSync(prepared.contextPath))) !== sha256Canonical(c)) fail("GATE_CONTEXT_REFUSED");
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", profile, process.execPath, ...args],
+    { cwd: RUNTIME_TEST_ROOT, env, encoding: "utf8", timeout: 240000, maxBuffer: 2 * 1024 * 1024 });
 }

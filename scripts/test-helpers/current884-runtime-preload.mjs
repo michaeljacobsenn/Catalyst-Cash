@@ -20,16 +20,22 @@ import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
+  CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
   RUNTIME_ANCHOR_ENTRY, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
 const anchorRole = process.env.CC_CURRENT884_ANCHOR_ROLE;
 const role = anchorRole || process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
+const gateRole = ["scoped-gate-preflight", "scoped-gate"].includes(role);
 if (process.env.NODE_OPTIONS || process.env.NODE_PATH || process.permission
   || !file || !path.isAbsolute(file) || path.basename(file) !== "runtime-context.json") fail("RUNTIME_TEST_ENTRY_REFUSED");
 const root = path.dirname(file);
-if (!anchorRole) {
+if (gateRole) {
+  if (anchorRole || process.argv.length !== 3 || process.argv[1] !== path.join(ROOT, CURRENT341_SCOPED_GATE_ENTRY)
+    || process.execArgv.join("\0") !== current341ScopedGateNodeArgs(role).slice(0, 3).join("\0")
+    || sha256Canonical(process.env) !== sha256Canonical(current341ScopedGateEnvironment(root))) fail("GATE_ENTRY_REFUSED");
+} else if (!anchorRole) {
   if (!["preflight", "source", "runtime", "expiry", "general-source", "general-runtime"].includes(role) || process.argv.length !== 3
     || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY)
     || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")) fail("RUNTIME_TEST_ENTRY_REFUSED");
@@ -45,8 +51,9 @@ const { contextDigest, ...c } = JSON.parse(privateBytes(file, 0o600));
 if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== "current884-runtime-child-test-context"
   || c.mode !== "OFFLINE_QUALIFICATION" || c.operationalAuthorization !== false || c.authorizedStarts !== 0
   || c.counted !== false || c.root !== root || c.implementationRoot !== ROOT
-  || c.entry !== RUNTIME_TEST_ENTRY || c.preload !== RUNTIME_TEST_PRELOAD
+  || c.entry !== (gateRole ? CURRENT341_SCOPED_GATE_ENTRY : RUNTIME_TEST_ENTRY) || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
+if (gateRole && c.gate?.profileSha256 !== hash(Buffer.from(current341ScopedGateSandboxProfile(c, role)))) fail("GATE_PROFILE_REFUSED");
 if (anchorRole) {
   if (c.anchor?.boundaryProfileSha256 !== hash(Buffer.from(current884AnchorSandboxProfile(c, role)))) fail("ANCHOR_PROFILE_REFUSED");
   if (["anchor", "native-anchor"].includes(role)) {
@@ -91,6 +98,10 @@ if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" |
   || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
   || tuple.application?.digest !== "4577124e1fd549bb42c6b71e7ce0beba863631f76f07e57de7a20a7bf8c4d98c") fail("RUNTIME_TEST_TUPLE_REFUSED");
 sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
+if (gateRole) for (const name of [CURRENT341_SCOPED_GATE_ENTRY, "scripts/current341-scoped-gate.test.mjs",
+  "scripts/test-helpers/current341-scoped-gate-fixture.mjs", "scripts/test-helpers/scoped-qualification-bootstrap.mjs"]) {
+  if (!tuple.implementation.files[name]) fail("GATE_SOURCE_REFUSED");
+}
 for (const name of [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helpers/current884-runtime-context.mjs",
   "scripts/test-helpers/current884-test-data.mjs", "scripts/test-helpers/current884-test-ledger-continuity.mjs",
   "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", ...Object.keys(CURRENT884_TEST_DATA_PINS)]) {
@@ -113,7 +124,16 @@ if (anchorRole) {
   if (!stagedVerifier.equals(verifierBytes) || verifier.verifyRuntimePackageIntegrity({ root: c.anchor.runtimeRoot }).rootHash !== c.productionRuntimeRootHash
     || sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.anchor.runtimeRoot, "lib/local-maintenance-inputs.json")))) !== sha256Canonical(c.tuple)) fail("RUNTIME_TEST_STAGE_REFUSED");
 }
-const runtimeRoots = anchorRole ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
+if (gateRole) {
+  const gate = await import("./current341-scoped-gate-fixture.mjs");
+  gate.verifyCurrent341ScopedGateArtifactBytes(c);
+  const stagedVerifier = fs.readFileSync(path.join(c.gate.runtimeRoot, "lib/runtime-package-integrity.mjs"));
+  if (!stagedVerifier.equals(verifierBytes)
+    || verifier.verifyRuntimePackageIntegrity({ root: c.gate.runtimeRoot }).rootHash !== c.productionRuntimeRootHash
+    || sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.gate.runtimeRoot, "lib/local-maintenance-inputs.json")))) !== sha256Canonical(c.tuple))
+    fail("GATE_RUNTIME_REFUSED");
+}
+const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : anchorRole ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
 const before = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
 const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
@@ -141,7 +161,24 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
 // Fixed source verification and native patch reconstruction only; never worktree setup, arbitrary commands or network.
 let reconstructing = false;
 childProcess.execFileSync = (executable, args, options) => {
-  if (!reconstructing || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
+  if ((!reconstructing && !gateRole) || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
+  if (gateRole) {
+    if (!Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype) fail("GATE_GIT_REFUSED");
+    const descriptors = Object.getOwnPropertyDescriptors(args), count = descriptors.length.value;
+    if (count > 32 || Reflect.ownKeys(descriptors).length !== count + 1) fail("GATE_GIT_REFUSED");
+    for (let index = 0; index < count; index++) {
+      if (!descriptors[index] || !Object.hasOwn(descriptors[index], "value")
+        || typeof descriptors[index].value !== "string") fail("GATE_GIT_REFUSED");
+    }
+    args = Array.from({ length: count }, (_, index) => descriptors[index].value);
+    options = ownData(options);
+    const env = ownData(options.env), expectedEnv = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: root,
+      LANG: "C", LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1",
+      GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", GIT_NO_REPLACE_OBJECTS: "1" };
+    if (Object.keys(options).sort().join() !== "cwd,encoding,env,maxBuffer" || options.encoding !== "utf8"
+      || options.maxBuffer !== 32 * 1024 * 1024 || sha256Canonical(env) !== sha256Canonical(expectedEnv))
+      fail("GATE_GIT_REFUSED");
+  }
   const prefix = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
   const commits = [c.tuple.application.commit, c.tuple.implementation.commit];
   const reads = [["rev-parse", "HEAD"], ["diff", "--cached", "--no-ext-diff", "--no-textconv", "HEAD", "--name-only"],
@@ -192,7 +229,7 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
   return originalSpawn(process.execPath, current884AnchorNodeArgs(c, nativeCapture ? "native-anchor" : "anchor"),
     { ...expectedOptions, env: current884AnchorEnvironment(c, nativeCapture ? "native-anchor" : "anchor") });
 };
-if (role !== "preflight") {
+if (!["preflight", "scoped-gate-preflight"].includes(role)) {
   const refused = () => fail("RUNTIME_TEST_TRANSPORT_REFUSED");
   globalThis.fetch = refused;
   for (const object of [http, https]) for (const method of ["request", "get"]) object[method] = refused;
@@ -203,6 +240,17 @@ if (role !== "preflight") {
   }
 }
 syncBuiltinESMExports();
+if (gateRole) {
+  const refused = () => fail("GATE_START_REFUSED");
+  for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
+    ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
+    const url = pathToFileURL(admissionFile).href, actual = await import(url);
+    mock.module(url, { namedExports: { ...actual, createBoundedWatcherAdmission() {
+      return Object.freeze({ admitBoundedWatcherStart: refused, recoverBoundedWatcherAppend: refused,
+        safeAcquisitionLedgerAggregate: refused });
+    } } });
+  }
+}
 if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver", "registration-driver", "native-driver", "native-anchor", "native-register"].includes(role)) {
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
     ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
@@ -276,6 +324,13 @@ function authenticatedHttpsTarget(target) {
 for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"),
   ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/acquisition-grant-ledger.mjs"))]) {
   const url = pathToFileURL(ledgerFile).href, actual = await import(url);
+  if (gateRole) {
+    const refused = () => fail("GATE_START_REFUSED");
+    mock.module(url, { namedExports: { ...actual, readAcquisitionLedger: refused, acquisitionState: refused,
+      admitBoundedWatcherStart: refused, recoverBoundedWatcherAppend: refused, safeAcquisitionLedgerAggregate: refused,
+      installAcquisitionAccounting: refused, createAccountedRequestScheduler: refused, reconcileAccountedCaptures: refused } });
+    continue;
+  }
   const ledger = supplied => {
     if (supplied !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_GENERAL_LEDGER_REFUSED");
     return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
@@ -368,6 +423,10 @@ for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
 }
 if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
 let nativeGuardLedgerIdentity = null;
+if (gateRole) {
+  const gate = await import("./current341-scoped-gate-fixture.mjs");
+  await gate.authenticateCurrent341ScopedGate(c);
+}
 if (anchorRole) {
   reconstructing = true;
   try {
