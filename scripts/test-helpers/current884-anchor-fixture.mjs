@@ -296,7 +296,9 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const canary = root + "-forbidden.txt"; fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
     let registration;
     try { registration = launchCurrent884Registration(prepared); } finally { fs.rmSync(canary); }
-    if (registration.status !== 0) fail("REGISTRATION_PREREQUISITE_REFUSED:" + registration.stderr);
+    const registrationDiagnostics = registration.stdout.split("\n")
+      .filter(row => row.startsWith("CURRENT884_REGISTRATION_CONTRACT_DIAGNOSTIC ")).join("\n");
+    if (registration.status !== 0) fail("REGISTRATION_PREREQUISITE_REFUSED:" + registrationDiagnostics + "\n" + registration.stderr);
     const { prepareScopedPilotStateRoot } = await import("../freshness-pilot-state-root.mjs");
     const preparation = await prepareScopedPilotStateRoot({ stateRoot: f.stateRoot, runtimeRoot, ledger: f.ledger, invoke,
       governance: await native("lib/governed-release.mjs"), recordControl: await native("lib/record-control.mjs"),
