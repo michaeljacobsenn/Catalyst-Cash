@@ -1,4 +1,4 @@
-// The fixed TEST driver calls the production capture and original launcher; no scoped/G3 execution.
+// Fixed original capture/native/SCOPED TEST chain; no G3 or live execution.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
