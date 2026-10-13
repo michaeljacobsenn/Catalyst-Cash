@@ -117,13 +117,16 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const { validatePilotProofSpec } = await import("../freshness-pilot-proof-spec.mjs");
     const spec = validatePilotProofSpec(JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"))));
     let bootstrap;
-    const f = await createDisposableNativeRewards({ now, parent: root, selected: pilot.selectedRecords.map(row => row.recordId),
+    const previousTmp = process.env.TMPDIR; process.env.TMPDIR = root;
+    let f;
+    try { f = await createDisposableNativeRewards({ now, parent: root, selected: pilot.selectedRecords.map(row => row.recordId),
       historicalInventory: false, testReplayVerifier: false, hostTrustFactory: provisionedHostTrust,
       watcherRuntimePackageRootHash: c.productionRuntimeRootHash,
       registrationPages: Object.fromEntries(retained.map(row => [row[0], page(row[1], row[2])])),
       realPages: Object.fromEntries(retained.map(row => [row[0], page(row[3], row[4])])), proofSpecRecords: spec.records,
       planFactory: ({ hashJson }) => { bootstrap = buildPilotBootstrapRecordRelease({ appPlan, manifest: pilot,
         appSnapshotCommit: tuple.application.commit, generatedAt: now, hashJson, reconciliationVersion }); return bootstrap.plan; } });
+    } finally { if (previousTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTmp; }
     const { buildGovernedPilotRelease } = await import("./governed-pilot-release.mjs");
     const governedRoot = path.join(root, "anchor-governed"); fs.mkdirSync(governedRoot, { mode: 0o700 });
     const governed = await buildGovernedPilotRelease({ runtime: runtimeRoot, root: governedRoot,
@@ -146,8 +149,11 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const invoke = args => {
       if (![coverageArgs, recordArgs].some(expected => sha256Canonical(args) === sha256Canonical(expected))) fail("LOCAL_COMMAND_REFUSED");
       if (verifier.verifyRuntimePackageIntegrity({ root: runtimeRoot }).rootHash !== c.productionRuntimeRootHash) fail("STAGE_CHANGED");
-      return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(root), process.execPath, ...args],
+      const before = fs.readFileSync(c.data.descriptor.ledgerPath);
+      const executed = spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(root), process.execPath, ...args],
         { cwd: runtimeRoot, env, encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
+      if (!fs.readFileSync(c.data.descriptor.ledgerPath).equals(before)) fail("LOCAL_PREPARATION_APPENDED_START");
+      return executed;
     };
     const renewal = path.join(root, "anchor-renewal"); fs.mkdirSync(renewal, { mode: 0o700 });
     const { PILOT_ENVIRONMENT_FILE } = await import("../freshness-pilot-environment.mjs");
@@ -208,7 +214,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
       registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-    const anchor = { type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    const anchor = { basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
@@ -236,4 +242,46 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     return { prepared, functionPreparation: preparation.steps,
       registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
   } finally { for (const file of ownedGenerated) fs.rmSync(file); }
+}
+
+/** Reconstruct executable native registration bytes from committed inputs, never a mutable artifact pin. */
+export async function reconstructCurrent884AnchorNative(context) {
+  const scratch = path.join(context.root, "native-closure-reconstruction");
+  const zlib = await import("node:zlib");
+  fs.mkdirSync(scratch, { mode: 0o700 });
+  try {
+    const archive = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))));
+    for (const [name, encoded] of archive) {
+      if (path.isAbsolute(name) || name.split("/").includes("..")) fail("ARCHIVE_PATH_REFUSED");
+      const target = path.join(scratch, name); fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(target, Buffer.from(encoded, "base64"), { flag: "wx", mode: 0o600 });
+    }
+    const { applyRecordProofRenderedPatch } = await import("../runtime-patches/record-proof-rendered.mjs");
+    const { applySourceVisibleHtmlLayer } = await import("../runtime-patches/source-visible-html-layer.mjs");
+    const { applyPilotRealPageRegistrationPatch } = await import("../runtime-patches/pilot-real-page-registration-package.mjs");
+    applyRecordProofRenderedPatch(scratch);
+    await applySourceVisibleHtmlLayer(scratch, { nodeModules: path.join(ROOT, "node_modules") });
+    await applyPilotRealPageRegistrationPatch(scratch);
+    const actual = {}, expected = {};
+    const walk = (directory, relative, into) => {
+      for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+        const name = relative ? relative + "/" + item.name : item.name, target = path.join(directory, item.name);
+        if (item.isSymbolicLink()) fail("NATIVE_SYMLINK_REFUSED");
+        if (item.isDirectory()) walk(target, name, into); else into[name] = hash(fs.readFileSync(target));
+      }
+    };
+    walk(scratch, "", expected); walk(context.anchor.nativeTestVerifier.root, "", actual);
+    if (sha256Canonical(actual) !== sha256Canonical(expected)
+      || sha256Canonical(actual) !== context.anchor.nativeTestVerifier.closureSha256
+      || sha256Canonical(actual) !== sha256Canonical(context.anchor.nativeTestVerifier.files)) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
+    return { closureSha256: sha256Canonical(expected), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
+  } finally {
+    const unseal = directory => {
+      fs.chmodSync(directory, 0o700);
+      for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+        const target = path.join(directory, item.name); if (item.isDirectory()) unseal(target); else fs.chmodSync(target, 0o600);
+      }
+    };
+    unseal(scratch); fs.rmSync(scratch, { recursive: true });
+  }
 }

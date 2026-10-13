@@ -132,10 +132,32 @@ registerHooks({ load(url, loadContext, nextLoad) {
   if (hash(Buffer.from(loaded.source)) !== hash(overlay.original)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
   return { ...loaded, source: overlay.test };
 } });
-const originalSpawnSync = childProcess.spawnSync, originalSpawn = childProcess.spawn;
+const originalSpawnSync = childProcess.spawnSync, originalSpawn = childProcess.spawn, originalExecFile = childProcess.execFileSync;
 for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) {
   childProcess[method] = () => fail("RUNTIME_TEST_CHILD_REFUSED");
 }
+// Fixed source verification and native patch reconstruction only; never worktree setup, arbitrary commands or network.
+let reconstructing = false;
+childProcess.execFileSync = (executable, args, options) => {
+  if (!reconstructing || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
+  const patchFiles = ["record-proof-rendered.patch", "source-visible-html.patch", "pilot-real-page-registration.patch"];
+  if (sha256Canonical(args) === sha256Canonical(["apply", "-p1", "-"])
+    && options?.cwd === path.join(root, "native-closure-reconstruction")
+    && Buffer.isBuffer(options.input) && patchFiles.some(name =>
+      options.input.equals(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches", name))))) {
+    return originalExecFile(executable, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+      { ...options, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" } });
+  }
+  const prefix = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+  const commits = [c.tuple.application.commit, c.tuple.implementation.commit];
+  const reads = [["rev-parse", "HEAD"], ["diff", "--cached", "--no-ext-diff", "--no-textconv", "HEAD", "--name-only"],
+    ["ls-files", "--others", "--exclude-standard", "-z"], ...commits.flatMap(commit =>
+      [["ls-tree", "-rz", "--full-tree", commit], ["rev-parse", commit + "^{tree}"]])];
+  if (![ROOT, c.applicationRoot].includes(options?.cwd) || !reads.some(read => sha256Canonical(args) === sha256Canonical([...prefix, ...read]))
+    || options.env?.GIT_CONFIG_NOSYSTEM !== "1" || options.env?.GIT_CONFIG_GLOBAL !== "/dev/null"
+    || options.env?.GIT_OPTIONAL_LOCKS !== "0" || options.env?.GIT_NO_REPLACE_OBJECTS !== "1") fail("RUNTIME_TEST_CHILD_REFUSED");
+  return originalExecFile(executable, args, options);
+};
 childProcess.spawnSync = (executable, args, options) => {
   if (!["source", "general-source"].includes(role) || executable !== process.execPath
     || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs(role === "source" ? "runtime" : "general-runtime"))
@@ -326,6 +348,18 @@ for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
   }
 }
 if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
+if (anchorRole) {
+  reconstructing = true;
+  try {
+    const { reconstructCurrent884AnchorNative } = await import("./current884-anchor-fixture.mjs");
+    await reconstructCurrent884AnchorNative(c);
+    const { buildCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
+    const rebuilt = await buildCurrent341TestDerivative({ applicationRoot: c.applicationRoot, implementationRoot: ROOT,
+      candidateRoot: c.candidateRoot, exactTuple: c.tuple, root, at: c.data.descriptor.fixtureAt,
+      basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile });
+    if (!rebuilt.bytes.equals(privateBytes(c.anchor.manifestFile, 0o600))) fail("RUNTIME_TEST_COMPLETE_MANIFEST_REFUSED");
+  } finally { reconstructing = false; }
+}
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
   contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay,
 });
