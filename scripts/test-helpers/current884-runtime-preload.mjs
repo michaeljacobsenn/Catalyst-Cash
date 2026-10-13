@@ -21,17 +21,20 @@ import { current884AccountingSandboxProfile } from "./current884-accounting-cont
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
-  RUNTIME_ANCHOR_ENTRY, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs } from "./current884-runtime-context.mjs";
+  RUNTIME_ANCHOR_ENTRY, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs,
+  current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
-const anchorRole = process.env.CC_CURRENT884_ANCHOR_ROLE;
-const role = anchorRole || process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
+const anchorRole = process.env.CC_CURRENT884_ANCHOR_ROLE, scopedRole = process.env.CC_CURRENT884_SCOPED_ROLE;
+const role = scopedRole || anchorRole || process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
 const gateRole = ["scoped-gate-preflight", "scoped-gate"].includes(role);
 if (process.env.NODE_OPTIONS || process.env.NODE_PATH || process.permission
   || !file || !path.isAbsolute(file) || path.basename(file) !== "runtime-context.json") fail("RUNTIME_TEST_ENTRY_REFUSED");
 const root = path.dirname(file);
-if (gateRole) {
+if (scopedRole) {
+  if (anchorRole || !["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)) fail("SCOPED_ENTRY_REFUSED");
+} else if (gateRole) {
   if (anchorRole || process.argv.length !== 3 || process.argv[1] !== path.join(ROOT, CURRENT341_SCOPED_GATE_ENTRY)
     || process.execArgv.join("\0") !== current341ScopedGateNodeArgs(role).slice(0, 3).join("\0")
     || sha256Canonical(process.env) !== sha256Canonical(current341ScopedGateEnvironment(root))) fail("GATE_ENTRY_REFUSED");
@@ -54,7 +57,15 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.entry !== (gateRole ? CURRENT341_SCOPED_GATE_ENTRY : RUNTIME_TEST_ENTRY) || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 if (gateRole && c.gate?.profileSha256 !== hash(Buffer.from(current341ScopedGateSandboxProfile(c, role)))) fail("GATE_PROFILE_REFUSED");
-if (anchorRole) {
+if (scopedRole) {
+  const args = current884ScopedNodeArgs(c, role);
+  if (sha256Canonical(process.execArgv) !== sha256Canonical(args.slice(0, 3))
+    || sha256Canonical(process.argv.slice(1)) !== sha256Canonical(args.slice(3))
+    || process.cwd() !== (role === "scoped-driver" ? ROOT : c.anchor.runtimeRoot)
+    || sha256Canonical(process.env) !== sha256Canonical(current884ScopedEnvironment(c, role)))
+    fail("SCOPED_ENTRY_REFUSED");
+  current884ScopedSandboxProfile(c, role);
+} else if (anchorRole || scopedRole) {
   if (c.anchor?.boundaryProfileSha256 !== hash(Buffer.from(current884AnchorSandboxProfile(c, role)))) fail("ANCHOR_PROFILE_REFUSED");
   if (["anchor", "native-anchor"].includes(role)) {
     const nativeCapture = role === "native-anchor";
@@ -117,7 +128,7 @@ const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(na
 const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes: privateBytes(path.join(root, "full884-seed.jsonl"), 0o400),
   root, at: c.data?.descriptor?.fixtureAt });
 if (sha256Canonical(data) !== sha256Canonical(c.data)) fail("RUNTIME_TEST_DATA_REFUSED");
-if (anchorRole) {
+if (anchorRole || scopedRole) {
   const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
   verifyCurrent884AnchorArtifacts(c);
   const stagedVerifier = fs.readFileSync(path.join(c.anchor.runtimeRoot, "lib/runtime-package-integrity.mjs"));
@@ -133,7 +144,7 @@ if (gateRole) {
     || sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.gate.runtimeRoot, "lib/local-maintenance-inputs.json")))) !== sha256Canonical(c.tuple))
     fail("GATE_RUNTIME_REFUSED");
 }
-const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : anchorRole ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
+const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : (anchorRole || scopedRole) ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
 const before = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
 const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
@@ -161,7 +172,7 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
 // Fixed source verification and native patch reconstruction only; never worktree setup, arbitrary commands or network.
 let reconstructing = false;
 childProcess.execFileSync = (executable, args, options) => {
-  if (gateRole && executable === "plutil") {
+  if ((gateRole || scopedRole) && executable === "plutil") {
     if (!Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype)
       fail("GATE_PLIST_REFUSED");
     const argv = Object.getOwnPropertyDescriptors(args), count = argv.length.value;
@@ -182,8 +193,8 @@ childProcess.execFileSync = (executable, args, options) => {
     const supplied = descriptors.input.value;
     if (types.isProxy(supplied) || !Buffer.isBuffer(supplied)
       || Object.getPrototypeOf(supplied) !== Buffer.prototype) fail("GATE_PLIST_REFUSED");
-    const expected = privateBytes(path.join(c.gate.stageDirectory, "bounded-disabled.plist"), 0o600);
-    if (hash(expected) !== c.gate.boundedPlistSha256) fail("GATE_PLIST_REFUSED");
+    const expected = privateBytes(path.join((gateRole ? c.gate : c.anchor).stageDirectory, "bounded-disabled.plist"), 0o600);
+    if (hash(expected) !== (gateRole ? c.gate : c.anchor).boundedPlistSha256) fail("GATE_PLIST_REFUSED");
     // No custom Buffer fields/getters/iteration hooks are consumed by the trusted copy.
     const fields = Object.getOwnPropertyDescriptors(supplied), keys = Reflect.ownKeys(fields);
     if (keys.length !== expected.length || keys.some((key, index) => key !== String(index)
@@ -191,8 +202,8 @@ childProcess.execFileSync = (executable, args, options) => {
     return originalExecFile("/usr/bin/plutil", args, { input: Buffer.from(expected), maxBuffer: 32 * 1024 * 1024,
       cwd: root, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, LANG: "C", LC_ALL: "C" } });
   }
-  if ((!reconstructing && !gateRole) || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
-  if (gateRole) {
+  if ((!reconstructing && !gateRole && !scopedRole) || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
+  if (gateRole || scopedRole) {
     if (!Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype) fail("GATE_GIT_REFUSED");
     const descriptors = Object.getOwnPropertyDescriptors(args), count = descriptors.length.value;
     if (count > 32 || Reflect.ownKeys(descriptors).length !== count + 1) fail("GATE_GIT_REFUSED");
@@ -226,6 +237,44 @@ childProcess.spawnSync = (executable, args, options) => {
       encoding: "utf8", timeout: 30000 })) fail("RUNTIME_TEST_CHILD_REFUSED");
   return originalSpawnSync(executable, args, options);
 };
+
+if (scopedRole) {
+  let dispatched = false;
+  childProcess.spawn = (executable, args, options) => {
+    if (!["scoped-driver", "scoped-wrapper"].includes(role) || dispatched || executable !== process.execPath)
+      fail("SCOPED_CHILD_REFUSED");
+    const nextRole = role === "scoped-driver" ? "scoped-wrapper" : "scoped-run";
+    const wantedArgs = current884ScopedNodeArgs(c, nextRole).slice(3);
+    options = ownData(options);
+    const suppliedEnv = ownData(options.env);
+    if (role === "scoped-driver") {
+      const contextPath = suppliedEnv.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
+      if (typeof contextPath !== "string" || path.basename(contextPath) !== "context.json"
+        || path.dirname(path.dirname(contextPath)) !== c.anchor.stateRoot
+        || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(contextPath)))) fail("SCOPED_CONTEXT_PATH_REFUSED");
+      const expectedEnv = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root,
+        ...c.anchor.watcherEnvironment, CC_REPO: c.applicationRoot, WATCHER_STATE_DIR: c.anchor.stateRoot,
+        CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: path.join(root, "scoped-execution.json"),
+        CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH: contextPath };
+      if (sha256Canonical(suppliedEnv) !== sha256Canonical(expectedEnv)
+        || sha256Canonical(options) !== sha256Canonical({ cwd: c.anchor.runtimeRoot, env: suppliedEnv, stdio: ["ignore", "pipe", "pipe"] }))
+        fail("SCOPED_CHILD_ENV_REFUSED");
+      fs.writeFileSync(path.join(root, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
+        contextPath, contextSha256: hash(privateBytes(contextPath, 0o600)),
+        authoritySha256: hash(privateBytes(path.join(root, "scoped-execution.json"), 0o600)),
+        admissionSha256: hash(privateBytes(path.join(root, "scoped-admission.json"), 0o600)) }) + "\n",
+        { flag: "wx", mode: 0o600 });
+    } else if (sha256Canonical(options) !== sha256Canonical({ env: current884ScopedEnvironment(c, role), stdio: "inherit" }))
+      fail("SCOPED_DESCENDANT_ENV_REFUSED");
+    if (sha256Canonical(args) !== sha256Canonical(wantedArgs)) fail("SCOPED_CHILD_ARGV_REFUSED");
+    dispatched = true;
+    fs.appendFileSync(path.join(root, "scoped-processes.jsonl"), JSON.stringify({ role: nextRole, parentPid: process.pid,
+      entry: wantedArgs[0], args: wantedArgs.slice(1), cwd: c.anchor.runtimeRoot, contextDigest,
+      selectionHash: c.anchor.selectionHash, ledgerSha256: hash(privateBytes(data.descriptor.ledgerPath, 0o600)) }) + "\n", { mode: 0o600 });
+    return originalSpawn(process.execPath, current884ScopedNodeArgs(c, nextRole), { cwd: c.anchor.runtimeRoot,
+      env: current884ScopedEnvironment(c, nextRole), stdio: role === "scoped-driver" ? ["ignore", "pipe", "pipe"] : "inherit" });
+  };
+}
 if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (executable, args, options) => {
   if (role === "native-driver" && args?.[0] === path.join(c.anchor.runtimeRoot, "tools/sync-record-release.mjs")) {
     const ticket = JSON.parse(privateBytes(path.join(root, "native-release-ticket.json"), 0o600));
@@ -281,7 +330,7 @@ if (gateRole) {
     } } });
   }
 }
-if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver", "registration-driver", "native-driver", "native-anchor", "native-register"].includes(role)) {
+if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver", "registration-driver", "native-driver", "native-anchor", "native-register", "scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)) {
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
     ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
@@ -457,7 +506,7 @@ if (gateRole) {
   const gate = await import("./current341-scoped-gate-fixture.mjs");
   await gate.authenticateCurrent341ScopedGate(c);
 }
-if (anchorRole) {
+if (anchorRole || scopedRole) {
   reconstructing = true;
   try {
     const { reconstructCurrent884AnchorNative } = await import("./current884-anchor-fixture.mjs");
@@ -512,6 +561,38 @@ if (anchorRole) {
       } finally { ledger.close(); }
     }
   } finally { reconstructing = false; }
+}
+
+if (scopedRole && role !== "scoped-driver") {
+  const ticket = JSON.parse(privateBytes(path.join(root, "scoped-child-ticket.json"), 0o600));
+  if (Object.keys(ticket).sort().join() !== "admissionSha256,authoritySha256,contextDigest,contextPath,contextSha256,driverPid"
+    || ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
+    || path.basename(ticket.contextPath || "") !== "context.json"
+    || path.dirname(path.dirname(ticket.contextPath)) !== c.anchor.stateRoot
+    || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(ticket.contextPath)))
+    || hash(privateBytes(ticket.contextPath, 0o600)) !== ticket.contextSha256
+    || hash(privateBytes(path.join(root, "scoped-execution.json"), 0o600)) !== ticket.authoritySha256
+    || hash(privateBytes(path.join(root, "scoped-admission.json"), 0o600)) !== ticket.admissionSha256) fail("SCOPED_TICKET_REFUSED");
+  const owner = c.anchor.scopedOwner, admission = JSON.parse(privateBytes(path.join(root, "scoped-admission.json"), 0o600)),
+    execution = JSON.parse(privateBytes(path.join(root, "scoped-execution.json"), 0o600)),
+    policy = JSON.parse(privateBytes(path.join(root, "scoped-policy.json"), 0o600)),
+    claimContext = JSON.parse(privateBytes(ticket.contextPath, 0o600));
+  const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
+  await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  const { scopedOccurrenceStatus } = await import("../freshness-scoped-occurrence.mjs");
+  const row = scopedOccurrenceStatus(path.join(root, "maintenance")).rows.find(value => value.id === claimContext.occurrence);
+  if (row?.status !== "CLAIMED" || row.claimPid !== ticket.driverPid || row.claimToken !== claimContext.claimToken
+    || row.owner !== claimContext.owner || row.epoch !== claimContext.ownerEpoch
+    || claimContext.authorityHash !== ticket.authoritySha256 || row.selectionHash !== c.anchor.selectionHash
+    || execution.stateRoot !== c.anchor.stateRoot || execution.selectionHash !== c.anchor.selectionHash
+    || sha256Canonical(execution.offlineTransport) !== sha256Canonical(owner.offlineTransport))
+    fail("SCOPED_DURABLE_CHILD_CLAIM_REQUIRED");
+  const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(path.join(c.anchor.runtimeRoot, "lib/a6-authority-revocation-floor.mjs")).href);
+  verifyA6RuntimeRevocationFloor({ root: path.join(execution.stateRoot, "a6-authority-revocations"), authority: execution });
+  const pointer = JSON.parse(privateBytes(path.join(root, "protected-selector/current.json"), 0o600));
+  if (pointer.authorityFile !== path.join(root, "scoped-execution.json") || pointer.authorityHash !== ticket.authoritySha256
+    || pointer.selectionHash !== c.anchor.selectionHash || pointer.stageDirectory !== c.anchor.stageDirectory)
+    fail("SCOPED_CHILD_POINTER_REFUSED");
 }
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
   contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity,

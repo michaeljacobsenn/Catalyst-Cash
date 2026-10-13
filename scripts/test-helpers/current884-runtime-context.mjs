@@ -272,3 +272,41 @@ export async function launchCurrent341ScopedGate(input, role) {
   return spawnSync("/usr/bin/sandbox-exec", ["-p", profile, process.execPath, ...args],
     { cwd: RUNTIME_TEST_ROOT, env, encoding: "utf8", timeout: 240000, maxBuffer: 2 * 1024 * 1024 });
 }
+
+export function current884ScopedNodeArgs(context, role) {
+  if (!["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)
+    || context.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("SCOPED_ROLE_REFUSED");
+  const base = ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD)];
+  if (role === "scoped-driver") return [...base, path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
+  const a = context.anchor, d = JSON.parse(fs.readFileSync(a.descriptorFile));
+  const args = role === "scoped-wrapper" ? ["--pilot-manifest", a.manifestFile, "--pilot-manifest-digest", a.manifestDigest]
+    : ["--bounded-pilot-manifest", a.manifestFile, "--bounded-pilot-digest", a.manifestDigest];
+  return [...base, path.join(a.runtimeRoot, role === "scoped-wrapper" ? "tools/run-bounded-pilot.mjs" : "run.mjs"),
+    ...args, "--release-bundle", d.governedRelease.bundle, "--release-binding", d.governedRelease.binding,
+    "--expected-app-commit", context.tuple.application.commit, "--max-bundle-age-seconds", "604800"];
+}
+export function current884ScopedEnvironment(context, role) {
+  current884ScopedNodeArgs(context, role);
+  const a = context.anchor, env = { ...current884RuntimeEnvironment(context.root),
+    ...current884AnchorWatcherEnvironment(context), CC_CURRENT884_SCOPED_ROLE: role,
+    CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot };
+  if (role !== "scoped-driver") {
+    const ticket = JSON.parse(fs.readFileSync(path.join(context.root, "scoped-child-ticket.json")));
+    env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH = path.join(context.root, "scoped-execution.json");
+    env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH = ticket.contextPath;
+  }
+  return env;
+}
+export function current884ScopedSandboxProfile(context, role) {
+  current884ScopedNodeArgs(context, role);
+  if (context.operationalAuthorization !== false || context.authorizedStarts !== 0 || context.counted !== false
+    || sha256Canonical(authenticateCurrent884AnchorNullSink()) !== sha256Canonical(context.anchor.nullSinkIdentity))
+    fail("SCOPED_PROFILE_REFUSED");
+  return current884AccountingSandboxProfile(context.root) + '(allow file-write-data (literal "/dev/null"))';
+}
+export function launchCurrent884ScopedRuntime(prepared) {
+  const c = prepared.context, role = "scoped-driver";
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(c, role), process.execPath,
+    ...current884ScopedNodeArgs(c, role)], { cwd: RUNTIME_TEST_ROOT, env: current884ScopedEnvironment(c, role),
+    encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 });
+}

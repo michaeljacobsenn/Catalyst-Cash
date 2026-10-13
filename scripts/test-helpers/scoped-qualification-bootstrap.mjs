@@ -16,7 +16,7 @@ import { scopedClaimAuthorityEvidence } from "../freshness-scoped-authority-evid
 
 const capabilities = new WeakMap(), executionCapabilities = new WeakMap(), consumedClaims = new Set();
 const HELPER = "scripts/test-helpers/scoped-qualification-bootstrap.mjs";
-const PROFILE = "OPAQUE_POSTSTAGE_GATE_ONLY";
+const PROFILE = "OPAQUE_POSTSTAGE_GATE_ONLY", RUNTIME_PROFILE = "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY";
 const scopedSources = [HELPER, "scripts/test-helpers/scoped-authority-pair.mjs",
   "scripts/freshness-scoped-admission.mjs", "scripts/freshness-scoped-occurrence.mjs",
   "scripts/freshness-scoped-authority-evidence.mjs", "scripts/freshness-calendar-owner.mjs",
@@ -75,7 +75,7 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
     if (canonicalHash(JSON.parse(manifestBytes)) !== canonicalHash(manifest)) fail("SCOPED_QUALIFICATION_MANIFEST_CHANGED");
     const selector = buildDisposableSelector({ source: path.join(implementationRoot, "scripts/option-b-protected-selection.mjs"),
       rootHash: runtimeRootHash, manifestDigest, exactTuple, current341TestCapability,
-      current341ScopedTestProfile: scopedTestOwner ? PROFILE : null });
+      current341ScopedTestProfile: scopedTestOwner ? (scopedTestOwner.profile || PROFILE) : null });
     const contract = buildDisposableContract({ source: path.join(implementationRoot, "scripts/option-b-installation-contract.mjs"),
       rootHash: runtimeRootHash, manifestDigest, exactTuple });
     // Generated files are intentionally excluded from the exact tracked inventory.
@@ -133,7 +133,8 @@ function exact(value, keys) {
   return value && Object.keys(value).sort().join() === [...keys].sort().join();
 }
 function validateOwner(owner, root) {
-  if (!exact(owner, ["admissionKeys", "executionKeyId", "executionPublicKey", "offlineTransport", "owner", "ownerEpoch", "cohort"])
+  const keys = ["admissionKeys", "executionKeyId", "executionPublicKey", "offlineTransport", "owner", "ownerEpoch", "cohort"];
+  if (!exact(owner, owner?.profile === RUNTIME_PROFILE ? [...keys, "profile"] : keys)
     || typeof root !== "string" || !path.basename(root).startsWith("bounded-offline-current884-")
     || path.resolve(root) !== root || !exact(owner.admissionKeys, ["catalog-p256-2026-07-30"])
     || typeof owner.admissionKeys["catalog-p256-2026-07-30"] !== "string"
@@ -145,11 +146,12 @@ function validateOwner(owner, root) {
     || owner.offlineTransport.log !== path.join(root, "scoped-dispatches.jsonl")) fail("SCOPED_TEST_FIXED_OWNER_REQUIRED");
 }
 function locations(value) {
-  const root = value.pins.current341Test.root;
-  return { root, stage: path.join(root, "inactive-stage"), protected: path.join(root, "protected-selector"),
+  const root = value.pins.current341Test.root, runtime = value.pins.scopedTestOwner?.profile === RUNTIME_PROFILE;
+  if (runtime && !value.runtimeBinding) fail("SCOPED_TEST_NATIVE_BINDING_REQUIRED");
+  return { root, stage: path.join(root, runtime ? "anchor-stage" : "inactive-stage"), protected: path.join(root, "protected-selector"),
     maintenance: path.join(root, "maintenance"), admission: path.join(root, "scoped-admission.json"),
     execution: path.join(root, "scoped-execution.json"), policy: path.join(root, "scoped-policy.json"),
-    admissionState: path.join(root, "scoped-admission-state"), executionState: path.join(root, "scoped-execution-state") };
+    admissionState: path.join(root, "scoped-admission-state"), executionState: runtime ? value.runtimeBinding.stateRoot : path.join(root, "scoped-execution-state") };
 }
 function privatePath(root, file, isDirectory) {
   if (typeof file !== "string" || path.resolve(file) !== file || !file.startsWith(root + path.sep)
@@ -179,6 +181,15 @@ async function verifyExecution(value) {
     || admission.ledgerPath !== path.join(files.root, "shared-acquisition-ledger.jsonl")
     || execution.ledgerPath !== admission.ledgerPath || now.getTime() < Date.parse(execution.validFrom)
     || now.getTime() >= Date.parse(execution.validUntil)) fail("SCOPED_TEST_FIXED_PAIR_REQUIRED");
+  if (value.runtimeBinding) {
+    const { authenticateCurrent884ScopedRuntime } = await import("./current884-anchor-fixture.mjs");
+    const binding = await authenticateCurrent884ScopedRuntime(files.root);
+    if (canonicalHash(binding) !== canonicalHash(value.runtimeBinding)
+      || execution.stateRoot !== binding.stateRoot || execution.releaseBundle !== binding.releaseBundle
+      || execution.releaseBinding !== binding.releaseBinding
+      || canonicalHash(execution.watcherEnvironment) !== canonicalHash(binding.watcherEnvironment))
+      fail("SCOPED_TEST_NATIVE_BINDING_CHANGED");
+  }
   const stage = await value.selector.verifyExecutableSelection(files.stage);
   if (stage.selectionHash !== admission.selectionHash || stage.selectionHash !== execution.selectionHash
     || stage.manifestDigest !== admission.manifestDigest || stage.candidate.rootHash !== admission.runtimeRootHash)
@@ -204,6 +215,10 @@ export async function issueCurrent341ScopedExecution(bootstrapCapability) {
   const value = capabilities.get(bootstrapCapability);
   if (!value?.pins.scopedTestOwner || value.issuing || value.execution) fail("SCOPED_TEST_BOOTSTRAP_REQUIRED");
   value.issuing = true;
+  if (value.pins.scopedTestOwner.profile === RUNTIME_PROFILE) {
+    const { authenticateCurrent884ScopedRuntime } = await import("./current884-anchor-fixture.mjs");
+    value.runtimeBinding = await authenticateCurrent884ScopedRuntime(value.pins.current341Test.root);
+  }
   const verified = await verifyExecution(value);
   const capability = Object.freeze({});
   executionCapabilities.set(capability, { value, verified });

@@ -97,8 +97,9 @@ export function verifyCurrent884AnchorArtifacts(context) {
   return { pilot, descriptor, config };
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
-export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime }) {
+export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null }) {
   const c = prepared.context, { root, tuple, applicationRoot } = c;
+  if (![null, "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"].includes(profile)) fail("CLOSED_PROFILE_REQUIRED");
   const { verifyExactTuple } = await import("../freshness-exact-tuple.mjs");
   verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot: c.candidateRoot });
   const { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
@@ -111,26 +112,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
   const { buildDisposableSelector, buildDisposableContract } = await import("../disposable-governed-tuple.mjs");
   const { scanGeneratedContent } = await import("../scan-generated-content.mjs");
   const { bootstrapScopedQualification, stageScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
-  const ownedGenerated = [];
-  try {
-    const selector = buildDisposableSelector({ source: path.join(ROOT, "scripts/option-b-protected-selection.mjs"),
-      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple, current341TestCapability: derivative });
-    const contract = buildDisposableContract({ source: path.join(ROOT, "scripts/option-b-installation-contract.mjs"),
-      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple });
-    for (const [name, text] of [["scripts/disposable-option-b-protected-selection.mjs", selector.content],
-      ["scripts/disposable-option-b-installation-contract.mjs", contract.content]]) {
-      scanGeneratedContent(name, text); const target = path.join(ROOT, name);
-      fs.writeFileSync(target, text, { flag: "wx", mode: 0o600 }); ownedGenerated.push(target);
-    }
-    const manifestFile = path.join(root, "anchor-manifest.json");
-    fs.writeFileSync(manifestFile, result.bytes, { flag: "wx", mode: 0o600 });
-    const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot,
-      candidateRoot: c.candidateRoot, runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest,
-      manifestFile, exactTuple: tuple, current341Test: { basisManifestFile: options.basisManifestFile,
-        basisTupleFile: options.basisTupleFile, root, at: options.at } });
-    const stage = await stageScopedQualification(qualification, { output: path.join(root, "anchor-stage"),
-      priorRuntime, fullPlist: path.join(ROOT, "scripts/test-fixtures/qualified-full.plist") });
-    const runtimeRoot = path.join(stage.directory, "runtime"), native = name => import(pathToFileURL(path.join(runtimeRoot, name)).href);
+    const native = name => import(pathToFileURL(path.join(c.candidateRoot, name)).href);
     const now = new Date(Date.now() - 15000).toISOString();
     const { buildCatalogRecordWatchPlan } = await import("../catalog-record-watch-plan.mjs");
     const { buildPilotBootstrapRecordRelease, pilotGuidance } = await import("../freshness-pilot-bootstrap.mjs");
@@ -151,6 +133,27 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       planFactory: ({ hashJson }) => { bootstrap = buildPilotBootstrapRecordRelease({ appPlan, manifest: pilot,
         appSnapshotCommit: tuple.application.commit, generatedAt: now, hashJson, reconciliationVersion }); return bootstrap.plan; } });
     } finally { if (previousTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTmp; }
+  const scopedOwner = profile ? await prepareScopedRuntimeOwner(root, pilot) : null;
+  const ownedGenerated = [];
+  try {
+    const selector = buildDisposableSelector({ source: path.join(ROOT, "scripts/option-b-protected-selection.mjs"),
+      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple, current341TestCapability: derivative, current341ScopedTestProfile: profile });
+    const contract = buildDisposableContract({ source: path.join(ROOT, "scripts/option-b-installation-contract.mjs"),
+      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple });
+    for (const [name, text] of [["scripts/disposable-option-b-protected-selection.mjs", selector.content],
+      ["scripts/disposable-option-b-installation-contract.mjs", contract.content]]) {
+      scanGeneratedContent(name, text); const target = path.join(ROOT, name);
+      fs.writeFileSync(target, text, { flag: "wx", mode: 0o600 }); ownedGenerated.push(target);
+    }
+    const manifestFile = path.join(root, "anchor-manifest.json");
+    fs.writeFileSync(manifestFile, result.bytes, { flag: "wx", mode: 0o600 });
+    const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot,
+      candidateRoot: c.candidateRoot, runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest,
+      manifestFile, exactTuple: tuple, current341Test: { basisManifestFile: options.basisManifestFile,
+        basisTupleFile: options.basisTupleFile, root, at: options.at }, scopedTestOwner: scopedOwner });
+    const stage = await stageScopedQualification(qualification, { output: path.join(root, "anchor-stage"),
+      priorRuntime, fullPlist: path.join(ROOT, "scripts/test-fixtures/qualified-full.plist") });
+    const runtimeRoot = path.join(stage.directory, "runtime");
     const { buildGovernedPilotRelease } = await import("./governed-pilot-release.mjs");
     const governedRoot = path.join(root, "anchor-governed"); fs.mkdirSync(governedRoot, { mode: 0o700 });
     const governed = await buildGovernedPilotRelease({ runtime: runtimeRoot, root: governedRoot,
@@ -256,7 +259,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
       descriptorFile, configFile, watcherEnvironment, trustDirectory: f.trust.provisioned.directoryPath,
-      transportIdentityDirectory: path.dirname(f.transport.context.signingCredential.signingKeyPath), registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
+      scopedOwner, selectionHash: stage.selectionHash, boundedPlistSha256: hash(fs.readFileSync(path.join(stage.directory, "bounded-disabled.plist"))), transportIdentityDirectory: path.dirname(f.transport.context.signingCredential.signingKeyPath), registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
       proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier,
       nativeAssembly: { type: "current884-original-native-assembly-test", supervisor: "TEST-native-supervisor-" + path.basename(root),
         operationalAuthorization: false, counted: false } };
@@ -320,7 +323,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     f.ledger.close();
     return { prepared, registrationBase, functionPreparation: preparation.steps,
       registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-  } finally { for (const file of ownedGenerated) fs.rmSync(file); }
+  } finally { if (!profile) for (const file of ownedGenerated) fs.rmSync(file); }
 }
 
 /** The source-pinned production native package root closes every executable byte; context hashes alone confer no trust. */
@@ -346,4 +349,129 @@ export async function reconstructCurrent884AnchorNative(context) {
     || sha256Canonical(files) !== sha256Canonical(context.anchor.nativeTestVerifier.files)) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
   return { productionNativeRootHash: expectedRoot, closureSha256: sha256Canonical(files),
     domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
+}
+
+const runtimeContexts = new WeakMap();
+async function prepareScopedRuntimeOwner(root, pilot) {
+  const owner = { profile: "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY", admissionKeys: {}, executionKeyId: "test-scoped-runtime",
+    executionPublicKey: null, owner: "scoped-test-owner", ownerEpoch: 1,
+    cohort: pilot.selectedRecords.map(row => row.recordId).sort(),
+    offlineTransport: { bodies: Object.fromEntries(pilot.sourceGroups.map(group => {
+      const row = retained.find(item => item[0] === group.recordIds[0]);
+      if (!row) fail("SCOPED_RETAINED_COHORT_REQUIRED");
+      return [group.sourceUrl, page(row[3], row[4]).toString("utf8")];
+    })), log: path.join(root, "scoped-dispatches.jsonl") } };
+  for (const [name, keyId] of [["admission", "catalog-p256-2026-07-30"], ["execution", owner.executionKeyId]]) {
+    const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+    const keyBytes = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey));
+    fs.writeFileSync(path.join(root, "scoped-" + name + "-test-key.der"), keyBytes, { flag: "wx", mode: 0o400 });
+    if (name === "admission") owner.admissionKeys[keyId] = publicKey; else owner.executionPublicKey = publicKey;
+  }
+  return owner;
+}
+/** Only the authenticated fixed child reconstructs a native binding; caller paths are never used. */
+export async function authenticateCurrent884ScopedRuntime(root) {
+  const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  if (!c || c.role !== "scoped-driver" || c.root !== root || c.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"
+    || c.anchor.stageDirectory !== path.join(root, "anchor-stage")) fail("SCOPED_FIXED_NATIVE_CHILD_REQUIRED");
+  verifyCurrent884AnchorArtifacts(c);
+  await reconstructCurrent884AnchorNative(c);
+  const { descriptor } = verifyCurrent884AnchorArtifacts(c);
+  const native = name => import(pathToFileURL(path.join(c.anchor.nativeTestVerifier.root, name)).href);
+  const tooling = await native("lib/authenticated-role-tooling.mjs");
+  const receipt = tooling.loadExternalTrustProvisionReceipt(c.anchor.trustDirectory);
+  const metadata = JSON.parse(protectedFile(root, c.anchor.registrationMetadata));
+  if (receipt.provisioningReceiptCanonicalHash !== metadata.trust.provisioned.provisioningReceiptCanonicalHash)
+    fail("SCOPED_ORIGINAL_PROVISION_REQUIRED");
+  const binding = { stateRoot: c.anchor.stateRoot, releaseBundle: descriptor.governedRelease.bundle,
+    releaseBinding: descriptor.governedRelease.binding, watcherEnvironment: current884AnchorWatcherEnvironment(c) };
+  runtimeContexts.set(c, binding);
+  return structuredClone(binding);
+}
+
+/** Pure original issuance composition under the fixed child's already authenticated DATA overlay. */
+export async function produceCurrent884ScopedRuntimePair() {
+  const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  const binding = await authenticateCurrent884ScopedRuntime(c?.root);
+  const a = c.anchor, root = c.root, owner = structuredClone(a.scopedOwner), now = new Date();
+  const { verifyCurrent884TestLedgerContinuity } = await import("./current884-test-ledger-continuity.mjs");
+  const continuity = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: c.data.descriptor.fixtureAt });
+  if (continuity.starts !== 892 || continuity.phaseStarts.scoped !== 0) fail("SCOPED_GENUINE_892_PREFIX_REQUIRED");
+  const prefix = fs.readFileSync(a.ledgerPath), manifest = JSON.parse(protectedFile(root, a.manifestFile));
+  const { bootstrapScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
+  const pins = { implementationRoot: ROOT, applicationRoot: c.applicationRoot, candidateRoot: c.candidateRoot,
+    runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: a.manifestDigest, manifestFile: a.manifestFile,
+    exactTuple: c.tuple, current341Test: { root, at: c.data.descriptor.fixtureAt,
+      basisManifestFile: a.basisManifestFile, basisTupleFile: a.basisTupleFile }, scopedTestOwner: owner };
+  const qualification = await bootstrapScopedQualification(pins);
+  const { selector } = await (await import("./scoped-qualification-bootstrap.mjs")).verifiedScopedQualification(qualification);
+  const stage = await selector.verifyExecutableSelection(a.stageDirectory);
+  if (stage.selectionHash !== a.selectionHash) fail("SCOPED_STAGE_CHANGED");
+  for (const directory of ["protected-selector", "maintenance", "scoped-admission-state"])
+    fs.mkdirSync(path.join(root, directory), { mode: 0o700 });
+  const native = name => import(pathToFileURL(path.join(a.runtimeRoot, name)).href);
+  const tooling = await native("lib/authenticated-role-tooling.mjs");
+  const trustPolicy = { trustStorePath: binding.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
+    expectedTrustStoreHash: binding.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 };
+  const contexts = Object.fromEntries(["reviewer", "judge"].map(role => [role, tooling.loadOfficialHostSigningContext({
+    role, credentialPath: path.join(a.trustDirectory, "official-host-" + role + "-signing-credential.json"),
+    trustPolicy, stateRoot: a.stateRoot })]));
+  const transportCredential = JSON.parse(protectedFile(root, binding.watcherEnvironment.CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH));
+  const roles = { appSignerKeyId: "catalog-p256-2026-07-30", reviewerPrincipalId: contexts.reviewer.trustedKey.principalId,
+    judgePrincipalId: contexts.judge.trustedKey.principalId, revocationAuthorityId: "test-revocation-authority",
+    watcherPrincipalId: transportCredential.principalId };
+  const releaseBindingHash = hash(protectedFile(root, binding.releaseBinding)), capacity = c.data.descriptor.testCapacity;
+  const allocation = { schemaVersion: 3, type: "a6-pilot-start-allocation", allocationId: "test-scoped-runtime-allocation",
+    appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
+    selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(manifest.sourceGroups), releaseBindingHash,
+    ledgerPath: a.ledgerPath, ledgerPrefixSha256: hash(prefix), ledgerPrefixRecords: 892, ledgerPrefixStarts: 892,
+    globalConsumedStarts: 892, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
+    choiceARemainingStarts: 255, reserveStarts: 31, globalCeiling: 1250, capacity };
+  const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: manifest.preparationQualification.pilotScope,
+    appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
+    selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
+    releaseBindingReceiptCanonicalHash: sha256Canonical(JSON.parse(protectedFile(root, binding.releaseBinding))),
+    watcherTrustHash: binding.watcherEnvironment.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256, watcherPrincipalId: roles.watcherPrincipalId,
+    ledgerPath: a.ledgerPath, stateRoot: path.join(root, "scoped-admission-state"), releaseBundle: binding.releaseBundle,
+    releaseBinding: binding.releaseBinding, roles, watcherEnvironment: binding.watcherEnvironment, allocation,
+    roleKeys: Object.fromEntries(Object.entries(contexts).map(([role, ctx]) => [role, {
+      credentialId: ctx.trustedKey.credentialId, principalId: ctx.trustedKey.principalId,
+      publicKeySpkiBase64: ctx.trustedKey.publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+      trustStoreSha256: ctx.trustStore.canonicalHash, validFrom: new Date(ctx.trustedKey.validFromMs).toISOString(),
+      validUntil: new Date(ctx.trustedKey.validUntilMs).toISOString() }])),
+    standingPolicy: { pending: true },
+    budget: { baselineStarts: 892, choiceARemainingStarts: 255, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
+    validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
+  const { signTestStandingPolicy } = await import("./a6-standing-test-signer.mjs");
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now, owner: owner.owner, windowStart: capacity.effectiveFrom,
+    windowEnd: capacity.expiresAt, maxRenewals: 1 });
+  const { buildA6AuthorityCore, createA6RolePacket, assembleA6AuthorityRequest } = await import("../a6-authority-issuance.mjs");
+  const core = buildA6AuthorityCore(policy, { now });
+  const reviewerPacket = await createA6RolePacket({ policy, authorityCore: core, role: "reviewer", context: contexts.reviewer, now });
+  const judgePacket = await createA6RolePacket({ policy, authorityCore: core, role: "judge", context: contexts.judge, reviewerPacket, now });
+  const request = await assembleA6AuthorityRequest({ policy, authorityCore: core, reviewerPacket, judgePacket, now });
+  const { signCatalogEnvelope } = await import("../../shared/catalogEnvelopeSignature.js");
+  const sign = async (name, keyId, publicPin, value) => {
+    const secret = protectedFile(root, path.join(root, "scoped-" + name + "-test-key.der"));
+    const privateKey = crypto.createPrivateKey({ key: secret, format: "der", type: "pkcs8" });
+    if (crypto.createPublicKey(privateKey).export({ format: "der", type: "spki" }).toString("base64url") !== publicPin)
+      fail("SCOPED_PREBOUND_SIGNER_REQUIRED");
+    return signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret.toString("base64url") });
+  };
+  const admission = await sign("admission", roles.appSignerKeyId, owner.admissionKeys[roles.appSignerKeyId], request);
+  const execution = await sign("execution", owner.executionKeyId, owner.executionPublicKey, { ...request,
+    mode: "OFFLINE_QUALIFICATION", stateRoot: a.stateRoot, roles: { ...roles, appSignerKeyId: owner.executionKeyId },
+    offlineTransport: owner.offlineTransport, qualificationPublicKey: owner.executionPublicKey });
+  for (const [name, value] of [["admission", admission], ["execution", execution], ["policy", policy]])
+    fs.writeFileSync(path.join(root, "scoped-" + name + ".json"), JSON.stringify(value), { flag: "wx", mode: 0o600 });
+  const { initializeA6AuthorityRevocationFloor } = await import("../a6-authority-revocation-floor.mjs");
+  for (const authority of [admission, execution])
+    await initializeA6AuthorityRevocationFloor({ root: path.join(authority.stateRoot, "a6-authority-revocations"), authority });
+  const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
+  const { initializeScopedOccurrenceState } = await import("../freshness-scoped-occurrence.mjs");
+  initializeCalendar(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
+  initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
+  if (!fs.readFileSync(a.ledgerPath).equals(prefix)) fail("SCOPED_ISSUANCE_APPENDED_START");
+  return { qualification, selector, owner, admission, execution, policy, now, prefix };
 }

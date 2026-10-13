@@ -242,7 +242,7 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   return { ...doc, directory };`);
   }
-  if (current341ScopedTestProfile !== null && (current341ScopedTestProfile !== "OPAQUE_POSTSTAGE_GATE_ONLY" || !testBinding)) fail("authenticated current341 TEST profile required");
+  if (current341ScopedTestProfile !== null && (!["OPAQUE_POSTSTAGE_GATE_ONLY", "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"].includes(current341ScopedTestProfile) || !testBinding)) fail("authenticated current341 TEST profile required");
   if (testBinding) generated = specializeCurrent341TestStage(generated, testBinding, current341ScopedTestProfile);
   if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
   return Object.freeze({
@@ -308,8 +308,10 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
       + "  const args = await resolveCurrent341ScopedExecution(capability, 'cutover', [input]);\n"
       + "  return current341TestCutoverBody(args[0]);\n}\n"
       + "export async function supervisedExecutableSelection(root, options, capability) {\n"
-      + "  await resolveCurrent341ScopedExecution(capability, 'supervised', [root, options]);\n"
-      + "  throw new Error('SCOPED_TEST_CHILD_BOUNDARY_NOT_QUALIFIED');\n}\n";
+      + "  const args = await resolveCurrent341ScopedExecution(capability, 'supervised', [root, options]);\n"
+      + (scopedProfile === "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"
+        ? "  return current341TestSupervisedBody(args[0], args[1]);\n}\n"
+        : "  throw new Error('SCOPED_TEST_CHILD_BOUNDARY_NOT_QUALIFIED');\n}\n");
   }
   // Default staging never opens an execution entry. Gate profile opens only private cutover;
   // supervised consumes its authenticated claim then stops at the unqualified child boundary.
