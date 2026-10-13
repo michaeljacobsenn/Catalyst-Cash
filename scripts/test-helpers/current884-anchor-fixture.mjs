@@ -397,7 +397,9 @@ export async function produceCurrent884ScopedRuntimePair() {
   const a = c.anchor, root = c.root, owner = structuredClone(a.scopedOwner), now = new Date();
   const { verifyCurrent884TestLedgerContinuity } = await import("./current884-test-ledger-continuity.mjs");
   const continuity = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: c.data.descriptor.fixtureAt });
-  if (continuity.starts !== 892 || continuity.phaseStarts.scoped !== 0) fail("SCOPED_GENUINE_892_PREFIX_REQUIRED");
+  if (continuity.starts !== 890 || continuity.phaseStarts.scoped !== 0
+    || continuity.phaseStarts.registration !== 2 || continuity.phaseStarts.anchor !== 4
+    || continuity.groupStarts.some(value => value !== 0)) fail("SCOPED_GENUINE_890_PREFIX_REQUIRED");
   const prefix = fs.readFileSync(a.ledgerPath), manifest = JSON.parse(protectedFile(root, a.manifestFile));
   const { bootstrapScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
   const pins = { implementationRoot: ROOT, applicationRoot: c.applicationRoot, candidateRoot: c.candidateRoot,
@@ -425,9 +427,9 @@ export async function produceCurrent884ScopedRuntimePair() {
   const allocation = { schemaVersion: 3, type: "a6-pilot-start-allocation", allocationId: "test-scoped-runtime-allocation",
     appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(manifest.sourceGroups), releaseBindingHash,
-    ledgerPath: a.ledgerPath, ledgerPrefixSha256: hash(prefix), ledgerPrefixRecords: 892, ledgerPrefixStarts: 892,
-    globalConsumedStarts: 892, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
-    choiceARemainingStarts: 255, reserveStarts: 31, globalCeiling: 1250, capacity };
+    ledgerPath: a.ledgerPath, ledgerPrefixSha256: hash(prefix), ledgerPrefixRecords: 890, ledgerPrefixStarts: 890,
+    globalConsumedStarts: 890, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
+    choiceARemainingStarts: 257, reserveStarts: 31, globalCeiling: 1250, capacity };
   const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: manifest.preparationQualification.pilotScope,
     appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
@@ -441,7 +443,7 @@ export async function produceCurrent884ScopedRuntimePair() {
       trustStoreSha256: ctx.trustStore.canonicalHash, validFrom: new Date(ctx.trustedKey.validFromMs).toISOString(),
       validUntil: new Date(ctx.trustedKey.validUntilMs).toISOString() }])),
     standingPolicy: { pending: true },
-    budget: { baselineStarts: 892, choiceARemainingStarts: 255, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
+    budget: { baselineStarts: 890, choiceARemainingStarts: 257, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   const { signTestStandingPolicy } = await import("./a6-standing-test-signer.mjs");
   policy.standingPolicy = await signTestStandingPolicy(policy, { now, owner: owner.owner, windowStart: capacity.effectiveFrom,

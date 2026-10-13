@@ -65,7 +65,7 @@ if (scopedRole) {
     || sha256Canonical(process.env) !== sha256Canonical(current884ScopedEnvironment(c, role)))
     fail("SCOPED_ENTRY_REFUSED");
   current884ScopedSandboxProfile(c, role);
-} else if (anchorRole || scopedRole) {
+} else if (anchorRole) {
   if (c.anchor?.boundaryProfileSha256 !== hash(Buffer.from(current884AnchorSandboxProfile(c, role)))) fail("ANCHOR_PROFILE_REFUSED");
   if (["anchor", "native-anchor"].includes(role)) {
     const nativeCapture = role === "native-anchor";
@@ -245,8 +245,29 @@ if (scopedRole) {
       fail("SCOPED_CHILD_REFUSED");
     const nextRole = role === "scoped-driver" ? "scoped-wrapper" : "scoped-run";
     const wantedArgs = current884ScopedNodeArgs(c, nextRole).slice(3);
+    const ownVector = value => {
+      if (!Array.isArray(value) || types.isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype)
+        fail("SCOPED_CHILD_OPTIONS_REFUSED");
+      const descriptors = Object.getOwnPropertyDescriptors(value), count = descriptors.length.value;
+      if (count > 32 || Reflect.ownKeys(descriptors).length !== count + 1) fail("SCOPED_CHILD_OPTIONS_REFUSED");
+      const copy = [];
+      for (let index = 0; index < count; index++) {
+        const property = descriptors[String(index)];
+        if (!property || !Object.hasOwn(property, "value") || typeof property.value !== "string")
+          fail("SCOPED_CHILD_OPTIONS_REFUSED");
+        copy.push(property.value);
+      }
+      return copy;
+    };
+    args = ownVector(args);
     options = ownData(options);
     const suppliedEnv = ownData(options.env);
+    if (Reflect.ownKeys(suppliedEnv).some(key => typeof suppliedEnv[key] !== "string")
+      || Object.keys(options).sort().join() !== (role === "scoped-driver" ? "cwd,env,stdio" : "env,stdio"))
+      fail("SCOPED_CHILD_OPTIONS_REFUSED");
+    const stdio = Array.isArray(options.stdio) ? ownVector(options.stdio) : options.stdio;
+    if (!(typeof stdio === "string" || Array.isArray(stdio))) fail("SCOPED_CHILD_OPTIONS_REFUSED");
+    options = { ...options, env: suppliedEnv, stdio };
     if (role === "scoped-driver") {
       const contextPath = suppliedEnv.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
       if (typeof contextPath !== "string" || path.basename(contextPath) !== "context.json"

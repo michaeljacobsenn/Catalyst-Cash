@@ -10,13 +10,14 @@ import { beforeAll, afterAll, it } from "vitest";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884RuntimeContext, runCurrent884RuntimeProbes, launchCurrent884Anchor,
-  current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
+  launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./test-helpers/current884-accounting-context.mjs";
 
 const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT, priorRuntime = process.env.CURRENT884_RUNTIME_PRIOR_RUNTIME;
 const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
+const scopedOnly = process.env.CURRENT884_RUNTIME_SCOPED_ONLY === "1";
 const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && process.platform === "darwin");
 let root, prepared, original, setup;
 beforeAll(async () => {
@@ -29,8 +30,11 @@ beforeAll(async () => {
   await prepareFreshnessRuntime({ source: priorRuntime, output, exactTuple, applicationRoot, nodeModules: path.join(ROOT, "node_modules") });
   prepared = await prepareCurrent884RuntimeContext({ root, applicationRoot, candidateRoot: path.join(output, "runtime"), implementationCommit });
   // Reuse the accepted fixed preflight (genuine fsync + OS-denial), and show growth persists into fixture preparation.
-  const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
-  setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime });
+  if (!scopedOnly) {
+    const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
+  }
+  setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
+    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null });
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
@@ -44,6 +48,8 @@ afterAll(() => {
     }
   };
   unseal(root); fs.rmSync(root, { recursive: true, force: true });
+  if (scopedOnly) for (const name of ["disposable-option-b-protected-selection.mjs", "disposable-option-b-installation-contract.mjs"])
+    fs.rmSync(path.join(ROOT, "scripts", name), { force: true });
 });
 it.runIf(process.platform === "darwin")("anchor-only null sink profile preserves the default deny boundary", async () => {
   const privateRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
@@ -249,3 +255,28 @@ it.runIf(mounted).each(["supervisor", "authority", "argv"])("native %s substitut
     assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
   } finally { save(original); fs.rmSync(root + "-forbidden.txt"); }
 }, 30000);
+
+it("scoped role construction refuses an unprepared owner", () => {
+  assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "scoped-driver"), /SCOPED_ROLE_REFUSED/);
+  assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "foreign-role"), /SCOPED_ROLE_REFUSED/);
+});
+it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one honest producer ledger", () => {
+  canary();
+  try {
+    const initial = launchCurrent884Anchor(prepared);
+    assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+    const native = launchCurrent884NativeRenewal(prepared);
+    const nativeLines = native.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|NATIVE_REGISTRATION_REFUSED) /.test(line));
+    console.log(nativeLines.join("\n")); assert.equal(native.status, 0, nativeLines.join("\n") || native.stderr);
+    const result = launchCurrent884ScopedRuntime(prepared);
+    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED) /.test(line));
+    console.log(lines.join("\n"));
+    assert.equal(result.status, 0, lines.join("\n") || result.stderr);
+    const line = lines.find(row => row.startsWith("CURRENT884_ORIGINAL_SCOPED_RUNTIME "));
+    assert.ok(line); const receipt = JSON.parse(line.slice("CURRENT884_ORIGINAL_SCOPED_RUNTIME ".length));
+    assert.equal(receipt.beforeStarts, 890); assert.equal(receipt.afterStarts, 892);
+    assert.deepEqual(receipt.groupStarts, [1, 1]);
+    assert.deepEqual(receipt.children.map(row => row.role), ["scoped-wrapper", "scoped-run"]);
+    assert.equal(receipt.authorizedStarts, 0); assert.equal(receipt.counted, false);
+  } finally { fs.rmSync(root + "-forbidden.txt"); }
+}, 360000);

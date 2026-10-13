@@ -11,9 +11,62 @@ import { verifyCurrent884AnchorArtifacts } from "./test-helpers/current884-ancho
 import crypto, { createHash } from "node:crypto";
 
 const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-if (!c || !["registration-driver", "anchor-driver", "native-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
+if (!c || !["registration-driver", "anchor-driver", "native-driver", "scoped-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
-if (c.role === "registration-driver") {
+if (c.role === "scoped-driver") {
+  const before = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  const { produceCurrent884ScopedRuntimePair } = await import("./test-helpers/current884-anchor-fixture.mjs");
+  const { issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  const { runPairedScopedMaintenanceHarness } = await import("./test-helpers/scoped-maintenance-harness.mjs");
+  let ledger;
+  try {
+    assert.equal(before.starts, 890); assert.equal(before.phaseStarts.scoped, 0);
+    const proof = await produceCurrent884ScopedRuntimePair();
+    const capability = await issueCurrent341ScopedExecution(proof.qualification);
+    const protectedRoot = path.join(c.root, "protected-selector"), maintenanceRoot = path.join(c.root, "maintenance");
+    await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
+      authorityFile: path.join(c.root, "scoped-execution.json"), expectedCurrentHash: null }, capability);
+    const requestFile = path.join(c.root, "scoped-request.json");
+    fs.writeFileSync(requestFile, JSON.stringify({ owner: proof.owner.owner, epoch: proof.owner.ownerEpoch,
+      assignment: { selectionHash: a.selectionHash, cohort: proof.owner.cohort } }), { flag: "wx", mode: 0o600 });
+    const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);
+    const { CatalogLedger } = await native("lib/control-plane.mjs");
+    const { verifiedRuntimeLedgerOptions } = await import(pathToFileURL(path.join(a.runtimeRoot, "lib/runtime-ledger.mjs")).href);
+    const options = verifiedRuntimeLedgerOptions({ runtimePackageRoot: a.runtimeRoot, ledgerOptions: trustPolicies(a.watcherEnvironment) });
+    ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), options.ledgerOptions);
+    const reports = [];
+    const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification,
+      pair: { ...proof, ...proof.owner, harnessRoot: c.root },
+      requestFile, authorityFile: path.join(c.root, "scoped-execution.json"), maintenanceRoot, protectedRoot,
+      stageDirectory: a.stageDirectory,
+      compiler: { catalogLedger: ledger, nativeRuntimeRoot: a.nativeTestVerifier.root,
+        releaseDirectory: descriptor.anchors.currentDirectory },
+      reportScoped: async report => { reports.push(structuredClone(report)); return { ok: true }; } });
+    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    const processFile = path.join(c.root, "scoped-processes.jsonl");
+    const children = fs.existsSync(processFile) ? fs.readFileSync(processFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+    assert.deepEqual(children.map(row => row.role), ["scoped-wrapper", "scoped-run"]);
+    assert.equal(after.starts, 892); assert.deepEqual(after.groupStarts, [1, 1]);
+    assert.deepEqual(fs.readFileSync(a.ledgerPath).subarray(0, proof.prefix.length), proof.prefix);
+    console.log("CURRENT884_ORIGINAL_SCOPED_RUNTIME " + JSON.stringify({ contextDigest: c.contextDigest,
+      implementationCommit: c.tuple.implementation.commit, applicationCommit: c.tuple.application.commit,
+      selectionHash: a.selectionHash, stagedProductionRuntimeRootHash: a.runtimeRootHash,
+      executingTestDataOverlay: c.runtimeOverlay, beforeStarts: before.starts, afterStarts: after.starts,
+      phaseStarts: after.phaseStarts, groupStarts: after.groupStarts, children, code: result.code,
+      occurrenceStatus: result.status, compiled: result.compiled ? { accounting: result.compiled.accounting,
+        nativeOutcomes: result.compiled.nativeOutcomes, inventory: result.compiled.recordInventory } : null,
+      reported: reports.length, actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0,
+      counted: false, Q1Qualified: false, G2SourceCLIQualified: false, G3Qualified: false,
+      durable341WorkerAssociation: "UNQUALIFIED_DIFFERING_AUTHORITY_HASH_ASSOCIATION_GAP" }));
+  } catch (error) {
+    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    const codes = [...new Set(String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [])];
+    console.log("CURRENT884_SCOPED_RUNTIME_REFUSED " + JSON.stringify({ codes, beforeStarts: before.starts,
+      afterStarts: after.starts, phaseStarts: after.phaseStarts, actualNetworkCalls: 0,
+      authorizedStarts: 0, counted: false, operationalAuthorization: false }));
+    process.exitCode = 78;
+  } finally { ledger?.close(); }
+} else if (c.role === "registration-driver") {
   const metadata = JSON.parse(fs.readFileSync(a.registrationMetadata));
   if (metadata.nativeRoot !== a.nativeTestVerifier.root || fs.realpathSync(metadata.nativeRoot) !== metadata.nativeRoot) throw new Error("REGISTRATION_NATIVE_ROOT_REFUSED");
   const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);
