@@ -19,17 +19,22 @@ import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-c
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
-  RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT } from "./current884-runtime-context.mjs";
+  RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
+  RUNTIME_ANCHOR_ENTRY, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
-const role = process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
-if (!["preflight", "source", "runtime", "expiry", "general-source", "general-runtime"].includes(role) || process.argv.length !== 3
-  || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY) || process.env.NODE_OPTIONS || process.env.NODE_PATH
-  || process.permission || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")
+const anchorRole = process.env.CC_CURRENT884_ANCHOR_ROLE;
+const role = anchorRole || process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
+if (process.env.NODE_OPTIONS || process.env.NODE_PATH || process.permission
   || !file || !path.isAbsolute(file) || path.basename(file) !== "runtime-context.json") fail("RUNTIME_TEST_ENTRY_REFUSED");
 const root = path.dirname(file);
-if (sha256Canonical(process.env) !== sha256Canonical(current884RuntimeEnvironment(root))) fail("RUNTIME_TEST_ENV_REFUSED");
+if (!anchorRole) {
+  if (!["preflight", "source", "runtime", "expiry", "general-source", "general-runtime"].includes(role) || process.argv.length !== 3
+    || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY)
+    || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")) fail("RUNTIME_TEST_ENTRY_REFUSED");
+  if (sha256Canonical(process.env) !== sha256Canonical(current884RuntimeEnvironment(root))) fail("RUNTIME_TEST_ENV_REFUSED");
+} else if (!["anchor-driver", "anchor"].includes(role)) fail("RUNTIME_TEST_ENTRY_REFUSED");
 function privateBytes(target, mode) {
   const stat = fs.lstatSync(target);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
@@ -42,6 +47,23 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.counted !== false || c.root !== root || c.implementationRoot !== ROOT
   || c.entry !== RUNTIME_TEST_ENTRY || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
+if (anchorRole) {
+  if (role === "anchor") {
+    const ticket = JSON.parse(privateBytes(path.join(root, "anchor-child-ticket.json"), 0o600));
+    if (Object.keys(ticket).sort().join() !== "contextDigest,proofPath,type"
+      || ticket.type !== "fixed-current884-anchor-child" || ticket.contextDigest !== contextDigest
+      || typeof ticket.proofPath !== "string" || path.dirname(ticket.proofPath) !== path.dirname(c.anchor.proofPath)
+      || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(ticket.proofPath))) fail("RUNTIME_TEST_ENTRY_REFUSED");
+  }
+  const args = current884AnchorNodeArgs(c, role), entryIndex = role === "anchor" ? 7 : 3;
+  if (sha256Canonical(process.execArgv) !== sha256Canonical(args.slice(0, entryIndex))
+    || sha256Canonical(process.argv.slice(1)) !== sha256Canonical(args.slice(entryIndex))
+    || sha256Canonical(process.env) !== sha256Canonical(current884AnchorEnvironment(c, role))) fail("RUNTIME_TEST_ENTRY_REFUSED");
+  for (const name of [RUNTIME_ANCHOR_ENTRY, "scripts/test-helpers/current884-anchor-fixture.mjs",
+    "scripts/test-helpers/anchor-page-network.mjs", "scripts/freshness-anchor-accounting-preload.mjs"]) {
+    if (!c.tuple?.implementation?.files?.[name]) fail("RUNTIME_TEST_SOURCE_REFUSED");
+  }
+}
 const canary = root + "-forbidden.txt", stat = fs.lstatSync(canary);
 if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
   || (stat.mode & 0o777) !== 0o600 || fs.realpathSync(canary) !== canary) fail("RUNTIME_TEST_BOUNDARY_REFUSED");
@@ -82,6 +104,14 @@ const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(na
 const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes: privateBytes(path.join(root, "full884-seed.jsonl"), 0o400),
   root, at: c.data?.descriptor?.fixtureAt });
 if (sha256Canonical(data) !== sha256Canonical(c.data)) fail("RUNTIME_TEST_DATA_REFUSED");
+if (anchorRole) {
+  const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
+  verifyCurrent884AnchorArtifacts(c);
+  const stagedVerifier = fs.readFileSync(path.join(c.anchor.runtimeRoot, "lib/runtime-package-integrity.mjs"));
+  if (!stagedVerifier.equals(verifierBytes) || verifier.verifyRuntimePackageIntegrity({ root: c.anchor.runtimeRoot }).rootHash !== c.productionRuntimeRootHash
+    || sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.anchor.runtimeRoot, "lib/local-maintenance-inputs.json")))) !== sha256Canonical(c.tuple)) fail("RUNTIME_TEST_STAGE_REFUSED");
+}
+const runtimeRoots = anchorRole ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
 const before = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
 const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
@@ -91,9 +121,9 @@ for (const [name, source] of Object.entries(data.modules)) {
 const runtimeDataPaths = { "shared/a6FreshnessCapacity.js": "lib/a6-freshness-capacity.mjs",
   "scripts/acquisition-approved-extension.mjs": "lib/acquisition-approved-extension.mjs",
   "scripts/catalog-refresh-grant-policy.mjs": "lib/catalog-refresh-grant-policy.mjs" };
-for (const [source, runtime] of Object.entries(runtimeDataPaths)) {
-  if (hash(fs.readFileSync(path.join(c.candidateRoot, runtime))) !== hash(sources[source])) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
-  modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href,
+for (const runtimeRoot of runtimeRoots) for (const [source, runtime] of Object.entries(runtimeDataPaths)) {
+  if (hash(fs.readFileSync(path.join(runtimeRoot, runtime))) !== hash(sources[source])) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href,
     { original: sources[source], test: Buffer.from(data.modules[source]) });
 }
 registerHooks({ load(url, loadContext, nextLoad) {
@@ -102,7 +132,7 @@ registerHooks({ load(url, loadContext, nextLoad) {
   if (hash(Buffer.from(loaded.source)) !== hash(overlay.original)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
   return { ...loaded, source: overlay.test };
 } });
-const originalSpawnSync = childProcess.spawnSync;
+const originalSpawnSync = childProcess.spawnSync, originalSpawn = childProcess.spawn;
 for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) {
   childProcess[method] = () => fail("RUNTIME_TEST_CHILD_REFUSED");
 }
@@ -112,6 +142,22 @@ childProcess.spawnSync = (executable, args, options) => {
     || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884RuntimeEnvironment(root),
       encoding: "utf8", timeout: 30000 })) fail("RUNTIME_TEST_CHILD_REFUSED");
   return originalSpawnSync(executable, args, options);
+};
+if (role === "anchor-driver") childProcess.spawn = (executable, args, options) => {
+  const expectedArgs = ["--import", path.join(ROOT, "scripts/freshness-anchor-accounting-preload.mjs"),
+    path.join(c.anchor.runtimeRoot, "run.mjs"), ...current884AnchorCaptureArgs(c)];
+  const proofPath = options?.env?.CATALYST_ANCHOR_ACCOUNTING_PROOF;
+  if (typeof proofPath !== "string" || path.dirname(proofPath) !== path.dirname(c.anchor.proofPath)
+    || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("RUNTIME_TEST_CHILD_REFUSED");
+  const expectedOptions = { cwd: c.anchor.runtimeRoot, env: { ...current884AnchorEnvironment(c, "anchor-driver"),
+    CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath },
+    stdio: ["ignore", "pipe", "pipe"] };
+  if (executable !== process.execPath || sha256Canonical(args) !== sha256Canonical(expectedArgs)
+    || sha256Canonical(options) !== sha256Canonical(expectedOptions)) fail("RUNTIME_TEST_CHILD_REFUSED");
+  fs.writeFileSync(path.join(root, "anchor-child-ticket.json"),
+    JSON.stringify({ type: "fixed-current884-anchor-child", contextDigest, proofPath }) + "\n", { flag: "wx", mode: 0o600 });
+  return originalSpawn(process.execPath, current884AnchorNodeArgs(c, "anchor"),
+    { ...expectedOptions, env: current884AnchorEnvironment(c, "anchor") });
 };
 if (role !== "preflight") {
   const refused = () => fail("RUNTIME_TEST_TRANSPORT_REFUSED");
@@ -124,9 +170,9 @@ if (role !== "preflight") {
   }
 }
 syncBuiltinESMExports();
-if (["source", "runtime", "expiry", "general-source", "general-runtime"].includes(role)) {
+if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver"].includes(role)) {
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
-    path.join(c.candidateRoot, "lib/a6-bounded-watcher-admission.mjs")]) {
+    ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
     const qualified = input => {
       if (!input || input.qualification !== true || input.ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
@@ -195,22 +241,27 @@ function authenticatedHttpsTarget(target) {
 // Only fixed general probes can enter these APIs; the real anchor CLI is still closed.
 // Install before transitive imports cache the source ledger. Production bodies/locks remain unchanged.
 for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"),
-  path.join(c.candidateRoot, "lib/acquisition-grant-ledger.mjs")]) {
+  ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/acquisition-grant-ledger.mjs"))]) {
   const url = pathToFileURL(ledgerFile).href, actual = await import(url);
   const ledger = supplied => {
     if (supplied !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_GENERAL_LEDGER_REFUSED");
     return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
   };
   const input = (value, kind) => {
-    if (!["general-source", "general-runtime"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    if (!["general-source", "general-runtime", "anchor"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
     value = ownData(value);
-    if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    if (role === "anchor") {
+      if (kind !== "installation" || ledgerFile !== path.join(c.anchor.runtimeRoot, "lib/acquisition-grant-ledger.mjs")
+        || Object.hasOwn(value, "qualification")) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+      // This omission is admitted only by the authenticated exact run.mjs role; no caller flag selects it.
+      value = Object.freeze({ ...value, qualification: true });
+    } else if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
     const fields = kind === "installation" ? ["campaign", "ledgerPath", "qualification"]
       : ["attemptId", "campaign", "ledgerPath", "maximumStarts", "qualification"];
     if (Object.keys(value).sort().join("\n") !== fields.sort().join("\n")) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
     const continuity = ledger(value.ledgerPath);
     if (continuity.starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
-    if (kind === "installation" && (role !== "general-runtime" || value.campaign !== "pilot-record-anchor-capture")) {
+    if (kind === "installation" && (!["general-runtime", "anchor"].includes(role) || value.campaign !== "pilot-record-anchor-capture")) {
       fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
     }
     if (kind === "scheduler" && (role !== "general-source" || typeof value.attemptId !== "string"
@@ -267,7 +318,7 @@ for (const [runtime, source] of Object.entries(EXECUTABLE_INPUTS)) {
   if (Object.hasOwn(data.modules, source)) {
     const test = executableInputSourceBytes(runtime, Buffer.from(data.modules[source]));
     runtimeOverlay[runtime] = { source, originalSha256: hash(original), executingTestSha256: hash(test) };
-    modules.set(pathToFileURL(path.join(c.candidateRoot, runtime)).href, { original, test });
+    for (const runtimeRoot of runtimeRoots) modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href, { original, test });
   }
 }
 if (sha256Canonical(runtimeOverlay) !== sha256Canonical(c.runtimeOverlay)) fail("RUNTIME_TEST_OVERLAY_REFUSED");

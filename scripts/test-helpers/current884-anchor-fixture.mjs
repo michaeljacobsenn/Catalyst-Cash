@@ -1,0 +1,216 @@
+// Fixed local retained-page TEST fixture; no production trust, source calls or scoped execution.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
+import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment } from "./current884-runtime-context.mjs";
+
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const fail = code => { throw new Error("current884 anchor fixture: " + code); };
+const retained = [
+  ["rewards-card:paypal-cashback-mastercard", "paypal-cashback-diagnostic-v2-round-1-5.json", "919fa2460e6a2a8578ef0419375f06588b4aa62ca9fa4a7c85b9655227c16add",
+    "paypal-cashback-diagnostic-v2-round-2-5.json", "2bec9c82b08dbd58d0072cd00c64ac48d663ad457c52ef30d5378f4657392e3e"],
+  ["rewards-card:onepay-cashrewards-world-mastercard", "onepay-cashrewards-diagnostic-v2-round-1-3.json", "48d58c9754ebdc18a984911d814efea2e4db30ec3bb9241cef97fd3f19970d4d",
+    "onepay-cashrewards-diagnostic-v2-round-2-3.json", "f6d3731428756af0c0d796d6c4002d02a0a5e663e8eed9c6ddf39ac452fdd411"],
+];
+function page(name, pin) {
+  const bytes = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/retained-evidence", name));
+  if (hash(bytes) !== pin) fail("RETAINED_PAGE_CHANGED");
+  return Buffer.from(JSON.parse(bytes).captures[0].bodyBase64, "base64");
+}
+function protectedFile(root, file) {
+  if (typeof file !== "string" || !file.startsWith(root + path.sep) || fs.realpathSync(file) !== file) fail("ARTIFACT_PATH_REFUSED");
+  const info = fs.lstatSync(file);
+  if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || info.uid !== process.getuid() || (info.mode & 0o077)) fail("ARTIFACT_FILE_REFUSED");
+  return fs.readFileSync(file);
+}
+export function verifyCurrent884AnchorArtifacts(context) {
+  const a = context.anchor, root = context.root;
+  if (!a || a.type !== "current884-fixed-anchor-fixture" || a.operationalAuthorization !== false || a.counted !== false
+    || a.authorizedStarts !== 0 || a.maximumStarts !== 4 || a.applicationCommit !== context.tuple.application.commit
+    || a.runtimeRoot !== path.join(a.stageDirectory, "runtime") || !a.stageDirectory.startsWith(root + path.sep)
+    || a.runtimeRootHash !== context.productionRuntimeRootHash || a.fixtureAt !== context.data.descriptor.fixtureAt
+    || a.ledgerPath !== context.data.descriptor.ledgerPath) fail("ANCHOR_BINDING_REFUSED");
+  for (const [file, pin] of Object.entries(a.artifacts)) if (hash(protectedFile(root, file)) !== pin) fail("ARTIFACT_HASH_REFUSED");
+  const pilot = JSON.parse(protectedFile(root, a.manifestFile));
+  const { manifestDigest, ...body } = pilot;
+  if (manifestDigest !== sha256Canonical(body) || manifestDigest !== a.manifestDigest
+    || body.preparationQualification?.builder !== "option-b-current-inventory-operational-basis/v2"
+    || body.testDerivation?.operationalAuthorization !== false || body.testDerivation?.counted !== false
+    || body.testDerivation?.context?.descriptorDigest !== context.data.descriptor.descriptorDigest
+    || body.applicationSnapshotCommit !== context.tuple.application.commit || body.policy?.globalRecordDenominator !== 341
+    || body.selectedRecords?.length !== 2 || body.accounting?.baselineStarts !== 884
+    || body.accounting?.ledgerPath !== a.ledgerPath || body.accounting?.maximumPilotStarts !== 10
+    || sha256Canonical(body.sourceGroups) !== a.sourceGroupsHash) fail("MANIFEST_REFUSED");
+  for (const [name, pin] of Object.entries(a.nativeTestVerifier.files)) {
+    const file = path.join(a.nativeTestVerifier.root, name);
+    if (!protectedFile(root, file).equals(fs.readFileSync(file)) || hash(fs.readFileSync(file)) !== pin) fail("TEST_NATIVE_VERIFIER_CHANGED");
+  }
+  const descriptor = JSON.parse(protectedFile(root, a.descriptorFile));
+  if (descriptor.runtime.root !== a.runtimeRoot || descriptor.runtime.rootHash !== a.runtimeRootHash
+    || descriptor.stateRoot !== a.stateRoot || descriptor.capture.boundedPilotDigest !== manifestDigest
+    || descriptor.capture.boundedPilotManifest !== a.manifestFile || descriptor.appSnapshotCommit !== a.applicationCommit
+    || sha256Canonical(descriptor.cohort.recordIds.slice().sort()) !== sha256Canonical(retained.map(row => row[0]).sort())
+    || sha256Canonical(descriptor.watcherEnvironment) !== sha256Canonical(a.watcherEnvironment)) fail("DESCRIPTOR_REFUSED");
+  const config = JSON.parse(protectedFile(root, a.configFile));
+  if (config.maximumStarts !== 4 || config.ledgerPath !== a.ledgerPath || config.stateRoot !== a.stateRoot
+    || config.activation !== "INACTIVE" || config.appSnapshotCommit !== a.applicationCommit) fail("CONFIG_REFUSED");
+  const table = JSON.parse(protectedFile(root, a.pageTable));
+  if (Object.keys(table).sort().join("\n") !== pilot.sourceGroups.map(group => group.sourceUrl).sort().join("\n")) fail("PAGE_ROSTER_REFUSED");
+  for (const group of pilot.sourceGroups) {
+    const entry = table[group.sourceUrl], row = retained.find(item => item[0] === group.recordIds[0]);
+    if (!entry || Object.keys(entry).join() !== "file" || !row
+      || !protectedFile(root, entry.file).equals(page(row[3], row[4]))) fail("RETAINED_PAGE_CHANGED");
+  }
+  return { pilot, descriptor, config };
+}
+/** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
+export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime }) {
+  const c = prepared.context, { root, tuple, applicationRoot } = c;
+  const { verifyExactTuple } = await import("../freshness-exact-tuple.mjs");
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot: c.candidateRoot });
+  const { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
+  const options = { applicationRoot, implementationRoot: ROOT, candidateRoot: c.candidateRoot, exactTuple: tuple,
+    basisManifestFile: path.join(evidenceRoot, "current341-reconciled-c701/manifest.json"),
+    basisTupleFile: path.join(evidenceRoot, "current341-reconciled-c701/local-maintenance-inputs.json"),
+    root, at: c.data.descriptor.fixtureAt };
+  const result = await buildCurrent341TestDerivative(options), pilot = result.manifest;
+  const derivative = await authenticateCurrent341TestDerivative(result.bytes, options);
+  const { buildDisposableSelector, buildDisposableContract } = await import("../disposable-governed-tuple.mjs");
+  const { scanGeneratedContent } = await import("../scan-generated-content.mjs");
+  const { bootstrapScopedQualification, stageScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
+  const ownedGenerated = [];
+  try {
+    const selector = buildDisposableSelector({ source: path.join(ROOT, "scripts/option-b-protected-selection.mjs"),
+      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple, current341TestCapability: derivative });
+    const contract = buildDisposableContract({ source: path.join(ROOT, "scripts/option-b-installation-contract.mjs"),
+      rootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest, exactTuple: tuple });
+    for (const [name, text] of [["scripts/disposable-option-b-protected-selection.mjs", selector.content],
+      ["scripts/disposable-option-b-installation-contract.mjs", contract.content]]) {
+      scanGeneratedContent(name, text); const target = path.join(ROOT, name);
+      fs.writeFileSync(target, text, { flag: "wx", mode: 0o600 }); ownedGenerated.push(target);
+    }
+    const manifestFile = path.join(root, "anchor-manifest.json");
+    fs.writeFileSync(manifestFile, result.bytes, { flag: "wx", mode: 0o600 });
+    const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot,
+      candidateRoot: c.candidateRoot, runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest,
+      manifestFile, exactTuple: tuple, current341Test: { basisManifestFile: options.basisManifestFile,
+        basisTupleFile: options.basisTupleFile, root, at: options.at } });
+    const stage = await stageScopedQualification(qualification, { output: path.join(root, "anchor-stage"),
+      priorRuntime, fullPlist: path.join(ROOT, "scripts/test-fixtures/qualified-full.plist") });
+    const runtimeRoot = path.join(stage.directory, "runtime"), native = name => import(pathToFileURL(path.join(runtimeRoot, name)).href);
+    const now = new Date(Date.now() - 15000).toISOString();
+    const { buildCatalogRecordWatchPlan } = await import("../catalog-record-watch-plan.mjs");
+    const { buildPilotBootstrapRecordRelease, pilotGuidance } = await import("../freshness-pilot-bootstrap.mjs");
+    const appPlan = await buildCatalogRecordWatchPlan({ root: applicationRoot, generatedAt: now });
+    const reconciliationVersion = (await native("lib/record-denominator-reconciliation.mjs")).RECORD_DENOMINATOR_RECONCILIATION_VERSION;
+    const { createDisposableNativeRewards, prepareDisposableNativeRegistry } = await import("./disposable-native-rewards.mjs");
+    const { provisionedHostTrust } = await import("./provisioned-host-trust.mjs");
+    const { validatePilotProofSpec } = await import("../freshness-pilot-proof-spec.mjs");
+    const spec = validatePilotProofSpec(JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"))));
+    let bootstrap;
+    const f = await createDisposableNativeRewards({ now, parent: root, selected: pilot.selectedRecords.map(row => row.recordId),
+      historicalInventory: false, testReplayVerifier: true, hostTrustFactory: provisionedHostTrust,
+      watcherRuntimePackageRootHash: c.productionRuntimeRootHash,
+      registrationPages: Object.fromEntries(retained.map(row => [row[0], page(row[1], row[2])])),
+      realPages: Object.fromEntries(retained.map(row => [row[0], page(row[3], row[4])])), proofSpecRecords: spec.records,
+      planFactory: ({ hashJson }) => { bootstrap = buildPilotBootstrapRecordRelease({ appPlan, manifest: pilot,
+        appSnapshotCommit: tuple.application.commit, generatedAt: now, hashJson, reconciliationVersion }); return bootstrap.plan; } });
+    // Existing retained TEST registry is fixture preparation, not Q1/source CLI qualification.
+    await prepareDisposableNativeRegistry(f, now);
+    const { buildGovernedPilotRelease } = await import("./governed-pilot-release.mjs");
+    const governedRoot = path.join(root, "anchor-governed"); fs.mkdirSync(governedRoot, { mode: 0o700 });
+    const governed = await buildGovernedPilotRelease({ runtime: runtimeRoot, root: governedRoot,
+      snapshot: tuple.application.commit, now, lifecycle: "production" });
+    const watcherEnvironment = {
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: f.trust.trustPolicy.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: f.trust.trustPolicy.expectedTrustStoreHash,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: f.transport.context.signingCredential.signingKeyPath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: f.transport.context.trustStore.trustStorePath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: f.transport.context.trustStore.canonicalHash };
+    const env = { ...current884RuntimeEnvironment(root), ...watcherEnvironment, CC_REPO: applicationRoot, WATCHER_STATE_DIR: f.stateRoot };
+    const { writePilotScopedRecordRelease } = await import("../freshness-pilot-record-release.mjs");
+    const records = writePilotScopedRecordRelease(path.join(root, "anchor-bootstrap"), bootstrap.release);
+    const trustArgs = ["--release-bundle", governed.bundle, "--release-binding", governed.binding,
+      "--expected-app-commit", tuple.application.commit, "--max-bundle-age-seconds", "600"];
+    const coverageArgs = [path.join(runtimeRoot, "run.mjs"), "--coverage-sync", ...trustArgs];
+    const recordArgs = [path.join(runtimeRoot, "tools/sync-record-release.mjs"), "--release", records,
+      "--expected-app-commit", tuple.application.commit, "--max-age-seconds", "600"];
+    const verifier = await native("lib/runtime-package-integrity.mjs");
+    const invoke = args => {
+      if (![coverageArgs, recordArgs].some(expected => sha256Canonical(args) === sha256Canonical(expected))) fail("LOCAL_COMMAND_REFUSED");
+      if (verifier.verifyRuntimePackageIntegrity({ root: runtimeRoot }).rootHash !== c.productionRuntimeRootHash) fail("STAGE_CHANGED");
+      return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(root), process.execPath, ...args],
+        { cwd: runtimeRoot, env, encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
+    };
+    const { prepareScopedPilotStateRoot } = await import("../freshness-pilot-state-root.mjs");
+    const preparation = await prepareScopedPilotStateRoot({ stateRoot: f.stateRoot, runtimeRoot, ledger: f.ledger, invoke,
+      governance: await native("lib/governed-release.mjs"), recordControl: await native("lib/record-control.mjs"),
+      boundedCampaign: await native("lib/bounded-campaign.mjs"), pilotCohort: await native("lib/pilot-cohort-manifest.mjs"), boundedPilot: pilot,
+      releaseBundle: governed.bundle, releaseBinding: governed.binding, recordReleaseDirectory: records,
+      appSnapshotCommit: tuple.application.commit, fullCustody: path.join(root, "unused-full-custody"), sources: f.sources,
+      now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600 });
+    const renewal = path.join(root, "anchor-renewal"); fs.mkdirSync(renewal, { mode: 0o700 });
+    const { PILOT_ENVIRONMENT_FILE } = await import("../freshness-pilot-environment.mjs");
+    const { ANCHOR_RENEWAL_CONFIG } = await import("../freshness-pilot-anchor-renewal.mjs");
+    const specFile = path.join(renewal, "proof-spec.json");
+    fs.copyFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"), specFile); fs.chmodSync(specFile, 0o600);
+    const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: f.stateRoot, appSnapshotCommit: tuple.application.commit,
+      runtime: { root: runtimeRoot, rootHash: c.productionRuntimeRootHash, applicationCheckout: applicationRoot },
+      governedRelease: { bundle: governed.bundle, binding: governed.binding, maxBundleAgeSeconds: 600 }, watcherEnvironment,
+      cohort: { recordIds: pilot.selectedRecords.map(row => row.recordId).sort(),
+        hosts: pilot.sourceGroups.map(group => group.sourceHost.replace(/^www\./u, "")).sort() },
+      recordJudge: { credentialRef: "file:" + f.trust.provisioned.judgeSigningCredentialPath,
+        credentialId: f.trust.keys[1].credentialId, principalId: f.trust.keys[1].principalId },
+      anchors: { stagingDirectory: path.join(f.stateRoot, "pilot-anchors/staging"),
+        currentDirectory: path.join(f.stateRoot, "pilot-anchors/current"), maxRecordReleaseAgeSeconds: 600 },
+      guidance: pilotGuidance(f.control.hashJson), proofSpec: { file: specFile, sha256: hash(fs.readFileSync(specFile)) },
+      capture: { timeoutMs: 60000, boundedPilotManifest: manifestFile, boundedPilotDigest: pilot.manifestDigest },
+      scopedRun: { selectionRoot: path.join(root, "unopened-scoped"), selectorModule: path.join(ROOT, "scripts/disposable-option-b-protected-selection.mjs"), timeoutMs: 60000 },
+      acceptance: { anchorDayGrant: 4, scopedDayGrant: 20, eligibleRecordCoverageFloor: 2, scope: pilot.preparationQualification.pilotScope } };
+    const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
+      stateRoot: f.stateRoot, ledgerPath: c.data.descriptor.ledgerPath, appSnapshotCommit: tuple.application.commit,
+      ownerPrincipalId: "TEST-anchor-owner", ownerEpoch: 1, expectedHosts: descriptor.cohort.hosts, expectedSourceCount: 2,
+      maximumStarts: 4, environmentModule: path.join(ROOT, "scripts/freshness-pilot-environment.mjs"),
+      environmentModuleSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/freshness-pilot-environment.mjs"))), delegation: null, revocation: null };
+    const descriptorFile = path.join(renewal, PILOT_ENVIRONMENT_FILE), configFile = path.join(renewal, ANCHOR_RENEWAL_CONFIG);
+    for (const [file, value] of [[descriptorFile, descriptor], [configFile, config]]) fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    const pageTable = path.join(renewal, "pages.json"), table = {};
+    for (const group of pilot.sourceGroups) {
+      const row = retained.find(item => item[0] === group.recordIds[0]), file = path.join(renewal, "daily-" + group.index + ".html");
+      fs.writeFileSync(file, page(row[3], row[4]), { flag: "wx", mode: 0o600 }); table[group.sourceUrl] = { file };
+    }
+    fs.writeFileSync(pageTable, JSON.stringify(table) + "\n", { flag: "wx", mode: 0o600 });
+    const artifacts = {};
+    const add = file => { artifacts[file] = hash(fs.readFileSync(file)); };
+    for (const file of [manifestFile, descriptorFile, configFile, pageTable, specFile, governed.binding,
+      ...Object.values(table).map(row => row.file), ...Object.values(watcherEnvironment).filter(value => value.startsWith("/"))]) add(file);
+    const walk = (directory, visit) => {
+      for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, item.name);
+        if (item.isDirectory()) walk(file, visit); else { fs.chmodSync(file, 0o600); visit(file); }
+      }
+    };
+    walk(governed.bundle, add);
+    const nativeFiles = {}; walk(f.runtimeRoot, file => { nativeFiles[path.relative(f.runtimeRoot, file)] = hash(fs.readFileSync(file)); });
+    const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
+      testReplayRegistrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-test-candidate-capture.mjs"))),
+      closureSha256: sha256Canonical(nativeFiles), domain: "TEST_RETAINED_PACKAGE_REPLAY_FIXTURE_ONLY" };
+    const anchor = { type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
+      applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
+      stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
+      manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
+      descriptorFile, configFile, watcherEnvironment, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
+      proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier };
+    const contextBody = { ...prepared.context, anchor }; delete contextBody.contextDigest;
+    prepared.context = { ...contextBody, contextDigest: sha256Canonical(contextBody) };
+    scanGeneratedContent("runtime-context.json", JSON.stringify(prepared.context));
+    fs.writeFileSync(prepared.contextPath, JSON.stringify(prepared.context, null, 2) + "\n");
+    verifyCurrent884AnchorArtifacts(prepared.context);
+    f.ledger.close();
+    return { prepared, functionPreparation: preparation.steps, registrationDomain: "TEST_RETAINED_PACKAGE_REPLAY_FIXTURE_ONLY" };
+  } finally { for (const file of ownedGenerated) fs.rmSync(file); }
+}
