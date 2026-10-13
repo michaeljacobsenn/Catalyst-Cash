@@ -129,7 +129,14 @@ if (c.role === "registration-driver") {
       const daily = bindDailyCycleEnvironment({ config, root });
       const promoted = await daily.registerAnchor({ anchor });
       if (promoted.status !== 0) {
+        const readerSource = [a.nativeTestVerifier.root, a.runtimeRoot]
+          .map(root => fs.readFileSync(path.join(root, "lib/record-control.mjs"), "utf8")).join("\n");
+        const publicReasons = [...new Set([...readerSource.matchAll(/"([^"\n]{12,220})"/g)].map(match => match[1])
+          .filter(text => /^[A-Za-z][A-Za-z0-9 ,':;./()-]+$/.test(text) && /record|release|receipt|capture|bridge|artifact|source|watcher|proof/.test(text)
+            && String(promoted.stderr || "").includes(text)))].slice(0, 12);
         console.log("CURRENT884_NATIVE_REGISTRATION_REFUSED " + JSON.stringify({ status: promoted.status,
+          phase: String(promoted.stderr || "").includes("CURRENT884_NATIVE_PREREGISTRATION_READER_REFUSED") ? "AUTHENTICATED_D8_READER" : "ORIGINAL_STAGED_SYNC_TOOL",
+          publicReasons,
           codes: [...new Set(String(promoted.stderr || "").match(/\b(?:RUNTIME_TEST|NATIVE|RECORD|CATALOG|SOURCE|ERR|SCHEMA|TRUST|HOST)_[A-Z0-9_]{2,100}\b/g) || [])].slice(0, 32),
           ledgerStarts: after.starts, readerAccepted: true, bindingCount: 2, promoted: false }));
         throw new Error("ORIGINAL_NATIVE_REGISTRATION_REFUSED");

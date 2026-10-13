@@ -413,6 +413,9 @@ if (anchorRole) {
         const release = record.readCatalogRecordRelease({ ledger, directory: ticket.directory,
           expectedAppCommit: c.tuple.application.commit, now: new Date() });
         if (release.manifest.releaseId !== ticket.releaseId) fail("NATIVE_RELEASE_TICKET_REFUSED");
+      } catch (error) {
+        process.stderr.write("CURRENT884_NATIVE_PREREGISTRATION_READER_REFUSED\\n");
+        throw error;
       } finally { ledger.close(); }
     }
   } finally { reconstructing = false; }
