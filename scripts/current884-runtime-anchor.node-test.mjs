@@ -18,12 +18,14 @@ if (c.role === "scoped-driver") {
   const { produceCurrent884ScopedRuntimePair } = await import("./test-helpers/current884-anchor-fixture.mjs");
   const { issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
   const { runPairedScopedMaintenanceHarness } = await import("./test-helpers/scoped-maintenance-harness.mjs");
-  let ledger;
+  let ledger, phase = "ISSUE_ORIGINAL_PAIR";
   try {
     assert.equal(before.starts, 890); assert.equal(before.phaseStarts.scoped, 0);
     const proof = await produceCurrent884ScopedRuntimePair();
+    phase = "ISSUE_OPAQUE_CAPABILITY";
     const capability = await issueCurrent341ScopedExecution(proof.qualification);
     const protectedRoot = path.join(c.root, "protected-selector"), maintenanceRoot = path.join(c.root, "maintenance");
+    phase = "ORIGINAL_CUTOVER";
     await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
       authorityFile: path.join(c.root, "scoped-execution.json"), expectedCurrentHash: null }, capability);
     const requestFile = path.join(c.root, "scoped-request.json");
@@ -35,6 +37,7 @@ if (c.role === "scoped-driver") {
     const options = verifiedRuntimeLedgerOptions({ runtimePackageRoot: a.runtimeRoot, ledgerOptions: trustPolicies(a.watcherEnvironment) });
     ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), options.ledgerOptions);
     const reports = [];
+    phase = "ORIGINAL_PAIRED_HARNESS";
     const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification,
       pair: { ...proof, ...proof.owner, harnessRoot: c.root },
       requestFile, authorityFile: path.join(c.root, "scoped-execution.json"), maintenanceRoot, protectedRoot,
@@ -61,7 +64,13 @@ if (c.role === "scoped-driver") {
   } catch (error) {
     const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
     const codes = [...new Set(String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [])];
-    console.log("CURRENT884_SCOPED_RUNTIME_REFUSED " + JSON.stringify({ codes, beforeStarts: before.starts,
+    const message = String(error?.message || "");
+    // Plain short original refusal text only: never keys, arbitrary paths or large embedded data.
+    const reason = message.length <= 240 && /^[A-Za-z0-9_ :;.,'()-]+$/.test(message)
+      && !/[A-Za-z0-9_+-]{45,}/.test(message) ? message : "DETAIL_WITHHELD";
+    const locations = [...new Set(String(error?.stack || "").match(/[A-Za-z0-9_.-]+\.mjs:[0-9]+:[0-9]+/g) || [])].slice(0, 6);
+    console.log("CURRENT884_SCOPED_RUNTIME_REFUSED " + JSON.stringify({ codes, phase,
+      issuancePhase: error?.scopedIssuancePhase || null, reason, locations, beforeStarts: before.starts,
       afterStarts: after.starts, phaseStarts: after.phaseStarts, actualNetworkCalls: 0,
       authorizedStarts: 0, counted: false, operationalAuthorization: false }));
     process.exitCode = 78;

@@ -257,7 +257,7 @@ it.runIf(mounted).each(["supervisor", "authority", "argv"])("native %s substitut
 }, 30000);
 
 it("scoped role construction refuses an unprepared owner", () => {
-  assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "scoped-driver"), /SCOPED_ROLE_REFUSED/);
+  assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "scoped-driver"), /SCOPED_(?:ROLE|OWN_PATH)_REFUSED/);
   assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "foreign-role"), /SCOPED_ROLE_REFUSED/);
 });
 it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one honest producer ledger", () => {
@@ -280,3 +280,14 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     assert.equal(receipt.authorizedStarts, 0); assert.equal(receipt.counted, false);
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
+
+it.each(["accessor", "proxy", "foreign-descriptor", "foreign-ledger"])("scoped %s input refuses before private reads", fault => {
+  let calls = 0;
+  const input = { root: "/never-read-this", anchor: { scopedOwner: { profile: "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" } } };
+  if (fault === "accessor") Object.defineProperty(input, "anchor", { get() { calls++; throw new Error("CALLER_GETTER"); } });
+  const supplied = fault === "proxy" ? new Proxy(input, { get() { calls++; throw new Error("CALLER_PROXY"); } }) : input;
+  if (fault === "foreign-descriptor") input.anchor.descriptorFile = "/never-read-this/descriptor.json";
+  if (fault === "foreign-ledger") input.anchor.ledgerPath = "/never-read-this/ledger.jsonl";
+  assert.throws(() => current884ScopedNodeArgs(supplied, "scoped-wrapper"), /SCOPED_OWN_(?:CONTEXT|PATH)_REFUSED/);
+  assert.equal(calls, 0);
+});

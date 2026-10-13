@@ -273,7 +273,36 @@ export async function launchCurrent341ScopedGate(input, role) {
     { cwd: RUNTIME_TEST_ROOT, env, encoding: "utf8", timeout: 240000, maxBuffer: 2 * 1024 * 1024 });
 }
 
+function scopedOwnContext(input) {
+  const seen = new Set();
+  const visit = value => {
+    if (value === null || ["string", "number", "boolean", "undefined"].includes(typeof value)) return;
+    if (typeof value !== "object" || types.isProxy(value) || seen.has(value)
+      || ![Object.prototype, Array.prototype].includes(Object.getPrototypeOf(value))) fail("SCOPED_OWN_CONTEXT_REFUSED");
+    seen.add(value);
+    for (const key of Reflect.ownKeys(value)) {
+      const property = Object.getOwnPropertyDescriptor(value, key);
+      if (typeof key !== "string" || !Object.hasOwn(property, "value")) fail("SCOPED_OWN_CONTEXT_REFUSED");
+      visit(property.value);
+    }
+    seen.delete(value);
+  };
+  visit(input);
+  const c = structuredClone(input), a = c?.anchor, root = c?.root;
+  if (typeof root !== "string" || path.resolve(root) !== root
+    || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || !path.basename(root).startsWith("bounded-offline-current884-")
+    || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false
+    || a?.stageDirectory !== path.join(root, "anchor-stage")
+    || a.runtimeRoot !== path.join(root, "anchor-stage/runtime")
+    || a.descriptorFile !== path.join(root, "anchor-renewal/pilot-environment.json")
+    || a.manifestFile !== path.join(root, "anchor-manifest.json")
+    || a.ledgerPath !== path.join(root, "shared-acquisition-ledger.jsonl")
+    || c.data?.descriptor?.ledgerPath !== a.ledgerPath) fail("SCOPED_OWN_PATH_REFUSED");
+  return c;
+}
 export function current884ScopedNodeArgs(context, role) {
+  context = scopedOwnContext(context);
   if (!["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)
     || context.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("SCOPED_ROLE_REFUSED");
   const base = ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD)];
@@ -286,6 +315,7 @@ export function current884ScopedNodeArgs(context, role) {
     "--expected-app-commit", context.tuple.application.commit, "--max-bundle-age-seconds", "604800"];
 }
 export function current884ScopedEnvironment(context, role) {
+  context = scopedOwnContext(context);
   current884ScopedNodeArgs(context, role);
   const a = context.anchor, env = { ...current884RuntimeEnvironment(context.root),
     ...current884AnchorWatcherEnvironment(context), CC_CURRENT884_SCOPED_ROLE: role,
@@ -298,6 +328,7 @@ export function current884ScopedEnvironment(context, role) {
   return env;
 }
 export function current884ScopedSandboxProfile(context, role) {
+  context = scopedOwnContext(context);
   current884ScopedNodeArgs(context, role);
   if (context.operationalAuthorization !== false || context.authorizedStarts !== 0 || context.counted !== false
     || sha256Canonical(authenticateCurrent884AnchorNullSink()) !== sha256Canonical(context.anchor.nullSinkIdentity))
@@ -305,7 +336,7 @@ export function current884ScopedSandboxProfile(context, role) {
   return current884AccountingSandboxProfile(context.root) + '(allow file-write-data (literal "/dev/null"))';
 }
 export function launchCurrent884ScopedRuntime(prepared) {
-  const c = prepared.context, role = "scoped-driver";
+  const c = scopedOwnContext(prepared.context), role = "scoped-driver";
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(c, role), process.execPath,
     ...current884ScopedNodeArgs(c, role)], { cwd: RUNTIME_TEST_ROOT, env: current884ScopedEnvironment(c, role),
     encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 });

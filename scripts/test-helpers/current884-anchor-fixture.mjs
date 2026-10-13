@@ -393,6 +393,8 @@ export async function authenticateCurrent884ScopedRuntime(root) {
 /** Pure original issuance composition under the fixed child's already authenticated DATA overlay. */
 export async function produceCurrent884ScopedRuntimePair() {
   const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  let phase = "AUTHENTICATE_NATIVE_BINDING";
+  try {
   const binding = await authenticateCurrent884ScopedRuntime(c?.root);
   const a = c.anchor, root = c.root, owner = structuredClone(a.scopedOwner), now = new Date();
   const { verifyCurrent884TestLedgerContinuity } = await import("./current884-test-ledger-continuity.mjs");
@@ -406,6 +408,7 @@ export async function produceCurrent884ScopedRuntimePair() {
     runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: a.manifestDigest, manifestFile: a.manifestFile,
     exactTuple: c.tuple, current341Test: { root, at: c.data.descriptor.fixtureAt,
       basisManifestFile: a.basisManifestFile, basisTupleFile: a.basisTupleFile }, scopedTestOwner: owner };
+  phase = "REBUILD_PRESTAGE_BOOTSTRAP";
   const qualification = await bootstrapScopedQualification(pins);
   const { selector } = await (await import("./scoped-qualification-bootstrap.mjs")).verifiedScopedQualification(qualification);
   const stage = await selector.verifyExecutableSelection(a.stageDirectory);
@@ -416,6 +419,7 @@ export async function produceCurrent884ScopedRuntimePair() {
   const tooling = await native("lib/authenticated-role-tooling.mjs");
   const trustPolicy = { trustStorePath: binding.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
     expectedTrustStoreHash: binding.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 };
+  phase = "LOAD_ORIGINAL_ROLE_CONTEXTS";
   const contexts = Object.fromEntries(["reviewer", "judge"].map(role => [role, tooling.loadOfficialHostSigningContext({
     role, credentialPath: path.join(a.trustDirectory, "official-host-" + role + "-signing-credential.json"),
     trustPolicy, stateRoot: a.stateRoot })]));
@@ -449,9 +453,13 @@ export async function produceCurrent884ScopedRuntimePair() {
   policy.standingPolicy = await signTestStandingPolicy(policy, { now, owner: owner.owner, windowStart: capacity.effectiveFrom,
     windowEnd: capacity.expiresAt, maxRenewals: 1 });
   const { buildA6AuthorityCore, createA6RolePacket, assembleA6AuthorityRequest } = await import("../a6-authority-issuance.mjs");
+  phase = "BUILD_ORIGINAL_AUTHORITY_CORE";
   const core = buildA6AuthorityCore(policy, { now });
+  phase = "ORIGINAL_REVIEWER";
   const reviewerPacket = await createA6RolePacket({ policy, authorityCore: core, role: "reviewer", context: contexts.reviewer, now });
+  phase = "ORIGINAL_JUDGE";
   const judgePacket = await createA6RolePacket({ policy, authorityCore: core, role: "judge", context: contexts.judge, reviewerPacket, now });
+  phase = "ORIGINAL_ASSEMBLY";
   const request = await assembleA6AuthorityRequest({ policy, authorityCore: core, reviewerPacket, judgePacket, now });
   const { signCatalogEnvelope } = await import("../../shared/catalogEnvelopeSignature.js");
   const sign = async (name, keyId, publicPin, value) => {
@@ -461,19 +469,26 @@ export async function produceCurrent884ScopedRuntimePair() {
       fail("SCOPED_PREBOUND_SIGNER_REQUIRED");
     return signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret.toString("base64url") });
   };
+  phase = "SIGN_INDEPENDENT_TEST_PAIR";
   const admission = await sign("admission", roles.appSignerKeyId, owner.admissionKeys[roles.appSignerKeyId], request);
   const execution = await sign("execution", owner.executionKeyId, owner.executionPublicKey, { ...request,
     mode: "OFFLINE_QUALIFICATION", stateRoot: a.stateRoot, roles: { ...roles, appSignerKeyId: owner.executionKeyId },
     offlineTransport: owner.offlineTransport, qualificationPublicKey: owner.executionPublicKey });
   for (const [name, value] of [["admission", admission], ["execution", execution], ["policy", policy]])
     fs.writeFileSync(path.join(root, "scoped-" + name + ".json"), JSON.stringify(value), { flag: "wx", mode: 0o600 });
+  phase = "INITIALIZE_ORIGINAL_FLOORS";
   const { initializeA6AuthorityRevocationFloor } = await import("../a6-authority-revocation-floor.mjs");
   for (const authority of [admission, execution])
     await initializeA6AuthorityRevocationFloor({ root: path.join(authority.stateRoot, "a6-authority-revocations"), authority });
+  phase = "INITIALIZE_ORIGINAL_OWNER";
   const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
   const { initializeScopedOccurrenceState } = await import("../freshness-scoped-occurrence.mjs");
   initializeCalendar(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
   initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
   if (!fs.readFileSync(a.ledgerPath).equals(prefix)) fail("SCOPED_ISSUANCE_APPENDED_START");
   return { qualification, selector, owner, admission, execution, policy, now, prefix };
+  } catch (error) {
+    if (error instanceof Error) error.scopedIssuancePhase = phase;
+    throw error;
+  }
 }
