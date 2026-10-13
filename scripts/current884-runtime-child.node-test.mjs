@@ -42,8 +42,18 @@ if (c.role === "preflight") {
   assert.throws(() => create({ ...settings, campaign: "unrepresented" }), code("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED"));
   assert.throws(() => module.readAcquisitionLedger("/never-open-this/general-ledger"), code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
   assert.throws(() => module.acquisitionState("/never-open-this/general-ledger"), code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
-  assert.throws(() => module.reconcileAccountedCaptures({ ledgerPath: "/never-open-this/general-ledger", qualification: true }),
+  assert.throws(() => module.reconcileAccountedCaptures({ ledgerPath: "/never-open-this/general-ledger", qualification: true, attempts: [] }),
     code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
+  let accessorCalls = 0;
+  for (const field of Object.keys(settings)) {
+    const accessor = { ...settings };
+    Object.defineProperty(accessor, field, { enumerable: true, get() { accessorCalls += 1; return settings[field]; } });
+    assert.throws(() => create(accessor), code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+  }
+  const reconciliation = { ledgerPath, qualification: true, attempts: [] };
+  Object.defineProperty(reconciliation, "ledgerPath", { enumerable: true, get() { accessorCalls += 1; return "/never-open-this"; } });
+  assert.throws(() => module.reconcileAccountedCaptures(reconciliation), code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+  assert.equal(accessorCalls, 0);
   assert.deepEqual(fs.readFileSync(ledgerPath), before);
   // Original registration scheduler records before each offline callback; failures still consume a slot.
   if (!runtime) {
@@ -67,14 +77,30 @@ if (c.role === "preflight") {
     const installation = create(settings);
     try {
       assert.throws(() => https.request("https://evil.example/"), code("RUNTIME_TEST_GENERAL_HOST_REFUSED"));
+      const spoof = { hostname: "evil.example", toString() { accessorCalls += 1; return "https://www.onepay.com/"; } };
+      const targetAccessor = {};
+      Object.defineProperty(targetAccessor, "hostname", { enumerable: true, get() { accessorCalls += 1; return "www.onepay.com"; } });
+      for (const method of ["request", "get"]) {
+        assert.throws(() => https[method]({ hostname: "www.onepay.com" }, { hostname: "evil.example" }),
+          code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+        assert.throws(() => https[method]("https://www.onepay.com/", { hostname: "evil.example" }),
+          code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+        assert.throws(() => https[method](spoof), code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+        assert.throws(() => https[method](targetAccessor), code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+        assert.throws(() => https[method]({ hostname: "www.onepay.com", servername: "evil.example" }),
+          code("RUNTIME_TEST_GENERAL_HOST_REFUSED"));
+        assert.throws(() => https[method]({ hostname: "www.onepay.com", socketPath: "/never-open-this/socket" }),
+          code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+      }
+      assert.equal(accessorCalls, 0);
       assert.throws(() => installation.recordReportedBrowserSeconds(0), code("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED"));
       assert.deepEqual(fs.readFileSync(ledgerPath), before);
       // The fixed denied transport is reached only after the original durable START append.
       await new Promise(resolve => setTimeout(resolve, 600));
-      assert.throws(() => https.request("https://www.onepay.com/credit"), code("RUNTIME_TEST_TRANSPORT_REFUSED"));
+      assert.throws(() => https.request({ hostname: "www.onepay.com", protocol: "https:", port: 443, path: "/credit", method: "GET", servername: "www.onepay.com" }, () => {}), code("RUNTIME_TEST_TRANSPORT_REFUSED"));
       assert.equal(installation.state().starts, opening + 1);
       await new Promise(resolve => setTimeout(resolve, 600));
-      assert.throws(() => https.get("https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"),
+      assert.throws(() => https.get(new URL("https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard")),
         code("RUNTIME_TEST_TRANSPORT_REFUSED"));
       assert.equal(installation.state().starts, opening + 2);
     } finally { installation.restore(); }

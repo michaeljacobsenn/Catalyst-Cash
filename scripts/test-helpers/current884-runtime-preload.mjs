@@ -13,6 +13,7 @@ import childProcess from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
+import { types } from "node:util";
 import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
@@ -148,6 +149,49 @@ if (["source", "runtime", "expiry", "general-source", "general-runtime"].include
     } } });
   }
 }
+// Reject accessors/proxies before reading values; originals receive only this own-data snapshot.
+function ownData(value) {
+  if (!value || types.isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype) {
+    fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value), result = {};
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const property = descriptors[key];
+    if (typeof key !== "string" || !Object.hasOwn(property, "value") || !property.enumerable) {
+      fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+    }
+    Object.defineProperty(result, key, { value: property.value, enumerable: true });
+  }
+  return Object.freeze(result);
+}
+function authenticatedHttpsTarget(target) {
+  if (types.isProxy(target)) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+  let value = target, host;
+  if (typeof target === "string" || (target && Object.getPrototypeOf(target) === URL.prototype)) {
+    if (typeof target !== "string" && Reflect.ownKeys(target).length) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+    let parsed;
+    try { parsed = new URL(typeof target === "string" ? target : URL.prototype.toString.call(target)); }
+    catch { fail("RUNTIME_TEST_GENERAL_HOST_REFUSED"); }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443")) {
+      fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
+    }
+    host = parsed.hostname; value = parsed.href;
+  } else {
+    value = ownData(target); host = value.hostname;
+    const allowed = ["protocol", "hostname", "port", "path", "method", "servername", "headers", "lookup", "timeout"];
+    if (Object.keys(value).some(name => !allowed.includes(name))) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+    if ((value.protocol !== undefined && value.protocol !== "https:")
+      || (value.port !== undefined && value.port !== 443 && value.port !== "443")
+      || (value.servername !== undefined && value.servername !== host)
+      || (value.method !== undefined && value.method !== "GET")
+      || (value.path !== undefined && (typeof value.path !== "string" || !value.path.startsWith("/")))) {
+      fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
+    }
+    if (value.headers !== undefined) value = Object.freeze({ ...value, headers: ownData(value.headers) });
+  }
+  if (!["www.onepay.com", "www.paypal.com"].includes(host)) fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
+  return value;
+}
 // Only fixed general probes can enter these APIs; the real anchor CLI is still closed.
 // Install before transitive imports cache the source ledger. Production bodies/locks remain unchanged.
 for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"),
@@ -158,8 +202,9 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
   };
   const input = (value, kind) => {
-    if (!["general-source", "general-runtime"].includes(role) || !value || Object.getPrototypeOf(value) !== Object.prototype
-      || value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    if (!["general-source", "general-runtime"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    value = ownData(value);
+    if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
     const fields = kind === "installation" ? ["campaign", "ledgerPath", "qualification"]
       : ["attemptId", "campaign", "ledgerPath", "maximumStarts", "qualification"];
     if (Object.keys(value).sort().join("\n") !== fields.sort().join("\n")) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
@@ -179,19 +224,23 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     readAcquisitionLedger(supplied) { ledger(supplied); return actual.readAcquisitionLedger(supplied); },
     acquisitionState(supplied) { ledger(supplied); return actual.acquisitionState(supplied); },
     reconcileAccountedCaptures(value) {
-      if (!value || value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
-      ledger(value.ledgerPath); return actual.reconcileAccountedCaptures(value);
+      value = ownData(value);
+      if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+      if (Object.keys(value).sort().join("\n") !== "attempts\nledgerPath\nqualification"
+        || !Array.isArray(value.attempts) || types.isProxy(value.attempts)) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+      ledger(value.ledgerPath);
+      return actual.reconcileAccountedCaptures({ ledgerPath: value.ledgerPath, attempts: value.attempts });
     },
     installAcquisitionAccounting(value) {
       const installed = actual.installAcquisitionAccounting(input(value, "installation"));
-      const knownHost = target => {
-        let host;
-        try { host = new URL(String(target)).hostname; } catch { host = target?.hostname; }
-        if (!["www.onepay.com", "www.paypal.com"].includes(host)) fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
-      };
       for (const method of ["request", "get"]) {
         const counted = https[method];
-        https[method] = (target, ...args) => { knownHost(target); return counted(target, ...args); };
+        https[method] = (target, ...args) => {
+          if (args.length > 1 || (args.length === 1 && typeof args[0] !== "function")) {
+            fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+          }
+          return counted(authenticatedHttpsTarget(target), ...args);
+        };
         http[method] = () => fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED");
       }
       globalThis.fetch = () => fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED");
