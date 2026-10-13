@@ -123,10 +123,31 @@ it.runIf(mounted).each(["ordinary", "no-loader", "NODE_OPTIONS", "NODE_PATH", "c
     } finally { fs.rmSync(canary); }
   }, 30000);
 
+it.runIf(mounted)("original general scheduler and runtime installation preserve cumulative STARTS and reject false qualification/foreign paths before API I/O", () => {
+  const ledger = originalContext.data.descriptor.ledgerPath, before = fs.readFileSync(ledger);
+  const opening = before.toString("utf8").trim().split("\n").length;
+  const canary = root + "-forbidden.txt";
+  fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+  try {
+    const result = launchCurrent884RuntimeRole(prepared, "general-source");
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const receipts = result.stdout.split("\n").filter(row => row.startsWith("CURRENT884_GENERAL_PROBE "))
+      .map(row => JSON.parse(row.slice("CURRENT884_GENERAL_PROBE ".length)));
+    assert.deepEqual(receipts.map(row => [row.role, row.beforeStarts, row.afterStarts]),
+      [["general-source", opening, opening + 2], ["general-runtime", opening + 2, opening + 4]]);
+    assert.ok(receipts.every(row => row.actualTransportCalls === 0 && row.authorizedStarts === 0 && row.counted === false));
+    assert.deepEqual(fs.readFileSync(ledger).subarray(0, before.length), before);
+    assert.equal(fs.existsSync("/never-open-this/general-ledger"), false);
+    assert.equal(fs.existsSync(ledger + ".lock"), false);
+    console.log(result.stdout);
+  } finally { fs.rmSync(canary); }
+}, 90000);
+
 it.runIf(mounted)("913 operating ceiling refuses before another TEST START while preserving the full884 seed", () => {
   const ledger = originalContext.data.descriptor.ledgerPath, before = fs.readFileSync(ledger);
   // Closed TEST anchor fixtures exercise the boundary; these are not source observations or actual transport starts.
-  const suffix = Array.from({ length: 27 }, () => ({ type: "START", at: new Date().toISOString(),
+  const starts = before.toString("utf8").trim().split("\n").length;
+  const suffix = Array.from({ length: 913 - starts }, () => ({ type: "START", at: new Date().toISOString(),
     campaign: "pilot-record-anchor-capture", host: "www.onepay.com", transport: "https.request" }));
   fs.appendFileSync(ledger, suffix.map(row => JSON.stringify(row) + "\n").join(""));
   const exhausted = fs.readFileSync(ledger), canary = root + "-forbidden.txt";
@@ -137,5 +158,11 @@ it.runIf(mounted)("913 operating ceiling refuses before another TEST START while
     assert.deepEqual(fs.readFileSync(ledger), exhausted);
     assert.deepEqual(exhausted.subarray(0, before.length), before);
     assert.equal(fs.existsSync(ledger + ".lock"), false);
+    for (const role of ["general-source", "general-runtime"]) {
+      const general = launchCurrent884RuntimeRole(prepared, role);
+      assert.notEqual(general.status, 0); assert.match(general.stderr, /RUNTIME_TEST_OPERATING_CEILING_REFUSED/);
+      assert.doesNotMatch(general.stdout, /CURRENT884_GENERAL_PROBE/);
+      assert.deepEqual(fs.readFileSync(ledger), exhausted);
+    }
   } finally { fs.rmSync(canary); }
 });

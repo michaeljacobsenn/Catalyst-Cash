@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import net from "node:net";
+import https from "node:https";
 import crypto from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +26,71 @@ if (c.role === "preflight") {
   });
   console.log("CURRENT884_RUNTIME_PREFLIGHT " + JSON.stringify({ realFsync: true, OSNetworkDenied: true, outsideWriteDenied: true,
     protectedReadDenied: true, authorizedStarts: 0, counted: false }));
+} else if (["general-source", "general-runtime"].includes(c.role)) {
+  const runtime = c.role === "general-runtime";
+  const module = await import(pathToFileURL(path.join(runtime ? c.candidateRoot : RUNTIME_TEST_ROOT,
+    runtime ? "lib/acquisition-grant-ledger.mjs" : "scripts/acquisition-grant-ledger.mjs")).href);
+  const ledgerPath = c.descriptor.ledgerPath, before = fs.readFileSync(ledgerPath);
+  const opening = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.descriptor.fixtureAt }).starts;
+  const code = expected => error => error.code === expected, attemptId = "b".repeat(32);
+  const settings = runtime ? { ledgerPath, campaign: "pilot-record-anchor-capture", qualification: true }
+    : { ledgerPath, campaign: "pilot-real-page-registration-" + attemptId, attemptId, maximumStarts: 2, qualification: true };
+  const create = runtime ? module.installAcquisitionAccounting : module.createAccountedRequestScheduler;
+  assert.throws(() => create({ ...settings, qualification: false }), code("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED"));
+  assert.throws(() => create({ ...settings, ledgerPath: "/never-open-this/general-ledger" }), code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
+  assert.throws(() => create({ ...settings, grant: true }), code("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED"));
+  assert.throws(() => create({ ...settings, campaign: "unrepresented" }), code("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED"));
+  assert.throws(() => module.readAcquisitionLedger("/never-open-this/general-ledger"), code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
+  assert.throws(() => module.acquisitionState("/never-open-this/general-ledger"), code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
+  assert.throws(() => module.reconcileAccountedCaptures({ ledgerPath: "/never-open-this/general-ledger", qualification: true }),
+    code("RUNTIME_TEST_GENERAL_LEDGER_REFUSED"));
+  assert.deepEqual(fs.readFileSync(ledgerPath), before);
+  // Original registration scheduler records before each offline callback; failures still consume a slot.
+  if (!runtime) {
+    const scheduler = create(settings); let callbacks = 0;
+    try {
+      assert.throws(() => scheduler("evil.example", () => { callbacks += 1; }), code("RUNTIME_TEST_GENERAL_HOST_REFUSED"));
+      assert.deepEqual(fs.readFileSync(ledgerPath), before);
+      await scheduler("www.onepay.com", () => {
+        callbacks += 1;
+        assert.equal(module.readAcquisitionLedger(ledgerPath).starts, opening + 1);
+      });
+      await assert.rejects(scheduler("www.paypal.com", () => {
+        callbacks += 1;
+        assert.equal(module.readAcquisitionLedger(ledgerPath).starts, opening + 2);
+        throw new Error("TEST_OFFLINE_ATTEMPT_FAILURE");
+      }), /TEST_OFFLINE_ATTEMPT_FAILURE/);
+      await assert.rejects(scheduler("www.onepay.com", () => { callbacks += 1; }), /allowance.*spent/);
+      assert.equal(callbacks, 2);
+    } finally { scheduler.close(); }
+  } else {
+    const installation = create(settings);
+    try {
+      assert.throws(() => https.request("https://evil.example/"), code("RUNTIME_TEST_GENERAL_HOST_REFUSED"));
+      assert.throws(() => installation.recordReportedBrowserSeconds(0), code("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED"));
+      assert.deepEqual(fs.readFileSync(ledgerPath), before);
+      // The fixed denied transport is reached only after the original durable START append.
+      await new Promise(resolve => setTimeout(resolve, 600));
+      assert.throws(() => https.request("https://www.onepay.com/credit"), code("RUNTIME_TEST_TRANSPORT_REFUSED"));
+      assert.equal(installation.state().starts, opening + 1);
+      await new Promise(resolve => setTimeout(resolve, 600));
+      assert.throws(() => https.get("https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"),
+        code("RUNTIME_TEST_TRANSPORT_REFUSED"));
+      assert.equal(installation.state().starts, opening + 2);
+    } finally { installation.restore(); }
+  }
+  const after = fs.readFileSync(ledgerPath);
+  assert.deepEqual(after.subarray(0, before.length), before);
+  const continuity = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.descriptor.fixtureAt });
+  assert.equal(continuity.starts, opening + 2);
+  console.log("CURRENT884_GENERAL_PROBE " + JSON.stringify({ role: c.role, beforeStarts: opening,
+    afterStarts: continuity.starts, descriptorDigest: c.descriptor.descriptorDigest,
+    productionRuntimeRootHash: c.productionRuntimeRootHash, actualTransportCalls: 0, authorizedStarts: 0, counted: false }));
+  if (!runtime) {
+    const child = spawnSync(process.execPath, current884RuntimeNodeArgs("general-runtime"),
+      { cwd: RUNTIME_TEST_ROOT, env: current884RuntimeEnvironment(c.root), encoding: "utf8", timeout: 30000 });
+    assert.equal(child.status, 0, child.stdout + child.stderr); process.stdout.write(child.stdout);
+  }
 } else {
   const runtime = c.role === "runtime" || c.role === "expiry";
   const module = await import(pathToFileURL(path.join(runtime ? c.candidateRoot : RUNTIME_TEST_ROOT,

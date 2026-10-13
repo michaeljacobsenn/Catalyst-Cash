@@ -23,7 +23,7 @@ import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_A
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
 const role = process.argv[2], file = process.env.CC_CURRENT884_RUNTIME_CONTEXT;
-if (!["preflight", "source", "runtime", "expiry"].includes(role) || process.argv.length !== 3
+if (!["preflight", "source", "runtime", "expiry", "general-source", "general-runtime"].includes(role) || process.argv.length !== 3
   || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY) || process.env.NODE_OPTIONS || process.env.NODE_PATH
   || process.permission || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")
   || !file || !path.isAbsolute(file) || path.basename(file) !== "runtime-context.json") fail("RUNTIME_TEST_ENTRY_REFUSED");
@@ -106,8 +106,8 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
   childProcess[method] = () => fail("RUNTIME_TEST_CHILD_REFUSED");
 }
 childProcess.spawnSync = (executable, args, options) => {
-  if (role !== "source" || executable !== process.execPath
-    || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs("runtime"))
+  if (!["source", "general-source"].includes(role) || executable !== process.execPath
+    || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs(role === "source" ? "runtime" : "general-runtime"))
     || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884RuntimeEnvironment(root),
       encoding: "utf8", timeout: 30000 })) fail("RUNTIME_TEST_CHILD_REFUSED");
   return originalSpawnSync(executable, args, options);
@@ -123,7 +123,7 @@ if (role !== "preflight") {
   }
 }
 syncBuiltinESMExports();
-if (["source", "runtime", "expiry"].includes(role)) {
+if (["source", "runtime", "expiry", "general-source", "general-runtime"].includes(role)) {
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
     path.join(c.candidateRoot, "lib/a6-bounded-watcher-admission.mjs")]) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
@@ -147,6 +147,66 @@ if (["source", "runtime", "expiry"].includes(role)) {
         } };
     } } });
   }
+}
+// Only fixed general probes can enter these APIs; the real anchor CLI is still closed.
+// Install before transitive imports cache the source ledger. Production bodies/locks remain unchanged.
+for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"),
+  path.join(c.candidateRoot, "lib/acquisition-grant-ledger.mjs")]) {
+  const url = pathToFileURL(ledgerFile).href, actual = await import(url);
+  const ledger = supplied => {
+    if (supplied !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_GENERAL_LEDGER_REFUSED");
+    return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
+  };
+  const input = (value, kind) => {
+    if (!["general-source", "general-runtime"].includes(role) || !value || Object.getPrototypeOf(value) !== Object.prototype
+      || value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    const fields = kind === "installation" ? ["campaign", "ledgerPath", "qualification"]
+      : ["attemptId", "campaign", "ledgerPath", "maximumStarts", "qualification"];
+    if (Object.keys(value).sort().join("\n") !== fields.sort().join("\n")) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
+    const continuity = ledger(value.ledgerPath);
+    if (continuity.starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+    if (kind === "installation" && (role !== "general-runtime" || value.campaign !== "pilot-record-anchor-capture")) {
+      fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
+    }
+    if (kind === "scheduler" && (role !== "general-source" || !/^[a-f0-9]{32}$/.test(value.attemptId || "")
+      || value.campaign !== "pilot-real-page-registration-" + value.attemptId
+      || !Number.isSafeInteger(value.maximumStarts) || value.maximumStarts < 1 || value.maximumStarts > 6
+      || continuity.starts + value.maximumStarts > 913)) fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
+    const { qualification: _qualification, ...original } = value;
+    return original;
+  };
+  mock.module(url, { namedExports: { ...actual,
+    readAcquisitionLedger(supplied) { ledger(supplied); return actual.readAcquisitionLedger(supplied); },
+    acquisitionState(supplied) { ledger(supplied); return actual.acquisitionState(supplied); },
+    reconcileAccountedCaptures(value) {
+      if (!value || value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+      ledger(value.ledgerPath); return actual.reconcileAccountedCaptures(value);
+    },
+    installAcquisitionAccounting(value) {
+      const installed = actual.installAcquisitionAccounting(input(value, "installation"));
+      const knownHost = target => {
+        let host;
+        try { host = new URL(String(target)).hostname; } catch { host = target?.hostname; }
+        if (!["www.onepay.com", "www.paypal.com"].includes(host)) fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
+      };
+      for (const method of ["request", "get"]) {
+        const counted = https[method];
+        https[method] = (target, ...args) => { knownHost(target); return counted(target, ...args); };
+        http[method] = () => fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED");
+      }
+      globalThis.fetch = () => fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED");
+      syncBuiltinESMExports();
+      return { ...installed, recordReportedBrowserSeconds() { fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED"); } };
+    },
+    createAccountedRequestScheduler(value) {
+      const scheduler = actual.createAccountedRequestScheduler(input(value, "scheduler"));
+      const guarded = (host, callback) => {
+        if (!["www.onepay.com", "www.paypal.com"].includes(host)) fail("RUNTIME_TEST_GENERAL_HOST_REFUSED");
+        return scheduler(host, callback);
+      };
+      return Object.assign(guarded, scheduler);
+    },
+  } });
 }
 // Importing the transform helper reaches the historical builder's source ledger module: wrappers must precede it.
 const { EXECUTABLE_INPUTS, executableInputSourceBytes } = await import("../disposable-governed-tuple.mjs");

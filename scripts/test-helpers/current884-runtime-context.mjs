@@ -26,7 +26,7 @@ export function current884RuntimeEnvironment(root) {
     CC_CURRENT884_RUNTIME_CONTEXT: path.join(root, "runtime-context.json") };
 }
 export function current884RuntimeNodeArgs(role) {
-  if (!["preflight", "source", "runtime", "expiry"].includes(role)) fail("ROLE_REFUSED");
+  if (!["preflight", "source", "runtime", "expiry", "general-source", "general-runtime"].includes(role)) fail("ROLE_REFUSED");
   return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
     path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_ENTRY), role];
 }
