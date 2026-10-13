@@ -23,7 +23,7 @@ const scopedSources = [HELPER, "scripts/test-helpers/scoped-authority-pair.mjs",
   "scripts/a6-authority-revocation-floor.mjs", "scripts/runtime-patches/bounded-executable/revocation-floor.mjs"];
 const SELECTOR = "scripts/disposable-option-b-protected-selection.mjs";
 const CONTRACT = "scripts/disposable-option-b-installation-contract.mjs";
-const LOCAL = fileURLToPath(new URL("../../", import.meta.url));
+const LOCAL = path.resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const fail = code => { throw new Error(code); };
 function directory(root) {
   if (typeof root !== "string" || path.resolve(root) !== root || fs.realpathSync(root) !== root
