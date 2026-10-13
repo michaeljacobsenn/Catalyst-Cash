@@ -85,9 +85,9 @@ it.runIf(mounted)("original production capture/launcher/accounting evaluates act
     assert.equal(result.status, 0, result.stdout + result.stderr); assert.match(result.stdout, /CURRENT884_ACTUAL_ANCHOR_FULL/);
     const line = result.stdout.split("\n").find(row => row.startsWith("CURRENT884_ACTUAL_ANCHOR_FULL "));
     const receipt = JSON.parse(line.slice("CURRENT884_ACTUAL_ANCHOR_FULL ".length));
-    assert.equal(receipt.beforeStarts, 886); assert.ok(receipt.afterStarts >= 888 && receipt.afterStarts <= 890);
+    assert.ok(receipt.beforeStarts >= 888); assert.ok(receipt.afterStarts >= receipt.beforeStarts + 2 && receipt.afterStarts <= receipt.beforeStarts + 4);
     assert.equal(receipt.proofInstalled, true); assert.equal(receipt.authorizedStarts, 0); assert.equal(receipt.G3Qualified, false);
-    assert.equal(setup.registrationDomain, "TEST_RETAINED_PACKAGE_REPLAY_FIXTURE_ONLY");
+    assert.equal(setup.registrationDomain, "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES");
     console.log(result.stdout);
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 120000);

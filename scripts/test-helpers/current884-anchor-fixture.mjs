@@ -65,6 +65,11 @@ export function verifyCurrent884AnchorArtifacts(context) {
     if (!entry || Object.keys(entry).join() !== "file" || !row
       || !protectedFile(root, entry.file).equals(page(row[3], row[4]))) fail("RETAINED_PAGE_CHANGED");
   }
+  const registrationTable = JSON.parse(protectedFile(root, a.registrationPageTable));
+  for (const group of pilot.sourceGroups) {
+    const row = retained.find(item => item[0] === group.recordIds[0]), entry = registrationTable[group.sourceUrl];
+    if (!entry || !protectedFile(root, entry.file).equals(page(row[1], row[2]))) fail("REGISTRATION_PAGE_CHANGED");
+  }
   return { pilot, descriptor, config };
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
@@ -107,20 +112,18 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const { buildPilotBootstrapRecordRelease, pilotGuidance } = await import("../freshness-pilot-bootstrap.mjs");
     const appPlan = await buildCatalogRecordWatchPlan({ root: applicationRoot, generatedAt: now });
     const reconciliationVersion = (await native("lib/record-denominator-reconciliation.mjs")).RECORD_DENOMINATOR_RECONCILIATION_VERSION;
-    const { createDisposableNativeRewards, prepareDisposableNativeRegistry } = await import("./disposable-native-rewards.mjs");
+    const { createDisposableNativeRewards } = await import("./disposable-native-rewards.mjs");
     const { provisionedHostTrust } = await import("./provisioned-host-trust.mjs");
     const { validatePilotProofSpec } = await import("../freshness-pilot-proof-spec.mjs");
     const spec = validatePilotProofSpec(JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"))));
     let bootstrap;
     const f = await createDisposableNativeRewards({ now, parent: root, selected: pilot.selectedRecords.map(row => row.recordId),
-      historicalInventory: false, testReplayVerifier: true, hostTrustFactory: provisionedHostTrust,
+      historicalInventory: false, testReplayVerifier: false, hostTrustFactory: provisionedHostTrust,
       watcherRuntimePackageRootHash: c.productionRuntimeRootHash,
       registrationPages: Object.fromEntries(retained.map(row => [row[0], page(row[1], row[2])])),
       realPages: Object.fromEntries(retained.map(row => [row[0], page(row[3], row[4])])), proofSpecRecords: spec.records,
       planFactory: ({ hashJson }) => { bootstrap = buildPilotBootstrapRecordRelease({ appPlan, manifest: pilot,
         appSnapshotCommit: tuple.application.commit, generatedAt: now, hashJson, reconciliationVersion }); return bootstrap.plan; } });
-    // Existing retained TEST registry is fixture preparation, not Q1/source CLI qualification.
-    await prepareDisposableNativeRegistry(f, now);
     const { buildGovernedPilotRelease } = await import("./governed-pilot-release.mjs");
     const governedRoot = path.join(root, "anchor-governed"); fs.mkdirSync(governedRoot, { mode: 0o700 });
     const governed = await buildGovernedPilotRelease({ runtime: runtimeRoot, root: governedRoot,
@@ -146,13 +149,6 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(root), process.execPath, ...args],
         { cwd: runtimeRoot, env, encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
     };
-    const { prepareScopedPilotStateRoot } = await import("../freshness-pilot-state-root.mjs");
-    const preparation = await prepareScopedPilotStateRoot({ stateRoot: f.stateRoot, runtimeRoot, ledger: f.ledger, invoke,
-      governance: await native("lib/governed-release.mjs"), recordControl: await native("lib/record-control.mjs"),
-      boundedCampaign: await native("lib/bounded-campaign.mjs"), pilotCohort: await native("lib/pilot-cohort-manifest.mjs"), boundedPilot: pilot,
-      releaseBundle: governed.bundle, releaseBinding: governed.binding, recordReleaseDirectory: records,
-      appSnapshotCommit: tuple.application.commit, fullCustody: path.join(root, "unused-full-custody"), sources: f.sources,
-      now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600 });
     const renewal = path.join(root, "anchor-renewal"); fs.mkdirSync(renewal, { mode: 0o700 });
     const { PILOT_ENVIRONMENT_FILE } = await import("../freshness-pilot-environment.mjs");
     const { ANCHOR_RENEWAL_CONFIG } = await import("../freshness-pilot-anchor-renewal.mjs");
@@ -178,16 +174,26 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       environmentModuleSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/freshness-pilot-environment.mjs"))), delegation: null, revocation: null };
     const descriptorFile = path.join(renewal, PILOT_ENVIRONMENT_FILE), configFile = path.join(renewal, ANCHOR_RENEWAL_CONFIG);
     for (const [file, value] of [[descriptorFile, descriptor], [configFile, config]]) fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
-    const pageTable = path.join(renewal, "pages.json"), table = {};
+    const pageTable = path.join(renewal, "pages.json"), table = {}, registrationTable = {};
     for (const group of pilot.sourceGroups) {
       const row = retained.find(item => item[0] === group.recordIds[0]), file = path.join(renewal, "daily-" + group.index + ".html");
       fs.writeFileSync(file, page(row[3], row[4]), { flag: "wx", mode: 0o600 }); table[group.sourceUrl] = { file };
+      const registrationFile = path.join(renewal, "registration-" + group.index + ".html");
+      fs.writeFileSync(registrationFile, page(row[1], row[2]), { flag: "wx", mode: 0o600 });
+      registrationTable[group.sourceUrl] = { file: registrationFile };
     }
     fs.writeFileSync(pageTable, JSON.stringify(table) + "\n", { flag: "wx", mode: 0o600 });
+    const registrationPageTable = path.join(renewal, "registration-pages.json");
+    fs.writeFileSync(registrationPageTable, JSON.stringify(registrationTable) + "\n", { flag: "wx", mode: 0o600 });
+    const registrationMetadata = path.join(renewal, "registration-fixture.json");
+    fs.writeFileSync(registrationMetadata, JSON.stringify({ now, nativeRoot: f.runtimeRoot, manifest: f.manifest,
+      sources: f.sources, recordsBySource: [...f.recordsBySource], rawById: [...f.rawById],
+      trust: { keys: f.trust.keys, provisioned: f.trust.provisioned,
+        trustStoreCanonicalHash: f.trust.trustStoreCanonicalHash } }) + "\n", { flag: "wx", mode: 0o600 });
     const artifacts = {};
     const add = file => { artifacts[file] = hash(fs.readFileSync(file)); };
-    for (const file of [manifestFile, descriptorFile, configFile, pageTable, specFile, governed.binding,
-      ...Object.values(table).map(row => row.file), ...Object.values(watcherEnvironment).filter(value => value.startsWith("/"))]) add(file);
+    for (const file of [manifestFile, descriptorFile, configFile, pageTable, registrationPageTable, registrationMetadata, specFile, governed.binding,
+      ...Object.values(table).map(row => row.file), ...Object.values(registrationTable).map(row => row.file), ...Object.values(watcherEnvironment).filter(value => value.startsWith("/"))]) add(file);
     const walk = (directory, visit) => {
       for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
         const file = path.join(directory, item.name);
@@ -197,20 +203,34 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     walk(governed.bundle, add);
     const nativeFiles = {}; walk(f.runtimeRoot, file => { nativeFiles[path.relative(f.runtimeRoot, file)] = hash(fs.readFileSync(file)); });
     const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
-      testReplayRegistrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-test-candidate-capture.mjs"))),
-      closureSha256: sha256Canonical(nativeFiles), domain: "TEST_RETAINED_PACKAGE_REPLAY_FIXTURE_ONLY" };
+      registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
+      closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
     const anchor = { type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
-      descriptorFile, configFile, watcherEnvironment, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
+      descriptorFile, configFile, watcherEnvironment, registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
       proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier };
     const contextBody = { ...prepared.context, anchor }; delete contextBody.contextDigest;
     prepared.context = { ...contextBody, contextDigest: sha256Canonical(contextBody) };
     scanGeneratedContent("runtime-context.json", JSON.stringify(prepared.context));
     fs.writeFileSync(prepared.contextPath, JSON.stringify(prepared.context, null, 2) + "\n");
     verifyCurrent884AnchorArtifacts(prepared.context);
+    const { launchCurrent884Registration } = await import("./current884-runtime-context.mjs");
+    const canary = root + "-forbidden.txt"; fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+    let registration;
+    try { registration = launchCurrent884Registration(prepared); } finally { fs.rmSync(canary); }
+    if (registration.status !== 0) fail("REGISTRATION_PREREQUISITE_REFUSED:" + registration.stderr);
+    const { prepareScopedPilotStateRoot } = await import("../freshness-pilot-state-root.mjs");
+    const preparation = await prepareScopedPilotStateRoot({ stateRoot: f.stateRoot, runtimeRoot, ledger: f.ledger, invoke,
+      governance: await native("lib/governed-release.mjs"), recordControl: await native("lib/record-control.mjs"),
+      boundedCampaign: await native("lib/bounded-campaign.mjs"), pilotCohort: await native("lib/pilot-cohort-manifest.mjs"), boundedPilot: pilot,
+      releaseBundle: governed.bundle, releaseBinding: governed.binding, recordReleaseDirectory: records,
+      appSnapshotCommit: tuple.application.commit, fullCustody: path.join(root, "unused-full-custody"), sources: f.ledger.db.prepare("SELECT registry_json FROM sources WHERE active=1 ORDER BY source_id").all().map(row => JSON.parse(row.registry_json)),
+      now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600 });
+
     f.ledger.close();
-    return { prepared, functionPreparation: preparation.steps, registrationDomain: "TEST_RETAINED_PACKAGE_REPLAY_FIXTURE_ONLY" };
+    return { prepared, functionPreparation: preparation.steps,
+      registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
   } finally { for (const file of ownedGenerated) fs.rmSync(file); }
 }

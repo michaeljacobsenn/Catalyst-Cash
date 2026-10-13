@@ -7,11 +7,50 @@ import { productionCaptureAttempt, productionCaptureCommand } from "./freshness-
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./test-helpers/current884-test-ledger-continuity.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./test-helpers/current884-anchor-fixture.mjs";
-import { createHash } from "node:crypto";
+import crypto, { createHash } from "node:crypto";
 
 const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-if (!c || c.role !== "anchor-driver" || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
+if (!c || !["registration-driver", "anchor-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
+if (c.role === "registration-driver") {
+  const metadata = JSON.parse(fs.readFileSync(a.registrationMetadata));
+  const native = name => import(pathToFileURL(path.join(metadata.nativeRoot, name)).href);
+  const control = await native("lib/control-plane.mjs"), captures = await native("lib/capture-integrity.mjs");
+  const { trustPolicies } = await import("./freshness-pilot-environment.mjs");
+  const ledger = new control.CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), {
+    clock: () => new Date(), ...trustPolicies(a.watcherEnvironment) });
+  const privateKey = file => {
+    const value = JSON.parse(fs.readFileSync(file));
+    return crypto.createPrivateKey({ key: Buffer.from(value.privateKeyPkcs8Base64, "base64"), type: "pkcs8", format: "der" });
+  };
+  const trust = { ...metadata.trust, reviewerPrivateKey: privateKey(metadata.trust.provisioned.reviewerSigningCredentialPath),
+    judgePrivateKey: privateKey(metadata.trust.provisioned.judgeSigningCredentialPath) };
+  const table = JSON.parse(fs.readFileSync(a.registrationPageTable));
+  const recordsBySource = new Map(metadata.recordsBySource);
+  const registrationPages = Object.fromEntries(metadata.sources.map(source => [recordsBySource.get(source.sourceId)[0].recordId,
+    fs.readFileSync(table[source.urls[0].url].file)]));
+  const fixture = { ...metadata, stateRoot: a.stateRoot, native, control, captures, ledger, trust,
+    recordsBySource, rawById: new Map(metadata.rawById), registrationPages,
+    hostHelper: await native("test/helpers/official-host-auth.mjs"), host: await native("lib/host-attestation.mjs"),
+    approvals: await native("lib/official-host-approval-set.mjs") };
+  const { prepareDisposableNativeRegistry } = await import("./test-helpers/disposable-native-rewards.mjs");
+  const { captureReviewedRegistration } = await import("./freshness-pilot-registration-capture.mjs");
+  const ingress = await native("lib/candidate-capture.mjs");
+  try {
+    await prepareDisposableNativeRegistry(fixture, new Date().toISOString(), { registrationIngress: async ({ source, sourceUrl, registrationPolicyHash }) => {
+      const captured = await captureReviewedRegistration({ ingress, runtimeLedger: ledger, source, url: sourceUrl.url, registrationPolicyHash,
+        acquisitionLedgerPath: a.ledgerPath, journalDirectory: path.join(c.root, "registration-journal"),
+        authorizations: [{ approvalReference: "TEST-fixed-current884-anchor-registration", sourceUrl: sourceUrl.url,
+          registrationPolicyHash, maximumStarts: 6, expiresAt: c.data.descriptor.fixtureExpiresAt }] });
+      if (captured.error || !captured.citation) throw new Error("REGISTRATION_CAPTURE_REFUSED:" + captured.error);
+      return captured.citation;
+    } });
+    console.log("CURRENT884_ANCHOR_REGISTRATION " + JSON.stringify({ contextDigest: c.contextDigest,
+      sourceCount: fixture.sources.length, domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES",
+      starts: verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts,
+      authorizedStarts: 0, counted: false, Q1CLIQualified: false }));
+  } finally { ledger.close(); }
+} else {
 const native = name => import(pathToFileURL(path.join(a.runtimeRoot, name)).href);
 const { openVerifiedRuntimeLedger } = await native("lib/runtime-ledger.mjs");
 const { trustPolicies } = await import("./freshness-pilot-environment.mjs");
@@ -40,3 +79,4 @@ try {
     actualNetworkCalls: 0, authorizedStarts: 0, counted: false, operationalAuthorization: false,
     G2SourceCLIQualified: false, Q1Qualified: false, scopedQualified: false, G3Qualified: false }));
 } finally { ledger.close(); }
+}

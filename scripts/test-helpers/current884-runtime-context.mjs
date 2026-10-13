@@ -94,13 +94,13 @@ export function runCurrent884RuntimeProbes(prepared) {
 // No generic child vectors: these are reconstructed from the fixed anchor fixture only.
 export const RUNTIME_ANCHOR_ENTRY = "scripts/current884-runtime-anchor.node-test.mjs";
 export function current884AnchorEnvironment(context, role) {
-  if (!["anchor-driver", "anchor"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
+  if (!["registration-driver", "anchor-driver", "anchor"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   const a = context.anchor;
   const proofPath = role === "anchor"
     ? JSON.parse(fs.readFileSync(path.join(context.root, "anchor-child-ticket.json"))).proofPath : a.proofPath;
   return { ...current884RuntimeEnvironment(context.root), ...a.watcherEnvironment,
     CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
-    ANCHOR_PAGE_NETWORK: a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
+    ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
     CC_ACQUISITION_LEDGER: a.ledgerPath, CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(a.runtimeRoot, "lib/acquisition-grant-ledger.mjs"),
     CATALYST_ANCHOR_CAMPAIGN: "pilot-record-anchor-capture", CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath,
     CATALYST_ANCHOR_MAXIMUM_STARTS: "4" };
@@ -113,6 +113,8 @@ export function current884AnchorCaptureArgs(context) {
     "--maximum-starts", "4"];
 }
 export function current884AnchorNodeArgs(context, role) {
+  if (role === "registration-driver") return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
+    "--import", path.join(RUNTIME_TEST_ROOT, "scripts/test-helpers/anchor-page-network.mjs"), path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
   if (role === "anchor-driver") return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
     path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), "anchor-driver"];
   if (role !== "anchor" || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
@@ -126,4 +128,10 @@ export function launchCurrent884Anchor(prepared) {
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(c.root), process.execPath,
     ...current884AnchorNodeArgs(c, "anchor-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "anchor-driver"), encoding: "utf8", timeout: 90000, maxBuffer: 2 * 1024 * 1024 });
+}
+export function launchCurrent884Registration(prepared) {
+  const c = prepared.context;
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(c.root), process.execPath,
+    ...current884AnchorNodeArgs(c, "registration-driver")], { cwd: RUNTIME_TEST_ROOT,
+    env: current884AnchorEnvironment(c, "registration-driver"), encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
 }

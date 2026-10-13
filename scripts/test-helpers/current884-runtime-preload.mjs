@@ -34,7 +34,7 @@ if (!anchorRole) {
     || process.argv[1] !== path.join(ROOT, RUNTIME_TEST_ENTRY)
     || process.execArgv.join("\0") !== current884RuntimeNodeArgs(role).slice(0, 3).join("\0")) fail("RUNTIME_TEST_ENTRY_REFUSED");
   if (sha256Canonical(process.env) !== sha256Canonical(current884RuntimeEnvironment(root))) fail("RUNTIME_TEST_ENV_REFUSED");
-} else if (!["anchor-driver", "anchor"].includes(role)) fail("RUNTIME_TEST_ENTRY_REFUSED");
+} else if (!["registration-driver", "anchor-driver", "anchor"].includes(role)) fail("RUNTIME_TEST_ENTRY_REFUSED");
 function privateBytes(target, mode) {
   const stat = fs.lstatSync(target);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
@@ -55,7 +55,7 @@ if (anchorRole) {
       || typeof ticket.proofPath !== "string" || path.dirname(ticket.proofPath) !== path.dirname(c.anchor.proofPath)
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(ticket.proofPath))) fail("RUNTIME_TEST_ENTRY_REFUSED");
   }
-  const args = current884AnchorNodeArgs(c, role), entryIndex = role === "anchor" ? 7 : 3;
+  const args = current884AnchorNodeArgs(c, role), entryIndex = role === "anchor" ? 7 : role === "registration-driver" ? 5 : 3;
   if (sha256Canonical(process.execArgv) !== sha256Canonical(args.slice(0, entryIndex))
     || sha256Canonical(process.argv.slice(1)) !== sha256Canonical(args.slice(entryIndex))
     || sha256Canonical(process.env) !== sha256Canonical(current884AnchorEnvironment(c, role))) fail("RUNTIME_TEST_ENTRY_REFUSED");
@@ -170,7 +170,7 @@ if (role !== "preflight") {
   }
 }
 syncBuiltinESMExports();
-if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver"].includes(role)) {
+if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor", "anchor-driver", "registration-driver"].includes(role)) {
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
     ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
@@ -248,10 +248,13 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
   };
   const input = (value, kind) => {
-    if (!["general-source", "general-runtime", "anchor"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+    if (!["general-source", "general-runtime", "anchor", "registration-driver"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
     value = ownData(value);
-    if (role === "anchor") {
-      if (kind !== "installation" || ledgerFile !== path.join(c.anchor.runtimeRoot, "lib/acquisition-grant-ledger.mjs")
+    if (role === "anchor" || role === "registration-driver") {
+      if (role === "registration-driver") {
+        if (kind !== "scheduler" || ledgerFile !== path.join(ROOT, "scripts/acquisition-grant-ledger.mjs")
+          || Object.hasOwn(value, "qualification")) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
+      } else if (kind !== "installation" || ledgerFile !== path.join(c.anchor.runtimeRoot, "lib/acquisition-grant-ledger.mjs")
         || Object.hasOwn(value, "qualification")) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
       // This omission is admitted only by the authenticated exact run.mjs role; no caller flag selects it.
       value = Object.freeze({ ...value, qualification: true });
@@ -264,7 +267,7 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     if (kind === "installation" && (!["general-runtime", "anchor"].includes(role) || value.campaign !== "pilot-record-anchor-capture")) {
       fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
     }
-    if (kind === "scheduler" && (role !== "general-source" || typeof value.attemptId !== "string"
+    if (kind === "scheduler" && (!["general-source", "registration-driver"].includes(role) || typeof value.attemptId !== "string"
       || !/^[a-f0-9]{32}$/.test(value.attemptId)
       || value.campaign !== "pilot-real-page-registration-" + value.attemptId
       || !Number.isSafeInteger(value.maximumStarts) || value.maximumStarts < 1 || value.maximumStarts > 6
@@ -277,6 +280,7 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     acquisitionState(supplied) { ledger(supplied); return actual.acquisitionState(supplied); },
     reconcileAccountedCaptures(value) {
       value = ownData(value);
+      if (role === "registration-driver" && !Object.hasOwn(value, "qualification")) value = Object.freeze({ ...value, qualification: true });
       if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
       if (Object.keys(value).sort().join("\n") !== "attempts\nledgerPath\nqualification"
         || !Array.isArray(value.attempts) || types.isProxy(value.attempts)) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
