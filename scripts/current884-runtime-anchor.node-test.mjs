@@ -39,7 +39,8 @@ if (c.role === "scoped-driver") {
     const reports = [];
     phase = "ORIGINAL_PAIRED_HARNESS";
     const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification,
-      pair: { ...proof, ...proof.owner, harnessRoot: c.root },
+      pair: { admission: proof.admission, execution: proof.execution, policy: proof.policy,
+        ...proof.owner, harnessRoot: c.root, now: proof.now },
       requestFile, authorityFile: path.join(c.root, "scoped-execution.json"), maintenanceRoot, protectedRoot,
       stageDirectory: a.stageDirectory,
       compiler: { catalogLedger: ledger, nativeRuntimeRoot: a.nativeTestVerifier.root,
