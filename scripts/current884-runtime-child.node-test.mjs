@@ -57,6 +57,12 @@ if (c.role === "preflight") {
   assert.deepEqual(fs.readFileSync(ledgerPath), before);
   // Original registration scheduler records before each offline callback; failures still consume a slot.
   if (!runtime) {
+    let coerced = 0;
+    for (const attempt of [{ toString() { coerced += 1; return attemptId; } },
+      { [Symbol.toPrimitive]() { coerced += 1; return attemptId; } }, [attemptId]]) {
+      assert.throws(() => create({ ...settings, attemptId: attempt }), code("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED"));
+    }
+    assert.equal(coerced, 0); assert.deepEqual(fs.readFileSync(ledgerPath), before);
     const scheduler = create(settings); let callbacks = 0;
     try {
       assert.throws(() => scheduler("evil.example", () => { callbacks += 1; }), code("RUNTIME_TEST_GENERAL_HOST_REFUSED"));

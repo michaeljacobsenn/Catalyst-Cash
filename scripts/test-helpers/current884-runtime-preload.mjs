@@ -213,7 +213,8 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
     if (kind === "installation" && (role !== "general-runtime" || value.campaign !== "pilot-record-anchor-capture")) {
       fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
     }
-    if (kind === "scheduler" && (role !== "general-source" || !/^[a-f0-9]{32}$/.test(value.attemptId || "")
+    if (kind === "scheduler" && (role !== "general-source" || typeof value.attemptId !== "string"
+      || !/^[a-f0-9]{32}$/.test(value.attemptId)
       || value.campaign !== "pilot-real-page-registration-" + value.attemptId
       || !Number.isSafeInteger(value.maximumStarts) || value.maximumStarts < 1 || value.maximumStarts > 6
       || continuity.starts + value.maximumStarts > 913)) fail("RUNTIME_TEST_GENERAL_CAMPAIGN_REFUSED");
