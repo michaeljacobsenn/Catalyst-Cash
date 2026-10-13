@@ -97,9 +97,10 @@ try {
     openingStarts: result.proof.openingStarts, afterStarts: after.starts, maximumStarts: result.proof.maximumStarts,
     capRefusals: result.proof.capRefusals?.length, status: result.status, runtimeExitCode: result.runtimeExitCode,
     activeSources: ledger.db.prepare("SELECT count(*) AS count FROM sources WHERE active=1").get().count,
-    observations: ledger.db.prepare("SELECT status,evidence_json FROM observations WHERE attempt_id=(SELECT attempt_id FROM attempts WHERE run_kind=\'FULL\' ORDER BY started_at DESC LIMIT 1)").all()
-      .map(row => ({ status: row.status, codes: [...new Set(row.evidence_json.match(/\\b(?:FETCH|RECORD|ACQUISITION|HOST|SOURCE|CONTROL|BOUNDARY|CATALOG|FULL|RELEASE|RUNTIME_TEST)_[A-Z0-9_]{2,80}\\b/g) || [])] })),
-    runtimeCodes: [...new Set((result.stdout + result.stderr).match(/\\b(?:FETCH|RECORD|ACQUISITION|HOST|SOURCE|CONTROL|BOUNDARY|CATALOG|FULL|RELEASE|RUNTIME_TEST)_[A-Z0-9_]{2,80}\\b/g) || [])],
+    observations: ledger.db.prepare("SELECT status,evidence_json FROM observations WHERE attempt_id=(SELECT attempt_id FROM attempts WHERE run_kind='FULL' ORDER BY started_at DESC LIMIT 1)").all()
+      .map(row => ({ status: row.status, codes: [...new Set((JSON.parse(row.evidence_json).passes || [])
+        .flatMap(pass => (pass.failures || []).map(failure => failure.code)).filter(code => typeof code === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(code)))] })),
+    runtimeCodes: [...new Set((result.stdout + result.stderr).match(/\b(?:FETCH|RECORD|ACQUISITION|HOST|SOURCE|CONTROL|BOUNDARY|CATALOG|FULL|RELEASE|RUNTIME_TEST)_[A-Z0-9_ ]{2,80}\b/g) || [])],
   }));
   const metered = assertAnchorCaptureMetered({ ledgerPath: a.ledgerPath, beforeBytesSha256: beforeSha256,
     expectedSourceCount: 2, expectedHosts: config.expectedHosts, maximumStarts: 4 });
