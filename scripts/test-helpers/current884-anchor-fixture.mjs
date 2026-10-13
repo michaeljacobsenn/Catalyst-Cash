@@ -266,9 +266,17 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
         return typeof value;
       };
       const reportText = JSON.stringify(report);
+      const contextText = JSON.stringify(prepared.context);
+      const assignmentName = column => {
+        const prefix = contextText.slice(Math.max(0, column - 1000), column - 1);
+        const key = /("(?:[^"\\\\]|\\\\.)*")\\s*$/.exec(prefix.slice(0, prefix.lastIndexOf(":")));
+        if (!key) return "UNAVAILABLE";
+        const name = JSON.parse(key[1]);
+        return name.startsWith(root + path.sep) ? path.relative(root, name) : name;
+      };
       const safe = { status, summary: report.summary,
         locations: (report.findings || report.diagnostics || []).map(item => ({
-          code: item.code, ruleId: item.ruleId, shape: shape(item),
+          code: item.code, ruleId: item.ruleId, shape: shape(item), assignmentName: assignmentName(item.startColumn),
         })),
         matchedArtifactPaths: Object.entries(prepared.context.anchor.artifacts)
           .filter(([, pin]) => reportText.includes(pin)).map(([file]) => path.relative(root, file)),
