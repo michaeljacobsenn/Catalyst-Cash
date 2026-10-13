@@ -191,7 +191,10 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       trust: { keys: f.trust.keys, provisioned: f.trust.provisioned,
         trustStoreCanonicalHash: f.trust.trustStoreCanonicalHash } }) + "\n", { flag: "wx", mode: 0o600 });
     const artifacts = {};
-    const add = file => { artifacts[file] = hash(fs.readFileSync(file)); };
+    const add = file => {
+      if (!file.startsWith(root + path.sep) || fs.realpathSync(file) !== file) fail("FIXTURE_ARTIFACT_PATH_REFUSED");
+      fs.chmodSync(file, 0o600); artifacts[file] = hash(fs.readFileSync(file));
+    };
     for (const file of [manifestFile, descriptorFile, configFile, pageTable, registrationPageTable, registrationMetadata, specFile, governed.binding,
       ...Object.values(table).map(row => row.file), ...Object.values(registrationTable).map(row => row.file), ...Object.values(watcherEnvironment).filter(value => value.startsWith("/"))]) add(file);
     const walk = (directory, visit) => {
