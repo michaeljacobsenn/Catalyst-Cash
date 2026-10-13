@@ -25,6 +25,22 @@ if (c.role === "scoped-driver") {
     phase = "ISSUE_OPAQUE_CAPABILITY";
     const capability = await issueCurrent341ScopedExecution(proof.qualification);
     const protectedRoot = path.join(c.root, "protected-selector"), maintenanceRoot = path.join(c.root, "maintenance");
+    const rawSelector = await import(pathToFileURL(path.join(c.implementationRoot, "scripts/disposable-option-b-protected-selection.mjs")).href);
+    const refusal = expected => error => String(error?.message || "").includes(expected);
+    const { a6UnsignedAuthorityHash } = await import("../shared/a6AuthorityRevocation.js");
+    const executionHash = await a6UnsignedAuthorityHash(proof.execution);
+    const unclaimed = { claim: null, authorityHash: executionHash };
+    for (const fake of [undefined, {}, JSON.parse(JSON.stringify(capability))])
+      await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot, unclaimed, fake),
+        refusal("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED"));
+    const foreignHelper = await import("./test-helpers/scoped-qualification-bootstrap.mjs?foreign-runtime-capability");
+    await assert.rejects(foreignHelper.resolveCurrent341ScopedExecution(capability, "supervised", [protectedRoot, unclaimed]),
+      refusal("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED"));
+    await assert.rejects(rawSelector.supervisedExecutableSelection(path.join(c.root, "foreign-selector"), unclaimed, capability),
+      refusal("SCOPED_TEST_OPERATION_REFUSED"));
+    await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot, unclaimed, capability),
+      refusal("SCOPED_TEST_DURABLE_CLAIM_REQUIRED"));
+    assert.deepEqual(fs.readFileSync(a.ledgerPath), proof.prefix);
     phase = "ORIGINAL_CUTOVER";
     await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
       authorityFile: path.join(c.root, "scoped-execution.json"), expectedCurrentHash: null }, capability);
@@ -46,6 +62,14 @@ if (c.role === "scoped-driver") {
       compiler: { catalogLedger: ledger, nativeRuntimeRoot: a.nativeTestVerifier.root,
         releaseDirectory: descriptor.anchors.currentDirectory },
       reportScoped: async report => { reports.push(structuredClone(report)); return { ok: true }; } });
+    assert.equal(result.outcome.result.code, 0);
+    assert.equal(result.outcome.status, "COMPLETED");
+    assert.equal(reports.length, 1); assert.equal(reports[0].denominator, 339);
+    const completedBytes = fs.readFileSync(a.ledgerPath);
+    await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot,
+      { claim: result.claim, authorityHash: executionHash }, capability),
+      refusal("SCOPED_TEST_DURABLE_CLAIM_REQUIRED"));
+    assert.deepEqual(fs.readFileSync(a.ledgerPath), completedBytes);
     const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
     const processFile = path.join(c.root, "scoped-processes.jsonl");
     const children = fs.existsSync(processFile) ? fs.readFileSync(processFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
@@ -56,8 +80,10 @@ if (c.role === "scoped-driver") {
       implementationCommit: c.tuple.implementation.commit, applicationCommit: c.tuple.application.commit,
       selectionHash: a.selectionHash, stagedProductionRuntimeRootHash: a.runtimeRootHash,
       executingTestDataOverlay: c.runtimeOverlay, beforeStarts: before.starts, afterStarts: after.starts,
-      phaseStarts: after.phaseStarts, groupStarts: after.groupStarts, children, code: result.code,
-      occurrenceStatus: result.status, compiled: result.compiled ? { accounting: result.compiled.accounting,
+      phaseStarts: after.phaseStarts, groupStarts: after.groupStarts, children, code: result.outcome.result.code,
+      occurrenceStatus: result.outcome.status, attemptId: result.execution.attemptId,
+      authorityEvidence: result.execution.authorityEvidence,
+      reportDenominator: reports[0].denominator, capabilityRefusals: { beforeClaim: 6, afterCompletion: 1 }, compiled: result.compiled ? { accounting: result.compiled.accounting,
         nativeOutcomes: result.compiled.nativeOutcomes, inventory: result.compiled.recordInventory } : null,
       reported: reports.length, actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0,
       counted: false, Q1Qualified: false, G2SourceCLIQualified: false, G3Qualified: false,

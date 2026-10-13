@@ -10,7 +10,7 @@ import { beforeAll, afterAll, it } from "vitest";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884RuntimeContext, runCurrent884RuntimeProbes, launchCurrent884Anchor,
-  launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
+  launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile, current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./test-helpers/current884-accounting-context.mjs";
@@ -260,6 +260,22 @@ it("scoped role construction refuses an unprepared owner", () => {
   assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "scoped-driver"), /SCOPED_(?:ROLE|OWN_PATH)_REFUSED/);
   assert.throws(() => current884ScopedNodeArgs({ anchor: {} }, "foreign-role"), /SCOPED_ROLE_REFUSED/);
 });
+it.runIf(mounted && scopedOnly).each(["ordinary", "NODE_OPTIONS", "NODE_PATH", "foreign-argv", "foreign-cwd", "extra-env"])(
+  "scoped fixed %s startup refuses without consumption", fault => {
+    const before = fs.readFileSync(original.data.descriptor.ledgerPath);
+    const args = current884ScopedNodeArgs(original, "scoped-driver"), env = current884ScopedEnvironment(original, "scoped-driver");
+    if (fault === "NODE_OPTIONS") env.NODE_OPTIONS = "--no-warnings";
+    if (fault === "NODE_PATH") env.NODE_PATH = "/never-use-this";
+    if (fault === "extra-env") env.CC_TEST_ESCAPE = "1";
+    if (fault === "foreign-argv") args.push("--qualification");
+    canary();
+    try {
+      const result = fault === "ordinary" ? spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: "utf8", timeout: 30000 })
+        : spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(original, "scoped-driver"),
+          process.execPath, ...args], { cwd: fault === "foreign-cwd" ? "/" : ROOT, env, encoding: "utf8", timeout: 30000 });
+      assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
+    } finally { fs.rmSync(root + "-forbidden.txt"); }
+  }, 30000);
 it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one honest producer ledger", () => {
   canary();
   try {
@@ -277,6 +293,11 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     assert.equal(receipt.beforeStarts, 890); assert.equal(receipt.afterStarts, 892);
     assert.deepEqual(receipt.groupStarts, [1, 1]);
     assert.deepEqual(receipt.children.map(row => row.role), ["scoped-wrapper", "scoped-run"]);
+    assert.equal(receipt.code, 0); assert.equal(receipt.occurrenceStatus, "COMPLETED");
+    assert.equal(receipt.reportDenominator, 339);
+    assert.deepEqual(receipt.capabilityRefusals, { beforeClaim: 6, afterCompletion: 1 });
+    assert.equal(receipt.compiled.accounting.recordDenominator, 341);
+    assert.equal(receipt.compiled.accounting.eligibleRecordCount, 2);
     assert.equal(receipt.authorizedStarts, 0); assert.equal(receipt.counted, false);
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
