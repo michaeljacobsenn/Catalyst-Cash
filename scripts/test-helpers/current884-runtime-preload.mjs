@@ -408,7 +408,11 @@ if (anchorRole) {
       const control = await import(pathToFileURL(path.join(c.anchor.nativeTestVerifier.root, "lib/control-plane.mjs")).href);
       const record = await import(pathToFileURL(path.join(c.anchor.nativeTestVerifier.root, "lib/record-control.mjs")).href);
       const { trustPolicies } = await import("../freshness-pilot-environment.mjs");
-      const ledger = new control.CatalogLedger(path.join(c.anchor.stateRoot, "catalog-control.sqlite"), { ...trustPolicies(c.anchor.watcherEnvironment) });
+      const { verifiedRuntimeLedgerOptions } = await import(pathToFileURL(path.join(c.anchor.runtimeRoot, "lib/runtime-ledger.mjs")).href);
+      const verifiedOptions = verifiedRuntimeLedgerOptions({ runtimePackageRoot: c.anchor.runtimeRoot,
+        ledgerOptions: trustPolicies(c.anchor.watcherEnvironment) });
+      if (verifiedOptions.runtimePackageIntegrity.rootHash !== c.anchor.runtimeRootHash) fail("NATIVE_WATCHER_ROOT_BINDING_REFUSED");
+      const ledger = new control.CatalogLedger(path.join(c.anchor.stateRoot, "catalog-control.sqlite"), verifiedOptions.ledgerOptions);
       try {
         const release = record.readCatalogRecordRelease({ ledger, directory: ticket.directory,
           expectedAppCommit: c.tuple.application.commit, now: new Date() });

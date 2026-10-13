@@ -130,7 +130,8 @@ if (c.role === "registration-driver") {
       const promoted = await daily.registerAnchor({ anchor });
       if (promoted.status !== 0) {
         const readerSource = [a.nativeTestVerifier.root, a.runtimeRoot]
-          .map(root => fs.readFileSync(path.join(root, "lib/record-control.mjs"), "utf8")).join("\n");
+          .flatMap(root => ["lib/record-control.mjs", "lib/record-release-proof-auth.mjs"]
+            .map(name => fs.readFileSync(path.join(root, name), "utf8"))).join("\n");
         const publicReasons = [...new Set([...readerSource.matchAll(/"([^"\n]{12,220})"/g)].map(match => match[1])
           .filter(text => /^[A-Za-z][A-Za-z0-9 ,':;./()-]+$/.test(text) && /record|release|receipt|capture|bridge|artifact|source|watcher|proof/.test(text)
             && String(promoted.stderr || "").includes(text)))].slice(0, 12);
@@ -145,7 +146,10 @@ if (c.role === "registration-driver") {
       assert.equal(promoted.promotedTo, descriptor.anchors.currentDirectory);
       const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);
       const { CatalogLedger } = await native("lib/control-plane.mjs");
-      const ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), trustPolicies(a.watcherEnvironment));
+      const { verifiedRuntimeLedgerOptions } = await import(pathToFileURL(path.join(a.runtimeRoot, "lib/runtime-ledger.mjs")).href);
+      const verifiedOptions = verifiedRuntimeLedgerOptions({ runtimePackageRoot: a.runtimeRoot, ledgerOptions: trustPolicies(a.watcherEnvironment) });
+      assert.equal(verifiedOptions.runtimePackageIntegrity.rootHash, a.runtimeRootHash);
+      const ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), verifiedOptions.ledgerOptions);
       try {
         const { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewardsConsumerReceipt } =
           await import("./rewards-native-record-consumer-compiler.mjs");
