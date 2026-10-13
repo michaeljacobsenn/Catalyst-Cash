@@ -174,6 +174,26 @@ if (c.role === "scoped-gate-preflight") {
     }
     sameLedger();
   });
+  await test("schema3 TWO capacity refuses approved TEN scope before any claim, executor or report", async () => {
+    const { A6_PILOT_SCOPES } = await import("../shared/a6PilotScopes.js");
+    const now = new Date().toISOString(), root = path.join(c.root, "maintenance");
+    const assignment = { selectionHash: c.gate.selectionHash, cohort: pair.owner.cohort, stageRoot: fixed.root };
+    const admitted = await admitAuthenticatedScopedOccurrence({ assignment, owner: pair.owner.owner, ownerEpoch: 1, now,
+      trusted: { authority: pair.admission, policy: pair.policy, pinnedKeys: pair.owner.admissionKeys,
+        floorRoot: path.join(pair.admission.stateRoot, "a6-authority-revocations"), cohort: pair.owner.cohort } });
+    const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds].sort();
+    const before = fs.readFileSync(path.join(root, "scoped-occurrences.json"));
+    let executed = 0, reports = 0;
+    // Deliberately forged NEGATIVE compact projection, never used for positive admission.
+    const wrong = { ...admitted.authority, cohortHash: hash(Buffer.from(JSON.stringify(cohort))) };
+    await assert.rejects(runScopedOccurrence({ root, owner: pair.owner.owner, epoch: 1, now,
+      assignment: { ...assignment, cohort }, authority: wrong, admissionAuthorityHash: admitted.authorityHash,
+      authorityEvidence: evidence, execute: async () => { executed++; }, report: async () => { reports++; } }),
+      /a6_allocation_capacity_binding_invalid/);
+    assert.equal(executed, 0); assert.equal(reports, 0);
+    assert.equal(hash(fs.readFileSync(path.join(root, "scoped-occurrences.json"))), hash(before));
+    sameLedger();
+  });
   await test("original durable CLAIMED row reserves once before awaits and remains consumed after terminal refusal", async () => {
     const now = new Date().toISOString();
     const assignment = { selectionHash: c.gate.selectionHash, cohort: pair.owner.cohort, stageRoot: fixed.root };
