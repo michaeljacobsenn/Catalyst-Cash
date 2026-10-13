@@ -103,10 +103,14 @@ if (c.role === "scoped-gate-preflight") {
     Object.defineProperty(hostileBuffer, "length", { get() { hooks++; return input.length; } });
     for (const bad of [accessor, new Proxy(options, {}), { ...options, input: new Proxy(input, {}) },
       { ...options, input: hostileBuffer }, { ...options, input: Buffer.concat([input, Buffer.from("\n")]) },
-      { ...options, maxBuffer: 1 }, { ...options, shell: true }, { ...options, env: {} }])
+      { ...options, maxBuffer: 1 }, { ...options, shell: true }, { ...options, env: {} },
+      { ...options, [Symbol("unreviewed")]: true }])
       assert.throws(() => childProcess.execFileSync("plutil", args, bad), /GATE_PLIST_REFUSED/);
+    const accessorArgs = Object.defineProperty([...args], "0", { get() { hooks++; return args[0]; } });
+    const extraArgs = Object.defineProperty([...args], "unreviewed", { value: true });
+    const symbolArgs = Object.assign([...args], { [Symbol("unreviewed")]: true });
     for (const bad of [["-convert", "xml1", "-o", "-", "--", "-"],
-      ["-convert", "json", "-o", "-", "--", "/never-open"],
+      ["-convert", "json", "-o", "-", "--", "/never-open"], new Array(6), accessorArgs, extraArgs, symbolArgs,
       new Proxy(args, { get() { hooks++; return ""; } })])
       assert.throws(() => childProcess.execFileSync("plutil", bad, options), /GATE_PLIST_REFUSED|OWN_DATA_REQUIRED/);
     assert.equal(hooks, 0); sameLedger();

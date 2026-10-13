@@ -162,12 +162,21 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
 let reconstructing = false;
 childProcess.execFileSync = (executable, args, options) => {
   if (gateRole && executable === "plutil") {
-    args = ownData(args);
+    if (!Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype)
+      fail("GATE_PLIST_REFUSED");
+    const argv = Object.getOwnPropertyDescriptors(args), count = argv.length.value;
+    if (count !== 6 || Reflect.ownKeys(argv).length !== count + 1) fail("GATE_PLIST_REFUSED");
+    for (let index = 0; index < count; index++) {
+      if (!argv[index] || !Object.hasOwn(argv[index], "value") || typeof argv[index].value !== "string")
+        fail("GATE_PLIST_REFUSED");
+    }
+    args = Array.from({ length: count }, (_, index) => argv[index].value);
     if (sha256Canonical(args) !== sha256Canonical(["-convert", "json", "-o", "-", "--", "-"])
       || !options || typeof options !== "object" || types.isProxy(options)
       || Object.getPrototypeOf(options) !== Object.prototype) fail("GATE_PLIST_REFUSED");
     const descriptors = Object.getOwnPropertyDescriptors(options);
-    if (Reflect.ownKeys(descriptors).sort().join() !== "input,maxBuffer"
+    if (Reflect.ownKeys(descriptors).some(key => typeof key !== "string")
+      || Reflect.ownKeys(descriptors).sort().join() !== "input,maxBuffer"
       || !Object.hasOwn(descriptors.input, "value") || !Object.hasOwn(descriptors.maxBuffer, "value")
       || descriptors.maxBuffer.value !== 32 * 1024 * 1024) fail("GATE_PLIST_REFUSED");
     const supplied = descriptors.input.value;
