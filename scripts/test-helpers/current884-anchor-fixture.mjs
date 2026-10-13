@@ -175,6 +175,11 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       if (!fs.readFileSync(c.data.descriptor.ledgerPath).equals(before)) fail("LOCAL_PREPARATION_APPENDED_START");
       return executed;
     };
+    const { prepareRegistrationBase } = await import("../freshness-pilot-state-root.mjs");
+    const registrationBase = await prepareRegistrationBase({ stateRoot: f.stateRoot, runtimeRoot, ledger: f.ledger, invoke,
+      governance: await native("lib/governed-release.mjs"), control: f.control,
+      releaseBundle: governed.bundle, releaseBinding: governed.binding, appSnapshotCommit: tuple.application.commit,
+      fullCustody: path.join(root, "unused-full-custody"), now: new Date(), maxBundleAgeSeconds: 600 });
     const renewal = path.join(root, "anchor-renewal"); fs.mkdirSync(renewal, { mode: 0o700 });
     const { PILOT_ENVIRONMENT_FILE } = await import("../freshness-pilot-environment.mjs");
     const { ANCHOR_RENEWAL_CONFIG } = await import("../freshness-pilot-anchor-renewal.mjs");
@@ -301,7 +306,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       now: new Date(), maxBundleAgeSeconds: 600, maxRecordReleaseAgeSeconds: 600 });
 
     f.ledger.close();
-    return { prepared, functionPreparation: preparation.steps,
+    return { prepared, registrationBase, functionPreparation: preparation.steps,
       registrationReceipt: registration.stdout.trim(), registrationDomain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
   } finally { for (const file of ownedGenerated) fs.rmSync(file); }
 }
