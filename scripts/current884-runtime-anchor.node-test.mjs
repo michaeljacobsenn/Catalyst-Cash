@@ -128,7 +128,12 @@ if (c.role === "registration-driver") {
       const promotionBefore = fs.readFileSync(a.ledgerPath);
       const daily = bindDailyCycleEnvironment({ config, root });
       const promoted = await daily.registerAnchor({ anchor });
-      if (promoted.status !== 0) throw new Error("ORIGINAL_NATIVE_REGISTRATION_REFUSED");
+      if (promoted.status !== 0) {
+        console.log("CURRENT884_NATIVE_REGISTRATION_REFUSED " + JSON.stringify({ status: promoted.status,
+          codes: [...new Set(String(promoted.stderr || "").match(/\b(?:RUNTIME_TEST|NATIVE|RECORD|CATALOG|SOURCE|ERR|SCHEMA|TRUST|HOST)_[A-Z0-9_]{2,100}\b/g) || [])].slice(0, 32),
+          ledgerStarts: after.starts, readerAccepted: true, bindingCount: 2, promoted: false }));
+        throw new Error("ORIGINAL_NATIVE_REGISTRATION_REFUSED");
+      }
       assert.deepEqual(fs.readFileSync(a.ledgerPath), promotionBefore);
       assert.equal(promoted.promotedTo, descriptor.anchors.currentDirectory);
       const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);

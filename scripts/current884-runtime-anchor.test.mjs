@@ -220,7 +220,7 @@ it.runIf(mounted)("native renewal assembles a NEW metered FULL with original cus
     } else assert.equal(priorStarts, 890, "NATIVE_PREPARATION_PREFIX_CHANGED");
     const opening = fs.readFileSync(original.data.descriptor.ledgerPath);
     const result = launchCurrent884NativeRenewal(prepared);
-    const publicLines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED) /.test(line));
+    const publicLines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED|NATIVE_REGISTRATION_REFUSED) /.test(line));
     console.log(publicLines.join("\n"));
     assert.ok(publicLines.some(line => line.startsWith("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED ")));
     assert.equal(result.status, 0, publicLines.join("\n") || "FIXED_NATIVE_ENTRY_REFUSED");
