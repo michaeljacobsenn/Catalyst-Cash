@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
-import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink } from "./current884-runtime-context.mjs";
+import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, current884AnchorWatcherEnvironment } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 anchor fixture: " + code); };
@@ -29,6 +29,7 @@ function protectedFile(root, file) {
 }
 export function verifyCurrent884AnchorArtifacts(context) {
   const a = context.anchor, root = context.root;
+  const watcherEnvironment = current884AnchorWatcherEnvironment(context);
   if (!a || a.type !== "current884-fixed-anchor-fixture" || a.operationalAuthorization !== false || a.counted !== false
     || a.authorizedStarts !== 0 || a.maximumStarts !== 4 || a.applicationCommit !== context.tuple.application.commit
     || a.runtimeRoot !== path.join(a.stageDirectory, "runtime") || !a.stageDirectory.startsWith(root + path.sep)
@@ -50,8 +51,8 @@ export function verifyCurrent884AnchorArtifacts(context) {
     if (provisioned[field] !== target || !a.artifacts.some(item => item.file === target)) fail("TEST_CREDENTIAL_PATH_REFUSED");
     protectedFile(root, target);
   }
-  if (a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH !== provisioned.officialHostTrustStorePath
-    || a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 !== provisioned.officialHostTrustStoreCanonicalHash
+  if (watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH !== provisioned.officialHostTrustStorePath
+    || watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 !== provisioned.officialHostTrustStoreCanonicalHash
     || metadata.trust.trustStoreCanonicalHash !== provisioned.officialHostTrustStoreCanonicalHash) fail("TEST_TRUST_BINDING_REFUSED");
   if (!Array.isArray(a.artifacts) || new Set(a.artifacts.map(item => item.file)).size !== a.artifacts.length) fail("ARTIFACT_INVENTORY_REFUSED");
   for (const { file, sha256 } of a.artifacts) if (hash(protectedFile(root, file)) !== sha256) fail("ARTIFACT_HASH_REFUSED");
@@ -219,6 +220,9 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const registrationMetadata = path.join(renewal, "registration-fixture.json");
     fs.writeFileSync(registrationMetadata, JSON.stringify({ now, nativeRoot: f.runtimeRoot, manifest: f.manifest,
       sources: f.sources, recordsBySource: [...f.recordsBySource], rawById: [...f.rawById],
+      transport: { directoryPath: path.dirname(f.transport.context.signingCredential.signingKeyPath),
+        signingKeyPath: f.transport.context.signingCredential.signingKeyPath, trustStorePath: f.transport.context.trustStore.trustStorePath,
+        trustStoreCanonicalHash: f.transport.context.trustStore.canonicalHash },
       trust: { keys: f.trust.keys, provisioned: f.trust.provisioned,
         trustStoreCanonicalHash: f.trust.trustStoreCanonicalHash } }) + "\n", { flag: "wx", mode: 0o600 });
     const artifacts = [];
@@ -248,7 +252,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
-      descriptorFile, configFile, watcherEnvironment, trustDirectory: f.trust.provisioned.directoryPath, registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
+      descriptorFile, configFile, watcherEnvironment, trustDirectory: f.trust.provisioned.directoryPath,
+      transportIdentityDirectory: path.dirname(f.transport.context.signingCredential.signingKeyPath), registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
       proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier };
     anchor.nullSinkIdentity = authenticateCurrent884AnchorNullSink();
     anchor.boundaryProfileSha256 = hash(Buffer.from(current884AnchorSandboxProfile({ ...c, anchor }, "anchor-driver")));

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import { types } from "node:util";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createExactTuple, verifyExactTuple } from "../freshness-exact-tuple.mjs";
@@ -114,12 +115,60 @@ export function current884AnchorSandboxProfile(context, role) {
 }
 // No generic child vectors: these are reconstructed from the fixed anchor fixture only.
 export const RUNTIME_ANCHOR_ENTRY = "scripts/current884-runtime-anchor.node-test.mjs";
+// Validate before process creation: startup imports run before the child's preload.
+export function current884AnchorWatcherEnvironment(context) {
+  const a = context.anchor, root = context.root, input = Object.getOwnPropertyDescriptor(a, "watcherEnvironment");
+  if (!input || !Object.hasOwn(input, "value") || types.isProxy(input.value)
+    || !input.value || typeof input.value !== "object" || Array.isArray(input.value)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(input.value))) fail("ANCHOR_WATCHER_ENVIRONMENT_REFUSED");
+  const keys = ["CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH", "CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256",
+    "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH", "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH",
+    "CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256"];
+  const supplied = Reflect.ownKeys(input.value);
+  if (supplied.length !== keys.length || supplied.some(key => !keys.includes(key))) fail("ANCHOR_WATCHER_ENVIRONMENT_REFUSED");
+  const env = {};
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(input.value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || typeof descriptor.value !== "string"
+      || !descriptor.value || descriptor.value.includes("\u0000")) fail("ANCHOR_WATCHER_ENVIRONMENT_REFUSED");
+    env[key] = descriptor.value;
+  }
+  const owned = file => {
+    if (typeof root !== "string" || typeof file !== "string" || !path.isAbsolute(root)
+      || !file.startsWith(root + path.sep) || path.normalize(file) !== file) fail("ANCHOR_OWNED_PATH_REFUSED");
+  };
+  const renewal = path.join(root, "anchor-renewal"), metadataFile = path.join(renewal, "registration-fixture.json");
+  for (const file of [a.nativeTestVerifier?.root, a.trustDirectory, a.transportIdentityDirectory, a.stateRoot,
+    a.pageLog, a.proofPath, a.registrationMetadata, ...keys.filter(key => key.endsWith("_PATH")).map(key => env[key])]) owned(file);
+  if (a.registrationMetadata !== metadataFile || a.pageLog !== path.join(renewal, "requests.jsonl")
+    || a.proofPath !== path.join(renewal, "accounting-proof.json")
+    || a.stateRoot !== path.join(path.dirname(a.nativeTestVerifier.root), "state")
+    || a.trustDirectory !== path.join(path.dirname(a.nativeTestVerifier.root), "host-trust")
+    || path.dirname(a.transportIdentityDirectory) !== root
+    || !/^catalog-watcher-transport-identity-[A-Za-z0-9]+$/.test(path.basename(a.transportIdentityDirectory))) fail("ANCHOR_OWNED_PATH_REFUSED");
+  const stat = fs.lstatSync(metadataFile);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
+    || (stat.mode & 0o077) || fs.realpathSync(metadataFile) !== metadataFile) fail("ANCHOR_METADATA_REFUSED");
+  const metadata = JSON.parse(fs.readFileSync(metadataFile, "utf8")), provisioned = metadata.trust?.provisioned, transport = metadata.transport;
+  if (provisioned?.directoryPath !== a.trustDirectory || transport?.directoryPath !== a.transportIdentityDirectory
+    || provisioned.officialHostTrustStorePath !== path.join(a.trustDirectory, "official-host-role-trust-store.json")
+    || transport.signingKeyPath !== path.join(a.transportIdentityDirectory, "watcher-transport-key.json")
+    || transport.trustStorePath !== path.join(a.transportIdentityDirectory, "watcher-transport-trust.json")) fail("ANCHOR_WATCHER_BINDING_REFUSED");
+  const expected = { CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: provisioned.officialHostTrustStorePath,
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: provisioned.officialHostTrustStoreCanonicalHash,
+    CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: transport.signingKeyPath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: transport.trustStorePath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: transport.trustStoreCanonicalHash };
+  if (keys.some(key => env[key] !== expected[key])
+    || keys.filter(key => key.endsWith("_SHA256")).some(key => !/^[a-f0-9]{64}$/.test(env[key]))) fail("ANCHOR_WATCHER_BINDING_REFUSED");
+  return Object.freeze(env);
+}
 export function current884AnchorEnvironment(context, role) {
   if (!["registration-driver", "anchor-driver", "anchor"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
-  const a = context.anchor;
+  const a = context.anchor, watcherEnvironment = current884AnchorWatcherEnvironment(context);
   const proofPath = role === "anchor"
     ? JSON.parse(fs.readFileSync(path.join(context.root, "anchor-child-ticket.json"))).proofPath : a.proofPath;
-  return { ...current884RuntimeEnvironment(context.root), ...a.watcherEnvironment,
+  return { ...current884RuntimeEnvironment(context.root), ...watcherEnvironment,
     CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
     ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
     CC_ACQUISITION_LEDGER: a.ledgerPath, CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(a.runtimeRoot, "lib/acquisition-grant-ledger.mjs"),

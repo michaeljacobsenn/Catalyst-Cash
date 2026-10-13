@@ -97,8 +97,10 @@ it.runIf(mounted).each(["stage", "manifest", "trust", "pages", "ledger", "maximu
     if (fault === "trust") c.anchor.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 = "a".repeat(64);
     if (fault === "pages") c.anchor.pageTable = "/never-open-this/pages";
     save(c); canary();
-    try { const result = launchCurrent884Anchor({ context: c });
-      assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
+    try {
+      if (fault === "trust") assert.throws(() => launchCurrent884Anchor({ context: c }), /ANCHOR_WATCHER_BINDING_REFUSED/);
+      else { const result = launchCurrent884Anchor({ context: c }); assert.notEqual(result.status, 0); }
+      assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
     } finally { save(original); fs.rmSync(root + "-forbidden.txt"); }
   }, 30000);
 it.runIf(mounted).each(["native-root", "credential-path", "manifest-body", "native-executable"])(
@@ -159,6 +161,40 @@ it.runIf(mounted).each(["ordinary", "NODE_OPTIONS", "NODE_PATH", "foreign-args"]
       assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
     } finally { fs.rmSync(root + "-forbidden.txt"); }
   });
+
+it.runIf(mounted).each(["NODE_OPTIONS", "NODE_PATH", "PATH", "DYLD_INSERT_LIBRARIES", "accessor", "proxy",
+  "foreign-credential", "transport-hash", "state-path", "proof-path", "page-log"])(
+  "metadata %s refuses in the parent before startup or credential reads", fault => {
+    const c = structuredClone(original), before = fs.readFileSync(original.data.descriptor.ledgerPath);
+    let callbacks = 0, savedMetadata;
+    const env = c.anchor.watcherEnvironment;
+    if (["NODE_OPTIONS", "NODE_PATH", "PATH", "DYLD_INSERT_LIBRARIES"].includes(fault)) env[fault] = "--import /never-open-this/startup.mjs";
+    if (fault === "accessor") Object.defineProperty(env, "CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH", {
+      enumerable: true, get() { callbacks++; throw new Error("TEST_ACCESSOR_CALLED"); } });
+    if (fault === "proxy") c.anchor.watcherEnvironment = new Proxy(env, {
+      ownKeys() { callbacks++; throw new Error("TEST_PROXY_CALLED"); } });
+    if (fault === "transport-hash") env.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256 = "a".repeat(64);
+    if (fault === "state-path") c.anchor.stateRoot = "/never-open-this/state";
+    if (fault === "proof-path") c.anchor.proofPath = "/never-open-this/accounting.json";
+    if (fault === "page-log") c.anchor.pageLog = "/never-open-this/requests.jsonl";
+    if (fault === "foreign-credential") {
+      const file = c.anchor.registrationMetadata;
+      savedMetadata = fs.readFileSync(file);
+      const metadata = JSON.parse(savedMetadata);
+      metadata.transport.signingKeyPath = "/never-open-this/credential.json";
+      env.CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH = metadata.transport.signingKeyPath;
+      fs.writeFileSync(file, JSON.stringify(metadata) + "\n");
+    }
+    try {
+      for (const role of ["registration-driver", "anchor-driver", "anchor"]) {
+        assert.throws(() => current884AnchorEnvironment(c, role), /ANCHOR_(WATCHER|OWNED)/);
+      }
+      assert.throws(() => launchCurrent884Anchor({ context: c }), /ANCHOR_(WATCHER|OWNED)/);
+      assert.equal(callbacks, 0);
+      assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
+    } finally { if (savedMetadata) fs.writeFileSync(c.anchor.registrationMetadata, savedMetadata); }
+  });
+
 it.runIf(mounted)("original production capture/launcher/accounting evaluates actual stagedrun and publishes bounded FULL", () => {
   canary();
   try {
