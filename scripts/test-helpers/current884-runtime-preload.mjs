@@ -310,7 +310,15 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
           if (args.length > 1 || (args.length === 1 && typeof args[0] !== "function")) {
             fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
           }
-          return counted(authenticatedHttpsTarget(target), ...args);
+          try { return counted(authenticatedHttpsTarget(target), ...args); }
+          catch (error) {
+            if (role === "anchor") {
+              const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{1,100}$/.test(error.code)
+                ? error.code : "UNCLASSIFIED_TRANSPORT_REFUSAL";
+              process.stderr.write("CURRENT884_ANCHOR_TRANSPORT_REFUSED " + code + "\n");
+            }
+            throw error;
+          }
         };
         http[method] = () => fail("RUNTIME_TEST_GENERAL_TRANSPORT_REFUSED");
       }
