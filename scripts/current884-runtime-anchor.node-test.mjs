@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { productionCaptureAttempt, productionCaptureCommand } from "./freshness-pilot-environment.mjs";
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
@@ -45,6 +46,8 @@ if (c.role === "registration-driver") {
   const ingress = await native("lib/candidate-capture.mjs");
   try {
     await prepareDisposableNativeRegistry(fixture, new Date().toISOString(), { registrationIngress: async ({ source, sourceUrl, registrationPolicyHash }) => {
+      // Separate source grants open separate schedulers; the shared policy still requires 500 ms between starts.
+      await wait(600);
       const captured = await captureReviewedRegistration({ ingress, runtimeLedger: ledger, source, url: sourceUrl.url, registrationPolicyHash,
         acquisitionLedgerPath: a.ledgerPath, journalDirectory: path.join(c.root, "registration-journal"),
         authorizations: [{ approvalReference: "TEST-fixed-current884-anchor-registration", sourceUrl: sourceUrl.url,
