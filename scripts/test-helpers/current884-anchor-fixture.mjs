@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink } from "./current884-runtime-context.mjs";
@@ -247,7 +247,24 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     anchor.boundaryProfileSha256 = hash(Buffer.from(current884AnchorSandboxProfile({ ...c, anchor }, "anchor-driver")));
     const contextBody = { ...prepared.context, anchor }; delete contextBody.contextDigest;
     prepared.context = { ...contextBody, contextDigest: sha256Canonical(contextBody) };
-    scanGeneratedContent("runtime-context.json", JSON.stringify(prepared.context));
+    try { scanGeneratedContent("runtime-context.json", JSON.stringify(prepared.context)); }
+    catch {
+      // The context contains paths and hashes, never credential bytes. Report no matched text.
+      const diagnosticFile = path.join(root, "scan-context-diagnostic.json");
+      fs.writeFileSync(diagnosticFile, JSON.stringify(prepared.context), { flag: "wx", mode: 0o600 });
+      let status = 0, bytes;
+      try { bytes = execFileSync("trestle", ["scan", diagnosticFile, "--skip-vcs-ignored=false",
+        "--auto-excludes=false", "--output-format=json"], { stdio: ["ignore", "pipe", "pipe"] }); }
+      catch (error) { status = error.status ?? -1; bytes = error.stdout; }
+      finally { fs.rmSync(diagnosticFile); }
+      let report;
+      try { report = JSON.parse(bytes?.toString("utf8") || "{}"); } catch { report = {}; }
+      const safe = { status, summary: report.summary,
+        locations: (report.findings || report.diagnostics || []).map(item => ({
+          code: item.code, ruleId: item.ruleId, range: item.range,
+        })) };
+      fail("ANCHOR_CONTEXT_SCAN_REFUSED:" + JSON.stringify(safe));
+    }
     fs.writeFileSync(prepared.contextPath, JSON.stringify(prepared.context, null, 2) + "\n");
     verifyCurrent884AnchorArtifacts(prepared.context);
     const { launchCurrent884Registration } = await import("./current884-runtime-context.mjs");
