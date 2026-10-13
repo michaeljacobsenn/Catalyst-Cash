@@ -106,7 +106,7 @@ if (c.role === "registration-driver") {
       supervisor: a.nativeAssembly.supervisor }); }
     finally { for (const [method, original] of Object.entries(originals)) fs[method] = original; }
     assert.equal(refused.stoppedAt, "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT");
-    assert.deepEqual(intercepted, ["realpathSync"]);
+    assert.deepEqual(intercepted, []);
     assert.equal(verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts, before.starts);
     console.log("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED " + JSON.stringify({ stoppedAt: refused.stoppedAt,
       interceptedMetadataOperations: intercepted, actualLedgerIO: 0, appendedStarts: 0, operationalAuthorization: false }));
