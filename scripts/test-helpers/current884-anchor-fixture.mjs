@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
-import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment } from "./current884-runtime-context.mjs";
+import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 anchor fixture: " + code); };
@@ -34,6 +34,25 @@ export function verifyCurrent884AnchorArtifacts(context) {
     || a.runtimeRoot !== path.join(a.stageDirectory, "runtime") || !a.stageDirectory.startsWith(root + path.sep)
     || a.runtimeRootHash !== context.productionRuntimeRootHash || a.fixtureAt !== context.data.descriptor.fixtureAt
     || a.ledgerPath !== context.data.descriptor.ledgerPath) fail("ANCHOR_BINDING_REFUSED");
+  const metadata = JSON.parse(protectedFile(root, a.registrationMetadata));
+  if (metadata.nativeRoot !== a.nativeTestVerifier.root || fs.realpathSync(metadata.nativeRoot) !== metadata.nativeRoot) fail("REGISTRATION_NATIVE_ROOT_REFUSED");
+  const provisioned = metadata.trust?.provisioned, directory = a.trustDirectory;
+  if (!provisioned || provisioned.directoryPath !== directory || !directory.startsWith(root + path.sep)
+    || fs.realpathSync(directory) !== directory || fs.lstatSync(directory).uid !== process.getuid()
+    || (fs.lstatSync(directory).mode & 0o777) !== 0o700) fail("TEST_TRUST_DIRECTORY_REFUSED");
+  const names = { officialHostTrustStorePath: "official-host-role-trust-store.json",
+    reviewerSigningCredentialPath: "official-host-reviewer-signing-credential.json",
+    judgeSigningCredentialPath: "official-host-judge-signing-credential.json",
+    watcherTransportTrustStorePath: "watcher-transport-trust-store.json",
+    watcherTransportSigningCredentialPath: "watcher-transport-signing-credential.json", provisioningReceiptPath: "provisioning-receipt.json" };
+  for (const [field, name] of Object.entries(names)) {
+    const target = path.join(directory, name);
+    if (provisioned[field] !== target || !Object.hasOwn(a.artifacts, target)) fail("TEST_CREDENTIAL_PATH_REFUSED");
+    protectedFile(root, target);
+  }
+  if (a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH !== provisioned.officialHostTrustStorePath
+    || a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 !== provisioned.officialHostTrustStoreCanonicalHash
+    || metadata.trust.trustStoreCanonicalHash !== provisioned.officialHostTrustStoreCanonicalHash) fail("TEST_TRUST_BINDING_REFUSED");
   for (const [file, pin] of Object.entries(a.artifacts)) if (hash(protectedFile(root, file)) !== pin) fail("ARTIFACT_HASH_REFUSED");
   const pilot = JSON.parse(protectedFile(root, a.manifestFile));
   const { manifestDigest, ...body } = pilot;
@@ -202,7 +221,9 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       fs.chmodSync(file, 0o600); artifacts[file] = hash(fs.readFileSync(file));
     };
     for (const file of [manifestFile, descriptorFile, configFile, pageTable, registrationPageTable, registrationMetadata, specFile, governed.binding,
+      ...Object.entries(f.trust.provisioned).filter(([name]) => name.endsWith("Path") && name !== "directoryPath").map(([, file]) => file),
       ...Object.values(table).map(row => row.file), ...Object.values(registrationTable).map(row => row.file), ...Object.values(watcherEnvironment).filter(value => value.startsWith("/"))]) add(file);
+    for (const [name, file] of Object.entries(f.trust.provisioned)) if (name.endsWith("Path") && name !== "directoryPath") fs.chmodSync(file, 0o400);
     const walk = (directory, visit) => {
       for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
         const file = path.join(directory, item.name);
@@ -220,8 +241,10 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
-      descriptorFile, configFile, watcherEnvironment, registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
+      descriptorFile, configFile, watcherEnvironment, trustDirectory: f.trust.provisioned.directoryPath, registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
       proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier };
+    anchor.nullSinkIdentity = authenticateCurrent884AnchorNullSink();
+    anchor.boundaryProfileSha256 = hash(Buffer.from(current884AnchorSandboxProfile({ ...c, anchor }, "anchor-driver")));
     const contextBody = { ...prepared.context, anchor }; delete contextBody.contextDigest;
     prepared.context = { ...contextBody, contextDigest: sha256Canonical(contextBody) };
     scanGeneratedContent("runtime-context.json", JSON.stringify(prepared.context));

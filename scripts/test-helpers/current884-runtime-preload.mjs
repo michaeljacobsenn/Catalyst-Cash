@@ -20,7 +20,7 @@ import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
-  RUNTIME_ANCHOR_ENTRY, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs } from "./current884-runtime-context.mjs";
+  RUNTIME_ANCHOR_ENTRY, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw Object.assign(new Error("current884 runtime TEST: " + code), { code }); };
@@ -48,6 +48,7 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.entry !== RUNTIME_TEST_ENTRY || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 if (anchorRole) {
+  if (c.anchor?.boundaryProfileSha256 !== hash(Buffer.from(current884AnchorSandboxProfile(c, role)))) fail("ANCHOR_PROFILE_REFUSED");
   if (role === "anchor") {
     const ticket = JSON.parse(privateBytes(path.join(root, "anchor-child-ticket.json"), 0o600));
     if (Object.keys(ticket).sort().join() !== "contextDigest,proofPath,type"

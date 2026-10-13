@@ -14,17 +14,24 @@ if (!c || !["registration-driver", "anchor-driver"].includes(c.role) || c.operat
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
 if (c.role === "registration-driver") {
   const metadata = JSON.parse(fs.readFileSync(a.registrationMetadata));
-  const native = name => import(pathToFileURL(path.join(metadata.nativeRoot, name)).href);
+  if (metadata.nativeRoot !== a.nativeTestVerifier.root || fs.realpathSync(metadata.nativeRoot) !== metadata.nativeRoot) throw new Error("REGISTRATION_NATIVE_ROOT_REFUSED");
+  const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);
+  const tooling = await native("lib/authenticated-role-tooling.mjs");
+  const provision = tooling.loadExternalTrustProvisionReceipt(a.trustDirectory);
+  if (provision.provisioningReceiptCanonicalHash !== metadata.trust.provisioned.provisioningReceiptCanonicalHash) throw new Error("TEST_PROVISION_RECEIPT_REFUSED");
   const control = await native("lib/control-plane.mjs"), captures = await native("lib/capture-integrity.mjs");
   const { trustPolicies } = await import("./freshness-pilot-environment.mjs");
   const ledger = new control.CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), {
     clock: () => new Date(), ...trustPolicies(a.watcherEnvironment) });
-  const privateKey = file => {
+  const privateKey = (file, publicPin) => {
     const value = JSON.parse(fs.readFileSync(file));
-    return crypto.createPrivateKey({ key: Buffer.from(value.privateKeyPkcs8Base64, "base64"), type: "pkcs8", format: "der" });
+    const key = crypto.createPrivateKey({ key: Buffer.from(value.privateKeyPkcs8Base64, "base64"), type: "pkcs8", format: "der" });
+    const publicBytes = crypto.createPublicKey(key).export({ type: "spki", format: "der" });
+    if (createHash("sha256").update(publicBytes).digest("hex") !== publicPin) throw new Error("TEST_ROLE_KEY_REFUSED");
+    return key;
   };
-  const trust = { ...metadata.trust, reviewerPrivateKey: privateKey(metadata.trust.provisioned.reviewerSigningCredentialPath),
-    judgePrivateKey: privateKey(metadata.trust.provisioned.judgeSigningCredentialPath) };
+  const trust = { ...metadata.trust, reviewerPrivateKey: privateKey(metadata.trust.provisioned.reviewerSigningCredentialPath, provision.reviewerPublicKeySpkiSha256),
+    judgePrivateKey: privateKey(metadata.trust.provisioned.judgeSigningCredentialPath, provision.judgePublicKeySpkiSha256) };
   const table = JSON.parse(fs.readFileSync(a.registrationPageTable));
   const recordsBySource = new Map(metadata.recordsBySource);
   const registrationPages = Object.fromEntries(metadata.sources.map(source => [recordsBySource.get(source.sourceId)[0].recordId,

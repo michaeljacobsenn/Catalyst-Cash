@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
+import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { beforeAll, afterAll, it } from "vitest";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884RuntimeContext, runCurrent884RuntimeProbes, launchCurrent884Anchor,
-  current884AnchorNodeArgs, current884AnchorEnvironment, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
+  current884AnchorNodeArgs, current884AnchorEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./test-helpers/current884-accounting-context.mjs";
@@ -43,6 +45,41 @@ afterAll(() => {
   };
   unseal(root); fs.rmSync(root, { recursive: true, force: true });
 });
+it.runIf(process.platform === "darwin")("anchor-only null sink profile preserves the default deny boundary", async () => {
+  const privateRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
+  fs.chmodSync(privateRoot, 0o700);
+  const outside = privateRoot + "-forbidden.txt";
+  fs.writeFileSync(outside, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+  const server = net.createServer(socket => socket.destroy());
+  try {
+    await new Promise(resolve => server.listen({ host: "127.0.0.1", port: 0 }, resolve));
+    const c = { root: privateRoot, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+      anchor: { type: "current884-fixed-anchor-fixture", nullSinkIdentity: authenticateCurrent884AnchorNullSink() } };
+    const profile = current884AnchorSandboxProfile(c, "anchor-driver"), port = server.address().port;
+    assert.throws(() => current884AnchorSandboxProfile(c, "source"), /ANCHOR_PROFILE_REFUSED/);
+    const probe = 'import fs from "node:fs"; import net from "node:net";'
+      + 'const root=' + JSON.stringify(privateRoot) + ',outside=' + JSON.stringify(outside) + ';'
+      + 'const denied=f=>{try{f();process.exit(31);}catch(e){if(e.code!=="EPERM")process.exit(32);}};'
+      + 'const n=fs.openSync("/dev/null",fs.constants.O_RDWR|fs.constants.O_NOFOLLOW);'
+      + 'if(fs.writeSync(n,"TEST")!==4||fs.readSync(n,Buffer.alloc(1),0,1,null)!==0)process.exit(33);fs.closeSync(n);'
+      + 'denied(()=>fs.readFileSync(outside));denied(()=>fs.openSync(outside,"w"));'
+      + 'denied(()=>fs.writeFileSync(outside+"-new","TEST"));denied(()=>fs.unlinkSync(outside));'
+      + 'denied(()=>fs.openSync("/dev/zero",fs.constants.O_WRONLY));'
+      + 'const f=fs.openSync(root+"/fsync","wx",0o600);fs.writeSync(f,"TEST");fs.fsyncSync(f);fs.closeSync(f);'
+      + 'const d=fs.openSync(root,"r");fs.fsyncSync(d);fs.closeSync(d);'
+      + 'const socket=net.connect({host:"127.0.0.1",port:' + port + '});socket.once("connect",()=>process.exit(34));'
+      + 'socket.once("error",e=>process.exit(["EPERM","EACCES","EAFNOSUPPORT","EHOSTUNREACH","ENETUNREACH"].includes(e.code)?0:35));'
+      + 'setTimeout(()=>process.exit(36),2000);';
+    const result = spawnSync("/usr/bin/sandbox-exec", ["-p", profile, process.execPath, "--input-type=module", "-e", probe],
+      { encoding: "utf8", timeout: 10000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const defaultResult = spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(privateRoot), process.execPath,
+      "-e", 'require("node:fs").openSync("/dev/null",require("node:fs").constants.O_RDWR)'], { encoding: "utf8", timeout: 10000 });
+    assert.notEqual(defaultResult.status, 0); assert.match(defaultResult.stderr, /EPERM/);
+    assert.equal(fs.readFileSync(outside, "utf8"), "TEST_BOUNDARY_CANARY");
+    console.log("ANCHOR_NULL_SINK_BOUNDARY_PASS defaultProfileUnchanged=true persistentWritesDenied=true networkDenied=true fsync=true");
+  } finally { server.close(); fs.rmSync(privateRoot, { recursive: true, force: true }); fs.rmSync(outside); }
+});
 it("foreign anchor role cannot produce generic argv", () => {
   assert.throws(() => current884AnchorNodeArgs({}, "scoped"), /ANCHOR_ROLE_REFUSED/);
 });
@@ -63,6 +100,47 @@ it.runIf(mounted).each(["stage", "manifest", "trust", "pages", "ledger", "maximu
     try { const result = launchCurrent884Anchor({ context: c });
       assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
     } finally { save(original); fs.rmSync(root + "-forbidden.txt"); }
+  }, 30000);
+it.runIf(mounted).each(["native-root", "credential-path", "manifest-body", "native-executable"])(
+  "repaired %s metadata and context digests cannot replace fixed authority", fault => {
+    const c = structuredClone(original), before = fs.readFileSync(c.data.descriptor.ledgerPath), restored = [];
+    const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+    const rewrite = (file, bytes) => {
+      restored.push([file, fs.readFileSync(file), fs.statSync(file).mode & 0o777]);
+      fs.chmodSync(file, 0o600); fs.writeFileSync(file, bytes); c.anchor.artifacts[file] = hash(bytes);
+    };
+    if (["native-root", "credential-path"].includes(fault)) {
+      const metadata = JSON.parse(fs.readFileSync(c.anchor.registrationMetadata));
+      if (fault === "native-root") metadata.nativeRoot = c.candidateRoot;
+      else metadata.trust.provisioned.reviewerSigningCredentialPath = "/never-open-this/credential";
+      rewrite(c.anchor.registrationMetadata, JSON.stringify(metadata) + "\\n");
+    } else if (fault === "manifest-body") {
+      const { manifestDigest: _old, ...body } = JSON.parse(fs.readFileSync(c.anchor.manifestFile));
+      body.testDerivation.counted = false; body.repairedCallerField = "TEST_UNAUTHENTICATED";
+      c.anchor.manifestDigest = sha256Canonical(body);
+      rewrite(c.anchor.manifestFile, JSON.stringify({ ...body, manifestDigest: c.anchor.manifestDigest }) + "\\n");
+      const descriptor = JSON.parse(fs.readFileSync(c.anchor.descriptorFile));
+      descriptor.capture.boundedPilotDigest = c.anchor.manifestDigest;
+      rewrite(c.anchor.descriptorFile, JSON.stringify(descriptor) + "\\n");
+    } else {
+      const name = "lib/candidate-capture.mjs", file = path.join(c.anchor.nativeTestVerifier.root, name);
+      const bytes = Buffer.concat([fs.readFileSync(file), Buffer.from("\\n// TEST_CHANGED_EXECUTABLE\\n")]);
+      rewrite(file, bytes); fs.chmodSync(file, 0o400);
+      delete c.anchor.artifacts[file]; c.anchor.nativeTestVerifier.files[name] = hash(bytes);
+      c.anchor.nativeTestVerifier.closureSha256 = sha256Canonical(c.anchor.nativeTestVerifier.files);
+    }
+    save(c); canary();
+    try {
+      const result = launchCurrent884Anchor({ context: c });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, fault === "native-root" ? /REGISTRATION_NATIVE_ROOT_REFUSED/
+        : fault === "credential-path" ? /TEST_CREDENTIAL_PATH_REFUSED/
+          : fault === "manifest-body" ? /RUNTIME_TEST_COMPLETE_MANIFEST_REFUSED/ : /RUNTIME_|NATIVE_/);
+      assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
+    } finally {
+      for (const [file, bytes, mode] of restored.reverse()) { fs.chmodSync(file, 0o600); fs.writeFileSync(file, bytes); fs.chmodSync(file, mode); }
+      save(original); fs.rmSync(root + "-forbidden.txt");
+    }
   }, 30000);
 it.runIf(mounted).each(["ordinary", "NODE_OPTIONS", "NODE_PATH", "foreign-args"])(
   "%s anchor entry refuses without consumption", fault => {

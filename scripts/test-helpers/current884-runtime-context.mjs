@@ -91,6 +91,27 @@ export function runCurrent884RuntimeProbes(prepared) {
   } finally { fs.rmSync(canary); }
 }
 
+// macOS /dev/null is a root-owned 3,2 character device; never a pathname-only waiver.
+export function authenticateCurrent884AnchorNullSink() {
+  if (process.platform !== "darwin" || fs.realpathSync("/dev/null") !== "/dev/null") fail("ANCHOR_NULL_DEVICE_REFUSED");
+  const before = fs.lstatSync("/dev/null");
+  if (!before.isCharacterDevice() || before.isSymbolicLink() || before.uid !== 0 || before.rdev !== 50331650 || before.nlink !== 1) fail("ANCHOR_NULL_DEVICE_REFUSED");
+  const fd = fs.openSync("/dev/null", fs.constants.O_RDWR | fs.constants.O_NOFOLLOW);
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isCharacterDevice() || opened.uid !== 0 || opened.rdev !== before.rdev || opened.dev !== before.dev
+      || opened.ino !== before.ino || opened.nlink !== 1 || fs.writeSync(fd, Buffer.from("TEST_NULL_SINK")) !== 14
+      || fs.readSync(fd, Buffer.alloc(1), 0, 1, null) !== 0) fail("ANCHOR_NULL_DEVICE_REFUSED");
+    return { dev: opened.dev, ino: opened.ino, rdev: opened.rdev, uid: opened.uid, kind: "CHARACTER_DEVICE" };
+  } finally { fs.closeSync(fd); }
+}
+export function current884AnchorSandboxProfile(context, role) {
+  if (!["registration-driver", "anchor-driver", "anchor"].includes(role) || context.anchor?.type !== "current884-fixed-anchor-fixture"
+    || context.operationalAuthorization !== false || context.authorizedStarts !== 0 || context.counted !== false) fail("ANCHOR_PROFILE_REFUSED");
+  const identity = authenticateCurrent884AnchorNullSink();
+  if (sha256Canonical(identity) !== sha256Canonical(context.anchor.nullSinkIdentity)) fail("ANCHOR_NULL_DEVICE_REFUSED");
+  return current884AccountingSandboxProfile(context.root) + '(allow file-write-data (literal "/dev/null"))';
+}
 // No generic child vectors: these are reconstructed from the fixed anchor fixture only.
 export const RUNTIME_ANCHOR_ENTRY = "scripts/current884-runtime-anchor.node-test.mjs";
 export function current884AnchorEnvironment(context, role) {
@@ -125,13 +146,13 @@ export function current884AnchorNodeArgs(context, role) {
 }
 export function launchCurrent884Anchor(prepared) {
   const c = prepared.context;
-  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(c.root), process.execPath,
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "anchor-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "anchor-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "anchor-driver"), encoding: "utf8", timeout: 90000, maxBuffer: 2 * 1024 * 1024 });
 }
 export function launchCurrent884Registration(prepared) {
   const c = prepared.context;
-  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AccountingSandboxProfile(c.root), process.execPath,
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "registration-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "registration-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "registration-driver"), encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
 }
