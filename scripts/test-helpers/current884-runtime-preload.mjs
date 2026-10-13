@@ -140,14 +140,6 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
 let reconstructing = false;
 childProcess.execFileSync = (executable, args, options) => {
   if (!reconstructing || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
-  const patchFiles = ["record-proof-rendered.patch", "source-visible-html.patch", "pilot-real-page-registration.patch"];
-  if (sha256Canonical(args) === sha256Canonical(["apply", "-p1", "-"])
-    && options?.cwd === path.join(root, "native-closure-reconstruction")
-    && Buffer.isBuffer(options.input) && patchFiles.some(name =>
-      options.input.equals(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches", name))))) {
-    return originalExecFile(executable, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
-      { ...options, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" } });
-  }
   const prefix = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
   const commits = [c.tuple.application.commit, c.tuple.implementation.commit];
   const reads = [["rev-parse", "HEAD"], ["diff", "--cached", "--no-ext-diff", "--no-textconv", "HEAD", "--name-only"],

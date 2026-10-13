@@ -244,44 +244,27 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
   } finally { for (const file of ownedGenerated) fs.rmSync(file); }
 }
 
-/** Reconstruct executable native registration bytes from committed inputs, never a mutable artifact pin. */
+/** The source-pinned production native package root closes every executable byte; context hashes alone confer no trust. */
 export async function reconstructCurrent884AnchorNative(context) {
-  const scratch = path.join(context.root, "native-closure-reconstruction");
-  const zlib = await import("node:zlib");
-  fs.mkdirSync(scratch, { mode: 0o700 });
-  try {
-    const archive = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))));
-    for (const [name, encoded] of archive) {
-      if (path.isAbsolute(name) || name.split("/").includes("..")) fail("ARCHIVE_PATH_REFUSED");
-      const target = path.join(scratch, name); fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(target, Buffer.from(encoded, "base64"), { flag: "wx", mode: 0o600 });
+  const expectedRoot = "d8bde86b9f27dbfdbb15ebb1f057852f9225aeaf5be8ed1257bfad11fb30cf13";
+  const trustedVerifier = fs.readFileSync(path.join(context.candidateRoot, "lib/runtime-package-integrity.mjs"));
+  if (hash(trustedVerifier) !== "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd") fail("NATIVE_VERIFIER_SOURCE_REFUSED");
+  const verifier = await import("data:text/javascript;base64," + trustedVerifier.toString("base64"));
+  const nativeRoot = context.anchor.nativeTestVerifier.root;
+  if (!nativeRoot.startsWith(context.root + path.sep) || fs.realpathSync(nativeRoot) !== nativeRoot
+    || verifier.verifyRuntimePackageIntegrity({ root: nativeRoot }).rootHash !== expectedRoot
+    || verifier.verifyRuntimePackageIntegrity({ root: path.join(context.anchor.stageDirectory, "native-verifier") }).rootHash !== expectedRoot) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
+  const files = {};
+  const walk = (directory, relative) => {
+    for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
+      const name = relative ? relative + "/" + item.name : item.name, target = path.join(directory, item.name);
+      if (item.isSymbolicLink()) fail("NATIVE_SYMLINK_REFUSED");
+      if (item.isDirectory()) walk(target, name); else files[name] = hash(fs.readFileSync(target));
     }
-    const { applyRecordProofRenderedPatch } = await import("../runtime-patches/record-proof-rendered.mjs");
-    const { applySourceVisibleHtmlLayer } = await import("../runtime-patches/source-visible-html-layer.mjs");
-    const { applyPilotRealPageRegistrationPatch } = await import("../runtime-patches/pilot-real-page-registration-package.mjs");
-    applyRecordProofRenderedPatch(scratch);
-    await applySourceVisibleHtmlLayer(scratch, { nodeModules: path.join(ROOT, "node_modules") });
-    await applyPilotRealPageRegistrationPatch(scratch);
-    const actual = {}, expected = {};
-    const walk = (directory, relative, into) => {
-      for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
-        const name = relative ? relative + "/" + item.name : item.name, target = path.join(directory, item.name);
-        if (item.isSymbolicLink()) fail("NATIVE_SYMLINK_REFUSED");
-        if (item.isDirectory()) walk(target, name, into); else into[name] = hash(fs.readFileSync(target));
-      }
-    };
-    walk(scratch, "", expected); walk(context.anchor.nativeTestVerifier.root, "", actual);
-    if (sha256Canonical(actual) !== sha256Canonical(expected)
-      || sha256Canonical(actual) !== context.anchor.nativeTestVerifier.closureSha256
-      || sha256Canonical(actual) !== sha256Canonical(context.anchor.nativeTestVerifier.files)) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
-    return { closureSha256: sha256Canonical(expected), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-  } finally {
-    const unseal = directory => {
-      fs.chmodSync(directory, 0o700);
-      for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
-        const target = path.join(directory, item.name); if (item.isDirectory()) unseal(target); else fs.chmodSync(target, 0o600);
-      }
-    };
-    unseal(scratch); fs.rmSync(scratch, { recursive: true });
-  }
+  };
+  walk(nativeRoot, "");
+  if (sha256Canonical(files) !== context.anchor.nativeTestVerifier.closureSha256
+    || sha256Canonical(files) !== sha256Canonical(context.anchor.nativeTestVerifier.files)) fail("NATIVE_COMPLETE_RECONSTRUCTION_REFUSED");
+  return { productionNativeRootHash: expectedRoot, closureSha256: sha256Canonical(files),
+    domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
 }
