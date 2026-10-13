@@ -85,7 +85,7 @@ mountedIt("kernel canary/network denial, real fsync and source-only signed pair/
   assert.equal(fs.statSync(path.join(root, "full884-seed.jsonl")).mode & 0o777, 0o400);
   console.log(preflight.stdout + result.stdout);
 }, 360000);
-mountedIt.each(["data", "counted", "authority", "source", "tuple", "stage", "runtime", "profile", "entry"])(
+mountedIt.each(["data", "counted", "authority", "source", "tuple", "stage", "runtime", "profile", "plist", "entry"])(
   "repaired-digest %s context refuses before source gate receipt or ledger consumption", async fault => {
     const c = structuredClone(cleanContext), ledger = c.data.descriptor.ledgerPath, before = fs.readFileSync(ledger);
     if (fault === "data") c.data.descriptor.authorizedStarts = 5;
@@ -96,6 +96,7 @@ mountedIt.each(["data", "counted", "authority", "source", "tuple", "stage", "run
     if (fault === "stage") c.gate.selectionHash = "a".repeat(64);
     if (fault === "runtime") c.productionRuntimeRootHash = "a".repeat(64);
     if (fault === "profile") c.gate.profileSha256 = "a".repeat(64);
+    if (fault === "plist") c.gate.boundedPlistSha256 = "a".repeat(64);
     if (fault === "entry") c.entry = "scripts/run-bounded-governed-tests.mjs";
     if (["source", "tuple"].includes(fault)) {
       const { digest: _pin, ...pin } = c.tuple.implementation; c.tuple.implementation.digest = sha256Canonical(pin);

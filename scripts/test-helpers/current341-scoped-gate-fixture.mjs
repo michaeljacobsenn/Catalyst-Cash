@@ -41,7 +41,8 @@ function fixed(c) {
 export function verifyCurrent341ScopedGateArtifactBytes(input) {
   const c = snapshot(input); fixed(c);
   for (const [field, file] of Object.entries({ manifestSha256: c.gate.manifestFile,
-    basisManifestSha256: c.gate.basisManifestFile, basisTupleSha256: c.gate.basisTupleFile })) {
+    basisManifestSha256: c.gate.basisManifestFile, basisTupleSha256: c.gate.basisTupleFile,
+    boundedPlistSha256: path.join(c.gate.stageDirectory, "bounded-disabled.plist") })) {
     if (hash(privateFile(c.root, file)) !== c.gate[field]) fail("ARTIFACT_BYTES_CHANGED");
   }
 }
@@ -125,6 +126,7 @@ export async function prepareCurrent341ScopedGateFixture(input) {
     selectionHash: stage.selectionHash, manifestFile: path.join(root, "manifest.json"), manifestSha256: hash(built.bytes),
     basisManifestFile: derivativeOptions.basisManifestFile, basisTupleFile: derivativeOptions.basisTupleFile,
     basisManifestSha256: hash(fs.readFileSync(derivativeOptions.basisManifestFile)), basisTupleSha256: hash(fs.readFileSync(derivativeOptions.basisTupleFile)),
+    boundedPlistSha256: hash(fs.readFileSync(path.join(stage.directory, "bounded-disabled.plist"))),
     nullSinkIdentity: boundary.authenticateCurrent884AnchorNullSink() };
   body.gate.profileSha256 = hash(Buffer.from(boundary.current341ScopedGateSandboxProfile(body, "scoped-gate")));
   const context = { ...body, contextDigest: canonicalHash(body) };

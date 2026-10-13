@@ -161,6 +161,27 @@ for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "exe
 // Fixed source verification and native patch reconstruction only; never worktree setup, arbitrary commands or network.
 let reconstructing = false;
 childProcess.execFileSync = (executable, args, options) => {
+  if (gateRole && executable === "plutil") {
+    args = ownData(args);
+    if (sha256Canonical(args) !== sha256Canonical(["-convert", "json", "-o", "-", "--", "-"])
+      || !options || typeof options !== "object" || types.isProxy(options)
+      || Object.getPrototypeOf(options) !== Object.prototype) fail("GATE_PLIST_REFUSED");
+    const descriptors = Object.getOwnPropertyDescriptors(options);
+    if (Reflect.ownKeys(descriptors).sort().join() !== "input,maxBuffer"
+      || !Object.hasOwn(descriptors.input, "value") || !Object.hasOwn(descriptors.maxBuffer, "value")
+      || descriptors.maxBuffer.value !== 32 * 1024 * 1024) fail("GATE_PLIST_REFUSED");
+    const supplied = descriptors.input.value;
+    if (types.isProxy(supplied) || !Buffer.isBuffer(supplied)
+      || Object.getPrototypeOf(supplied) !== Buffer.prototype) fail("GATE_PLIST_REFUSED");
+    const expected = privateBytes(path.join(c.gate.stageDirectory, "bounded-disabled.plist"), 0o600);
+    if (hash(expected) !== c.gate.boundedPlistSha256) fail("GATE_PLIST_REFUSED");
+    // No custom Buffer fields/getters/iteration hooks are consumed by the trusted copy.
+    const fields = Object.getOwnPropertyDescriptors(supplied), keys = Reflect.ownKeys(fields);
+    if (keys.length !== expected.length || keys.some((key, index) => key !== String(index)
+      || !Object.hasOwn(fields[key], "value") || fields[key].value !== expected[index])) fail("GATE_PLIST_REFUSED");
+    return originalExecFile("/usr/bin/plutil", args, { input: Buffer.from(expected), maxBuffer: 32 * 1024 * 1024,
+      cwd: root, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, LANG: "C", LC_ALL: "C" } });
+  }
   if ((!reconstructing && !gateRole) || executable !== "git") fail("RUNTIME_TEST_CHILD_REFUSED");
   if (gateRole) {
     if (!Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype) fail("GATE_GIT_REFUSED");

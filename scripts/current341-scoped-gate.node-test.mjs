@@ -41,6 +41,7 @@ if (c.role === "scoped-gate-preflight") {
 } else {
   const helper = await import("./test-helpers/current341-scoped-gate-fixture.mjs");
   const gate = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  const { sha256Canonical } = await import("./catalog-maintenance-adapter-contracts.mjs");
   const { a6UnsignedAuthorityHash } = await import("../shared/a6AuthorityRevocation.js");
   const { admitAuthenticatedScopedOccurrence } = await import("./freshness-scoped-admission.mjs");
   const { runScopedOccurrence } = await import("./freshness-scoped-occurrence.mjs");
@@ -87,6 +88,28 @@ if (c.role === "scoped-gate-preflight") {
     assert.throws(() => childProcess.execFileSync("git", ["status"], options), /RUNTIME_TEST_CHILD_REFUSED/);
     assert.throws(() => fs.openSync(c.root + "-forbidden.txt", "w"), error => error.code === "EPERM");
     sameLedger();
+  });
+  await test("fixed readonly plist utility parses only exact authenticated bytes and rejects caller hooks/options", () => {
+    const input = fs.readFileSync(path.join(c.gate.stageDirectory, "bounded-disabled.plist"));
+    const args = ["-convert", "json", "-o", "-", "--", "-"], options = { input, maxBuffer: 32 * 1024 * 1024 };
+    const config = JSON.parse(childProcess.execFileSync("plutil", args, options));
+    assert.equal(config.Disabled, true);
+    assert.equal(sha256Canonical(config),
+      sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.gate.stageDirectory, "selection.json"))).config));
+    let hooks = 0;
+    const accessor = Object.defineProperty({ maxBuffer: options.maxBuffer }, "input",
+      { enumerable: true, get() { hooks++; return input; } });
+    const hostileBuffer = Buffer.from(input);
+    Object.defineProperty(hostileBuffer, "length", { get() { hooks++; return input.length; } });
+    for (const bad of [accessor, new Proxy(options, {}), { ...options, input: new Proxy(input, {}) },
+      { ...options, input: hostileBuffer }, { ...options, input: Buffer.concat([input, Buffer.from("\n")]) },
+      { ...options, maxBuffer: 1 }, { ...options, shell: true }, { ...options, env: {} }])
+      assert.throws(() => childProcess.execFileSync("plutil", args, bad), /GATE_PLIST_REFUSED/);
+    for (const bad of [["-convert", "xml1", "-o", "-", "--", "-"],
+      ["-convert", "json", "-o", "-", "--", "/never-open"],
+      new Proxy(args, { get() { hooks++; return ""; } })])
+      assert.throws(() => childProcess.execFileSync("plutil", bad, options), /GATE_PLIST_REFUSED|OWN_DATA_REQUIRED/);
+    assert.equal(hooks, 0); sameLedger();
   });
   await test("original pure issuance creates independently pinned post-stage pair and private pointer only", async () => {
     pair = await helper.produceCurrent341ScopedGatePair(c);
@@ -184,7 +207,7 @@ if (c.role === "scoped-gate-preflight") {
     console.log("CURRENT341_SCOPED_GATE " + JSON.stringify({ implementationCommit: c.tuple.implementation.commit,
       applicationCommit: c.tuple.application.commit, selectionHash: c.gate.selectionHash,
       originalRuntimeRootHash: c.productionRuntimeRootHash, executingTestData: c.runtimeOverlay,
-      selected: 2, denominator: 341, starts: 884, childInvocations: 0, durableClaim: true,
+      selected: 2, denominator: 341, starts: 884, childInvocations: 0, readonlyFormatUtilityExecuted: true, durableClaim: true,
       reservedInvocations: 1, executionQualified: false, operationalAuthorization: false, counted: false }));
   });
 }
