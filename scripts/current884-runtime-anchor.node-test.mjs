@@ -20,13 +20,17 @@ if (c.role === "scoped-driver") {
   const { runPairedScopedMaintenanceHarness } = await import("./test-helpers/scoped-maintenance-harness.mjs");
   const { createScopedWorkerPipeline } = await import("./test-helpers/scoped-worker-pipeline.mjs");
   let ledger, worker, phase = "ISSUE_ORIGINAL_PAIR";
+  const mark = next => { phase = next; console.log("CURRENT884_SCOPED_RUNTIME_PROGRESS " + JSON.stringify({ phase })); };
   try {
     assert.equal(before.starts, 890); assert.equal(before.phaseStarts.scoped, 0);
     const proof = await produceCurrent884ScopedRuntimePair();
-    phase = "ISSUE_OPAQUE_CAPABILITY";
+    mark("ISSUE_OPAQUE_CAPABILITY");
     const capability = await issueCurrent341ScopedExecution(proof.qualification);
+    mark("ISSUE_REPORT_ASSOCIATION");
     const reportAssociation = await issueCurrent341ScopedReportAssociation(capability);
+    mark("RESOLVE_REPORT_ASSOCIATION");
     const inventoryBinding = await resolveCurrent341ScopedReportAssociation(reportAssociation);
+    mark("REPORT_ASSOCIATION_REFUSALS");
     for (const fake of [undefined, {}, JSON.parse(JSON.stringify(reportAssociation))])
       await assert.rejects(resolveCurrent341ScopedReportAssociation(fake), /SCOPED_TEST_REPORT_CAPABILITY_REQUIRED/);
     assert.throws(() => current341ScopedTestExecutionHash({ ...inventoryBinding, manifestDigest: "a".repeat(64) }), /SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED/);
@@ -39,7 +43,9 @@ if (c.role === "scoped-driver") {
     for (const fake of [undefined, {}, JSON.parse(JSON.stringify(capability))])
       await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot, unclaimed, fake),
         refusal("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED"));
+    mark("FOREIGN_HELPER_IMPORT");
     const foreignHelper = await import("./test-helpers/scoped-qualification-bootstrap.mjs?foreign-runtime-capability");
+    mark("EXISTING_CAPABILITY_REFUSALS");
     await assert.rejects(foreignHelper.resolveCurrent341ScopedExecution(capability, "supervised", [protectedRoot, unclaimed]),
       refusal("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED"));
     await assert.rejects(rawSelector.supervisedExecutableSelection(path.join(c.root, "foreign-selector"), unclaimed, capability),
@@ -47,7 +53,7 @@ if (c.role === "scoped-driver") {
     await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot, unclaimed, capability),
       refusal("SCOPED_TEST_DURABLE_CLAIM_REQUIRED"));
     assert.deepEqual(fs.readFileSync(a.ledgerPath), proof.prefix);
-    phase = "ORIGINAL_CUTOVER";
+    mark("ORIGINAL_CUTOVER");
     await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
       authorityFile: path.join(c.root, "scoped-execution.json"), expectedCurrentHash: null }, capability);
     const requestFile = path.join(c.root, "scoped-request.json");
@@ -60,11 +66,13 @@ if (c.role === "scoped-driver") {
     ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), options.ledgerOptions);
     const reports = [];
     const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(proof.now));
+    mark("CREATE_WORKER_PIPELINE");
     worker = createScopedWorkerPipeline({ context: { occurrence: "daily:" + date, owner: proof.owner.owner,
       selectionHash: inventoryBinding.selectionHash, cohortHash: inventoryBinding.cohortHash },
       authority: proof.admission, pilot: JSON.parse(fs.readFileSync(a.manifestFile)), inventoryBinding, databaseRoot: c.root });
+    mark("WORKER_MONITOR");
     await worker.monitor();
-    phase = "ORIGINAL_PAIRED_HARNESS";
+    mark("ORIGINAL_PAIRED_HARNESS");
     const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification,
       pair: { admission: proof.admission, execution: proof.execution, policy: proof.policy,
         ...proof.owner, harnessRoot: c.root, now: proof.now },
@@ -73,6 +81,7 @@ if (c.role === "scoped-driver") {
       compiler: { catalogLedger: ledger, nativeRuntimeRoot: a.nativeTestVerifier.root,
         releaseDirectory: descriptor.anchors.currentDirectory },
       reportScoped: async report => { await worker.reportScoped(report); reports.push(structuredClone(report)); return { ok: true }; } });
+    mark("HARNESS_RETURNED");
     assert.equal(result.outcome.result.code, 0);
     assert.equal(result.outcome.status, "COMPLETED");
     assert.equal(reports.length, 1); assert.equal(reports[0].denominator, 341);

@@ -340,7 +340,7 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     const nativeLines = native.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|NATIVE_REGISTRATION_REFUSED) /.test(line));
     console.log(nativeLines.join("\n")); assert.equal(native.status, 0, nativeLines.join("\n") || native.stderr);
     const result = launchCurrent884ScopedRuntime(prepared);
-    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED) /.test(line));
+    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
     console.log(lines.join("\n"));
     assert.equal(result.status, 0, lines.join("\n") || result.stderr);
     const line = lines.find(row => row.startsWith("CURRENT884_ORIGINAL_SCOPED_RUNTIME "));
