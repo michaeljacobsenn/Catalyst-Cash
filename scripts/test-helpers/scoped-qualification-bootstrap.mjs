@@ -294,7 +294,7 @@ function bindReportReadEntry({ root, contextDigest, stage, manifest, admission, 
   const binding = { recordInventory: { ...pilotInventoryContract(manifest) }, manifestDigest,
     appSnapshotCommit: manifest.applicationSnapshotCommit, selectionHash: stage.selectionHash,
     authorityId: admission.authorityId, authorityEpoch: admission.authorityEpoch,
-    authorityHash: admissionHash, cohortHash: admission.cohortHash };
+    authorityHash: admissionHash, cohortHash: canonicalHash(cohort) };
   if (manifestDigest !== canonicalHash(body) || stage.manifestDigest !== manifestDigest
     || !validCurrentScopedInventoryBinding(binding, { ...binding, cohort })
     || admission.manifestDigest !== manifestDigest || admission.appSnapshotCommit !== binding.appSnapshotCommit
