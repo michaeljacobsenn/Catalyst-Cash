@@ -347,10 +347,12 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
       const rows = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile)).rows : [];
       const processFile = path.join(root, "scoped-processes.jsonl");
       const children = fs.existsSync(processFile) ? fs.readFileSync(processFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
+      const progressFile = path.join(root, "scoped-child-association-progress.jsonl");
+      const progress = fs.existsSync(progressFile) ? fs.readFileSync(progressFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
       const starts = fs.readFileSync(original.data.descriptor.ledgerPath, "utf8").trim().split("\n").filter(Boolean)
         .map(JSON.parse).filter(row => row.type === "START").length;
       console.log("CURRENT884_SCOPED_RUNTIME_FAILURE_STATE " + JSON.stringify({ status: result.status,
-        signal: result.signal, errorCode: result.error?.code, testStarts: starts, children: children.map(row => row.role),
+        signal: result.signal, errorCode: result.error?.code, testStarts: starts, children: children.map(row => row.role), progress,
         rows: rows.map(row => ({ id: row.id, status: row.status, inventory: Boolean(row.inventoryBinding),
           hasExecution: Boolean(row.executionEvidence), hasReport: Boolean(row.report) })) }));
     }

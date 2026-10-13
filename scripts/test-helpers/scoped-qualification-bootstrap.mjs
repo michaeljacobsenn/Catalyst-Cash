@@ -360,6 +360,9 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
     || c.authorizedStarts !== 0 || c.anchor?.scopedOwner?.profile !== RUNTIME_PROFILE)
     fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
   const context = { ...c, contextDigest };
+  const mark = phase => fs.appendFileSync(path.join(root, "scoped-child-association-progress.jsonl"),
+    JSON.stringify({ role, phase, observedAt: new Date().toISOString() }) + "\n", { mode: 0o600 });
+  mark("CONTEXT_VERIFIED");
   const { current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile } =
     await import("./current884-runtime-context.mjs");
   const args = current884ScopedNodeArgs(context, role);
@@ -371,8 +374,10 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
   let denied = false;
   try { fs.readFileSync(root + "-forbidden.txt"); } catch (error) { denied = error.code === "EPERM"; }
   if (!denied) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  mark("EXACT_TUPLE_BEGIN");
   verifyExactTuple({ tuple: c.tuple, applicationRoot: c.applicationRoot,
     implementationRoot: LOCAL, runtimeRoot: c.candidateRoot });
+  mark("EXACT_TUPLE_DONE");
   const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
   verifyCurrent884AnchorArtifacts(context);
   const owner = ownData(c.anchor.scopedOwner); validateOwner(owner, root);
@@ -389,17 +394,26 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
   privatePath(root, ticket.contextPath, false);
   if (ticket.contextSha256 !== sha256(regular(path.dirname(ticket.contextPath), path.basename(ticket.contextPath))))
     fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  mark("PAIR_BEGIN");
   const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  mark("PAIR_DONE");
+  mark("SELECTOR_IMPORT_BEGIN");
   const selector = await import(pathToFileURL(path.join(LOCAL, SELECTOR)).href);
+  mark("SELECTOR_IMPORT_DONE");
+  mark("STAGE_BEGIN");
   const stage = await selector.verifyExecutableSelection(c.anchor.stageDirectory);
+  mark("STAGE_DONE");
   const manifest = JSON.parse(regular(path.dirname(stage.manifestFile), path.basename(stage.manifestFile)));
   if (stage.selectionHash !== execution.selectionHash || stage.selectionHash !== c.anchor.selectionHash
     || stage.candidate.rootHash !== c.productionRuntimeRootHash
     || canonicalHash(owner.cohort) !== canonicalHash(manifest.selectedRecords.map(row => row.recordId).sort()))
     fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  mark("ADMISSION_BEGIN");
   await admitAuthenticatedScopedOccurrence({ assignment: { selectionHash: stage.selectionHash, cohort: owner.cohort },
     owner: owner.owner, ownerEpoch: owner.ownerEpoch, now: new Date().toISOString(), trusted: { authority: admission, policy,
       pinnedKeys: owner.admissionKeys, floorRoot: path.join(admission.stateRoot, "a6-authority-revocations"), cohort: owner.cohort } });
+  mark("ADMISSION_DONE");
   bindReportReadEntry({ root, contextDigest, stage, manifest, admission,
     admissionHash: pair.admissionHash, executionHash: pair.executionHash });
+  mark("READ_REGISTRY_DONE");
 }

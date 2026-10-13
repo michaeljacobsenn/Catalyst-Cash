@@ -629,6 +629,8 @@ if (scopedRole && role !== "scoped-driver") {
     claimContext = JSON.parse(privateBytes(ticket.contextPath, 0o600));
   const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
   await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  fs.appendFileSync(path.join(root, "scoped-child-association-progress.jsonl"),
+    JSON.stringify({ role, phase: "BOOTSTRAP_IMPORT_BEGIN", observedAt: new Date().toISOString() }) + "\n", { mode: 0o600 });
   const { reconstructCurrent341ScopedChildReadAssociation } = await import("./scoped-qualification-bootstrap.mjs");
   await reconstructCurrent341ScopedChildReadAssociation();
   const { scopedOccurrenceStatus } = await import("../freshness-scoped-occurrence.mjs");
