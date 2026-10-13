@@ -302,9 +302,9 @@ function scopedOwnContext(input) {
   return c;
 }
 export function current884ScopedNodeArgs(context, role) {
+  if (!["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)) fail("SCOPED_ROLE_REFUSED");
   context = scopedOwnContext(context);
-  if (!["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)
-    || context.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("SCOPED_ROLE_REFUSED");
+  if (context.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("SCOPED_ROLE_REFUSED");
   const base = ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD)];
   if (role === "scoped-driver") return [...base, path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
   const a = context.anchor, d = JSON.parse(fs.readFileSync(a.descriptorFile));
