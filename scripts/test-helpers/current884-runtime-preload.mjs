@@ -159,6 +159,35 @@ for (const runtimeRoot of runtimeRoots) for (const [source, runtime] of Object.e
   modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href,
     { original: sources[source], test: Buffer.from(data.modules[source]) });
 }
+// Explicit local TEST predicate adaptation; original at-rest production guards unchanged.
+const scopedReportPredicateOverlay = {};
+if (scopedRole) {
+  for (const [name, changes, relative] of [
+    ["scripts/freshness-scoped-occurrence.mjs", [
+      ["row.claimEvidence.executionCanonicalHash === row.inventoryBinding.authorityHash",
+        "row.claimEvidence.executionCanonicalHash === current341ScopedTestExecutionHash(row.inventoryBinding)"],
+      ["pair.executionCanonicalHash === admissionAuthorityHash",
+        "pair.executionCanonicalHash === current341ScopedTestExecutionHash(assignment.inventoryBinding)"]],
+      "./test-helpers/scoped-qualification-bootstrap.mjs"],
+    ["worker/src/routes/catalogControlScopedOccurrence.js", [
+      ["input.authorityEvidence?.executionCanonicalHash !== input.inventoryBinding.authorityHash",
+        "input.authorityEvidence?.executionCanonicalHash !== current341ScopedTestExecutionHash(input.inventoryBinding)"]],
+      "../../../scripts/test-helpers/scoped-qualification-bootstrap.mjs"],
+  ]) {
+    const original = fs.readFileSync(path.join(ROOT, name));
+    if (hash(original) !== c.tuple.implementation.files[name]?.sha256) fail("SCOPED_REPORT_SOURCE_REFUSED");
+    let text = original.toString("utf8");
+    for (const [from, to] of changes) {
+      if (text.split(from).length !== 2) fail("SCOPED_REPORT_OPERAND_REFUSED");
+      text = text.replace(from, to);
+    }
+    text = 'import { current341ScopedTestExecutionHash } from "' + relative + '";\n' + text;
+    const test = Buffer.from(text);
+    modules.set(pathToFileURL(path.join(ROOT, name)).href, { original, test });
+    scopedReportPredicateOverlay[name] = { originalSha256: hash(original), executingTestSha256: hash(test),
+      domain: "LOCAL_TEST_AUTHENTICATED_PAIR_EXECUTION_OPERAND_ONLY" };
+  }
+}
 registerHooks({ load(url, loadContext, nextLoad) {
   const loaded = nextLoad(url, loadContext), overlay = modules.get(url);
   if (!overlay || role === "expiry" || role === "preflight") return loaded;
@@ -600,6 +629,8 @@ if (scopedRole && role !== "scoped-driver") {
     claimContext = JSON.parse(privateBytes(ticket.contextPath, 0o600));
   const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
   await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  const { reconstructCurrent341ScopedChildReadAssociation } = await import("./scoped-qualification-bootstrap.mjs");
+  await reconstructCurrent341ScopedChildReadAssociation();
   const { scopedOccurrenceStatus } = await import("../freshness-scoped-occurrence.mjs");
   const row = scopedOccurrenceStatus(path.join(root, "maintenance")).rows.find(value => value.id === claimContext.occurrence);
   if (row?.status !== "CLAIMED" || row.claimPid !== ticket.driverPid || row.claimToken !== claimContext.claimToken
@@ -616,5 +647,5 @@ if (scopedRole && role !== "scoped-driver") {
     fail("SCOPED_CHILD_POINTER_REFUSED");
 }
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
-  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity,
+  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity, scopedReportPredicateOverlay,
 });

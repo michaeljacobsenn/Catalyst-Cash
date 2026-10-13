@@ -13,6 +13,8 @@ import { admitAuthenticatedScopedOccurrence } from "../freshness-scoped-admissio
 import { scopedOccurrenceStatus } from "../freshness-scoped-occurrence.mjs";
 import { calendarStatus, verifyLocalOwnerClaim } from "../freshness-calendar-owner.mjs";
 import { scopedClaimAuthorityEvidence } from "../freshness-scoped-authority-evidence.mjs";
+import { pilotInventoryContract } from "../../shared/a6PilotInventory.js";
+import { validCurrentScopedInventoryBinding } from "../../shared/a6ScopedInventoryBinding.js";
 
 const capabilities = new WeakMap(), executionCapabilities = new WeakMap(), consumedClaims = new Set();
 const HELPER = "scripts/test-helpers/scoped-qualification-bootstrap.mjs";
@@ -278,4 +280,126 @@ export async function resolveCurrent341ScopedExecution(capability, operation, in
       fail("SCOPED_TEST_POINTER_CHANGED");
   }
   return args;
+}
+
+// Explicit local TEST association seam. No production loader imports this lookup.
+const reportAssociations = new WeakMap(), reportReadEntries = new Map();
+let reportContext = null;
+function bindReportReadEntry({ root, contextDigest, stage, manifest, admission, executionHash, admissionHash }) {
+  if (import.meta.url !== pathToFileURL(path.join(LOCAL, HELPER)).href
+    || manifest.schemaVersion !== 2
+    || admissionHash === executionHash) fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
+  const { manifestDigest, ...body } = manifest;
+  const cohort = manifest.selectedRecords.map(row => row.recordId).sort();
+  const binding = { recordInventory: { ...pilotInventoryContract(manifest) }, manifestDigest,
+    appSnapshotCommit: manifest.applicationSnapshotCommit, selectionHash: stage.selectionHash,
+    authorityId: admission.authorityId, authorityEpoch: admission.authorityEpoch,
+    authorityHash: admissionHash, cohortHash: admission.cohortHash };
+  if (manifestDigest !== canonicalHash(body) || stage.manifestDigest !== manifestDigest
+    || !validCurrentScopedInventoryBinding(binding, { ...binding, cohort })
+    || admission.manifestDigest !== manifestDigest || admission.appSnapshotCommit !== binding.appSnapshotCommit
+    || admission.selectionHash !== binding.selectionHash) fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
+  const context = canonicalHash({ root, contextDigest, stage: stage.selectionHash,
+    manifestDigest, admissionHash, executionHash });
+  if (reportContext !== null && reportContext !== context) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
+  reportContext = context;
+  const key = canonicalHash(binding), previous = reportReadEntries.get(key);
+  if (previous && previous !== executionHash) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
+  reportReadEntries.set(key, executionHash);
+  return binding;
+}
+export function current341ScopedTestExecutionHash(input) {
+  const binding = ownData(input);
+  const keys = ["recordInventory", "manifestDigest", "appSnapshotCommit", "selectionHash",
+    "authorityId", "authorityEpoch", "authorityHash", "cohortHash"];
+  if (!exact(binding, keys)) fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
+  const value = reportReadEntries.get(canonicalHash(binding));
+  if (!value) fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
+  return value;
+}
+export async function issueCurrent341ScopedReportAssociation(executionCapability) {
+  const held = executionCapabilities.get(executionCapability);
+  if (!held || held.value.pins.scopedTestOwner.profile !== RUNTIME_PROFILE)
+    fail("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED");
+  const verified = await verifyExecution(held.value);
+  if (canonicalHash(verified.evidence) !== canonicalHash(held.verified.evidence))
+    fail("SCOPED_TEST_STAGE_PAIR_MISMATCH");
+  const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  if (c?.role !== "scoped-driver" || c.root !== verified.files.root)
+    fail("SCOPED_TEST_FIXED_REPORT_DRIVER_REQUIRED");
+  const manifest = JSON.parse(regular(path.dirname(verified.stage.manifestFile), path.basename(verified.stage.manifestFile)));
+  const admission = privateJson(verified.files.root, verified.files.admission);
+  const binding = bindReportReadEntry({ root: c.root, contextDigest: c.contextDigest,
+    stage: verified.stage, manifest, admission, admissionHash: verified.evidence.admissionCanonicalHash,
+    executionHash: verified.evidence.executionCanonicalHash });
+  const capability = Object.freeze({});
+  reportAssociations.set(capability, { held, binding });
+  return capability;
+}
+export async function resolveCurrent341ScopedReportAssociation(capability) {
+  const entry = reportAssociations.get(capability);
+  if (!entry) fail("SCOPED_TEST_REPORT_CAPABILITY_REQUIRED");
+  const verified = await verifyExecution(entry.held.value);
+  if (canonicalHash(verified.evidence) !== canonicalHash(entry.held.verified.evidence)
+    || current341ScopedTestExecutionHash(entry.binding) !== verified.evidence.executionCanonicalHash)
+    fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
+  return ownData(entry.binding);
+}
+// Each child reconstructs only read association, never driver execution capability.
+export async function reconstructCurrent341ScopedChildReadAssociation() {
+  if (import.meta.url !== pathToFileURL(path.join(LOCAL, HELPER)).href)
+    fail("SCOPED_TEST_CANONICAL_HELPER_REQUIRED");
+  const role = process.env.CC_CURRENT884_SCOPED_ROLE;
+  if (!["scoped-wrapper", "scoped-run"].includes(role)) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  const file = process.env.CC_CURRENT884_RUNTIME_CONTEXT, root = typeof file === "string" ? path.dirname(file) : "";
+  if (!path.basename(root).startsWith("bounded-offline-current884-")
+    || file !== path.join(root, "runtime-context.json")) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  const { contextDigest, ...c } = privateJson(root, file);
+  if (contextDigest !== canonicalHash(c) || c.root !== root || c.implementationRoot !== LOCAL
+    || c.mode !== "OFFLINE_QUALIFICATION" || c.operationalAuthorization !== false || c.counted !== false
+    || c.authorizedStarts !== 0 || c.anchor?.scopedOwner?.profile !== RUNTIME_PROFILE)
+    fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  const context = { ...c, contextDigest };
+  const { current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile } =
+    await import("./current884-runtime-context.mjs");
+  const args = current884ScopedNodeArgs(context, role);
+  if (canonicalHash(process.execArgv) !== canonicalHash(args.slice(0, 3))
+    || canonicalHash(process.argv.slice(1)) !== canonicalHash(args.slice(3))
+    || canonicalHash(process.env) !== canonicalHash(current884ScopedEnvironment(context, role))
+    || process.cwd() !== c.anchor.runtimeRoot) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  current884ScopedSandboxProfile(context, role);
+  let denied = false;
+  try { fs.readFileSync(root + "-forbidden.txt"); } catch (error) { denied = error.code === "EPERM"; }
+  if (!denied) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  verifyExactTuple({ tuple: c.tuple, applicationRoot: c.applicationRoot,
+    implementationRoot: LOCAL, runtimeRoot: c.candidateRoot });
+  const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
+  verifyCurrent884AnchorArtifacts(context);
+  const owner = ownData(c.anchor.scopedOwner); validateOwner(owner, root);
+  const admission = privateJson(root, path.join(root, "scoped-admission.json")),
+    execution = privateJson(root, path.join(root, "scoped-execution.json")),
+    policy = privateJson(root, path.join(root, "scoped-policy.json")),
+    ticket = privateJson(root, path.join(root, "scoped-child-ticket.json"));
+  if (!exact(ticket, ["admissionSha256", "authoritySha256", "contextDigest", "contextPath", "contextSha256", "driverPid"])
+    || ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
+    || ticket.authoritySha256 !== sha256(regular(root, "scoped-execution.json"))
+    || ticket.admissionSha256 !== sha256(regular(root, "scoped-admission.json"))
+    || admission.stateRoot !== path.join(root, "scoped-admission-state") || execution.stateRoot !== c.anchor.stateRoot)
+    fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  privatePath(root, ticket.contextPath, false);
+  if (ticket.contextSha256 !== sha256(regular(path.dirname(ticket.contextPath), path.basename(ticket.contextPath))))
+    fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  const selector = await import(pathToFileURL(path.join(LOCAL, SELECTOR)).href);
+  const stage = await selector.verifyExecutableSelection(c.anchor.stageDirectory);
+  const manifest = JSON.parse(regular(path.dirname(stage.manifestFile), path.basename(stage.manifestFile)));
+  if (stage.selectionHash !== execution.selectionHash || stage.selectionHash !== c.anchor.selectionHash
+    || stage.candidate.rootHash !== c.productionRuntimeRootHash
+    || canonicalHash(owner.cohort) !== canonicalHash(manifest.selectedRecords.map(row => row.recordId).sort()))
+    fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  await admitAuthenticatedScopedOccurrence({ assignment: { selectionHash: stage.selectionHash, cohort: owner.cohort },
+    owner: owner.owner, ownerEpoch: owner.ownerEpoch, now: new Date().toISOString(), trusted: { authority: admission, policy,
+      pinnedKeys: owner.admissionKeys, floorRoot: path.join(admission.stateRoot, "a6-authority-revocations"), cohort: owner.cohort } });
+  bindReportReadEntry({ root, contextDigest, stage, manifest, admission,
+    admissionHash: pair.admissionHash, executionHash: pair.executionHash });
 }

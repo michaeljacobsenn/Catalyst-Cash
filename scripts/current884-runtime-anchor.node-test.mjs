@@ -16,14 +16,20 @@ const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
 if (c.role === "scoped-driver") {
   const before = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
   const { produceCurrent884ScopedRuntimePair } = await import("./test-helpers/current884-anchor-fixture.mjs");
-  const { issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  const { issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation, current341ScopedTestExecutionHash, issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
   const { runPairedScopedMaintenanceHarness } = await import("./test-helpers/scoped-maintenance-harness.mjs");
-  let ledger, phase = "ISSUE_ORIGINAL_PAIR";
+  const { createScopedWorkerPipeline } = await import("./test-helpers/scoped-worker-pipeline.mjs");
+  let ledger, worker, phase = "ISSUE_ORIGINAL_PAIR";
   try {
     assert.equal(before.starts, 890); assert.equal(before.phaseStarts.scoped, 0);
     const proof = await produceCurrent884ScopedRuntimePair();
     phase = "ISSUE_OPAQUE_CAPABILITY";
     const capability = await issueCurrent341ScopedExecution(proof.qualification);
+    const reportAssociation = await issueCurrent341ScopedReportAssociation(capability);
+    const inventoryBinding = await resolveCurrent341ScopedReportAssociation(reportAssociation);
+    for (const fake of [undefined, {}, JSON.parse(JSON.stringify(reportAssociation))])
+      await assert.rejects(resolveCurrent341ScopedReportAssociation(fake), /SCOPED_TEST_REPORT_CAPABILITY_REQUIRED/);
+    assert.throws(() => current341ScopedTestExecutionHash({ ...inventoryBinding, manifestDigest: "a".repeat(64) }), /SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED/);
     const protectedRoot = path.join(c.root, "protected-selector"), maintenanceRoot = path.join(c.root, "maintenance");
     const rawSelector = await import(pathToFileURL(path.join(c.implementationRoot, "scripts/disposable-option-b-protected-selection.mjs")).href);
     const refusal = expected => error => String(error?.message || "").includes(expected);
@@ -53,18 +59,32 @@ if (c.role === "scoped-driver") {
     const options = verifiedRuntimeLedgerOptions({ runtimePackageRoot: a.runtimeRoot, ledgerOptions: trustPolicies(a.watcherEnvironment) });
     ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), options.ledgerOptions);
     const reports = [];
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(proof.now));
+    worker = createScopedWorkerPipeline({ context: { occurrence: "daily:" + date, owner: proof.owner.owner,
+      selectionHash: inventoryBinding.selectionHash, cohortHash: inventoryBinding.cohortHash },
+      authority: proof.admission, pilot: JSON.parse(fs.readFileSync(a.manifestFile)), inventoryBinding, databaseRoot: c.root });
+    await worker.monitor();
     phase = "ORIGINAL_PAIRED_HARNESS";
     const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification,
       pair: { admission: proof.admission, execution: proof.execution, policy: proof.policy,
         ...proof.owner, harnessRoot: c.root, now: proof.now },
       requestFile, authorityFile: path.join(c.root, "scoped-execution.json"), maintenanceRoot, protectedRoot,
-      stageDirectory: a.stageDirectory,
+      stageDirectory: a.stageDirectory, reportAssociation,
       compiler: { catalogLedger: ledger, nativeRuntimeRoot: a.nativeTestVerifier.root,
         releaseDirectory: descriptor.anchors.currentDirectory },
-      reportScoped: async report => { reports.push(structuredClone(report)); return { ok: true }; } });
+      reportScoped: async report => { await worker.reportScoped(report); reports.push(structuredClone(report)); return { ok: true }; } });
     assert.equal(result.outcome.result.code, 0);
     assert.equal(result.outcome.status, "COMPLETED");
-    assert.equal(reports.length, 1); assert.equal(reports[0].denominator, 339);
+    assert.equal(reports.length, 1); assert.equal(reports[0].denominator, 341);
+    await worker.verify({ compiled: result.compiled, claim: result.claim });
+    const stored = await worker.status();
+    assert.equal(stored.report.status, "COMPLETED");
+    assert.equal((await worker.dispatch(reports[0])).status, 201);
+    assert.equal((await worker.dispatch({ ...reports[0], inventoryBinding: { ...inventoryBinding, manifestDigest: "a".repeat(64) } })).status, 400);
+    const conflict = structuredClone(reports[0]); conflict.delivery.status = "failed";
+    assert.equal((await worker.dispatch(conflict)).status, 409);
+    assert.equal(worker.snapshot().reports.length, 1);
+    const durableWorker = worker.durableReopen();
     const completedBytes = fs.readFileSync(a.ledgerPath);
     await assert.rejects(rawSelector.supervisedExecutableSelection(protectedRoot,
       { claim: result.claim, authorityHash: executionHash }, capability),
@@ -79,7 +99,7 @@ if (c.role === "scoped-driver") {
     console.log("CURRENT884_ORIGINAL_SCOPED_RUNTIME " + JSON.stringify({ contextDigest: c.contextDigest,
       implementationCommit: c.tuple.implementation.commit, applicationCommit: c.tuple.application.commit,
       selectionHash: a.selectionHash, stagedProductionRuntimeRootHash: a.runtimeRootHash,
-      executingTestDataOverlay: c.runtimeOverlay, beforeStarts: before.starts, afterStarts: after.starts,
+      executingTestDataOverlay: c.runtimeOverlay, scopedReportPredicateOverlay: c.scopedReportPredicateOverlay, beforeStarts: before.starts, afterStarts: after.starts,
       phaseStarts: after.phaseStarts, groupStarts: after.groupStarts, children, code: result.outcome.result.code,
       occurrenceStatus: result.outcome.status, attemptId: result.execution.attemptId,
       authorityEvidence: result.execution.authorityEvidence,
@@ -87,7 +107,9 @@ if (c.role === "scoped-driver") {
         nativeOutcomes: result.compiled.nativeOutcomes, inventory: result.compiled.recordInventory } : null,
       reported: reports.length, actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0,
       counted: false, Q1Qualified: false, G2SourceCLIQualified: false, G3Qualified: false,
-      durable341WorkerAssociation: "UNQUALIFIED_DIFFERING_AUTHORITY_HASH_ASSOCIATION_GAP" }));
+      reportAssociationRefusals: 4, durableWorker,
+      durable341WorkerAssociation: "LOCAL_TEST_PAIRED_ASSOCIATION_REAL_ROUTE_SQL_REOPEN",
+      production341PredicateQualified: false }));
   } catch (error) {
     const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
     const codes = [...new Set(String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [])];
@@ -101,7 +123,7 @@ if (c.role === "scoped-driver") {
       afterStarts: after.starts, phaseStarts: after.phaseStarts, actualNetworkCalls: 0,
       authorizedStarts: 0, counted: false, operationalAuthorization: false }));
     process.exitCode = 78;
-  } finally { ledger?.close(); }
+  } finally { ledger?.close(); worker?.close(); }
 } else if (c.role === "registration-driver") {
   const metadata = JSON.parse(fs.readFileSync(a.registrationMetadata));
   if (metadata.nativeRoot !== a.nativeTestVerifier.root || fs.realpathSync(metadata.nativeRoot) !== metadata.nativeRoot) throw new Error("REGISTRATION_NATIVE_ROOT_REFUSED");

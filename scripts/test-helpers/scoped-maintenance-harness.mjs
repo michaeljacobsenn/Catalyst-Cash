@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { canonicalCatalogJson } from "../../shared/catalogEnvelopeSignature.js";
 import { authenticateScopedAuthorityPair } from "./scoped-authority-pair.mjs";
 import { admitAuthenticatedScopedOccurrence } from "../freshness-scoped-admission.mjs";
-import { verifiedScopedQualification } from "./scoped-qualification-bootstrap.mjs";
+import { resolveCurrent341ScopedReportAssociation, verifiedScopedQualification } from "./scoped-qualification-bootstrap.mjs";
 import { compileVerifiedScopedOccurrence } from "../bounded-scoped-compiler.mjs";
 
 const fail = code => { throw new Error(code); };
@@ -30,7 +30,7 @@ export function readScopedHarnessRequest(file) {
 }
 
 export async function runPairedScopedMaintenanceHarness({ qualification, pair, requestFile, authorityFile, maintenanceRoot,
-  protectedRoot, stageDirectory, compiler, reportScoped }) {
+  protectedRoot, stageDirectory, compiler, reportScoped, reportAssociation = null }) {
   // All arguments here are harness-owned. None are obtained from request JSON.
   const pinned = structuredClone(pair);
   const root = pinned.harnessRoot;
@@ -40,6 +40,7 @@ export async function runPairedScopedMaintenanceHarness({ qualification, pair, r
   for (const directory of [maintenanceRoot, protectedRoot, stageDirectory]) ownedPath(root, directory, true);
   for (const file of [requestFile, authorityFile]) ownedPath(root, file, false);
   const request = readScopedHarnessRequest(requestFile);
+  if (reportAssociation !== null) request.assignment.inventoryBinding = await resolveCurrent341ScopedReportAssociation(reportAssociation);
   const authorityBytes = fs.readFileSync(authorityFile);
   if (canonicalCatalogJson(JSON.parse(authorityBytes)) !== canonicalCatalogJson(pinned.execution)) fail("SCOPED_HARNESS_AUTHORITY_CHANGED");
   const authorityFileHash = hash(authorityBytes);
@@ -67,6 +68,7 @@ export async function runPairedScopedMaintenanceHarness({ qualification, pair, r
     const authenticated = await authenticateScopedAuthorityPair(pinned);
     if (authenticated.admissionHash !== authenticatedPair.admissionHash
       || authenticated.executionHash !== authenticatedPair.executionHash) fail("SCOPED_HARNESS_PAIR_CHANGED");
+    if (reportAssociation !== null) await resolveCurrent341ScopedReportAssociation(reportAssociation);
     await admit();
     // Import only after the same qualified selector verified the runtime bytes.
     await verifyExecutableSelection(stageDirectory);

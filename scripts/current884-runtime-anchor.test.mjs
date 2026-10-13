@@ -349,7 +349,12 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     assert.deepEqual(receipt.groupStarts, [1, 1]);
     assert.deepEqual(receipt.children.map(row => row.role), ["scoped-wrapper", "scoped-run"]);
     assert.equal(receipt.code, 0); assert.equal(receipt.occurrenceStatus, "COMPLETED");
-    assert.equal(receipt.reportDenominator, 339);
+    assert.equal(receipt.reportDenominator, 341);
+    assert.equal(receipt.durable341WorkerAssociation, "LOCAL_TEST_PAIRED_ASSOCIATION_REAL_ROUTE_SQL_REOPEN");
+    assert.equal(receipt.durableWorker.readOnlyReopen, true);
+    assert.equal(receipt.durableWorker.reports, 1);
+    assert.equal(receipt.reportAssociationRefusals, 4);
+    assert.equal(receipt.production341PredicateQualified, false);
     assert.deepEqual(receipt.capabilityRefusals, { beforeClaim: 6, afterCompletion: 1 });
     assert.equal(receipt.compiled.accounting.recordDenominator, 341);
     assert.equal(receipt.compiled.accounting.eligibleRecordCount, 2);
@@ -357,6 +362,27 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
 
+it.runIf(!mounted)("report association refuses forged capabilities without a runtime owner", async () => {
+  const { issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation } =
+    await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  for (const fake of [undefined, {}, { evidence: "TEST_SERIALIZED" }]) {
+    await assert.rejects(issueCurrent341ScopedReportAssociation(fake), /SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED/);
+    await assert.rejects(resolveCurrent341ScopedReportAssociation(fake), /SCOPED_TEST_REPORT_CAPABILITY_REQUIRED/);
+  }
+});
+it.runIf(!mounted)("report read lookup refuses caller accessors and proxy before side effects", async () => {
+  const { current341ScopedTestExecutionHash, reconstructCurrent341ScopedChildReadAssociation } =
+    await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  let touched = 0;
+  const accessor = {};
+  Object.defineProperty(accessor, "authorityHash", { get() { touched++; throw new Error("CALLER_GETTER"); } });
+  const proxy = new Proxy({}, { get() { touched++; throw new Error("CALLER_PROXY"); } });
+  for (const value of [accessor, proxy])
+    assert.throws(() => current341ScopedTestExecutionHash(value), /SCOPED_TEST_OWN_DATA_REQUIRED/);
+  assert.equal(touched, 0);
+  assert.throws(() => current341ScopedTestExecutionHash({}), /SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED/);
+  await assert.rejects(reconstructCurrent341ScopedChildReadAssociation(), /SCOPED_TEST_REPORT_CHILD_REQUIRED/);
+});
 it.each(["accessor", "proxy", "foreign-descriptor", "foreign-ledger"])("scoped %s input refuses before private reads", fault => {
   let calls = 0;
   const input = { root: "/never-read-this", anchor: { scopedOwner: { profile: "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" } } };
