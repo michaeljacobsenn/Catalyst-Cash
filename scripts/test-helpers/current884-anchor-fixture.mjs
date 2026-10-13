@@ -35,6 +35,9 @@ export function verifyCurrent884AnchorArtifacts(context) {
     || a.runtimeRoot !== path.join(a.stageDirectory, "runtime") || !a.stageDirectory.startsWith(root + path.sep)
     || a.runtimeRootHash !== context.productionRuntimeRootHash || a.fixtureAt !== context.data.descriptor.fixtureAt
     || a.ledgerPath !== context.data.descriptor.ledgerPath) fail("ANCHOR_BINDING_REFUSED");
+  if (a.nativeAssembly?.type !== "current884-original-native-assembly-test"
+    || a.nativeAssembly.supervisor !== "TEST-native-supervisor-" + path.basename(root)
+    || a.nativeAssembly.operationalAuthorization !== false || a.nativeAssembly.counted !== false) fail("NATIVE_ASSEMBLY_BINDING_REFUSED");
   const metadata = JSON.parse(protectedFile(root, a.registrationMetadata));
   if (metadata.nativeRoot !== a.nativeTestVerifier.root || fs.realpathSync(metadata.nativeRoot) !== metadata.nativeRoot) fail("REGISTRATION_NATIVE_ROOT_REFUSED");
   const provisioned = metadata.trust?.provisioned, directory = a.trustDirectory;
@@ -254,7 +257,9 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
       descriptorFile, configFile, watcherEnvironment, trustDirectory: f.trust.provisioned.directoryPath,
       transportIdentityDirectory: path.dirname(f.transport.context.signingCredential.signingKeyPath), registrationPageTable, registrationMetadata, pageTable, pageLog: path.join(renewal, "requests.jsonl"),
-      proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier };
+      proofPath: path.join(renewal, "accounting-proof.json"), maximumStarts: 4, artifacts, nativeTestVerifier,
+      nativeAssembly: { type: "current884-original-native-assembly-test", supervisor: "TEST-native-supervisor-" + path.basename(root),
+        operationalAuthorization: false, counted: false } };
     anchor.nullSinkIdentity = authenticateCurrent884AnchorNullSink();
     anchor.boundaryProfileSha256 = hash(Buffer.from(current884AnchorSandboxProfile({ ...c, anchor }, "anchor-driver")));
     const contextBody = { ...prepared.context, anchor }; delete contextBody.contextDigest;

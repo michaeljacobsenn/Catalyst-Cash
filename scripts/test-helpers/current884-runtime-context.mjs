@@ -107,7 +107,7 @@ export function authenticateCurrent884AnchorNullSink() {
   } finally { fs.closeSync(fd); }
 }
 export function current884AnchorSandboxProfile(context, role) {
-  if (!["registration-driver", "anchor-driver", "anchor"].includes(role) || context.anchor?.type !== "current884-fixed-anchor-fixture"
+  if (!["registration-driver", "anchor-driver", "anchor", "native-driver", "native-anchor", "native-register"].includes(role) || context.anchor?.type !== "current884-fixed-anchor-fixture"
     || context.operationalAuthorization !== false || context.authorizedStarts !== 0 || context.counted !== false) fail("ANCHOR_PROFILE_REFUSED");
   const identity = authenticateCurrent884AnchorNullSink();
   if (sha256Canonical(identity) !== sha256Canonical(context.anchor.nullSinkIdentity)) fail("ANCHOR_NULL_DEVICE_REFUSED");
@@ -164,10 +164,10 @@ export function current884AnchorWatcherEnvironment(context) {
   return Object.freeze(env);
 }
 export function current884AnchorEnvironment(context, role) {
-  if (!["registration-driver", "anchor-driver", "anchor"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
+  if (!["registration-driver", "anchor-driver", "anchor", "native-driver", "native-anchor", "native-register"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   const a = context.anchor, watcherEnvironment = current884AnchorWatcherEnvironment(context);
-  const proofPath = role === "anchor"
-    ? JSON.parse(fs.readFileSync(path.join(context.root, "anchor-child-ticket.json"))).proofPath : a.proofPath;
+  const proofPath = ["anchor", "native-anchor"].includes(role)
+    ? JSON.parse(fs.readFileSync(path.join(context.root, role === "anchor" ? "anchor-child-ticket.json" : "native-anchor-child-ticket.json"))).proofPath : a.proofPath;
   return { ...current884RuntimeEnvironment(context.root), ...watcherEnvironment,
     CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
     ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
@@ -185,9 +185,15 @@ export function current884AnchorCaptureArgs(context) {
 export function current884AnchorNodeArgs(context, role) {
   if (role === "registration-driver") return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
     "--import", path.join(RUNTIME_TEST_ROOT, "scripts/test-helpers/anchor-page-network.mjs"), path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
-  if (role === "anchor-driver") return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
-    path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), "anchor-driver"];
-  if (role !== "anchor" || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
+  if (["anchor-driver", "native-driver"].includes(role)) return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
+    path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
+  if (role === "native-register") {
+    const ticket = JSON.parse(fs.readFileSync(path.join(context.root, "native-release-ticket.json")));
+    return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
+      path.join(context.anchor.runtimeRoot, "tools/sync-record-release.mjs"), "--release", ticket.directory,
+      "--expected-app-commit", context.tuple.application.commit, "--max-age-seconds", "600"];
+  }
+  if (!["anchor", "native-anchor"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
     "--import", path.join(RUNTIME_TEST_ROOT, "scripts/test-helpers/anchor-page-network.mjs"),
     "--import", path.join(RUNTIME_TEST_ROOT, "scripts/freshness-anchor-accounting-preload.mjs"),
@@ -204,4 +210,11 @@ export function launchCurrent884Registration(prepared) {
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "registration-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "registration-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "registration-driver"), encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
+}
+
+export function launchCurrent884NativeRenewal(prepared) {
+  const c = prepared.context;
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "native-driver"), process.execPath,
+    ...current884AnchorNodeArgs(c, "native-driver")], { cwd: RUNTIME_TEST_ROOT,
+    env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
 }

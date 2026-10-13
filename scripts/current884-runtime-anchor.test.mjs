@@ -10,7 +10,7 @@ import { beforeAll, afterAll, it } from "vitest";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884RuntimeContext, runCurrent884RuntimeProbes, launchCurrent884Anchor,
-  current884AnchorNodeArgs, current884AnchorEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
+  current884AnchorNodeArgs, current884AnchorEnvironment, launchCurrent884NativeRenewal, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, RUNTIME_TEST_ROOT as ROOT, RUNTIME_TEST_APPLICATION } from "./test-helpers/current884-runtime-context.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./test-helpers/current884-accounting-context.mjs";
@@ -208,3 +208,43 @@ it.runIf(mounted)("original production capture/launcher/accounting evaluates act
     console.log(result.stdout);
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 120000);
+
+it.runIf(mounted)("native renewal assembles a NEW metered FULL with original custody reader registration and intake", () => {
+  canary();
+  try {
+    const priorStarts = fs.readFileSync(original.data.descriptor.ledgerPath, "utf8").trim().split("\n")
+      .map(line => JSON.parse(line)).filter(row => row.type === "START").length;
+    if (priorStarts === 888) {
+      const capture = launchCurrent884Anchor(prepared);
+      assert.equal(capture.status, 0, "ACCEPTED_INITIAL_CAPTURE_REFUSED");
+    } else assert.equal(priorStarts, 890, "NATIVE_PREPARATION_PREFIX_CHANGED");
+    const opening = fs.readFileSync(original.data.descriptor.ledgerPath);
+    const result = launchCurrent884NativeRenewal(prepared);
+    const publicLines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED) /.test(line));
+    console.log(publicLines.join("\n"));
+    assert.equal(result.status, 0, publicLines.join("\n") || "FIXED_NATIVE_ENTRY_REFUSED");
+    const line = publicLines.find(row => row.startsWith("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY "));
+    assert.ok(line); const receipt = JSON.parse(line.slice("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY ".length));
+    assert.equal(receipt.beforeStarts, 890); assert.equal(receipt.afterStarts, 892);
+    assert.equal(receipt.readerAccepted, true); assert.equal(receipt.bindingCount, 2);
+    assert.equal(receipt.nativeAccounting.recordDenominator, 341); assert.equal(receipt.nativeAccounting.eligibleRecordCount, 2);
+    assert.equal(receipt.nativeAccounting.unavailableRecordCount, 339); assert.equal(receipt.G3Qualified, false);
+    assert.equal(receipt.authorizedStarts, 0);
+    assert.ok(fs.readFileSync(original.data.descriptor.ledgerPath).subarray(0, opening.length).equals(opening));
+  } finally { fs.rmSync(root + "-forbidden.txt"); }
+}, 180000);
+
+it.runIf(mounted).each(["supervisor", "authority", "argv"])("native %s substitution refuses without starts", fault => {
+  const c = structuredClone(original), before = fs.readFileSync(original.data.descriptor.ledgerPath);
+  if (fault === "supervisor") c.anchor.nativeAssembly.supervisor = "TEST-foreign-supervisor";
+  if (fault === "authority") c.anchor.nativeAssembly.operationalAuthorization = true;
+  save(c); canary();
+  try {
+    const args = current884AnchorNodeArgs(c, "native-driver"); if (fault === "argv") args.push("--qualification");
+    const result = fault === "argv" ? spawnSync("/usr/bin/sandbox-exec",
+      ["-p", current884AnchorSandboxProfile(c, "native-driver"), process.execPath, ...args],
+      { cwd: ROOT, env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: 30000 })
+      : launchCurrent884NativeRenewal({ context: c });
+    assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
+  } finally { save(original); fs.rmSync(root + "-forbidden.txt"); }
+}, 30000);

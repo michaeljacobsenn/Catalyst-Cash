@@ -4,14 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { productionCaptureAttempt, productionCaptureCommand } from "./freshness-pilot-environment.mjs";
+import { productionCaptureAttempt, productionCaptureCommand, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, trustPolicies } from "./freshness-pilot-environment.mjs";
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./test-helpers/current884-test-ledger-continuity.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./test-helpers/current884-anchor-fixture.mjs";
 import crypto, { createHash } from "node:crypto";
 
 const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-if (!c || !["registration-driver", "anchor-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
+if (!c || !["registration-driver", "anchor-driver", "native-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
 if (c.role === "registration-driver") {
   const metadata = JSON.parse(fs.readFileSync(a.registrationMetadata));
@@ -78,6 +78,67 @@ if (c.role === "registration-driver") {
       starts: verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts,
       authorizedStarts: 0, counted: false, Q1CLIQualified: false }));
   } finally { ledger.close(); }
+} else if (c.role === "native-driver") {
+  const { readAnchorRenewalConfiguration, renewConfiguredPilotAnchor } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const root = path.dirname(a.configFile), config = readAnchorRenewalConfiguration(root);
+  const before = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  let environment;
+  try {
+    assert.equal(a.nativeAssembly?.type, "current884-original-native-assembly-test");
+    environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
+    const renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
+      qualification: {}, expectedConfigSha256: config.configSha256 });
+    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    if (renewal.code !== 0) {
+      console.log("CURRENT884_NATIVE_ASSEMBLY_REFUSED " + JSON.stringify({ stoppedAt: renewal.stoppedAt,
+        beforeStarts: before.starts, afterStarts: after.starts, authorizedStarts: 0, counted: false, G3Qualified: false }));
+      process.exitCode = 78;
+    } else {
+      const anchor = renewal.renewal;
+      assert.equal(anchor.receipt.readerAccepted, true); assert.equal(anchor.receipt.bindingCount, 2);
+      assert.equal(anchor.receipt.acquisition.appendedStarts, after.starts - before.starts);
+      assert.ok(after.starts >= before.starts + 2 && after.starts <= before.starts + 4);
+      fs.writeFileSync(path.join(c.root, "native-release-ticket.json"), JSON.stringify({ type: "fixed-current884-native-release",
+        contextDigest: c.contextDigest, directory: anchor.directory, releaseId: anchor.receipt.releaseId }) + "\n", { flag: "wx", mode: 0o600 });
+      const promotionBefore = fs.readFileSync(a.ledgerPath);
+      const daily = bindDailyCycleEnvironment({ config, root });
+      const promoted = await daily.registerAnchor({ anchor });
+      if (promoted.status !== 0) throw new Error("ORIGINAL_NATIVE_REGISTRATION_REFUSED");
+      assert.deepEqual(fs.readFileSync(a.ledgerPath), promotionBefore);
+      assert.equal(promoted.promotedTo, descriptor.anchors.currentDirectory);
+      const native = name => import(pathToFileURL(path.join(a.nativeTestVerifier.root, name)).href);
+      const { CatalogLedger } = await native("lib/control-plane.mjs");
+      const ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), trustPolicies(a.watcherEnvironment));
+      try {
+        const { intakeAuthenticatedNativeRewardsRelease, compileAuthenticatedNativeRewardsConsumerReceipt } =
+          await import("./rewards-native-record-consumer-compiler.mjs");
+        const asOf = new Date().toISOString();
+        const capability = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: a.nativeTestVerifier.root,
+          releaseDirectory: descriptor.anchors.currentDirectory, ledger, appSnapshotCommit: c.tuple.application.commit, asOf });
+        const compiled = await compileAuthenticatedNativeRewardsConsumerReceipt({ capability, asOf });
+        assert.equal(compiled.accounting.recordDenominator, 341);
+        assert.equal(compiled.accounting.eligibleRecordCount, 2);
+        assert.equal(compiled.accounting.unavailableRecordCount, 339);
+        assert.deepEqual(fs.readFileSync(a.ledgerPath), promotionBefore);
+        console.log("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY " + JSON.stringify({ implementationCommit: c.tuple.implementation.commit,
+          applicationCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest,
+          stagedProductionRuntimeRootHash: a.runtimeRootHash, nativeRuntimeRootHash: "d8bde86b9f27dbfdbb15ebb1f057852f9225aeaf5be8ed1257bfad11fb30cf13",
+          executingTestDataOverlay: c.runtimeOverlay, beforeStarts: before.starts, afterStarts: after.starts,
+          meteredAttemptId: renewal.meteredAttemptId, releaseId: anchor.receipt.releaseId,
+          bindingCount: 2, readerAccepted: true, promotionStatus: promoted.status, nativeAccounting: compiled.accounting,
+          sourceMachineCurrentness: "UNQUALIFIED_STRUCTURAL_BASELINE_STATUS_PROBATION_POLICY_LIFECYCLE_DEBT",
+          actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+          Q1Qualified: false, G2SourceCLIQualified: false, scopedQualified: false, G3Qualified: false }));
+      } finally { ledger.close(); }
+    }
+  } catch (error) {
+    const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{1,100}$/.test(error.code) ? error.code : "ORIGINAL_NATIVE_ASSEMBLY_REFUSED";
+    const messages = String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [];
+    console.log("CURRENT884_NATIVE_ASSEMBLY_REFUSED " + JSON.stringify({ stoppedAt: code, codes: [...new Set(messages)],
+      beforeStarts: before.starts, afterStarts: verifyCurrent884TestLedgerContinuity({ root: c.root,
+        fixtureAt: c.data.descriptor.fixtureAt }).starts, authorizedStarts: 0, counted: false, G3Qualified: false }));
+    process.exitCode = 78;
+  } finally { environment?.close(); }
 } else {
 const native = name => import(pathToFileURL(path.join(a.runtimeRoot, name)).href);
 const { openVerifiedRuntimeLedger } = await native("lib/runtime-ledger.mjs");
