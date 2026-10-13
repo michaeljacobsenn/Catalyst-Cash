@@ -45,7 +45,14 @@ if (c.role === "registration-driver") {
   const { captureReviewedRegistration } = await import("./freshness-pilot-registration-capture.mjs");
   const ingress = await native("lib/candidate-capture.mjs");
   try {
-    await prepareDisposableNativeRegistry(fixture, new Date().toISOString(), { registrationIngress: async ({ source, sourceUrl, registrationPolicyHash }) => {
+    await prepareDisposableNativeRegistry(fixture, new Date().toISOString(), {
+      mutateRegistrationPacket(packet) {
+        console.log("CURRENT884_REGISTRATION_CONTRACT_DIAGNOSTIC " + JSON.stringify({
+          evidenceTypes: packet.contractEvidenceHashes.map(value => ({ type: typeof value, validHash: /^[a-f0-9]{64}$/.test(value || "") })),
+          surfaces: packet.mutation.source.facts.map(fact => ({ id: fact.surfaceId,
+            policyPresent: ledger.surfaceReviewPolicy(fact.surfaceId) !== null })),
+        }));
+      }, registrationIngress: async ({ source, sourceUrl, registrationPolicyHash }) => {
       // Separate source grants open separate schedulers; the shared policy still requires 500 ms between starts.
       await wait(600);
       const captured = await captureReviewedRegistration({ ingress, runtimeLedger: ledger, source, url: sourceUrl.url, registrationPolicyHash,
