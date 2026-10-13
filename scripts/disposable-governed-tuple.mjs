@@ -212,7 +212,7 @@ export function buildDisposableContract({ source, rootHash, exactTuple = null, m
   });
 }
 
-export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null, current341TestCapability = null }) {
+export function buildDisposableSelector({ source, rootHash, manifestDigest, exactTuple = null, current341TestCapability = null, current341ScopedTestProfile = null }) {
   const testBinding = current341TestCapability === null ? null : current341TestDerivativeBinding(current341TestCapability);
   if (testBinding && (!exactTuple || testBinding.runtimeRootHash !== rootHash || testBinding.manifestDigest !== manifestDigest
     || testBinding.tupleDigest !== exactTuple.digest || source !== path.join(testBinding.options.implementationRoot, "scripts/option-b-protected-selection.mjs"))) {
@@ -242,7 +242,8 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   return { ...doc, directory };`);
   }
-  if (testBinding) generated = specializeCurrent341TestStage(generated, testBinding);
+  if (current341ScopedTestProfile !== null && (current341ScopedTestProfile !== "OPAQUE_POSTSTAGE_GATE_ONLY" || !testBinding)) fail("authenticated current341 TEST profile required");
+  if (testBinding) generated = specializeCurrent341TestStage(generated, testBinding, current341ScopedTestProfile);
   if (generated === original || rootHash === CANONICAL_SELECTOR_ROOT) fail("selector specialization is not disposable");
   return Object.freeze({
     content: generated,
@@ -260,7 +261,7 @@ export function writeDisposableSelector({ target, selector }) {
   return selector;
 }
 
-function specializeCurrent341TestStage(source, binding) {
+function specializeCurrent341TestStage(source, binding, scopedProfile) {
   const { exactTuple: _tuple, ...context } = binding.options;
   const literal = canonicalJson(context), helper = "scripts/test-helpers/current341-test-derivative.mjs";
   const replaceOne = (before, after) => {
@@ -286,9 +287,35 @@ function specializeCurrent341TestStage(source, binding) {
   replaceOne("  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);",
     "  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);\n"
       + "  await validateGeneratedCurrent341TestDerivative(manifest, " + literal + ");");
-  // Staging acceptance never opens pointer mutation, execution, recovery or production scheduling.
+  if (scopedProfile) {
+    const bootstrap = "scripts/test-helpers/scoped-qualification-bootstrap.mjs";
+    replaceOne("const dependencies = Object.fromEntries([", "const dependencies = Object.fromEntries(['" + bootstrap + "', ");
+    const importLine = "import { resolveCurrent341ScopedExecution } from './test-helpers/scoped-qualification-bootstrap.mjs';\n";
+    const firstLine = source.startsWith("#!") ? source.indexOf("\n") + 1 : 0;
+    source = source.slice(0, firstLine) + importLine + source.slice(firstLine);
+    const cutover = "export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {";
+    replaceOne(cutover, "async function current341TestCutoverBody({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {");
+    const supervised = "export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {";
+    replaceOne(supervised, "async function current341TestSupervisedBody(root, { claim = null, authorityHash = null } = {}) {");
+    // Preserve the production body. Its manifest prerequisite becomes complete TEST reconstruction
+    // only in this generated profile; the wrapper remains closed before any runtime child.
+    const gate = "  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);\n"
+      + "  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));\n"
+      + "  const { bytes, a } = await authorization(root, stage, current.authorityFile);";
+    replaceOne(gate, gate.replace("requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)))",
+      "await validateGeneratedCurrent341TestDerivative(JSON.parse(readRegular(stage.manifestFile)), " + literal + ")"));
+    source += "\nexport async function cutoverExecutableSelection(input, capability) {\n"
+      + "  const args = await resolveCurrent341ScopedExecution(capability, 'cutover', [input]);\n"
+      + "  return current341TestCutoverBody(args[0]);\n}\n"
+      + "export async function supervisedExecutableSelection(root, options, capability) {\n"
+      + "  await resolveCurrent341ScopedExecution(capability, 'supervised', [root, options]);\n"
+      + "  throw new Error('SCOPED_TEST_CHILD_BOUNDARY_NOT_QUALIFIED');\n}\n";
+  }
+  // Default staging never opens an execution entry. Gate profile opens only private cutover;
+  // supervised consumes its authenticated claim then stops at the unqualified child boundary.
   for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
     "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
+    if (scopedProfile && ["cutoverExecutableSelection", "supervisedExecutableSelection"].includes(name)) continue;
     const pattern = new RegExp("export async function " + name + "\\([^\\n]+\\) \\{", "g");
     const matches = source.match(pattern);
     if (!matches || matches.length !== 1) fail("current341 TEST forbidden entry shape differs:" + name);
