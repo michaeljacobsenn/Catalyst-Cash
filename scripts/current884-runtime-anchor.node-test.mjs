@@ -24,6 +24,9 @@ if (c.role === "registration-driver") {
   const { trustPolicies } = await import("./freshness-pilot-environment.mjs");
   const ledger = new control.CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), {
     clock: () => new Date(), ...trustPolicies(a.watcherEnvironment) });
+  const governance = await import(pathToFileURL(path.join(a.runtimeRoot, "lib/governed-release.mjs")).href);
+  const governedReleaseId = ledger.getMeta("governed_release_id");
+  assert.equal(typeof governedReleaseId, "string");
   const privateKey = (file, publicPin) => {
     const value = JSON.parse(fs.readFileSync(file));
     const key = crypto.createPrivateKey({ key: Buffer.from(value.privateKeyPkcs8Base64, "base64"), type: "pkcs8", format: "der" });
@@ -53,6 +56,14 @@ if (c.role === "registration-driver") {
             policyPresent: ledger.surfaceReviewPolicy(fact.surfaceId) !== null })),
         }));
       }, registrationIngress: async ({ source, sourceUrl, registrationPolicyHash }) => {
+      const before = fs.readFileSync(a.ledgerPath);
+      const release = governance.readGovernedReleaseBundle({ bundleRoot: descriptor.governedRelease.bundle,
+        bindingReceiptPath: descriptor.governedRelease.binding, expectedAppCommit: a.applicationCommit,
+        maxBundleAgeMs: 600000, trustedNow: new Date() });
+      assert.equal(release.releaseId, governedReleaseId);
+      governance.registerGovernedRelease(ledger, release);
+      for (const fact of source.facts) assert.equal(ledger.surfaceReviewPolicy(fact.surfaceId)?.releaseId, governedReleaseId);
+      assert.deepEqual(fs.readFileSync(a.ledgerPath), before);
       // Separate source grants open separate schedulers; the shared policy still requires 500 ms between starts.
       await wait(600);
       const captured = await captureReviewedRegistration({ ingress, runtimeLedger: ledger, source, url: sourceUrl.url, registrationPolicyHash,
