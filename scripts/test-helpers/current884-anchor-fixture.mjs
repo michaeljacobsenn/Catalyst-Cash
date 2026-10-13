@@ -259,10 +259,20 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       finally { fs.rmSync(diagnosticFile); }
       let report;
       try { report = JSON.parse(bytes?.toString("utf8") || "{}"); } catch { report = {}; }
+      const shape = value => {
+        if (typeof value === "number" || typeof value === "boolean" || value === null) return value;
+        if (Array.isArray(value)) return value.map(shape);
+        if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shape(item)]));
+        return typeof value;
+      };
+      const reportText = JSON.stringify(report);
       const safe = { status, summary: report.summary,
         locations: (report.findings || report.diagnostics || []).map(item => ({
-          code: item.code, ruleId: item.ruleId, range: item.range,
-        })) };
+          code: item.code, ruleId: item.ruleId, shape: shape(item),
+        })),
+        matchedArtifactPaths: Object.entries(prepared.context.anchor.artifacts)
+          .filter(([, pin]) => reportText.includes(pin)).map(([file]) => path.relative(root, file)),
+      };
       fail("ANCHOR_CONTEXT_SCAN_REFUSED:" + JSON.stringify(safe));
     }
     fs.writeFileSync(prepared.contextPath, JSON.stringify(prepared.context, null, 2) + "\n");
