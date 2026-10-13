@@ -67,7 +67,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Reproduced twice; only the two inventory modules and their manifest entries differ from 74347e8a….
     // Recovered reviewed capacity/allocation admission: only the two corresponding runtime modules
     // and their manifest entries differ from the retained63958 tree; inactive CLI output is reverified.
-    outputRootHash: "ff26e2392c6121e4ccb5cddb212a3624cb0a99e6b64b88be94025bee3be4ecf0",
+    // Global500ms pacing: original reconstruction changes only secure transport, its tests,
+    // the existing run-argument fixture correction and their package-manifest entries.
+    outputRootHash: "e18d9aef8b66a00f4d02f01be2e095f0f7f2bdc8eac655561ca981fc69e068b2",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
