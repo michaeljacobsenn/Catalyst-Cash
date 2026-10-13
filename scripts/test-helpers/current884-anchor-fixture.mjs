@@ -210,7 +210,9 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       }
     };
     walk(governed.bundle, add);
-    const nativeFiles = {}; walk(f.runtimeRoot, file => { nativeFiles[path.relative(f.runtimeRoot, file)] = hash(fs.readFileSync(file)); });
+    const nativeFiles = {}; walk(f.runtimeRoot, file => {
+      nativeFiles[path.relative(f.runtimeRoot, file)] = hash(fs.readFileSync(file)); fs.chmodSync(file, 0o400);
+    });
     const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
       registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
