@@ -86,6 +86,30 @@ if (c.role === "registration-driver") {
   try {
     assert.equal(a.nativeAssembly?.type, "current884-original-native-assembly-test");
     assert.equal(c.nativeGuardLedgerIdentity?.domain, "ORIGINAL_CANONICAL_IDENTITY_ONLY_NO_GRANT_OR_LEDGER_READ");
+    const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+    const refusalRoot = path.join(c.root, "native-actual-ledger-refusal");
+    fs.mkdirSync(refusalRoot, { mode: 0o700 });
+    const refusalConfig = { ...JSON.parse(fs.readFileSync(a.configFile)), ledgerPath: APPROVED_ACQUISITION_LEDGER };
+    fs.writeFileSync(path.join(refusalRoot, path.basename(a.configFile)), JSON.stringify(refusalConfig) + "\n", { flag: "wx", mode: 0o600 });
+    const originals = {}, intercepted = [];
+    for (const method of ["realpathSync", "readFileSync", "openSync", "statSync", "lstatSync", "accessSync"]) {
+      originals[method] = fs[method];
+      fs[method] = function protectedLedgerRefusal(target, ...args) {
+        if (target === APPROVED_ACQUISITION_LEDGER) {
+          intercepted.push(method); throw Object.assign(new Error("TEST_ACTUAL_LEDGER_IO_DENIED"), { code: "EPERM" });
+        }
+        return originals[method].call(fs, target, ...args);
+      };
+    }
+    let refused;
+    try { refused = await renewConfiguredPilotAnchor({ root: refusalRoot, environment: {}, qualification: {},
+      supervisor: a.nativeAssembly.supervisor }); }
+    finally { for (const [method, original] of Object.entries(originals)) fs[method] = original; }
+    assert.equal(refused.stoppedAt, "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT");
+    assert.deepEqual(intercepted, ["realpathSync"]);
+    assert.equal(verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts, before.starts);
+    console.log("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED " + JSON.stringify({ stoppedAt: refused.stoppedAt,
+      interceptedMetadataOperations: intercepted, actualLedgerIO: 0, appendedStarts: 0, operationalAuthorization: false }));
     environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
     const renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
       qualification: {}, expectedConfigSha256: config.configSha256 });
