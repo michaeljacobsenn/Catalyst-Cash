@@ -1,5 +1,5 @@
 import { A6_PILOT_SCOPES } from "./a6PilotScopes.js";
-import { validateA6FreshnessCapacity } from "./a6FreshnessCapacity.js";
+import { validateA6FreshnessCapacity, validateA6ProspectiveAcquisitionWindow } from "./a6FreshnessCapacity.js";
 
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -43,8 +43,10 @@ function fail(code) {
 const SCOPE_GROUP_COUNTS = new Set(Object.values(A6_PILOT_SCOPES).map((scope) => scope.recordIds.length));
 
 export function validateA6PilotAllocation(allocation, binding) {
-  const successor = allocation?.schemaVersion === 3;
-  if (!exact(allocation, successor ? [...ALLOCATION_KEYS, "capacity"] : ALLOCATION_KEYS) || ![2, 3].includes(allocation.schemaVersion)
+  const prospective = allocation?.schemaVersion === 4;
+  const successor = allocation?.schemaVersion === 3 || prospective;
+  const keys = successor ? [...ALLOCATION_KEYS, "capacity", ...(prospective ? ["acquisitionWindow"] : [])] : ALLOCATION_KEYS;
+  if (!exact(allocation, keys) || ![2, 3, 4].includes(allocation.schemaVersion)
     || allocation.type !== "a6-pilot-start-allocation" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(allocation.allocationId || "")
     || !COMMIT.test(allocation.appSnapshotCommit || "") || !HASH.test(allocation.manifestDigest || "")
     || !HASH.test(allocation.runtimeRootHash || "") || !HASH.test(allocation.selectionHash || "")
@@ -66,6 +68,18 @@ export function validateA6PilotAllocation(allocation, binding) {
       || (allocation.globalConsumedStarts === capacity.baselineStarts && allocation.ledgerPrefixSha256 !== capacity.baselineSha256)
       || (binding && binding.scope !== capacity.scope)) fail("capacity_binding_invalid");
   }
+  let acquisitionWindow = null;
+  if (prospective) {
+    acquisitionWindow = validateA6ProspectiveAcquisitionWindow(allocation.acquisitionWindow);
+    const window = acquisitionWindow;
+    if (allocation.ledgerPath !== window.ledgerPath || allocation.globalConsumedStarts < window.baselineStarts
+      || allocation.ledgerPrefixRecords < window.baselineLines
+      || (allocation.globalConsumedStarts === window.baselineStarts && allocation.ledgerPrefixSha256 !== window.baselineSha256)
+      || allocation.globalConsumedStarts + allocation.futurePilotStarts > window.operatingCeiling
+      || allocation.pilotConsumedStarts + allocation.futurePilotStarts > window.phaseMaxima.scoped
+      || allocation.groupConsumedStarts.some((used, index) =>
+        used + allocation.futureGroupStarts[index] > window.phaseMaxima.scopedGroups[index])) fail("prospective_window_binding_invalid");
+  }
   if (binding && (
     allocation.appSnapshotCommit !== binding.appSnapshotCommit || allocation.manifestDigest !== binding.manifestDigest
     || allocation.runtimeRootHash !== binding.runtimeRootHash || allocation.selectionHash !== binding.selectionHash
@@ -80,7 +94,7 @@ export function validateA6PilotAllocation(allocation, binding) {
     || allocation.globalConsumedStarts + allocation.futurePilotStarts + allocation.choiceARemainingStarts
       + allocation.reserveStarts + (successor ? allocation.capacity.programmeStarts - allocation.futurePilotStarts : 0) !== allocation.globalCeiling
     || allocation.ledgerPrefixStarts !== allocation.globalConsumedStarts) fail("accounting_invalid");
-  return Object.freeze({ ...allocation, groupConsumedStarts: Object.freeze([...allocation.groupConsumedStarts]),
+  return Object.freeze({ ...allocation, ...(prospective ? { acquisitionWindow } : {}), groupConsumedStarts: Object.freeze([...allocation.groupConsumedStarts]),
     futureGroupStarts: Object.freeze([...allocation.futureGroupStarts]) });
 }
 
@@ -91,9 +105,11 @@ export function admitA6PilotStart(allocationInput, { globalStarts, pilotStarts, 
   if (globalStarts < allocation.globalConsumedStarts || pilotStarts < allocation.pilotConsumedStarts
     || groupStarts < allocation.groupConsumedStarts[groupIndex]) fail("accounting_rollback");
   if (globalStarts >= allocation.globalCeiling) fail("global_exhausted");
+  if (allocation.schemaVersion === 4 && globalStarts >= allocation.acquisitionWindow.operatingCeiling) fail("window_exhausted");
   if (pilotStarts >= allocation.pilotConsumedStarts + allocation.futurePilotStarts) fail("pilot_exhausted");
   if (groupStarts >= allocation.groupConsumedStarts[groupIndex] + allocation.futureGroupStarts[groupIndex]) fail("group_exhausted");
-  return Object.freeze({ globalLimit: allocation.globalCeiling,
+  return Object.freeze({ globalLimit: allocation.schemaVersion === 4
+    ? Math.min(allocation.globalCeiling, allocation.acquisitionWindow.operatingCeiling) : allocation.globalCeiling,
     pilotLimit: allocation.pilotConsumedStarts + allocation.futurePilotStarts,
     groupLimit: allocation.groupConsumedStarts[groupIndex] + allocation.futureGroupStarts[groupIndex] });
 }

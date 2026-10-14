@@ -187,3 +187,15 @@ it("general transport cannot claim programme privilege, and wrong signed capacit
   assert.throws(() => admit(api, f, 0, { allocation: bad }), code("ACQUISITION_ALLOCATION_INVALID"));
   assert.deepEqual(fs.readFileSync(f.ledgerPath), before);
 });
+
+it("current884 capacity overlay retains window predicates and reverse reconstructs all production bytes", async () => {
+  const f = construct();
+  const source = f.value.modules["shared/a6FreshnessCapacity.js"];
+  assert.match(source, /export function validateA6ProspectiveAcquisitionWindow/);
+  assert.match(source, /export function a6ProspectiveWindowContainsInterval/);
+  await accounting(f);
+  const loaded = await import(pathToFileURL(path.join(f.root, "code/shared/a6FreshnessCapacity.js")).href);
+  assert.equal(typeof loaded.validateA6ProspectiveAcquisitionWindow, "function");
+  assert.equal(loaded.A6_PROSPECTIVE_WINDOW_DESIGN.executionAuthority, false);
+  assert.equal(validateCurrent884TestData(f.value, f.options).executionAdmission, "NOT_INSTALLED");
+});
