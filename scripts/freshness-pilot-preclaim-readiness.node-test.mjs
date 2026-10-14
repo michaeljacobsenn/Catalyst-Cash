@@ -114,3 +114,19 @@ test("standalone renewal stale configuration refuses before diagnostic or enviro
     supervisor: "test-preclaim-owner" }), error => error.code === "RENEWAL_CONFIGURATION_CHANGED");
   assert.deepEqual(tree(root), before);
 });
+
+test("standalone renewal falsy qualification retains production HOLD before binding", async t => {
+  const { root, config } = fixture(t), before = tree(root);
+  for (const qualification of [false, 0, ""]) {
+    const caller = { ...config, activation: "INACTIVE", ledgerPath: path.join(root, "must-not-read.jsonl"),
+      environmentModule: path.join(root, "must-not-import-caller.mjs") };
+    const receipt = await runConfiguredRenewalCommand({ root, config: caller, qualification });
+    assert.equal(receipt.code, 78); assert.equal(receipt.status, "REFUSED");
+    assert.equal(receipt.preclaim.grant.status, "EXPIRED");
+    assert.equal(receipt.preclaim.claimCreated, false); assert.deepEqual(tree(root), before);
+    await assert.rejects(runConfiguredRenewalCommand({ root, qualification,
+      config: { ...caller, configSha256: "0".repeat(64) } }),
+    error => error.code === "RENEWAL_CONFIGURATION_CHANGED");
+    assert.deepEqual(tree(root), before);
+  }
+});

@@ -763,7 +763,7 @@ async function main(argv) {
  * (`{ pinnedKeys, captureAttempt, allowGenerated }`) and is never passed by the process entry.
  */
 export async function runConfiguredRenewalCommand({ root, config, supervisor = null, qualification = null }) {
-  if (qualification === null) {
+  if (!qualification) {
     const protectedConfig = readAnchorRenewalConfiguration(root);
     if (protectedConfig.configSha256 !== config?.configSha256) {
       fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed before production preclaim");
