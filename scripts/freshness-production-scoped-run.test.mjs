@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
-import { productionScopedRunBridge } from "./freshness-maintenance-bridge.mjs";
+import { productionScopedRunBridge, productionNotificationBridge } from "./freshness-maintenance-bridge.mjs";
 import { initializeOutbox, outboxStatus } from "./freshness-notification-outbox.mjs";
 import { initializeScopedOccurrenceState, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
@@ -518,5 +518,84 @@ describe("current341 connected operations delta (component TEST only)", () => {
     const rows = scopedOccurrenceStatus(f.maintenanceRoot).rows;
     expect(rows).toHaveLength(1); expect(rows[0].report.payload).toEqual(pending.report.payload);
     expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger);
+  });
+});
+
+async function current341NotificationFixture() {
+  const f = await fixture({ current: true });
+  f.worker.fail = { status: 503, method: "POST" };
+  expect((await f.run()).occurrence.status).toBe("REPORT_PENDING");
+  const row = outboxStatus(f.maintenanceRoot).messages[0];
+  expect(row).toMatchObject({ status: "QUEUED", group: "daily:2026-09-20" });
+  const credentialFile = path.join(path.dirname(f.config.reportCredentialRef.slice(5)), "current341-resend-fixture");
+  fs.writeFileSync(credentialFile, "re_TESTFIXTUREKEY_not_a_real_credential\n", { flag: "wx", mode: 0o600 });
+  const commands = (verb, at = NOW) => [verb, "--root", f.maintenanceRoot, "--owner", OWNER, "--epoch", "1", "--now", at];
+  const wake = (at = NOW, extra = []) => [...commands("wake", at), "--online", "true",
+    "--transport", "resend", "--credential-ref", `file:${credentialFile}`, ...extra];
+  const notify = (args, fetch) => productionNotificationBridge({ stage: f.stage, expectedRoot: f.maintenanceRoot,
+    args, fetch, verifySelection: f.verifySelection, verifyTuple: () => ({ digest: f.policy.selectionHash, authority: "NONE" }) });
+  return { f, row, commands, wake, notify };
+}
+
+// The message comes from the current341 run. Delivery/tuple/credential/provider are TEST seams;
+// an online flag or injected ACCEPTED/DELIVERED result never proves live readiness or email.
+describe("current341 generated notice reconciliation (component TEST only)", () => {
+  it("reconciles UNKNOWN with the same immutable request and distinguishes acceptance from delivery", async () => {
+    const { f, row, commands, wake, notify } = await current341NotificationFixture();
+    const calls = [];
+    const fetch = async (url, init) => {
+      calls.push({ url, init });
+      if (calls.length === 1) throw new Error("FIXTURE_SEND_TIMEOUT");
+      return new Response(JSON.stringify({ id: "fixture-current341-provider", ...(init.method === "GET" ? { last_event: "delivered" } : {}) }));
+    };
+    expect((await notify(wake(), fetch)).outcome).toMatchObject({ status: "UNKNOWN", id: row.id });
+    await expect(notify([...commands("resend"), "--id", row.id, "--action-key", "blind-retry"], fetch))
+      .rejects.toThrow("RETRY_FAILED_ONLY_RECONCILE_UNKNOWN");
+    expect(calls).toHaveLength(1);
+    const accepted = await notify(wake("2026-09-20T13:20:00.000Z", ["--reconcile-id", row.id]), fetch);
+    expect(accepted).toMatchObject({ authority: "NONE", enabled: false, operationalCredit: "NONE",
+      outbox: { root: f.maintenanceRoot, owner: OWNER }, outcome: { status: "ACCEPTED" } });
+    expect(calls[1].init.body).toBe(calls[0].init.body);
+    expect(calls[1].init.headers["Idempotency-Key"]).toBe(row.id);
+    expect(calls[0].init.headers["Idempotency-Key"]).toBe(row.id);
+    expect(outboxStatus(f.maintenanceRoot).messages[0].provider.delivered).toBe(false);
+    expect((await notify(wake("2026-09-20T13:21:00.000Z", ["--reconcile-id", row.id]), fetch)).outcome.status)
+      .toBe("DELIVERED");
+    expect(calls[2].init.method).toBe("GET");
+    expect(calls[2].url).toBe("https://api.resend.com/emails/fixture-current341-provider");
+    expect(outboxStatus(f.maintenanceRoot).messages[0]).toMatchObject({ attempts: 1, provider: { accepted: true, delivered: true } });
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+  });
+
+  it("holds an idless UNKNOWN beyond the deduplication cutoff without another provider request", async () => {
+    const { f, row, wake, notify } = await current341NotificationFixture();
+    const fetch = vi.fn(async () => { throw new Error("FIXTURE_SEND_TIMEOUT"); });
+    expect((await notify(wake(), fetch)).outcome.status).toBe("UNKNOWN");
+    await expect(notify(wake("2026-09-21T13:05:00.000Z", ["--reconcile-id", row.id]), fetch))
+      .rejects.toThrow("RECONCILE_OUTSIDE_PROVIDER_IDEMPOTENCY_WINDOW");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(outboxStatus(f.maintenanceRoot).messages[0]).toMatchObject({ status: "UNKNOWN", attempts: 1 });
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+  });
+
+  it("deduplicates manual retry intent and accepts one provider copy after transient failure", async () => {
+    const { f, row, commands, wake, notify } = await current341NotificationFixture();
+    const fetch = vi.fn(async () => fetch.mock.calls.length === 1
+      ? new Response(JSON.stringify({ error: "rate" }), { status: 429, headers: { "Retry-After": "17" } })
+      : new Response(JSON.stringify({ id: "fixture-current341-provider" })));
+    expect((await notify(wake(), fetch)).outcome.status).toBe("RETRY");
+    const at = outboxStatus(f.maintenanceRoot).messages[0].nextAt;
+    const intent = [...commands("resend"), "--id", row.id, "--action-key", "current341-manual-retry"];
+    expect((await notify(intent, fetch)).outcome).toEqual({ id: row.id, deduplicated: false });
+    expect((await notify(intent, fetch)).outcome).toEqual({ id: row.id, deduplicated: true });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect((await notify(wake(at), fetch)).outcome.status).toBe("ACCEPTED");
+    expect((await notify(wake(at), fetch)).outcome).toMatchObject({ status: "NOT_DUE", attempted: 0 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);
+    expect(fetch.mock.calls[0][1].headers["Idempotency-Key"]).toBe(row.id);
+    expect(fetch.mock.calls[1][1].headers["Idempotency-Key"]).toBe(row.id);
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
   });
 });
