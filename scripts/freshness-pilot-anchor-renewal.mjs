@@ -411,6 +411,16 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys, revocationS
   return { document, documentSha256, roleKeys, validated, revocation };
 }
 
+// Production remains held until genuine presence and the remaining preclaim gates qualify.
+// Reuse diagnostics; they never become execution permission, even if their fields later change.
+async function productionPreclaimHold(config, base = {}) {
+  const { inspectPilotPreclaimReadiness } = await import("./freshness-pilot-preclaim-readiness.mjs");
+  const preclaim = inspectPilotPreclaimReadiness(config);
+  return report({ ...base, code: 78, status: "REFUSED", stoppedAt: preclaim.stoppedAt,
+    reason: preclaim.stoppedAt, detail: "Production renewal preclaim remains unqualified.",
+    action: preclaim.action, preclaim });
+}
+
 /**
  * Renew one civil day's anchor under the configured signing path.
  *
@@ -447,6 +457,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   let mode;
   try { mode = assertInvocationMode(config, qualification); }
   catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
+  if (mode === "PRODUCTION") return productionPreclaimHold(config, base);
   for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "publishedFullAttemptsSince", "receiptAttemptId",
     "assemblyInputs", "recordJudgeSign"]) {
     if (typeof environment?.[name] !== "function") return refused("RENEWAL_ENVIRONMENT_INCOMPLETE", name);
@@ -752,6 +763,19 @@ async function main(argv) {
  * (`{ pinnedKeys, captureAttempt, allowGenerated }`) and is never passed by the process entry.
  */
 export async function runConfiguredRenewalCommand({ root, config, supervisor = null, qualification = null }) {
+  if (qualification === null) {
+    const protectedConfig = readAnchorRenewalConfiguration(root);
+    if (protectedConfig.configSha256 !== config?.configSha256) {
+      fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed before production preclaim");
+    }
+    try { assertInvocationMode(protectedConfig, null); }
+    catch (error) {
+      return report({ code: 78, status: "REFUSED", stoppedAt: codeOf(error),
+        reason: codeOf(error), detail: messageOf(error), action: ACTIONS[codeOf(error)] ?? null });
+    }
+    // Caller fields with a copied digest do not override the protected configuration.
+    return productionPreclaimHold(protectedConfig);
+  }
   const { module: binding } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
   const environment = await binding.bindAnchorRenewalEnvironment({ config, root,

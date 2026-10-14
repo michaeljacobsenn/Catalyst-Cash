@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pilotInvocationCivilEligibility, inspectPilotPreclaimReadiness, pilotPreclaimCLI } from "./freshness-pilot-preclaim-readiness.mjs";
 import { runPilotDailyCycleCommand } from "./freshness-pilot-daily-cycle.mjs";
-import { civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
+import { civilDateOf, renewConfiguredPilotAnchor, runConfiguredRenewalCommand } from "./freshness-pilot-anchor-renewal.mjs";
 
 function fixture(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pilot-preclaim-")));
@@ -87,4 +87,30 @@ test("unsafe or malformed ledger remains unknown and never becomes zero allowanc
 test("diagnostic CLI rejects presence, clock, qualification and execution flags", () => {
   for (const flag of ["--now", "--supervised-by", "--present", "--qualification", "--launch"])
     assert.throws(() => pilotPreclaimCLI([flag, "true"]), /USAGE_ROOT_ONLY/);
+});
+
+test("direct anchor production HOLD precedes environment getters and journal writes", async t => {
+  const { root } = fixture(t), before = tree(root);
+  let reads = 0;
+  const environment = new Proxy({}, { get() { reads += 1; throw new Error("ENVIRONMENT_READ"); } });
+  const receipt = await renewConfiguredPilotAnchor({ root, environment, supervisor: "test-preclaim-owner" });
+  assert.equal(receipt.code, 78); assert.equal(receipt.status, "REFUSED");
+  assert.equal(receipt.preclaim.launchAllowed, false);
+  assert.equal(receipt.preclaim.claimCreated, false);
+  assert.equal(reads, 0); assert.deepEqual(tree(root), before);
+});
+test("standalone renewal HOLD uses protected config despite copied digest and caller fields", async t => {
+  const { root, config } = fixture(t), before = tree(root);
+  const caller = { ...config, activation: "INACTIVE", ledgerPath: path.join(root, "must-not-read.jsonl"),
+    environmentModule: path.join(root, "must-not-import-caller.mjs") };
+  const receipt = await runConfiguredRenewalCommand({ root, config: caller, supervisor: "test-preclaim-owner" });
+  assert.equal(receipt.code, 78); assert.equal(receipt.status, "REFUSED");
+  assert.equal(receipt.preclaim.grant.status, "EXPIRED");
+  assert.equal(receipt.preclaim.claimCreated, false); assert.deepEqual(tree(root), before);
+});
+test("standalone renewal stale configuration refuses before diagnostic or environment", async t => {
+  const { root, config } = fixture(t), before = tree(root);
+  await assert.rejects(runConfiguredRenewalCommand({ root, config: { ...config, configSha256: "0".repeat(64) },
+    supervisor: "test-preclaim-owner" }), error => error.code === "RENEWAL_CONFIGURATION_CHANGED");
+  assert.deepEqual(tree(root), before);
 });

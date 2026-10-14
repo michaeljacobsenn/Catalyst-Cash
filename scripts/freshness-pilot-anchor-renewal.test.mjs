@@ -639,14 +639,11 @@ describe("TEST can never become operational authority through the entry", () => 
     expect(space.captures()).toBe(0);
   });
 
-  it("the command line loads an environment only from a checkout proven to be the configured snapshot", async () => {
+  it("standalone production CLI holds before importing an environment or claiming a day", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
       configOverrides: { environmentModule: null, environmentModuleSha256: null } });
-    // Whatever the module and its pin, a checkout that is not exactly the configured commit
-    // (this one: another HEAD, and a working tree with local changes) is refused before the
-    // module is opened, bound or imported — and so before any day is claimed. The loader's own
-    // cases (a pinned closure, a stray file, a change during import) are in
-    // freshness-pilot-environment.test.mjs; the full load runs in the exact lane.
+    // Production preclaim remains held before environment import, even with a correct module pin.
+    // The loader's independent checkout/pin proofs remain in freshness-pilot-environment.test.mjs.
     const module = path.join(space.root, "environment.mjs");
     fs.writeFileSync(module, "export function bindAnchorRenewalEnvironment() { throw new Error('IMPORTED'); }\n", { mode: 0o600 });
     const pin = (sha) => writeProtected(path.join(space.root, ANCHOR_RENEWAL_CONFIG),
@@ -656,7 +653,9 @@ describe("TEST can never become operational authority through the entry", () => 
       pin(sha);
       const refused = run();
       expect(refused.status).toBe(78);
-      expect(refused.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+      const receipt = JSON.parse(refused.stdout);
+      expect(receipt).toMatchObject({ code: 78, status: "REFUSED",
+        preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false } });
       expect(refused.stderr).not.toContain("IMPORTED");
     }
     expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
