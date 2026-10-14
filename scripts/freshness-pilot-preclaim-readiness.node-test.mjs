@@ -130,3 +130,24 @@ test("standalone renewal falsy qualification retains production HOLD before bind
     assert.deepEqual(tree(root), before);
   }
 });
+
+
+test("daily falsy qualification uses production preclaim HOLD before module binding or day claim", async t => {
+  const { root, config } = fixture(t);
+  const file = path.join(root, "pilot-anchor-renewal.json");
+  for (const activation of ["ACTIVE", "INACTIVE"]) {
+    fs.writeFileSync(file, JSON.stringify({ ...config, activation, configSha256: undefined }, null, 2) + "\n",
+      { mode: 0o600 });
+    const before = tree(root);
+    for (const qualification of [false, 0, "", NaN]) {
+      const receipt = await runPilotDailyCycleCommand({ root, qualification, supervisor: "test-preclaim-owner" });
+      assert.equal(receipt.code, 78); assert.equal(receipt.counted, false);
+      if (activation === "ACTIVE") {
+        assert.equal(receipt.preclaim.status, "HOLD");
+        assert.equal(receipt.preclaim.launchAllowed, false);
+        assert.equal(receipt.preclaim.claimCreated, false);
+      } else assert.equal(receipt.stoppedAt, "RENEWAL_CONFIGURATION_INACTIVE");
+      assert.deepEqual(tree(root), before);
+    }
+  }
+});

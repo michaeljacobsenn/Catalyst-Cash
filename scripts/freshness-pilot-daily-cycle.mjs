@@ -46,10 +46,10 @@ function refused(stoppedAt, detail) {
  */
 export async function runPilotDailyCycleCommand({ root, supervisor = null, workerStatus = null, tick = null, qualification = null }) {
   const config = readAnchorRenewalConfiguration(root);
-  if (qualification === null && config.activation !== "ACTIVE") {
+  if (!qualification && config.activation !== "ACTIVE") {
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
   }
-  if (qualification === null) {
+  if (!qualification) {
     const preclaim = inspectPilotPreclaimReadiness(config);
     return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
   }
