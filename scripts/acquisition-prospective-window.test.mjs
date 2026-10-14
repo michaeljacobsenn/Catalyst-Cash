@@ -29,10 +29,10 @@ const start = at => ({ type: "START", at, campaign: "TEST:GENERAL", host: "www.p
 let directory, witness;
 beforeEach(() => {
   directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "prospective-window-TEST-")));
-  witness = path.join(directory, "ledger-window-lapses.jsonl");
+  witness = path.join(directory, "TEST-window-lapses.jsonl");
 });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });
-const resolver = (input = record()) => prospectiveWindowResolverUnder([input], { lapseWitnessFileFor: () => witness });
+const resolver = (input = record()) => prospectiveWindowResolverUnder([input], { witnessDirectory: directory });
 const read = (resolve = resolver(), now = inWindow, input = bytes) => resolve(input, { ledgerPath, now });
 
 describe("distinct prospective window ledger resolver without active records or START admission", () => {
@@ -135,6 +135,34 @@ describe("distinct prospective window ledger resolver without active records or 
     fs.unlinkSync(witness); // Only this disposable TEST witness; operational evidence is never cleared.
     vi.spyOn(fs, "fsyncSync").mockImplementation(() => { throw new Error("TEST fsync failed"); });
     expect(() => read(resolver(), expired)).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNWRITABLE" }));
+  });
+  it("qualification factory refuses omitted, operational and caller callback paths before opening a file", () => {
+    const open = vi.spyOn(fs, "openSync");
+    for (const options of [undefined, {}, { witnessDirectory: path.dirname(ledgerPath) },
+      { lapseWitnessFileFor: () => ledgerPath + ".prospective-window-lapses.jsonl" },
+      { witnessDirectory: directory, lapseWitnessFileFor: () => witness }])
+      expect(() => prospectiveWindowResolverUnder([record()], options))
+        .toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_QUALIFICATION_REQUIRED" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(fs.existsSync(witness)).toBe(false);
+  });
+  it.each(["public", "symlink", "replaced"])("qualification factory refuses a %s directory", kind => {
+    if (kind === "public") {
+      fs.chmodSync(directory, 0o755);
+      expect(() => resolver()).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_QUALIFICATION_REQUIRED" }));
+    }
+    if (kind === "symlink") {
+      const alias = directory + "-alias"; fs.symlinkSync(directory, alias);
+      try { expect(() => prospectiveWindowResolverUnder([record()], { witnessDirectory: alias })).toThrow(); }
+      finally { fs.unlinkSync(alias); }
+    }
+    if (kind === "replaced") {
+      const resolve = resolver(), old = directory + "-old";
+      fs.renameSync(directory, old); fs.mkdirSync(directory, { mode: 0o700 });
+      try { expect(() => read(resolve, expired)).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_QUALIFICATION_REQUIRED" })); }
+      finally { fs.rmSync(old, { recursive: true, force: true }); }
+    }
+    expect(fs.existsSync(witness)).toBe(false);
   });
   it("old grant lapse bytes and ledger stay untouched; metadata cannot authorize acquisition or activation", () => {
     const oldWitness = path.join(directory, "old.grant-lapses.jsonl");

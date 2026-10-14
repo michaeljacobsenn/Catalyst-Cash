@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
@@ -144,7 +145,7 @@ function witnessLapse(file, binding, observedAt) {
  * function or its caller-supplied records. Production below closes over the reviewed empty registry.
  * Call inside the existing ledger lock when later used for admission; this never appends a START.
  */
-export function prospectiveWindowResolverUnder(records, { lapseWitnessFileFor = ledgerPath => ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX } = {}) {
+function bindWindowResolver(records, lapseWitnessFileFor) {
   if (!Array.isArray(records) || records.length > 1) invalid("only the initial reviewed window is modeled");
   const windows = Object.freeze(records.map(record => validateA6ProspectiveAcquisitionWindow(record)));
   return function resolve(bytes, { ledgerPath, now = new Date() } = {}) {
@@ -163,4 +164,38 @@ export function prospectiveWindowResolverUnder(records, { lapseWitnessFileFor = 
       recordSha256: binding.recordSha256, lapseWitnessed: expired, executionAuthority: false });
   };
 }
-export const resolveRecordedProspectiveWindow = prospectiveWindowResolverUnder(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+function qualificationDirectory(directory) {
+  if (typeof directory !== "string" || !path.isAbsolute(directory))
+    fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "explicit disposable witness directory required");
+  const temporary = fs.realpathSync(os.tmpdir()), resolved = path.resolve(directory);
+  if (!resolved.startsWith(temporary + path.sep) || !path.basename(resolved).startsWith("prospective-window-TEST-"))
+    fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "witness must be confined to disposable TEMP");
+  let fd;
+  try {
+    if (fs.realpathSync(resolved) !== resolved) throw new Error("linked directory");
+    fd = fs.openSync(resolved, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700)
+      throw new Error("nonprivate directory");
+    return { directory: resolved, dev: stat.dev, ino: stat.ino };
+  } catch {
+    fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "canonical private owned TEMP directory required");
+  } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+/** Disposable-only factory. A caller cannot select the operational witness or provide a path callback. */
+export function prospectiveWindowResolverUnder(records, options) {
+  if (!options || Object.getPrototypeOf(options) !== Object.prototype
+    || Reflect.ownKeys(options).length !== 1 || !Object.hasOwn(options, "witnessDirectory")
+    || !Object.hasOwn(Object.getOwnPropertyDescriptor(options, "witnessDirectory"), "value"))
+    fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "only a disposable witness directory is accepted");
+  const identity = qualificationDirectory(options.witnessDirectory);
+  const resolve = bindWindowResolver(records, () => path.join(identity.directory, "TEST-window-lapses.jsonl"));
+  return (bytes, input) => {
+    const current = qualificationDirectory(identity.directory);
+    if (current.dev !== identity.dev || current.ino !== identity.ino)
+      fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "disposable witness directory replaced");
+    return resolve(bytes, input);
+  };
+}
+export const resolveRecordedProspectiveWindow = bindWindowResolver(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
+  ledgerPath => ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX);
