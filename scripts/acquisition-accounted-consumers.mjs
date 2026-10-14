@@ -21,7 +21,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { types } from "node:util";
 
-import { currentAccountedAdmission, prospectiveAccountedDispatch, readAcquisitionLedger, reconcileAccountedCaptures } from "./acquisition-grant-ledger.mjs";
+import { currentAccountedAdmission, prospectiveAccountedDispatch, consumeProspectiveAccountedDispatch, readAcquisitionLedger, reconcileAccountedCaptures } from "./acquisition-grant-ledger.mjs";
 
 /** Each accounted consumer's campaign namespace. No prefix may begin another. */
 export const ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES = Object.freeze({
@@ -97,8 +97,6 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   const installation = { label };
   guardInstalled = installation;
   const violations = [];
-  const prospectiveConsumed = new WeakSet();
-  const prospectiveConnections = new WeakMap();
   const refuse = (entry) => () => {
     const error = refusal(label, codes.unadmitted, entry + " is not an admitted transport");
     violations.push(entry);
@@ -114,12 +112,16 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   const realSocketConnect = net.Socket.prototype.connect;
   const openSlot = () => {
     const slot = currentAccountedAdmission();
-    return slot && !slot.closed && (!prospectiveAccountedDispatch(slot) || violations.length === 0) ? slot : null;
+    if (!slot) return null;
+    const dispatch = prospectiveAccountedDispatch(slot);
+    return dispatch ? !dispatch.closed && violations.length === 0 ? slot : null : !slot.closed ? slot : null;
   };
   // Name resolution for the admitted host, inside its open attempt, only.
   const admittedLookup = (real, owner) => function admittedLookup(hostname, ...rest) {
     const slot = openSlot();
-    if (!slot || slot.hostname !== String(hostname).toLowerCase()) refuse("DNS outside an admitted attempt")();
+    const dispatch = slot && prospectiveAccountedDispatch(slot);
+    if (!slot || (dispatch ? dispatch.closed || dispatch.consumed || dispatch.hostname !== String(hostname).toLowerCase()
+      : slot.hostname !== String(hostname).toLowerCase())) refuse("DNS outside an admitted attempt")();
     return real.call(owner, hostname, ...rest);
   };
   replace(dns.promises, "lookup", admittedLookup(dns.promises.lookup, dns.promises));
@@ -137,10 +139,9 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
       refuse("prospective request requires plain data")();
     const hostname = dispatch ? new URL(input).hostname : String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
       ?? (typeof input === "string" || input instanceof URL ? new URL(String(input)).hostname : "")).toLowerCase();
-    if (!slot || slot.consumed || slot.hostname !== hostname) refuse("https.request without its own admission")();
+    if (!slot || (dispatch ? dispatch.closed || dispatch.consumed || dispatch.hostname !== hostname : slot.consumed || slot.hostname !== hostname)) refuse("https.request without its own admission")();
     if (dispatch) {
       const bound = dispatch;
-      if (prospectiveConsumed.has(slot)) refuse("prospective admission already consumed")();
       // This optional slot exists only in the original prospective integration issuer.
       // No general scheduler accepts URL/method/options or can mint one.
       const allowed = ["agent", "autoSelectFamily", "headers", "lookup", "maxHeaderSize", "method", "rejectUnauthorized", "signal"];
@@ -162,7 +163,7 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
         || (bound.method === "GET" && options.headers.range !== "bytes=0-4095"))
         refuse("https.request differs from its prospective URL/method/options")();
     }
-    if (dispatch) { prospectiveConsumed.add(slot); prospectiveConnections.set(slot, 0); }
+    if (dispatch) consumeProspectiveAccountedDispatch(slot);
     slot.consumed = true;
     slot.connections = 0;
     requesting += 1;
@@ -182,12 +183,13 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
     const options = args.find((argument) => argument && typeof argument === "object") ?? {};
     const host = String(options.servername ?? options.host ?? (typeof args[1] === "string" ? args[1] : "")).toLowerCase();
     const dispatch = slot && prospectiveAccountedDispatch(slot);
-    if (requesting < 1 || !slot?.consumed || slot.connections !== 0 || host !== slot.hostname
-      || (dispatch && (!prospectiveConsumed.has(slot) || prospectiveConnections.get(slot) !== 0))) {
+    if (requesting < 1 || !slot || (dispatch
+      ? dispatch.closed || !dispatch.consumed || dispatch.connections !== 0 || host !== dispatch.hostname
+      : !slot.consumed || slot.connections !== 0 || host !== slot.hostname)) {
       refuse("tls.connect outside its admitted request")();
     }
     slot.connections += 1;
-    if (dispatch) prospectiveConnections.set(slot, 1);
+    if (dispatch) consumeProspectiveAccountedDispatch(slot, true);
     connecting += 1;
     try {
       return realTlsConnect.apply(tls, args);

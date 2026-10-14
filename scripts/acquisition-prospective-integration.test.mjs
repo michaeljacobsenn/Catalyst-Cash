@@ -250,6 +250,55 @@ describe("C96 original locked prospective integration path (TEST only)", () => {
     await expect((await capture()).run()).rejects.toThrow(/ceiling/);
     expect(readAcquisitionLedger(ledger).starts).toBe(1133); expect(seen).toEqual([]);
   });
+  it("private host identity rejects raw hostname substitution before DNS", async () => {
+    dns.promises.lookup.mockImplementation(async () => {
+      const slot = currentAccountedAdmission();
+      slot.hostname = "foreign.example";
+      expect(() => dns.lookup("foreign.example", () => {})).toThrow(/not an admitted transport/);
+      return [{ address: "8.8.8.8", family: 4 }];
+    });
+    const realLookup = vi.spyOn(dns, "lookup");
+    await expect((await capture()).run()).rejects.toThrow();
+    expect(realLookup).not.toHaveBeenCalled();
+    expect(seen.filter(row => row.kind === "HTTPS")).toEqual([]);
+    expect(readAcquisitionLedger(ledger).starts).toBe(885);
+  });
+  it("retired async contexts cannot revive old private permission after guard reinstallation", async () => {
+    let releaseTail, tail, oldSlot;
+    const gate = new Promise(resolve => { releaseTail = resolve; });
+    const firstRequest = https.request.getMockImplementation();
+    https.request.mockImplementation((...args) => {
+      oldSlot = currentAccountedAdmission();
+      tail = (async () => {
+        await gate;
+        expect(currentAccountedAdmission()).toBe(oldSlot);
+        oldSlot.closed = false; oldSlot.consumed = false; oldSlot.connections = 0;
+        const retired = prospectiveAccountedDispatch(oldSlot);
+        expect(retired).toMatchObject({ closed: true, consumed: true });
+        expect(Object.isFrozen(retired)).toBe(true);
+        expect(() => dns.lookup(retired.hostname, () => {})).toThrow();
+        expect(() => https.request(retired.url, { method: retired.method }, () => {})).toThrow();
+      })();
+      return firstRequest(...args);
+    });
+    await (await capture()).run();
+    expect(prospectiveAccountedDispatch(oldSlot).closed).toBe(true);
+    https.request.mockImplementation(firstRequest);
+    dns.promises.lookup.mockImplementation(async () => {
+      releaseTail(); await tail; return [{ address: "8.8.8.8", family: 4 }];
+    });
+    await expect((await capture({ initialUrl: anotherUrl })).run()).rejects.toThrow();
+    await tail;
+    expect(seen.filter(row => row.kind === "HTTPS")).toHaveLength(1);
+    expect(readAcquisitionLedger(ledger).starts).toBe(886); // One first START plus one genuine second admission; zero replay STARTs.
+  });
+  it("a genuine fresh slot succeeds after the first slot is permanently retired", async () => {
+    await (await capture()).run(); time += 5000;
+    const next = await (await capture({ initialUrl: anotherUrl })).run();
+    expect(next).toMatchObject({ status: 200, startsAdmitted: 1, actualSourceAuthority: false });
+    expect(seen.filter(row => row.kind === "HTTPS")).toHaveLength(2);
+    expect(readAcquisitionLedger(ledger).starts).toBe(886);
+  });
   it("phase237 is an independent ceiling even with global/operating headroom", async () => {
     const window = record(), recordSha256 = validateProspectiveWindowLedger(window, baseline, window.ledgerPath).recordSha256;
     const targets = PROSPECTIVE_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration" && target.initialUrl !== initialUrl);

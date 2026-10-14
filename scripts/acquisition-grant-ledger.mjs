@@ -683,15 +683,29 @@ const normalizedHostname = (value) => String(value || "").trim().toLowerCase().r
 // Loading it asynchronously avoids the pure window parser's existing dependency on this ledger.
 const prospectiveDispatches = new WeakMap();
 export function prospectiveAccountedDispatch(slot) { return prospectiveDispatches.get(slot) || null; }
+// Public mutators can only consume existing permission; they cannot mint, reopen or change it.
+export function consumeProspectiveAccountedDispatch(slot, connection = false) {
+  const dispatch = prospectiveDispatches.get(slot);
+  if (!dispatch || dispatch.closed || (connection ? !dispatch.consumed || dispatch.connections !== 0 : dispatch.consumed))
+    throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "prospective permission spent or retired");
+  prospectiveDispatches.set(slot, Object.freeze({ ...dispatch,
+    consumed: true, connections: connection ? 1 : dispatch.connections }));
+}
 const prospectiveIntegrationServices = Object.freeze({
   withLedgerLock, readAcquisitionLedger, appendRecord, validateRecord,
-  runAdmission: (slot, dispatch, run) => {
-    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, lookup: null }));
-    return admissionSlots.run(slot, run);
+  async runAdmission(slot, dispatch, run) {
+    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, hostname: new URL(dispatch.url).hostname,
+      lookup: null, closed: false, consumed: false, connections: 0 }));
+    try { return await admissionSlots.run(slot, run); }
+    finally {
+      // Keep a private tombstone: a retained async context must never become a legacy slot.
+      const current = prospectiveDispatches.get(slot);
+      prospectiveDispatches.set(slot, Object.freeze({ ...current, closed: true }));
+    }
   },
   bindLookup(slot, lookup) {
     const dispatch = prospectiveDispatches.get(slot);
-    if (!dispatch || dispatch.lookup || typeof lookup !== "function") throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated pin");
+    if (!dispatch || dispatch.closed || dispatch.consumed || dispatch.lookup || typeof lookup !== "function") throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated pin");
     prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, lookup }));
   },
   registerScheduler() {
