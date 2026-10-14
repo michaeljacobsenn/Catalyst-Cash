@@ -19,8 +19,9 @@ import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 import tls from "node:tls";
+import { types } from "node:util";
 
-import { currentAccountedAdmission, readAcquisitionLedger, reconcileAccountedCaptures } from "./acquisition-grant-ledger.mjs";
+import { currentAccountedAdmission, prospectiveAccountedDispatch, readAcquisitionLedger, reconcileAccountedCaptures } from "./acquisition-grant-ledger.mjs";
 
 /** Each accounted consumer's campaign namespace. No prefix may begin another. */
 export const ACCOUNTED_CONSUMER_CAMPAIGN_PREFIXES = Object.freeze({
@@ -96,6 +97,8 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   const installation = { label };
   guardInstalled = installation;
   const violations = [];
+  const prospectiveConsumed = new WeakSet();
+  const prospectiveConnections = new WeakMap();
   const refuse = (entry) => () => {
     const error = refusal(label, codes.unadmitted, entry + " is not an admitted transport");
     violations.push(entry);
@@ -111,7 +114,7 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   const realSocketConnect = net.Socket.prototype.connect;
   const openSlot = () => {
     const slot = currentAccountedAdmission();
-    return slot && !slot.closed ? slot : null;
+    return slot && !slot.closed && (!prospectiveAccountedDispatch(slot) || violations.length === 0) ? slot : null;
   };
   // Name resolution for the admitted host, inside its open attempt, only.
   const admittedLookup = (real, owner) => function admittedLookup(hostname, ...rest) {
@@ -128,9 +131,38 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   }
   replace(https, "request", function admittedRequest(input, options, callback) {
     const slot = openSlot();
-    const hostname = String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
+    const dispatch = slot && prospectiveAccountedDispatch(slot);
+    if (dispatch && (typeof input !== "string" || types.isProxy(options)
+      || types.isProxy(Object.getOwnPropertyDescriptor(options || {}, "headers")?.value)))
+      refuse("prospective request requires plain data")();
+    const hostname = dispatch ? new URL(input).hostname : String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
       ?? (typeof input === "string" || input instanceof URL ? new URL(String(input)).hostname : "")).toLowerCase();
     if (!slot || slot.consumed || slot.hostname !== hostname) refuse("https.request without its own admission")();
+    if (dispatch) {
+      const bound = dispatch;
+      if (prospectiveConsumed.has(slot)) refuse("prospective admission already consumed")();
+      // This optional slot exists only in the original prospective integration issuer.
+      // No general scheduler accepts URL/method/options or can mint one.
+      const allowed = ["agent", "autoSelectFamily", "headers", "lookup", "maxHeaderSize", "method", "rejectUnauthorized", "signal"];
+      const safeOptions = options && Object.getPrototypeOf(options) === Object.prototype
+        && Reflect.ownKeys(options).length === allowed.length && allowed.every(key => Object.hasOwn(options, key)
+          && Object.hasOwn(Object.getOwnPropertyDescriptor(options, key), "value"));
+      const headerKeys = bound.method === "GET" ? ["accept", "range", "user-agent"] : ["accept", "user-agent"];
+      const safeHeaders = safeOptions && options.headers && Object.getPrototypeOf(options.headers) === Object.prototype
+        && Reflect.ownKeys(options.headers).length === headerKeys.length
+        && headerKeys.every(key => Object.hasOwn(options.headers, key)
+          && Object.hasOwn(Object.getOwnPropertyDescriptor(options.headers, key), "value"));
+      if (!(typeof input === "string" || input instanceof URL) || String(input) !== bound.url
+        || !safeOptions || !safeHeaders || options.method !== bound.method || options.agent !== false
+        || options.rejectUnauthorized !== true || options.autoSelectFamily !== false
+        || options.maxHeaderSize !== 65536 || options.lookup !== bound.lookup || !bound.lookup
+        || !(options.signal instanceof AbortSignal)
+        || options.headers.accept !== "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1"
+        || options.headers["user-agent"] !== "CatalystCash-CancellationLinkAudit/1.0 (+https://catalystcash.app)"
+        || (bound.method === "GET" && options.headers.range !== "bytes=0-4095"))
+        refuse("https.request differs from its prospective URL/method/options")();
+    }
+    if (dispatch) { prospectiveConsumed.add(slot); prospectiveConnections.set(slot, 0); }
     slot.consumed = true;
     slot.connections = 0;
     requesting += 1;
@@ -149,10 +181,13 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
     const slot = openSlot();
     const options = args.find((argument) => argument && typeof argument === "object") ?? {};
     const host = String(options.servername ?? options.host ?? (typeof args[1] === "string" ? args[1] : "")).toLowerCase();
-    if (requesting < 1 || !slot?.consumed || slot.connections !== 0 || host !== slot.hostname) {
+    const dispatch = slot && prospectiveAccountedDispatch(slot);
+    if (requesting < 1 || !slot?.consumed || slot.connections !== 0 || host !== slot.hostname
+      || (dispatch && (!prospectiveConsumed.has(slot) || prospectiveConnections.get(slot) !== 0))) {
       refuse("tls.connect outside its admitted request")();
     }
     slot.connections += 1;
+    if (dispatch) prospectiveConnections.set(slot, 1);
     connecting += 1;
     try {
       return realTlsConnect.apply(tls, args);

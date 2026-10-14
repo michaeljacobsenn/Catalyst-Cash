@@ -1,0 +1,326 @@
+// One GENERAL integration target, counted by the original ledger before DNS.
+// Production adoption is held; TEST substitutes are confined to a private disposable namespace.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { types } from "node:util";
+import { fileURLToPath } from "node:url";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, resolveRecordedProspectiveWindow,
+  prospectiveWindowResolverUnder } from "./acquisition-prospective-window.mjs";
+import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, prospectiveTransportTarget,
+  validateProspectiveTransportHop, validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
+import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
+import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
+
+// Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
+export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
+const permits = new WeakMap();
+const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)
+  && typeof item === "object" ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+const fail = (code, message) => { throw Object.assign(new Error("prospective integration: " + message), { code }); };
+const refuse = message => fail("ACQUISITION_WINDOW_REFUSED", message);
+function fields(input, keys) {
+  if (!input || types.isProxy(input) || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).length !== keys.length) refuse("plain exact data required");
+  const result = {};
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) refuse("data fields required");
+    result[key] = descriptor.value;
+  }
+  return result;
+}
+function privateFile(file, missing = false, privateMode = true) {
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+  catch (error) { if (missing && error.code === "ENOENT") return null; refuse("private state unreadable"); }
+  try {
+    const before = fs.fstatSync(fd);
+    if (!before.isFile() || before.nlink !== 1 || before.uid !== process.getuid()
+      || (privateMode && (before.mode & 0o077) !== 0) || before.size > 2 * 1024 * 1024) refuse("private regular owner file required");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd);
+    if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
+      || before.mtimeMs !== after.mtimeMs) refuse("state changed during read");
+    return bytes;
+  } finally { fs.closeSync(fd); }
+}
+function privateRoot(root) {
+  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root
+    || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || !path.basename(root).startsWith("prospective-integration-TEST-")
+    || fs.realpathSync(root) !== root) refuse("canonical disposable TEST root required");
+  const stat = fs.lstatSync(root);
+  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700)
+    refuse("private owned TEST directory required");
+  return { dev: stat.dev, ino: stat.ino };
+}
+function appendEvent(file, event) {
+  const bytes = Buffer.from(JSON.stringify(event) + "\n");
+  let fd, created = false;
+  try {
+    try { fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW); }
+    catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW
+        | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600); created = true;
+    }
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0)
+      refuse("unsafe journal");
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+      if (!Number.isSafeInteger(written) || written < 1) refuse("journal append made no progress");
+      offset += written;
+    }
+    fs.fsyncSync(fd);
+    if (created) {
+      const parent = fs.openSync(path.dirname(file), fs.constants.O_RDONLY);
+      try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+    }
+  } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+function pendingAppend(ledgerPath, bytes, record) {
+  const ownerPath = path.join(ledgerPath + ".lock", "owner.json");
+  const owner = JSON.parse(fs.readFileSync(ownerPath));
+  const pending = { ...owner, pending: { offset: bytes.length, prefixHash: digest(bytes),
+    recordBase64: Buffer.from(JSON.stringify(record) + "\n").toString("base64") } };
+  const fd = fs.openSync(ownerPath, "w");
+  try { fs.writeFileSync(fd, JSON.stringify(pending)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  const directory = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
+  try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
+}
+function journalState(file, binding, rows) {
+  const bytes = privateFile(file, true);
+  const state = { claims: new Map(), targets: new Set(), requests: [], pending: null, stopped: false, lastAt: 0 };
+  if (bytes && bytes.length && bytes.at(-1) !== 10) refuse("torn journal");
+  const starts = rows.filter(row => row.type === "START" && row.acquisition?.windowId === binding.window.windowId);
+  for (const line of bytes?.toString("utf8").split("\n").filter(Boolean) || []) {
+    let event;
+    try { event = JSON.parse(line); } catch { refuse("malformed journal"); }
+    const keys = event?.type === "CLAIM" ? ["type", "at", "windowId", "recordSha256", "attemptId", "initialUrl"]
+      : event?.type === "REQUEST" ? ["type", "at", "windowId", "recordSha256", "record"]
+        : event?.type === "RESPONSE" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status", "nextUrl"]
+          : event?.type === "STOP" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status"] : [];
+    const item = fields(event, keys), at = Date.parse(item.at);
+    if (!Number.isFinite(at) || new Date(at).toISOString() !== item.at || at < state.lastAt
+      || item.windowId !== binding.window.windowId || item.recordSha256 !== binding.recordSha256) refuse("foreign/rollback journal");
+    state.lastAt = at;
+    if (item.type === "CLAIM") {
+      if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(item.initialUrl))
+        refuse("duplicate claim");
+      prospectiveTransportTarget({ phase: "integration", initialUrl: item.initialUrl });
+      state.targets.add(item.initialUrl);
+      state.claims.set(item.attemptId, { initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false });
+    } else if (item.type === "REQUEST") {
+      const row = item.record, claim = state.claims.get(row?.acquisition?.attemptId), meta = row?.acquisition;
+      if (state.pending || state.stopped || !claim || claim.done || !meta || item.at !== row.at
+        || meta.phase !== "integration" || meta.recordSha256 !== binding.recordSha256
+        || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || meta.initialUrl !== claim.initialUrl
+        || meta.ordinal !== claim.ordinal + 1 || meta.url !== claim.nextUrl
+        || row.campaign !== campaignFor(binding.window.windowId, claim.initialUrl)
+        || row.transport !== "accounted:" + meta.attemptId + ":" + meta.ordinal) refuse("invalid request history");
+      validateProspectiveTransportHop(metaFields(meta));
+      if (!starts.some(start => canonical(start) === canonical(row))) refuse("ambiguous uncommitted START");
+      claim.ordinal = meta.ordinal; claim.nextUrl = null;
+      state.pending = row; state.requests.push(row);
+    } else {
+      const meta = state.pending?.acquisition, claim = state.claims.get(item.attemptId);
+      if (!meta || !claim || item.attemptId !== meta.attemptId || item.ordinal !== meta.ordinal
+        || !Number.isInteger(item.status) || item.status < 0 || item.status > 599) refuse("response has no pending request");
+      if (item.type === "STOP") {
+        if (![403, 429].includes(item.status) || state.stopped) refuse("invalid hard stop");
+        state.stopped = true;
+      } else {
+        if ([403, 429].includes(item.status) && !state.stopped) refuse("hard stop not durably recorded");
+        if (item.nextUrl !== null) {
+          if (state.stopped || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
+          validateProspectiveTransportHop({ phase: "integration", initialUrl: claim.initialUrl,
+            url: item.nextUrl, method: meta.method, ordinal: meta.ordinal + 1 });
+        }
+        claim.nextUrl = item.nextUrl; claim.done = item.nextUrl === null; state.pending = null;
+      }
+    }
+  }
+  if (starts.length !== state.requests.length) refuse("START/journal disagreement");
+  return state;
+}
+const metaFields = meta => ({ phase: meta.phase, initialUrl: meta.initialUrl, url: meta.url, method: meta.method, ordinal: meta.ordinal });
+const campaignFor = (windowId, initialUrl) => "prospective-integration/v1:" + windowId + ":" + digest(initialUrl);
+
+function bindCapture(services, configuration, initialUrl) {
+  const target = prospectiveTransportTarget({ phase: "integration", initialUrl });
+  const { ledgerPath, journalPath, resolve, now, qualification } = configuration;
+  configuration.checkIdentity(); privateFile(ledgerPath);
+  const ledgerIdentity = fs.lstatSync(ledgerPath);
+  const checkIdentity = () => {
+    configuration.checkIdentity();
+    const current = fs.lstatSync(ledgerPath);
+    if (ledgerIdentity.dev !== current.dev || ledgerIdentity.ino !== current.ino) refuse("ledger identity replaced");
+  };
+  const permit = Object.freeze({ type: qualification ? "TEST-prospective-integration-permit" : "prospective-integration-permit" });
+  const attemptId = crypto.randomBytes(16).toString("hex");
+  permits.set(permit, { target, attemptId });
+  let invoked = false;
+  const snapshot = () => {
+    checkIdentity();
+    const bytes = privateFile(ledgerPath), committed = services.readAcquisitionLedger(ledgerPath);
+    if (committed.malformed) refuse("unreadable original ledger");
+    const observedAt = now();
+    if (!Number.isSafeInteger(observedAt)) refuse("unreadable clock");
+    const binding = resolve(bytes, { ledgerPath: APPROVED_ACQUISITION_LEDGER, now: new Date(observedAt) });
+    if (binding.status !== "RECORDED_WINDOW_BOUND_METADATA") refuse("recorded window not open");
+    validateProspectiveWindowTransportBinding(binding.window);
+    const state = journalState(journalPath, binding, committed.records);
+    if (observedAt < state.lastAt) refuse("clock rollback");
+    for (const row of committed.records.slice(binding.window.baselineLines)) {
+      if (row.acquisition && (row.acquisition.windowId !== binding.window.windowId
+        || row.acquisition.recordSha256 !== binding.recordSha256 || row.acquisition.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256))
+        refuse("foreign prospective START");
+    }
+    return { bytes, committed, binding, state, observedAt };
+  };
+  const inLock = callback => {
+    checkIdentity();
+    return services.withLedgerLock(ledgerPath, callback, { retainOnFailure: true });
+  };
+  const admitHop = () => inLock(() => {
+    if (!permits.has(permit)) refuse("unissued permit");
+    const { bytes, committed, binding, state, observedAt } = snapshot();
+    if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
+    const claim = state.claims.get(attemptId);
+    if ((!claim && state.targets.has(initialUrl)) || claim?.done) refuse("target already attempted");
+    const ordinal = (claim?.ordinal || 0) + 1, url = claim?.nextUrl || initialUrl;
+    const hop = validateProspectiveTransportHop({ phase: "integration", initialUrl, url, method: target.method, ordinal });
+    const rows = committed.records.slice(binding.window.baselineLines).filter(row => row.type === "START" && row.acquisition);
+    if (committed.starts >= binding.window.operatingCeiling
+      || committed.starts - binding.window.baselineStarts >= 249
+      || binding.reservation.nonProgrammeStarts >= binding.reservation.generalCeiling
+      || rows.filter(row => row.acquisition.phase === "integration").length >= binding.window.phaseMaxima.integration
+      || rows.filter(row => row.acquisition.initialUrl === initialUrl && row.acquisition.phase === "integration").length >= target.maximumStarts)
+      refuse("operating/window/reservation/phase/target ceiling");
+    const last = state.requests.at(-1);
+    if (last && observedAt - Date.parse(last.at) < (last.host === new URL(url).hostname ? 5000 : 2000))
+      fail("ACQUISITION_WINDOW_PACING_REQUIRED", "durable pacing required");
+    const at = new Date(observedAt).toISOString(), record = { type: "START", at, campaign: campaignFor(binding.window.windowId, initialUrl),
+      host: new URL(url).hostname, transport: "accounted:" + attemptId + ":" + ordinal,
+      acquisition: { schemaVersion: 1, windowId: binding.window.windowId, recordSha256: binding.recordSha256,
+        policySha256: hop.policySha256, phase: "integration", initialUrl, url, method: target.method, attemptId, ordinal } };
+    if (services.validateRecord(record) === null) refuse("invalid internally generated START");
+    pendingAppend(ledgerPath, bytes, record);
+    const base = { at, windowId: binding.window.windowId, recordSha256: binding.recordSha256 };
+    if (!claim) appendEvent(journalPath, { type: "CLAIM", ...base, attemptId, initialUrl });
+    appendEvent(journalPath, { type: "REQUEST", ...base, record });
+    services.appendRecord(ledgerPath, record);
+    return record;
+  });
+  const finishHop = (record, response) => inLock(() => {
+    const { binding, state, observedAt } = snapshot(), meta = record.acquisition;
+    if (!state.pending || canonical(state.pending) !== canonical(record)) refuse("response ownership changed");
+    let nextUrl = null;
+    const status = response?.status || 0;
+    if ([301, 302, 303, 307, 308].includes(status)) {
+      const location = response.headers.get("location");
+      if (location) {
+        const candidate = new URL(location, meta.url).toString();
+        try { validateProspectiveTransportHop({ phase: "integration", initialUrl, url: candidate,
+          method: target.method, ordinal: meta.ordinal + 1 }); nextUrl = candidate; }
+        catch { nextUrl = null; }
+      }
+    }
+    const base = { at: new Date(observedAt).toISOString(), windowId: binding.window.windowId,
+      recordSha256: binding.recordSha256, attemptId, ordinal: meta.ordinal, status };
+    const ownerPath = path.join(ledgerPath + ".lock", "owner.json");
+    const owner = JSON.parse(fs.readFileSync(ownerPath));
+    const ownerFd = fs.openSync(ownerPath, "w");
+    try {
+      fs.writeFileSync(ownerFd, JSON.stringify({ ...owner, pending: { prospectiveJournal: true, attemptId,
+        ordinal: meta.ordinal, status } })); fs.fsyncSync(ownerFd);
+    } finally { fs.closeSync(ownerFd); }
+    const lockFd = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
+    try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
+    if ([403, 429].includes(status)) appendEvent(journalPath, { type: "STOP", ...base });
+    appendEvent(journalPath, { type: "RESPONSE", ...base, nextUrl });
+    return { status, nextUrl };
+  });
+  const capture = Object.freeze({ permitType: permit.type, method: target.method, async run() {
+    if (invoked) refuse("one invocation per permit");
+    invoked = true;
+    const guard = installSharedAdmittedTransportGuard({ label: "prospective-integration",
+      codes: { unadmitted: "ACQUISITION_WINDOW_TRANSPORT_REFUSED", concurrent: "ACQUISITION_WINDOW_CONCURRENT" },
+      inProcessOnly: qualification });
+    let release = () => {};
+    let last = null, redirectCount = 0; const redirectHosts = [];
+    try {
+      release = services.registerScheduler();
+      for (;;) {
+        let record;
+        for (;;) {
+          try { record = admitHop(); break; }
+          catch (error) {
+            if (error.code !== "ACQUISITION_WINDOW_PACING_REQUIRED") throw error;
+            await configuration.wait(5000);
+          }
+        }
+        const dispatch = { url: record.acquisition.url, method: target.method, lookup: null };
+        const slot = { attemptId, index: record.acquisition.ordinal, hostname: record.host,
+          consumed: false, closed: false };
+        let response;
+        try {
+          response = await services.runAdmission(slot, dispatch, () => requestProspectiveCancellationHop(dispatch.url, target.method,
+            AbortSignal.timeout(20000), lookup => {
+              inLock(() => snapshot()); services.bindLookup(slot, lookup);
+            }));
+          if (guard.violations().length || !slot.consumed) refuse("transport did not consume its exact slot");
+        } catch (error) {
+          finishHop(record, null); throw error;
+        } finally { slot.closed = true; }
+        if (response.body) await response.body.cancel();
+        last = finishHop(record, response); redirectHosts.push(record.host);
+        if (!last.nextUrl) return Object.freeze({ status: last.status, method: target.method,
+          finalUrl: dispatch.url, redirectCount, redirectHosts: Object.freeze([...redirectHosts]),
+          startsAdmitted: redirectHosts.length, actualSourceAuthority: !qualification });
+        redirectCount += 1;
+      }
+    } finally { release(); guard.restore(); permits.delete(permit); }
+  } });
+  return capture;
+}
+
+/** Fixed production registries only; an inactive metadata record never issues transport authority. */
+export function createRecordedIntegrationCapture(services, input) {
+  const { initialUrl } = fields(input, ["initialUrl"]);
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS.length)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "explicit authenticated adoption not recorded");
+  const adopted = RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS[0], record = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[0];
+  const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
+  if (adopted.recordSha256 !== digest(canonical(record)) || adopted.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adopted.consumerSha256 !== digest(privateFile(consumer, false, false))) refuse("consumer/adoption pin mismatch");
+  return bindCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, qualification: false }, initialUrl);
+}
+
+/** Isolated qualification only. No path, record, clock or substitute from here enters production issuance. */
+export function createTestIntegrationCapture(services, input) {
+  const value = fields(input, ["root", "record", "initialUrl", "clock", "wait"]);
+  if (typeof value.clock !== "function" || typeof value.wait !== "function") refuse("TEST clock/wait required");
+  const identity = privateRoot(value.root);
+  if (types.isProxy(value.record) || types.isProxy(Object.getOwnPropertyDescriptor(value.record || {}, "phaseMaxima")?.value))
+    refuse("proxy TEST record refused");
+  validateProspectiveWindowTransportBinding(value.record);
+  prospectiveTransportTarget({ phase: "integration", initialUrl: value.initialUrl });
+  const resolverRoot = path.join(value.root, "prospective-window-TEST-lapse");
+  if (!fs.existsSync(resolverRoot)) fs.mkdirSync(resolverRoot, { mode: 0o700 });
+  const resolve = prospectiveWindowResolverUnder([value.record], { witnessDirectory: resolverRoot });
+  return bindCapture(services, { ledgerPath: path.join(value.root, "TEST-acquisition-ledger.jsonl"),
+    journalPath: path.join(value.root, "TEST-integration-attempts.jsonl"), resolve, now: value.clock, wait: value.wait,
+    qualification: true, checkIdentity: () => {
+      const current = privateRoot(value.root);
+      if (identity.dev !== current.dev || identity.ino !== current.ino) refuse("TEST root replaced");
+    } }, value.initialUrl);
+}

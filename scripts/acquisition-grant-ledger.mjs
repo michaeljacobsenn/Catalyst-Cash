@@ -679,6 +679,36 @@ const ATTEMPT_ID = /^[a-f0-9]{32}$/u;
 const ATTRIBUTION_PREFIX = "accounted:";
 const normalizedHostname = (value) => String(value || "").trim().toLowerCase().replace(/\.$/u, "");
 
+// The optional prospective integration branch is deliberately absent from staged FULL/SCOPED.
+// Loading it asynchronously avoids the pure window parser's existing dependency on this ledger.
+const prospectiveDispatches = new WeakMap();
+export function prospectiveAccountedDispatch(slot) { return prospectiveDispatches.get(slot) || null; }
+const prospectiveIntegrationServices = Object.freeze({
+  withLedgerLock, readAcquisitionLedger, appendRecord, validateRecord,
+  runAdmission: (slot, dispatch, run) => {
+    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, lookup: null }));
+    return admissionSlots.run(slot, run);
+  },
+  bindLookup(slot, lookup) {
+    const dispatch = prospectiveDispatches.get(slot);
+    if (!dispatch || dispatch.lookup || typeof lookup !== "function") throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated pin");
+    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, lookup }));
+  },
+  registerScheduler() {
+    if (activeInstallation !== null || liveSchedulers.size) throw fail("ACQUISITION_SCHEDULER_ACTIVE", "another accounting owner is open");
+    const token = Symbol("prospective-integration"); liveSchedulers.add(token);
+    return () => liveSchedulers.delete(token);
+  },
+});
+export async function createProspectiveIntegrationCapture(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedIntegrationCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveIntegrationCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestIntegrationCapture(prospectiveIntegrationServices, input);
+}
+
 /** The attribution a START admitted for `attemptId` carries in its `transport` field. */
 export function accountedStartAttribution(attemptId, index) {
   return ATTRIBUTION_PREFIX + attemptId + ":" + index;

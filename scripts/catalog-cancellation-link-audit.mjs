@@ -208,12 +208,13 @@ export function createPinnedLookup(addresses) {
 
 function requestPinnedHttps(resolution, method, options = {}) {
   return new Promise((resolve, reject) => {
-    const request = https.request(resolution.url, {
+    const request = https.request(options.prospective ? resolution.url.toString() : resolution.url, {
       method,
+      ...(options.prospective ? { agent: false, rejectUnauthorized: true } : {}),
       signal: options.signal,
       autoSelectFamily: false,
       maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
-      lookup: createPinnedLookup(resolution.addresses),
+      lookup: options.pinnedLookup || createPinnedLookup(resolution.addresses),
       headers: {
         accept: "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1",
         "user-agent": USER_AGENT,
@@ -238,6 +239,21 @@ function requestPinnedHttps(resolution, method, options = {}) {
     request.once("error", reject);
     request.end();
   });
+}
+
+// Called only inside an already-accounted prospective hop. DNS cannot precede its START.
+// The actual HTTPS response is returned to the private issuer, never accepted from a caller.
+export async function requestProspectiveCancellationHop(url, method, signal, beforeDispatch) {
+  const resolution = await assertPublicResolution(url);
+  const pinnedLookup = createPinnedLookup(resolution.addresses);
+  beforeDispatch(pinnedLookup);
+  return requestPinnedHttps(resolution, method, { signal, prospective: true, pinnedLookup });
+}
+
+/** A separate bounded entry; the legacy audit CLI and its historical fallback are unchanged. */
+export async function fetchProspectiveCancellationObservation(initialUrl) {
+  const { createProspectiveIntegrationCapture } = await import("./acquisition-grant-ledger.mjs");
+  return (await createProspectiveIntegrationCapture({ initialUrl })).run();
 }
 
 export function classifyHttpStatus(status) {
