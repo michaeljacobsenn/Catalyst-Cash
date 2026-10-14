@@ -1,6 +1,7 @@
 // Inactive reviewed transport design. Policy shape/hash is never an acquisition grant.
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
+import { types } from "node:util";
 import { A6_PROSPECTIVE_WINDOW_DESIGN, validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 
 const freeze = value => {
@@ -183,9 +184,13 @@ if (integration.length !== 137 || targets.size !== 143
   || PROSPECTIVE_TRANSPORT_POLICY.sourceIntakeSha256 !== A6_PROSPECTIVE_WINDOW_DESIGN.sourceIntakeSha256)
   fail("immutable design differs");
 function fields(input, keys) {
-  if (!input || Object.getPrototypeOf(input) !== Object.prototype || Reflect.ownKeys(input).length !== keys.length
-    || !keys.every(key => Object.hasOwn(input, key) && Object.hasOwn(Object.getOwnPropertyDescriptor(input, key), "value")))
+  if (types.isProxy(input)) fail("proxy transport input refused before traps");
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype || Reflect.ownKeys(input).length !== keys.length)
     fail("plain exact transport fields required");
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  if (!keys.every(key => Object.hasOwn(descriptors, key) && descriptors[key].enumerable
+    && Object.hasOwn(descriptors[key], "value"))) fail("plain exact transport fields required");
+  return Object.fromEntries(keys.map(key => [key, descriptors[key].value]));
 }
 function safeUrl(value) {
   if (typeof value !== "string") fail("URL required");
@@ -197,26 +202,27 @@ function safeUrl(value) {
 }
 /** Target lookup supplies policy metadata only. No campaign or caller phase string mints admission privilege. */
 export function prospectiveTransportTarget(input) {
-  fields(input, ["phase", "initialUrl"]);
-  if (typeof input.phase !== "string" || typeof input.initialUrl !== "string") fail("target fields required");
-  const target = targets.get(input.phase + "\n" + input.initialUrl);
+  const value = fields(input, ["phase", "initialUrl"]);
+  if (typeof value.phase !== "string" || typeof value.initialUrl !== "string") fail("target fields required");
+  const target = targets.get(value.phase + "\n" + value.initialUrl);
   if (!target) fail("phase/initial URL outside reviewed policy");
   return target;
 }
 /** Pure request shape/host/method bound. DNS, redirect provenance, authority and durable admission remain separate. */
 export function validateProspectiveTransportHop(input) {
-  fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
-  const target = prospectiveTransportTarget({ phase: input.phase, initialUrl: input.initialUrl }), url = safeUrl(input.url);
-  if (input.method !== target.method || !Number.isSafeInteger(input.ordinal) || input.ordinal < 1
-    || input.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
-    || (input.ordinal === 1 && input.url !== target.initialUrl)) fail("request differs from exact target/method/hop bound");
+  const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+  const target = prospectiveTransportTarget({ phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
+  if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1
+    || value.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
+    || (value.ordinal === 1 && value.url !== target.initialUrl)) fail("request differs from exact target/method/hop bound");
   return freeze({ type: "prospective-transport-hop-metadata", phase: target.phase, initialUrl: target.initialUrl,
-    url: input.url, method: target.method, ordinal: input.ordinal, groupIndex: target.groupIndex,
+    url: value.url, method: target.method, ordinal: value.ordinal, groupIndex: target.groupIndex,
     maximumStarts: target.maximumStarts, targetKey: digest(canonical({ phase: target.phase, initialUrl: target.initialUrl })),
     policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, executionAuthority: false });
 }
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
+  if (types.isProxy(input)) fail("proxy window input refused before traps");
   const window = validateA6ProspectiveAcquisitionWindow(input);
   if (window.transportPolicySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256) fail("reviewed transport policy hash differs");
   return freeze({ type: "prospective-window-transport-binding-metadata", windowId: window.windowId,

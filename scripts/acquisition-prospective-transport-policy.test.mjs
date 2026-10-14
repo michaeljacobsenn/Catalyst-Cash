@@ -123,6 +123,35 @@ describe("inactive exact transport-policy metadata; never a grant or transport",
     Object.defineProperty(getter, "url", { get() { calls += 1; return input().url; }, enumerable: true });
     rejects(getter); expect(calls).toBe(0);
   });
+  it.each(["target", "hop", "window"])("stateful %s proxies refuse before any validation traps or output", kind => {
+    let traps = 0, urlReads = 0;
+    const base = kind === "window" ? bindingRecord() : kind === "target"
+      ? { phase: input().phase, initialUrl: input().initialUrl } : { ...input(), ordinal: 2 };
+    const proxy = new Proxy(base, {
+      get(target, key) {
+        traps += 1;
+        if (key === "url") return urlReads++ === 0 ? input().url : "https://foreign.example/unvalidated";
+        return Reflect.get(target, key);
+      },
+      getPrototypeOf(target) { traps += 1; return Reflect.getPrototypeOf(target); },
+      ownKeys(target) { traps += 1; return Reflect.ownKeys(target); },
+      getOwnPropertyDescriptor(target, key) { traps += 1; return Reflect.getOwnPropertyDescriptor(target, key); },
+    });
+    const run = kind === "target" ? prospectiveTransportTarget : kind === "hop"
+      ? validateProspectiveTransportHop : validateProspectiveWindowTransportBinding;
+    expect(() => run(proxy)).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_TRANSPORT_INVALID" }));
+    expect(traps).toBe(0);
+  });
+  it("ordinary getters and nonenumerable fields refuse without evaluation; accepted output uses copied values", () => {
+    let reads = 0; const getter = { phase: input().phase, initialUrl: input().initialUrl };
+    Object.defineProperty(getter, "initialUrl", { enumerable: true, get() { reads += 1; return input().initialUrl; } });
+    expect(() => prospectiveTransportTarget(getter)).toThrow(); expect(reads).toBe(0);
+    const hidden = input(); Object.defineProperty(hidden, "url", { value: hidden.url, enumerable: false });
+    rejects(hidden);
+    const plain = input(), output = validateProspectiveTransportHop(plain);
+    plain.url = "https://foreign.example/later";
+    expect(output.url).toBe(input().url); expect(Object.isFrozen(output)).toBe(true);
+  });
   it("policy and every target/host/method/phase/rule are frozen, with stable canonical hash", () => {
     expect(policyHash).toBe(digest(canonical(policy)));
     for (const mutate of [
