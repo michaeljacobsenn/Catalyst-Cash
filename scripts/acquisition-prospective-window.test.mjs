@@ -164,6 +164,38 @@ describe("distinct prospective window ledger resolver without active records or 
     }
     expect(fs.existsSync(witness)).toBe(false);
   });
+  it("original byte parser counts typed consumption once with immutable884/870 and reservation arithmetic", () => {
+    const attemptId = "a".repeat(32), input = record();
+    const metadata = { schemaVersion: 1, windowId: input.windowId,
+      recordSha256: validateProspectiveWindowLedger(input, bytes, ledgerPath).recordSha256,
+      policySha256: input.transportPolicySha256, phase: "anchor", initialUrl: "https://www.onepay.com/credit-card",
+      url: "https://www.onepay.com/credit-card", method: "GET", attemptId, ordinal: 1 };
+    const typed = { type: "START", at: "2026-10-14T13:30:00.000Z", campaign: "TEST:GENERAL",
+      host: "www.onepay.com", transport: "accounted:" + attemptId + ":1", acquisition: metadata };
+    expect(read(resolver(input), inWindow, append(typed)).reservation).toMatchObject({
+      totalStarts: 885, programmeStarts: 0, nonProgrammeStarts: 885, generalCeiling: 1147,
+      programmeCeiling: 72, globalCeiling: 1250 });
+    const scoped = structuredClone(typed); scoped.campaign = "approved-option-b-two-record-pilot-20260929-group-0";
+    scoped.acquisition.phase = "scoped"; scoped.transport = "watcher-pinned-https:" + "d".repeat(64);
+    expect(read(resolver(input), inWindow, append(scoped)).reservation).toMatchObject({
+      totalStarts: 885, programmeStarts: 1, nonProgrammeStarts: 884 });
+    const changed = structuredClone(typed); changed.acquisition.schemaVersion = 2;
+    expect(() => read(resolver(input), inWindow, append(changed))).toThrow(expect.objectContaining({
+      code: "ACQUISITION_ACCOUNTING_UNREADABLE" }));
+    // Recognition proves no grant or complete watcher-request hash: production registry stays empty.
+    expect(resolveRecordedProspectiveWindow(append(typed), { ledgerPath, now: inWindow })).toMatchObject({
+      status: "HELD_NOT_RECORDED", executionAuthority: false });
+  });
+  it("typed post-expiry consumption still closes the window permanently without rewriting counts", () => {
+    const attemptId = "a".repeat(32), typed = { type: "START", at: expired.toISOString(), campaign: "TEST:GENERAL",
+      host: "www.onepay.com", transport: "accounted:" + attemptId + ":1",
+      acquisition: { schemaVersion: 1, windowId: record().windowId, recordSha256: "b".repeat(64),
+        policySha256: record().transportPolicySha256, phase: "anchor", initialUrl: "https://www.onepay.com/credit-card",
+        url: "https://www.onepay.com/credit-card", method: "GET", attemptId, ordinal: 1 } };
+    const result = read(resolver(), inWindow, append(typed));
+    expect(result).toMatchObject({ status: "EXPIRED", lapseWitnessed: true, reservation: { totalStarts: 885 } });
+    expect(read(resolver()).status).toBe("EXPIRED");
+  });
   it("old grant lapse bytes and ledger stay untouched; metadata cannot authorize acquisition or activation", () => {
     const oldWitness = path.join(directory, "old.grant-lapses.jsonl");
     fs.writeFileSync(oldWitness, "TEST historical receipt\n", { mode: 0o600 });

@@ -7,6 +7,7 @@ import os from "node:os";
 import { validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
+import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
 
 export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
 export const PROSPECTIVE_WINDOW_LAPSE_SUFFIX = ".prospective-window-lapses.jsonl";
@@ -29,15 +30,7 @@ function ledgerRows(bytes) {
   return bytes.toString("utf8").split("\n").slice(0, -1).map(line => {
     let row;
     try { row = JSON.parse(line); } catch { fail("ACQUISITION_ACCOUNTING_UNREADABLE", "invalid ledger line"); }
-    const keys = row && Object.getPrototypeOf(row) === Object.prototype ? Object.keys(row) : [];
-    const allowed = row?.type === "START" ? ["type", "at", "campaign", "host", "transport"]
-      : row?.type === "BROWSER" ? ["type", "at", "campaign", "seconds", "surface"] : [];
-    if (!keys.length || keys.some(key => !allowed.includes(key)) || instant(row.at) === null
-      || typeof row.campaign !== "string" || !row.campaign.length
-      || (row.type === "START" && ["host", "transport"].some(key => Object.hasOwn(row, key)
-        && row[key] !== null && typeof row[key] !== "string"))
-      || (row.type === "BROWSER" && (typeof row.seconds !== "number" || !Number.isFinite(row.seconds)
-        || row.seconds < 0 || (Object.hasOwn(row, "surface") && row.surface !== null && typeof row.surface !== "string"))))
+    if (validateAcquisitionRecord(row) === null)
       fail("ACQUISITION_ACCOUNTING_UNREADABLE", "invalid ledger record");
     return row;
   });

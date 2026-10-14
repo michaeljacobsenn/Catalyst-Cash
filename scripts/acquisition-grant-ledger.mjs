@@ -56,6 +56,7 @@
 import { admitGeneralFreshnessReservation } from "./acquisition-freshness-reservation.mjs";
 import { enforceCatalogRefreshAdmission, transportHostOf } from "./catalog-refresh-grant-policy.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { types } from "node:util";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -175,6 +176,52 @@ const START_DETAIL_KEYS = new Set(["host", "transport"]);
 const BROWSER_DETAIL_KEYS = new Set(["surface"]);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
+// New acquisition metadata is structural only. It creates no grant, permit or caller START annotation.
+const PROSPECTIVE_START_KEYS = ["type", "at", "campaign", "host", "transport", "acquisition"];
+const PROSPECTIVE_ACQUISITION_KEYS = ["schemaVersion", "windowId", "recordSha256", "policySha256",
+  "phase", "initialUrl", "url", "method", "attemptId", "ordinal"];
+const PROSPECTIVE_PHASES = new Set(["integration", "registrationOnePay", "registrationPayPal", "anchor", "scoped"]);
+function snapshotPlainData(value, keys) {
+  if (types.isProxy(value) || !value || Object.getPrototypeOf(value) !== Object.prototype
+    || Reflect.ownKeys(value).length !== keys.length) return null;
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (!keys.every(key => Object.hasOwn(descriptors, key) && descriptors[key].enumerable
+    && Object.hasOwn(descriptors[key], "value"))) return null;
+  return Object.fromEntries(keys.map(key => [key, descriptors[key].value]));
+}
+function canonicalAcquisitionUrl(value) {
+  if (typeof value !== "string" || value.length > 8192) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash
+      && url.toString() === value ? url : null;
+  } catch { return null; }
+}
+function validateProspectiveStart(record) {
+  const row = snapshotPlainData(record, PROSPECTIVE_START_KEYS);
+  if (!row) return null;
+  const acquisition = snapshotPlainData(row.acquisition, PROSPECTIVE_ACQUISITION_KEYS);
+  const initial = canonicalAcquisitionUrl(acquisition?.initialUrl), url = canonicalAcquisitionUrl(acquisition?.url);
+  const at = typeof row.at === "string" ? Date.parse(row.at) : NaN;
+  if (row.type !== START || !Number.isFinite(at) || new Date(at).toISOString() !== row.at
+    || typeof row.campaign !== "string" || !row.campaign.length || row.campaign.length > 256
+    || !acquisition || acquisition.schemaVersion !== 1
+    || typeof acquisition.windowId !== "string"
+    || !/^approved-prospective-freshness-window-[A-Za-z0-9._:-]{1,120}$/.test(acquisition.windowId)
+    || !["recordSha256", "policySha256"].every(key => typeof acquisition[key] === "string" && /^[a-f0-9]{64}$/.test(acquisition[key]))
+    || !PROSPECTIVE_PHASES.has(acquisition.phase) || !["HEAD", "GET"].includes(acquisition.method)
+    || typeof acquisition.attemptId !== "string" || !/^[a-f0-9]{32}$/.test(acquisition.attemptId) || !Number.isSafeInteger(acquisition.ordinal)
+    || acquisition.ordinal < 1 || !initial || !url || row.host !== url.hostname
+    || (acquisition.ordinal === 1 && acquisition.url !== acquisition.initialUrl)) return null;
+  // Existing transport markers remain intact for their original evidence and reservation readers.
+  if (acquisition.phase === "scoped") {
+    if (typeof row.transport !== "string" || !/^watcher-pinned-https:[a-f0-9]{64}$/.test(row.transport)) return null;
+  } else if (row.transport !== accountedStartAttribution(acquisition.attemptId, acquisition.ordinal)) return null;
+  return { kind: START };
+}
+// Shared pure recognition for retained bytes; never admission or approval authentication.
+export { validateRecord as validateAcquisitionRecord };
+
 /**
  * Whether one parsed line is an accounting record this ledger recognises.
  *
@@ -187,7 +234,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  * `__proto__` key in the JSON cannot dress one record up as another.
  */
 function validateRecord(record) {
+  if (types.isProxy(record)) return null;
   if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
+  if (Object.hasOwn(record, "acquisition")) return validateProspectiveStart(record);
   const own = (key) => Object.hasOwn(record, key);
   const type = own("type") ? record.type : null;
   // Shape and instant. "2026-99-99T99:99:99.999Z" has the right shape and is
