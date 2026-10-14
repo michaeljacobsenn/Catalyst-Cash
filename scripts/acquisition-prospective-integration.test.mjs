@@ -243,11 +243,11 @@ describe("C96 original locked prospective integration path (TEST only)", () => {
     await expect((await capture({ initialUrl: anotherUrl })).run()).rejects.toThrow();
     expect(readAcquisitionLedger(ledger).starts).toBe(885);
   });
-  it("cumulative later legacy usage reaches the operating ceiling without resetting baseline or reservation", async () => {
+  it("later legacy usage remains charged and cannot become prospective window history", async () => {
     const later = Array.from({ length: 249 }, () => ({ type: "START", at: "2026-10-14T13:30:00.000Z",
       campaign: "TEST:GENERAL", host: "public.example", transport: "TEST" }));
     fs.appendFileSync(ledger, later.map(row => JSON.stringify(row)).join("\n") + "\n");
-    await expect((await capture()).run()).rejects.toThrow(/ceiling/);
+    await expect((await capture()).run()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_INVALID" });
     expect(readAcquisitionLedger(ledger).starts).toBe(1133); expect(seen).toEqual([]);
   });
   it("private host identity rejects raw hostname substitution before DNS", async () => {

@@ -8,6 +8,9 @@ import { validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCap
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
+import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
+import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, validateProspectiveTransportHop,
+  validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
 
 export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
 export const PROSPECTIVE_WINDOW_LAPSE_SUFFIX = ".prospective-window-lapses.jsonl";
@@ -57,6 +60,65 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
   const reservation = freshnessReservationState(snapshot, rows);
   const latestAt = Math.max(...rows.map(row => instant(row.at)));
   return Object.freeze({ window, reservation, latestAt, recordSha256: digest(canonicalJson(window)) });
+}
+
+
+/**
+ * Exact accounting at each recorded START, independent of today's expiry. This proves neither
+ * human approval nor redirect/response provenance nor the original signed SCOPED request.
+ * Future admission still requires the recorded resolver, durable journal and private transport.
+ */
+export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath) {
+  const snapshot = Buffer.from(bytes instanceof Uint8Array ? bytes : []);
+  const binding = validateProspectiveWindowLedger(record, snapshot, ledgerPath), window = binding.window;
+  validateProspectiveWindowTransportBinding(window);
+  const rows = ledgerRows(snapshot), later = rows.slice(window.baselineLines);
+  const counts = { integration: 0, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0 };
+  const groups = [0, 0], attempts = new Map(), targets = new Set();
+  const scope = a6PilotScope(window.scope);
+  let lastAt = Math.max(...rows.slice(0, window.baselineLines).map(row => instant(row.at)));
+  for (const row of later) {
+    const meta = row.acquisition, at = instant(row.at);
+    if (row.type !== "START" || !meta || meta.windowId !== window.windowId
+      || meta.recordSha256 !== binding.recordSha256 || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256
+      || at < instant(window.effectiveFrom) || at >= instant(window.expiresAt) || at < lastAt)
+      invalid("historical START does not match exact window/time/prefix");
+    const hop = validateProspectiveTransportHop({ phase: meta.phase, initialUrl: meta.initialUrl,
+      url: meta.url, method: meta.method, ordinal: meta.ordinal });
+    if (meta.phase === "scoped") {
+      if (row.campaign !== a6PilotScopeCampaign(window.scope, hop.groupIndex))
+        invalid("historical SCOPED campaign differs; signed request remains separately required");
+      groups[hop.groupIndex] += 1;
+      if (groups[hop.groupIndex] > window.phaseMaxima.scopedGroups[hop.groupIndex]) invalid("historical group ceiling");
+    } else if (row.campaign.startsWith(scope.campaignPrefix)) invalid("GENERAL cannot claim programme attribution");
+    const key = meta.phase + "\n" + meta.initialUrl, prior = attempts.get(meta.attemptId);
+    if (!prior) {
+      if (meta.ordinal !== 1 || targets.has(key)) invalid("historical repeated target or missing first hop");
+      targets.add(key);
+    } else if (prior.key !== key || prior.campaign !== row.campaign || prior.ordinal + 1 !== meta.ordinal)
+      invalid("historical attempt reused or hop sequence changed");
+    attempts.set(meta.attemptId, { key, campaign: row.campaign, ordinal: meta.ordinal });
+    counts[meta.phase] += 1;
+    if (counts[meta.phase] > window.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
+    lastAt = at;
+  }
+  const reservation = binding.reservation;
+  if (later.length > 249 || reservation.totalStarts > window.operatingCeiling
+    || reservation.totalStarts > window.globalCeiling
+    || reservation.nonProgrammeStarts - window.baselineStarts > 245
+    || reservation.nonProgrammeStarts > reservation.generalCeiling)
+    invalid("historical aggregate/operating/GENERAL/reservation ceiling");
+  return Object.freeze({ type: "prospective-start-history-metadata", status: "HISTORICAL_WINDOW_START_BINDINGS_ONLY",
+    windowId: window.windowId, recordSha256: binding.recordSha256, policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256,
+    starts: later.length, phaseStarts: Object.freeze(counts), scopedGroups: Object.freeze(groups), attempts: attempts.size,
+    executionAuthority: false, approvalAuthenticated: false, redirectProvenanceVerified: false,
+    signedProgrammeAuthorityVerified: false });
+}
+/** Only reviewed production records can enter recorded inspection. Empty means held, without I/O. */
+export function inspectRecordedProspectiveStartHistory(bytes, { ledgerPath } = {}) {
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length)
+    return Object.freeze({ status: "HELD_NOT_RECORDED", executionAuthority: false });
+  return inspectProspectiveWindowStartHistory(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[0], bytes, ledgerPath);
 }
 
 function checkPrivateRegular(fd) {

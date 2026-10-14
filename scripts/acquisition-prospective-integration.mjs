@@ -8,7 +8,7 @@ import { types } from "node:util";
 import { fileURLToPath } from "node:url";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, resolveRecordedProspectiveWindow,
-  prospectiveWindowResolverUnder } from "./acquisition-prospective-window.mjs";
+  prospectiveWindowResolverUnder, inspectProspectiveWindowStartHistory } from "./acquisition-prospective-window.mjs";
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, prospectiveTransportTarget,
   validateProspectiveTransportHop, validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
 import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
@@ -181,6 +181,7 @@ function bindCapture(services, configuration, initialUrl) {
         || row.acquisition.recordSha256 !== binding.recordSha256 || row.acquisition.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256))
         refuse("foreign prospective START");
     }
+    inspectProspectiveWindowStartHistory(binding.window, bytes, APPROVED_ACQUISITION_LEDGER);
     return { bytes, committed, binding, state, observedAt };
   };
   const inLock = callback => {
