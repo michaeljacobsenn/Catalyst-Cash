@@ -20,6 +20,8 @@ import { retainScopedAttemptEvidence } from "./freshness-scoped-authority-eviden
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { makeAuthority, makePolicy, makeStandingPolicy, signTestStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { handleCatalogControlRoute } from "../worker/src/routes/catalogControlRoutes.js";
+import { monitorScopedOccurrences } from "../worker/src/routes/catalogControlScopedOccurrence.js";
+import { dispatchScopedOccurrenceNotices } from "../worker/src/routes/catalogControlScopedNotice.js";
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { a6AuthorityInternals } from "../shared/a6BoundedPilotAuthority.js";
@@ -37,16 +39,17 @@ const cohortHash = sha(JSON.stringify(cohort));
 const cleanups = [];
 let previousHome;
 
-function d1() {
-  const database = new DatabaseSync(":memory:");
-  for (const name of ["0035_catalog_control_scoped_occurrences.sql", "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
+function d1(file = null) {
+  const database = new DatabaseSync(file || ":memory:");
+  let closed = false;
+  for (const name of ["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql", "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
     database.exec(fs.readFileSync(new URL(`../worker/migrations/${name}`, import.meta.url), "utf8"));
   }
   const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
-  return { database, prepare, async batch(statements) { database.exec("BEGIN IMMEDIATE"); try { const results = []; for (const statement of statements) results.push(await statement.run()); database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } } };
+  return { database, prepare, close() { if (!closed) { database.close(); closed = true; } }, async batch(statements) { database.exec("BEGIN IMMEDIATE"); try { const results = []; for (const statement of statements) results.push(await statement.run()); database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } } };
 }
 
-async function fixture({ now = NOW, validForMs, mode = null, current = false } = {}) {
+async function fixture({ now = NOW, validForMs, mode = null, current = false, fileBacked = false } = {}) {
   const cohort = [...A6_PILOT_SCOPES[current ? "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" : "EXACT_TEN_RECORD_CAPTURE"].recordIds];
   const cohortHash = sha(JSON.stringify([...cohort].sort()));
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "production-scoped-run-")));
@@ -112,7 +115,14 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false } =
   const config = { schemaVersion: 1, type: "production-scoped-run", maintenanceRoot, owner: OWNER, epoch: 1, policyFile, nativeReleaseDirectory: path.join(tmp, "record-release"), endpoint: "https://api.catalystcash.test", reportCredentialRef: `file:${credentialFile}`, timeoutMs: 5000 };
   fs.writeFileSync(path.join(root, "scoped-run.json"), JSON.stringify(config), { mode: 0o600 });
   // The Worker: real route + SQL, standing config bound to this authority, reached through fetch.
-  const db = d1();
+  const databaseFile = fileBacked ? path.join(tmp, "current341-operations-test.sqlite") : null;
+  if (databaseFile) {
+    const fd = fs.openSync(databaseFile, "wx", 0o600);
+    fs.closeSync(fd);
+  }
+  const db = d1(databaseFile);
+  cleanups.push(() => db.close());
+  const databaseIdentity = databaseFile ? fs.statSync(databaseFile) : null;
   const standing = { assignmentIdentity: sha(JSON.stringify([authority.authorityId, authority.authorityEpoch, policy.selectionHash, cohortHash])), authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, cohort, cohortHash, denominator: 339, owner: OWNER, selectionHash: policy.selectionHash, timeZone: "America/New_York", windowStart: "2026-09-20", windowEnd: "2026-09-20" };
   if (current) standing.inventoryBinding = {
     recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY }, manifestDigest: policy.manifestDigest,
@@ -143,7 +153,7 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false } =
       fullAnchor: { nativeReleaseId: "fixture-record-release", nativeBridgeHash: "b".repeat(64), appSnapshotCommit: "0".repeat(40) } },
     provenance: { attemptId: execution.attemptId } }));
   const run = (overrides = {}) => productionScopedRunBridge({ root, stage, authority, authorityBytes, executeSelection, verifySelection, verifyTuple: () => ({ authority: "NONE" }), fetch, now, pinnedKeys: { [KEY_ID]: material.appPublicKeySpki }, compileScoped, ...overrides });
-  return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, currentManifest, standing, env, verifySelection, executeSelection, compileScoped, run };
+  return { tmp, root, stage, maintenanceRoot, stateRoot, ledgerPath, policy, authority, authorityBytes, material, config, worker, fetch, remote, seed, currentManifest, standing, env, verifySelection, executeSelection, compileScoped, run, databaseFile, databaseIdentity };
 }
 
 beforeEach(() => {
@@ -433,5 +443,80 @@ describe("current341 private reporter association (signed TEST fixture, no opera
     await expect(f.run()).rejects.toThrow("SCOPED_INVENTORY_BINDING_REQUIRED");
     expect(f.executeSelection).not.toHaveBeenCalled();
     expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toEqual([]);
+  });
+});
+
+// Current341 component composition only: signed TEST pins, injected execution/compiler,
+// actual original Worker/SQL/transport helpers. No actual owner, network, grants or cycle credit.
+describe("current341 connected operations delta (component TEST only)", () => {
+  it("reopens the original single-authority341 report from owned readonly fileSQL", async () => {
+    const f = await fixture({ current: true, fileBacked: true });
+    expect(await f.run()).toMatchObject({ code: 0, occurrence: { status: "COMPLETED" } });
+    const row = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(row.report.payload.authorityEvidence.executionCanonicalHash).toBe(row.inventoryBinding.authorityHash);
+    const expected = f.env.DB.database.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all();
+    expect(expected).toHaveLength(1);
+    f.env.DB.close();
+    const identity = fs.statSync(f.databaseFile);
+    for (const key of ["dev", "ino", "uid"]) expect(identity[key]).toBe(f.databaseIdentity[key]);
+    expect(identity.nlink).toBe(1); expect(identity.mode & 0o077).toBe(0);
+    const reopened = new DatabaseSync(f.databaseFile, { readOnly: true });
+    try {
+      const reports = reopened.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all();
+      expect(reports).toEqual(expected);
+      expect(JSON.parse(reports[0].payload_json)).toEqual(row.report.payload);
+      expect(JSON.parse(reports[0].payload_json).inventoryBinding).toEqual(f.standing.inventoryBinding);
+      expect(() => reopened.prepare("DELETE FROM catalog_control_scoped_occurrence_reports").run()).toThrow(/readonly/);
+    } finally { reopened.close(); }
+  });
+
+  it("monitors missing341 without local execution and sends one notice through the independent alert lane", async () => {
+    const f = await fixture({ current: true });
+    const ledger = fs.readFileSync(f.ledgerPath);
+    expect(await monitorScopedOccurrences(f.env, { now: new Date("2026-09-20T13:29:00.000Z") }))
+      .toMatchObject({ ok: true, checked: false, reason: "not_due" });
+    for (const at of ["2026-09-20T13:30:00.000Z", "2026-09-20T13:31:00.000Z"])
+      expect(await monitorScopedOccurrences(f.env, { now: new Date(at) })).toMatchObject({ ok: true, checked: true });
+    const status = await f.remote();
+    expect(status.report).toBeNull(); expect(status.incident.status).toBe("MISSING");
+    expect(f.env.DB.database.prepare("SELECT * FROM catalog_control_scoped_occurrence_outbox").all()).toHaveLength(1);
+    f.env.DISCORD_CATALOG_CONTROL_WEBHOOK_URL = "https://discord.com/api/webhooks/1/fixture-token";
+    const notices = vi.fn(async () => new Response("", { status: 200 }));
+    for (const at of ["2026-09-20T13:31:00.000Z", "2026-09-20T13:32:00.000Z"])
+      expect(await dispatchScopedOccurrenceNotices(f.env, { now: new Date(at), fetchImpl: notices }))
+        .toMatchObject({ ok: true, channel: "alert" });
+    expect(notices).toHaveBeenCalledOnce();
+    const text = JSON.parse(notices.mock.calls[0][1].body).content;
+    expect(text).toContain("SCOPED OCCURRENCE MISSING: daily:2026-09-20");
+    expect(text).not.toContain("INCOMPLETE");
+    expect(f.executeSelection).not.toHaveBeenCalled(); expect(f.compileScoped).not.toHaveBeenCalled();
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows).toEqual([]);
+    expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger);
+  });
+
+  it("reconciles a lost341 report acknowledgment by status without executing or posting twice", async () => {
+    const f = await fixture({ current: true }), ledger = fs.readFileSync(f.ledgerPath);
+    let acknowledgmentLost = false;
+    const transport = async (url, init) => {
+      const response = await f.fetch(url, init);
+      if (!acknowledgmentLost && init.method === "POST" && response.status === 201) {
+        acknowledgmentLost = true; throw new Error("FIXTURE_LOST_REPORT_ACK");
+      }
+      return response;
+    };
+    const first = await f.run({ fetch: transport });
+    expect(first.occurrence).toMatchObject({ status: "REPORT_PENDING", dispatched: 1 });
+    const pending = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(pending.report.payload.inventoryBinding).toEqual(f.standing.inventoryBinding);
+    expect((await f.remote()).report.status).toBe("COMPLETED");
+    const recovered = await f.run({ claimNew: false });
+    expect(recovered.reconciliation).toEqual([expect.objectContaining({ before: "REPORT_PENDING",
+      status: "COMPLETED", reconciled: true })]);
+    expect(recovered.occurrence).toBeNull(); expect(recovered.execution).toBeNull();
+    expect(f.worker.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+    const rows = scopedOccurrenceStatus(f.maintenanceRoot).rows;
+    expect(rows).toHaveLength(1); expect(rows[0].report.payload).toEqual(pending.report.payload);
+    expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger);
   });
 });
