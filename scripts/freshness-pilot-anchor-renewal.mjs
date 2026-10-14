@@ -34,6 +34,7 @@ import { assemblePilotAnchorFromPublishedAttempt, renewPilotAnchor } from "./fre
 import {
   DELEGATED_APPROVAL_CONDITIONS, assertionSetHash, delegatedRecordJudgeSigner, validateRecordJudgeDelegation,
 } from "./freshness-record-judge-delegation.mjs";
+import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
 import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
@@ -560,8 +561,10 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {
+      const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
+        row, binding: approvedBinding });
       appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString() });
-      const acknowledgement = await environment.recordJudgeSign({ binding: approvedBinding, index: request.index,
+      const acknowledgement = await environment.recordJudgeSign({ binding: reservation.binding, index: request.index,
         recordContractHash: request.recordContractHash, bridge: request.bridge, approvedAt: request.approvedAt,
         proofAttemptId: meteredAttemptId });
       appendSigningRow(paths.signing, { ...row, type: "SIGNED", at: clock().toISOString() });
