@@ -162,6 +162,98 @@ beforeEach(() => {
   cleanups.push(() => fs.rmSync(home, { recursive: true, force: true }));
   process.env.HOME = home;
 });
+
+
+// Real disposable process exits, original current341 association and durable bridges; all
+// authority pins/tuple/clock/execution/compiler/provider remain isolated TEST inputs.
+describe("current341 owned interruption recovery (component TEST only)", () => {
+  it("settles an interrupted341claim through the Worker without a new execution or budget reset", async () => {
+    const f = await fixture({ current: true }), ledger = fs.readFileSync(f.ledgerPath);
+    const floorFile = path.join(f.stateRoot, "a6-authority-revocations", "genesis.json");
+    const floor = fs.readFileSync(floorFile);
+    const binding = f.standing.inventoryBinding;
+    const context = { id: f.authority.authorityId, epoch: 1, validFrom: f.authority.validFrom,
+      validUntil: f.authority.validUntil, selectionHash: f.policy.selectionHash, cohortHash: binding.cohortHash,
+      allocation: f.policy.allocation, manifestDigest: f.policy.manifestDigest,
+      appSnapshotCommit: f.policy.appSnapshotCommit, runtimeRootHash: f.policy.runtimeRootHash,
+      releaseBindingHash: f.policy.releaseBindingHash, sourceGroupsHash: f.policy.sourceGroupsHash };
+    const input = { root: f.maintenanceRoot, owner: OWNER, epoch: 1, now: NOW,
+      assignment: { selectionHash: f.policy.selectionHash, stageRoot: f.root, cohort: f.standing.cohort,
+        inventoryBinding: binding }, authority: context, admissionAuthorityHash: binding.authorityHash,
+      authorityEvidence: { admissionCanonicalHash: binding.authorityHash, executionCanonicalHash: binding.authorityHash,
+        executionBytesHash: sha(f.authorityBytes) } };
+    const module = new URL("./freshness-scoped-occurrence.mjs", import.meta.url).href;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e",
+      `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(input)},
+        execute: async () => process.exit(74), report: async () => { throw new Error("unreachable"); } });`],
+      { encoding: "utf8", timeout: 10000 });
+    expect(child.status, child.stderr).toBe(74);
+    const claimed = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(claimed).toMatchObject({ status: "CLAIMED", claimPid: child.pid, inventoryBinding: binding });
+    expect(claimed.report).toBeUndefined();
+    expect((await f.run({ claimNew: false, isAlive: () => true })).reconciliation)
+      .toEqual([expect.objectContaining({ status: "CLAIMED", live: true })]);
+    expect(f.worker.calls).toEqual([]);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows[0]).toEqual(claimed);
+    const recovered = await f.run();
+    expect(recovered).toMatchObject({ code: 78, operationalCredit: "NONE",
+      occurrence: { status: "FAILED", dispatched: 0 }, ledger: { appended: 0 } });
+    expect(recovered.reconciliation).toEqual([expect.objectContaining({ before: "CLAIMED",
+      status: "FAILED", interrupted: true, live: false })]);
+    const closed = scopedOccurrenceStatus(f.maintenanceRoot).rows[0];
+    expect(closed).toMatchObject({ status: "FAILED", attempt: 1, inventoryBinding: binding });
+    expect(closed.claimToken).toBeUndefined();
+    expect(closed.report.payload).toMatchObject({ denominator: 341, inventoryBinding: binding,
+      liveness: { status: "failed" }, capture: { status: "unavailable" }, compilation: { status: "unavailable" } });
+    expect(closed.report.payload.outcomes).toHaveLength(2);
+    expect(closed.report.payload.outcomes.every(item => item.reasons.includes("SCOPED_EXECUTION_INTERRUPTED"))).toBe(true);
+    const remote = await f.remote();
+    expect(remote.report.status).toBe("INCOMPLETE"); expect(remote.incident.status).toBe("INCOMPLETE");
+    expect(JSON.parse(remote.report.payload_json)).toEqual(closed.report.payload);
+    const notice = outboxStatus(f.maintenanceRoot).messages[0];
+    expect(fs.readFileSync(path.join(f.maintenanceRoot, "tasks", `${notice.revision}.txt`), "utf8"))
+      .toContain("interrupted before a report was persisted");
+    expect((await f.run()).occurrence).toMatchObject({ status: "FAILED", dispatched: 0 });
+    expect(f.worker.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
+    expect(f.executeSelection).not.toHaveBeenCalled(); expect(f.compileScoped).not.toHaveBeenCalled();
+    expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger); expect(fs.readFileSync(floorFile)).toEqual(floor);
+    expect(fs.existsSync(path.join(path.dirname(floorFile), "floor.json"))).toBe(false);
+  });
+
+  it("fences a dead341notice dispatch until explicit immutable provider reconciliation", async () => {
+    const { f, row, wake, notify } = await current341NotificationFixture();
+    const ledger = fs.readFileSync(f.ledgerPath), selected = await f.verifySelection(f.stage);
+    const module = new URL("./freshness-maintenance-bridge.mjs", import.meta.url).href;
+    const input = { stage: f.stage, expectedRoot: f.maintenanceRoot, args: wake() };
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e",
+      `import { productionNotificationBridge } from ${JSON.stringify(module)};
+        await productionNotificationBridge({ ...${JSON.stringify(input)},
+          verifySelection: async () => (${JSON.stringify(selected)}),
+          verifyTuple: () => ({ digest: ${JSON.stringify(f.policy.selectionHash)}, authority: "NONE" }),
+          fetch: async () => process.exit(76) });`], { encoding: "utf8", timeout: 10000 });
+    expect(child.status, child.stderr).toBe(76);
+    const claimed = outboxStatus(f.maintenanceRoot).messages[0];
+    expect(claimed).toMatchObject({ status: "CLAIMED", attempts: 1, claim: { pid: child.pid },
+      id: row.id, requestIdentity: row.id });
+    const provider = vi.fn(async () => new Response(JSON.stringify({ id: "fixture-recovered341-provider" })));
+    expect((await notify(wake(), provider)).outcome).toMatchObject({ status: "NOT_DUE", attempted: 0 });
+    expect(provider).not.toHaveBeenCalled();
+    expect((await notify(wake("2026-09-20T13:20:00.000Z", ["--reconcile-id", row.id]), provider)).outcome.status)
+      .toBe("ACCEPTED");
+    expect(provider).toHaveBeenCalledOnce();
+    expect(provider.mock.calls[0][1].headers["Idempotency-Key"]).toBe(row.id);
+    expect(JSON.parse(provider.mock.calls[0][1].body).text)
+      .toBe(fs.readFileSync(path.join(f.maintenanceRoot, "tasks", `${row.revision}.txt`), "utf8"));
+    expect((await notify(wake("2026-09-20T13:21:00.000Z"), provider)).outcome.status).toBe("NOT_DUE");
+    expect(provider).toHaveBeenCalledOnce();
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
+    expect(outboxStatus(f.maintenanceRoot).messages[0]).toMatchObject({ status: "ACCEPTED", attempts: 1,
+      provider: { accepted: true, delivered: false } });
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+    expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger);
+  });
+});
 afterEach(() => {
   if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
