@@ -19,6 +19,7 @@ import {
   resolveApprovedLedgerGrant, validateApprovedLedgerBaseline, validateSuccessorGrants,
 } from "./acquisition-approved-extension.mjs";
 
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
@@ -161,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
 // New window records are adopted only by a separately approved reviewed change, never CLI/env data.
 // The inactive design choice records none and changes neither the original chain nor actual ceilings.
-export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
+export { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 export function inspectRecordedProspectiveWindows() {
   return Object.freeze({ type: "recorded-prospective-window-inspection",
     recordedWindows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length, status: "HELD_NOT_RECORDED",

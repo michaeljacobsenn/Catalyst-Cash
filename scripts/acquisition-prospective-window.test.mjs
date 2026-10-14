@@ -1,0 +1,149 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
+  A6_PROSPECTIVE_WINDOW_DECISION } from "../shared/a6FreshnessCapacity.js";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, resolveRecordedProspectiveWindow,
+  prospectiveWindowResolverUnder, validateProspectiveWindowLedger } from "./acquisition-prospective-window.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS as exposedRegistry,
+  inspectRecordedProspectiveWindows } from "./acquisition-successor-grant-record.mjs";
+import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant } from "./acquisition-approved-extension.mjs";
+
+const bytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
+const ledgerPath = A6_FRESHNESS_CAPACITY.ledgerPath;
+const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
+  windowId: "approved-prospective-freshness-window-TEST-only", approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
+  approvalReference: "TEST ONLY hypothetical explicit source and operating decision; not user approval.",
+  approvalReceiptSha256: "a".repeat(64), transportPolicySha256: "b".repeat(64),
+  approvedAt: "2026-10-14T13:00:00.000Z", effectiveFrom: "2026-10-14T13:00:00.000Z", expiresAt: "2026-10-15T13:00:00.000Z",
+  ledgerPath, baselineLines: 884, baselineStarts: 884, baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256,
+  baselineProgrammeStarts: 0, sourceIntakeSha256: A6_PROSPECTIVE_WINDOW_DESIGN.sourceIntakeSha256,
+  cancellationUrlSetSha256: A6_PROSPECTIVE_WINDOW_DESIGN.cancellationUrlSetSha256,
+  operatingCeilingBefore: 913, operatingCeiling: 1133, globalCeiling: 1250, reservationStarts: 103,
+  programmeStarts: 72, reserveStarts: 31, scope: A6_FRESHNESS_CAPACITY.scope,
+  phaseMaxima: { ...A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima, scopedGroups: [2, 2] } });
+const inWindow = new Date("2026-10-14T14:00:00.000Z"), expired = new Date("2026-10-15T13:00:00.000Z");
+const append = row => Buffer.concat([bytes, Buffer.from(JSON.stringify(row) + "\n")]);
+const start = at => ({ type: "START", at, campaign: "TEST:GENERAL", host: "www.paypal.com", transport: "TEST" });
+let directory, witness;
+beforeEach(() => {
+  directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "prospective-window-TEST-")));
+  witness = path.join(directory, "ledger-window-lapses.jsonl");
+});
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });
+const resolver = (input = record()) => prospectiveWindowResolverUnder([input], { lapseWitnessFileFor: () => witness });
+const read = (resolve = resolver(), now = inWindow, input = bytes) => resolve(input, { ledgerPath, now });
+
+describe("distinct prospective window ledger resolver without active records or START admission", () => {
+  it("keeps one frozen empty production registry and refuses caller records without touching any file", () => {
+    const open = vi.spyOn(fs, "openSync");
+    expect(exposedRegistry).toBe(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+    expect(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS).toEqual([]);
+    expect(Object.isFrozen(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS)).toBe(true);
+    expect(resolveRecordedProspectiveWindow(bytes, { ledgerPath, now: inWindow, records: [record()],
+      lapseWitnessFileFor: () => witness })).toEqual({ status: "HELD_NOT_RECORDED", window: null, executionAuthority: false });
+    expect(inspectRecordedProspectiveWindows()).toMatchObject({ recordedWindows: 0, actualOperatingCeiling: 913 });
+    expect(open).not.toHaveBeenCalled();
+  });
+  it("binds exact884 and original870 reservation while leaving old successor and bytes unchanged", () => {
+    const copy = Buffer.from(bytes), old = JSON.stringify(RECORDED_SUCCESSOR_GRANTS);
+    const result = read();
+    expect(result).toMatchObject({ status: "RECORDED_WINDOW_BOUND_METADATA", executionAuthority: false,
+      lapseWitnessed: false, reservation: { totalStarts: 884, programmeStarts: 0, nonProgrammeStarts: 884,
+        generalCeiling: 1147, programmeCeiling: 72, globalCeiling: 1250 } });
+    expect(result.recordSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(Object.isFrozen(result.window)).toBe(true); expect(fs.existsSync(witness)).toBe(false);
+    expect(bytes.equals(copy)).toBe(true); expect(JSON.stringify(RECORDED_SUCCESSOR_GRANTS)).toBe(old);
+    expect(resolveApprovedLedgerGrant(bytes, { now: inWindow })).toMatchObject({ ceilings: { requestStarts: 600 } });
+  });
+  it("allows legitimate later complete usage without treating the old baseline as unused", () => {
+    const result = read(resolver(), inWindow, append(start("2026-10-14T13:30:00.000Z")));
+    expect(result.reservation).toMatchObject({ totalStarts: 885, programmeStarts: 0, nonProgrammeStarts: 885 });
+    expect(result.window.baselineStarts).toBe(884);
+  });
+  it.each(["870", "884"])("refuses rewrite of %s prefix rather than granting a new baseline", target => {
+    const changed = Buffer.from(bytes);
+    const offset = target === "870" ? 20 : bytes.lastIndexOf(Buffer.from('"campaign"'));
+    changed[offset] ^= 1;
+    expect(() => read(resolver(), inWindow, changed)).toThrow();
+    expect(fs.existsSync(witness)).toBe(false);
+  });
+  it.each(["torn", "missing", "unknown", "invalid-time", "extra", "browser-NaN", "blank"])("refuses %s ledger consumption", kind => {
+    let changed = bytes;
+    if (kind === "torn") changed = bytes.subarray(0, -1);
+    if (kind === "missing") changed = bytes.subarray(0, bytes.lastIndexOf(10, bytes.length - 2) + 1);
+    if (kind === "unknown") changed = append({ type: "IGNORED", at: inWindow.toISOString(), campaign: "TEST" });
+    if (kind === "invalid-time") changed = append(start("2026-14-01T00:00:00.000Z"));
+    if (kind === "extra") changed = append({ ...start(inWindow.toISOString()), windowId: record().windowId });
+    if (kind === "browser-NaN") changed = append({ type: "BROWSER", at: inWindow.toISOString(), campaign: "TEST", seconds: null });
+    if (kind === "blank") changed = Buffer.concat([bytes, Buffer.from("\n")]);
+    expect(() => read(resolver(), inWindow, changed)).toThrow();
+  });
+  it("foreign ledger, unreadable clock and malformed/overlapping recorded lists remain closed", () => {
+    expect(() => resolver() (bytes, { ledgerPath: "/tmp/foreign", now: inWindow })).toThrow();
+    expect(() => read(resolver(), new Date(NaN))).toThrow();
+    expect(() => prospectiveWindowResolverUnder([record(), record()])).toThrow();
+    expect(() => prospectiveWindowResolverUnder([{ ...record(), approvalDecision: "PREPARE_INACTIVE_ONLY" }])).toThrow();
+    expect(() => validateProspectiveWindowLedger({ ...record(), baselineStarts: 0 }, bytes, ledgerPath)).toThrow();
+  });
+  it("a disposable record is snapshotted so caller mutation cannot extend its window", () => {
+    const input = record(), resolve = resolver(input);
+    input.expiresAt = "2099-01-01T00:00:00.000Z"; input.phaseMaxima.integration = 1000;
+    expect(read(resolve).window.expiresAt).toBe(record().expiresAt);
+    expect(read(resolve).window.phaseMaxima.integration).toBe(237);
+    expect(Object.isFrozen(read(resolve).reservation)).toBe(true);
+  });
+  it("future metadata writes no lapse, expiry boundary is durable, and restart/clock rollback cannot reopen", () => {
+    expect(read(resolver(), new Date("2026-10-14T12:59:59.999Z")).status).toBe("FUTURE");
+    expect(fs.existsSync(witness)).toBe(false);
+    expect(read(resolver(), expired)).toMatchObject({ status: "EXPIRED", lapseWitnessed: true, executionAuthority: false });
+    const before = fs.readFileSync(witness);
+    expect(fs.statSync(witness).mode & 0o777).toBe(0o600);
+    expect(read(resolver()).status).toBe("EXPIRED");
+    expect(read(resolver(), new Date("2026-10-14T12:00:00.000Z")).status).toBe("EXPIRED");
+    expect(fs.readFileSync(witness).equals(before)).toBe(true);
+  });
+  it("a later ledger timestamp also witnesses expiry despite a rolled-back clock", () => {
+    expect(read(resolver(), inWindow, append(start(expired.toISOString())))).toMatchObject({ status: "EXPIRED", lapseWitnessed: true });
+    const row = JSON.parse(fs.readFileSync(witness, "utf8"));
+    expect(row.observedAt).toBe(expired.toISOString());
+    expect(read(resolver()).status).toBe("EXPIRED");
+  });
+  it.each(["torn", "malformed", "symlink", "hardlink", "public", "conflicting"])("refuses %s witness before returning capacity", kind => {
+    if (kind === "torn") fs.writeFileSync(witness, "{", { mode: 0o600 });
+    if (kind === "malformed") fs.writeFileSync(witness, "{}\n", { mode: 0o600 });
+    if (kind === "symlink") fs.symlinkSync(path.join(directory, "missing"), witness);
+    if (kind === "hardlink") { const source = path.join(directory, "source"); fs.writeFileSync(source, "", { mode: 0o600 }); fs.linkSync(source, witness); }
+    if (kind === "public") fs.writeFileSync(witness, "", { mode: 0o644 });
+    if (kind === "conflicting") {
+      read(resolver(), expired);
+      const row = JSON.parse(fs.readFileSync(witness, "utf8")); row.recordSha256 = "c".repeat(64);
+      fs.writeFileSync(witness, JSON.stringify(row) + "\n");
+    }
+    expect(() => read(resolver())).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNREADABLE" }));
+  });
+  it("partial append or failed fsync refuses expiry instead of answering a reversible lapse", () => {
+    const realWrite = fs.writeSync.bind(fs); let writes = 0;
+    const spy = vi.spyOn(fs, "writeSync").mockImplementation((fd, buffer, offset, length) => {
+      if (writes++ === 0) return realWrite(fd, buffer, offset, Math.min(10, length));
+      throw Object.assign(new Error("TEST no space"), { code: "ENOSPC" });
+    });
+    expect(() => read(resolver(), expired)).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNWRITABLE" }));
+    spy.mockRestore();
+    expect(() => read(resolver())).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNREADABLE" }));
+    fs.unlinkSync(witness); // Only this disposable TEST witness; operational evidence is never cleared.
+    vi.spyOn(fs, "fsyncSync").mockImplementation(() => { throw new Error("TEST fsync failed"); });
+    expect(() => read(resolver(), expired)).toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNWRITABLE" }));
+  });
+  it("old grant lapse bytes and ledger stay untouched; metadata cannot authorize acquisition or activation", () => {
+    const oldWitness = path.join(directory, "old.grant-lapses.jsonl");
+    fs.writeFileSync(oldWitness, "TEST historical receipt\n", { mode: 0o600 });
+    const oldBytes = fs.readFileSync(oldWitness), before = Buffer.from(bytes);
+    const result = read(resolver(), expired);
+    expect(result.executionAuthority).toBe(false);
+    expect(result).not.toHaveProperty("ceilings"); expect(result).not.toHaveProperty("admit");
+    expect(result).not.toHaveProperty("activation"); expect(result).not.toHaveProperty("transportPolicy");
+    expect(fs.readFileSync(oldWitness).equals(oldBytes)).toBe(true); expect(bytes.equals(before)).toBe(true);
+  });
+});
