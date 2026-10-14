@@ -40,7 +40,7 @@ export function validateA6ProspectiveAcquisitionWindow(value) {
     || value.approvalDecision !== A6_PROSPECTIVE_WINDOW_DECISION
     || typeof value.windowId !== "string" || !/^approved-prospective-freshness-window-[A-Za-z0-9._:-]{1,120}$/.test(value.windowId)
     || typeof value.approvalReference !== "string" || value.approvalReference.length < 32
-    || value.approvalReference.length > 2048 || /[\u0000-\u001f\u007f]/.test(value.approvalReference)) fail("approval_metadata_invalid");
+    || value.approvalReference.length > 2048 || [...value.approvalReference].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) fail("approval_metadata_invalid");
   for (const field of ["approvalReceiptSha256", "transportPolicySha256"])
     if (typeof value[field] !== "string" || !/^[a-f0-9]{64}$/.test(value[field])) fail("approval_metadata_invalid");
   if (value.ledgerPath !== capacity.ledgerPath || value.baselineLines !== design.baselineStarts

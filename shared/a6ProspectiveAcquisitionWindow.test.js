@@ -62,6 +62,13 @@ describe("prospective source-window structure without recorded authority", () =>
   ])("refuses retrospective, overlong, zero or noncanonical window %s", (field, value) => {
     expect(() => validateA6ProspectiveAcquisitionWindow({ ...record(), [field]: value })).toThrow();
   });
+  it("approval references reject control characters while retaining ordinary human Unicode", () => {
+    for (const code of [0, 9, 10, 13, 31, 127])
+      expect(() => validateA6ProspectiveAcquisitionWindow({ ...record(),
+        approvalReference: record().approvalReference + String.fromCharCode(code) })).toThrow("approval_metadata_invalid");
+    expect(validateA6ProspectiveAcquisitionWindow({ ...record(),
+      approvalReference: record().approvalReference + " — 用户" }).approvalReference).toContain("用户");
+  });
   it("time inspection denies authority before, during and after the metadata window", () => {
     for (const [instant, status] of [["2026-10-14T12:59:59.999Z", "FUTURE"],
       ["2026-10-14T13:00:00.000Z", "IN_WINDOW_METADATA_ONLY"], ["2026-10-15T13:00:00.000Z", "EXPIRED"]]) {
