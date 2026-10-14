@@ -37,6 +37,7 @@ import {
   readRequestPayload,
   verifyHeartbeatCurrentnessHash,
 } from "./catalogControlSchema.js";
+import { handleCatalogControlA6AuthorityWitness } from "./catalogControlA6AuthorityWitness.js";
 import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
 import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
@@ -224,7 +225,10 @@ export async function handleCatalogControlRoute({
   env,
   workerLog,
   statusAttestationOptions = {},
+  authorityWitnessOptions = {},
 }) {
+  const witness = await handleCatalogControlA6AuthorityWitness({ request, url, env, options: authorityWitnessOptions });
+  if (witness) return witness;
   const scopedOccurrenceResponse = await handleCatalogControlScopedOccurrenceRoute({ request, url, env });
   if (scopedOccurrenceResponse) return scopedOccurrenceResponse;
   const captureLivenessResponse = await handleCatalogControlCaptureLivenessRoute({ request, url, env, workerLog });
