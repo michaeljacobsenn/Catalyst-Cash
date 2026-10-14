@@ -83,6 +83,21 @@ describe("C99 durable per-record signing burn, without keys or signing authority
       const reservations = path.join(root, "record-signing-reservations");
       if (fs.existsSync(reservations)) expect(fs.readdirSync(reservations)).toEqual([]);
     });
+  it.each(["", "2026-2-14", "2026-02-30", "2026-14-01"])("legacy requested malformed date %j is unknown, not another day", civilDate => {
+    history({ ...input.row, civilDate, type: "SIGNING_REQUESTED" });
+    expect(() => reserve()).toThrow(/unknown signing history/);
+  });
+  it("a legacy signed impossible date cannot silently stand aside", () => {
+    history({ ...input.row, civilDate: "2026-02-30", type: "SIGNED" });
+    expect(() => reserve()).toThrow(/unknown signing history/);
+  });
+  it("valid older-day same-record and today's distinct-record history preserve an ordinary reservation", () => {
+    const file = path.join(root, "record-judge-signing.jsonl");
+    const older = { ...input.row, civilDate: "2026-10-13", type: "SIGNED" };
+    const distinct = { ...input.row, recordId: "rewards-card:paypal-cashback-mastercard", type: "SIGNING_REQUESTED" };
+    fs.writeFileSync(file, JSON.stringify(older) + "\n" + JSON.stringify(distinct) + "\n", { mode: 0o600 });
+    expect(reserve().binding.recordId).toBe(recordId);
+  });
   it.each([123, null, {}])("legacy ambiguous record identity %j cannot be treated as another record", recordId => {
     history({ ...input.row, recordId, type: "SIGNING_REQUESTED" });
     expect(() => reserve()).toThrow(/legacy signature/);

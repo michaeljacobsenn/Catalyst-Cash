@@ -8,6 +8,9 @@ const HASH = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const fail = detail => { throw Object.assign(new Error("record signing reservation: " + detail),
   { code: "RECORD_SIGNING_RESERVATION_REFUSED" }); };
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
+const civilDateValid = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && Number.isFinite(Date.parse(value + "T12:00:00.000Z"))
+  && new Date(value + "T12:00:00.000Z").toISOString().slice(0, 10) === value;
 function directory(value) {
   if (typeof value !== "string" || !path.isAbsolute(value) || path.resolve(value) !== value
     || fs.realpathSync(value) !== value) fail("canonical owned private directory required");
@@ -73,9 +76,7 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
   const stable = snapshot({ configSha256, row, binding }), data = stable.row;
   if (!HASH.test(stable.configSha256) || !data
     || Object.keys(data).sort().join(",") !== "attemptId,civilDate,recordId,signingPath,supervisor,surfaceId"
-    || (data.supervisor !== null && (typeof data.supervisor !== "string" || !ID.test(data.supervisor))) || !/^\d{4}-\d{2}-\d{2}$/.test(data.civilDate || "")
-    || !Number.isFinite(Date.parse(data.civilDate + "T12:00:00.000Z"))
-    || new Date(data.civilDate + "T12:00:00.000Z").toISOString().slice(0, 10) !== data.civilDate
+    || (data.supervisor !== null && (typeof data.supervisor !== "string" || !ID.test(data.supervisor))) || !civilDateValid(data.civilDate)
     || !["attemptId", "surfaceId", "recordId"].every(key => typeof data[key] === "string" && ID.test(data[key]))
     || !["K1_SUPERVISED", "K2_DELEGATED"].includes(data.signingPath)
     || stable.binding?.surfaceId !== data.surfaceId || stable.binding?.recordId !== data.recordId)
@@ -94,7 +95,7 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
     let prior;
     try { prior = JSON.parse(line); } catch { fail("malformed signing history"); }
     if (!prior || !["SIGNING_REQUESTED", "SIGNED", "REFUSED"].includes(prior.type)
-      || typeof prior.civilDate !== "string") fail("unknown signing history");
+      || !civilDateValid(prior.civilDate)) fail("unknown signing history");
     if (prior.civilDate === data.civilDate && prior.type !== "REFUSED"
       && (typeof prior.recordId !== "string" || !ID.test(prior.recordId)
         || typeof prior.surfaceId !== "string" || !ID.test(prior.surfaceId)
