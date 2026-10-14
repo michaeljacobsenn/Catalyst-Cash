@@ -34,3 +34,17 @@ export function validateA6FreshnessCapacity(value) {
   }
   return approved;
 }
+
+
+// Reviewed design only. There is no approval instant, grant, active window or resolver override.
+export const A6_PROSPECTIVE_WINDOW_DESIGN = Object.freeze({
+  schemaVersion: 1, type: "a6-prospective-window-design", state: "INACTIVE", executionAuthority: false,
+  sourceIntakeSha256: "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+  cancellationUrlSetSha256: "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+  baselineStarts: 884, baselineSha256: "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd",
+  operatingCeilingBefore: 913, proposedOperatingCeiling: 1133, overallCeiling: 1250,
+  maximumNewStarts: 249, generalMaximum: 245, programmeMaximum: 4, reservation: 103,
+  maximumWindowMsAfterExplicitApproval: 86400000,
+  phaseMaxima: Object.freeze({ integration: 237, registrationOnePay: 2, registrationPayPal: 2,
+    anchor: 4, scoped: 4, scopedGroups: Object.freeze([2, 2]) }),
+});
