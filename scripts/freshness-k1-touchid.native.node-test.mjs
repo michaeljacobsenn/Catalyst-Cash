@@ -1,0 +1,65 @@
+// macOS offline qualification only. No enrolled key, biometric prompt or actual signature is exercised.
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { k1PresencePayload } from "./freshness-k1-presence.mjs";
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const source = fs.readFileSync(new URL("./native/freshness-k1-touchid.swift", import.meta.url));
+const input = { schemaVersion: 1, type: "pilot-k1-presence-challenge",
+  purpose: "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", signingPath: "K1_SUPERVISED",
+  scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", civilDate: "2026-10-14",
+  ownerPrincipalId: "TEST-presence-owner", ownerEpoch: 1, configSha256: "a".repeat(64),
+  stageDigest: "b".repeat(64), manifestDigest: "c".repeat(64), tupleDigest: "d".repeat(64),
+  authorityDigest: "e".repeat(64), floorDigest: "f".repeat(64), sourceWindowDigest: "0".repeat(64),
+  nonce: "1".repeat(64), appSnapshotCommit: "2".repeat(40), implementationCommit: "3".repeat(40),
+  issuedAt: "2026-10-14T13:00:00.000Z", expiresAt: "2026-10-14T13:20:00.000Z" };
+function helper(mode, bytes) {
+  assert.equal(process.platform, "darwin", "MACOS_OFFLINE_QUALIFICATION_REQUIRED");
+  const recordPath = process.env.CATALYST_K1_TEST_BUILD_RECORD;
+  assert.equal(typeof recordPath, "string", "QUALIFIED_BUILD_RECORD_REQUIRED");
+  assert.equal(path.isAbsolute(recordPath), true);
+  const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  assert.equal(record.type, "k1-offline-helper-build");
+  assert.equal(record.exit, 0); assert.equal(record.sourceSha256, hash(source));
+  assert.equal(path.isAbsolute(record.binary), true);
+  assert.equal(record.binarySha256, hash(fs.readFileSync(record.binary)));
+  assert.match(source.toString(), /private let pinnedSPKIs: \[String: Data\] = \[:\]/);
+  return spawnSync(record.binary, [mode], { input: bytes, encoding: "utf8", timeout: 10000, maxBuffer: 64 * 1024 });
+}
+test("native offline canonical payload is byte-identical to existing JS signature protocol", () => {
+  const result = helper("--validate", canonicalCatalogJson(input));
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout), payload = k1PresencePayload(input);
+  assert.equal(output.type, "k1-challenge-bytes-only"); assert.equal(output.executionAuthority, false);
+  assert.equal(output.payload, payload); assert.equal(output.payloadSha256, hash(payload));
+});
+test("native validation rejects noncanonical, duplicate, wrong-domain, boolean and oversize input", () => {
+  const canonical = canonicalCatalogJson(input);
+  const values = [JSON.stringify(input), canonical + "\n",
+    canonical.replace('"schemaVersion":1', '"schemaVersion":1,"schemaVersion":1'),
+    canonical.replace('"ownerEpoch":1', '"ownerEpoch":true'),
+    canonical.replace("pilot-k1-presence-challenge", "other-purpose"),
+    canonicalCatalogJson({ ...input, nonce: "a".repeat(63) }),
+    canonicalCatalogJson({ ...input, ownerPrincipalId: "owner\\escape" }),
+    canonicalCatalogJson({ ...input, expiresAt: "2026-10-14T13:30:00.001Z" }), "x".repeat(16385)];
+  for (const value of values) {
+    const result = helper("--validate", value);
+    assert.equal(result.status, 78); assert.equal(result.stdout, ""); assert.match(result.stderr, /^K1_/);
+  }
+});
+test("native approve empty pins refuses before LocalAuthentication or keychain", () => {
+  const result = helper("--approve", canonicalCatalogJson(input));
+  assert.equal(result.status, 78); assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "K1_HUMAN_KEY_NOT_ENROLLED\n");
+});
+test("native enrollment and arbitrary signing interfaces do not exist", () => {
+  for (const mode of ["--enroll", "--generate", "--sign-bytes", "--set-key"]) {
+    const result = helper(mode, canonicalCatalogJson(input));
+    assert.equal(result.status, 78); assert.equal(result.stderr, "K1_USAGE\n");
+  }
+  assert.doesNotMatch(source.toString(), /SecItemAdd\(|SecKeyCreateRandomKey\(|SecKeyCreateWithData\(/);
+});

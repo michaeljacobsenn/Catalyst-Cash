@@ -1,0 +1,176 @@
+// Inactive K1 helper. No enrollment, import, key generation, network or private-key export.
+// Public pins stay empty until a separately approved, independently reviewed enrollment ceremony.
+// The ceremony must establish biometryCurrentSet + privateKeyUsage, WhenUnlockedThisDeviceOnly.
+// A software key or ordinary P-256 signature is never proof of that custody.
+import Foundation
+import Security
+import LocalAuthentication
+import CryptoKit
+
+private let keyId = "catalystcash-k1-touchid-v1"
+private let keyTag = Data("com.catalystcash.freshness.k1.touchid.v1".utf8)
+private let pinnedSPKIs: [String: Data] = [:]
+private let hashFields = ["configSha256", "stageDigest", "manifestDigest", "tupleDigest",
+                          "authorityDigest", "floorDigest", "sourceWindowDigest", "nonce"]
+private let commitFields = ["appSnapshotCommit", "implementationCommit"]
+private let fields = ["schemaVersion", "type", "purpose", "signingPath", "scope", "civilDate",
+                      "ownerPrincipalId", "ownerEpoch", "issuedAt", "expiresAt"] + hashFields + commitFields
+private struct Refusal: Error { let code: String }
+private func require(_ condition: Bool, _ code: String) throws {
+    if !condition { throw Refusal(code: code) }
+}
+private func matches(_ value: String, _ pattern: String) -> Bool {
+    value.range(of: pattern, options: .regularExpression) != nil
+}
+private func instant(_ value: String) throws -> Date {
+    try require(matches(value, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"), "TIME_INVALID")
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+    formatter.isLenient = false
+    guard let date = formatter.date(from: value), formatter.string(from: date) == value else {
+        throw Refusal(code: "TIME_INVALID")
+    }
+    return date
+}
+private func civil(_ date: Date) -> (String, Int) {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "America/New_York")
+    formatter.dateFormat = "yyyy-MM-dd HH"
+    let parts = formatter.string(from: date).split(separator: " ")
+    return (String(parts[0]), Int(parts[1]) ?? -1)
+}
+private func integer(_ value: Any?, _ maximum: Int) -> Int? {
+    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+          number.doubleValue >= 1, number.doubleValue <= Double(maximum),
+          number.doubleValue.rounded() == number.doubleValue else { return nil }
+    return number.intValue
+}
+private struct Challenge {
+    let object: [String: Any]
+    let canonical: String
+    let payload: Data
+    let issued: Date
+    let expires: Date
+    let civilDate: String
+    init(_ data: Data) throws {
+        try require(data.count > 0 && data.count <= 16384, "INPUT_SIZE")
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw Refusal(code: "CHALLENGE_SHAPE")
+        }
+        try require(Set(object.keys) == Set(fields), "CHALLENGE_SHAPE")
+        func string(_ key: String) throws -> String {
+            guard let text = object[key] as? String else { throw Refusal(code: "STRING_REQUIRED") }
+            return text
+        }
+        try require(integer(object["schemaVersion"], 1) == 1, "DOMAIN")
+        try require(try string("type") == "pilot-k1-presence-challenge", "DOMAIN")
+        try require(try string("purpose") == "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", "DOMAIN")
+        try require(try string("signingPath") == "K1_SUPERVISED", "DOMAIN")
+        try require(try string("scope") == "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", "DOMAIN")
+        let day = try string("civilDate")
+        try require(matches(day, "^\\d{4}-\\d{2}-\\d{2}$"), "OWNER_OR_DAY")
+        try require(matches(try string("ownerPrincipalId"), "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"), "OWNER_OR_DAY")
+        guard let epoch = integer(object["ownerEpoch"], 2147483647) else { throw Refusal(code: "OWNER_OR_DAY") }
+        for field in hashFields { try require(matches(try string(field), "^[a-f0-9]{64}$"), "DIGEST") }
+        for field in commitFields { try require(matches(try string(field), "^[a-f0-9]{40}$"), "COMMIT") }
+        let issued = try instant(string("issuedAt")), expires = try instant(string("expiresAt"))
+        let duration = expires.timeIntervalSince(issued), issuedCivil = civil(issued)
+        try require(duration > 0 && duration <= 1800 && issuedCivil.0 == day && issuedCivil.1 >= 9
+                    && civil(expires).0 == day, "WINDOW")
+        // All strings are restricted ASCII with no quote/backslash/control characters.
+        // Manual encoding avoids Foundation slash escaping and numeric/Unicode drift.
+        let canonical = fields.sorted().map { field -> String in
+            if field == "schemaVersion" { return "\"" + field + "\":1" }
+            if field == "ownerEpoch" { return "\"" + field + "\":" + String(epoch) }
+            return "\"" + field + "\":\"" + (object[field] as? String ?? "") + "\""
+        }.joined(separator: ",")
+        let json = "{" + canonical + "}"
+        try require(Data(json.utf8) == data, "CANONICAL_INPUT_REQUIRED")
+        self.object = object; self.canonical = json; self.issued = issued; self.expires = expires; self.civilDate = day
+        self.payload = Data(("CatalystCash/catalog-envelope/v1\nECDSA-P256-SHA256\n" + keyId + "\n" + json).utf8)
+    }
+    func requireCurrent(_ now: Date) throws {
+        let today = civil(now)
+        try require(now >= issued && now < expires && today.0 == civilDate && today.1 >= 9, "NOT_CURRENT_TODAY")
+    }
+}
+private func base64url(_ data: Data) -> String {
+    data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+}
+private func approve(_ challenge: Challenge) throws -> [String: Any] {
+    // This refusal precedes LAContext, keychain lookup, authentication and signing.
+    guard let pinned = pinnedSPKIs[keyId] else { throw Refusal(code: "HUMAN_KEY_NOT_ENROLLED") }
+    try challenge.requireCurrent(Date())
+    let context = LAContext()
+    defer { context.invalidate() }
+    context.touchIDAuthenticationAllowableReuseDuration = 0
+    context.localizedFallbackTitle = ""
+    context.localizedReason = "Approve CatalystCash OnePay/PayPal, one cycle and two anchor records for "
+        + challenge.civilDate + ", tuple " + String((challenge.object["tupleDigest"] as? String ?? "").prefix(12))
+    var availabilityError: NSError?
+    try require(context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &availabilityError)
+                && context.biometryType == .touchID, "TOUCH_ID_UNAVAILABLE")
+    let semaphore = DispatchSemaphore(value: 0)
+    var authenticated = false
+    context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: context.localizedReason) { success, _ in
+        authenticated = success
+        semaphore.signal()
+    }
+    try require(semaphore.wait(timeout: .now() + 45) == .success && authenticated, "BIOMETRIC_REFUSED")
+    // Exact independently enrolled key only. Missing/ambiguous keys never cause enrollment.
+    let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: keyTag,
+        kSecAttrKeyClass as String: kSecAttrKeyClassPrivate, kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+        kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll,
+        kSecUseAuthenticationContext as String: context]
+    var result: CFTypeRef?
+    try require(SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, "KEY_UNAVAILABLE")
+    guard let refs = result as? [SecKey], refs.count == 1 else { throw Refusal(code: "KEY_AMBIGUOUS") }
+    let key = refs[0]
+    guard let attributes = SecKeyCopyAttributes(key) as? [String: Any] else { throw Refusal(code: "KEY_ATTRIBUTES") }
+    try require(attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String
+                && attributes[kSecAttrKeyType as String] as? String == kSecAttrKeyTypeECSECPrimeRandom as String
+                && integer(attributes[kSecAttrKeySizeInBits as String], 256) == 256, "ENCLAVE_KEY_REQUIRED")
+    guard let publicKey = SecKeyCopyPublicKey(key),
+          let publicBytes = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
+        throw Refusal(code: "PUBLIC_KEY_UNAVAILABLE")
+    }
+    let publicP256 = try P256.Signing.PublicKey(x963Representation: publicBytes)
+    try require(publicP256.derRepresentation == pinned, "ENROLLED_KEY_CHANGED")
+    try challenge.requireCurrent(Date())
+    try require(SecKeyIsAlgorithmSupported(key, .sign, .ecdsaSignatureMessageX962SHA256), "SIGNATURE_ALGORITHM")
+    guard let der = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, challenge.payload as CFData, nil) as Data? else {
+        throw Refusal(code: "SIGNATURE_REFUSED")
+    }
+    let raw = try P256.Signing.ECDSASignature(derRepresentation: der).rawRepresentation
+    try require(raw.count == 64, "SIGNATURE_ENCODING")
+    var receipt = challenge.object
+    receipt["signature"] = ["algorithm": "ECDSA-P256-SHA256", "keyId": keyId, "value": base64url(raw)]
+    return receipt
+}
+do {
+    guard CommandLine.arguments.count == 2, ["--validate", "--approve"].contains(CommandLine.arguments[1]) else {
+        throw Refusal(code: "USAGE")
+    }
+    var data = Data()
+    while let chunk = try FileHandle.standardInput.read(upToCount: 16385 - data.count), !chunk.isEmpty {
+        data.append(chunk)
+        try require(data.count <= 16384, "INPUT_SIZE")
+    }
+    let challenge = try Challenge(data)
+    let output: [String: Any]
+    if CommandLine.arguments[1] == "--validate" {
+        output = ["type": "k1-challenge-bytes-only", "executionAuthority": false,
+                  "payloadSha256": SHA256.hash(data: challenge.payload).map { String(format: "%02x", $0) }.joined(),
+                  "payload": String(decoding: challenge.payload, as: UTF8.self)]
+    } else { output = try approve(challenge) }
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]))
+    FileHandle.standardOutput.write(Data("\n".utf8))
+} catch {
+    let code = (error as? Refusal)?.code ?? "REFUSED"
+    FileHandle.standardError.write(Data(("K1_" + code + "\n").utf8))
+    exit(78)
+}
