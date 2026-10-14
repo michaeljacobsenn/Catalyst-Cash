@@ -84,7 +84,10 @@ async function observe(records, policy, now, pinnedKeys) {
       await verifySignedA6Authority(authority, policy, { now, pinnedKeys, restoreOnly: true });
       const hash = await a6UnsignedAuthorityHash(authority);
       if (authority.authorityId !== control.successor.authorityId || authority.authorityEpoch !== control.successor.authorityEpoch
-        || hash !== control.successor.unsignedAuthorityHash || known.has(authority.authorityId)) invalid();
+        || hash !== control.successor.unsignedAuthorityHash || known.has(authority.authorityId)
+        || authority.supersedes?.authorityId !== control.authorityId
+        || authority.supersedes?.authorityEpoch !== control.authorityEpoch
+        || authority.supersedes?.unsignedAuthorityHash !== control.unsignedAuthorityHash) invalid();
       known.set(authority.authorityId, { authority, hash });
     } else if (row.successor !== null) invalid();
   }

@@ -85,9 +85,37 @@ export function validateUnsignedAuthorityWitness(value, { now = new Date() } = {
   }
   return value;
 }
+// Capture data descriptors before any await; verify and compare the same immutable bytes.
+function witnessDataSnapshot(value, depth = 0) {
+  const invalid = () => { throw new TypeError("a6_witness_data_invalid"); };
+  if (value === null || ["string", "boolean"].includes(typeof value)) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (!value || typeof value !== "object" || depth > 16) invalid();
+  const keys = Reflect.ownKeys(value);
+  if (keys.some(key => typeof key !== "string") || keys.length > 257) invalid();
+  const descriptors = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(value, key)]));
+  if (Array.isArray(value)) {
+    const length = descriptors.get("length")?.value;
+    if (Object.getPrototypeOf(value) !== Array.prototype || !Number.isSafeInteger(length)
+      || length < 0 || length > 256 || keys.length !== length + 1) invalid();
+    return Object.freeze(Array.from({ length }, (_, index) => {
+      const descriptor = descriptors.get(String(index));
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) invalid();
+      return witnessDataSnapshot(descriptor.value, depth + 1);
+    }));
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype) invalid();
+  return Object.freeze(Object.fromEntries(keys.map(key => {
+    const descriptor = descriptors.get(key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) invalid();
+    return [key, witnessDataSnapshot(descriptor.value, depth + 1)];
+  })));
+}
 export async function verifyAuthorityWitness(value, { challenge, expected, now = new Date(),
   pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, subtle } = {}) {
   try {
+    value = witnessDataSnapshot(value);
+    expected = witnessDataSnapshot(expected);
     if (!exact(value, [...KEYS, "signature"]) || value.signature?.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID
       || !hash(challenge) || value.challenge !== challenge || !exact(expected, EXPECTED_KEYS))
       throw new TypeError("a6_witness_binding_invalid");

@@ -179,6 +179,44 @@ describe("C97 authenticated read-only Worker authority witness", () => {
       if (kind === "stale") options.now = new Date(value.now.getTime() + 300001);
       expect(await verify(value, body, options)).toMatchObject({ valid: false, executionAllowed: false });
     });
+  it("genuinely signed successor with a contradictory predecessor hash cannot become a witness", async () => {
+    const value = await fixture({ issued: true }), { control, successor } = await supersede(value);
+    const contradictory = await value.sign({ ...successor, supersedes: { ...successor.supersedes,
+      unsignedAuthorityHash: successor.supersedes.unsignedAuthorityHash === "a".repeat(64) ? "b".repeat(64) : "a".repeat(64) } });
+    const contradictoryControl = await value.sign({ ...control, successor: { ...control.successor,
+      unsignedAuthorityHash: await a6UnsignedAuthorityHash(contradictory) } });
+    value.db.prepare("UPDATE a6_authority_controls SET signed_control_json=?, unsigned_control_hash=?, signed_successor_authority_json=?")
+      .run(JSON.stringify(contradictoryControl), await a6AuthorityControlHash(contradictoryControl), JSON.stringify(contradictory));
+    const { response, body } = await value.call();
+    expect(response.status).toBe(503); expect(body.signature).toBeUndefined();
+    expect(body.reason).toBe("UNREADABLE_OR_INCONSISTENT_STATE"); expect(body.executionAllowed).toBe(false);
+  });
+  it("genuine A/B signed substitution during key import refuses while unchanged proofs verify", async () => {
+    const value = await fixture({ issued: true }), { body: signedA } = await value.call();
+    const { signature: _signature, ...unsignedA } = signedA;
+    const signedB = await value.sign({ ...unsignedA, publicCatalogCanonicalHash: "a".repeat(64) });
+    expect(await verify(value, signedA)).toMatchObject({ valid: true, executionAllowed: false });
+    expect(await verify(value, signedB)).toMatchObject({ valid: true, executionAllowed: false });
+    const mutable = structuredClone(signedA), expectedA = structuredClone(expected(signedA));
+    mutable.signature = structuredClone(signedB.signature);
+    let imports = 0;
+    const subtle = { async importKey(...args) {
+      imports++; Object.assign(mutable, structuredClone(signedB));
+      return globalThis.crypto.subtle.importKey(...args);
+    }, verify: (...args) => globalThis.crypto.subtle.verify(...args) };
+    expect(await verify(value, mutable, { expected: expectedA, subtle }))
+      .toMatchObject({ valid: false, executionAllowed: false });
+    expect(imports).toBe(1); expect(mutable.publicCatalogCanonicalHash).toBe(signedB.publicCatalogCanonicalHash);
+  });
+  it.each(["getter", "symbol", "array-property"])("witness snapshot refuses %s without invoking accessors", async kind => {
+    const value = await fixture(), { body } = await value.call(); let accesses = 0;
+    if (kind === "getter") Object.defineProperty(body.policyBindings, "issuancePolicyHash",
+      { enumerable: true, get() { accesses++; return "a".repeat(64); } });
+    if (kind === "symbol") body.policyBindings[Symbol("extra")] = 1;
+    if (kind === "array-property") body.reasons.extra = "unexpected";
+    expect(await verify(value, body)).toMatchObject({ valid: false, executionAllowed: false });
+    expect(accesses).toBe(0);
+  });
   it("a genuine future-dated control is not attested as the current effective floor", async () => {
     const value = await fixture({ issued: true }), { control } = await supersede(value);
     const future = await value.sign({ ...control, issuedAt: new Date(value.now.getTime() + 1000).toISOString() });
