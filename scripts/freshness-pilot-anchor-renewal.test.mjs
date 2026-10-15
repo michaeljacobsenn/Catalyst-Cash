@@ -147,7 +147,7 @@ async function scenario({ signingPath, delegation = null, roleKeys = null, roleK
   const root = fs.mkdtempSync(path.join(tmp, "renewal-"));
   fs.chmodSync(root, 0o700);
   const ledgerPath = path.join(root, "acquisition-ledger.jsonl");
-  fs.writeFileSync(ledgerPath, "");
+  fs.writeFileSync(ledgerPath, "", { mode: 0o600 });
   const delegated = signingPath === SIGNING_PATH.DELEGATED;
   if (delegated) {
     writeProtected(path.join(root, "delegation.json"), typeof delegation === "function" ? delegation(state.stateRoot) : delegation);
@@ -408,20 +408,16 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(space.captures()).toBe(0);
   });
 
-  it("even with the day's claim removed by hand, the durable journal stops a second anchor being signed that day", async () => {
+  it("canonical ownership stops a second capture even if the anchor subclaim is removed by hand", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const first = await space.renew();
     expect(first.code).toBe(0);
     fs.rmSync(path.join(space.journal, "anchor-days"), { recursive: true });
     const second = await space.renew();
-    expect(second).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATED_APPROVAL_REFUSED" });
-    expect(second.meteredAttemptId).not.toBe(first.meteredAttemptId);
-    // The second attempt's bindings were refused on the daily bound, not signed.
+    expect(second).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "ANCHOR_DAY_CLAIM_FAILED", reason: "DAY_ALREADY_OWNED" });
+    expect(space.captures()).toBe(1);
     expect(space.signerCalls).toHaveLength(2);
-    expect(second.decisions.every((decision) => !decision.permitted
-      && decision.reasons.some((reason) => reason.startsWith("DAILY_LIMIT")))).toBe(true);
-    expect(anchorsSignedOn(readSigningJournal(path.join(space.journal, "record-judge-signing.jsonl")),
-      civilDateOf(new Date()), second.meteredAttemptId)).toBe(1);
+    expect(new Set(journalRows(space).filter(row => row.type === "SIGNING_REQUESTED").map(row => row.attemptId)).size).toBe(1);
   }, 90_000);
 
   it("an unreadable signing journal is not zero: the gate refuses rather than guessing", async () => {

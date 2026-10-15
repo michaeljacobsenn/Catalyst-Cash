@@ -26,7 +26,7 @@ import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
 import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
-import { readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
+import { assertPilotTestDayConfinement, readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { inspectPilotPreclaimReadiness } from "./freshness-pilot-preclaim-readiness.mjs";
 
 const fail = (code, detail) => {
@@ -53,6 +53,7 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
     const preclaim = inspectPilotPreclaimReadiness(config);
     return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
   }
+  assertPilotTestDayConfinement(config, qualification);
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");
   const dayState = readPilotDayState(config);
   if (!dayState.newDayAllowed) return Object.freeze({ ...refused("PILOT_DAY_" + dayState.state, dayState.action), dayState });
@@ -65,9 +66,9 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const environment = await module.bindAnchorRenewalEnvironment({ config, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt, captureLaunch: qualification.captureLaunch } : null });
   try {
-    const receipt = await runRecordedPilotDay({ config, execute: ({ recordProgress, civilDate }) => runDailyPilotCycle({
+    const receipt = await runRecordedPilotDay({ config, qualification, execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation: cycle.allocation,
-      renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
+      renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256, dayOwnership,
         qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null }),
       registerAnchor: cycle.registerAnchor, runScoped: cycle.runScoped,
       workerStatus, tick, civilDate, recordProgress,

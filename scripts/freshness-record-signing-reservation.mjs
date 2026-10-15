@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
+import { inspectPilotTestSigningOwnership } from "./freshness-pilot-day-state.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 const HASH = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const fail = detail => { throw Object.assign(new Error("record signing reservation: " + detail),
@@ -71,8 +72,8 @@ function createDurable(file, bytes) {
   const parent = fs.openSync(path.dirname(file), fs.constants.O_RDONLY);
   try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
 }
-/** Synchronous, before custody. Binds the existing anchor claim, not a future canonical K1 FIRSTclaim. */
-export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, binding }) {
+/** Synchronous, before custody. Versioned TEST claims require their live canonical ownership; legacy claims remain blocked by their own history. */
+export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, binding, dayOwnership = null }) {
   const stable = snapshot({ configSha256, row, binding }), data = stable.row;
   if (!HASH.test(stable.configSha256) || !data
     || Object.keys(data).sort().join(",") !== "attemptId,civilDate,recordId,signingPath,supervisor,surfaceId"
@@ -86,9 +87,12 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
   const claimBytes = readPrivate(path.join(days, data.civilDate + ".claim.json"));
   let claim;
   try { claim = JSON.parse(claimBytes); } catch { fail("anchor claim unreadable"); }
-  if (claim?.schemaVersion !== 1 || claim.type !== "pilot-anchor-day-claim" || claim.pid !== process.pid
+  if (![1, 2].includes(claim?.schemaVersion) || claim.type !== "pilot-anchor-day-claim" || claim.pid !== process.pid
     || claim.civilDate !== data.civilDate || claim.configSha256 !== stable.configSha256 || claim.signingPath !== data.signingPath)
     fail("current process anchor claim does not bind signing");
+  const ownership = claim.schemaVersion === 2
+    ? inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate }) : null;
+  if (claim.schemaVersion === 1 && dayOwnership !== null) fail("legacy claim cannot adopt a live ownership handle");
   const history = readPrivate(path.join(journalRoot, "record-judge-signing.jsonl"), true);
   if (history?.length && history.at(-1) !== 10) fail("torn signing history is not zero");
   for (const line of history?.toString("utf8").split("\n").filter(Boolean) || []) {
@@ -113,12 +117,13 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
   const key = digest(canonicalCatalogJson({ civilDate: data.civilDate, surfaceId: data.surfaceId, recordId: data.recordId }));
   const file = path.join(reservations, key + ".json");
   const record = { schemaVersion: 1, type: "pilot-record-signing-reservation", ...data,
-    configSha256: stable.configSha256, anchorClaimSha256: digest(claimBytes),
+    configSha256: stable.configSha256, anchorClaimSha256: digest(claimBytes), dayOwnership: ownership,
     bindingSha256: digest(canonicalCatalogJson(stable.binding)), reservedAt: new Date().toISOString(),
     executionAuthority: false };
   const bytes = Buffer.from(canonicalCatalogJson(record) + "\n");
   createDurable(file, bytes);
   if (!readPrivate(path.join(days, data.civilDate + ".claim.json")).equals(claimBytes))
     fail("anchor claim changed after reservation; record stays burned");
-  return Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, executionAuthority: false });
+  if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate });
+  return Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, dayOwnership: ownership, executionAuthority: false });
 }

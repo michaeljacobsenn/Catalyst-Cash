@@ -151,3 +151,14 @@ test("daily falsy qualification uses production preclaim HOLD before module bind
     }
   }
 });
+
+test("qualified daily confinement refuses an unsafe ledger before loading its poisonous environment", async t => {
+  const { root } = fixture(t);
+  const file = path.join(root, "pilot-anchor-renewal.json"), selected = JSON.parse(fs.readFileSync(file));
+  selected.activation = "INACTIVE";
+  fs.writeFileSync(file, JSON.stringify(selected), { mode: 0o600 });
+  fs.chmodSync(selected.ledgerPath, 0o644);
+  const before = tree(root);
+  await assert.rejects(runPilotDailyCycleCommand({ root, qualification: {}, supervisor: "TEST-only" }), /DAY_TEST_LEDGER_UNSAFE/);
+  assert.deepEqual(tree(root), before);
+});

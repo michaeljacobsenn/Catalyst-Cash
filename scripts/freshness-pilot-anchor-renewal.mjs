@@ -442,7 +442,7 @@ async function productionPreclaimHold(config, base = {}) {
  * The clock is the real one; the environment cannot supply another.
  */
 export async function renewConfiguredPilotAnchor({ root, environment, supervisor = null, qualification = null,
-  expectedConfigSha256 = null }) {
+  expectedConfigSha256 = null, dayOwnership = null }) {
   const config = readAnchorRenewalConfiguration(root);
   if (expectedConfigSha256 !== null && config.configSha256 !== expectedConfigSha256) {
     fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed between two reads of it");
@@ -459,6 +459,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   try { mode = assertInvocationMode(config, qualification); }
   catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
   if (mode === "PRODUCTION") return productionPreclaimHold(config, base);
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  try { ownership.assertPilotTestDayConfinement(config, qualification); }
+  catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
   for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "publishedFullAttemptsSince", "receiptAttemptId",
     "assemblyInputs", "recordJudgeSign"]) {
     if (typeof environment?.[name] !== "function") return refused("RENEWAL_ENVIRONMENT_INCOMPLETE", name);
@@ -509,12 +512,22 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
 
   // One renewal per civil day, claimed durably before anything is captured.
   fs.mkdirSync(paths.days, { recursive: true, mode: 0o700 });
+  protectedDirectory(paths.days, "anchor days");
+  syncDirectory(paths.root);
   const files = dayFiles(paths, civilDate);
+  const standalone = dayOwnership === null;
+  let signingOwnership;
   try {
-    durableCreate(files.claim, { schemaVersion: 1, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
+    // Existing anchor evidence is a blocker even when its legacy canonical claim is absent.
+    if (fs.existsSync(files.claim)) throw Object.assign(new Error("anchor already claimed"), { code: "EEXIST" });
+    dayOwnership ??= ownership.claimPilotTestDay({ config, qualification, route: "STANDALONE_ANCHOR", expectedCivilDate: civilDate });
+    const association = ownership.consumePilotTestAnchorOwnership({ handle: dayOwnership, config, qualification });
+    durableCreate(files.claim, { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
       pid: process.pid, mode, signingPath: config.signingPath, configSha256: config.configSha256,
-      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor });
+      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor, dayOwnership: association });
+    signingOwnership = ownership.bindPilotTestAnchorSubclaim(dayOwnership);
   } catch (error) {
+    if (standalone) ownership.closePilotTestDayOwnership(dayOwnership);
     if (error?.code !== "EEXIST") return refusedWithEvidence("ANCHOR_DAY_CLAIM_FAILED", codeOf(error), messageOf(error));
     const claim = readJsonOrNull(files.claim);
     const outcome = readJsonOrNull(files.outcome);
@@ -533,7 +546,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     const outcome = report({ ...base, mode, meteredAttemptId, ...fields,
       decisions: decisions.map((decision) => ({ permitted: decision.permitted, surfaceId: decision.surfaceId,
         recordId: decision.recordId, changed: [...decision.changed], reasons: [...decision.reasons] })),
-      signed: [...signed], revokedAtSigning: [...revokedAtSigning], evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
+      signed: [...signed], revokedAtSigning: [...revokedAtSigning], dayOwnership: signingOwnership, evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
     try { durableCreate(files.outcome, outcome); }
     catch (error) {
       // The day's work may be complete while its record is not. Said as exactly that, never as a
@@ -541,6 +554,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       return report({ ...outcome, code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: outcome.status,
         outcomeWriteFailed: codeOf(error), action: ACTIONS.OUTCOME_WRITE_FAILED });
     }
+    finally { if (standalone) ownership.closePilotTestDayOwnership(dayOwnership); }
     return outcome;
   };
 
@@ -562,8 +576,13 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {
       const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
-        row, binding: approvedBinding });
-      appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString() });
+        row, binding: approvedBinding, dayOwnership });
+      appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString(),
+        reservationSha256: reservation.sha256, dayOwnership: reservation.dayOwnership });
+      if (readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256)
+        fail("RENEWAL_CONFIGURATION_CHANGED", "configuration changed before TEST signer");
+      ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
+        configSha256: config.configSha256, civilDate });
       const acknowledgement = await environment.recordJudgeSign({ binding: reservation.binding, index: request.index,
         recordContractHash: request.recordContractHash, bridge: request.bridge, approvedAt: request.approvedAt,
         proofAttemptId: meteredAttemptId });
@@ -664,9 +683,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
  * The `renewAnchor` step `runDailyPilotCycle` expects: throws on any refusal, with the report
  * attached and the stop code as the error code, so the day stops at the renewal with a reason.
  */
-export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null, expectedConfigSha256 = null }) {
+export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null, expectedConfigSha256 = null, dayOwnership = null }) {
   return async () => {
-    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification, expectedConfigSha256 });
+    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification, expectedConfigSha256, dayOwnership });
     if (outcome.code !== 0) {
       throw Object.assign(new Error(`pilot anchor renewal: ${outcome.stoppedAt}: ${outcome.action ?? outcome.detail ?? ""}`),
         { code: outcome.stoppedAt, report: outcome });

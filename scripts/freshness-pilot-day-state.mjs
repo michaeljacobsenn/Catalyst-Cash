@@ -2,7 +2,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { civilDateOf, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
+import os from "node:os";
+import { types } from "node:util";
+import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -31,7 +33,10 @@ function read(file) {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0
       || stat.size < 2 || stat.size > 4 * 1024 * 1024) fail("DAY_EVIDENCE_UNSAFE");
-    const bytes = fs.readFileSync(fd);
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd);
+    if (stat.dev !== after.dev || stat.ino !== after.ino || stat.size !== after.size
+      || stat.mtimeMs !== after.mtimeMs || stat.nlink !== after.nlink || stat.mode !== after.mode)
+      fail("DAY_EVIDENCE_CHANGED");
     let value;
     try { value = JSON.parse(bytes); } catch { fail("DAY_EVIDENCE_INVALID"); }
     if (!plain(value)) fail("DAY_EVIDENCE_INVALID");
@@ -41,8 +46,16 @@ function read(file) {
 function create(file, value) {
   const bytes = json(value);
   if (Buffer.byteLength(bytes) > 4 * 1024 * 1024) fail("DAY_EVIDENCE_TOO_LARGE");
-  const fd = fs.openSync(file, "wx", 0o600);
-  try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+  try {
+    const buffer = Buffer.from(bytes);
+    for (let offset = 0; offset < buffer.length;) {
+      const count = fs.writeSync(fd, buffer, offset, buffer.length - offset);
+      if (!Number.isSafeInteger(count) || count < 1) fail("DAY_WRITE_FAILED");
+      offset += count;
+    }
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
   syncDirectory(path.dirname(file));
 }
 function syncDirectory(folder) {
@@ -74,6 +87,136 @@ const decision = (state, action, paths, evidence = {}) => Object.freeze({
   newDayAllowed: state === "NEW", action, ...evidence,
 });
 
+
+const owners = new WeakMap();
+const ownerKeys = ["activation", "stateRoot", "ledgerPath", "configSha256", "appSnapshotCommit",
+  "ownerEpoch", "ownerPrincipalId", "signingPath"];
+/** TEST ownership only; production must still return HOLD before binding any environment. */
+export function assertPilotTestDayConfinement(config, qualification) {
+  if (!plain(config) || types.isProxy(config) || !plain(qualification) || types.isProxy(qualification))
+    fail("DAY_TEST_OWNERSHIP_REQUIRED");
+  const descriptors = Object.getOwnPropertyDescriptors(config);
+  const stable = Object.freeze(Object.fromEntries(ownerKeys.map(key => {
+    const item = descriptors[key];
+    if (!item || !Object.hasOwn(item, "value") || !item.enumerable) fail("DAY_CONFIG_INVALID");
+    return [key, item.value];
+  })));
+  if (ownerKeys.some(key => key !== "ownerEpoch" && typeof stable[key] !== "string"))
+    fail("DAY_CONFIG_INVALID");
+  if (stable.activation !== "INACTIVE" || !["K1_SUPERVISED", "K2_DELEGATED"].includes(stable.signingPath))
+    fail("DAY_TEST_OWNERSHIP_REQUIRED");
+  renewalInternals.assertInvocationMode(stable, qualification);
+  locations(stable, new Date());
+  const temporary = fs.realpathSync(os.tmpdir()) + path.sep;
+  if (![stable.stateRoot, stable.ledgerPath].every(file => typeof file === "string"
+    && path.resolve(file) === file && file.startsWith(temporary) && fs.realpathSync(file) === file))
+    fail("DAY_TEST_PATH_UNSAFE");
+  directory(path.dirname(stable.ledgerPath));
+  const fd = fs.openSync(stable.ledgerPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0)
+      fail("DAY_TEST_LEDGER_UNSAFE");
+  } finally { fs.closeSync(fd); }
+  return stable;
+}
+function ownershipContext(config, civilDate, route) {
+  return { scope: "TEST_OWNERSHIP_ONLY", stateRoot: config.stateRoot, ledgerPath: config.ledgerPath,
+    configSha256: config.configSha256, appSnapshotCommit: config.appSnapshotCommit,
+    ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch,
+    signingPath: config.signingPath, civilDate, route };
+}
+function versionedClaim(value, config, civilDate) {
+  return Object.entries(ownershipContext(config, civilDate, value.route)).every(([key, item]) => value[key] === item)
+    && value.schemaVersion === 2 && value.type === "pilot-cycle-day-claim"
+    && ["DAILY", "STANDALONE_ANCHOR"].includes(value.route) && value.scope === "TEST_OWNERSHIP_ONLY"
+    && /^[a-f0-9-]{36}$/.test(value.claimToken ?? "") && value.pid > 0 && Number.isSafeInteger(value.pid)
+    && value.ownershipContextSha256 === hash(json(ownershipContext(config, civilDate, value.route)))
+    && value.executionAuthority === false && value.humanPresenceQualified === false && value.claimAllowed === false;
+}
+function prepareDayDirectories(files) {
+  for (const folder of [files.journal, files.cycles]) {
+    if (!directory(folder, true)) {
+      try { fs.mkdirSync(folder, { mode: 0o700 }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+    }
+    directory(folder); syncDirectory(path.dirname(folder));
+  }
+}
+/** Returns an in-memory identity only after the one shared day file is durable. */
+export function claimPilotTestDay({ config, qualification, route, expectedCivilDate = null }) {
+  const stable = assertPilotTestDayConfinement(config, qualification);
+  if (!["DAILY", "STANDALONE_ANCHOR"].includes(route)) fail("DAY_ROUTE_INVALID");
+  const started = new Date(), files = locations(stable, started);
+  if (expectedCivilDate !== null && expectedCivilDate !== files.civilDate) fail("DAY_OWNERSHIP_EXPIRED");
+  if (!readPilotDayState(stable, started).newDayAllowed) fail("DAY_ALREADY_OWNED");
+  prepareDayDirectories(files);
+  const value = { schemaVersion: 2, type: "pilot-cycle-day-claim", ...ownershipContext(stable, files.civilDate, route),
+    ownershipContextSha256: hash(json(ownershipContext(stable, files.civilDate, route))),
+    claimToken: crypto.randomUUID(), pid: process.pid, claimedAt: started.toISOString(),
+    executionAuthority: false, humanPresenceQualified: false, claimAllowed: false };
+  create(files.claim, value);
+  const claim = read(files.claim);
+  if (json(claim.value) !== json(value)) fail("DAY_CLAIM_CHANGED");
+  const handle = Object.freeze({});
+  owners.set(handle, { config: stable, files, claimSha256: claim.sha256, value, active: true,
+    anchorConsumed: false, anchorClaimSha256: null });
+  return handle;
+}
+function liveOwner(handle) {
+  const owner = owners.get(handle);
+  if (!owner?.active) fail("DAY_LIVE_OWNERSHIP_REQUIRED");
+  assertPilotTestDayConfinement(owner.config, {});
+  if (civilDateOf(new Date()) !== owner.files.civilDate) fail("DAY_OWNERSHIP_EXPIRED");
+  directory(owner.files.journal); directory(owner.files.cycles);
+  if (read(owner.files.claim)?.sha256 !== owner.claimSha256) fail("DAY_CLAIM_CHANGED");
+  return owner;
+}
+function ownerAssociation(owner) {
+  return Object.freeze({ canonicalClaimSha256: owner.claimSha256, claimToken: owner.value.claimToken,
+    ownershipContextSha256: owner.value.ownershipContextSha256, route: owner.value.route,
+    scope: "TEST_OWNERSHIP_ONLY", executionAuthority: false });
+}
+export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
+  const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
+  if (json(stable) !== json(owner.config) || owner.anchorConsumed) fail("DAY_ANCHOR_OWNERSHIP_CONSUMED_OR_FOREIGN");
+  owner.anchorConsumed = true;
+  return ownerAssociation(owner);
+}
+export function bindPilotTestAnchorSubclaim(handle) {
+  const owner = liveOwner(handle);
+  if (!owner.anchorConsumed || owner.anchorClaimSha256) fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+  directory(owner.files.anchors);
+  const subclaim = read(path.join(owner.files.anchors, owner.files.civilDate + ".claim.json"));
+  if (!validSubclaim(subclaim, owner.value, owner.claimSha256, owner.config)) fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+  owner.anchorClaimSha256 = subclaim.sha256;
+  return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: subclaim.sha256 });
+}
+function validSubclaim(subclaim, claim, claimSha256, config) {
+  const value = subclaim?.value;
+  return value?.schemaVersion === 2 && value.type === "pilot-anchor-day-claim" && value.pid === claim.pid
+    && value.civilDate === claim.civilDate && value.configSha256 === config.configSha256
+    && value.signingPath === config.signingPath && value.dayOwnership?.canonicalClaimSha256 === claimSha256
+    && value.dayOwnership?.claimToken === claim.claimToken
+    && value.dayOwnership?.ownershipContextSha256 === claim.ownershipContextSha256
+    && value.dayOwnership?.route === claim.route && value.dayOwnership?.scope === "TEST_OWNERSHIP_ONLY"
+    && value.dayOwnership?.executionAuthority === false;
+}
+export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSha256, civilDate }) {
+  const owner = liveOwner(handle);
+  if (!owner.anchorConsumed || !owner.anchorClaimSha256 || journalRoot !== owner.files.journal
+    || configSha256 !== owner.config.configSha256 || civilDate !== owner.files.civilDate)
+    fail("DAY_SIGNING_OWNERSHIP_INVALID");
+  directory(owner.files.anchors);
+  const subclaim = read(path.join(owner.files.anchors, civilDate + ".claim.json"));
+  if (subclaim?.sha256 !== owner.anchorClaimSha256
+    || !validSubclaim(subclaim, owner.value, owner.claimSha256, owner.config)) fail("DAY_ANCHOR_SUBCLAIM_CHANGED");
+  return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: owner.anchorClaimSha256 });
+}
+export function closePilotTestDayOwnership(handle) {
+  const owner = owners.get(handle);
+  if (owner) owner.active = false;
+}
+
 /** Read-only; an existing claim never becomes permission for another renewal. */
 export function readPilotDayState(config, when = new Date()) {
   const files = locations(config, when);
@@ -95,8 +238,27 @@ export function readPilotDayState(config, when = new Date()) {
       "Inspect the retained anchor claim, signing journal and outcome. Do not repeat renewal or registration.", files,
       { anchorClaim: path.join(files.anchors, files.civilDate + ".claim.json") });
   }
-  if (!binding(claim.value, config, files.civilDate) || claim.value.type !== "pilot-cycle-day-claim"
+  const modern = versionedClaim(claim.value, config, files.civilDate);
+  if ((!binding(claim.value, config, files.civilDate) && !modern) || claim.value.type !== "pilot-cycle-day-claim"
     || !Number.isSafeInteger(claim.value.pid) || claim.value.pid < 1) fail("DAY_CLAIM_BINDING_CHANGED");
+  if (modern && anchorClaim && !validSubclaim(anchorClaim, claim.value, claim.sha256, config))
+    fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+  if (modern && anchorOutcome && !anchorClaim) fail("DAY_ORPHAN_EVIDENCE");
+  if (modern && claim.value.route === "STANDALONE_ANCHOR") {
+    if (outcome || progress.some(Boolean)) fail("DAY_STANDALONE_EVIDENCE_INVALID");
+    if (anchorClaim && !validSubclaim(anchorClaim, claim.value, claim.sha256, config)) fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+    if (anchorOutcome) {
+      if (!anchorClaim || anchorOutcome.value.dayOwnership?.canonicalClaimSha256 !== claim.sha256
+        || anchorOutcome.value.dayOwnership?.anchorClaimSha256 !== anchorClaim.sha256
+        || anchorOutcome.value.civilDate !== files.civilDate || anchorOutcome.value.configSha256 !== config.configSha256)
+        fail("DAY_STANDALONE_OUTCOME_INVALID");
+      return decision("UNCOUNTED", "Retain standalone renewal evidence; no daily cycle was completed. Do not renew this day again.",
+        files, { counted: false, anchorOutcome: path.join(files.anchors, files.civilDate + ".outcome.json") });
+    }
+    return decision(alive(claim.value.pid) ? "IN_PROGRESS" : "REVIEW_REQUIRED",
+      "Standalone renewal owns this day. Inspect retained claim and signing evidence; do not start a daily cycle.",
+      files, { counted: false, claim: files.claim });
+  }
   let gap = false;
   for (const [index, row] of progress.entries()) {
     if (!row) { gap = true; continue; }
@@ -141,25 +303,24 @@ function refused(state) {
 }
 
 /** The production command supplies its bound executor; this journal supplies no authority or credentials. */
-export async function runRecordedPilotDay({ config, execute }) {
+export async function runRecordedPilotDay({ config, execute, qualification = null }) {
   if (typeof execute !== "function") fail("DAY_EXECUTOR_REQUIRED");
+  if (qualification) assertPilotTestDayConfinement(config, qualification);
+  else if (config.activation !== undefined) fail("DAY_TEST_OWNERSHIP_REQUIRED");
   const started = new Date();
   const files = locations(config, started);
   const state = readPilotDayState(config, started);
   if (!state.newDayAllowed) return refused(state);
-  for (const folder of [files.journal, files.cycles]) {
-    if (!directory(folder, true)) {
-      try { fs.mkdirSync(folder, { mode: 0o700 }); } catch (error) { if (error.code !== "EEXIST") throw error; }
-    }
-    directory(folder);
-    // The claim cannot survive a crash unless each containing directory entry is durable too.
-    syncDirectory(path.dirname(folder));
-  }
+  prepareDayDirectories(files);
   const common = { schemaVersion: 1, civilDate: files.civilDate, configSha256: config.configSha256,
     appSnapshotCommit: config.appSnapshotCommit, ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch };
-  try { create(files.claim, { ...common, type: "pilot-cycle-day-claim", pid: process.pid, claimedAt: started.toISOString() }); }
+  let dayOwnership = null;
+  try {
+    if (qualification) dayOwnership = claimPilotTestDay({ config, qualification, route: "DAILY", expectedCivilDate: files.civilDate });
+    else create(files.claim, { ...common, type: "pilot-cycle-day-claim", pid: process.pid, claimedAt: started.toISOString() });
+  }
   catch (error) {
-    if (error.code !== "EEXIST") throw error;
+    if (!["EEXIST", "DAY_ALREADY_OWNED"].includes(error.code)) throw error;
     return refused(readPilotDayState(config, started));
   }
   const claimSha256 = read(files.claim).sha256;
@@ -172,12 +333,12 @@ export async function runRecordedPilotDay({ config, execute }) {
     next += 1;
   };
   let receipt;
-  try { receipt = await execute({ recordProgress, civilDate: files.civilDate }); }
+  try { receipt = await execute({ recordProgress, civilDate: files.civilDate, dayOwnership }); }
   catch (error) {
     receipt = { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", completedSteps: CYCLE_STEPS.slice(0, next),
       stoppedAt: "PILOT_DAY_EXECUTOR_FAILED", detail: String(error.code ?? "UNEXPECTED_FAILURE").slice(0, 100),
       counted: false, verdict: null, code: 78 };
-  }
+  } finally { closePilotTestDayOwnership(dayOwnership); }
   try {
     directory(files.cycles);
     create(files.outcome, { ...common, type: "pilot-cycle-day-outcome", claimSha256, receipt,
