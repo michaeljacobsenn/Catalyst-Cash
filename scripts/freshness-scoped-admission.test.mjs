@@ -101,9 +101,10 @@ describe("C104 immutable authenticated local context observation, not a producti
     });
     await expect(readAuthenticatedScopedContext(f.input)).rejects.toThrow(/signature/);
   });
-  it.each(["missing", "malformed"])("a %s local floor refuses without repairing or creating evidence", async kind => {
+  it.each(["missing", "malformed", "missing-root"])("a %s local floor refuses without repairing or creating evidence", async kind => {
     const genesis = path.join(f.floorRoot, "genesis.json");
-    if (kind === "missing") fs.unlinkSync(genesis); else fs.writeFileSync(genesis, "{");
+    if (kind === "missing-root") fs.rmSync(f.floorRoot, { recursive: true });
+    else if (kind === "missing") fs.unlinkSync(genesis); else fs.writeFileSync(genesis, "{");
     const before = tree(f.stateRoot); await expect(readAuthenticatedScopedContext(f.input)).rejects.toThrow();
     expect(tree(f.stateRoot)).toEqual(before);
   });
@@ -136,5 +137,16 @@ describe("C104 immutable authenticated local context observation, not a producti
       authority: { epoch: 2 }, executionAuthority: false, claimAllowed: false, workerCurrentnessQualified: false });
     expect(observed.floorControlHash).toMatch(/^[a-f0-9]{64}$/);
     expect(tree(f.stateRoot)).toEqual(before);
+  });
+
+  it("a floor root removed during verification is not recreated by the local reader", async () => {
+    const subtle = globalThis.crypto.subtle, original = subtle.importKey.bind(subtle);
+    let removed = false;
+    vi.spyOn(subtle, "importKey").mockImplementation(async (...args) => {
+      if (!removed) { removed = true; fs.rmSync(f.floorRoot, { recursive: true }); }
+      return original(...args);
+    });
+    await expect(readAuthenticatedScopedContext(f.input)).rejects.toThrow();
+    expect(removed).toBe(true); expect(fs.readdirSync(f.stateRoot)).toEqual([]);
   });
 });
