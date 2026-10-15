@@ -13,9 +13,11 @@ const FIELDS = Object.freeze(["schemaVersion", "type", "purpose", "signingPath",
 const fail = code => { throw new TypeError("K1_" + code); };
 function plainData(value, fields) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype
-    || Reflect.ownKeys(value).length !== fields.length
-    || !fields.every(key => Object.hasOwn(value, key) && Object.getOwnPropertyDescriptor(value, key)?.enumerable
-      && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), "value"))) fail("CHALLENGE_SHAPE");
+    || Reflect.ownKeys(value).length !== fields.length) fail("CHALLENGE_SHAPE");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (!fields.every(key => Object.hasOwn(descriptors, key) && descriptors[key].enumerable
+    && Object.hasOwn(descriptors[key], "value"))) fail("CHALLENGE_SHAPE");
+  return Object.freeze(Object.fromEntries(fields.map(key => [key, descriptors[key].value])));
 }
 function civil(date) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York",
@@ -31,7 +33,7 @@ function timestamp(value) {
 }
 /** Validates bytes and temporal binding only; does not authenticate any supplied digest. */
 export function validateK1PresenceChallenge(value, now = null) {
-  plainData(value, FIELDS);
+  value = plainData(value, FIELDS);
   if (value.schemaVersion !== 1 || value.type !== "pilot-k1-presence-challenge" || value.purpose !== PURPOSE
     || value.signingPath !== "K1_SUPERVISED" || value.scope !== SCOPE) fail("DOMAIN");
   if (typeof value.civilDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.civilDate)
@@ -56,12 +58,14 @@ export function k1PresencePayload(challenge) {
 export async function inspectK1PresenceSignature({ receipt, expectedChallenge, now, pinnedKeys }) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("CLOCK");
   const expected = validateK1PresenceChallenge(expectedChallenge, now);
-  plainData(receipt, [...FIELDS, "signature"]);
-  plainData(receipt.signature, ["algorithm", "keyId", "value"]);
+  receipt = plainData(receipt, [...FIELDS, "signature"]);
+  const signature = plainData(receipt.signature, ["algorithm", "keyId", "value"]);
   const challenge = validateK1PresenceChallenge(Object.fromEntries(FIELDS.map(key => [key, receipt[key]])), now);
   if (canonicalCatalogJson(challenge) !== canonicalCatalogJson(expected)
-    || receipt.signature?.keyId !== K1_TOUCHID_KEY_ID) fail("RECEIPT_BINDING");
-  const checked = await verifyCatalogEnvelopeSignature(receipt, { pinnedKeys });
+    || signature.keyId !== K1_TOUCHID_KEY_ID) fail("RECEIPT_BINDING");
+  // Validate, compare and verify one immutable complete envelope across the key-import await.
+  const stableReceipt = Object.freeze({ ...challenge, signature });
+  const checked = await verifyCatalogEnvelopeSignature(stableReceipt, { pinnedKeys });
   return Object.freeze({ type: "k1-signature-inspection", valid: checked.valid, reason: checked.reason ?? null,
     executionAuthority: false, humanPresenceQualified: false, claimAllowed: false,
     limit: "Cryptographic match only; enrolled custody, fresh authority/floor/window and nonce claim are not qualified." });
