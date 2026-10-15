@@ -63,3 +63,24 @@ test("native enrollment and arbitrary signing interfaces do not exist", () => {
   }
   assert.doesNotMatch(source.toString(), /SecItemAdd\(|SecKeyCreateRandomKey\(|SecKeyCreateWithData\(/);
 });
+
+test("native schema2 binds complete-context bytes identically to JS while preserving schema1", () => {
+  const context = { ...input, schemaVersion: 2, contextDigest: "4".repeat(64) };
+  const result = helper("--validate", canonicalCatalogJson(context));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).payload, k1PresencePayload(context));
+  const legacy = helper("--validate", canonicalCatalogJson(input));
+  assert.equal(legacy.status, 0, legacy.stderr);
+  assert.notEqual(JSON.parse(result.stdout).payload, JSON.parse(legacy.stdout).payload);
+});
+test("native schema2 refuses missing, malformed and legacy-extra context with no authentication", () => {
+  const context = { ...input, schemaVersion: 2, contextDigest: "4".repeat(64) };
+  const missing = { ...context }; delete missing.contextDigest;
+  for (const value of [missing, { ...context, contextDigest: "4".repeat(63) },
+    { ...context, contextDigest: "A".repeat(64) }, { ...context, schemaVersion: 1 }, { ...context, schemaVersion: 3 }]) {
+    const result = helper("--validate", canonicalCatalogJson(value));
+    assert.equal(result.status, 78); assert.equal(result.stdout, ""); assert.match(result.stderr, /^K1_/);
+  }
+  const approve = helper("--approve", canonicalCatalogJson(context));
+  assert.equal(approve.status, 78); assert.equal(approve.stderr, "K1_HUMAN_KEY_NOT_ENROLLED\n");
+});

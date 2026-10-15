@@ -119,4 +119,32 @@ describe("inactive K1 Touch ID challenge foundation", () => {
     expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", code: 78, pinnedHumanKeys: 0,
       executionAuthority: false, claimAllowed: false, nativeHelperInvoked: false });
   });
+
+  it("schema2 includes the complete-context digest in the immutable signed challenge", async () => {
+    const input = await signed({ schemaVersion: 2, contextDigest: "4".repeat(64) });
+    const validated = validateK1PresenceChallenge(input.expectedChallenge, now);
+    expect(validated.contextDigest).toBe("4".repeat(64));
+    expect(k1PresencePayload(validated)).toContain('"contextDigest":"' + "4".repeat(64) + '"');
+    expect(await inspectK1PresenceSignature(input)).toMatchObject({ valid: true, executionAuthority: false,
+      humanPresenceQualified: false, claimAllowed: false });
+  });
+  it.each(["missing", "short", "uppercase", "extra-legacy", "wrong-version"])("refuses schema2 context %s", kind => {
+    const input = { ...challenge(), schemaVersion: 2, contextDigest: "4".repeat(64) };
+    if (kind === "missing") delete input.contextDigest;
+    if (kind === "short") input.contextDigest = "4".repeat(63);
+    if (kind === "uppercase") input.contextDigest = "A".repeat(64);
+    if (kind === "extra-legacy") input.schemaVersion = 1;
+    if (kind === "wrong-version") input.schemaVersion = 3;
+    expect(() => validateK1PresenceChallenge(input, now)).toThrow();
+  });
+  it("context and version changes cannot reuse a valid signed receipt", async () => {
+    const input = await signed({ schemaVersion: 2, contextDigest: "4".repeat(64) });
+    await expect(inspectK1PresenceSignature({ ...input,
+      expectedChallenge: { ...input.expectedChallenge, contextDigest: "5".repeat(64) } })).rejects.toThrow("K1_RECEIPT_BINDING");
+    const legacy = await signed();
+    await expect(inspectK1PresenceSignature({ ...input, receipt: legacy.receipt })).rejects.toThrow("K1_RECEIPT_BINDING");
+    const changedReceipt = { ...input.receipt, contextDigest: "5".repeat(64) };
+    expect(await inspectK1PresenceSignature({ ...input, expectedChallenge: { ...input.expectedChallenge, contextDigest: "5".repeat(64) },
+      receipt: changedReceipt })).toMatchObject({ valid: false, claimAllowed: false });
+  });
 });

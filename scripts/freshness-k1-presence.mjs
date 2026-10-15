@@ -11,6 +11,10 @@ const COMMIT_FIELDS = Object.freeze(["appSnapshotCommit", "implementationCommit"
 const FIELDS = Object.freeze(["schemaVersion", "type", "purpose", "signingPath", "scope", "civilDate",
   "ownerPrincipalId", "ownerEpoch", ...HASH_FIELDS, ...COMMIT_FIELDS, "issuedAt", "expiresAt"]);
 const fail = code => { throw new TypeError("K1_" + code); };
+function challengeFields(value) {
+  const version = value && Object.getOwnPropertyDescriptor(value, "schemaVersion")?.value;
+  return version === 2 ? [...FIELDS, "contextDigest"] : FIELDS;
+}
 function plainData(value, fields) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype
     || Reflect.ownKeys(value).length !== fields.length) fail("CHALLENGE_SHAPE");
@@ -33,13 +37,14 @@ function timestamp(value) {
 }
 /** Validates bytes and temporal binding only; does not authenticate any supplied digest. */
 export function validateK1PresenceChallenge(value, now = null) {
-  value = plainData(value, FIELDS);
-  if (value.schemaVersion !== 1 || value.type !== "pilot-k1-presence-challenge" || value.purpose !== PURPOSE
+  const fields = challengeFields(value);
+  value = plainData(value, fields);
+  if (![1, 2].includes(value.schemaVersion) || value.type !== "pilot-k1-presence-challenge" || value.purpose !== PURPOSE
     || value.signingPath !== "K1_SUPERVISED" || value.scope !== SCOPE) fail("DOMAIN");
   if (typeof value.civilDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.civilDate)
     || typeof value.ownerPrincipalId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.ownerPrincipalId)
     || !Number.isInteger(value.ownerEpoch) || value.ownerEpoch < 1 || value.ownerEpoch > 2147483647) fail("OWNER_OR_DAY");
-  for (const field of HASH_FIELDS) if (typeof value[field] !== "string" || !/^[a-f0-9]{64}$/.test(value[field])) fail("DIGEST");
+  for (const field of [...HASH_FIELDS, ...(value.schemaVersion === 2 ? ["contextDigest"] : [])]) if (typeof value[field] !== "string" || !/^[a-f0-9]{64}$/.test(value[field])) fail("DIGEST");
   for (const field of COMMIT_FIELDS) if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("COMMIT");
   const issued = timestamp(value.issuedAt), expires = timestamp(value.expiresAt);
   const duration = expires - issued, issuedCivil = civil(issued);
@@ -49,7 +54,7 @@ export function validateK1PresenceChallenge(value, now = null) {
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("CLOCK");
     if (now < issued || now >= expires || civil(now).day !== value.civilDate || !civil(now).eligible) fail("NOT_CURRENT_TODAY");
   }
-  return Object.freeze(Object.fromEntries(FIELDS.map(key => [key, value[key]])));
+  return Object.freeze(Object.fromEntries(fields.map(key => [key, value[key]])));
 }
 export function k1PresencePayload(challenge) {
   return catalogEnvelopeSignaturePayload(validateK1PresenceChallenge(challenge), K1_TOUCHID_KEY_ID);
@@ -58,9 +63,10 @@ export function k1PresencePayload(challenge) {
 export async function inspectK1PresenceSignature({ receipt, expectedChallenge, now, pinnedKeys }) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("CLOCK");
   const expected = validateK1PresenceChallenge(expectedChallenge, now);
-  receipt = plainData(receipt, [...FIELDS, "signature"]);
+  const fields = challengeFields(receipt);
+  receipt = plainData(receipt, [...fields, "signature"]);
   const signature = plainData(receipt.signature, ["algorithm", "keyId", "value"]);
-  const challenge = validateK1PresenceChallenge(Object.fromEntries(FIELDS.map(key => [key, receipt[key]])), now);
+  const challenge = validateK1PresenceChallenge(Object.fromEntries(fields.map(key => [key, receipt[key]])), now);
   if (canonicalCatalogJson(challenge) !== canonicalCatalogJson(expected)
     || signature.keyId !== K1_TOUCHID_KEY_ID) fail("RECEIPT_BINDING");
   // Validate, compare and verify one immutable complete envelope across the key-import await.
