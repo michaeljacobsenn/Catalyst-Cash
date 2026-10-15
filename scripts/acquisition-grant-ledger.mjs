@@ -682,6 +682,7 @@ const normalizedHostname = (value) => String(value || "").trim().toLowerCase().r
 // The optional prospective integration branch is deliberately absent from staged FULL/SCOPED.
 // Loading it asynchronously avoids the pure window parser's existing dependency on this ledger.
 const prospectiveDispatches = new WeakMap();
+const prospectiveBodies = new WeakMap();
 export function prospectiveAccountedDispatch(slot) { return prospectiveDispatches.get(slot) || null; }
 // Public mutators can only consume existing permission; they cannot mint, reopen or change it.
 export function consumeProspectiveAccountedDispatch(slot, connection = false) {
@@ -694,7 +695,10 @@ export function consumeProspectiveAccountedDispatch(slot, connection = false) {
 const prospectiveIntegrationServices = Object.freeze({
   withLedgerLock, readAcquisitionLedger, appendRecord, validateRecord,
   async runAdmission(slot, dispatch, run) {
-    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, hostname: new URL(dispatch.url).hostname,
+    const { onHeaders, contextMatches, ...shape } = dispatch;
+    if (shape.profile === "registration-body") prospectiveBodies.set(slot, { onHeaders, contextMatches,
+      response: null, status: 0, location: null, complete: false, byteLength: 0, hash: crypto.createHash("sha256") });
+    prospectiveDispatches.set(slot, Object.freeze({ ...shape, hostname: new URL(dispatch.url).hostname,
       lookup: null, closed: false, consumed: false, connections: 0 }));
     try { return await admissionSlots.run(slot, run); }
     finally {
@@ -702,6 +706,73 @@ const prospectiveIntegrationServices = Object.freeze({
       const current = prospectiveDispatches.get(slot);
       prospectiveDispatches.set(slot, Object.freeze({ ...current, closed: true }));
     }
+  },
+  registrationDns(slot, rows) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || dispatch.consumed || !body || body.pinned || !body.contextMatches()
+      || !Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row.address !== "string"
+        || ![4, 6].includes(row.family))) throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated original DNS witness");
+    const selected = [...rows].sort((a, b) => a.family - b.family || a.address.localeCompare(b.address))[0];
+    body.pinned = Object.freeze({ address: selected.address, family: selected.family });
+  },
+  registrationRequest(slot, input, options) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || dispatch.consumed || dispatch.profile !== "registration-body"
+      || !body || body.response || !body.contextMatches()) throw fail("ACQUISITION_WINDOW_REFUSED", "unissued body dispatch");
+    const keys = ["agent", "rejectUnauthorized", "protocol", "hostname", "port", "path", "method", "servername", "headers", "lookup", "timeout"];
+    const plain = (value, names) => !types.isProxy(value) && value && Object.getPrototypeOf(value) === Object.prototype
+      && Reflect.ownKeys(value).length === names.length && names.every(name =>
+        Object.hasOwn(Object.getOwnPropertyDescriptor(value, name) || {}, "value"));
+    const url = new URL(dispatch.url);
+    if (!plain(input, keys) || options !== undefined || input.agent !== false || input.rejectUnauthorized !== true
+      || input.protocol !== "https:" || input.hostname !== url.hostname || input.port !== 443
+      || input.path !== url.pathname + url.search || input.method !== "GET" || input.servername !== url.hostname
+      || !plain(input.headers, ["user-agent", "accept", "accept-language"])
+      || input.headers["user-agent"] !== "CatalystCash-Catalog-Control/19.1"
+      || input.headers.accept !== "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"
+      || input.headers["accept-language"] !== "en-US,en;q=0.9" || typeof input.lookup !== "function"
+      || !Number.isSafeInteger(input.timeout) || input.timeout < 1 || input.timeout > 45000)
+      throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "original whole-body options differ");
+    if (!body.pinned) throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "original DNS pin missing");
+    const matches = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.address === body.pinned.address
+      && rows[0]?.family === body.pinned.family;
+    let calls = 0, exact = false;
+    input.lookup(url.hostname, { all: true }, (error, rows) => { calls++; exact = !error && matches(rows); });
+    if (calls !== 1 || !exact) throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "producer lookup differs from original DNS pin");
+    // Validate every actual pin callback too; a substitute cannot change its answer after the probe.
+    const checkedLookup = (hostname, options, callback) => {
+      if (hostname !== url.hostname) return callback(fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "pin hostname differs"));
+      input.lookup(hostname, options, (error, address, family) => {
+        const valid = !error && (options?.all ? matches(address)
+          : address === body.pinned.address && family === body.pinned.family);
+        if (!valid) return callback(fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "actual pin differs"));
+        callback(null, address, family);
+      });
+    };
+    this.bindLookup(slot, checkedLookup);
+    return { ...input, lookup: checkedLookup };
+  },
+  registrationResponse(slot, response) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || !dispatch.consumed || !body || body.response || !body.contextMatches())
+      throw fail("ACQUISITION_WINDOW_REFUSED", "body response is not from its dispatch");
+    body.response = response; body.status = Number(response.statusCode || 0);
+    body.location = typeof response.headers?.location === "string" ? response.headers.location : null;
+    // Persist immutable observed headers before the original producer gets the actual response.
+    body.onHeaders(Object.freeze({ status: body.status, location: body.location }));
+    response.prependListener("data", chunk => { body.byteLength += chunk.length; body.hash.update(chunk); });
+    response.once("end", () => { body.complete = true; body.sha256 = body.hash.digest("hex"); });
+  },
+  registrationBody(slot, hop) {
+    const body = prospectiveBodies.get(slot);
+    if (!body || !body.response || !body.complete || hop?.status !== body.status)
+      throw fail("ACQUISITION_WINDOW_REFUSED", "original body did not settle");
+    const redirect = [301, 302, 303, 307, 308].includes(body.status);
+    const expected = redirect && body.location ? new URL(body.location, prospectiveDispatches.get(slot).url).href : null;
+    if (hop.redirect !== expected || (!redirect && (!Buffer.isBuffer(hop.bytes)
+      || hop.bytes.length !== body.byteLength || crypto.createHash("sha256").update(hop.bytes).digest("hex") !== body.sha256)))
+      throw fail("ACQUISITION_WINDOW_REFUSED", "body/redirect differs from actual response");
+    return Object.freeze({ status: body.status, nextUrl: expected, byteLength: body.byteLength, bytesSha256: body.sha256 });
   },
   bindLookup(slot, lookup) {
     const dispatch = prospectiveDispatches.get(slot);
@@ -714,6 +785,14 @@ const prospectiveIntegrationServices = Object.freeze({
     return () => liveSchedulers.delete(token);
   },
 });
+export async function createProspectiveRegistrationCapture(input) {
+  const module = await import("./acquisition-prospective-registration.mjs");
+  return module.createRecordedRegistrationCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveRegistrationCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-registration.mjs");
+  return module.createTestRegistrationCapture(prospectiveIntegrationServices, input);
+}
 export async function createProspectiveIntegrationCapture(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createRecordedIntegrationCapture(prospectiveIntegrationServices, input);
