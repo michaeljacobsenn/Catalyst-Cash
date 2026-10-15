@@ -162,3 +162,21 @@ test("qualified daily confinement refuses an unsafe ledger before loading its po
   await assert.rejects(runPilotDailyCycleCommand({ root, qualification: {}, supervisor: "TEST-only" }), /DAY_TEST_LEDGER_UNSAFE/);
   assert.deepEqual(tree(root), before);
 });
+
+for (const kind of ["ACTIVE-with-copied-INACTIVE", "public-ledger", "outside-TEMP"]) {
+  test("standalone TEST confinement rejects " + kind + " before importing its poisonous environment", async t => {
+    const { root } = fixture(t), file = path.join(root, "pilot-anchor-renewal.json");
+    const selected = JSON.parse(fs.readFileSync(file));
+    if (kind !== "ACTIVE-with-copied-INACTIVE") selected.activation = "INACTIVE";
+    if (kind === "outside-TEMP") selected.stateRoot = "/Users/TEST-do-not-create-canonical-day";
+    if (kind === "public-ledger") fs.chmodSync(selected.ledgerPath, 0o644);
+    const bytes = JSON.stringify(selected);
+    fs.writeFileSync(file, bytes, { mode: 0o600 });
+    const caller = { ...selected, activation: "INACTIVE", configSha256: crypto.createHash("sha256").update(bytes).digest("hex") };
+    const before = tree(root);
+    const expected = kind === "ACTIVE-with-copied-INACTIVE" ? /DAY_TEST_OWNERSHIP_REQUIRED/
+      : kind === "public-ledger" ? /DAY_TEST_LEDGER_UNSAFE/ : /QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT/;
+    await assert.rejects(runConfiguredRenewalCommand({ root, config: caller, qualification: {}, supervisor: "TEST-only" }), expected);
+    assert.deepEqual(tree(root), before);
+  });
+}

@@ -798,12 +798,17 @@ export async function runConfiguredRenewalCommand({ root, config, supervisor = n
     // Caller fields with a copied digest do not override the protected configuration.
     return productionPreclaimHold(protectedConfig);
   }
-  const { module: binding } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
+  const protectedConfig = readAnchorRenewalConfiguration(root);
+  if (protectedConfig.configSha256 !== config?.configSha256)
+    fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed before TEST confinement");
+  const { assertPilotTestDayConfinement } = await import("./freshness-pilot-day-state.mjs");
+  assertPilotTestDayConfinement(protectedConfig, qualification);
+  const { module: binding } = await loadVerifiedEnvironmentModule(protectedConfig, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
-  const environment = await binding.bindAnchorRenewalEnvironment({ config, root,
+  const environment = await binding.bindAnchorRenewalEnvironment({ config: protectedConfig, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt } : null });
   try {
-    return await renewConfiguredPilotAnchor({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
+    return await renewConfiguredPilotAnchor({ root, environment, supervisor, expectedConfigSha256: protectedConfig.configSha256,
       qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null });
   } finally {
     environment.close?.();
