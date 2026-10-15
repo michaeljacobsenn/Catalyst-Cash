@@ -31,6 +31,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-prospective-window.mjs": "70f6726512cf56d78405e2c48f55f4cbbd55693fe42a1368868ce30ea418f788",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
+  "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
   "scripts/freshness-pilot-registration-source.mjs": "4b4fc408edb2ef965e003aa4d55c8554b906c33667741542b44c8056b61c8d33",
   "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs": "7949f6b3524112ff0fbdebeae027fb4290b3310d7134cf028f327e1ac6abb9a8",
   "scripts/runtime-patches/pilot-real-page-registration-package.mjs": "987ae2646fafedcef5478c47200e6f27a6edec24666211bf1341746c44bf1399",
@@ -50,7 +51,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotAllocation.js": "41cecb20c701a9514b4a915bbd50347824c5b386d42529cc4d3d41c13ad7b239",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a"
 });
-const SELF_SHA256 = "c44f71cd6030598b4b08bbbd6d6161cd7315eee7a50d298c872861b7b9c002d4";
+const SELF_SHA256 = "f0862db2a2a1d3893ce626cc287f64639186ba0c8a70c99345d43c21bba91d4a";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
@@ -92,12 +93,12 @@ function packageExpected(archive) {
   for (const [from, to] of [
     ["scripts/runtime-patches/pilot-real-page-candidate-capture.mjs", "lib/candidate-capture.mjs"],
     ["scripts/runtime-patches/pilot-real-page-registration.mjs", "lib/pilot-real-page-registration.mjs"],
-    ["scripts/freshness-pilot-proof-spec.mjs", "lib/pilot-proof-spec.mjs"],
     ["catalog/pilot-real-page-registration.json", "lib/pilot-registration-policy.json"],
     ["catalog/pilot-record-proof-spec.json", "lib/pilot-record-proof-spec.json"],
     ["catalog/option-b-pilot-manifest.json", "lib/pilot-manifest.json"],
     ["scripts/runtime-patches/registration-window-context.mjs", "lib/registration-window-context.mjs"],
   ]) copy(from, to);
+  expected.set("lib/pilot-proof-spec.mjs", IMPLEMENTATION_PINS["scripts/freshness-pilot-proof-spec.mjs"]);
   const producer = Buffer.from(archive.find(([name]) => name === "lib/secure-transport.mjs")[1], "base64");
   // Verify the original before any extraction or patch mutates the package.
   expected.set("lib/secure-transport.mjs", digest(registrationWindowTransport(producer)));

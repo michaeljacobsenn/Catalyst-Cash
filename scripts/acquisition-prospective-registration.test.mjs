@@ -198,6 +198,26 @@ describe("C100 original registration body under one held GENERAL window", () => 
     await expect(prepared.run()).rejects.toThrow(/inventory drift/);
     expect(seen).toEqual([]); expect(readAcquisitionLedger(ledger).starts).toBe(884);
   });
+  it("reused package refuses matching proof-spec source/staged drift and rebuilt manifest", async () => {
+    await capture();
+    const runtime = path.join(root, "registration-window-package");
+    const sourceFile = path.resolve("scripts/freshness-pilot-proof-spec.mjs");
+    const originalRead = fs.readFileSync;
+    const originalBytes = originalRead(sourceFile);
+    const changed = Buffer.concat([originalBytes, Buffer.from("\n// TEST matching proof-spec drift\n")]);
+    fs.writeFileSync(path.join(runtime, "lib/pilot-proof-spec.mjs"), changed);
+    const verifier = await import(pathToFileURL(path.join(runtime, "lib/runtime-package-integrity.mjs")).href);
+    fs.writeFileSync(path.join(runtime, "runtime-package-manifest-v19.1.json"),
+      JSON.stringify(verifier.buildRuntimePackageManifest(runtime), null, 2) + "\n");
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
+      if (file === sourceFile) return options[0] === "utf8" ? changed.toString("utf8") : changed;
+      return originalRead(file, ...options);
+    });
+    await expect(capture()).rejects.toThrow(/implementation closure drift: scripts\/freshness-pilot-proof-spec.mjs/u);
+    expect(seen).toEqual([]); expect(readAcquisitionLedger(ledger).starts).toBe(884);
+    expect(fs.existsSync(journal)).toBe(false);
+    expect(originalRead(sourceFile).equals(originalBytes)).toBe(true);
+  });
   it("pending body survives reopen and blocks every other phase", async () => {
     await (await capture()).run();
     const rows = events().slice(0, 3);
