@@ -86,7 +86,7 @@ function refusal(label, code, message) {
  * connects only from inside that TLS connection; every other entry point is refused before it
  * leaves the process.
  */
-export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnly = false }) {
+export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnly = false, registrationServices = null }) {
   if (typeof label !== "string" || !label || typeof codes?.unadmitted !== "string" || typeof codes?.concurrent !== "string") {
     throw new TypeError("an admitted transport guard needs a label and its consumer's codes");
   }
@@ -122,7 +122,12 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
     const dispatch = slot && prospectiveAccountedDispatch(slot);
     if (!slot || (dispatch ? dispatch.closed || dispatch.consumed || dispatch.hostname !== String(hostname).toLowerCase()
       : slot.hostname !== String(hostname).toLowerCase())) refuse("DNS outside an admitted attempt")();
-    return real.call(owner, hostname, ...rest);
+    const result = real.call(owner, hostname, ...rest);
+    if (dispatch?.profile === "registration-body") {
+      if (owner !== dns.promises || !registrationServices) refuse("original promises DNS required")();
+      return Promise.resolve(result).then(rows => { registrationServices.registrationDns(slot, rows); return rows; });
+    }
+    return result;
   };
   replace(dns.promises, "lookup", admittedLookup(dns.promises.lookup, dns.promises));
   replace(dns, "lookup", admittedLookup(dns.lookup, dns));
@@ -134,13 +139,20 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
   replace(https, "request", function admittedRequest(input, options, callback) {
     const slot = openSlot();
     const dispatch = slot && prospectiveAccountedDispatch(slot);
-    if (dispatch && (typeof input !== "string" || types.isProxy(options)
+    const registration = dispatch?.profile === "registration-body";
+    let registrationOptions;
+    if (registration) {
+      if (!registrationServices) refuse("registration issuer missing")();
+      try { registrationOptions = registrationServices.registrationRequest(slot, input, typeof options === "function" ? undefined : options); }
+      catch (error) { violations.push("registration dispatch differs"); throw error; }
+    }
+    if (dispatch && !registration && (typeof input !== "string" || types.isProxy(options)
       || types.isProxy(Object.getOwnPropertyDescriptor(options || {}, "headers")?.value)))
       refuse("prospective request requires plain data")();
-    const hostname = dispatch ? new URL(input).hostname : String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
+    const hostname = dispatch && !registration ? new URL(input).hostname : String((typeof input === "object" && !(input instanceof URL) ? input : options)?.hostname
       ?? (typeof input === "string" || input instanceof URL ? new URL(String(input)).hostname : "")).toLowerCase();
     if (!slot || (dispatch ? dispatch.closed || dispatch.consumed || dispatch.hostname !== hostname : slot.consumed || slot.hostname !== hostname)) refuse("https.request without its own admission")();
-    if (dispatch) {
+    if (dispatch && !registration) {
       const bound = dispatch;
       // This optional slot exists only in the original prospective integration issuer.
       // No general scheduler accepts URL/method/options or can mint one.
@@ -168,7 +180,16 @@ export function installSharedAdmittedTransportGuard({ label, codes, inProcessOnl
     slot.connections = 0;
     requesting += 1;
     try {
-      return realRequest.call(https, input, options, callback);
+      if (!registration) return realRequest.call(https, input, options, callback);
+      const producerCallback = typeof options === "function" ? options : callback;
+      if (typeof producerCallback !== "function") refuse("original response callback required")();
+      let request;
+      request = realRequest.call(https, registrationOptions, response => {
+        try { registrationServices.registrationResponse(slot, response); }
+        catch (error) { response.destroy(); request.destroy(error); return; }
+        producerCallback(response);
+      });
+      return request;
     } finally {
       requesting -= 1;
     }
