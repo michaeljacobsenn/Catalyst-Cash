@@ -263,12 +263,35 @@ let connectedScopedDispatched = false;
 childProcess.spawnSync = (executable, args, options) => {
   if (role === "native-driver" && c.anchor.connectedDay === true) {
     if (connectedScopedDispatched || executable !== "/usr/bin/sandbox-exec"
-      || sha256Canonical(args) !== sha256Canonical(["-p", current884ScopedSandboxProfile(c, "scoped-driver"), process.execPath,
-        ...current884ScopedNodeArgs(c, "scoped-driver")])
-      || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884ScopedEnvironment(c, "scoped-driver"),
+      || !Array.isArray(args) || types.isProxy(args) || Object.getPrototypeOf(args) !== Array.prototype)
+      fail("CONNECTED_SCOPED_CHILD_REFUSED");
+    const expectedArgs = ["-p", current884ScopedSandboxProfile(c, "scoped-driver"), process.execPath,
+      ...current884ScopedNodeArgs(c, "scoped-driver")];
+    const descriptors = Object.getOwnPropertyDescriptors(args), count = descriptors.length.value;
+    if (count !== expectedArgs.length || Reflect.ownKeys(descriptors).length !== count + 1)
+      fail("CONNECTED_SCOPED_CHILD_REFUSED");
+    const privateArgs = [];
+    for (let index = 0; index < count; index++) {
+      const property = descriptors[String(index)];
+      if (!property || !Object.hasOwn(property, "value") || typeof property.value !== "string")
+        fail("CONNECTED_SCOPED_CHILD_REFUSED");
+      privateArgs.push(property.value);
+    }
+    const suppliedOptions = ownData(options), privateEnv = ownData(suppliedOptions.env);
+    if (Object.keys(suppliedOptions).sort().join() !== "cwd,encoding,env,maxBuffer,timeout"
+      || typeof suppliedOptions.cwd !== "string" || typeof suppliedOptions.encoding !== "string"
+      || typeof suppliedOptions.timeout !== "number" || typeof suppliedOptions.maxBuffer !== "number"
+      || Object.keys(privateEnv).some(key => typeof privateEnv[key] !== "string"))
+      fail("CONNECTED_SCOPED_CHILD_REFUSED");
+    const privateOptions = Object.freeze({ cwd: suppliedOptions.cwd, env: privateEnv, encoding: suppliedOptions.encoding,
+      timeout: suppliedOptions.timeout, maxBuffer: suppliedOptions.maxBuffer });
+    Object.freeze(privateArgs);
+    if (sha256Canonical(privateArgs) !== sha256Canonical(expectedArgs)
+      || sha256Canonical(privateOptions) !== sha256Canonical({ cwd: ROOT, env: current884ScopedEnvironment(c, "scoped-driver"),
         encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 })) fail("CONNECTED_SCOPED_CHILD_REFUSED");
+    // A native completion or spawn error is ambiguous; never dispatch this child twice.
     connectedScopedDispatched = true;
-    return originalSpawnSync(executable, args, options);
+    return originalSpawnSync(executable, privateArgs, privateOptions);
   }
   if (!["source", "general-source"].includes(role) || executable !== process.execPath
     || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs(role === "source" ? "runtime" : "general-runtime"))

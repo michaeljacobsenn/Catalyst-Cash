@@ -391,11 +391,20 @@ it.runIf(mounted && scopedOnly && connectedDay)("signed current341 TEST day conn
     const initial = launchCurrent884Anchor(prepared);
     assert.equal(initial.status, 0, initial.stdout + initial.stderr);
     const result = launchCurrent884NativeRenewal(prepared);
-    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:CONNECTED_TEST_DAY|ORIGINAL_SCOPED_RUNTIME|ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
+    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:CONNECTED_TEST_DAY|CONNECTED_CHILD_BOUNDARY|ORIGINAL_SCOPED_RUNTIME|ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
     console.log(lines.join("\n"));
     assert.equal(result.status, 0, lines.join("\n") || result.stderr);
     const read = prefix => { const line = lines.find(row => row.startsWith(prefix + " ")); assert.ok(line); return JSON.parse(line.slice(prefix.length + 1)); };
     const day = read("CURRENT884_CONNECTED_TEST_DAY"), scoped = read("CURRENT884_ORIGINAL_SCOPED_RUNTIME");
+    const boundary = read("CURRENT884_CONNECTED_CHILD_BOUNDARY");
+    assert.equal(boundary.refusals, 12); assert.equal(boundary.hooks, 0);
+    assert.equal(boundary.repeatedDispatchRefused, true); assert.equal(boundary.counted, false);
+    const native = read("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY");
+    assert.equal(native.readonlySelected.recordDenominator, 341);
+    assert.deepEqual([...native.readonlySelected.recordIds].sort(),
+      ["rewards-card:onepay-cashrewards-world-mastercard", "rewards-card:paypal-cashback-mastercard"]);
+    assert.equal(native.readonlySelected.claimAllowed, false);
+    assert.equal(native.readonlySelected.liveCurrentnessQualified, false);
     assert.equal(day.canonicalClaimSchema, 3); assert.equal(day.fullSignedReceiptRetained, true);
     assert.equal(day.signingReservations, 2); assert.equal(day.repeatedExecutions, 0);
     assert.equal(day.terminalState, "REVIEW_REQUIRED"); assert.equal(day.stoppedAt, "PRODUCTION_RUN_RECEIPT_REQUIRED");

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
 import { productionCaptureAttempt, productionCaptureCommand, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, trustPolicies } from "./freshness-pilot-environment.mjs";
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { verifyCurrent884TestLedgerContinuity } from "./test-helpers/current884-test-ledger-continuity.mjs";
@@ -320,10 +321,45 @@ if (c.role === "scoped-driver") {
     };
     if (a.connectedDay === true) {
       const { runCurrent884ConnectedTestDay } = await import("./test-helpers/current884-connected-day.mjs");
-      const { launchCurrent884ScopedRuntime } = await import("./test-helpers/current884-runtime-context.mjs");
+      const { launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884ScopedEnvironment,
+        current884ScopedSandboxProfile } = await import("./test-helpers/current884-runtime-context.mjs");
       const result = await runCurrent884ConnectedTestDay({ context: c, config, renewAnchor: renew, registerAnchor: register,
         allocation: descriptor.acceptance, runScoped: async () => {
+          const args = ["-p", current884ScopedSandboxProfile(c, "scoped-driver"), process.execPath,
+            ...current884ScopedNodeArgs(c, "scoped-driver")];
+          const options = { cwd: c.implementationRoot, env: current884ScopedEnvironment(c, "scoped-driver"),
+            encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 };
+          const before = fs.readFileSync(a.ledgerPath);
+          let hooks = 0, refusals = 0;
+          const callerHook = () => { hooks++; throw new Error("CALLER_HOOK_MUST_NOT_RUN"); };
+          const cases = [
+            () => { const value = [...args]; value[0] = "FOREIGN"; value.map = () => args; return [value, options]; },
+            () => { const value = [...args]; Object.defineProperty(value, "0", { get: callerHook }); return [value, options]; },
+            () => [new Proxy(args, { get: callerHook, ownKeys: callerHook, getPrototypeOf: callerHook }), options],
+            () => { const value = { ...options }; Object.defineProperty(value, "env", { get: callerHook }); return [args, value]; },
+            () => [args, new Proxy(options, { get: callerHook, ownKeys: callerHook, getPrototypeOf: callerHook })],
+            () => { const env = { ...options.env }; Object.defineProperty(env, "PATH", { get: callerHook }); return [args, { ...options, env }]; },
+            () => [args, { ...options, env: new Proxy(options.env, { get: callerHook, ownKeys: callerHook, getPrototypeOf: callerHook }) }],
+            () => [args, { ...options, env: { ...options.env, PATH: { toString: callerHook } } }],
+            () => [args, { ...options, toJSON: callerHook }],
+            () => { const value = [...args]; delete value[0]; return [value, options]; },
+            () => [args, { ...options, timeout: { valueOf: callerHook } }],
+            () => [args, { ...options, [Symbol("extra")]: true }],
+          ];
+          for (const build of cases) {
+            const [suppliedArgs, suppliedOptions] = build();
+            assert.throws(() => spawnSync("/usr/bin/sandbox-exec", suppliedArgs, suppliedOptions),
+              /CONNECTED_SCOPED_CHILD_REFUSED|RUNTIME_TEST_GENERAL_OPTIONS_REFUSED/);
+            refusals++;
+          }
+          assert.equal(hooks, 0); assert.equal(refusals, 12);
+          assert.deepEqual(fs.readFileSync(a.ledgerPath), before);
           const child = launchCurrent884ScopedRuntime({ context: c });
+          const after = fs.readFileSync(a.ledgerPath);
+          assert.throws(() => launchCurrent884ScopedRuntime({ context: c }), /CONNECTED_SCOPED_CHILD_REFUSED/);
+          assert.deepEqual(fs.readFileSync(a.ledgerPath), after);
+          console.log("CURRENT884_CONNECTED_CHILD_BOUNDARY " + JSON.stringify({
+            refusals, hooks, repeatedDispatchRefused: true, actualNetworkCalls: 0, counted: false }));
           const lines = child.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
           console.log(lines.join("\n"));
           assert.equal(child.status, 0, lines.join("\n") || child.stderr);
