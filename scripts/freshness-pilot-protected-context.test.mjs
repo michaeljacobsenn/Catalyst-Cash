@@ -82,9 +82,11 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preclaim-context-TEST-")));
     fs.chmodSync(root, 0o700);
     f = { root };
-    const implementationRoot = path.join(root, "implementation");
+    const implementationRoot = path.join(root, "implementation"), applicationRoot = path.join(root, "application");
     execFileSync("/usr/bin/git", ["clone", "--quiet", "--shared", "--no-checkout", REPO, implementationRoot]);
     execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", commit], { cwd: implementationRoot });
+    execFileSync("/usr/bin/git", ["clone", "--quiet", "--shared", "--no-checkout", REPO, applicationRoot]);
+    execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", commit], { cwd: applicationRoot });
     const implementation = captureExactInputs(implementationRoot, commit);
     const now = new Date(), timestamp = new Date(now.getTime() - 15000).toISOString();
     const native = await createDisposableNativeRewards({ now: timestamp, snapshot: commit, parent: root, selected: IDS });
@@ -124,7 +126,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
       delegation: null, revocation: null };
     write(path.join(root, "pilot-anchor-renewal.json"), configuration);
     const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: commit,
-      runtime: { root: native.runtimeRoot, rootHash: native.ledger.watcherTransportRuntimePackageRootHash, applicationCheckout: implementationRoot },
+      runtime: { root: native.runtimeRoot, rootHash: native.ledger.watcherTransportRuntimePackageRootHash, applicationCheckout: applicationRoot },
       governedRelease: { binding: governed.binding, bundle: governed.bundle, maxBundleAgeSeconds: 600 }, watcherEnvironment,
       cohort: { hosts, recordIds: [...IDS] }, recordJudge: { credentialId: "TEST-judge", credentialRef: "file:/TEST-never-resolve", principalId: "TEST-judge" },
       anchors: { currentDirectory: path.join(native.stateRoot, "anchors/current"), stagingDirectory: path.join(native.stateRoot, "anchors/staged"), maxRecordReleaseAgeSeconds: 600 },
@@ -143,6 +145,8 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     Object.assign(policy.allocation, { ledgerPrefixSha256: hash(seed), groupConsumedStarts: [0, 0],
       futureGroupStarts: [5, 5], futurePilotStarts: 10, choiceARemainingStarts: 128 });
     Object.assign(policy.budget, { pilotMaxStarts: 10, choiceARemainingStarts: 128 });
+    for (const role of ["reviewer", "judge"])
+      policy.roleKeys[role].trustStoreSha256 = watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256;
     policy.standingPolicy = await signTestStandingPolicy(policy, { now });
     const unsigned = await makeAuthority(material, policy, now);
     for (const role of ["reviewer", "judge"]) {
@@ -185,7 +189,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     };
     const witnessDependencies = { fetch, readCredential: reference => { reads.push(reference); return "r".repeat(48); },
       randomBytes: crypto.randomBytes, clock: () => new Date(now), pinnedKeys: pins };
-    Object.assign(f, { commit, implementationRoot, configuration, descriptor, policy, policyFile, authorityFile, authority, anchors,
+    Object.assign(f, { commit, implementationRoot, applicationRoot, configuration, descriptor, policy, policyFile, authorityFile, authority, anchors,
       workerAnchorFile, observation, calls, reads, now, fetch, witnessDependencies,
       input: { root, implementationRoot, nativeRuntimeRoot: native.runtimeRoot, workerAnchorFile },
       dependencies: { readSelection: () => { throw Error("no TEST stage supplied"); }, pinnedKeys: pins, witnessDependencies } });
@@ -209,6 +213,8 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(Object.isFrozen(result.stableBindings.local.authority.allocation)).toBe(true);
     expect(result.stableBindingDigest).toBe(digest(result.stableBindings));
     expect(result.stableBindings.paths.acquisitionLedger).toBe(f.configuration.ledgerPath);
+    expect(result.stableBindings.paths.applicationCheckout).not.toBe(result.stableBindings.paths.implementationRoot);
+    expect(result.stableBindings.applicationInputDigest).toBe(captureExactInputs(f.applicationRoot, f.commit).digest);
     expect(result.stableBindings.authorityBytesSha256).toBe(hash(fs.readFileSync(f.authorityFile)));
     console.log("C117_SPLIT_COMPONENT_PROOF " + JSON.stringify({ implementationCommit: f.commit, exactTwoNativeRecords: 2,
       nativeDenominator: 341, selectedStageVerified: false, workerTrust: "DISPOSABLE_TEST_PINS", completeProviderQualified: false, status: result.status }));
@@ -220,7 +226,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(JSON.stringify(first.stableBindings)).not.toContain("databaseSnapshot");
     expect(JSON.stringify(first.stableBindings)).not.toContain("attestedAt");
   }, 30000);
-  it.each(["config", "descriptor", "authority", "policy", "floor", "ledger", "anchors", "implementation-metadata", "new-pointer", "new-lock"])(
+  it.each(["config", "descriptor", "authority", "policy", "floor", "ledger", "anchors", "implementation-metadata", "application-bytes", "application-metadata", "new-pointer", "new-lock"])(
     "refuses %s byte or metadata drift across the genuine signed witness await", async kind => {
       const dependencies = { ...f.witnessDependencies, fetch: async url => {
         const response = await f.fetch(url);
@@ -230,8 +236,11 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
         if (kind === "new-pointer" || kind === "new-lock") {
           const file = path.join(f.descriptor.scopedRun.selectionRoot, kind === "new-pointer" ? "current.json" : ".selection.lock");
           write(file, "{}"); restorations.push(() => fs.unlinkSync(file));
-        } else if (kind === "implementation-metadata") {
-          const file = path.join(f.implementationRoot, "shared/a6PilotScopes.js"), stat = fs.statSync(file);
+        } else if (kind === "application-bytes") {
+          const file = path.join(f.applicationRoot, "shared/a6PilotScopes.js");
+          replace(file, Buffer.concat([fs.readFileSync(file), Buffer.from("\n")]));
+        } else if (kind === "implementation-metadata" || kind === "application-metadata") {
+          const file = path.join(kind === "application-metadata" ? f.applicationRoot : f.implementationRoot, "shared/a6PilotScopes.js"), stat = fs.statSync(file);
           fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 1000));
           restorations.push(() => fs.utimesSync(file, stat.atime, stat.mtime));
         } else if (kind === "config") {
@@ -263,7 +272,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
   it.runIf(Boolean(PRIOR))("calls the genuine generated readonly selector and refuses the historical ten-record stage without widening the exact-two comparator", async () => {
     const parent = path.join(f.root, "bounded-offline-C117"); fs.mkdirSync(parent, { mode: 0o700 });
     try {
-      const applicationRoot = f.implementationRoot, commit = f.commit;
+      const applicationRoot = f.applicationRoot, commit = f.commit;
       linkExistingTestDependencies(REPO, applicationRoot);
       const tuple = createExactTuple({ applicationRoot, implementationRoot: REPO, applicationCommit: commit, implementationCommit: commit });
       const original = JSON.parse(fs.readFileSync(path.join(REPO, "catalog/option-b-pilot-manifest.json")));

@@ -135,6 +135,7 @@ async function inspect(input, dependencies, test) {
   if (configBytes.sha256 !== config.configSha256 || config.schemaVersion !== 2) fail("IMPLEMENTATION_SCHEMA2_REQUIRED");
   const implementationRoot = test ? input.implementationRoot : ROOT;
   if (test && !implementationRoot.startsWith(root + path.sep)) fail("PRIVATE_TEST_IMPLEMENTATION_REQUIRED");
+  const implementationIdentity = identity(fs.lstatSync(implementationRoot, { bigint: true }));
   const implementation = captureExactInputs(implementationRoot, config.implementationCommit);
   if (implementation.digest !== config.implementationInputDigest) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
   for (const [name, expected] of Object.entries(implementation.files))
@@ -143,6 +144,12 @@ async function inspect(input, dependencies, test) {
   if (descriptorBytes.sha256 !== descriptor.descriptorSha256 || descriptor.stateRoot !== config.stateRoot
     || descriptor.appSnapshotCommit !== config.appSnapshotCommit || descriptor.acceptance.scope !== SCOPE
     || !isExactA6PilotScope(SCOPE, descriptor.cohort.recordIds)) fail("DESCRIPTOR_CONFIGURATION_MISMATCH");
+  const applicationRoot = descriptor.runtime.applicationCheckout;
+  if (test && !applicationRoot.startsWith(root + path.sep)) fail("PRIVATE_TEST_APPLICATION_REQUIRED");
+  const applicationIdentity = identity(fs.lstatSync(applicationRoot, { bigint: true }));
+  const application = captureExactInputs(applicationRoot, config.appSnapshotCommit);
+  for (const [name, expected] of Object.entries(application.files))
+    if (guard.watch(path.join(applicationRoot, name), false).sha256 !== expected.sha256) fail("APPLICATION_CLOSURE_MISMATCH");
   const missing = new Set(["PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"]);
   let authorityBytesSha256 = null;
   let selection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
@@ -176,7 +183,7 @@ async function inspect(input, dependencies, test) {
       || stage.app.checkout !== descriptor.runtime.applicationCheckout) fail("SELECTED_STAGE_BINDING_MISMATCH");
     tuple = verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: stage.app.checkout,
       implementationRoot, runtimeRoot: path.join(stage.directory, "runtime") });
-    if (tuple.implementationCommit !== config.implementationCommit) fail("IMPLEMENTATION_TUPLE_MISMATCH");
+    if (tuple.applicationCommit !== application.commit || tuple.implementationCommit !== config.implementationCommit) fail("IMPLEMENTATION_TUPLE_MISMATCH");
     guard.tree(stage.directory);
   }
   if (!present(path.join(selectionRoot, "scoped-run.json"))) missing.add("SCOPED_RUN_CONFIGURATION_MISSING");
@@ -255,6 +262,9 @@ async function inspect(input, dependencies, test) {
     || [...rootState].some(([file, expected]) => identity(directory(file)) !== expected)
     || [...absent].some(file => fs.existsSync(file)) || fs.existsSync(path.join(selectionRoot, ".selection.lock"))
     || fs.existsSync(database + "-journal") || civilDateOf(new Date()) !== dayState.civilDate
+    || identity(fs.lstatSync(applicationRoot, { bigint: true })) !== applicationIdentity
+    || identity(fs.lstatSync(implementationRoot, { bigint: true })) !== implementationIdentity
+    || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
     || captureExactInputs(implementationRoot, config.implementationCommit).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
     acquisitionLedger: config.ledgerPath, implementationRoot, applicationCheckout: descriptor.runtime.applicationCheckout,
@@ -262,7 +272,7 @@ async function inspect(input, dependencies, test) {
     issuancePolicyFile: scoped?.policyFile ?? null, nativeRuntimeRoot: nativeRoot,
     renewalJournal: journalRoot, cycleDays: path.join(journalRoot, "cycle-days"), anchorDays: path.join(journalRoot, "anchor-days"),
     recordJudgeSigningJournal: path.join(journalRoot, "record-judge-signing.jsonl") }, configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
-    appSnapshotCommit: config.appSnapshotCommit, implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
+    appSnapshotCommit: config.appSnapshotCommit, applicationInputDigest: application.digest, implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
     ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, civilDate: dayState.civilDate, dayState, scope: SCOPE,
     pointerSha256: selection?.pointerSha256 ?? null, authorityBytesSha256,
     stage: selection ? { selectionHash: selection.stage.selectionHash, manifestDigest: selection.stage.manifestDigest,
