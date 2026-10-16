@@ -31,7 +31,7 @@ import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { captureExactInputs } from "./freshness-exact-tuple.mjs";
 
-/** The checkout this file belongs to: the implementation the configuration's snapshot must be. */
+/** The checkout this file belongs to: the configured implementation must match it. */
 export const CHECKOUT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const fail = (code, detail) => {
@@ -85,7 +85,8 @@ function capture(checkoutRoot, commit, allowGenerated) {
 
 /**
  * Import the environment module the configuration pins, from a checkout proven to be exactly
- * `config.appSnapshotCommit`.
+ * `config.implementationCommit` with its exact input digest for schema2; legacy schema1
+ * uses `config.appSnapshotCommit` for both implementation and application.
  *
  * `allowGenerated` admits the exact lane's reviewed generated selector files (the only untracked
  * inputs `captureExactInputs` ever accepts); the production command never passes it.
@@ -98,7 +99,17 @@ export async function loadVerifiedEnvironmentModule(config, { checkoutRoot = CHE
   }
   let root;
   try { root = fs.realpathSync(checkoutRoot); } catch { fail("PILOT_CHECKOUT_NOT_SNAPSHOT", "the checkout is unreadable"); }
-  const before = capture(root, config.appSnapshotCommit, allowGenerated);
+  // Version2 separates the product snapshot from the implementation this loader imports.
+  const implementationCommit = config.schemaVersion === 2 ? config.implementationCommit : config.appSnapshotCommit;
+  const implementationInputDigest = config.schemaVersion === 2 ? config.implementationInputDigest : null;
+  if ((config.schemaVersion !== undefined && ![1, 2].includes(config.schemaVersion))
+    || (config.schemaVersion !== 2 && (config.implementationCommit !== undefined || config.implementationInputDigest !== undefined))
+    || (config.schemaVersion === 2 && (!/^[a-f0-9]{40}$/u.test(implementationCommit || "")
+      || typeof implementationInputDigest !== "string" || !/^[a-f0-9]{64}$/u.test(implementationInputDigest))))
+    fail("PILOT_IMPLEMENTATION_BINDING_INVALID", "version2 requires a distinct implementation commit and input digest");
+  const before = capture(root, implementationCommit, allowGenerated);
+  if (implementationInputDigest !== null && before.digest !== implementationInputDigest)
+    fail("PILOT_IMPLEMENTATION_CLOSURE_MISMATCH", "the protected implementation input digest differs from the checkout");
   const dependencies = verifyInstalledDependencies(root);
   const relative = path.relative(root, config.environmentModule);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || path.join(root, relative) !== config.environmentModule) {
@@ -118,7 +129,7 @@ export async function loadVerifiedEnvironmentModule(config, { checkoutRoot = CHE
   } finally { fs.closeSync(fd); }
   const module = await import(pathToFileURL(config.environmentModule).href);
   let after;
-  try { after = capture(root, config.appSnapshotCommit, allowGenerated); }
+  try { after = capture(root, implementationCommit, allowGenerated); }
   catch (error) { fail("PILOT_CHECKOUT_CHANGED_DURING_LOAD", String(error?.message || error).replace(/^pilot environment loader: /u, "")); }
   if (after.digest !== before.digest) fail("PILOT_CHECKOUT_CHANGED_DURING_LOAD", "the checkout changed between verification and import");
   let dependenciesAfter;

@@ -623,21 +623,18 @@ describe("the loader proves the checkout is the configured snapshot before impor
       { checkoutRoot: repo.root })).rejects.toMatchObject({ code: "PILOT_CHECKOUT_CHANGED_DURING_LOAD" });
   });
 
-  it("the command lines refuse to load anything from a checkout that is not the snapshot, before claiming a day", () => {
+  it("both production command lines HOLD before checkout loading or claiming a day", () => {
     const space = renewalRoot({ config: { activation: "ACTIVE", environmentModuleSha256: sha(path.join(HERE, "freshness-pilot-environment.mjs")) } });
     for (const entry of ["freshness-pilot-anchor-renewal.mjs", "freshness-pilot-daily-cycle.mjs"]) {
       const run = spawnSync(process.execPath, [path.join(HERE, entry), "--root", space.root, "--supervised-by", "michael-supervising"],
         { encoding: "utf8", timeout: 60_000 });
       expect(run.status, run.stdout).toBe(78);
-      if (entry === "freshness-pilot-anchor-renewal.mjs") {
-        expect(run.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
-      } else {
-        const receipt = JSON.parse(run.stdout);
-        expect(receipt).toMatchObject({ code: 78, counted: false,
-          preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false,
-            qualification: "NOT_OPERATIONAL_QUALIFICATION", scopedAuthorityAndFloor: "NOT_QUALIFIED" } });
-        expect(run.stderr).toBe("");
-      }
+      const receipt = JSON.parse(run.stdout);
+      expect(receipt).toMatchObject({ code: 78,
+        preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false,
+          qualification: "NOT_OPERATIONAL_QUALIFICATION", scopedAuthorityAndFloor: "NOT_QUALIFIED" } });
+      expect(receipt).toMatchObject(entry === "freshness-pilot-anchor-renewal.mjs" ? { status: "REFUSED" } : { counted: false });
+      expect(run.stderr).toBe("");
     }
     expect(spent(space)).toEqual(NOTHING_SPENT);
   });
