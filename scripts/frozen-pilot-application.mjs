@@ -7,15 +7,16 @@ import { sha256Canonical, sha256Bytes } from './catalog-maintenance-adapter-cont
 export function verifyFrozenPilotApplication({ checkout, manifest, implementation }) {
   const root = fs.realpathSync(checkout);
   if (root !== path.resolve(checkout)) throw new TypeError('frozen checkout must be canonical');
-  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+  const git = args => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' }).trim();
   if (git(['rev-parse', 'HEAD']) !== manifest.applicationSnapshotCommit || git(['status', '--porcelain'])) {
     throw new TypeError('exact clean frozen application checkout required');
   }
   const productRoots = ['src', 'shared', 'worker', 'public/data/catalog.json', 'catalog/maintenance-surface-registry.json', 'catalog/surface-contract.json', 'catalog/typed-record-adapter-pins.json'];
-  if (execFileSync('git', ['diff', '--name-only', manifest.applicationSnapshotCommit, '--', ...productRoots], { cwd: implementation, encoding: 'utf8' }).trim()) {
+  if (execFileSync('git', ['diff', '--name-only', manifest.applicationSnapshotCommit, '--', ...productRoots], { cwd: implementation, env, encoding: 'utf8' }).trim()) {
     throw new TypeError('implementation product bytes differ from frozen application');
   }
-  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...productRoots], { cwd: implementation, encoding: 'utf8' }).trim();
+  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...productRoots], { cwd: implementation, env, encoding: 'utf8' }).trim();
   if (untracked) throw new TypeError('untracked application source is outside the frozen snapshot');
   const files = manifest.applicationSnapshot.overlayFiles;
   for (const [name, expected] of Object.entries(files)) {

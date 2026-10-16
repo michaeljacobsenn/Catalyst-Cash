@@ -26,9 +26,7 @@ function replace(file, bytes) {
 function tree(directory) {
   return fs.readdirSync(directory).sort().flatMap(name => {
     const file = path.join(directory, name), stat = fs.lstatSync(file);
-    // Existing frozen-app verification runs git status; its transient index.lock changes only .git directory times.
-    const gitDirectory = stat.isDirectory() && name === ".git";
-    return [[file, stat.mode, stat.ino, stat.nlink, stat.size, gitDirectory ? null : stat.mtimeMs, gitDirectory ? null : stat.ctimeMs,
+    return [[file, stat.mode, stat.ino, stat.nlink, stat.size, stat.mtimeMs, stat.ctimeMs,
       stat.isFile() ? hash(fs.readFileSync(file)) : null], ...(stat.isDirectory() ? tree(file) : [])];
   });
 }
