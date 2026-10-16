@@ -79,6 +79,7 @@ function locations(config, when) {
   const anchors = path.join(journal, "anchor-days");
   const prefix = path.join(cycles, civilDate);
   return { civilDate, journal, cycles, anchors, claim: prefix + ".claim.json", outcome: prefix + ".outcome.json",
+    presenceAttempt: prefix + ".k1-attempt.json", presenceNonces: path.join(journal, "k1-nonces"),
     progress: index => prefix + ".step-" + (index + 1) + "-" + CYCLE_STEPS[index] + ".json" };
 }
 function binding(value, config, civilDate) {
@@ -158,14 +159,101 @@ export function preparePilotK1TestChallenge(input) {
     appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 20 * 60000).toISOString() }, now);
   const challengeHandle = Object.freeze({});
-  k1Challenges.set(challengeHandle, { config: stable, route, ownedContext, challenge, attempted: false });
+  k1Challenges.set(challengeHandle, { config: stable, route, ownedContext, challenge, attempted: false,
+    presenceReservationAttempted: false, presenceAttempt: null });
   return Object.freeze({ challengeHandle, challenge, executionAuthority: false, humanPresenceQualified: false, claimAllowed: false });
 }
+
+function presenceIdentity(file) {
+  const row = fs.lstatSync(file, { bigint: true });
+  if (!row.isFile() || row.isSymbolicLink() || row.nlink !== 1n || row.uid !== BigInt(process.getuid())
+    || (row.mode & 0o077n) !== 0n || fs.realpathSync(file) !== file) fail("DAY_K1_PRESENCE_UNSAFE");
+  return ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(row[key])).join("|");
+}
+function presenceRead(file) {
+  const before = presenceIdentity(file), evidence = read(file);
+  if (!evidence || before !== presenceIdentity(file)) fail("DAY_K1_PRESENCE_CHANGED");
+  return { ...evidence, identity: before };
+}
+function assertPresenceAttempt(reserved) {
+  for (const [file, expected] of [[reserved.files.presenceAttempt, reserved.intent],
+    [reserved.nonceFile, reserved.nonce]]) {
+    const current = presenceRead(file);
+    if (current.sha256 !== expected.sha256 || current.identity !== expected.identity)
+      fail("DAY_K1_PRESENCE_CHANGED");
+  }
+  return reserved;
+}
+/** Confined TEST preparation only; no helper is invoked and no execution ownership is returned. */
+export function reservePilotK1TestPresenceAttempt(input) {
+  const { challengeHandle } = k1Data(input, ["challengeHandle"]), prepared = k1Challenges.get(challengeHandle);
+  if (!prepared || prepared.attempted || prepared.presenceReservationAttempted || prepared.route !== "DAILY")
+    fail("DAY_K1_PRESENCE_CHALLENGE_REQUIRED");
+  assertPilotTestDayConfinement(prepared.config, {});
+  validateK1PresenceChallenge(prepared.challenge, new Date());
+  if (json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
+    || hash(k1Ledger(prepared.config)) !== prepared.ownedContext.ledgerPrefixSha256) fail("DAY_K1_CONTEXT_CHANGED");
+  const files = locations(prepared.config, new Date());
+  if (files.civilDate !== prepared.challenge.civilDate || !readPilotDayState(prepared.config).newDayAllowed)
+    fail("DAY_ALREADY_OWNED");
+  prepareDayDirectories(files);
+  prepared.presenceReservationAttempted = true; // Any later partial/ambiguous write permanently consumes this challenge.
+  const intent = { schemaVersion: 1, type: "pilot-K1-TEST-presence-attempt", civilDate: files.civilDate,
+    configSha256: prepared.config.configSha256, ownerPrincipalId: prepared.config.ownerPrincipalId,
+    ownerEpoch: prepared.config.ownerEpoch, route: prepared.route, pid: process.pid,
+    challenge: prepared.challenge, reservedAt: new Date().toISOString(),
+    executionAuthority: false, humanPresenceQualified: false, helperInvoked: false };
+  create(files.presenceAttempt, intent); // Day burn precedes the nonce index and any possible future helper dispatch.
+  const stored = presenceRead(files.presenceAttempt);
+  if (json(stored.value) !== json(intent)) fail("DAY_K1_PRESENCE_CHANGED");
+  if (!directory(files.presenceNonces, true)) {
+    try { fs.mkdirSync(files.presenceNonces, { mode: 0o700 }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+    syncDirectory(files.journal);
+  }
+  directory(files.presenceNonces);
+  const nonceFile = path.join(files.presenceNonces, prepared.challenge.nonce + ".json");
+  create(nonceFile, { schemaVersion: 1, type: "pilot-K1-TEST-presence-nonce", civilDate: files.civilDate,
+    nonce: prepared.challenge.nonce, intentSha256: stored.sha256, executionAuthority: false });
+  const nonce = presenceRead(nonceFile);
+  prepared.presenceAttempt = Object.freeze({ files, intent: stored, nonceFile, nonce });
+  assertPresenceAttempt(prepared.presenceAttempt);
+  return Object.freeze({ type: "pilot-K1-TEST-presence-reservation", intentSha256: stored.sha256,
+    nonceConsumed: true, dayConsumed: true, helperInvoked: false, executionAuthority: false, humanPresenceQualified: false });
+}
+function readPresenceState(files, config) {
+  try { fs.lstatSync(files.presenceAttempt); } catch (error) { if (error.code === "ENOENT") return null; throw error; }
+  try {
+    const intent = presenceRead(files.presenceAttempt), value = intent.value;
+    if (value.schemaVersion !== 1 || value.type !== "pilot-K1-TEST-presence-attempt"
+      || value.civilDate !== files.civilDate || value.configSha256 !== config.configSha256
+      || value.ownerPrincipalId !== config.ownerPrincipalId || value.ownerEpoch !== config.ownerEpoch
+      || value.route !== "DAILY" || !Number.isSafeInteger(value.pid) || value.pid < 1
+      || value.executionAuthority !== false || value.humanPresenceQualified !== false || value.helperInvoked !== false)
+      fail("DAY_K1_PRESENCE_INVALID");
+    const challenge = validateK1PresenceChallenge(value.challenge);
+    if (challenge.civilDate !== files.civilDate || challenge.configSha256 !== config.configSha256
+      || challenge.ownerPrincipalId !== config.ownerPrincipalId || challenge.ownerEpoch !== config.ownerEpoch)
+      fail("DAY_K1_PRESENCE_INVALID");
+    directory(files.presenceNonces);
+    const nonce = presenceRead(path.join(files.presenceNonces, challenge.nonce + ".json"));
+    if (nonce.value.type !== "pilot-K1-TEST-presence-nonce" || nonce.value.nonce !== challenge.nonce
+      || nonce.value.civilDate !== files.civilDate || nonce.value.intentSha256 !== intent.sha256
+      || nonce.value.executionAuthority !== false) fail("DAY_K1_PRESENCE_INVALID");
+    return { intent, nonce, valid: true };
+  } catch { return { valid: false }; }
+}
+
 /** Genuine TEST signature -> the original exclusive canonical claim, never production permission. */
 export async function claimPilotK1TestDay(input) {
   const { challengeHandle, receiptBytes, pinnedKeys } = k1Data(input, ["challengeHandle", "receiptBytes", "pinnedKeys"]);
   const prepared = k1Challenges.get(challengeHandle);
   if (!prepared || prepared.attempted) fail("DAY_K1_CHALLENGE_REQUIRED");
+  const presenceAttempt = prepared.presenceAttempt;
+  if (prepared.presenceReservationAttempted) {
+    prepared.attempted = true; // Native return, cancellation or malformed receipt never permits a second return/approval attempt.
+    if (!presenceAttempt) fail("DAY_K1_PRESENCE_INCOMPLETE");
+    assertPresenceAttempt(presenceAttempt);
+  }
   const pins = k1Data(pinnedKeys, [K1_TOUCHID_KEY_ID]);
   if (typeof pins[K1_TOUCHID_KEY_ID] !== "string" || typeof receiptBytes !== "string"
     || Buffer.byteLength(receiptBytes) > 4096) fail("DAY_K1_RECEIPT_REQUIRED");
@@ -174,14 +262,16 @@ export async function claimPilotK1TestDay(input) {
   const checked = await inspectK1PresenceSignature({ receipt, expectedChallenge: prepared.challenge, now: new Date(), pinnedKeys: pins });
   if (!checked.valid) fail("DAY_K1_SIGNATURE_REFUSED");
   validateK1PresenceChallenge(prepared.challenge, new Date());
-  if (prepared.attempted || json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
+  if ((!presenceAttempt && prepared.attempted) || json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
     || hash(k1Ledger(prepared.config)) !== prepared.ownedContext.ledgerPrefixSha256) fail("DAY_K1_CONTEXT_CHANGED");
+  if (presenceAttempt) assertPresenceAttempt(presenceAttempt);
   prepared.attempted = true; // Failed/ambiguous exclusive persistence never reopens this challenge.
   const k1 = { type: "pilot-K1-TEST-claim-evidence", ownedContext: prepared.ownedContext,
     challenge: prepared.challenge, receipt, receiptSha256: hash(receiptBytes),
-    publicKeySpki: pins[K1_TOUCHID_KEY_ID], executionAuthority: false, humanPresenceQualified: false };
+    publicKeySpki: pins[K1_TOUCHID_KEY_ID], ...(presenceAttempt ? { presenceAttemptSha256: presenceAttempt.intent.sha256 } : {}),
+    executionAuthority: false, humanPresenceQualified: false };
   return createTestDayClaim({ config: prepared.config, qualification: {}, route: prepared.route,
-    expectedCivilDate: prepared.challenge.civilDate, k1 });
+    expectedCivilDate: prepared.challenge.civilDate, k1, presenceAttempt });
 }
 function validK1Claim(value, config) {
   const evidence = value.k1;
@@ -269,12 +359,18 @@ function prepareDayDirectories(files) {
 export function claimPilotTestDay({ config, qualification, route, expectedCivilDate = null }) {
   return createTestDayClaim({ config, qualification, route, expectedCivilDate });
 }
-function createTestDayClaim({ config, qualification, route, expectedCivilDate = null, k1 = null }) {
+function createTestDayClaim({ config, qualification, route, expectedCivilDate = null, k1 = null, presenceAttempt = null }) {
   const stable = assertPilotTestDayConfinement(config, qualification);
   if (!["DAILY", "STANDALONE_ANCHOR"].includes(route)) fail("DAY_ROUTE_INVALID");
   const started = new Date(), files = locations(stable, started);
   if (expectedCivilDate !== null && expectedCivilDate !== files.civilDate) fail("DAY_OWNERSHIP_EXPIRED");
-  if (!readPilotDayState(stable, started).newDayAllowed) fail("DAY_ALREADY_OWNED");
+  const state = readPilotDayState(stable, started);
+  if (presenceAttempt) {
+    assertPresenceAttempt(presenceAttempt);
+    if (!k1 || presenceAttempt.files.presenceAttempt !== files.presenceAttempt
+      || k1.presenceAttemptSha256 !== presenceAttempt.intent.sha256 || state.state !== "K1_PRESENCE_RESERVED")
+      fail("DAY_K1_PRESENCE_CHANGED");
+  } else if (!state.newDayAllowed) fail("DAY_ALREADY_OWNED");
   prepareDayDirectories(files);
   const value = { schemaVersion: k1 ? 3 : 2, ...(k1 ? { k1 } : {}), type: "pilot-cycle-day-claim", ...ownershipContext(stable, files.civilDate, route),
     ownershipContextSha256: hash(json(ownershipContext(stable, files.civilDate, route))),
@@ -285,7 +381,7 @@ function createTestDayClaim({ config, qualification, route, expectedCivilDate = 
   if (json(claim.value) !== json(value)) fail("DAY_CLAIM_CHANGED");
   const handle = Object.freeze({});
   owners.set(handle, { config: stable, files, claimSha256: claim.sha256, value, active: true,
-    anchorConsumed: false, anchorClaimSha256: null, cycleConsumed: false, meteredAttemptId: null });
+    anchorConsumed: false, anchorClaimSha256: null, cycleConsumed: false, meteredAttemptId: null, presenceAttempt });
   return handle;
 }
 function liveOwner(handle) {
@@ -295,6 +391,7 @@ function liveOwner(handle) {
   if (civilDateOf(new Date()) !== owner.files.civilDate) fail("DAY_OWNERSHIP_EXPIRED");
   directory(owner.files.journal); directory(owner.files.cycles);
   if (read(owner.files.claim)?.sha256 !== owner.claimSha256) fail("DAY_CLAIM_CHANGED");
+  if (owner.presenceAttempt) assertPresenceAttempt(owner.presenceAttempt);
   return owner;
 }
 function ownerAssociation(owner) {
@@ -371,7 +468,14 @@ export function readPilotDayState(config, when = new Date()) {
   const anchorClaim = hasAnchors ? read(path.join(files.anchors, files.civilDate + ".claim.json")) : null;
   const anchorOutcome = hasAnchors ? read(path.join(files.anchors, files.civilDate + ".outcome.json")) : null;
   const progress = hasCycles ? CYCLE_STEPS.map((_, index) => read(files.progress(index))) : CYCLE_STEPS.map(() => null);
+  const presence = hasCycles ? readPresenceState(files, config) : null;
+  if (presence && (!presence.valid || claim && claim.value.k1?.presenceAttemptSha256 !== presence.intent.sha256))
+    return decision("REVIEW_REQUIRED", "Retain the presence attempt and nonce evidence; reconcile partial or changed bytes. Do not prompt or retry today.",
+      files, { presenceAttempt: files.presenceAttempt, counted: false });
   if (!claim) {
+    if (presence) return decision(outcome || progress.some(Boolean) || anchorClaim || anchorOutcome ? "REVIEW_REQUIRED" : "K1_PRESENCE_RESERVED",
+      "This day and nonce are consumed. Only the existing live private attempt can accept its one approval result; recovery must not prompt, sign or recreate ownership.",
+      files, { presenceAttempt: files.presenceAttempt, counted: false });
     if (outcome || progress.some(Boolean) || anchorOutcome && !anchorClaim)
       fail("DAY_ORPHAN_EVIDENCE");
     if (!anchorClaim) return decision("NEW", null, files);

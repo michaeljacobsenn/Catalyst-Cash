@@ -11,7 +11,7 @@ import { K1_TOUCHID_KEY_ID } from "./freshness-k1-presence.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { installAcquisitionAccounting, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
-import { preparePilotK1TestChallenge, claimPilotK1TestDay, claimPilotTestDay, readPilotDayState,
+import { preparePilotK1TestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, claimPilotTestDay, readPilotDayState,
   consumePilotTestAnchorOwnership, bindPilotTestAnchorSubclaim, bindPilotTestMeteredAttempt,
   runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
@@ -186,5 +186,107 @@ describe("C122 signed FIRSTclaim in the existing day journal, TEST only", () => 
   it("the ordinary TEST claim API cannot inject raw K1 evidence", () => {
     claimPilotTestDay({ config, qualification: {}, route: "DAILY", k1: { approved: true } });
     const value = JSON.parse(fs.readFileSync(claimFile)); expect(value.schemaVersion).toBe(2); expect(value.k1).toBeUndefined();
+  });
+});
+
+describe("C127 durable presence attempt before approval, confined TEST only", () => {
+  const reservePresence = p => reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle });
+  const intentFile = () => claimFile.replace(".claim.json", ".k1-attempt.json");
+  it("durably consumes day and nonce without a helper, source call or canonical owner", () => {
+    const p = prepare(), result = reservePresence(p);
+    expect(result).toMatchObject({ dayConsumed: true, nonceConsumed: true, helperInvoked: false, executionAuthority: false });
+    expect(fs.statSync(intentFile()).mode & 0o777).toBe(0o600);
+    expect(fs.existsSync(claimFile)).toBe(false); expect(fs.readFileSync(config.ledgerPath, "utf8")).toBe("");
+    expect(readPilotDayState(config)).toMatchObject({ state: "K1_PRESENCE_RESERVED", newDayAllowed: false, counted: false });
+    expect(() => reservePresence(p)).toThrow(/PRESENCE_CHALLENGE_REQUIRED/);
+    expect(() => reservePresence(prepare())).toThrow(/DAY_ALREADY_OWNED/);
+    expect(() => claimPilotTestDay({ config, qualification: {}, route: "DAILY" })).toThrow(/DAY_ALREADY_OWNED/);
+  });
+  it.each(["copy", "proxy", "standalone"])("rejects %s reservation before journal writes", kind => {
+    const p = prepare(kind === "standalone" ? "STANDALONE_ANCHOR" : "DAILY");
+    const challengeHandle = kind === "copy" ? { ...p.challengeHandle } : kind === "proxy" ? new Proxy(p.challengeHandle, {}) : p.challengeHandle;
+    expect(() => reservePilotK1TestPresenceAttempt({ challengeHandle })).toThrow(/PRESENCE_CHALLENGE_REQUIRED/);
+    expect(fs.existsSync(journal)).toBe(false);
+  });
+  it("returns the original owner only for its one signed result bound to both immutable burns", async () => {
+    const p = prepare(), result = reservePresence(p), input = await signed(p);
+    const owner = await claimPilotK1TestDay(input), claim = JSON.parse(fs.readFileSync(claimFile));
+    expect(claim.k1.presenceAttemptSha256).toBe(result.intentSha256);
+    expect(claim.k1.receiptSha256).toBe(sha(input.receiptBytes));
+    expect(Object.keys(owner)).toEqual([]); expect(readPilotDayState(config).state).toBe("IN_PROGRESS");
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+    fs.appendFileSync(intentFile(), "\n");
+    expect(() => consumePilotTestAnchorOwnership({ handle: owner, config, qualification: {} })).toThrow(/PRESENCE_CHANGED/);
+  });
+  it("two live challenge reservations have one durable winner without a second prompt path", () => {
+    const a = prepare(), b = prepare(); reservePresence(a);
+    expect(() => reservePresence(b)).toThrow(/DAY_ALREADY_OWNED/);
+    expect(fs.readdirSync(path.join(journal, "cycle-days"))).toHaveLength(1);
+    expect(fs.readdirSync(path.join(journal, "k1-nonces"))).toHaveLength(1);
+  });
+  it.each(["partial-write", "file-fsync", "directory-fsync"])("retains a %s attempt and refuses a new attempt or receipt", async fault => {
+    const p = prepare(), originalWrite = fs.writeSync, originalSync = fs.fsyncSync;
+    if (fault === "partial-write") vi.spyOn(fs, "writeSync").mockImplementation((fd, buffer, ...args) => {
+      if (fs.fstatSync(fd).isFile()) { originalWrite(fd, buffer.subarray(0, 7)); throw Error("TEST partial intent"); }
+      return originalWrite(fd, buffer, ...args);
+    });
+    else vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      const isFile = fs.fstatSync(fd).isFile();
+      if (isFile && fault === "file-fsync" || !isFile && fault === "directory-fsync" && fs.existsSync(intentFile()))
+        throw Error("TEST intent sync");
+      return originalSync(fd);
+    });
+    expect(() => reservePresence(p)).toThrow(/TEST/); vi.restoreAllMocks();
+    expect(fs.existsSync(intentFile())).toBe(true);
+    expect(readPilotDayState(config)).toMatchObject({ state: "REVIEW_REQUIRED", newDayAllowed: false });
+    expect(() => reservePresence(prepare())).toThrow(/DAY_ALREADY_OWNED/);
+    await expect(claimPilotK1TestDay(await signed(p))).rejects.toThrow(/PRESENCE_INCOMPLETE/);
+    expect(fs.existsSync(claimFile)).toBe(false);
+  });
+  it("an already consumed nonce burns this day without replacing its old nonce evidence", () => {
+    const p = prepare(), folder = path.join(journal, "k1-nonces");
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const file = path.join(folder, p.challenge.nonce + ".json"), bytes = '{"alreadyConsumed":true}';
+    fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+    expect(() => reservePresence(p)).toThrow(/EEXIST/);
+    expect(fs.readFileSync(file, "utf8")).toBe(bytes);
+    expect(fs.existsSync(intentFile())).toBe(true);
+    expect(readPilotDayState(config).newDayAllowed).toBe(false);
+  });
+  it("a bad native result cannot be replaced by a later valid result for the same attempt", async () => {
+    const p = prepare(); reservePresence(p); const input = await signed(p);
+    await expect(claimPilotK1TestDay({ ...input, receiptBytes: "{}" })).rejects.toThrow();
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+    expect(fs.existsSync(claimFile)).toBe(false);
+    expect(readPilotDayState(config).newDayAllowed).toBe(false);
+  });
+  it("replacement of identical intent bytes across the key import await refuses and consumes the attempt", async () => {
+    const p = prepare(); reservePresence(p); const input = await signed(p);
+    const original = crypto.webcrypto.subtle.importKey.bind(crypto.webcrypto.subtle);
+    vi.spyOn(crypto.webcrypto.subtle, "importKey").mockImplementation((...args) => {
+      const bytes = fs.readFileSync(intentFile()); fs.unlinkSync(intentFile()); fs.writeFileSync(intentFile(), bytes, { mode: 0o600, flag: "wx" });
+      return original(...args);
+    });
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/PRESENCE_CHANGED/); vi.restoreAllMocks();
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+    expect(fs.existsSync(claimFile)).toBe(false);
+  });
+  it("module reload cannot recover a private attempt or create a canonical owner", async () => {
+    const p = prepare(); reservePresence(p); const input = await signed(p);
+    vi.resetModules(); const fresh = await import("./freshness-pilot-day-state.mjs");
+    await expect(fresh.claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+    expect(fresh.readPilotDayState(config).newDayAllowed).toBe(false);
+    expect(() => fresh.claimPilotTestDay({ config, qualification: {}, route: "DAILY" })).toThrow();
+    expect(fs.existsSync(claimFile)).toBe(false);
+  });
+  it("ordinary claim fsync failure leaves the attempt and claim consumed without ownership", async () => {
+    const p = prepare(); reservePresence(p); const input = await signed(p), original = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.fstatSync(fd).isFile()) throw Error("TEST claim sync"); return original(fd);
+    });
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/TEST claim sync/); vi.restoreAllMocks();
+    expect(fs.existsSync(intentFile())).toBe(true); expect(fs.existsSync(claimFile)).toBe(true);
+    expect(readPilotDayState(config).newDayAllowed).toBe(false);
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
   });
 });
