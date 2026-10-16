@@ -197,7 +197,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" }
 });
-const SELF_SHA256 = "3b689f74f3b7d319034d4f02d6906d4c7cc2fcafbb916a3ec01ba77be86cec83";
+const SELF_SHA256 = "e8a7e91702e1eacca08e7392d9ad4396878f9fffa87998de2d5e2060d0abfcc4";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -288,8 +288,12 @@ export async function createTestFullCapture(services, input) {
         || sourceRegistryHash !== ledger.getMeta("registry_hash")
         || hashJson(ledger.sourceSnapshot(source.sourceId)?.registry) !== hashJson(source)
         || source.fetchMode !== "HTTP" || source.urls?.length !== 1 || source.urls[0].role !== "PRIMARY") refuse("one original FULL source context required");
+      const sourceId = source.sourceId, sourceIdentity = hashJson(source);
       const verifyAttempt = () => {
-        const current = ledger.getAttempt(runAttemptId);
+        const current = ledger.getAttempt(runAttemptId), liveSource = ledger.sourceSnapshot(sourceId);
+        if (sourceRegistryHash !== ledger.getMeta("registry_hash") || !liveSource?.active
+          || hashJson(liveSource.registry) !== sourceIdentity || hashJson(source) !== sourceIdentity)
+          refuse("original FULL registry/source changed before START");
         if (!current || current.run_kind !== "FULL" || current.state !== "RUNNING"
           || current.registry_hash !== sourceRegistryHash || current.scoped_source_count !== current.registry_source_count)
           refuse("running original FULL attempt required before START");

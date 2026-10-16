@@ -104,6 +104,7 @@ beforeEach(() => {
       const response = new PassThrough(); response.statusCode = next.status;
       response.headers = { "content-type": "text/html", ...(next.location ? { location: next.location } : {}) };
       response.setTimeout = (_ms, timeout) => { if (next.timeout) queueMicrotask(timeout); };
+      if (next.afterBody) response.once("end", next.afterBody);
       callback(response); seen.push({ kind: "HEADERS", events: events().map(row => row.type) });
       queueMicrotask(() => next.error ? response.destroy(new Error("TEST failed body")) : !next.timeout && response.end(next.bytes || Buffer.alloc(0)));
     });
@@ -179,6 +180,30 @@ describe("C103 original FULL anchor under held prospective window", () => {
     expect(starts.map(row => row.acquisition.ordinal)).toEqual([1, 2]);
     expect(starts[0].acquisition.attemptId).toBe(starts[1].acquisition.attemptId);
     expect(starts[0].acquisition.url).toBe(starts[1].acquisition.url);
+  }, 60_000);
+  it.each([ ["confirmation", "registry"], ["confirmation", "source"],
+    ["redirect", "registry"], ["redirect", "source"] ])("%s refuses %s drift after first response before second START or DNS", async (pathKind, driftKind) => {
+    await setup();
+    f.ledger.db.prepare("UPDATE sources SET accepted_hash=? WHERE source_id=?").run("b".repeat(64), f.sources[0].sourceId);
+    let mutations = 0;
+    const afterBody = () => {
+      mutations += 1;
+      if (driftKind === "registry") f.ledger.setMeta("registry_hash", "c".repeat(64));
+      else {
+        const changed = structuredClone(f.sources[0]); changed.urls[0].url += "?TEST-source-drift";
+        f.ledger.db.prepare("UPDATE sources SET registry_json=? WHERE source_id=?")
+          .run(JSON.stringify(changed), changed.sourceId);
+      }
+    };
+    replies = [pathKind === "redirect" ? { status: 302, location: "/same-host-hop", bytes: Buffer.from("redirect"), afterBody }
+      : { status: 200, bytes: realPages[selected[0]], afterBody }];
+    const result = await observe().catch(error => ({ error: String(error.message) }));
+    expect(mutations).toBe(1);
+    expect(result.status).not.toBe("CHANGED");
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(885);
+    expect(seen.filter(row => row.kind === "DNS").map(row => row.starts)).toEqual([885]);
+    expect(seen.filter(row => row.kind === "HTTPS")).toHaveLength(1);
+    expect(events().filter(row => row.type === "ANCHOR_CONFIRMATION")).toEqual([]);
   }, 60_000);
   it.each([403, 429])("header %s persists whole-window STOP before failed body and cross-consumer refusal", async status => {
     await setup(); replies = [{ status, error: true }];
