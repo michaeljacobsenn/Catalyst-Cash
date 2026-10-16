@@ -1,4 +1,4 @@
-// Reconstruct an inactive TEST derivative from the independently accepted c701 basis; no execution authority.
+// Reconstruct an inactive TEST derivative from the independently accepted 9c344b basis; no execution authority.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,11 +11,11 @@ import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } f
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const CURRENT341_TEST_BASIS = Object.freeze({
-  commit: "c701948808b635c7568cc57c83f398a88e9daaf8",
-  manifestSha256: "9a44969af79aebe6f00f2850cd4dad7861470158a45d80db3d6ae9414ca0cf0a",
-  manifestDigest: "3eb8713af6e44d6828c6b3d77dd0ba56b2112ad5635d305ca3a4bad4988d5ab6",
-  tupleSha256: "28e1746e4cf6c58523cb614e6a4bc9d4f10bd91e96879d4091797c9ef48829d0",
-  tupleDigest: "3e3132ce1e42d144f0449782d0f21748ef4d1a6bf5df5b12dcc0d8a75ef54fc3",
+  commit: "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8",
+  manifestSha256: "0be68e31711d1c79f8af98d49aaa365ddfb181dddb7166e3b43b0c99ab00afc7",
+  manifestDigest: "dface475b6ae18d6bfb3a33de924c96a6516db595496a9886c69ed7b419a4cb6",
+  tupleSha256: "0487f20c65db5802aa87c01cecfc5a71331cf11d12334dc9a7c40ba240dfce1e",
+  tupleDigest: "09a983604b9971129c414dd6b26fd65ff77c911b82015fd21f4a91a77281a3c6",
   builder: "option-b-current-inventory-operational-basis/v2",
 });
 const fail = code => { throw new TypeError("current341 TEST derivative: " + code); };

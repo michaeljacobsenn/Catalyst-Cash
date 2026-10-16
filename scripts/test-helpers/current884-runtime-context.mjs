@@ -16,7 +16,7 @@ import { scanGeneratedContent } from "../scan-generated-content.mjs";
 export const RUNTIME_TEST_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const RUNTIME_TEST_ENTRY = "scripts/current884-runtime-child.node-test.mjs";
 export const RUNTIME_TEST_PRELOAD = "scripts/test-helpers/current884-runtime-preload.mjs";
-export const RUNTIME_TEST_APPLICATION = "c701948808b635c7568cc57c83f398a88e9daaf8";
+export const RUNTIME_TEST_APPLICATION = "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 runtime boundary: " + code); };
 const required = [RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, "scripts/test-helpers/current884-runtime-context.mjs",

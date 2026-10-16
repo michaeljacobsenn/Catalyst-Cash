@@ -36,8 +36,8 @@ beforeAll(async () => {
   await prepareFreshnessRuntime({ source: priorRuntime, output, exactTuple, applicationRoot,
     nodeModules: path.join(ROOT, "node_modules") });
   options = { applicationRoot, implementationRoot: ROOT, candidateRoot: path.join(output, "runtime"), exactTuple,
-    basisManifestFile: path.join(Q, "current341-reconciled-c701", "manifest.json"),
-    basisTupleFile: path.join(Q, "current341-reconciled-c701", "local-maintenance-inputs.json"), root,
+    basisManifestFile: path.join(Q, "current341-reconciled-9c344b-C120", "manifest.json"),
+    basisTupleFile: path.join(Q, "current341-reconciled-9c344b-C120", "local-maintenance-inputs.json"), root,
     at: new Date(Date.now() - 1000).toISOString() };
   basisBefore.push(fs.readFileSync(options.basisManifestFile), fs.readFileSync(options.basisTupleFile));
   result = await buildCurrent341TestDerivative(options);
@@ -77,7 +77,7 @@ it("default selector generator retains strict operational successor checks", () 
   assert.match(value.content, /await validateSuccessorPilotManifest\(manifest\)/);
   assert.doesNotMatch(value.content, /validateGeneratedCurrent341TestDerivative/);
 });
-mountedIt("authenticates current341 c701 and new runtime while preserving builder/evidence/expired provenance and full884", () => {
+mountedIt("authenticates current341 9c344b and new runtime while preserving builder/evidence/expired provenance and full884", () => {
   const m = result.manifest, original = JSON.parse(basisBefore[0]);
   assert.equal(m.preparationQualification.builder, original.preparationQualification.builder);
   assert.equal(m.preparedAt, original.preparedAt); assert.deepEqual(m.selectedRecords, original.selectedRecords);
