@@ -136,6 +136,10 @@ mountedIt("generated selector/bootstrap reconstructs and stages an inert disable
     ["scripts/disposable-option-b-installation-contract.mjs", contract.content]]) {
     const file = path.join(ROOT, name); assert.equal(fs.existsSync(file), false);
     scanGeneratedContent(name, text); fs.writeFileSync(file, text, { flag: "wx", mode: 0o600 }); ownedGenerated.push(file);
+    const report = JSON.parse(execFileSync("trestle", ["scan", file, "--skip-vcs-ignored=false",
+      "--auto-excludes=false", "--output-format=json"], { encoding: "utf8" }));
+    assert.equal(report.summary.scannedFileCount, 1); assert.equal(report.summary.totalCount, 0);
+    assert.deepEqual(report.diagnostics, []);
   }
   const manifestFile = path.join(root, "manifest.json"); fs.writeFileSync(manifestFile, result.bytes, { mode: 0o600 });
   bootstrapPins = { implementationRoot: ROOT, applicationRoot, candidateRoot: options.candidateRoot,
