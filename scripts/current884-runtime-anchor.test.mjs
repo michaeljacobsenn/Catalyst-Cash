@@ -271,7 +271,7 @@ it.runIf(mounted)("original production capture/launcher/accounting evaluates act
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 120000);
 
-it.runIf(mounted)("native renewal assembles a NEW metered FULL with original custody reader registration and intake", () => {
+it.runIf(mounted)("native renewal and readonly observer resolve the original current341 selected two records", () => {
   canary();
   try {
     const priorStarts = fs.readFileSync(original.data.descriptor.ledgerPath, "utf8").trim().split("\n")
@@ -292,6 +292,14 @@ it.runIf(mounted)("native renewal assembles a NEW metered FULL with original cus
     assert.equal(receipt.readerAccepted, true); assert.equal(receipt.bindingCount, 2);
     assert.equal(receipt.nativeAccounting.recordDenominator, 341); assert.equal(receipt.nativeAccounting.eligibleRecordCount, 2);
     assert.equal(receipt.nativeAccounting.unavailableRecordCount, 339); assert.equal(receipt.G3Qualified, false);
+    assert.equal(receipt.readonlySelected.recordDenominator, 341);
+    assert.deepEqual(receipt.readonlySelected.recordIds.slice().sort(), [
+      "rewards-card:onepay-cashrewards-world-mastercard", "rewards-card:paypal-cashback-mastercard",
+    ]);
+    assert.match(receipt.readonlySelected.observationCanonicalHash, /^[a-f0-9]{64}$/);
+    assert.equal(receipt.readonlySelected.executionAuthority, false); assert.equal(receipt.readonlySelected.claimAllowed, false);
+    assert.equal(receipt.readonlySelected.authenticatedProductionProvider, false);
+    assert.equal(receipt.readonlySelected.liveCurrentnessQualified, false);
     assert.equal(receipt.authorizedStarts, 0);
     assert.ok(fs.readFileSync(original.data.descriptor.ledgerPath).subarray(0, opening.length).equals(opening));
   } finally { fs.rmSync(root + "-forbidden.txt"); }

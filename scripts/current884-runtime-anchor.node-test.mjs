@@ -280,6 +280,22 @@ if (c.role === "scoped-driver") {
         assert.equal(compiled.accounting.recordDenominator, 341);
         assert.equal(compiled.accounting.eligibleRecordCount, 2);
         assert.equal(compiled.accounting.unavailableRecordCount, 339);
+        const { inspectPilotReadonlySelectedContext } = await import("./freshness-pilot-readonly-selected-context.mjs");
+        const observed = await inspectPilotReadonlySelectedContext({ stateRoot: a.stateRoot,
+          nativeRuntimeRoot: a.nativeTestVerifier.root, watcherRuntimePackageRootHash: a.runtimeRootHash,
+          ...trustPolicies(a.watcherEnvironment) });
+        assert.equal(observed.registration.recordDenominator, 341);
+        assert.deepEqual(observed.selected.map(row => row.recordId).sort(), [...descriptor.cohort.recordIds].sort());
+        assert.equal(observed.selected.length, 2); assert.equal(Object.isFrozen(observed), true);
+        assert.equal(observed.executionAuthority, false); assert.equal(observed.claimAllowed, false);
+        assert.equal(observed.authenticatedProductionProvider, false); assert.equal(observed.liveCurrentnessQualified, false);
+        const readonlySelected = { recordDenominator: observed.registration.recordDenominator,
+          recordIds: observed.selected.map(row => row.recordId), observationCanonicalHash: observed.observationCanonicalHash,
+          nativeRuntimeManifestSha256: observed.nativeRuntimeManifestSha256, databaseSnapshot: observed.databaseSnapshot,
+          executionAuthority: observed.executionAuthority, claimAllowed: observed.claimAllowed,
+          authenticatedProductionProvider: observed.authenticatedProductionProvider,
+          liveCurrentnessQualified: observed.liveCurrentnessQualified };
+
         assert.deepEqual(fs.readFileSync(a.ledgerPath), promotionBefore);
         console.log("CURRENT884_ORIGINAL_NATIVE_ASSEMBLY " + JSON.stringify({ implementationCommit: c.tuple.implementation.commit,
           applicationCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest,
@@ -287,7 +303,7 @@ if (c.role === "scoped-driver") {
           executingTestDataOverlay: c.runtimeOverlay, nativeGuardLedgerIdentity: c.nativeGuardLedgerIdentity,
           beforeStarts: before.starts, afterStarts: after.starts,
           meteredAttemptId: renewal.meteredAttemptId, releaseId: anchor.receipt.releaseId,
-          bindingCount: 2, readerAccepted: true, promotionStatus: promoted.status, nativeAccounting: compiled.accounting,
+          bindingCount: 2, readerAccepted: true, promotionStatus: promoted.status, nativeAccounting: compiled.accounting, readonlySelected,
           sourceMachineCurrentness: "UNQUALIFIED_STRUCTURAL_BASELINE_STATUS_PROBATION_POLICY_LIFECYCLE_DEBT",
           actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0, counted: false,
           Q1Qualified: false, G2SourceCLIQualified: false, scopedQualified: false, G3Qualified: false }));
