@@ -26,7 +26,7 @@ import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
 import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
-import { assertPilotTestDayConfinement, readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
+import { assertPilotTestDayConfinement, inspectPilotTestDayOwnership, readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { inspectPilotPreclaimReadiness } from "./freshness-pilot-preclaim-readiness.mjs";
 
 const fail = (code, detail) => {
@@ -44,7 +44,7 @@ function refused(stoppedAt, detail) {
  * pinnedKeys, allowGenerated }` — used only with an INACTIVE configuration inside the temporary
  * directory (the renewal enforces both); the process entry never passes it.
  */
-export async function runPilotDailyCycleCommand({ root, supervisor = null, workerStatus = null, tick = null, qualification = null }) {
+export async function runPilotDailyCycleCommand({ root, supervisor = null, workerStatus = null, tick = null, qualification = null, dayOwnership = null }) {
   const config = readAnchorRenewalConfiguration(root);
   if (!qualification && config.activation !== "ACTIVE") {
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
@@ -55,8 +55,9 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   }
   assertPilotTestDayConfinement(config, qualification);
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");
+  if (dayOwnership !== null) inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification, route: "DAILY" });
   const dayState = readPilotDayState(config);
-  if (!dayState.newDayAllowed) return Object.freeze({ ...refused("PILOT_DAY_" + dayState.state, dayState.action), dayState });
+  if (!dayState.newDayAllowed && dayOwnership === null) return Object.freeze({ ...refused("PILOT_DAY_" + dayState.state, dayState.action), dayState });
   const { module, checkout } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof module.bindAnchorRenewalEnvironment !== "function" || typeof module.bindDailyCycleEnvironment !== "function") {
     fail("PILOT_ENVIRONMENT_MODULE_INVALID", "the environment module binds neither the renewal nor the day");
@@ -66,7 +67,7 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const environment = await module.bindAnchorRenewalEnvironment({ config, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt, captureLaunch: qualification.captureLaunch } : null });
   try {
-    const receipt = await runRecordedPilotDay({ config, qualification, execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
+    const receipt = await runRecordedPilotDay({ config, qualification, dayOwnership, execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation: cycle.allocation,
       renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256, dayOwnership,
         qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null }),

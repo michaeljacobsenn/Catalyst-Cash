@@ -5,6 +5,10 @@ import path from "node:path";
 import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
+import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature } from "./freshness-k1-presence.mjs";
+import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
+import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -88,6 +92,124 @@ const decision = (state, action, paths, evidence = {}) => Object.freeze({
 });
 
 
+
+const k1Challenges = new WeakMap();
+const k1Fields = ["stageDigest", "manifestDigest", "tupleDigest", "authorityDigest", "floorDigest",
+  "sourceWindowDigest", "implementationCommit", "protectedContextDigest"];
+function k1Data(value, fields) {
+  if (!plain(value) || types.isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype) fail("DAY_K1_DATA_REQUIRED");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (Reflect.ownKeys(descriptors).length !== fields.length || !fields.every(key =>
+    descriptors[key]?.enumerable && Object.hasOwn(descriptors[key], "value"))) fail("DAY_K1_DATA_REQUIRED");
+  return Object.freeze(Object.fromEntries(fields.map(key => [key, descriptors[key].value])));
+}
+function k1Identity(config) {
+  return [config.stateRoot, config.ledgerPath].map(file => {
+    const stat = fs.lstatSync(file);
+    return [file, stat.dev, stat.ino, stat.uid, stat.mode];
+  });
+}
+function k1Ledger(config) {
+  assertPilotTestDayConfinement(config, {});
+  const named = fs.lstatSync(config.ledgerPath);
+  const fd = fs.openSync(config.ledgerPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const before = fs.fstatSync(fd);
+    if (!before.isFile() || before.uid !== process.getuid() || (before.mode & 0o077) !== 0
+      || before.nlink !== 1 || before.size > 4 * 1024 * 1024
+      || before.ino !== named.ino || before.dev !== named.dev || fs.realpathSync(config.ledgerPath) !== config.ledgerPath)
+      fail("DAY_K1_LEDGER_CHANGED");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd), current = fs.lstatSync(config.ledgerPath);
+    if ([after, current].some(row => row.ino !== before.ino || row.dev !== before.dev || row.size !== before.size
+      || row.mtimeMs !== before.mtimeMs || row.ctimeMs !== before.ctimeMs || row.nlink !== 1 || row.mode !== before.mode))
+      fail("DAY_K1_LEDGER_CHANGED");
+    return bytes;
+  } finally { fs.closeSync(fd); }
+}
+/** TEST protocol only: declared protected-context projection is not a production authority witness. */
+export function preparePilotK1TestChallenge(input) {
+  const { config, qualification, context, route } = k1Data(input, ["config", "qualification", "context", "route"]);
+  const stable = assertPilotTestDayConfinement(config, qualification), projection = k1Data(context, k1Fields);
+  if (stable.signingPath !== "K1_SUPERVISED" || !["DAILY", "STANDALONE_ANCHOR"].includes(route)) fail("DAY_K1_ROUTE");
+  for (const field of k1Fields) if (typeof projection[field] !== "string"
+    || !(field === "implementationCommit" ? /^[a-f0-9]{40}$/ : /^[a-f0-9]{64}$/).test(projection[field])) fail("DAY_K1_CONTEXT");
+  const descriptors = Object.getOwnPropertyDescriptors(config);
+  const metering = Object.fromEntries(["expectedSourceCount", "expectedHosts", "maximumStarts"].map(key => {
+    const entry = descriptors[key];
+    if (!entry?.enumerable || !Object.hasOwn(entry, "value")) fail("DAY_K1_METERING_POLICY");
+    return [key, entry.value];
+  }));
+  if (metering.expectedSourceCount !== 2 || metering.maximumStarts !== 4 || !Array.isArray(metering.expectedHosts)
+    || types.isProxy(metering.expectedHosts) || metering.expectedHosts.length !== 2) fail("DAY_K1_METERING_POLICY");
+  const hosts = Object.getOwnPropertyDescriptors(metering.expectedHosts);
+  if (Reflect.ownKeys(hosts).sort().join() !== "0,1,length" || ![0, 1].every(index =>
+    hosts[index]?.enumerable && Object.hasOwn(hosts[index], "value") && typeof hosts[index].value === "string"))
+    fail("DAY_K1_METERING_POLICY");
+  metering.expectedHosts = Object.freeze([hosts[0].value, hosts[1].value]);
+  const ownedContext = Object.freeze({ domain: "K1_CANONICAL_DAY_TEST_ONLY", ...stable, route,
+    projection, identity: k1Identity(stable), ledgerPrefixSha256: hash(k1Ledger(stable)), metering });
+  const now = new Date();
+  const challenge = validateK1PresenceChallenge({ schemaVersion: 2, type: "pilot-k1-presence-challenge",
+    purpose: "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", signingPath: stable.signingPath,
+    scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", civilDate: civilDateOf(now),
+    ownerPrincipalId: stable.ownerPrincipalId, ownerEpoch: stable.ownerEpoch, configSha256: stable.configSha256,
+    ...Object.fromEntries(k1Fields.filter(key => key !== "protectedContextDigest").map(key => [key, projection[key]])),
+    contextDigest: hash(canonicalCatalogJson(ownedContext)), nonce: crypto.randomBytes(32).toString("hex"),
+    appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 20 * 60000).toISOString() }, now);
+  const challengeHandle = Object.freeze({});
+  k1Challenges.set(challengeHandle, { config: stable, route, ownedContext, challenge, attempted: false });
+  return Object.freeze({ challengeHandle, challenge, executionAuthority: false, humanPresenceQualified: false, claimAllowed: false });
+}
+/** Genuine TEST signature -> the original exclusive canonical claim, never production permission. */
+export async function claimPilotK1TestDay(input) {
+  const { challengeHandle, receiptBytes, pinnedKeys } = k1Data(input, ["challengeHandle", "receiptBytes", "pinnedKeys"]);
+  const prepared = k1Challenges.get(challengeHandle);
+  if (!prepared || prepared.attempted) fail("DAY_K1_CHALLENGE_REQUIRED");
+  const pins = k1Data(pinnedKeys, [K1_TOUCHID_KEY_ID]);
+  if (typeof pins[K1_TOUCHID_KEY_ID] !== "string" || typeof receiptBytes !== "string"
+    || Buffer.byteLength(receiptBytes) > 4096) fail("DAY_K1_RECEIPT_REQUIRED");
+  const receipt = JSON.parse(receiptBytes);
+  if (canonicalCatalogJson(receipt) !== receiptBytes) fail("DAY_K1_CANONICAL_RECEIPT");
+  const checked = await inspectK1PresenceSignature({ receipt, expectedChallenge: prepared.challenge, now: new Date(), pinnedKeys: pins });
+  if (!checked.valid) fail("DAY_K1_SIGNATURE_REFUSED");
+  validateK1PresenceChallenge(prepared.challenge, new Date());
+  if (prepared.attempted || json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
+    || hash(k1Ledger(prepared.config)) !== prepared.ownedContext.ledgerPrefixSha256) fail("DAY_K1_CONTEXT_CHANGED");
+  prepared.attempted = true; // Failed/ambiguous exclusive persistence never reopens this challenge.
+  const k1 = { type: "pilot-K1-TEST-claim-evidence", ownedContext: prepared.ownedContext,
+    challenge: prepared.challenge, receipt, receiptSha256: hash(receiptBytes),
+    publicKeySpki: pins[K1_TOUCHID_KEY_ID], executionAuthority: false, humanPresenceQualified: false };
+  return createTestDayClaim({ config: prepared.config, qualification: {}, route: prepared.route,
+    expectedCivilDate: prepared.challenge.civilDate, k1 });
+}
+function validK1Claim(value, config) {
+  const evidence = value.k1;
+  try {
+    const challenge = validateK1PresenceChallenge(evidence.challenge);
+    return evidence.type === "pilot-K1-TEST-claim-evidence" && evidence.executionAuthority === false
+      && evidence.humanPresenceQualified === false && hash(canonicalCatalogJson(evidence.receipt)) === evidence.receiptSha256
+      && Object.entries(challenge).every(([key, item]) => evidence.receipt[key] === item)
+      && challenge.contextDigest === hash(canonicalCatalogJson(evidence.ownedContext))
+      && evidence.ownedContext.stateRoot === config.stateRoot && evidence.ownedContext.ledgerPath === config.ledgerPath
+      && challenge.configSha256 === config.configSha256 && challenge.appSnapshotCommit === config.appSnapshotCommit
+      && challenge.ownerPrincipalId === config.ownerPrincipalId && challenge.ownerEpoch === config.ownerEpoch
+      && challenge.civilDate === value.civilDate && evidence.ownedContext.route === value.route;
+  } catch { return false; }
+}
+/** Bind the already verified single published FULL to this claim; original metering checks stay authoritative. */
+export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
+  const owner = liveOwner(handle);
+  if (!owner.value.k1) return null;
+  if (!owner.anchorClaimSha256 || owner.meteredAttemptId !== null
+    || typeof attemptId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attemptId)) fail("DAY_K1_METERED_ATTEMPT");
+  const context = owner.value.k1.ownedContext;
+  assertAnchorCaptureMetered({ ledgerPath: owner.config.ledgerPath, beforeBytesSha256: context.ledgerPrefixSha256, ...context.metering });
+  owner.meteredAttemptId = attemptId;
+  owner.meteredLedgerSha256 = hash(k1Ledger(owner.config));
+  return Object.freeze({ attemptId, executionAuthority: false });
+}
+
 const owners = new WeakMap();
 const ownerKeys = ["activation", "stateRoot", "ledgerPath", "configSha256", "appSnapshotCommit",
   "ownerEpoch", "ownerPrincipalId", "signingPath"];
@@ -128,7 +250,8 @@ function ownershipContext(config, civilDate, route) {
 }
 function versionedClaim(value, config, civilDate) {
   return Object.entries(ownershipContext(config, civilDate, value.route)).every(([key, item]) => value[key] === item)
-    && value.schemaVersion === 2 && value.type === "pilot-cycle-day-claim"
+    && (value.schemaVersion === 2 && !Object.hasOwn(value, "k1") || value.schemaVersion === 3 && validK1Claim(value, config))
+    && value.type === "pilot-cycle-day-claim"
     && ["DAILY", "STANDALONE_ANCHOR"].includes(value.route) && value.scope === "TEST_OWNERSHIP_ONLY"
     && /^[a-f0-9-]{36}$/.test(value.claimToken ?? "") && value.pid > 0 && Number.isSafeInteger(value.pid)
     && value.ownershipContextSha256 === hash(json(ownershipContext(config, civilDate, value.route)))
@@ -144,13 +267,16 @@ function prepareDayDirectories(files) {
 }
 /** Returns an in-memory identity only after the one shared day file is durable. */
 export function claimPilotTestDay({ config, qualification, route, expectedCivilDate = null }) {
+  return createTestDayClaim({ config, qualification, route, expectedCivilDate });
+}
+function createTestDayClaim({ config, qualification, route, expectedCivilDate = null, k1 = null }) {
   const stable = assertPilotTestDayConfinement(config, qualification);
   if (!["DAILY", "STANDALONE_ANCHOR"].includes(route)) fail("DAY_ROUTE_INVALID");
   const started = new Date(), files = locations(stable, started);
   if (expectedCivilDate !== null && expectedCivilDate !== files.civilDate) fail("DAY_OWNERSHIP_EXPIRED");
   if (!readPilotDayState(stable, started).newDayAllowed) fail("DAY_ALREADY_OWNED");
   prepareDayDirectories(files);
-  const value = { schemaVersion: 2, type: "pilot-cycle-day-claim", ...ownershipContext(stable, files.civilDate, route),
+  const value = { schemaVersion: k1 ? 3 : 2, ...(k1 ? { k1 } : {}), type: "pilot-cycle-day-claim", ...ownershipContext(stable, files.civilDate, route),
     ownershipContextSha256: hash(json(ownershipContext(stable, files.civilDate, route))),
     claimToken: crypto.randomUUID(), pid: process.pid, claimedAt: started.toISOString(),
     executionAuthority: false, humanPresenceQualified: false, claimAllowed: false };
@@ -159,7 +285,7 @@ export function claimPilotTestDay({ config, qualification, route, expectedCivilD
   if (json(claim.value) !== json(value)) fail("DAY_CLAIM_CHANGED");
   const handle = Object.freeze({});
   owners.set(handle, { config: stable, files, claimSha256: claim.sha256, value, active: true,
-    anchorConsumed: false, anchorClaimSha256: null });
+    anchorConsumed: false, anchorClaimSha256: null, cycleConsumed: false, meteredAttemptId: null });
   return handle;
 }
 function liveOwner(handle) {
@@ -174,7 +300,14 @@ function liveOwner(handle) {
 function ownerAssociation(owner) {
   return Object.freeze({ canonicalClaimSha256: owner.claimSha256, claimToken: owner.value.claimToken,
     ownershipContextSha256: owner.value.ownershipContextSha256, route: owner.value.route,
-    scope: "TEST_OWNERSHIP_ONLY", executionAuthority: false });
+    scope: "TEST_OWNERSHIP_ONLY", executionAuthority: false, ...(owner.value.k1 ? {
+      k1ReceiptSha256: owner.value.k1.receiptSha256, k1ContextDigest: owner.value.k1.challenge.contextDigest,
+      k1Nonce: owner.value.k1.challenge.nonce } : {}) });
+}
+export function inspectPilotTestDayOwnership({ handle, config, qualification, route }) {
+  const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
+  if (json(stable) !== json(owner.config) || owner.value.route !== route) fail("DAY_OWNERSHIP_FOREIGN");
+  return ownerAssociation(owner);
 }
 export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
   const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
@@ -199,13 +332,23 @@ function validSubclaim(subclaim, claim, claimSha256, config) {
     && value.dayOwnership?.claimToken === claim.claimToken
     && value.dayOwnership?.ownershipContextSha256 === claim.ownershipContextSha256
     && value.dayOwnership?.route === claim.route && value.dayOwnership?.scope === "TEST_OWNERSHIP_ONLY"
-    && value.dayOwnership?.executionAuthority === false;
+    && value.dayOwnership?.executionAuthority === false && (!claim.k1
+      || value.dayOwnership.k1ReceiptSha256 === claim.k1.receiptSha256
+        && value.dayOwnership.k1ContextDigest === claim.k1.challenge.contextDigest && value.dayOwnership.k1Nonce === claim.k1.challenge.nonce);
 }
-export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSha256, civilDate }) {
+export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSha256, civilDate, attemptId = null, binding = null }) {
   const owner = liveOwner(handle);
   if (!owner.anchorConsumed || !owner.anchorClaimSha256 || journalRoot !== owner.files.journal
     || configSha256 !== owner.config.configSha256 || civilDate !== owner.files.civilDate)
     fail("DAY_SIGNING_OWNERSHIP_INVALID");
+  if (owner.value.k1) {
+    validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+    if (attemptId !== owner.meteredAttemptId || attemptId === null
+      || binding?.surfaceId !== "REWARDS_CATALOG"
+      || !A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds.includes(binding?.recordId)
+      || hash(k1Ledger(owner.config)) !== owner.meteredLedgerSha256
+      || json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_SIGNING_CONTEXT_CHANGED");
+  }
   directory(owner.files.anchors);
   const subclaim = read(path.join(owner.files.anchors, civilDate + ".claim.json"));
   if (subclaim?.sha256 !== owner.anchorClaimSha256
@@ -303,21 +446,29 @@ function refused(state) {
 }
 
 /** The production command supplies its bound executor; this journal supplies no authority or credentials. */
-export async function runRecordedPilotDay({ config, execute, qualification = null }) {
+export async function runRecordedPilotDay({ config, execute, qualification = null, dayOwnership = null }) {
+  if (dayOwnership !== null) {
+    if (!qualification) fail("DAY_TEST_OWNERSHIP_REQUIRED");
+    inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification, route: "DAILY" });
+  }
   if (typeof execute !== "function") fail("DAY_EXECUTOR_REQUIRED");
   if (qualification) assertPilotTestDayConfinement(config, qualification);
   else if (config.activation !== undefined) fail("DAY_TEST_OWNERSHIP_REQUIRED");
   const started = new Date();
   const files = locations(config, started);
   const state = readPilotDayState(config, started);
-  if (!state.newDayAllowed) return refused(state);
+  if (!state.newDayAllowed && dayOwnership === null) return refused(state);
   prepareDayDirectories(files);
   const common = { schemaVersion: 1, civilDate: files.civilDate, configSha256: config.configSha256,
     appSnapshotCommit: config.appSnapshotCommit, ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch };
-  let dayOwnership = null;
   try {
-    if (qualification) dayOwnership = claimPilotTestDay({ config, qualification, route: "DAILY", expectedCivilDate: files.civilDate });
+    if (dayOwnership !== null) {
+      const owner = liveOwner(dayOwnership);
+      if (owner.cycleConsumed) fail("DAY_EXECUTION_ALREADY_CONSUMED");
+      owner.cycleConsumed = true;
+    } else if (qualification) dayOwnership = claimPilotTestDay({ config, qualification, route: "DAILY", expectedCivilDate: files.civilDate });
     else create(files.claim, { ...common, type: "pilot-cycle-day-claim", pid: process.pid, claimedAt: started.toISOString() });
+    if (dayOwnership !== null) liveOwner(dayOwnership).cycleConsumed = true;
   }
   catch (error) {
     if (!["EEXIST", "DAY_ALREADY_OWNED"].includes(error.code)) throw error;

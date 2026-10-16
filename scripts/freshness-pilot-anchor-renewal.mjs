@@ -580,6 +580,13 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {
+      if (signingOwnership.k1ReceiptSha256) {
+        const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
+        if (environment.latestPublishedFullAttemptId() !== meteredAttemptId || !Array.isArray(since)
+          || since.length !== 1 || since[0] !== meteredAttemptId
+          || environment.receiptAttemptId(approvedBinding?.sources?.[0]?.provenanceReceiptHash) !== meteredAttemptId)
+          fail("DAY_K1_METERED_RECEIPT_MISMATCH", "the signed claim must use its one original metered FULL attempt");
+      }
       const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
         row, binding: approvedBinding, dayOwnership });
       appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString(),
@@ -587,7 +594,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       if (readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256)
         fail("RENEWAL_CONFIGURATION_CHANGED", "configuration changed before TEST signer");
       ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
-        configSha256: config.configSha256, civilDate });
+        configSha256: config.configSha256, civilDate, attemptId: meteredAttemptId, binding: reservation.binding });
       const acknowledgement = await environment.recordJudgeSign({ binding: reservation.binding, index: request.index,
         recordContractHash: request.recordContractHash, bridge: request.bridge, approvedAt: request.approvedAt,
         proofAttemptId: meteredAttemptId });
@@ -664,6 +671,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
         if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
           fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
         }
+        ownership.bindPilotTestMeteredAttempt({ handle: dayOwnership, attemptId: meteredAttemptId });
         const inputs = await environment.assemblyInputs({ meteredAttemptId });
         if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
         // The snapshot, the instant and the signer are this function's, never the environment's.

@@ -129,7 +129,7 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
     || claim.civilDate !== data.civilDate || claim.configSha256 !== stable.configSha256 || claim.signingPath !== data.signingPath)
     fail("current process anchor claim does not bind signing");
   const ownership = claim.schemaVersion === 2
-    ? inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate }) : null;
+    ? inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate, attemptId: data.attemptId, binding: stable.binding }) : null;
   if (claim.schemaVersion === 1 && dayOwnership !== null) fail("legacy claim cannot adopt a live ownership handle");
   const history = readPrivate(path.join(journalRoot, "record-judge-signing.jsonl"), true);
   if (history?.length && history.at(-1) !== 10) fail("torn signing history is not zero");
@@ -162,6 +162,6 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
   createDurable(file, bytes);
   if (!readPrivate(path.join(days, data.civilDate + ".claim.json")).equals(claimBytes))
     fail("anchor claim changed after reservation; record stays burned");
-  if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate });
+  if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate, attemptId: data.attemptId, binding: stable.binding });
   return Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, dayOwnership: ownership, executionAuthority: false });
 }
