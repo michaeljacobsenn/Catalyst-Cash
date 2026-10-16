@@ -7,6 +7,8 @@
 // what is here is only the side effect and the refusal.
 import { isMainThread } from "node:worker_threads";
 import fs from "node:fs";
+import path from "node:path";
+import { createProspectiveFullCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { installAnchorStartCap, installChildAcquisitionAccounting, writeAccountingProof, ACCOUNTING_PROOF_VARIABLE,
   MAXIMUM_STARTS_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
 
@@ -27,6 +29,26 @@ const proofPath = process.env[ACCOUNTING_PROOF_VARIABLE];
 if (!proofPath) refuse("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED", ACCOUNTING_PROOF_VARIABLE + " is unset");
 // A failure below must stop the child: continuing would mean fetching outside the grant, which
 // is the one outcome this file exists to prevent. An uncaught rejection here does exactly that.
+const fullTestProfile = process.env.CC_PROSPECTIVE_FULL_TEST_PROFILE;
+if (fullTestProfile) {
+  const stat = fs.lstatSync(fullTestProfile);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
+    || (stat.mode & 0o077) || fs.realpathSync(fullTestProfile) !== fullTestProfile) refuse("FULL_TEST_PROFILE_REFUSED");
+  const profile = JSON.parse(fs.readFileSync(fullTestProfile, "utf8"));
+  if (Object.keys(profile).sort().join() !== "at,nativeRuntimeRoot,record,root"
+    || fullTestProfile !== path.join(profile.root, "full-window-TEST-profile.json")
+    || process.env.CC_ACQUISITION_LEDGER !== path.join(profile.root, "TEST-acquisition-ledger.jsonl")
+    || process.env[MAXIMUM_STARTS_VARIABLE] !== "4" || !isMainThread) refuse("FULL_TEST_PROFILE_REFUSED");
+  let time = Date.parse(profile.at);
+  if (!Number.isSafeInteger(time) || new Date(time).toISOString() !== profile.at) refuse("FULL_TEST_CLOCK_REFUSED");
+  const installation = await createProspectiveFullCaptureUnder({ root: profile.root, record: profile.record,
+    initialUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+    nativeRuntimeRoot: profile.nativeRuntimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+  writeAccountingProof(proofPath, { ledgerPath: process.env.CC_ACQUISITION_LEDGER,
+    campaign: "pilot-record-anchor-capture", accountingModule: process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE,
+    maximumStarts: 4, openingStarts: readAcquisitionLedger(process.env.CC_ACQUISITION_LEDGER).starts,
+    prospectiveFullTest: true, producerRoot: installation.runtimeRootHash });
+} else {
 const installation = await installChildAcquisitionAccounting(process.env);
 // The start allowance (G3). The first process records the ledger's opening count in its proof; a
 // worker or grandchild reads it back, so the whole child shares one allowance.
@@ -55,3 +77,4 @@ if (!claimed) {
   openingStarts = proof.openingStarts;
 }
 installAnchorStartCap({ installation, maximumStarts, openingStarts, proofPath });
+}

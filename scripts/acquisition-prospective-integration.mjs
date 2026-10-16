@@ -12,6 +12,7 @@ import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, resolveRecordedProspectiveWin
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, prospectiveTransportTarget,
   validateProspectiveTransportHop, validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
 import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
+import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
@@ -101,7 +102,10 @@ function journalState(file, binding, rows) {
   for (const line of bytes?.toString("utf8").split("\n").filter(Boolean) || []) {
     let event;
     try { event = JSON.parse(line); } catch { refuse("malformed journal"); }
-    const keys = event?.type === "REGISTRATION_OUTCOME" ? ["type", "at", "windowId", "recordSha256", "schemaVersion", "phase", "attemptId", "policySha256", "bodySha256", "byteLength", "receiptSha256", "error"]
+    const keys = event?.type === "ANCHOR_OUTCOME" ? ["type", "at", "windowId", "recordSha256", "schemaVersion", "phase", "attemptId", "policySha256", "bodySha256", "byteLength", "receiptSha256", "error", "sourceId", "runAttemptId", "documents"]
+      : event?.type === "ANCHOR_CONFIRMATION" ? ["type", "at", "windowId", "recordSha256", "attemptId", "schemaVersion"]
+      : event?.type === "ANCHOR_CLAIM" ? ["type", "at", "windowId", "recordSha256", "attemptId", "initialUrl", "phase", "schemaVersion", "sourceId", "runAttemptId"]
+      : event?.type === "REGISTRATION_OUTCOME" ? ["type", "at", "windowId", "recordSha256", "schemaVersion", "phase", "attemptId", "policySha256", "bodySha256", "byteLength", "receiptSha256", "error"]
       : event?.type === "HEADERS" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status", "location"]
       : event?.type === "RESPONSE_BODY" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status", "nextUrl", "bytesSha256", "byteLength", "complete"]
       : event?.type === "REGISTRATION_CLAIM" ? ["type", "at", "windowId", "recordSha256", "attemptId", "initialUrl", "phase", "schemaVersion"]
@@ -113,6 +117,24 @@ function journalState(file, binding, rows) {
     if (!Number.isFinite(at) || new Date(at).toISOString() !== item.at || at < state.lastAt
       || item.windowId !== binding.window.windowId || item.recordSha256 !== binding.recordSha256) refuse("foreign/rollback journal");
     state.lastAt = at;
+    if (item.type === "ANCHOR_CONFIRMATION") {
+      const claim = state.claims.get(item.attemptId);
+      if (!claim || claim.phase !== "anchor" || claim.done || state.pending || state.stopped
+        || item.schemaVersion !== 1 || claim.pass !== "FIRST_PASS" || claim.nextUrl !== null
+        || !claim.body?.complete || claim.body.status !== 200 || claim.ordinal !== 1)
+        refuse("confirmation exceeds the original source allowance or first pass did not settle");
+      claim.pass = "CONFIRMATION_PASS"; claim.nextUrl = claim.initialUrl; continue;
+    }
+    if (item.type === "ANCHOR_OUTCOME") {
+      const claim = state.claims.get(item.attemptId);
+      if (!claim || claim.phase !== "anchor" || state.pending || claim.outcome || item.schemaVersion !== 1
+        || item.phase !== "anchor" || item.sourceId !== claim.sourceId || item.runAttemptId !== claim.runAttemptId
+        || item.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || !Array.isArray(item.documents)
+        || item.documents.some(document => !claim.bodies.some(body => body.complete && body.status === 200
+          && body.pass === document.phase && body.bytesSha256 === document.bodySha256 && body.byteLength === document.byteLength)
+          || !/^[a-f0-9]{64}$/.test(document.receiptSha256))) refuse("anchor outcome association differs");
+      claim.done = true; claim.outcome = item; continue;
+    }
     if (item.type === "REGISTRATION_OUTCOME") {
       const claim = state.claims.get(item.attemptId);
       if (!claim || claim.phase !== item.phase || !claim.done || claim.outcome || item.schemaVersion !== 1
@@ -122,16 +144,20 @@ function journalState(file, binding, rows) {
         refuse("registration outcome association differs");
       claim.outcome = item; continue;
     }
-    if (["CLAIM", "REGISTRATION_CLAIM"].includes(item.type)) {
+    if (["CLAIM", "REGISTRATION_CLAIM", "ANCHOR_CLAIM"].includes(item.type)) {
       const phase = item.type === "CLAIM" ? "integration" : item.phase;
       if (item.type === "REGISTRATION_CLAIM" && (item.schemaVersion !== 1
         || !["registrationOnePay", "registrationPayPal"].includes(phase))) refuse("registration claim version/phase");
+      if (item.type === "ANCHOR_CLAIM" && (phase !== "anchor" || item.schemaVersion !== 1
+        || typeof item.sourceId !== "string" || !item.sourceId || typeof item.runAttemptId !== "string" || !item.runAttemptId))
+        refuse("anchor source/run identity required");
       const owner = phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
       prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
       state.targets.add(owner);
-      state.claims.set(item.attemptId, { phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false });
+      state.claims.set(item.attemptId, { phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false,
+        ...(phase === "anchor" ? { sourceId: item.sourceId, runAttemptId: item.runAttemptId, pass: "FIRST_PASS", bodies: [] } : {}) });
     } else if (item.type === "REQUEST") {
       const row = item.record, claim = state.claims.get(row?.acquisition?.attemptId), meta = row?.acquisition;
       if (state.pending || state.stopped || !claim || claim.done || !meta || item.at !== row.at
@@ -169,8 +195,9 @@ function journalState(file, binding, rows) {
             || (!item.complete && (item.nextUrl !== null || item.bytesSha256 !== null || item.byteLength !== null)))
             refuse("body settlement differs from observed headers");
           claim.body = item;
+          if (claim.phase === "anchor") claim.bodies.push({ ...item, pass: claim.pass });
         } else if (item.type !== "RESPONSE") refuse("foreign body settlement");
-        claim.nextUrl = item.nextUrl; claim.done = item.nextUrl === null; state.pending = null;
+        claim.nextUrl = item.nextUrl; claim.done = claim.phase !== "anchor" && item.nextUrl === null; state.pending = null;
       }
     }
   }
@@ -178,7 +205,7 @@ function journalState(file, binding, rows) {
   return state;
 }
 const metaFields = meta => ({ phase: meta.phase, initialUrl: meta.initialUrl, url: meta.url, method: meta.method, ordinal: meta.ordinal });
-const campaignFor = (windowId, initialUrl, phase = "integration") => phase === "integration"
+const campaignFor = (windowId, initialUrl, phase = "integration") => phase === "anchor" ? "pilot-record-anchor-capture" : phase === "integration"
   ? "prospective-integration/v1:" + windowId + ":" + digest(initialUrl)
   : "prospective-registration/v1:" + windowId + ":" + digest(phase + "\\n" + initialUrl);
 
@@ -228,6 +255,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const claim = state.claims.get(attemptId);
     if ((!claim && state.targets.has(phase + "\\n" + initialUrl)) || claim?.done) refuse("target already attempted");
     const ordinal = (claim?.ordinal || 0) + 1, url = claim?.nextUrl || initialUrl;
+    if (phase === "anchor" && claim && !claim.nextUrl) refuse("explicit original confirmation required");
     if (expectedUrl !== undefined && expectedUrl !== url) refuse("producer URL differs before DNS");
     const hop = validateProspectiveTransportHop({ phase, initialUrl, url, method: target.method, ordinal });
     const rows = committed.records.slice(binding.window.baselineLines).filter(row => row.type === "START" && row.acquisition);
@@ -247,8 +275,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (services.validateRecord(record) === null) refuse("invalid internally generated START");
     pendingAppend(ledgerPath, bytes, record);
     const base = { at, windowId: binding.window.windowId, recordSha256: binding.recordSha256 };
-    if (!claim) appendEvent(journalPath, { type: registration ? "REGISTRATION_CLAIM" : "CLAIM", ...base, attemptId, initialUrl,
-      ...(registration ? { phase, schemaVersion: 1 } : {}) });
+    if (!claim) appendEvent(journalPath, { type: registration?.anchor ? "ANCHOR_CLAIM" : registration ? "REGISTRATION_CLAIM" : "CLAIM", ...base, attemptId, initialUrl,
+      ...(registration ? { phase, schemaVersion: 1 } : {}),
+      ...(registration?.anchor ? { sourceId: registration.sourceId, runAttemptId: registration.runAttemptId } : {}) });
     appendEvent(journalPath, { type: "REQUEST", ...base, record });
     services.appendRecord(ledgerPath, record);
     return record;
@@ -315,71 +344,31 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       byteLength: body?.byteLength ?? null, complete: Boolean(body) });
     return Boolean(body?.nextUrl && !nextUrl);
   });
-  const runRegistration = async guard => {
-    const identity = Object.freeze({});
-    let finalBody = null;
-    const scheduler = async (hostname, operation, metadata) => {
-      if (!registration.contextMatches(identity) || typeof operation !== "function"
-        || typeof metadata?.registrationUrl !== "string") refuse("original registration context required");
-      let record;
-      for (;;) {
-        try { record = admitHop(metadata.registrationUrl); break; }
-        catch (error) {
-          if (error.code !== "ACQUISITION_WINDOW_PACING_REQUIRED") throw error;
-          await configuration.wait(5000);
-        }
-      }
-      if (hostname !== record.host) refuse("original hostname differs");
-      const slot = { attemptId, index: record.acquisition.ordinal, hostname: record.host, consumed: false, closed: false };
-      let settled = false; finalBody = null;
-      try {
-        return await services.runAdmission(slot, { url: record.acquisition.url, method: "GET", profile: "registration-body",
-          onHeaders: headers => registrationHeaders(record, headers),
-          contextMatches: () => registration.contextMatches(identity) }, async () => {
-          const hop = await operation();
-          if (guard.violations().length || !slot.consumed) refuse("body dispatch not consumed");
-          const body = services.registrationBody(slot, hop);
-          settled = true; finalBody = body;
-          if (registrationFinish(record, body)) refuse("registration redirect cap/host/STOP");
-          return hop;
-        });
-      } catch (error) {
-        if (!settled && !fs.existsSync(ledgerPath + ".lock")) registrationFinish(record);
-        throw error;
-      } finally { slot.closed = true; }
-    };
-    let citation = null, error = null;
-    try { citation = await registration.run(identity, scheduler); }
-    catch (caught) { error = caught; }
-    if (fs.existsSync(ledgerPath + ".lock")) throw error || new Error("registration persistence uncertain");
-    inLock(() => {
-      const { binding, state, observedAt } = snapshot(), claim = state.claims.get(attemptId);
-      if (!claim) { if (error) throw error; refuse("registration did not claim"); }
-      if (state.pending) refuse("registration body uncertainty retained");
-      if (citation && (!finalBody || citation.contentHash !== finalBody.bytesSha256 || citation.byteLength !== finalBody.byteLength))
-        refuse("genuine receipt/body association differs");
+  const confirmPass = pass => {
+    if (!registration?.anchor || pass !== "CONFIRMATION_PASS") refuse("original confirmation identity required");
+    return inLock(() => {
+      registration.verify(); const { binding, state, observedAt } = snapshot(), claim = state.claims.get(attemptId);
+      if (!claim || state.pending || state.stopped || claim.done || claim.pass !== "FIRST_PASS"
+        || claim.nextUrl !== null || claim.ordinal !== 1 || !claim.body?.complete || claim.body.status !== 200)
+        refuse("confirmation exceeds original two-START source allowance");
       journalUncertain();
-      appendEvent(journalPath, { type: "REGISTRATION_OUTCOME", schemaVersion: 1, at: new Date(observedAt).toISOString(),
-        windowId: binding.window.windowId, recordSha256: binding.recordSha256, phase, attemptId,
-        policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, bodySha256: finalBody?.bytesSha256 || null,
-        byteLength: finalBody?.byteLength ?? null, receiptSha256: citation?.receiptHash || null,
-        error: error ? String(error.code || error.message) : null });
+      appendEvent(journalPath, { type: "ANCHOR_CONFIRMATION", schemaVersion: 1,
+        at: new Date(observedAt).toISOString(), windowId: binding.window.windowId, recordSha256: binding.recordSha256, attemptId });
     });
-    if (error) throw error;
-    return Object.freeze({ citation, startsAdmitted: finalBody ? snapshot().state.claims.get(attemptId).ordinal : 0,
-      actualSourceAuthority: false });
   };
   const capture = Object.freeze({ permitType: permit.type, method: target.method, async run() {
     if (invoked) refuse("one invocation per permit");
     invoked = true;
-    const guard = installSharedAdmittedTransportGuard({ label: "prospective-integration",
+    const guard = registration?.guard || installSharedAdmittedTransportGuard({ label: "prospective-integration",
       codes: { unadmitted: "ACQUISITION_WINDOW_TRANSPORT_REFUSED", concurrent: "ACQUISITION_WINDOW_CONCURRENT" },
       inProcessOnly: qualification, registrationServices: registration ? services : null });
     let release = () => {};
     let last = null, redirectCount = 0; const redirectHosts = [];
     try {
-      release = services.registerScheduler();
-      if (registration) return await runRegistration(guard);
+      if (!registration?.guard) release = services.registerScheduler();
+      if (registration) return await runProspectiveBody({ guard, services, registration, configuration, attemptId, phase,
+        initialUrl, ledgerPath, admitHop, registrationHeaders, registrationFinish, inLock, snapshot, journalUncertain,
+        appendEvent, policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, refuse, confirmPass });
       for (;;) {
         let record;
         for (;;) {
@@ -409,7 +398,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
           startsAdmitted: redirectHosts.length, actualSourceAuthority: !qualification });
         redirectCount += 1;
       }
-    } finally { release(); guard.restore(); permits.delete(permit); }
+    } finally { release(); if (!registration?.guard) guard.restore(); permits.delete(permit); }
   } });
   return capture;
 }

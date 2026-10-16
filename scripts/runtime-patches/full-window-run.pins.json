@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "type": "inactive-original-full-window-run",
+  "inputRootHash": "de863ba273fa524316c16f261854138c0ae18a217ba6a8eceb44758279df63b6",
+  "outputRootHash": "e3b097130af5f35a2ba60809d7761e8377ae902650e193fb5c7a8b55590fb64b",
+  "nativeTransportLineage": {
+    "before": "17f6117cbddcdfacaa3a6da918aca40fde2a01d2c0c153c968fc69d606b1f0fc",
+    "after": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059"
+  },
+  "files": {
+    "run.mjs": {
+      "before": "3c1070e251b5868ec00b48d4758e4d26853bb2ebd9700703318f475bb12b4dca",
+      "after": "a38c009434ce465c69a066f92252aa7bd5fa05c06da294dc48f3fe7f8d2f4762"
+    },
+    "lib/secure-transport.mjs": {
+      "before": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059",
+      "after": "4df6b64795a5e233cd5fecee34ec658a7f0ae3ea06a1d3ca14715e0f536f178e"
+    }
+  }
+}
+
