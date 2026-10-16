@@ -310,6 +310,44 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
   }
   return { bytes, a, needsGenesis };
 }
+// Read-only structural observation; signatures, floor, custody and execution remain separate gates.
+export async function readExecutableSelectionContext(root) {
+  root = rootPath(root);
+  const rootIdentity = fs.lstatSync(root, { bigint: true });
+  const capture = file => {
+    const bytes = readRegular(file), stat = fs.lstatSync(file, { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)) fail('PROTECTED_CONTEXT_FILE_REQUIRED');
+    return { bytes, identity: ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'mode', 'uid', 'nlink'].map(key => String(stat[key])).join('|') };
+  };
+  const stable = (file, prior) => { const next = capture(file); if (prior.identity !== next.identity || !prior.bytes.equals(next.bytes)) fail('CONTEXT_CHANGED_DURING_READ'); };
+  if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
+  const pointerFile = path.join(root, 'current.json'), capturedPointer = capture(pointerFile), current = JSON.parse(capturedPointer.bytes);
+  if (!current || Object.keys(current).sort().join('|') !== ['stageDirectory', 'selectionHash', 'authorityFile', 'authorityHash', 'authorityBase64', 'previousBase64'].sort().join('|')
+    || ![current.stageDirectory, current.authorityFile].every(file => typeof file === 'string' && path.resolve(file) === file)) fail('PROTECTED_CONTEXT_POINTER_INVALID');
+  const capturedAuthority = capture(current.authorityFile), authority = JSON.parse(capturedAuthority.bytes);
+  if (!authority || authority.type !== 'governed-bounded-pilot-authorization' || !['SUPERVISED', 'OFFLINE_QUALIFICATION'].includes(authority.mode)
+    || (current.previousBase64 !== null && typeof current.previousBase64 !== 'string')) fail('PROTECTED_CONTEXT_AUTHORITY_INVALID');
+  const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
+  if (authority.mode === 'OFFLINE_QUALIFICATION') {
+    const parent = rootPath(path.dirname(current.authorityFile));
+    if (!parent.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || !parent.split(path.sep).some(part => part.startsWith('bounded-offline-'))
+      || !root.startsWith(parent + path.sep) || !current.stageDirectory.startsWith(parent + path.sep)) fail('QUALIFICATION_CONTEXT_ISOLATION_REQUIRED');
+  } else if (authority.mode !== 'SUPERVISED' || root !== path.join(fixed, 'bounded-selection')
+    || current.authorityFile !== path.join(fixed, 'bounded-pilot-authorization.json')) fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  if (hash(capturedAuthority.bytes) !== current.authorityHash || capturedAuthority.bytes.toString('base64') !== current.authorityBase64) fail('AUTHORITY_CHANGED');
+  const stage = await verifyExecutableSelection(current.stageDirectory);
+  if (stage.selectionHash !== current.selectionHash || authority.selectionHash !== stage.selectionHash
+    || authority.manifestDigest !== stage.manifestDigest || authority.runtimeRootHash !== stage.candidate.rootHash
+    || authority.appSnapshotCommit !== stage.app.applicationSnapshotCommit) fail('SELECTION_CHANGED');
+  stable(pointerFile, capturedPointer); stable(current.authorityFile, capturedAuthority);
+  const after = fs.lstatSync(root, { bigint: true });
+  if (fs.realpathSync(root) !== root || ['dev', 'ino', 'mode', 'uid'].some(key => rootIdentity[key] !== after[key])
+    || fs.existsSync(path.join(root, '.selection.lock'))) fail('CONTEXT_CHANGED_DURING_READ');
+  const immutable = value => { if (value && typeof value === 'object') { for (const child of Object.values(value)) immutable(child); Object.freeze(value); } return value; };
+  return immutable({ type: 'readonly-executable-selection-context', humanContextDigest: null, mode: authority.mode, root, pointer: current,
+    pointerSha256: hash(capturedPointer.bytes), authority, authorityBytesBase64: capturedAuthority.bytes.toString('base64'),
+    authorityBytesSha256: hash(capturedAuthority.bytes), stage, executionAuthority: false, claimAllowed: false, launchAllowed: false, authenticatedAuthority: false });
+}
 const pointer = root => fs.existsSync(path.join(root, 'current.json')) ? readRegular(path.join(root, 'current.json')) : null;
 function switchPointer(root, bytes) {
   if (bytes === null) { fs.unlinkSync(path.join(root, 'current.json')); sync(root); return; }
