@@ -55,6 +55,44 @@ function snapshot(value, depth = 0) {
     return [key, snapshot(descriptor.value, depth + 1)];
   })));
 }
+
+/** Copy the entire assembler request before any revocation/custody await; this grants no authority. */
+export function snapshotRecordJudgeSigningRequest(request) {
+  const dataFields = (value, keys) => {
+    if (!value || typeof value !== "object" || types.isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype)
+      fail("plain signing request required");
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    if (Reflect.ownKeys(descriptors).length !== keys.length || !keys.every(key =>
+      descriptors[key]?.enumerable && Object.hasOwn(descriptors[key], "value"))) fail("exact signing request data required");
+    return Object.fromEntries(keys.map(key => [key, descriptors[key].value]));
+  };
+  const fields = dataFields(request, ["binding", "index", "recordContractHash", "bridge", "approvedAt", "resolution"]);
+  const bridge = dataFields(fields.bridge, ["document", "embedded"]), embedded = bridge.embedded;
+  if (!Number.isSafeInteger(fields.index) || fields.index < 0 || typeof fields.recordContractHash !== "string" || !HASH.test(fields.recordContractHash)
+    || typeof fields.approvedAt !== "string" || !Number.isFinite(Date.parse(fields.approvedAt))
+    || new Date(fields.approvedAt).toISOString() !== fields.approvedAt
+    || !embedded || types.isProxy(embedded) || Object.getPrototypeOf(embedded) !== Map.prototype)
+    fail("signing request metadata required");
+  const copied = new Map();
+  for (const [name, artifact] of Map.prototype.entries.call(embedded)) {
+    if (typeof name !== "string" || !name.length || !artifact || typeof artifact !== "object"
+      || types.isProxy(artifact) || Object.getPrototypeOf(artifact) !== Object.prototype) fail("plain signing artifact required");
+    const descriptors = Object.getOwnPropertyDescriptors(artifact), keys = Reflect.ownKeys(descriptors);
+    if (keys.some(key => typeof key !== "string" || !descriptors[key].enumerable
+      || !Object.hasOwn(descriptors[key], "value")) || types.isProxy(descriptors.bytes?.value)
+      || !Buffer.isBuffer(descriptors.bytes?.value) || Object.getPrototypeOf(descriptors.bytes.value) !== Buffer.prototype) fail("signing artifact bytes required");
+    const metadata = snapshot(Object.fromEntries(keys.filter(key => key !== "bytes").map(key => [key, descriptors[key].value])));
+    const bytes = descriptors.bytes.value;
+    const length = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength").get.call(bytes);
+    const copy = Buffer.alloc(length); Uint8Array.prototype.set.call(copy, bytes);
+    copied.set(name, Object.freeze({ ...metadata, bytes: copy }));
+  }
+  // Map/Buffer cannot be made deeply immutable with Object.freeze. Copies are private until custody receives them.
+  return Object.freeze({ binding: snapshot(fields.binding), index: fields.index,
+    recordContractHash: fields.recordContractHash, approvedAt: fields.approvedAt, resolution: snapshot(fields.resolution),
+    bridge: Object.freeze({ document: snapshot(bridge.document), embedded: copied }) });
+}
+
 function createDurable(file, bytes) {
   let fd;
   try {

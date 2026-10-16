@@ -34,7 +34,7 @@ import { assemblePilotAnchorFromPublishedAttempt, renewPilotAnchor } from "./fre
 import {
   DELEGATED_APPROVAL_CONDITIONS, assertionSetHash, delegatedRecordJudgeSigner, validateRecordJudgeDelegation,
 } from "./freshness-record-judge-delegation.mjs";
-import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
+import { reserveRecordJudgeSigning, snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
@@ -574,8 +574,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     return running;
   };
   const settleInflight = async () => { while (inflight.size > 0) await Promise.allSettled([...inflight]); };
-  const signOne = async (request) => {
-    const binding = request?.binding;
+  const signOne = async (untrustedRequest) => {
+    const request = snapshotRecordJudgeSigningRequest(untrustedRequest);
+    const binding = request.binding;
     const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {

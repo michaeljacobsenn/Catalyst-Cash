@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
+import { reserveRecordJudgeSigning, snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 let root, days, claim, input;
 const recordId = "rewards-card:onepay-cashrewards-world-mastercard";
 beforeEach(() => {
@@ -138,4 +138,58 @@ describe("C99 durable per-record signing burn, without keys or signing authority
     expect(() => reserve()).toThrow(/already reserved/);
     expect(fs.readdirSync(path.join(root, "record-signing-reservations"))).toHaveLength(2);
   });
+});
+
+
+describe("C121 complete signing request across a custody/revocation await", () => {
+  const request = () => ({ binding: { surfaceId: "REWARDS_CATALOG", recordId,
+    sources: [{ provenanceReceiptHash: "b".repeat(64) }], claims: [] }, index: 0,
+    recordContractHash: "c".repeat(64), approvedAt: "2026-10-16T14:00:00.000Z",
+    resolution: { status: "ELIGIBLE", evidence: ["original"] },
+    bridge: { document: { type: "TEST_ONLY", artifacts: [{ name: "proof.json", sha256: "d".repeat(64) }] },
+      embedded: new Map([["proof.json", { name: "proof.json", sha256: "d".repeat(64), bytes: Buffer.from("original proof") }]]) } });
+  it("uses only the original full request after every caller-owned field and embedded byte changes during an await", async () => {
+    const original = request(), stable = snapshotRecordJudgeSigningRequest(original);
+    const done = Promise.resolve().then(() => stable);
+    original.binding.recordId = "foreign"; original.binding.sources[0].provenanceReceiptHash = "e".repeat(64);
+    original.index = 4; original.recordContractHash = "f".repeat(64); original.approvedAt = "2026-10-17T14:00:00.000Z";
+    original.resolution.evidence[0] = "foreign"; original.bridge.document.artifacts[0].sha256 = "0".repeat(64);
+    original.bridge.embedded.get("proof.json").bytes.fill(120);
+    original.bridge.embedded.get("proof.json").sha256 = "1".repeat(64); original.bridge.embedded.clear();
+    original.bridge = null;
+    const accepted = await done;
+    expect(accepted).toEqual(request());
+    expect(Object.isFrozen(accepted.binding.sources[0])).toBe(true);
+    expect(Object.isFrozen(accepted.resolution.evidence)).toBe(true);
+    expect(Object.isFrozen(accepted.bridge.document.artifacts[0])).toBe(true);
+    expect(Object.isFrozen(accepted.bridge.embedded.get("proof.json"))).toBe(true);
+  });
+  it("copies intrinsic Buffer bytes without invoking caller length or coercion hooks", () => {
+    const candidate = request(), bytes = candidate.bridge.embedded.get("proof.json").bytes;
+    let hooks = 0;
+    Object.defineProperty(bytes, "length", { get() { hooks++; throw Error("no length getter"); } });
+    bytes.valueOf = () => { hooks++; throw Error("no Buffer coercion"); };
+    const stable = snapshotRecordJudgeSigningRequest(candidate);
+    expect(stable.bridge.embedded.get("proof.json").bytes.toString()).toBe("original proof");
+    expect(hooks).toBe(0);
+  });
+  it.each(["top-getter", "top-proxy", "binding-getter", "bridge-getter", "map-proxy",
+    "artifact-getter", "artifact-proxy", "bytes-proxy", "hash-coercion", "extra-field"])(
+    "refuses %s before invoking caller hooks or crossing an await", kind => {
+      let candidate = request(), hooks = 0;
+      const getter = { enumerable: true, get() { hooks++; throw Error("must not invoke getter"); } };
+      const proxy = value => new Proxy(value, { getPrototypeOf() { hooks++; throw Error("must not invoke proxy"); } });
+      if (kind === "top-getter") Object.defineProperty(candidate, "binding", getter);
+      if (kind === "top-proxy") candidate = proxy(candidate);
+      if (kind === "binding-getter") Object.defineProperty(candidate.binding, "recordId", getter);
+      if (kind === "bridge-getter") Object.defineProperty(candidate.bridge, "document", getter);
+      if (kind === "map-proxy") candidate.bridge.embedded = proxy(candidate.bridge.embedded);
+      if (kind === "artifact-getter") Object.defineProperty(candidate.bridge.embedded.get("proof.json"), "bytes", getter);
+      if (kind === "artifact-proxy") candidate.bridge.embedded.set("proof.json", proxy(candidate.bridge.embedded.get("proof.json")));
+      if (kind === "bytes-proxy") candidate.bridge.embedded.get("proof.json").bytes = proxy(Buffer.from("TEST"));
+      if (kind === "hash-coercion") candidate.recordContractHash = { toString() { hooks++; throw Error("no coercion"); } };
+      if (kind === "extra-field") candidate.proofAttemptId = "foreign attempt";
+      expect(() => snapshotRecordJudgeSigningRequest(candidate)).toThrow(/record signing reservation/);
+      expect(hooks).toBe(0);
+    });
 });
