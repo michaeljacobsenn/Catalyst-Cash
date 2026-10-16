@@ -1,0 +1,297 @@
+// Read-only protected preclaim observations. Missing production anchors never become authority.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { types } from "node:util";
+import { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
+import { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE, trustPolicies } from "./freshness-pilot-environment.mjs";
+import { captureExactInputs, verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { readExecutableSelectionContext } from "./option-b-protected-selection.mjs";
+import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs";
+import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
+import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
+import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { inspectRecordedProspectiveStartHistory } from "./acquisition-prospective-window.mjs";
+import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
+import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+export const RECORDED_PRECLAIM_WORKER_ANCHORS = Object.freeze([]);
+const fail = code => { throw Object.assign(new Error("protected preclaim context: " + code), { code }); };
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const digest = value => hash(canonicalCatalogJson(value));
+const same = (a, b) => canonicalCatalogJson(a) === canonicalCatalogJson(b);
+function snapshot(value, depth = 0) {
+  if (value === null || ["string", "boolean"].includes(typeof value)) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (!value || typeof value !== "object" || types.isProxy(value) || depth > 24) fail("DATA_INPUT_REQUIRED");
+  const array = Array.isArray(value), keys = Reflect.ownKeys(value), descriptors = Object.getOwnPropertyDescriptors(value);
+  if (keys.length > 10000 || keys.some(key => typeof key !== "string")
+    || Object.getPrototypeOf(value) !== (array ? Array.prototype : Object.prototype)) fail("DATA_INPUT_REQUIRED");
+  if (array) {
+    const length = descriptors.length.value;
+    if (!Number.isSafeInteger(length) || keys.length !== length + 1) fail("DATA_INPUT_REQUIRED");
+    return Object.freeze(Array.from({ length }, (_, index) => {
+      const field = descriptors[String(index)];
+      if (!field?.enumerable || !Object.hasOwn(field, "value")) fail("DATA_INPUT_REQUIRED");
+      return snapshot(field.value, depth + 1);
+    }));
+  }
+  return Object.freeze(Object.fromEntries(keys.map(key => {
+    const field = descriptors[key];
+    if (!field.enumerable || !Object.hasOwn(field, "value")) fail("DATA_INPUT_REQUIRED");
+    return [key, snapshot(field.value, depth + 1)];
+  })));
+}
+const exact = (value, keys) => value && Object.keys(value).sort().join("|") === [...keys].sort().join("|");
+const identity = stat => ["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"]
+  .map(key => String(stat[key])).join("|");
+function directory(root) {
+  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root || fs.realpathSync(root) !== root)
+    fail("PROTECTED_ROOT_REQUIRED");
+  const stat = fs.lstatSync(root, { bigint: true });
+  if (!stat.isDirectory() || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)) fail("PROTECTED_ROOT_REQUIRED");
+  return stat;
+}
+function capture(file, privateMode = true) {
+  if (typeof file !== "string" || !path.isAbsolute(file) || fs.realpathSync(file) !== file) fail("PROTECTED_FILE_REQUIRED");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (!before.isFile() || before.uid !== BigInt(process.getuid()) || before.nlink !== 1n
+      || (before.mode & (privateMode ? 0o077n : 0o022n)) || before.size > 256n * 1024n * 1024n) fail("PROTECTED_FILE_REQUIRED");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd, { bigint: true }), named = fs.lstatSync(file, { bigint: true });
+    if (identity(before) !== identity(after) || identity(after) !== identity(named) || BigInt(bytes.length) !== before.size)
+      fail("INPUT_CHANGED_DURING_READ");
+    return { sha256: hash(bytes), identity: identity(after), bytes };
+  } finally { fs.closeSync(fd); }
+}
+function protectedInputs() {
+  const files = new Map(), trees = new Map();
+  const watch = (file, privateMode = true) => {
+    const value = capture(file, privateMode);
+    const prior = files.get(file);
+    if (prior && (value.identity !== prior.identity || value.sha256 !== prior.sha256)) fail("PROTECTED_INPUT_CHANGED");
+    if (!prior) files.set(file, { ...value, privateMode });
+    return value;
+  };
+  const tree = root => {
+    const rows = [];
+    const walk = file => {
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory()) || fs.realpathSync(file) !== file)
+        fail("PROTECTED_TREE_REQUIRED");
+      const captured = stat.isFile() ? capture(file, false) : null;
+      if (captured && captured.identity !== identity(stat)) fail("PROTECTED_INPUT_CHANGED");
+      rows.push([file, identity(stat), captured?.sha256 ?? null]);
+      if (rows.length > 20000) fail("PROTECTED_TREE_TOO_LARGE");
+      if (stat.isDirectory()) for (const name of fs.readdirSync(file).sort()) walk(path.join(file, name));
+    };
+    walk(root); return digest(rows);
+  };
+  return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
+    tree(root) {
+      const current = tree(root);
+      if (trees.has(root) && trees.get(root) !== current) fail("PROTECTED_INPUT_CHANGED");
+      if (!trees.has(root)) trees.set(root, current);
+    },
+    verify() {
+      for (const [file, prior] of files) {
+        const current = capture(file, prior.privateMode);
+        if (current.identity !== prior.identity || current.sha256 !== prior.sha256) fail("PROTECTED_INPUT_CHANGED");
+      }
+      for (const [root, expected] of trees) if (tree(root) !== expected) fail("PROTECTED_INPUT_CHANGED");
+    } };
+}
+function privateTestRoot(root) {
+  directory(root);
+  if (!root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || !path.basename(root).startsWith("preclaim-context-TEST-"))
+    fail("PRIVATE_TEST_ROOT_REQUIRED");
+}
+function localWorkerExpected(policy, local) {
+  return {
+    selection: Object.fromEntries(["lifecycleId", "scope", "appSnapshotCommit", "manifestDigest", "runtimeRootHash",
+      "selectionHash", "sourceGroupsHash", "releaseBindingHash"].map(key => [key, key === "lifecycleId" ? "a6-" + policy.releaseBindingHash : policy[key]])),
+    authority: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash,
+      validFrom: local.authority.validFrom, validUntil: local.authority.validUntil },
+    floor: { lifecycleId: "a6-" + policy.releaseBindingHash, sequence: local.floorSequence, controlHash: local.floorControlHash,
+      active: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash } },
+  };
+}
+async function inspect(input, dependencies, test) {
+  input = snapshot(input);
+  if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
+  const { root } = input; directory(root);
+  if (test) privateTestRoot(root);
+  const guard = protectedInputs(), rootIdentity = directory(root), observedAt = new Date();
+  const configBytes = guard.watch(path.join(root, ANCHOR_RENEWAL_CONFIG)), config = readAnchorRenewalConfiguration(root);
+  if (configBytes.sha256 !== config.configSha256 || config.schemaVersion !== 2) fail("IMPLEMENTATION_SCHEMA2_REQUIRED");
+  const implementationRoot = test ? input.implementationRoot : ROOT;
+  if (test && !implementationRoot.startsWith(root + path.sep)) fail("PRIVATE_TEST_IMPLEMENTATION_REQUIRED");
+  const implementation = captureExactInputs(implementationRoot, config.implementationCommit);
+  if (implementation.digest !== config.implementationInputDigest) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
+  for (const [name, expected] of Object.entries(implementation.files))
+    if (guard.watch(path.join(implementationRoot, name), false).sha256 !== expected.sha256) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
+  const descriptorBytes = guard.watch(path.join(root, PILOT_ENVIRONMENT_FILE)), descriptor = readPilotEnvironmentDescriptor(root);
+  if (descriptorBytes.sha256 !== descriptor.descriptorSha256 || descriptor.stateRoot !== config.stateRoot
+    || descriptor.appSnapshotCommit !== config.appSnapshotCommit || descriptor.acceptance.scope !== SCOPE
+    || !isExactA6PilotScope(SCOPE, descriptor.cohort.recordIds)) fail("DESCRIPTOR_CONFIGURATION_MISMATCH");
+  const missing = new Set(["PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"]);
+  let authorityBytesSha256 = null;
+  let selection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
+  const selectionRoot = descriptor.scopedRun.selectionRoot;
+  if (test && [descriptor.stateRoot, config.ledgerPath, selectionRoot, descriptor.runtime.root,
+    descriptor.governedRelease.binding, descriptor.governedRelease.bundle].some(file => !file.startsWith(root + path.sep)))
+    fail("PRIVATE_TEST_INPUTS_REQUIRED");
+  const rootState = new Map([root, selectionRoot, descriptor.stateRoot].filter(file => fs.existsSync(file)).map(file => [file, identity(directory(file))]));
+  const absent = new Set();
+  const present = file => { const exists = fs.existsSync(file); if (!exists) absent.add(file); return exists; };
+  if (fs.existsSync(path.join(selectionRoot, ".selection.lock"))) fail("PARTIAL_CUTOVER");
+  const journalRoot = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  if (present(journalRoot)) guard.tree(journalRoot);
+  const dayState = snapshot(readPilotDayState(config, observedAt));
+  if (!dayState.newDayAllowed) missing.add("PILOT_DAY_ALREADY_OWNED");
+  const database = path.join(config.stateRoot, "catalog-control.sqlite");
+  if (present(database)) guard.watch(database);
+  if (present(database + "-wal")) guard.watch(database + "-wal");
+  if (fs.existsSync(database + "-journal")) fail("JOURNAL_REQUIRES_RECONCILIATION");
+  if (!present(path.join(selectionRoot, "current.json"))) missing.add("PROTECTED_SELECTION_MISSING");
+  else {
+    guard.watch(path.join(selectionRoot, "current.json"));
+    selection = await dependencies.readSelection(selectionRoot); guard.verify();
+    selection = snapshot(selection);
+    guard.watch(selection.pointer.authorityFile);
+    if (guard.watch(selection.pointer.authorityFile).sha256 !== selection.authorityBytesSha256
+      || guard.watch(path.join(selectionRoot, "current.json")).sha256 !== selection.pointerSha256) fail("SELECTION_CAPTURE_MISMATCH");
+    const stage = selection.stage, manifest = guard.json(stage.manifestFile);
+    if (!isExactA6PilotScope(SCOPE, manifest.selectedRecords?.map(record => record.recordId))
+      || stage.app.applicationSnapshotCommit !== config.appSnapshotCommit || stage.candidate.rootHash !== descriptor.runtime.rootHash
+      || stage.app.checkout !== descriptor.runtime.applicationCheckout) fail("SELECTED_STAGE_BINDING_MISMATCH");
+    tuple = verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: stage.app.checkout,
+      implementationRoot, runtimeRoot: path.join(stage.directory, "runtime") });
+    if (tuple.implementationCommit !== config.implementationCommit) fail("IMPLEMENTATION_TUPLE_MISMATCH");
+    guard.tree(stage.directory);
+  }
+  if (!present(path.join(selectionRoot, "scoped-run.json"))) missing.add("SCOPED_RUN_CONFIGURATION_MISSING");
+  else {
+    guard.watch(path.join(selectionRoot, "scoped-run.json")); scoped = scopedRunConfiguration(selectionRoot);
+    if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch) fail("OWNER_BINDING_MISMATCH");
+    policy = guard.json(scoped.policyFile);
+    const authorityFile = selection?.pointer.authorityFile ?? (test ? path.join(root, "authority.json") : null);
+    if (!authorityFile || !present(authorityFile)) missing.add("SIGNED_LOCAL_AUTHORITY_MISSING");
+    else {
+      const authority = guard.json(authorityFile);
+      authorityBytesSha256 = guard.watch(authorityFile).sha256;
+      if (!test && authority.mode !== "SUPERVISED") fail("PRODUCTION_AUTHORITY_REQUIRED");
+      if (test && !authorityFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_AUTHORITY_REQUIRED");
+      if (authority.stateRoot !== descriptor.stateRoot || authority.ledgerPath !== config.ledgerPath
+        || authority.appSnapshotCommit !== config.appSnapshotCommit || authority.runtimeRootHash !== descriptor.runtime.rootHash
+        || authority.scope !== SCOPE || !same(authority.watcherEnvironment, descriptor.watcherEnvironment)
+        || authority.releaseBinding !== descriptor.governedRelease.binding || authority.releaseBundle !== descriptor.governedRelease.bundle)
+        fail("LOCAL_AUTHORITY_DESCRIPTOR_MISMATCH");
+      guard.tree(path.join(authority.stateRoot, "a6-authority-revocations"));
+      local = await readAuthenticatedScopedContext({ assignment: { selectionHash: authority.selectionHash, cohort: descriptor.cohort.recordIds },
+        owner: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, now: new Date().toISOString(),
+        trusted: { authority, policy, floorRoot: path.join(authority.stateRoot, "a6-authority-revocations"),
+          cohort: descriptor.cohort.recordIds, pinnedKeys: dependencies.pinnedKeys } });
+      guard.verify();
+    }
+  }
+  const nativeRoot = selection ? path.join(selection.stage.directory, "native-verifier") : test ? input.nativeRuntimeRoot : null;
+  if (!nativeRoot) missing.add("SELECTED_NATIVE_VERIFIER_MISSING");
+  else {
+    if (test && !nativeRoot.startsWith(root + path.sep)) fail("PRIVATE_TEST_NATIVE_REQUIRED");
+    for (const name of ["record-control", "gateway", "untrusted", "artifacts"]) {
+      const target = path.join(descriptor.stateRoot, name); if (fs.existsSync(target)) guard.tree(target);
+    }
+    guard.tree(nativeRoot);
+    const policies = trustPolicies(descriptor.watcherEnvironment);
+    for (const policy of Object.values(policies)) guard.watch(policy.trustStorePath, false);
+    selected = await inspectPilotReadonlySelectedContext({ stateRoot: descriptor.stateRoot, nativeRuntimeRoot: nativeRoot,
+      watcherRuntimePackageRootHash: descriptor.runtime.rootHash, ...policies });
+    guard.verify();
+    if (selected.registration.controlContractHash !== descriptor.guidance.controlContractHash
+      || selected.registration.enforcementBundleHash !== descriptor.guidance.enforcementBundleHash
+      || !same(selected.selected.map(record => record.recordId).sort(), [...descriptor.cohort.recordIds].sort())
+      || selected.selected.length !== config.expectedSourceCount
+      || !same([...new Set(selected.selected.flatMap(record => record.approvedHosts))].sort(), [...descriptor.cohort.hosts].sort())
+      || !same([...descriptor.cohort.hosts].sort(), [...config.expectedHosts].sort()))
+      fail("NATIVE_DESCRIPTOR_BINDING_MISMATCH");
+  }
+  const ledgerBytes = guard.watch(config.ledgerPath), ledger = readAcquisitionLedger(config.ledgerPath);
+  guard.verify();
+  if (ledger.malformed) fail("ACQUISITION_LEDGER_INVALID");
+  const window = inspectRecordedProspectiveStartHistory(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+  if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
+  if (test && input.workerAnchorFile !== null) {
+    if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
+    anchors = guard.json(input.workerAnchorFile);
+  } else if (RECORDED_PRECLAIM_WORKER_ANCHORS.length) fail("RECORDED_WORKER_ANCHOR_READER_UNIMPLEMENTED");
+  if (!anchors) for (const name of ["EXPECTED_WORKER_DEPLOYMENT_MISSING", "EXPECTED_SOURCE_CATALOG_MISSING", "EXPECTED_WORKER_RECORD_CONTROL_MISSING"])
+    missing.add(name);
+  if (anchors && local && policy && scoped) {
+    const localExpected = localWorkerExpected(policy, local);
+    const policyBindings = { issuancePolicyHash: await a6IssuancePolicyHash(policy),
+      captureStandingPolicyHash: policy.standingPolicy ? digest(policy.standingPolicy) : null,
+      recordJudgeDelegation: { status: "NOT_CONFIGURED", hash: null } };
+    guard.verify();
+    if (!exact(anchors, ["runtimeVersion", "publicCatalogCanonicalHash", "recordControl", "selection", "authority", "floor", "policyBindings"])
+      || !same(anchors.selection, localExpected.selection) || !same(anchors.authority, localExpected.authority)
+      || !same(anchors.floor, localExpected.floor) || !same(anchors.policyBindings, policyBindings)
+      || (selected && !same(anchors.recordControl, Object.fromEntries(["releaseId", "bundleCanonicalHash", "manifestBytesHash",
+        "planCanonicalHash", "controlContractHash", "enforcementBundleHash"].map(key => [key, selected.registration[key]]))))) fail("WORKER_LOCAL_BINDING_MISMATCH");
+    worker = await dependencies.witness({ root: selectionRoot, expected: anchors }); guard.verify();
+    if (!worker.authenticated || !worker.activeAuthorityCurrent) missing.add("WORKER_AUTHORITY_NOT_CURRENT");
+  } else missing.add("WORKER_WITNESS_UNAVAILABLE");
+  guard.verify();
+  if (identity(directory(root)) !== identity(rootIdentity)
+    || [...rootState].some(([file, expected]) => identity(directory(file)) !== expected)
+    || [...absent].some(file => fs.existsSync(file)) || fs.existsSync(path.join(selectionRoot, ".selection.lock"))
+    || fs.existsSync(database + "-journal") || civilDateOf(new Date()) !== dayState.civilDate
+    || captureExactInputs(implementationRoot, config.implementationCommit).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
+  const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
+    acquisitionLedger: config.ledgerPath, implementationRoot, applicationCheckout: descriptor.runtime.applicationCheckout,
+    authorityFile: selection?.pointer.authorityFile ?? (test && local ? path.join(root, "authority.json") : null),
+    issuancePolicyFile: scoped?.policyFile ?? null, nativeRuntimeRoot: nativeRoot,
+    renewalJournal: journalRoot, cycleDays: path.join(journalRoot, "cycle-days"), anchorDays: path.join(journalRoot, "anchor-days"),
+    recordJudgeSigningJournal: path.join(journalRoot, "record-judge-signing.jsonl") }, configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
+    appSnapshotCommit: config.appSnapshotCommit, implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
+    ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, civilDate: dayState.civilDate, dayState, scope: SCOPE,
+    pointerSha256: selection?.pointerSha256 ?? null, authorityBytesSha256,
+    stage: selection ? { selectionHash: selection.stage.selectionHash, manifestDigest: selection.stage.manifestDigest,
+      runtimeRootHash: selection.stage.candidate.rootHash, nativeVerifierRootHash: selection.stage.nativeVerifier.rootHash, tupleDigest: tuple.digest } : null,
+    local: local ? { authority: local.authority, authorityHash: local.authorityHash,
+      floorSequence: local.floorSequence, floorControlHash: local.floorControlHash, policyHash: digest(policy) } : null,
+    selected: selected ? { registration: selected.registration, records: selected.selected,
+      officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
+      watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors };
+  return snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
+    observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,
+    stableBindingDigest: digest(stableBindings), humanContextDigest: null,
+    evidence: { localVerifiedAt: local?.verifiedAt ?? null, nativeObservation: selected, workerObservation: worker },
+    executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
+    authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false });
+}
+/** Root-only production inspection. Empty recorded Worker anchors prevent credential or network access. */
+export function inspectProtectedPreclaimContext(root) {
+  return inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+    witness: observeWorkerAuthorityWitness }, false);
+}
+/** Confined TEST component composition; no supplied callback, pin or anchor can qualify production. */
+export function inspectProtectedPreclaimContextForTest(input, dependencies) {
+  input = snapshot(input); privateTestRoot(input.root);
+  if (!dependencies || typeof dependencies.readSelection !== "function" || !dependencies.witnessDependencies) fail("TEST_DEPENDENCIES_REQUIRED");
+  const pins = snapshot(dependencies.pinnedKeys), witness = dependencies.witnessDependencies;
+  const witnessDependencies = { pinnedKeys: snapshot(witness.pinnedKeys), fetch: witness.fetch,
+    readCredential: witness.readCredential, randomBytes: witness.randomBytes, clock: witness.clock };
+  return inspect(input, { readSelection: dependencies.readSelection, pinnedKeys: pins,
+    witness: request => inspectWorkerAuthorityWitnessForTest(request, witnessDependencies) }, true);
+}

@@ -1,0 +1,299 @@
+// TEST component composition only. No complete exact-two selected stage or production provider is qualified.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, RECORDED_PRECLAIM_WORKER_ANCHORS } from "./freshness-pilot-protected-context.mjs";
+import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
+import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
+import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
+import { captureExactInputs, createExactTuple, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
+import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
+import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { signCatalogEnvelope, canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { a6AuthorityInternals, a6AuthorityLifecycleId, a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
+import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
+import { A6_PILOT_SCOPES, a6PilotScopeDecision } from "../shared/a6PilotScopes.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID as KEY_ID } from "../shared/catalogSigningKeys.js";
+import { makePolicy, makeAuthority, makeStandingPolicy, signTestStandingPolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
+import { signAuthorityWitness, authorityWitnessReasons } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
+import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
+import { buildDisposableContract, buildDisposableSelector, deriveDisposableManifest, verifyReviewedCandidate } from "./disposable-governed-tuple.mjs";
+import { writeCurrent884GeneratedSources } from "./test-helpers/current884-anchor-fixture.mjs";
+
+const REPO = fs.realpathSync(new URL("../", import.meta.url));
+const ENABLED = process.env.C117_TEST_COMPONENTS === "1";
+const PRIOR = process.env.CURRENT341_TEST_PRIOR_RUNTIME;
+const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", IDS = A6_PILOT_SCOPES[SCOPE].recordIds;
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const digest = value => hash(canonicalCatalogJson(value));
+const restorations = [];
+let f;
+function write(file, value) { fs.writeFileSync(file, typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value), { mode: 0o600 }); }
+function replace(file, value) {
+  const prior = fs.readFileSync(file), mode = fs.statSync(file).mode & 0o777;
+  restorations.push(() => { fs.chmodSync(file, 0o600); fs.writeFileSync(file, prior); fs.chmodSync(file, mode); });
+  fs.chmodSync(file, 0o600); write(file, value); fs.chmodSync(file, mode);
+}
+function tree(root) {
+  const stat = fs.lstatSync(root, { bigint: true });
+  return [[root, ...["dev", "ino", "mode", "uid", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])),
+    stat.isFile() ? hash(fs.readFileSync(root)) : null],
+  ...(stat.isDirectory() ? fs.readdirSync(root).sort().flatMap(name => tree(path.join(root, name))) : [])];
+}
+function remove(root) {
+  if (!root || !fs.existsSync(root)) return;
+  const unseal = file => {
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink()) return;
+    fs.chmodSync(file, stat.isDirectory() ? 0o700 : 0o600);
+    if (stat.isDirectory()) for (const name of fs.readdirSync(file)) unseal(path.join(file, name));
+  };
+  unseal(root); fs.rmSync(root, { recursive: true });
+}
+const run = (overrides = {}, input = f.input) => inspectProtectedPreclaimContextForTest(input, { ...f.dependencies, ...overrides });
+afterEach(() => { vi.restoreAllMocks(); for (const restore of restorations.splice(0).reverse()) restore(); });
+afterAll(() => { f?.cleanupGenerated?.(); f?.native?.cleanup(); remove(f?.root); remove(f?.maintenanceRoot); });
+
+it("keeps root-only production inspection and empty independently recorded Worker anchors", async () => {
+  expect(inspectProtectedPreclaimContext.length).toBe(1);
+  expect(RECORDED_PRECLAIM_WORKER_ANCHORS).toEqual([]);
+  expect(Object.isFrozen(RECORDED_PRECLAIM_WORKER_ANCHORS)).toBe(true);
+  let calls = 0;
+  const root = { get root() { calls++; throw Error("not data"); } };
+  await expect(inspectProtectedPreclaimContext(root)).rejects.toThrow("DATA_INPUT_REQUIRED");
+  expect(calls).toBe(0);
+});
+it("refuses a TEST seam outside its owner-private OS temporary namespace before callbacks", () => {
+  expect(() => inspectProtectedPreclaimContextForTest({ root: REPO }, {})).toThrow();
+  let calls = 0;
+  const input = new Proxy({}, { ownKeys() { calls++; return []; } });
+  expect(() => inspectProtectedPreclaimContextForTest(input, {})).toThrow("DATA_INPUT_REQUIRED");
+  expect(calls).toBe(0);
+});
+
+describe.runIf(ENABLED)("genuine signed/native exact-two component families; selected stage remains missing", () => {
+  beforeAll(async () => {
+    const commit = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).trim();
+    captureExactInputs(REPO, commit); // An explicit clean checkpoint is required; never qualify dirty source.
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preclaim-context-TEST-")));
+    fs.chmodSync(root, 0o700);
+    f = { root };
+    const implementationRoot = path.join(root, "implementation");
+    execFileSync("/usr/bin/git", ["clone", "--quiet", "--shared", "--no-checkout", REPO, implementationRoot]);
+    execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", commit], { cwd: implementationRoot });
+    const implementation = captureExactInputs(implementationRoot, commit);
+    const now = new Date(), timestamp = new Date(now.getTime() - 15000).toISOString();
+    const native = await createDisposableNativeRewards({ now: timestamp, snapshot: commit, parent: root, selected: IDS });
+    f.native = native;
+    const nativeAuthority = await prepareDisposableNativeRegistry(native, timestamp);
+    const governed = await buildGovernedPilotRelease({ root: path.join(root, "governed"), snapshot: commit, now: timestamp });
+    const governance = await native.native("lib/governed-release.mjs");
+    const bundle = governance.readGovernedReleaseBundle({ bundleRoot: governed.bundle, bindingReceiptPath: governed.binding,
+      expectedAppCommit: commit, trustedNow: now, maxBundleAgeMs: 600000 });
+    native.manifest = { ...governance.buildGovernedWatcherManifest(bundle).manifest, sources: native.sources };
+    native.ledger.syncManifest(native.manifest); governance.registerGovernedRelease(native.ledger, bundle);
+    const release = await completeDisposableNativeRelease(native, { now: timestamp, snapshot: commit, authority: nativeAuthority });
+    const recordControl = await native.native("lib/record-control.mjs");
+    recordControl.registerCatalogRecordRelease({ ledger: native.ledger, directory: release.directory, expectedAppCommit: commit, now });
+    const observation = await inspectPilotReadonlySelectedContext({ stateRoot: native.stateRoot, nativeRuntimeRoot: native.runtimeRoot,
+      watcherRuntimePackageRootHash: native.ledger.watcherTransportRuntimePackageRootHash, officialHostTrustPolicy: native.trust.trustPolicy,
+      watcherTransportTrustPolicy: { trustStorePath: native.transport.context.trustStore.trustStorePath,
+        expectedTrustStoreHash: native.transport.context.trustStore.canonicalHash } });
+    const ledgerPath = path.join(root, "historical431-TEST-ledger.jsonl");
+    const seed = fs.readFileSync(path.join(REPO, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"), "utf8").split("\n").slice(0, 431).join("\n") + "\n";
+    write(ledgerPath, seed);
+    const selectionRoot = path.join(root, "selection"); fs.mkdirSync(selectionRoot, { mode: 0o700 });
+    const maintenanceRoot = fs.realpathSync(fs.mkdtempSync(path.join(REPO, "tmp", "preclaim-context-TEST-"))); f.maintenanceRoot = maintenanceRoot;
+    const policyFile = path.join(root, "policy.json"), authorityFile = path.join(root, "authority.json");
+    const watcherEnvironment = {
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: native.trust.trustPolicy.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: native.trust.trustPolicy.expectedTrustStoreHash,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: native.transport.context.signingCredential.signingKeyPath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: native.transport.context.trustStore.trustStorePath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: native.transport.context.trustStore.canonicalHash,
+    };
+    const hosts = [...new Set(observation.selected.flatMap(row => row.approvedHosts))].sort();
+    const configuration = { schemaVersion: 2, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
+      stateRoot: native.stateRoot, ledgerPath, appSnapshotCommit: commit, implementationCommit: commit,
+      implementationInputDigest: implementation.digest, ownerPrincipalId: "controller-owner", ownerEpoch: 1,
+      expectedHosts: hosts, expectedSourceCount: 2, maximumStarts: 4, environmentModule: null, environmentModuleSha256: null,
+      delegation: null, revocation: null };
+    write(path.join(root, "pilot-anchor-renewal.json"), configuration);
+    const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: commit,
+      runtime: { root: native.runtimeRoot, rootHash: native.ledger.watcherTransportRuntimePackageRootHash, applicationCheckout: implementationRoot },
+      governedRelease: { binding: governed.binding, bundle: governed.bundle, maxBundleAgeSeconds: 600 }, watcherEnvironment,
+      cohort: { hosts, recordIds: [...IDS] }, recordJudge: { credentialId: "TEST-judge", credentialRef: "file:/TEST-never-resolve", principalId: "TEST-judge" },
+      anchors: { currentDirectory: path.join(native.stateRoot, "anchors/current"), stagingDirectory: path.join(native.stateRoot, "anchors/staged"), maxRecordReleaseAgeSeconds: 600 },
+      guidance: pilotGuidance(native.control.hashJson), proofSpec: { file: path.join(root, "unused-proof-spec.json"), sha256: "b".repeat(64) },
+      capture: { boundedPilotDigest: "c".repeat(64), boundedPilotManifest: path.join(root, "unused-manifest.json"), timeoutMs: 1000 },
+      scopedRun: { selectionRoot, selectorModule: path.join(REPO, "scripts/option-b-protected-selection.mjs"), timeoutMs: 1000 },
+      acceptance: { anchorDayGrant: 4, scopedDayGrant: 4, eligibleRecordCoverageFloor: 2, scope: SCOPE } };
+    write(path.join(root, "pilot-environment.json"), descriptor);
+    const material = await signingMaterial(), pins = { [KEY_ID]: material.appPublicKeySpki };
+    const policy = await makePolicy(material, { now, standingPolicy: await makeStandingPolicy(material, { now }) });
+    Object.assign(policy, { scope: SCOPE, appSnapshotCommit: commit, stateRoot: native.stateRoot, ledgerPath,
+      runtimeRootHash: descriptor.runtime.rootHash, releaseBundle: governed.bundle, releaseBinding: governed.binding,
+      releaseBindingHash: hash(fs.readFileSync(governed.binding)), watcherEnvironment });
+    for (const key of ["appSnapshotCommit", "manifestDigest", "runtimeRootHash", "selectionHash", "sourceGroupsHash", "releaseBindingHash", "ledgerPath"])
+      policy.allocation[key] = policy[key];
+    Object.assign(policy.allocation, { ledgerPrefixSha256: hash(seed), groupConsumedStarts: [0, 0],
+      futureGroupStarts: [5, 5], futurePilotStarts: 10, choiceARemainingStarts: 128 });
+    Object.assign(policy.budget, { pilotMaxStarts: 10, choiceARemainingStarts: 128 });
+    policy.standingPolicy = await signTestStandingPolicy(policy, { now });
+    const unsigned = await makeAuthority(material, policy, now);
+    for (const role of ["reviewer", "judge"]) {
+      const { signatureBase64: _old, ...core } = unsigned.roleAuthorizations[role];
+      core.decision = a6PilotScopeDecision(SCOPE);
+      if (role === "judge") core.nonce = await a6AuthorityInternals.reviewerBindingNonce(unsigned.roleAuthorizations.reviewer);
+      const signature = await crypto.webcrypto.subtle.sign("Ed25519", material[role].privateKey, await a6AuthorityInternals.roleSigningBytes(core));
+      unsigned.roleAuthorizations[role] = { ...core, signatureBase64: Buffer.from(signature).toString("base64") };
+    }
+    const authority = await signCatalogEnvelope(unsigned, { keyId: KEY_ID, privateKeyPkcs8: material.appPrivateKeyPkcs8 });
+    write(policyFile, policy); write(authorityFile, authority);
+    await initializeA6AuthorityRevocationFloor({ root: path.join(native.stateRoot, "a6-authority-revocations"), authority });
+    const scoped = { schemaVersion: 2, type: "production-scoped-run", maintenanceRoot, owner: configuration.ownerPrincipalId, epoch: 1,
+      policyFile, nativeReleaseDirectory: release.directory, endpoint: "https://api.catalystcash.test",
+      reportCredentialRef: "keychain:TEST-report", statusCredentialRef: "keychain:TEST-status", timeoutMs: 1000 };
+    write(path.join(selectionRoot, "scoped-run.json"), scoped);
+    const authorityHash = await a6UnsignedAuthorityHash(authority), lifecycleId = a6AuthorityLifecycleId(policy);
+    const anchors = { runtimeVersion: { id: "78cd8c43-c409-4dbf-b443-14c959a652fb", tag: "TEST-component", timestamp: now.toISOString() },
+      publicCatalogCanonicalHash: "8".repeat(64),
+      recordControl: Object.fromEntries(["releaseId", "bundleCanonicalHash", "manifestBytesHash", "planCanonicalHash", "controlContractHash", "enforcementBundleHash"]
+        .map(key => [key, observation.registration[key]])),
+      selection: { lifecycleId, ...Object.fromEntries(["scope", "appSnapshotCommit", "manifestDigest", "runtimeRootHash", "selectionHash", "sourceGroupsHash", "releaseBindingHash"]
+        .map(key => [key, policy[key]])) },
+      authority: { authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, unsignedAuthorityHash: authorityHash,
+        validFrom: authority.validFrom, validUntil: authority.validUntil },
+      floor: { lifecycleId, sequence: 0, controlHash: null, active: { authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, unsignedAuthorityHash: authorityHash } },
+      policyBindings: { issuancePolicyHash: await a6IssuancePolicyHash(policy), captureStandingPolicyHash: digest(policy.standingPolicy),
+        recordJudgeDelegation: { status: "NOT_CONFIGURED", hash: null } } };
+    const workerAnchorFile = path.join(root, "TEST-worker-anchors.json"); write(workerAnchorFile, anchors);
+    const calls = [], reads = [];
+    const signing = { CATALOG_SIGNING_KEY_ID: KEY_ID, CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: material.appPrivateKeyPkcs8 };
+    const fetch = async url => {
+      calls.push(url);
+      const payload = { schemaVersion: 1, type: "catalog-control-a6-authority-witness", ...anchors,
+        challenge: new URL(url).searchParams.get("challenge"), attestedAt: now.toISOString(), workerName: "catalystcash-api",
+        authorityState: "ACTIVE", decision: "HOLD", reasons: authorityWitnessReasons("ACTIVE"), executionAllowed: false };
+      const body = await signAuthorityWitness(payload, signing, { now, pinnedKeys: pins });
+      const response = new Response(JSON.stringify(body), { status: 503, headers: { "Content-Type": "application/json" } });
+      Object.defineProperty(response, "url", { value: url }); return response;
+    };
+    const witnessDependencies = { fetch, readCredential: reference => { reads.push(reference); return "r".repeat(48); },
+      randomBytes: crypto.randomBytes, clock: () => new Date(now), pinnedKeys: pins };
+    Object.assign(f, { commit, implementationRoot, configuration, descriptor, policy, policyFile, authorityFile, authority, anchors,
+      workerAnchorFile, observation, calls, reads, now, fetch, witnessDependencies,
+      input: { root, implementationRoot, nativeRuntimeRoot: native.runtimeRoot, workerAnchorFile },
+      dependencies: { readSelection: () => { throw Error("no TEST stage supplied"); }, pinnedKeys: pins, witnessDependencies } });
+  }, 180000);
+  it("keeps missing production Worker anchors explicit and never resolves a credential or sends a request", async () => {
+    const before = tree(f.root), result = await run({}, { ...f.input, workerAnchorFile: null });
+    expect(tree(f.root)).toEqual(before);
+    expect(result.missing).toEqual(expect.arrayContaining(["PROTECTED_SELECTION_MISSING", "EXPECTED_WORKER_DEPLOYMENT_MISSING",
+      "EXPECTED_SOURCE_CATALOG_MISSING", "EXPECTED_WORKER_RECORD_CONTROL_MISSING", "WORKER_WITNESS_UNAVAILABLE", "SOURCE_WINDOW_NOT_RECORDED"]));
+    expect(result.humanContextDigest).toBeNull(); expect(f.calls).toEqual([]); expect(f.reads).toEqual([]);
+    expect(result.stableBindings.selected.records.map(row => row.recordId)).toEqual([...IDS]);
+  }, 30000);
+  it("authenticates genuine exact-two signed local floor, native341 registration and signed TEST witness without a complete provider claim", async () => {
+    const before = tree(f.root), result = await run();
+    expect(tree(f.root)).toEqual(before);
+    expect(result).toMatchObject({ status: "HOLD", humanContextDigest: null, mode: "TEST_COMPONENT_COMPOSITION_ONLY",
+      executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
+      authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false,
+      evidence: { workerObservation: { authenticated: true, activeAuthorityCurrent: true }, nativeObservation: { registration: { recordDenominator: 341 } } } });
+    expect(result.missing).toEqual(expect.arrayContaining(["PROTECTED_SELECTION_MISSING", "PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED"]));
+    expect(Object.isFrozen(result.stableBindings.local.authority.allocation)).toBe(true);
+    expect(result.stableBindingDigest).toBe(digest(result.stableBindings));
+    expect(result.stableBindings.paths.acquisitionLedger).toBe(f.configuration.ledgerPath);
+    expect(result.stableBindings.authorityBytesSha256).toBe(hash(fs.readFileSync(f.authorityFile)));
+    console.log("C117_SPLIT_COMPONENT_PROOF " + JSON.stringify({ implementationCommit: f.commit, exactTwoNativeRecords: 2,
+      nativeDenominator: 341, selectedStageVerified: false, workerTrust: "DISPOSABLE_TEST_PINS", completeProviderQualified: false, status: result.status }));
+  }, 30000);
+  it("keeps the stable digest across fresh challenge/time and SQLite observation changes", async () => {
+    const first = await run(), second = await run();
+    expect(first.evidence.workerObservation.challenge).not.toBe(second.evidence.workerObservation.challenge);
+    expect(first.stableBindingDigest).toBe(second.stableBindingDigest);
+    expect(JSON.stringify(first.stableBindings)).not.toContain("databaseSnapshot");
+    expect(JSON.stringify(first.stableBindings)).not.toContain("attestedAt");
+  }, 30000);
+  it.each(["config", "descriptor", "authority", "policy", "floor", "ledger", "anchors", "implementation-metadata", "new-pointer", "new-lock"])(
+    "refuses %s byte or metadata drift across the genuine signed witness await", async kind => {
+      const dependencies = { ...f.witnessDependencies, fetch: async url => {
+        const response = await f.fetch(url);
+        const targets = { config: path.join(f.root, "pilot-anchor-renewal.json"), descriptor: path.join(f.root, "pilot-environment.json"),
+          authority: f.authorityFile, policy: f.policyFile, floor: path.join(f.native.stateRoot, "a6-authority-revocations", "floor.json"),
+          ledger: f.configuration.ledgerPath, anchors: f.workerAnchorFile };
+        if (kind === "new-pointer" || kind === "new-lock") {
+          const file = path.join(f.descriptor.scopedRun.selectionRoot, kind === "new-pointer" ? "current.json" : ".selection.lock");
+          write(file, "{}"); restorations.push(() => fs.unlinkSync(file));
+        } else if (kind === "implementation-metadata") {
+          const file = path.join(f.implementationRoot, "shared/a6PilotScopes.js"), stat = fs.statSync(file);
+          fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 1000));
+          restorations.push(() => fs.utimesSync(file, stat.atime, stat.mtime));
+        } else if (kind === "config") {
+          const file = targets[kind], mode = fs.statSync(file).mode & 0o777;
+          fs.chmodSync(file, 0o400); restorations.push(() => fs.chmodSync(file, mode));
+        } else replace(targets[kind], Buffer.concat([fs.readFileSync(targets[kind]), Buffer.from("\n")]));
+        return response;
+      } };
+      await expect(run({ witnessDependencies: dependencies })).rejects.toThrow(/PROTECTED_INPUT_CHANGED|IMPLEMENTATION_OR_ROOT_CHANGED/);
+    }, 30000);
+  it("refuses mismatched independent Worker release anchors before reading the TEST credential", async () => {
+    const reads = f.reads.length, calls = f.calls.length;
+    replace(f.workerAnchorFile, { ...f.anchors, recordControl: { ...f.anchors.recordControl, manifestBytesHash: "f".repeat(64) } });
+    await expect(run()).rejects.toThrow("WORKER_LOCAL_BINDING_MISMATCH");
+    expect(f.reads).toHaveLength(reads); expect(f.calls).toHaveLength(calls);
+  }, 30000);
+  it("retains real signature, native guidance and exact implementation refusal boundaries", async () => {
+    const reads = f.reads.length;
+    replace(f.authorityFile, { ...f.authority, signature: { ...f.authority.signature, value: "A".repeat(86) } });
+    await expect(run()).rejects.toThrow();
+    for (const restore of restorations.splice(0).reverse()) restore();
+    replace(path.join(f.root, "pilot-environment.json"), { ...f.descriptor, guidance: { ...f.descriptor.guidance, controlContractHash: "0".repeat(64) } });
+    await expect(run()).rejects.toThrow("NATIVE_DESCRIPTOR_BINDING_MISMATCH");
+    for (const restore of restorations.splice(0).reverse()) restore();
+    replace(path.join(f.implementationRoot, "shared/a6PilotScopes.js"), Buffer.concat([fs.readFileSync(path.join(f.implementationRoot, "shared/a6PilotScopes.js")), Buffer.from("\n")]));
+    await expect(run()).rejects.toThrow("TRACKED_INPUT_DRIFT");
+    expect(f.reads).toHaveLength(reads);
+  }, 30000);
+  it.runIf(Boolean(PRIOR))("calls the genuine generated readonly selector and refuses the historical ten-record stage without widening the exact-two comparator", async () => {
+    const parent = path.join(f.root, "bounded-offline-C117"); fs.mkdirSync(parent, { mode: 0o700 });
+    try {
+      const applicationRoot = f.implementationRoot, commit = f.commit;
+      linkExistingTestDependencies(REPO, applicationRoot);
+      const tuple = createExactTuple({ applicationRoot, implementationRoot: REPO, applicationCommit: commit, implementationCommit: commit });
+      const original = JSON.parse(fs.readFileSync(path.join(REPO, "catalog/option-b-pilot-manifest.json")));
+      const output = path.join(parent, "candidate");
+      await prepareFreshnessRuntime({ source: PRIOR, output, exactTuple: tuple, applicationRoot, nodeModules: path.join(REPO, "node_modules") });
+      const reviewed = await verifyReviewedCandidate({ candidateRoot: path.join(output, "runtime"), implementationRoot: REPO, applicationRoot, exactTuple: tuple });
+      const manifest = deriveDisposableManifest(original, reviewed, { ledgerPath: f.configuration.ledgerPath });
+      const generated = buildDisposableSelector({ source: path.join(REPO, "scripts/option-b-protected-selection.mjs"), rootHash: reviewed.rootHash, manifestDigest: manifest.manifestDigest, exactTuple: tuple });
+      const contract = buildDisposableContract({ source: path.join(REPO, "scripts/option-b-installation-contract.mjs"), rootHash: reviewed.rootHash, manifestDigest: manifest.manifestDigest, exactTuple: tuple });
+      f.cleanupGenerated = writeCurrent884GeneratedSources(generated.content, contract.content);
+      const manifestFile = path.join(parent, "manifest.json"); write(manifestFile, JSON.stringify(manifest, null, 2) + "\n");
+      const selector = await import(pathToFileURL(path.join(REPO, "scripts/disposable-option-b-protected-selection.mjs")).href);
+      const stage = await selector.stageExecutableSelection({ output: path.join(parent, "stage"), candidateRoot: path.join(output, "runtime"),
+        manifestFile, frozenApp: applicationRoot, priorRuntime: PRIOR, fullPlist: path.join(REPO, "scripts/test-fixtures/qualified-full.plist") });
+      const protectedRoot = path.join(parent, "selection"); fs.mkdirSync(protectedRoot, { mode: 0o700 });
+      const authority = { schemaVersion: 2, type: "governed-bounded-pilot-authorization", mode: "OFFLINE_QUALIFICATION",
+        selectionHash: stage.selectionHash, manifestDigest: stage.manifestDigest, runtimeRootHash: stage.candidate.rootHash, appSnapshotCommit: commit };
+      const authorityFile = path.join(parent, "authority.json"), bytes = Buffer.from(JSON.stringify(authority)); write(authorityFile, bytes);
+      write(path.join(protectedRoot, "current.json"), { stageDirectory: stage.directory, selectionHash: stage.selectionHash, authorityFile,
+        authorityHash: hash(bytes), authorityBase64: bytes.toString("base64"), previousBase64: null });
+      replace(path.join(f.root, "pilot-environment.json"), { ...f.descriptor, scopedRun: { ...f.descriptor.scopedRun, selectionRoot: protectedRoot } });
+      let verified = false;
+      const before = tree(parent);
+      await expect(run({ readSelection: async root => {
+        const result = await selector.readExecutableSelectionContext(root);
+        expect(result.stage.selectionHash).toBe(stage.selectionHash); verified = true; return result;
+      } })).rejects.toThrow("SELECTED_STAGE_BINDING_MISMATCH");
+      expect(verified).toBe(true); expect(tree(parent)).toEqual(before);
+      console.log("C117_GENUINE_STAGE_REFUSAL " + JSON.stringify({ tuple: tuple.digest, stage: stage.selectionHash, baseline: 431,
+        selectedRecords: 10, providerRequiredRecords: 2, completeProviderQualified: false }));
+    } finally { f.cleanupGenerated?.(); f.cleanupGenerated = null; remove(parent); }
+  }, 120000);
+});
