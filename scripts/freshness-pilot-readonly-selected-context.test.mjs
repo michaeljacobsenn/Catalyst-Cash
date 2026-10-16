@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { verifiedHostEvidence } from "./freshness-pilot-environment.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
@@ -131,6 +132,27 @@ describe("C107 structural selected context through unchanged native readers and 
     const file = path.join(f.stateRoot, path.dirname(summary.manifestArtifactRelativePath), "receipt-bridge.json");
     replace(file, Buffer.concat([fs.readFileSync(file), Buffer.from("\n")]));
     await expect(run()).rejects.toMatchObject({ code: "RECORD_CONTROL_NOT_READY" });
+  });
+
+
+  it("reports the native verified approval-set packet despite a subsequent file substitution", async () => {
+    const approvals = await f.native("lib/official-host-approval-set.mjs");
+    const host = await f.native("lib/host-attestation.mjs");
+    const sourceId = f.sources[0].sourceId;
+    let verified;
+    const wrapped = { readVerifiedOfficialHostApprovalSet(...args) {
+      verified = approvals.readVerifiedOfficialHostApprovalSet(...args);
+      const forged = structuredClone(verified.packet);
+      forged.approvalSetCanonicalHash = "0".repeat(64);
+      forged.approvedHosts[0].hostname = "unverified.example.test";
+      replace(verified.path, Buffer.from(JSON.stringify(forged)));
+      return verified;
+    } };
+    const result = verifiedHostEvidence({ ledger: f.ledger, approvals: wrapped, host, sourceId });
+    expect(result.set).toBe(verified.packet);
+    expect(result.set.approvalSetCanonicalHash).not.toBe("0".repeat(64));
+    expect(result.set.approvedHosts[0].hostname).not.toBe("unverified.example.test");
+    expect(JSON.parse(fs.readFileSync(verified.path)).approvalSetCanonicalHash).toBe("0".repeat(64));
   });
 
   it("refuses a changed registered host attestation packet", async () => {
