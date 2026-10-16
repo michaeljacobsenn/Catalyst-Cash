@@ -92,6 +92,29 @@ describe("C107 structural selected context through unchanged native readers and 
     expect(() => { result.selected[0].recordId = "substitute"; }).toThrow();
   });
 
+  it("reports all six native-verified local release bindings without claiming deployed Worker identity", async () => {
+    const native = recordControl.readRegisteredCatalogRecordWatchPlan(f.ledger, { now: new Date() });
+    const before = tree(f.stateRoot);
+    const result = await run();
+    expect(tree(f.stateRoot)).toEqual(before);
+    expect(result.registration).toMatchObject({
+      releaseId: native.manifest.releaseId,
+      bundleCanonicalHash: native.manifest.bundleCanonicalHash,
+      manifestBytesHash: native.manifestBytesHash,
+      planCanonicalHash: native.plan.planCanonicalHash,
+      controlContractHash: native.manifest.automaticGuidanceControlContractHash,
+      enforcementBundleHash: native.manifest.automaticGuidanceEnforcementBundleHash,
+    });
+    expect(result.registration.releaseId).toBeTruthy();
+    for (const key of ["controlContractHash", "enforcementBundleHash"])
+      expect(result.registration[key]).toMatch(/^[a-f0-9]{64}$/u);
+    expect(result.workerDeploymentBindingQualified).toBe(false);
+    expect(result.authenticatedProductionProvider).toBe(false);
+    expect(result.claimAllowed).toBe(false);
+    expect(Object.hasOwn(result.registration, "publicCatalogCanonicalHash")).toBe(false);
+    expect(Object.isFrozen(result.registration)).toBe(true);
+  });
+
   it("keeps an explicit non-native facade, exact native event projection, SQL refusal, and unsupported ordinary builder", async () => {
     const original = f.control.CatalogLedger.prototype.getMeta;
     let checked = false, copyPath;

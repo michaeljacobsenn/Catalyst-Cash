@@ -135,13 +135,15 @@ export async function inspectPilotReadonlySelectedContext(inputs) {
       officialHostTrustStoreCanonicalHash: ledger.officialHostTrustStore.canonicalHash,
       watcherTransportTrustStoreCanonicalHash: ledger.watcherTransportTrustStore.canonicalHash,
       registration: {
+        releaseId: manifest.releaseId, controlContractHash: manifest.automaticGuidanceControlContractHash,
+        enforcementBundleHash: manifest.automaticGuidanceEnforcementBundleHash,
         summaryCanonicalHash: summary.summaryCanonicalHash, manifestBytesHash: registered.manifestBytesHash,
         bundleCanonicalHash: manifest.bundleCanonicalHash, planCanonicalHash: plan.planCanonicalHash,
         watcherRegistryHash: ledger.getMeta("registry_hash"), recordDenominator: plan.recordCount,
         recordCounts: structuredClone(plan.counts), sourceRegistration: structuredClone(summary.sourceRegistration),
       },
       selected, executionAuthority: false, claimAllowed: false, liveCurrentnessQualified: false,
-      authenticatedProductionProvider: false, fullK1Qualified: false,
+      authenticatedProductionProvider: false, fullK1Qualified: false, workerDeploymentBindingQualified: false,
     };
   });
   verifyAcceptedNativeRuntimeRoot(root);
