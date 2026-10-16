@@ -231,7 +231,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
       const dependencies = { ...f.witnessDependencies, fetch: async url => {
         const response = await f.fetch(url);
         const targets = { config: path.join(f.root, "pilot-anchor-renewal.json"), descriptor: path.join(f.root, "pilot-environment.json"),
-          authority: f.authorityFile, policy: f.policyFile, floor: path.join(f.native.stateRoot, "a6-authority-revocations", "floor.json"),
+          authority: f.authorityFile, policy: f.policyFile, floor: path.join(f.native.stateRoot, "a6-authority-revocations", "genesis.json"),
           ledger: f.configuration.ledgerPath, anchors: f.workerAnchorFile };
         if (kind === "new-pointer" || kind === "new-lock") {
           const file = path.join(f.descriptor.scopedRun.selectionRoot, kind === "new-pointer" ? "current.json" : ".selection.lock");
@@ -283,6 +283,12 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
       const generated = buildDisposableSelector({ source: path.join(REPO, "scripts/option-b-protected-selection.mjs"), rootHash: reviewed.rootHash, manifestDigest: manifest.manifestDigest, exactTuple: tuple });
       const contract = buildDisposableContract({ source: path.join(REPO, "scripts/option-b-installation-contract.mjs"), rootHash: reviewed.rootHash, manifestDigest: manifest.manifestDigest, exactTuple: tuple });
       f.cleanupGenerated = writeCurrent884GeneratedSources(generated.content, contract.content);
+      for (const name of ["disposable-option-b-protected-selection.mjs", "disposable-option-b-installation-contract.mjs"]) {
+        const report = JSON.parse(execFileSync("trestle", ["scan", path.join(REPO, "scripts", name),
+          "--skip-vcs-ignored=false", "--auto-excludes=false", "--output-format=json"], { encoding: "utf8" }));
+        expect(report.summary.scannedFileCount).toBe(1); expect(report.summary.totalCount).toBe(0);
+        expect(report.diagnostics).toEqual([]);
+      }
       const manifestFile = path.join(parent, "manifest.json"); write(manifestFile, JSON.stringify(manifest, null, 2) + "\n");
       const selector = await import(pathToFileURL(path.join(REPO, "scripts/disposable-option-b-protected-selection.mjs")).href);
       const stage = await selector.stageExecutableSelection({ output: path.join(parent, "stage"), candidateRoot: path.join(output, "runtime"),
