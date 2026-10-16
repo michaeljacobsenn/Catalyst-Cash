@@ -128,6 +128,14 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
       attemptBinding = Object.freeze({ ...core, signatureBase64, bindingCanonicalHash: watcherTransportHashJson({ ...core, signatureBase64 }) });
       return attemptBinding;
     },
+    prospectiveWindowContext() {
+      verify();
+      if (authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 4) fail('PROSPECTIVE_ALLOCATION_REQUIRED');
+      return Object.freeze(structuredClone({ allocation: authority.allocation, scope: authority.scope,
+        ledgerPath: ledger, qualification: offline, stateRoot: authority.stateRoot,
+        scopedOccurrence: scoped, manifestDigest: pilot.manifestDigest,
+        appSnapshotCommit: pilot.applicationSnapshotCommit }));
+    },
     admit({ sourceId, url, attemptId }) {
       verify();
       if (attemptBinding?.attemptId !== attemptId) fail('SCOPED_ATTEMPT_BINDING_INVALID');

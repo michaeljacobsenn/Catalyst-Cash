@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "type": "inactive-original-full-window-run",
-  "inputRootHash": "de863ba273fa524316c16f261854138c0ae18a217ba6a8eceb44758279df63b6",
-  "outputRootHash": "e3b097130af5f35a2ba60809d7761e8377ae902650e193fb5c7a8b55590fb64b",
+  "type": "inactive-original-full-scoped-window-run",
+  "inputRootHash": "5a68fbc5382c9ecfd603c35481af1901d0c91a5e2e94694045dcb9570abc78a5",
+  "outputRootHash": "f47261b25da28b41269dd4feb76c312619dc62493b06b6502098042c52c4cdc2",
   "nativeTransportLineage": {
     "before": "17f6117cbddcdfacaa3a6da918aca40fde2a01d2c0c153c968fc69d606b1f0fc",
     "after": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059"
@@ -15,6 +15,14 @@
     "lib/secure-transport.mjs": {
       "before": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059",
       "after": "4df6b64795a5e233cd5fecee34ec658a7f0ae3ea06a1d3ca14715e0f536f178e"
+    },
+    "lib/bounded-campaign.mjs": {
+      "before": "38b324281388cc00fd25abd22d7fa57a4b4fb1d7ae4bbda25bcb7890b9d3d39a",
+      "after": "f5ac17b9264ae117ffb79600138a89515d3b0a7cb02f28dd62d550af13d7248a"
+    },
+    "lib/request-admission.mjs": {
+      "before": "add540fde1ea6c40de77749f7f392fa1cbdea3dec42c5f59c239d87295880128",
+      "after": "c2e04830661d67c0e6f0c3525732ad6ee3822d255d9b6767935226d0b597e2f9"
     }
   }
 }

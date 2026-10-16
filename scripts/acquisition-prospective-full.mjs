@@ -13,6 +13,7 @@ const MANIFEST = "runtime-package-manifest-v19.1.json";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const refuse = message => { throw Object.assign(new Error("prospective FULL: " + message), { code: "ACQUISITION_WINDOW_REFUSED" }); };
 const IMPLEMENTATION_PINS = Object.freeze({
+  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "be494eac6cf61b1c9d9c994c6bce5a53b43759f5dbe0edc067d61986eafff4b9" },
   "scripts/a6-authority-cli.mjs": { algorithm: "sha256", encoding: "hex", digest: "4d5d4c3577969b2043aba72faed697102799862c28296ea7e8ff9bcb9dab8ea1" },
   "scripts/a6-authority-issuance.mjs": { algorithm: "sha256", encoding: "hex", digest: "656f962d1fc83ce905aadcf40babea9de569958bbc547d6c59a2a9951a620b65" },
   "scripts/a6-authority-revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "f3ec3faac6002384989c4520f9f4aaaae30954a8ac110bf01f6e7f2bb358845d" },
@@ -22,10 +23,10 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-accounted-consumers.mjs": { algorithm: "sha256", encoding: "hex", digest: "8847573b8c354a4cce26d6317314c5d36509b5f413ceb7be95ddf856fe25bf34" },
   "scripts/acquisition-approved-extension.mjs": { algorithm: "sha256", encoding: "hex", digest: "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f" },
   "scripts/acquisition-freshness-reservation.mjs": { algorithm: "sha256", encoding: "hex", digest: "0e63fe1a3dbf1ae568f7452816d0c2251d4b92e8f63550c3253d3b36a458460e" },
-  "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "31fbdb8b1b5d33b9aca91663bd0a78a7eda05af8c6e87225a19ef6e931aefbe2" },
-  "scripts/acquisition-prospective-body.mjs": { algorithm: "sha256", encoding: "hex", digest: "139ec78606c05e508f30c3bf4c1ac28b597aa61ef8384aa470ed99fb5a998605" },
-  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "c4f7e8af014addde3fab34fa370b9198a845a95012561a0b14e966c9b00d8567" },
-  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "2fec645d1b4c1a3f5e8268a58e31e651e9aa2998c0363de2382deaccf50f2303" },
+  "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "187604c9843589f8e5b48730d6a71a28618f1e8a97a276a02267bea4418d4d49" },
+  "scripts/acquisition-prospective-body.mjs": { algorithm: "sha256", encoding: "hex", digest: "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f" },
+  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "85a4fd88b5f22d20baac18174d65ce4312a6694f171410fcb79d9f6463709941" },
+  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "f25dfdc997a1bf64e5ec4bb934be8968b8bca96bbda5255c73245891a7b48ec5" },
   "scripts/acquisition-prospective-transport-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "75f5012df682e8d60622142440401fb05163bb6ec6b1f3aef697d405385225d6" },
   "scripts/acquisition-prospective-window.mjs": { algorithm: "sha256", encoding: "hex", digest: "70f6726512cf56d78405e2c48f55f4cbbd55693fe42a1368868ce30ea418f788" },
   "scripts/bounded-dispatch-proof.mjs": { algorithm: "sha256", encoding: "hex", digest: "e17cb50a35290cb9fc28ed2f25a817cd08c6be60313ab03fc10388fba7dbc319" },
@@ -125,14 +126,14 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/rewards-record-consumer-preparation.mjs": { algorithm: "sha256", encoding: "hex", digest: "fe75b06f89b0f2ee40bd3024c1ab9c1a820baad8a9526c525d6f8b329caf1c02" },
   "scripts/runtime-patches/bounded-executable.patch": { algorithm: "sha256", encoding: "hex", digest: "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa" },
   "scripts/runtime-patches/bounded-executable/authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "45748b6caae20bdb915175b62f2a86489fffc7edae6ece937aa21f4e52304fcc" },
-  "scripts/runtime-patches/bounded-executable/campaign.mjs": { algorithm: "sha256", encoding: "hex", digest: "e43ba7a856a1cc5edeef859c1ebdd2e5d85b13bd5c7998c25eb27c9bed3b4ced" },
+  "scripts/runtime-patches/bounded-executable/campaign.mjs": { algorithm: "sha256", encoding: "hex", digest: "38b324281388cc00fd25abd22d7fa57a4b4fb1d7ae4bbda25bcb7890b9d3d39a" },
   "scripts/runtime-patches/bounded-executable/offline-network.mjs": { algorithm: "sha256", encoding: "hex", digest: "fe94427507ea1d0b333666605a68ad9622e5e273c178c215b73e4a4852a45cf7" },
   "scripts/runtime-patches/bounded-executable/revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "a91482aea15c9a4402ece6f1651e0a6825db7e3695cf31ea44688b01d7417130" },
   "scripts/runtime-patches/bounded-pilot.patch": { algorithm: "sha256", encoding: "hex", digest: "89d662cf024ab193a3c6b7e0eefcee0f2b0d72e4c31d344f04157321cd7c0e8c" },
   "scripts/runtime-patches/diagnostic-bounds.patch": { algorithm: "sha256", encoding: "hex", digest: "ddde408904b601fa767b48b32fa8391a3ab45d9c13347d0b6ef4b18b64ca8b5a" },
   "scripts/runtime-patches/diagnostic-bounds.pins.json": { algorithm: "sha256", encoding: "hex", digest: "09563a3ac4809af7edf25d2d7fd1b02b0dcf1c8a9442d43a36217b66cfe58560" },
-  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "095c20af62ec993dcda6e248dd7929bdded7ce52d985b9ddebfd736848a9d787" },
-  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "01703196fbfd4ee6801776ec6a9d08383e1bd5a2aa853c4c6869f972126f1a0a" },
+  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "d212174cf2a07fbccd9011c4af49e064aa1d04f5be473804aa2a475a3933d74f" },
+  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "dedc672bfce3e35a75f1feb1cea6f7bde3beb0a71f647f67d158aa10291c19c7" },
   "scripts/runtime-patches/pilot-anchor-capture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f8abe30a79945af1289aecb773fcf7c8a3f960837fdee34e6bd3c8397cf5adef" },
   "scripts/runtime-patches/pilot-anchor-capture.patch": { algorithm: "sha256", encoding: "hex", digest: "14cebb56d798bd8b139e49854e37e657052d62e314a5ce87af7900ea69673dbd" },
   "scripts/runtime-patches/pilot-anchor-capture.pins.json": { algorithm: "sha256", encoding: "hex", digest: "f5ae1b287f3aee59461289b1ca75630ee87fe074cf65eb47786adad13f244fcd" },
@@ -197,7 +198,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" }
 });
-const SELF_SHA256 = "9fecf79305c782117b7f3d535269d623df19c03dcb2cadbf72be5316efc65b2b";
+const SELF_SHA256 = "1de745792c4309897261e6c4e5dc5060df1063f9c01f8446e88fb084d93b147b";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -259,7 +260,7 @@ async function stage(root, checkIdentity) {
   verify();
   return { runtime, verify };
 }
-export async function createTestFullCapture(services, input) {
+export async function createTestFullCapture(services, input, prepareScoped = null) {
   const { nativeRuntimeRoot, ...windowInput } = input;
   const { configuration } = testProspectiveConfiguration(windowInput);
   const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity);
@@ -273,6 +274,8 @@ export async function createTestFullCapture(services, input) {
       || fs.realpathSync(ledger.stateRoot) !== ledger.stateRoot || !ledger.stateRoot.startsWith(root + path.sep))
       refuse("original native ledger class, producer root and private state required");
   };
+  const scoped = prepareScoped ? await prepareScoped({ root, configuration, runtimeRoot: staged.runtime,
+    verifyPackage: staged.verify, nativeVerify, CatalogLedger, hashJson }) : null;
   const release = services.registerScheduler();
   const guard = installSharedAdmittedTransportGuard({ label: "prospective-full",
     codes: { unadmitted: "ACQUISITION_WINDOW_TRANSPORT_REFUSED", concurrent: "ACQUISITION_WINDOW_CONCURRENT" },
@@ -284,6 +287,11 @@ export async function createTestFullCapture(services, input) {
     hook.installFullWindow({ CatalogLedger, async source(args, operation) {
       const [ledger, runAttemptId, sourceRegistryHash, source] = args;
       nativeVerify(ledger);
+      if (scoped && ledger.getAttempt(runAttemptId)?.run_kind === "SCOPED") {
+        if (closed || active) refuse("one original source context required");
+        active = true;
+        try { return await scoped.observe(args, operation, guard); } finally { active = false; }
+      }
       if (closed || active || typeof runAttemptId !== "string" || !runAttemptId || typeof sourceRegistryHash !== "string"
         || sourceRegistryHash !== ledger.getMeta("registry_hash")
         || hashJson(ledger.sourceSnapshot(source.sourceId)?.registry) !== hashJson(source)
@@ -315,6 +323,7 @@ export async function createTestFullCapture(services, input) {
     staged.verify();
     const run = await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href);
     return Object.freeze({ runtimeRoot: staged.runtime, runtimeRootHash: staged.verify(), observeSource: run.observeSource,
+      ...(scoped ? { campaign: scoped.campaign } : {}),
       close() { if (active) refuse("source still active"); if (!closed) { closed = true; guard.restore(); release(); } } });
   } catch (error) { guard.restore(); release(); throw error; }
 }

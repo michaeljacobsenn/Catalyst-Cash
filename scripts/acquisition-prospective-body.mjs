@@ -11,7 +11,11 @@ export async function runProspectiveBody({ guard, services, registration, config
         || typeof metadata?.registrationUrl !== "string") refuse("original registration context required");
       let record;
       for (;;) {
-        try { record = admitHop(metadata.registrationUrl); break; }
+        try {
+          record = registration.scoped ? registration.reserve(metadata.registrationUrl,
+            input => admitHop(metadata.registrationUrl, input)) : admitHop(metadata.registrationUrl);
+          break;
+        }
         catch (error) {
           if (error.code !== "ACQUISITION_WINDOW_PACING_REQUIRED") throw error;
           await configuration.wait(5000);
@@ -24,7 +28,7 @@ export async function runProspectiveBody({ guard, services, registration, config
         return await services.runAdmission(slot, { url: record.acquisition.url, method: "GET", profile: "registration-body",
           onHeaders: headers => registrationHeaders(record, headers),
           contextMatches: () => registration.contextMatches(identity) }, async () => {
-          const hop = await operation();
+          const hop = await (registration.scoped ? registration.dispatch(operation) : operation());
           if (guard.violations().length || !slot.consumed) refuse("body dispatch not consumed");
           const body = services.registrationBody(slot, hop);
           settled = true; finalBody = body; bodies.push(body);
@@ -47,7 +51,7 @@ export async function runProspectiveBody({ guard, services, registration, config
       if (!registration.anchor && citation && (!finalBody || citation.contentHash !== finalBody.bytesSha256 || citation.byteLength !== finalBody.byteLength))
         refuse("genuine receipt/body association differs");
       journalUncertain();
-      appendEvent(configuration.journalPath, { type: registration.anchor ? "ANCHOR_OUTCOME" : "REGISTRATION_OUTCOME", schemaVersion: 1, at: new Date(observedAt).toISOString(),
+      appendEvent(configuration.journalPath, { type: registration.scoped ? "SCOPED_OUTCOME" : registration.anchor ? "ANCHOR_OUTCOME" : "REGISTRATION_OUTCOME", schemaVersion: 1, at: new Date(observedAt).toISOString(),
         windowId: binding.window.windowId, recordSha256: binding.recordSha256, phase, attemptId,
         policySha256, bodySha256: finalBody?.bytesSha256 || null,
         byteLength: finalBody?.byteLength ?? null, receiptSha256: citation?.receiptHash || null,

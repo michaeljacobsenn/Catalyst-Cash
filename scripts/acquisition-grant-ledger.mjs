@@ -785,6 +785,14 @@ const prospectiveIntegrationServices = Object.freeze({
     return () => liveSchedulers.delete(token);
   },
 });
+export async function createProspectiveScopedCapture(input) {
+  const module = await import("./acquisition-prospective-scoped.mjs");
+  return module.createRecordedScopedCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveScopedCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-scoped.mjs");
+  return module.createTestScopedCapture(prospectiveIntegrationServices, input);
+}
 export async function createProspectiveFullCapture(input) {
   const module = await import("./acquisition-prospective-full.mjs");
   return module.createRecordedFullCapture(prospectiveIntegrationServices, input);
