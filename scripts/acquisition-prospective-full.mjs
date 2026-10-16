@@ -131,8 +131,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/bounded-pilot.patch": { algorithm: "sha256", encoding: "hex", digest: "89d662cf024ab193a3c6b7e0eefcee0f2b0d72e4c31d344f04157321cd7c0e8c" },
   "scripts/runtime-patches/diagnostic-bounds.patch": { algorithm: "sha256", encoding: "hex", digest: "ddde408904b601fa767b48b32fa8391a3ab45d9c13347d0b6ef4b18b64ca8b5a" },
   "scripts/runtime-patches/diagnostic-bounds.pins.json": { algorithm: "sha256", encoding: "hex", digest: "09563a3ac4809af7edf25d2d7fd1b02b0dcf1c8a9442d43a36217b66cfe58560" },
-  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "4b0639afd7bcedd11d1c73ab276f30f03a7c77d9915685be6c942034ba84a06f" },
-  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "23c664b7412cac2ad466d609daf073d2fbbac912a68a9f8049199e678231994a" },
+  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "095c20af62ec993dcda6e248dd7929bdded7ce52d985b9ddebfd736848a9d787" },
+  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "01703196fbfd4ee6801776ec6a9d08383e1bd5a2aa853c4c6869f972126f1a0a" },
   "scripts/runtime-patches/pilot-anchor-capture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f8abe30a79945af1289aecb773fcf7c8a3f960837fdee34e6bd3c8397cf5adef" },
   "scripts/runtime-patches/pilot-anchor-capture.patch": { algorithm: "sha256", encoding: "hex", digest: "14cebb56d798bd8b139e49854e37e657052d62e314a5ce87af7900ea69673dbd" },
   "scripts/runtime-patches/pilot-anchor-capture.pins.json": { algorithm: "sha256", encoding: "hex", digest: "f5ae1b287f3aee59461289b1ca75630ee87fe074cf65eb47786adad13f244fcd" },
@@ -197,7 +197,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" }
 });
-const SELF_SHA256 = "98188ba2c37e4a82741be1673ab057b7b9d3959451192cb2207ea12bd27bfb05";
+const SELF_SHA256 = "3b689f74f3b7d319034d4f02d6906d4c7cc2fcafbb916a3ec01ba77be86cec83";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -55,4 +55,3 @@ export function fullWindowTransform(name, original) {
   if (hash(bytes) !== pins.files[name].after) throw new Error("FULL_WINDOW_OUTPUT_DRIFT");
   return bytes;
 }
-
