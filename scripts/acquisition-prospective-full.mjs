@@ -151,8 +151,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/test-helpers/a6-standing-test-signer.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ad08ecd6457bbf65329d6dfb8a232c5309e303a0278468196ef7a47dc0f367f" },
   "scripts/test-helpers/current341-test-derivative.mjs": { algorithm: "sha256", encoding: "hex", digest: "557ab92c54ad61c10be385e5ecebfadcb52673d570219788a48bbadf601c9c4d" },
   "scripts/test-helpers/current884-accounting-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "072b5d4722d9c24af09eb4a139e64114c83e746931d3008c53425d150910c697" },
-  "scripts/test-helpers/current884-anchor-fixture.mjs": { algorithm: "sha256", encoding: "hex", digest: "dd22ea7381ed5a058643fcd64bfcfd3ffe7369e1839d1da5e9d599a1634a6cd9" },
-  "scripts/test-helpers/current884-runtime-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "b03678547a3c759fa37fe763c33c02e6bd673546a2c0ad99a0ae285660dee77e" },
+  "scripts/test-helpers/current884-anchor-fixture.mjs": { algorithm: "sha256", encoding: "hex", digest: "4e25d7e0e2ad9716072f2a5c8831e5be2ee370d42d9ecee0089d6d8b3d2dace5" },
+  "scripts/test-helpers/current884-runtime-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "769eb6117a2a7ce4a186f96ffd18d466e459ab86d0a6ced9a20ee1bc082ef5e4" },
   "scripts/test-helpers/current884-test-data.mjs": { algorithm: "sha256", encoding: "hex", digest: "7011ca7acd4fd6deda668f71ba0fc9921b47d24d937b3cdd1d7255c4b39ae842" },
   "scripts/test-helpers/current884-test-ledger-continuity.mjs": { algorithm: "sha256", encoding: "hex", digest: "15bd6eda6295fc9df6e6e3bc075c2747faabf6b86a756adf1ec2d9f731371abc" },
   "scripts/test-helpers/disposable-native-rewards.mjs": { algorithm: "sha256", encoding: "hex", digest: "49bcd4f697da0e34f008ad3dd33c7c14f1f1893e1a9278fefba100b77851e719" },
@@ -199,7 +199,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" }
 });
-const SELF_SHA256 = "987e78c22205cdaceffafeda502def89ec90f36fed9eb352e01b30181f673528";
+const SELF_SHA256 = "9bb6b90a5d850f0fe9a31eedb040c9d9481cca78e811293fc94f085f07aad903";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -45,6 +45,10 @@ export function writeCurrent884GeneratedSources(selector, contract) {
         owned.push({ file, dev, ino, uid });
         fs.writeFileSync(fd, text);
       } finally { fs.closeSync(fd); }
+      const report = JSON.parse(execFileSync("trestle", ["scan", file, "--skip-vcs-ignored=false",
+        "--auto-excludes=false", "--output-format=json"], { stdio: ["ignore", "pipe", "pipe"] }));
+      if (report.summary?.scannedFileCount !== 1 || report.summary?.totalCount !== 0
+        || report.diagnostics?.length || report.findings?.length) fail("GENERATED_SOURCE_POSTSCAN_REFUSED");
     }
     return cleanup;
   } catch (error) { cleanup(); throw error; }
@@ -136,7 +140,8 @@ export function verifyCurrent884AnchorArtifacts(context) {
   return { pilot, descriptor, config };
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
-export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null }) {
+export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null, connectedDay = false }) {
+  if (typeof connectedDay !== "boolean" || connectedDay && profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("CONNECTED_DAY_PROFILE_REFUSED");
   if (![null, "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"].includes(profile)) fail("CLOSED_PROFILE_REQUIRED");
   assertCurrent884GeneratedSourcesAbsent();
   const c = prepared.context, { root, tuple, applicationRoot } = c;
@@ -289,7 +294,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
       registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-    const anchor = { basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    const anchor = { connectedDay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),

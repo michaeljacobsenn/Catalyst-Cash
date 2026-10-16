@@ -18,6 +18,7 @@ import { current884AccountingSandboxProfile } from "./test-helpers/current884-ac
 const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT, priorRuntime = process.env.CURRENT884_RUNTIME_PRIOR_RUNTIME;
 const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
 const scopedOnly = process.env.CURRENT884_RUNTIME_SCOPED_ONLY === "1";
+const connectedDay = process.env.CURRENT884_RUNTIME_CONNECTED_DAY === "1";
 const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && process.platform === "darwin");
 let root, prepared, original, setup;
 beforeAll(async () => {
@@ -35,7 +36,7 @@ beforeAll(async () => {
     const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
   }
   setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
-    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null });
+    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay });
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
@@ -331,7 +332,7 @@ it.runIf(mounted && scopedOnly).each(["ordinary", "NODE_OPTIONS", "NODE_PATH", "
       assert.notEqual(result.status, 0); assert.deepEqual(fs.readFileSync(original.data.descriptor.ledgerPath), before);
     } finally { fs.rmSync(root + "-forbidden.txt"); }
   }, 30000);
-it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one honest producer ledger", () => {
+it.runIf(mounted && scopedOnly && !connectedDay)("original SCOPED wrapper and descendant use one honest producer ledger", () => {
   canary();
   try {
     const initial = launchCurrent884Anchor(prepared);
@@ -375,6 +376,30 @@ it.runIf(mounted && scopedOnly)("original SCOPED wrapper and descendant use one 
     assert.equal(receipt.authorizedStarts, 0); assert.equal(receipt.counted, false);
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
+
+it.runIf(mounted && scopedOnly && connectedDay)("signed current341 TEST day connects capture native Worker outbox and recovery", () => {
+  canary();
+  try {
+    const initial = launchCurrent884Anchor(prepared);
+    assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+    const result = launchCurrent884NativeRenewal(prepared);
+    const lines = result.stdout.split("\n").filter(line => /^CURRENT884_(?:CONNECTED_TEST_DAY|ORIGINAL_SCOPED_RUNTIME|ORIGINAL_NATIVE_ASSEMBLY|NATIVE_ASSEMBLY_REFUSED|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
+    console.log(lines.join("\n"));
+    assert.equal(result.status, 0, lines.join("\n") || result.stderr);
+    const read = prefix => { const line = lines.find(row => row.startsWith(prefix + " ")); assert.ok(line); return JSON.parse(line.slice(prefix.length + 1)); };
+    const day = read("CURRENT884_CONNECTED_TEST_DAY"), scoped = read("CURRENT884_ORIGINAL_SCOPED_RUNTIME");
+    assert.equal(day.canonicalClaimSchema, 3); assert.equal(day.fullSignedReceiptRetained, true);
+    assert.equal(day.signingReservations, 2); assert.equal(day.repeatedExecutions, 0);
+    assert.equal(day.terminalState, "REVIEW_REQUIRED"); assert.equal(day.stoppedAt, "PRODUCTION_RUN_RECEIPT_REQUIRED");
+    assert.equal(day.recoveryLedgerUnchanged, true); assert.equal(day.counted, false); assert.equal(day.humanPresenceQualified, false);
+    assert.equal(scoped.beforeStarts, 890); assert.equal(scoped.afterStarts, 892);
+    assert.deepEqual(scoped.groupStarts, [1, 1]);
+    assert.equal(scoped.compiled.accounting.recordDenominator, 341); assert.equal(scoped.compiled.accounting.eligibleRecordCount, 2);
+    assert.equal(scoped.reportDenominator, 341); assert.equal(scoped.durableWorker.readOnlyReopen, true);
+    assert.equal(scoped.durableWorker.reports, 1); assert.equal(scoped.durableWorker.outbox, 1);
+    assert.equal(scoped.production341PredicateQualified, false); assert.equal(scoped.operationalAuthorization, false);
+  } finally { fs.rmSync(root + "-forbidden.txt"); }
+}, 420000);
 
 it.runIf(!mounted)("report association refuses forged capabilities without a runtime owner", async () => {
   const { issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation } =

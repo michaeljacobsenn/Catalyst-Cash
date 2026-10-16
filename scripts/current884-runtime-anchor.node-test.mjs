@@ -231,15 +231,15 @@ if (c.role === "scoped-driver") {
     console.log("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED " + JSON.stringify({ stoppedAt: refused.stoppedAt,
       interceptedMetadataOperations: intercepted, actualLedgerIO: 0, appendedStarts: 0, operationalAuthorization: false }));
     environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
-    const renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
-      qualification: {}, expectedConfigSha256: config.configSha256 });
-    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
-    if (renewal.code !== 0) {
-      console.log("CURRENT884_NATIVE_ASSEMBLY_REFUSED " + JSON.stringify({ stoppedAt: renewal.stoppedAt,
-        beforeStarts: before.starts, afterStarts: after.starts, authorizedStarts: 0, counted: false, G3Qualified: false }));
-      process.exitCode = 78;
-    } else {
-      const anchor = renewal.renewal;
+    let renewal;
+    const renew = async (dayOwnership = null) => {
+      renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
+        qualification: {}, expectedConfigSha256: config.configSha256, dayOwnership });
+      if (renewal.code !== 0) throw new Error(renewal.stoppedAt || "ORIGINAL_NATIVE_RENEWAL_REFUSED");
+      return renewal.renewal;
+    };
+    const register = async ({ anchor }) => {
+      const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
       assert.equal(anchor.receipt.readerAccepted, true); assert.equal(anchor.receipt.bindingCount, 2);
       assert.equal(anchor.receipt.acquisition.appendedStarts, after.starts - before.starts);
       assert.ok(after.starts >= before.starts + 2 && after.starts <= before.starts + 4);
@@ -292,6 +292,25 @@ if (c.role === "scoped-driver") {
           actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0, counted: false,
           Q1Qualified: false, G2SourceCLIQualified: false, scopedQualified: false, G3Qualified: false }));
       } finally { ledger.close(); }
+      return promoted;
+    };
+    if (a.connectedDay === true) {
+      const { runCurrent884ConnectedTestDay } = await import("./test-helpers/current884-connected-day.mjs");
+      const { launchCurrent884ScopedRuntime } = await import("./test-helpers/current884-runtime-context.mjs");
+      const result = await runCurrent884ConnectedTestDay({ context: c, config, renewAnchor: renew, registerAnchor: register,
+        allocation: descriptor.acceptance, runScoped: async () => {
+          const child = launchCurrent884ScopedRuntime({ context: c });
+          const lines = child.stdout.split("\n").filter(line => /^CURRENT884_(?:ORIGINAL_SCOPED_RUNTIME|SCOPED_RUNTIME_REFUSED|SCOPED_RUNTIME_PROGRESS) /.test(line));
+          console.log(lines.join("\n"));
+          assert.equal(child.status, 0, lines.join("\n") || child.stderr);
+          const line = lines.find(row => row.startsWith("CURRENT884_ORIGINAL_SCOPED_RUNTIME "));
+          assert.ok(line);
+          return { mode: "TEST_RETAINED_CURRENT341_SCOPED_RUN", ...JSON.parse(line.slice("CURRENT884_ORIGINAL_SCOPED_RUNTIME ".length)) };
+        } });
+      console.log("CURRENT884_CONNECTED_TEST_DAY " + JSON.stringify(result));
+    } else {
+      const anchor = await renew();
+      await register({ anchor });
     }
   } catch (error) {
     const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{1,100}$/.test(error.code) ? error.code : "ORIGINAL_NATIVE_ASSEMBLY_REFUSED";

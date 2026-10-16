@@ -1,0 +1,54 @@
+// Connected original TEST day only: no production human presence, source authority or cycle credit.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { canonicalCatalogJson, signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { K1_TOUCHID_KEY_ID } from "../freshness-k1-presence.mjs";
+import { RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "../freshness-pilot-anchor-renewal.mjs";
+import { preparePilotK1TestChallenge, claimPilotK1TestDay, readPilotDayState, runRecordedPilotDay } from "../freshness-pilot-day-state.mjs";
+import { runDailyPilotCycle } from "../freshness-daily-cycle.mjs";
+
+export async function runCurrent884ConnectedTestDay({ context: c, config, renewAnchor, registerAnchor, runScoped, allocation }) {
+  assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
+  assert.equal(c.role, "native-driver"); assert.equal(c.anchor.connectedDay, true);
+  assert.equal(c.anchor.scopedOwner.profile, "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY");
+  assert.equal(c.operationalAuthorization, false); assert.equal(c.counted, false);
+  // These are declared projections of this authenticated TEST fixture, not a production context provider.
+  const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
+    tupleDigest: sha256Canonical(c.tuple), authorityDigest: sha256Canonical({ scope: "TEST_ONLY", owner: config.ownerPrincipalId }),
+    floorDigest: sha256Canonical({ scope: "TEST_ONLY", epoch: config.ownerEpoch }),
+    sourceWindowDigest: sha256Canonical(c.data.descriptor), implementationCommit: c.tuple.implementation.commit,
+    protectedContextDigest: c.contextDigest };
+  const prepared = preparePilotK1TestChallenge({ config, qualification: {}, context, route: "DAILY" });
+  const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+  const pinnedKeys = { [K1_TOUCHID_KEY_ID]: Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
+  const signed = await signCatalogEnvelope(prepared.challenge, { keyId: K1_TOUCHID_KEY_ID, privateKeyPkcs8 });
+  const receiptBytes = canonicalCatalogJson(signed);
+  const dayOwnership = await claimPilotK1TestDay({ challengeHandle: prepared.challengeHandle, receiptBytes, pinnedKeys });
+  const claimFile = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "cycle-days", civilDateOf(new Date()) + ".claim.json");
+  const claimed = JSON.parse(fs.readFileSync(claimFile));
+  assert.equal(claimed.schemaVersion, 3); assert.deepEqual(claimed.k1.receipt, signed);
+  const receipt = await runRecordedPilotDay({ config, qualification: {}, dayOwnership,
+    execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
+      ledgerPath: config.ledgerPath, allocation,
+      renewAnchor: async () => renewAnchor(dayOwnership), registerAnchor, runScoped, recordProgress, civilDate,
+    }) });
+  assert.equal(receipt.code, 78); assert.equal(receipt.counted, false);
+  assert.equal(receipt.stoppedAt, "PRODUCTION_RUN_RECEIPT_REQUIRED");
+  assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR", "REGISTER_ANCHOR", "SCOPED_RUN", "ACCEPTANCE"]);
+  assert.equal(readPilotDayState(config).state, "REVIEW_REQUIRED");
+  const beforeRecovery = fs.readFileSync(config.ledgerPath);
+  let repeated = 0;
+  const recovered = await runRecordedPilotDay({ config, qualification: {}, execute: () => { repeated++; throw Error("MUST_NOT_REPEAT_DAY"); } });
+  assert.equal(recovered.code, 78); assert.equal(repeated, 0);
+  assert.deepEqual(fs.readFileSync(config.ledgerPath), beforeRecovery);
+  const burns = fs.readdirSync(path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-signing-reservations"));
+  assert.equal(burns.length, 2);
+  return { stoppedAt: receipt.stoppedAt, completedSteps: receipt.completedSteps, terminalState: readPilotDayState(config).state,
+    canonicalClaimSchema: claimed.schemaVersion, fullSignedReceiptRetained: true, signingReservations: burns.length,
+    repeatedExecutions: repeated, recoveryLedgerUnchanged: true, humanPresenceQualified: false,
+    productionReceiptQualified: false, counted: false, operationalAuthorization: false, authorizedStarts: 0 };
+}

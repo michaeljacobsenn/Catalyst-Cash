@@ -216,7 +216,7 @@ export function launchCurrent884NativeRenewal(prepared) {
   const c = prepared.context;
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "native-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "native-driver")], { cwd: RUNTIME_TEST_ROOT,
-    env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
+    env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: c.anchor.connectedDay === true ? 360000 : 120000, maxBuffer: 4 * 1024 * 1024 });
 }
 
 // Separate source-only gate vectors. Existing probe and anchor vectors remain unchanged.

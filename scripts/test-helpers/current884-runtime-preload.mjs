@@ -259,7 +259,17 @@ childProcess.execFileSync = (executable, args, options) => {
     || options.env?.GIT_OPTIONAL_LOCKS !== "0" || options.env?.GIT_NO_REPLACE_OBJECTS !== "1") fail("RUNTIME_TEST_CHILD_REFUSED");
   return originalExecFile(executable, args, options);
 };
+let connectedScopedDispatched = false;
 childProcess.spawnSync = (executable, args, options) => {
+  if (role === "native-driver" && c.anchor.connectedDay === true) {
+    if (connectedScopedDispatched || executable !== "/usr/bin/sandbox-exec"
+      || sha256Canonical(args) !== sha256Canonical(["-p", current884ScopedSandboxProfile(c, "scoped-driver"), process.execPath,
+        ...current884ScopedNodeArgs(c, "scoped-driver")])
+      || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884ScopedEnvironment(c, "scoped-driver"),
+        encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 })) fail("CONNECTED_SCOPED_CHILD_REFUSED");
+    connectedScopedDispatched = true;
+    return originalSpawnSync(executable, args, options);
+  }
   if (!["source", "general-source"].includes(role) || executable !== process.execPath
     || sha256Canonical(args) !== sha256Canonical(current884RuntimeNodeArgs(role === "source" ? "runtime" : "general-runtime"))
     || sha256Canonical(options) !== sha256Canonical({ cwd: ROOT, env: current884RuntimeEnvironment(root),
