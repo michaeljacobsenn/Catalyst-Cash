@@ -107,7 +107,7 @@ function sourceClosure(directory, binding) {
 const { digest, ...tuple } = c.tuple ?? {};
 if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" || tuple.enabled !== false
   || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
-  || tuple.application?.digest !== "4577124e1fd549bb42c6b71e7ce0beba863631f76f07e57de7a20a7bf8c4d98c") fail("RUNTIME_TEST_TUPLE_REFUSED");
+  || tuple.application?.digest !== "47c5c082d6a1c79cdd17e8b537c9b1f6b47fdf324d9b492a2f008148deb61b1f") fail("RUNTIME_TEST_TUPLE_REFUSED");
 sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
 if (gateRole) for (const name of [CURRENT341_SCOPED_GATE_ENTRY, "scripts/current341-scoped-gate.test.mjs",
   "scripts/test-helpers/current341-scoped-gate-fixture.mjs", "scripts/test-helpers/scoped-qualification-bootstrap.mjs"]) {
