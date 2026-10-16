@@ -148,20 +148,35 @@ const SCOPED_RUN_CONFIG = "scoped-run.json";
 const SCOPED_RUN_KEYS = ["schemaVersion", "type", "maintenanceRoot", "owner", "epoch", "policyFile", "nativeReleaseDirectory", "endpoint", "reportCredentialRef", "timeoutMs"];
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 function readProtectedJson(file, limit = 64 * 1024) {
-  const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (typeof process.getuid === "function" && stat.uid !== process.getuid())
-    || (stat.mode & 0o077) !== 0 || stat.size === 0 || stat.size > limit || fs.realpathSync(file) !== path.resolve(file)) throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    const safe = value => value.isFile() && value.nlink === 1n && value.uid === BigInt(process.getuid())
+      && (value.mode & 0o077n) === 0n && value.size > 0n && value.size <= BigInt(limit);
+    if (!safe(stat) || fs.realpathSync(file) !== path.resolve(file)) throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd, { bigint: true }), named = fs.lstatSync(file, { bigint: true });
+    if (!safe(after) || !safe(named) || BigInt(bytes.length) !== stat.size
+      || ["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"].some(key => stat[key] !== after[key] || stat[key] !== named[key]))
+      throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
+    return JSON.parse(bytes.toString("utf8"));
+  } finally { fs.closeSync(fd); }
 }
-function scopedRunConfiguration(root) {
+export function scopedRunConfiguration(root) {
   const config = readProtectedJson(path.join(root, SCOPED_RUN_CONFIG));
-  if (Object.keys(config).sort().join("|") !== [...SCOPED_RUN_KEYS].sort().join("|") || config.schemaVersion !== 1 || config.type !== "production-scoped-run"
+  const keys = config?.schemaVersion === 2 ? [...SCOPED_RUN_KEYS, "statusCredentialRef"] : SCOPED_RUN_KEYS;
+  if (!config || Object.keys(config).sort().join("|") !== [...keys].sort().join("|") || ![1, 2].includes(config.schemaVersion) || config.type !== "production-scoped-run"
     || !TOKEN.test(config.owner || "") || !Number.isSafeInteger(config.epoch) || config.epoch < 1
     || typeof config.maintenanceRoot !== "string" || !path.isAbsolute(config.maintenanceRoot)
     || typeof config.policyFile !== "string" || !path.isAbsolute(config.policyFile)
     || typeof config.nativeReleaseDirectory !== "string" || !path.isAbsolute(config.nativeReleaseDirectory)
     || typeof config.endpoint !== "string" || typeof config.reportCredentialRef !== "string"
     || !Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 120_000) throw new Error("SCOPED_RUN_CONFIGURATION_INVALID");
+  if (config.schemaVersion === 2) {
+    if (typeof config.statusCredentialRef !== "string" || config.statusCredentialRef === config.reportCredentialRef)
+      throw new Error("SCOPED_RUN_CONFIGURATION_INVALID");
+    describeCredentialReference(config.statusCredentialRef);
+    describeCredentialReference(config.reportCredentialRef);
+  }
   const maintenanceRoot = fs.realpathSync(config.maintenanceRoot);
   const relative = path.relative(ROOT, maintenanceRoot);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || maintenanceRoot !== path.resolve(config.maintenanceRoot)) throw new Error("DURABLE_WORKSPACE_ROOT_REQUIRED");
