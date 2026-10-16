@@ -34,10 +34,10 @@ function exact(value, keys) {
     && Object.keys(value).sort().join("\n") === [...keys].sort().join("\n");
 }
 
-function protectedDirectory(root, expectedRoot = null) {
+function protectedDirectory(root, expectedRoot = null, create = true) {
   const resolved = path.resolve(root);
   if (expectedRoot && resolved !== path.resolve(expectedRoot)) fail("WRONG_FLOOR_ROOT");
-  if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { mode: 0o700 });
+  if (create && !fs.existsSync(resolved)) fs.mkdirSync(resolved, { mode: 0o700 });
   if (fs.realpathSync(resolved) !== resolved) fail("UNSAFE_ROOT");
   const stat = fs.lstatSync(resolved);
   if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid()
@@ -174,7 +174,7 @@ export async function loadA6AuthorityRevocationFloor({
   repairHead = false,
 }) {
   const policy = validateA6IssuancePolicy(policyInput);
-  root = protectedDirectory(root, path.join(policy.stateRoot, "a6-authority-revocations"));
+  root = protectedDirectory(root, path.join(policy.stateRoot, "a6-authority-revocations"), false);
   const genesis = protectedJson(path.join(root, "genesis.json"));
   const expectedGenesis = {
     lifecycleId: "a6-" + policy.releaseBindingHash,
@@ -198,7 +198,7 @@ export async function loadA6AuthorityRevocationFloor({
     },
       revokedAuthorityIds: new Set(), successions: new Map() });
   }
-  protectedDirectory(eventsRoot);
+  protectedDirectory(eventsRoot, null, false);
   const names = fs.readdirSync(eventsRoot).sort();
   if (!names.length) {
     if (fs.existsSync(path.join(root, "floor.json"))) fail("INCOMPLETE_FLOOR");

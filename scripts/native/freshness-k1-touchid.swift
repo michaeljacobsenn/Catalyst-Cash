@@ -13,7 +13,7 @@ private let pinnedSPKIs: [String: Data] = [:]
 private let hashFields = ["configSha256", "stageDigest", "manifestDigest", "tupleDigest",
                           "authorityDigest", "floorDigest", "sourceWindowDigest", "nonce"]
 private let commitFields = ["appSnapshotCommit", "implementationCommit"]
-private let fields = ["schemaVersion", "type", "purpose", "signingPath", "scope", "civilDate",
+private let baseFields = ["schemaVersion", "type", "purpose", "signingPath", "scope", "civilDate",
                       "ownerPrincipalId", "ownerEpoch", "issuedAt", "expiresAt"] + hashFields + commitFields
 private struct Refusal: Error { let code: String }
 private func require(_ condition: Bool, _ code: String) throws {
@@ -60,12 +60,13 @@ private struct Challenge {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Refusal(code: "CHALLENGE_SHAPE")
         }
+        guard let version = integer(object["schemaVersion"], 2) else { throw Refusal(code: "DOMAIN") }
+        let fields = baseFields + (version == 2 ? ["contextDigest"] : [])
         try require(Set(object.keys) == Set(fields), "CHALLENGE_SHAPE")
         func string(_ key: String) throws -> String {
             guard let text = object[key] as? String else { throw Refusal(code: "STRING_REQUIRED") }
             return text
         }
-        try require(integer(object["schemaVersion"], 1) == 1, "DOMAIN")
         try require(try string("type") == "pilot-k1-presence-challenge", "DOMAIN")
         try require(try string("purpose") == "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", "DOMAIN")
         try require(try string("signingPath") == "K1_SUPERVISED", "DOMAIN")
@@ -74,7 +75,7 @@ private struct Challenge {
         try require(matches(day, "^\\d{4}-\\d{2}-\\d{2}$"), "OWNER_OR_DAY")
         try require(matches(try string("ownerPrincipalId"), "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"), "OWNER_OR_DAY")
         guard let epoch = integer(object["ownerEpoch"], 2147483647) else { throw Refusal(code: "OWNER_OR_DAY") }
-        for field in hashFields { try require(matches(try string(field), "^[a-f0-9]{64}$"), "DIGEST") }
+        for field in hashFields + (version == 2 ? ["contextDigest"] : []) { try require(matches(try string(field), "^[a-f0-9]{64}$"), "DIGEST") }
         for field in commitFields { try require(matches(try string(field), "^[a-f0-9]{40}$"), "COMMIT") }
         let issued = try instant(string("issuedAt")), expires = try instant(string("expiresAt"))
         let duration = expires.timeIntervalSince(issued), issuedCivil = civil(issued)
@@ -83,7 +84,7 @@ private struct Challenge {
         // All strings are restricted ASCII with no quote/backslash/control characters.
         // Manual encoding avoids Foundation slash escaping and numeric/Unicode drift.
         let canonical = fields.sorted().map { field -> String in
-            if field == "schemaVersion" { return "\"" + field + "\":1" }
+            if field == "schemaVersion" { return "\"" + field + "\":" + String(version) }
             if field == "ownerEpoch" { return "\"" + field + "\":" + String(epoch) }
             return "\"" + field + "\":\"" + (object[field] as? String ?? "") + "\""
         }.joined(separator: ",")

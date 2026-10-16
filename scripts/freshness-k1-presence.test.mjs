@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, k1PresencePayload,
   inspectK1PresenceSignature, inspectProductionK1Route } from "./freshness-k1-presence.mjs";
@@ -13,11 +13,11 @@ const challenge = () => ({ schemaVersion: 1, type: "pilot-k1-presence-challenge"
   nonce: "1".repeat(64), appSnapshotCommit: "2".repeat(40), implementationCommit: "3".repeat(40),
   issuedAt: "2026-10-14T13:00:00.000Z", expiresAt: "2026-10-14T13:20:00.000Z" });
 const now = new Date("2026-10-14T13:01:00.000Z");
-async function signed() {
+async function signed(overrides = {}) {
   const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   const pin = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
-  const expectedChallenge = challenge();
+  const expectedChallenge = { ...challenge(), ...overrides };
   const receipt = await signCatalogEnvelope(expectedChallenge, { privateKeyPkcs8, keyId: K1_TOUCHID_KEY_ID });
   return { expectedChallenge, receipt, pinnedKeys: { [K1_TOUCHID_KEY_ID]: pin }, now };
 }
@@ -91,8 +91,60 @@ describe("inactive K1 Touch ID challenge foundation", () => {
     expect(missing.valid).toBe(false); expect(broken.valid).toBe(false);
     expect(missing.claimAllowed).toBe(false); expect(broken.executionAuthority).toBe(false);
   });
+  it("genuine A/B receipt substitution during key import cannot validate the wrong challenge", async () => {
+    const inputA = await signed(), inputB = await signed({ floorDigest: "4".repeat(64) });
+    const mutable = { ...inputA.receipt, signature: { ...inputB.receipt.signature } };
+    const subtle = globalThis.crypto.subtle, originalImport = subtle.importKey.bind(subtle);
+    let imports = 0;
+    const spy = vi.spyOn(subtle, "importKey").mockImplementation((...args) => {
+      imports++; Object.assign(mutable, inputB.receipt); return originalImport(...args);
+    });
+    let result;
+    try { result = await inspectK1PresenceSignature({ ...inputA, receipt: mutable, pinnedKeys: inputB.pinnedKeys }); }
+    finally { spy.mockRestore(); }
+    expect(imports).toBe(1); expect(mutable.floorDigest).toBe(inputB.expectedChallenge.floorDigest);
+    expect(result).toMatchObject({ valid: false, executionAuthority: false, humanPresenceQualified: false, claimAllowed: false });
+    expect(await inspectK1PresenceSignature(inputB)).toMatchObject({ valid: true, claimAllowed: false });
+  });
+  it("flat challenge and receipt snapshots read data descriptors rather than Proxy get traps", async () => {
+    const input = await signed(); let reads = 0;
+    const trap = value => new Proxy(value, { get() { reads++; throw new Error("get trap must not execute"); } });
+    expect(validateK1PresenceChallenge(trap(input.expectedChallenge), now)).toEqual(input.expectedChallenge);
+    const receipt = trap({ ...input.receipt, signature: trap(input.receipt.signature) });
+    expect(await inspectK1PresenceSignature({ ...input, receipt, expectedChallenge: trap(input.expectedChallenge) }))
+      .toMatchObject({ valid: true, claimAllowed: false, humanPresenceQualified: false });
+    expect(reads).toBe(0);
+  });
   it("production empty pins HOLD without invoking native helper or claiming", () => {
     expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", code: 78, pinnedHumanKeys: 0,
       executionAuthority: false, claimAllowed: false, nativeHelperInvoked: false });
+  });
+
+  it("schema2 includes the complete-context digest in the immutable signed challenge", async () => {
+    const input = await signed({ schemaVersion: 2, contextDigest: "4".repeat(64) });
+    const validated = validateK1PresenceChallenge(input.expectedChallenge, now);
+    expect(validated.contextDigest).toBe("4".repeat(64));
+    expect(k1PresencePayload(validated)).toContain('"contextDigest":"' + "4".repeat(64) + '"');
+    expect(await inspectK1PresenceSignature(input)).toMatchObject({ valid: true, executionAuthority: false,
+      humanPresenceQualified: false, claimAllowed: false });
+  });
+  it.each(["missing", "short", "uppercase", "extra-legacy", "wrong-version"])("refuses schema2 context %s", kind => {
+    const input = { ...challenge(), schemaVersion: 2, contextDigest: "4".repeat(64) };
+    if (kind === "missing") delete input.contextDigest;
+    if (kind === "short") input.contextDigest = "4".repeat(63);
+    if (kind === "uppercase") input.contextDigest = "A".repeat(64);
+    if (kind === "extra-legacy") input.schemaVersion = 1;
+    if (kind === "wrong-version") input.schemaVersion = 3;
+    expect(() => validateK1PresenceChallenge(input, now)).toThrow();
+  });
+  it("context and version changes cannot reuse a valid signed receipt", async () => {
+    const input = await signed({ schemaVersion: 2, contextDigest: "4".repeat(64) });
+    await expect(inspectK1PresenceSignature({ ...input,
+      expectedChallenge: { ...input.expectedChallenge, contextDigest: "5".repeat(64) } })).rejects.toThrow("K1_RECEIPT_BINDING");
+    const legacy = await signed();
+    await expect(inspectK1PresenceSignature({ ...input, receipt: legacy.receipt })).rejects.toThrow("K1_RECEIPT_BINDING");
+    const changedReceipt = { ...input.receipt, contextDigest: "5".repeat(64) };
+    expect(await inspectK1PresenceSignature({ ...input, expectedChallenge: { ...input.expectedChallenge, contextDigest: "5".repeat(64) },
+      receipt: changedReceipt })).toMatchObject({ valid: false, claimAllowed: false });
   });
 });
