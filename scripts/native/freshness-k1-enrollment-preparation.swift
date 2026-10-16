@@ -4,6 +4,7 @@ import Foundation
 import Security
 import LocalAuthentication
 import CryptoKit
+import Darwin
 
 private let keyId = "catalystcash-k1-touchid-v1"
 private let applicationTag = "com.catalystcash.freshness.k1.touchid.v1"
@@ -107,6 +108,64 @@ private func adoptedCeremony() throws -> EnrollmentAdoption {
     }
     return reviewedEnrollmentAdoptions[0]
 }
+
+private func openPrivateDirectory(_ directory: String) throws -> (Int32, stat) {
+    try require(!directory.isEmpty && directory.hasPrefix("/") && !directory.hasSuffix("/"), "CEREMONY_STORE_PATH")
+    guard let resolved = realpath(directory, nil) else { throw Refusal(code: "CEREMONY_STORE_PATH") }
+    defer { free(resolved) }
+    try require(String(cString: resolved) == directory, "CEREMONY_STORE_PATH")
+    let fd = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+    try require(fd >= 0, "CEREMONY_STORE_OPEN")
+    do {
+        var info = stat(), named = stat()
+        try require(fstat(fd, &info) == 0 && lstat(directory, &named) == 0
+            && (info.st_mode & S_IFMT) == S_IFDIR && info.st_uid == getuid()
+            && (info.st_mode & 0o077) == 0 && info.st_dev == named.st_dev && info.st_ino == named.st_ino,
+            "CEREMONY_STORE_IDENTITY")
+        return (fd, info)
+    } catch { close(fd); throw error }
+}
+private func burnCeremony(_ request: CeremonyRequest, directory: String) throws {
+    let (parent, before) = try openPrivateDirectory(directory)
+    defer { close(parent) }
+    let name = request.nonce + ".json"
+    let fd = openat(parent, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else {
+        throw Refusal(code: errno == EEXIST ? "CEREMONY_ALREADY_CONSUMED" : "CEREMONY_BURN_REFUSED")
+    }
+    // Exclusive creation consumes the nonce. Any later failure leaves the file, including partial bytes.
+    // No authentication, key lookup or creation may happen before this write and both fsyncs complete.
+    defer { close(fd) }
+    try request.bytes.withUnsafeBytes { raw in
+        var offset = 0
+        while offset < raw.count {
+            let count = write(fd, raw.baseAddress!.advanced(by: offset), raw.count - offset)
+            if count < 0 && errno == EINTR { continue }
+            try require(count > 0, "CEREMONY_BURN_AMBIGUOUS_RETAIN_FOR_REVIEW")
+            offset += count
+        }
+    }
+    try require(fsync(fd) == 0 && fsync(parent) == 0, "CEREMONY_BURN_AMBIGUOUS_RETAIN_FOR_REVIEW")
+    var info = stat(), named = stat()
+    try require(fstat(fd, &info) == 0 && fstatat(parent, name, &named, AT_SYMLINK_NOFOLLOW) == 0
+        && (info.st_mode & S_IFMT) == S_IFREG && info.st_uid == getuid()
+        && info.st_nlink == 1 && (info.st_mode & 0o077) == 0
+        && info.st_size == request.bytes.count && info.st_dev == named.st_dev && info.st_ino == named.st_ino,
+        "CEREMONY_BURN_AMBIGUOUS_RETAIN_FOR_REVIEW")
+    let (afterFD, after) = try openPrivateDirectory(directory)
+    defer { close(afterFD) }
+    try require(after.st_dev == before.st_dev && after.st_ino == before.st_ino,
+        "CEREMONY_BURN_AMBIGUOUS_RETAIN_FOR_REVIEW")
+}
+#if !K1_ENROLLMENT_BURN_TEST
+private func productionCeremonyStore() throws -> String {
+    guard let account = getpwuid(getuid()), let home = account.pointee.pw_dir else {
+        throw Refusal(code: "CEREMONY_STORE_ACCOUNT")
+    }
+    // Fixed account path must already exist and be independently prepared; no HOME/environment override.
+    return String(cString: home) + "/.config/catalystcash/catalog-control-v19-identities/k1-enrollment-ceremonies"
+}
+
 private func sameTagItems(_ context: LAContext) throws -> [[String: Any]] {
     // Do not filter by curve, token or private/public class: ANY matching key blocks initial creation.
     let query: [String: Any] = [kSecClass as String: kSecClassKey,
@@ -204,6 +263,7 @@ do {
         let adoption = try adoptedCeremony()
         let request = try CeremonyRequest(readBoundedInput())
         try request.requireAdoption(adoption)
+        try burnCeremony(request, directory: productionCeremonyStore())
         output = try prepareFutureCandidate(request)
     default:
         throw Refusal(code: "USAGE")
@@ -214,3 +274,29 @@ do {
     FileHandle.standardError.write(Data(("K1_ENROLLMENT_" + ((error as? Refusal)?.code ?? "REFUSED") + "\n").utf8))
     exit(78)
 }
+
+#else
+// A separately compiled TEST executable excludes every LA/Keychain/key-generation function above.
+// It exercises the identical durable burn only in an owned private canonical OS-TEMP directory.
+do {
+    try require(CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--test-burn", "TEST_USAGE")
+    let directory = CommandLine.arguments[2]
+    guard let tempPath = realpath(NSTemporaryDirectory(), nil) else { throw Refusal(code: "TEST_TEMP_REQUIRED") }
+    defer { free(tempPath) }
+    let temporary = String(cString: tempPath)
+    try require(directory.hasPrefix(temporary + "/")
+        && URL(fileURLWithPath: directory).deletingLastPathComponent().path == temporary
+        && URL(fileURLWithPath: directory).lastPathComponent.hasPrefix("k1-enrollment-burn-TEST-"), "TEST_TEMP_REQUIRED")
+    let request = try CeremonyRequest(readBoundedInput())
+    try burnCeremony(request, directory: directory)
+    var output = authorityFlags()
+    output.merge(["schemaVersion": 1, "type": "k1-enrollment-burn-TEST_ONLY",
+        "nonceConsumed": true, "requestSha256": sha256(request.bytes), "authenticationRequested": false,
+        "keychainAccessed": false, "keyCreated": false, "signed": false], uniquingKeysWith: { _, new in new })
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]))
+    FileHandle.standardOutput.write(Data("\n".utf8))
+} catch {
+    FileHandle.standardError.write(Data(("K1_ENROLLMENT_" + ((error as? Refusal)?.code ?? "REFUSED") + "\n").utf8))
+    exit(78)
+}
+#endif
