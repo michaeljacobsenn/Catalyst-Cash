@@ -142,8 +142,12 @@ export function readAnchorRenewalConfiguration(root) {
   protectedDirectory(root, "renewal root");
   const { value: config, sha256: configSha256 } = readProtectedJson(path.join(root, ANCHOR_RENEWAL_CONFIG), "renewal configuration");
   const invalid = (detail) => fail("RENEWAL_CONFIGURATION_INVALID", detail);
-  if (!exactKeys(config, CONFIG_KEYS)) invalid("the key set is not the pinned one");
-  if (config.schemaVersion !== 1 || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
+  const keys = config?.schemaVersion === 2 ? [...CONFIG_KEYS, "implementationCommit", "implementationInputDigest"] : CONFIG_KEYS;
+  if (!exactKeys(config, keys)) invalid("the key set is not the pinned one");
+  if (![1, 2].includes(config.schemaVersion) || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
+  if (config.schemaVersion === 2 && (!COMMIT.test(config.implementationCommit || "")
+    || typeof config.implementationInputDigest !== "string" || !/^[a-f0-9]{64}$/u.test(config.implementationInputDigest)))
+    invalid("implementation commit and exact input digest");
   if (!["INACTIVE", "ACTIVE"].includes(config.activation)) invalid("activation");
   if (!Object.values(SIGNING_PATH).includes(config.signingPath)) invalid("signingPath");
   for (const key of ["stateRoot", "ledgerPath"]) if (!absolute(config[key])) invalid(key);

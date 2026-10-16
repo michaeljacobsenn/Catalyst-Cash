@@ -240,8 +240,8 @@ export function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
     const hash = file.slice(prefix.length, -".json".length);
     if (!HASH.test(hash)) continue;
     try {
-      approvals.readVerifiedOfficialHostApprovalSet(ledger, gateway, sourceId, hash);
-      set = JSON.parse(fs.readFileSync(file, "utf8"));
+      const verified = approvals.readVerifiedOfficialHostApprovalSet(ledger, gateway, sourceId, hash);
+      set = verified.packet;
       break;
     } catch { /* a superseded set no longer verifies against the current registry; try the next */ }
   }
