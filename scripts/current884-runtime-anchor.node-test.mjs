@@ -281,9 +281,17 @@ if (c.role === "scoped-driver") {
         assert.equal(compiled.accounting.eligibleRecordCount, 2);
         assert.equal(compiled.accounting.unavailableRecordCount, 339);
         const { inspectPilotReadonlySelectedContext } = await import("./freshness-pilot-readonly-selected-context.mjs");
-        const observed = await inspectPilotReadonlySelectedContext({ stateRoot: a.stateRoot,
-          nativeRuntimeRoot: a.nativeTestVerifier.root, watcherRuntimePackageRootHash: a.runtimeRootHash,
-          ...trustPolicies(a.watcherEnvironment) });
+        // Keep the real inspector's disposable SQLite copy inside this TEST role's existing write boundary.
+        const previousTemporary = process.env.TMPDIR;
+        let observed;
+        try {
+          process.env.TMPDIR = c.root;
+          observed = await inspectPilotReadonlySelectedContext({ stateRoot: a.stateRoot,
+            nativeRuntimeRoot: a.nativeTestVerifier.root, watcherRuntimePackageRootHash: a.runtimeRootHash,
+            ...trustPolicies(a.watcherEnvironment) });
+        } finally {
+          if (previousTemporary === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTemporary;
+        }
         assert.equal(observed.registration.recordDenominator, 341);
         assert.deepEqual(observed.selected.map(row => row.recordId).sort(), [...descriptor.cohort.recordIds].sort());
         assert.equal(observed.selected.length, 2); assert.equal(Object.isFrozen(observed), true);
