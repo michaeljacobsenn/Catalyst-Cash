@@ -7,7 +7,7 @@ import { canonicalCatalogJson, signCatalogEnvelope } from "../../shared/catalogE
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { K1_TOUCHID_KEY_ID } from "../freshness-k1-presence.mjs";
 import { RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "../freshness-pilot-anchor-renewal.mjs";
-import { preparePilotK1TestChallenge, claimPilotK1TestDay, readPilotDayState, runRecordedPilotDay } from "../freshness-pilot-day-state.mjs";
+import { preparePilotK1TestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, readPilotDayState, runRecordedPilotDay } from "../freshness-pilot-day-state.mjs";
 import { runDailyPilotCycle } from "../freshness-daily-cycle.mjs";
 
 export async function runCurrent884ConnectedTestDay({ context: c, config, renewAnchor, registerAnchor, runScoped, allocation }) {
@@ -22,6 +22,18 @@ export async function runCurrent884ConnectedTestDay({ context: c, config, renewA
     sourceWindowDigest: sha256Canonical(c.data.descriptor), implementationCommit: c.tuple.implementation.commit,
     protectedContextDigest: c.contextDigest };
   const prepared = preparePilotK1TestChallenge({ config, qualification: {}, context, route: "DAILY" });
+  const ledgerBeforePresence = fs.readFileSync(config.ledgerPath);
+  const presence = reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle });
+  assert.equal(presence.dayConsumed, true); assert.equal(presence.nonceConsumed, true);
+  assert.equal(presence.helperInvoked, false); assert.equal(presence.executionAuthority, false);
+  assert.equal(readPilotDayState(config).state, "K1_PRESENCE_RESERVED");
+  assert.deepEqual(fs.readFileSync(config.ledgerPath), ledgerBeforePresence);
+  const presenceRoot = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  const intentFile = path.join(presenceRoot, "cycle-days", civilDateOf(new Date()) + ".k1-attempt.json");
+  const nonceFile = path.join(presenceRoot, "k1-nonces", prepared.challenge.nonce + ".json");
+  const intentBytes = fs.readFileSync(intentFile), nonceBytes = fs.readFileSync(nonceFile);
+  assert.equal(crypto.createHash("sha256").update(intentBytes).digest("hex"), presence.intentSha256);
+  // This local software TEST signature follows the durable burn; no native approval is invoked.
   const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   const pinnedKeys = { [K1_TOUCHID_KEY_ID]: Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
@@ -31,6 +43,7 @@ export async function runCurrent884ConnectedTestDay({ context: c, config, renewA
   const claimFile = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "cycle-days", civilDateOf(new Date()) + ".claim.json");
   const claimed = JSON.parse(fs.readFileSync(claimFile));
   assert.equal(claimed.schemaVersion, 3); assert.deepEqual(claimed.k1.receipt, signed);
+  assert.equal(claimed.k1.presenceAttemptSha256, presence.intentSha256);
   const receipt = await runRecordedPilotDay({ config, qualification: {}, dayOwnership,
     execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation,
@@ -45,10 +58,14 @@ export async function runCurrent884ConnectedTestDay({ context: c, config, renewA
   const recovered = await runRecordedPilotDay({ config, qualification: {}, execute: () => { repeated++; throw Error("MUST_NOT_REPEAT_DAY"); } });
   assert.equal(recovered.code, 78); assert.equal(repeated, 0);
   assert.deepEqual(fs.readFileSync(config.ledgerPath), beforeRecovery);
+  assert.deepEqual(fs.readFileSync(intentFile), intentBytes); assert.deepEqual(fs.readFileSync(nonceFile), nonceBytes);
+  assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }),
+    /DAY_K1_PRESENCE_CHALLENGE_REQUIRED/);
   const burns = fs.readdirSync(path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-signing-reservations"));
   assert.equal(burns.length, 2);
   return { stoppedAt: receipt.stoppedAt, completedSteps: receipt.completedSteps, terminalState: readPilotDayState(config).state,
     canonicalClaimSchema: claimed.schemaVersion, fullSignedReceiptRetained: true, signingReservations: burns.length,
+    presenceIntentRetained: true, nonceBurnRetained: true, repeatedPresenceRefused: true, nativeApprovalInvoked: false,
     repeatedExecutions: repeated, recoveryLedgerUnchanged: true, humanPresenceQualified: false,
     productionReceiptQualified: false, counted: false, operationalAuthorization: false, authorizedStarts: 0 };
 }

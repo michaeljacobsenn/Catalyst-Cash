@@ -406,6 +406,8 @@ it.runIf(mounted && scopedOnly && connectedDay)("signed current341 TEST day conn
     assert.equal(native.readonlySelected.claimAllowed, false);
     assert.equal(native.readonlySelected.liveCurrentnessQualified, false);
     assert.equal(day.canonicalClaimSchema, 3); assert.equal(day.fullSignedReceiptRetained, true);
+    assert.equal(day.presenceIntentRetained, true); assert.equal(day.nonceBurnRetained, true);
+    assert.equal(day.repeatedPresenceRefused, true); assert.equal(day.nativeApprovalInvoked, false);
     assert.equal(day.signingReservations, 2); assert.equal(day.repeatedExecutions, 0);
     assert.equal(day.terminalState, "REVIEW_REQUIRED"); assert.equal(day.stoppedAt, "PRODUCTION_RUN_RECEIPT_REQUIRED");
     assert.equal(day.recoveryLedgerUnchanged, true); assert.equal(day.counted, false); assert.equal(day.humanPresenceQualified, false);
