@@ -271,10 +271,11 @@ function superviseFixedHelper(executable, script, signal) {
       stdio: ["ignore", "pipe", "pipe", "pipe"],
     });
     const output = [], errors = [], controls = [];
-    let bytes = 0, controlBytes = 0, failure = null, exited = false, closed = false, escalation = null;
+    let bytes = 0, controlBytes = 0, failure = null, exited = false, closed = false, escalation = null, drain = null;
+    let settled = false;
     const wall = Date.now(), monotonic = process.hrtime.bigint();
     const cancel = reason => {
-      if (closed || failure !== null) return;
+      if (settled || closed || failure !== null) return;
       failure = reason;
       if (!exited && !child.stdio[3].destroyed) child.stdio[3].write("X", () => {});
       escalation = setTimeout(() => { if (!exited) child.kill("SIGKILL"); }, 1000);
@@ -291,7 +292,10 @@ function superviseFixedHelper(executable, script, signal) {
     };
     const stdoutData = data => absorb(output, data), stderrData = data => absorb(errors, data);
     const controlData = data => absorb(controls, data, true), streamError = () => cancel("STREAM_ERROR");
-    const interpreterError = () => cancel("INTERPRETER_ERROR"), interpreterExit = () => { exited = true; };
+    const interpreterError = () => cancel("INTERPRETER_ERROR"), interpreterExit = () => {
+      exited = true;
+      drain = setTimeout(() => terminalRefusal("TERMINAL_DRAIN_UNCONFIRMED"), 1000);
+    };
     child.stdout.on("data", stdoutData); child.stderr.on("data", stderrData);
     child.stdio[3].on("data", controlData);
     for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.on("error", streamError);
@@ -303,12 +307,27 @@ function superviseFixedHelper(executable, script, signal) {
       if (elapsed < 0 || Date.now() < wall || Math.abs(Date.now() - wall - elapsed) > 1000) cancel("CLOCK_INTERRUPTED");
       else if (elapsed >= 6000) cancel("DEADLINE");
     }, 50);
+    const cleanupTimers = () => {
+      clearInterval(timer); clearTimeout(escalation); clearTimeout(drain); clearTimeout(terminal);
+      if (signal !== null) EventTarget.prototype.removeEventListener.call(signal, "abort", abort);
+    };
+    const terminalRefusal = reason => {
+      if (settled) return;
+      settled = true; failure = reason; cleanupTimers();
+      if (!exited) child.kill("SIGKILL");
+      // A stopped or OS-uninterruptible descendant can retain inherited pipes after interpreter exit.
+      // Close our endpoints and refuse without claiming EOF, reaping or descendant termination.
+      for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.destroy();
+      reject(Object.assign(new TypeError("K1_PROVIDER_" + reason), { cleanupConfirmed: false }));
+    };
+    const terminal = setTimeout(() => terminalRefusal("TERMINAL_LIFECYCLE_UNCONFIRMED"), 8000);
     child.once("close", (code, terminated) => {
-      closed = true; clearInterval(timer); clearTimeout(escalation);
+      closed = true; cleanupTimers();
       child.stdout.off("data", stdoutData); child.stderr.off("data", stderrData); child.stdio[3].off("data", controlData);
       for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.off("error", streamError);
       child.off("error", interpreterError); child.off("exit", interpreterExit);
-      if (signal !== null) EventTarget.prototype.removeEventListener.call(signal, "abort", abort);
+      if (settled) return;
+      settled = true;
       if (failure !== null || code !== 0 || terminated) { reject(new TypeError("K1_PROVIDER_" + (failure ?? "INTERPRETER_REFUSED"))); return; }
       try {
         const frames = Buffer.concat(controls).toString("utf8").trimEnd().split("\n").map(JSON.parse);

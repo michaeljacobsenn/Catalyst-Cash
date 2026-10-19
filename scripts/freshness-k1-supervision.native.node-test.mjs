@@ -187,3 +187,76 @@ test("abrupt Node supervisor death closes interpreter and exact native descendan
     console.log("C140_NODE_DEATH " + JSON.stringify({ frames, limit: "Guardian/EOF termination observed; no reaping receipt or cycle credit claimed" }));
   } finally { clearTimeout(timer); if (!done) { parent.kill("SIGKILL"); await closed; } f.close(); }
 });
+
+test("actual stopped native target refuses after interpreter death without claiming guardian execution", { skip: !enabled, timeout: 7000 }, async context => {
+  const f = fixture(); let target = null, stopped = false, stoppedState = null;
+  const observation = observe(context, (frame, interpreter) => {
+    if (frame.event === "launched") {
+      target = frame.pid;
+      setTimeout(() => {
+        process.kill(target, "SIGSTOP"); stopped = true;
+        setTimeout(() => {
+          stoppedState = spawnSync("/bin/ps", ["-o", "stat=", "-p", String(target)], { encoding: "utf8", timeout: 1000 }).stdout.trim();
+          interpreter.kill("SIGKILL");
+        }, 50);
+      }, 100);
+    }
+  });
+  const start = performance.now();
+  try {
+    await assert.rejects(superviseFixedHelper(f.executable, heldInputScript(), null), error => {
+      console.log("C141_STOPPED_DIAGNOSTIC " + JSON.stringify({ error: error.message, cleanupConfirmed: error.cleanupConfirmed, stoppedState, targetExists: target !== null && processExists(target), evidence: observation.evidence }));
+      assert.match(error.message, /K1_PROVIDER_INTERPRETER_REFUSED/); return true;
+    });
+    const elapsedMs = performance.now() - start;
+    assert.ok(stopped); assert.ok(stoppedState.startsWith("T"), stoppedState); assert.ok(elapsedMs < 4000);
+    assert.equal(observation.evidence.frames.some(frame => frame.event === "reaped"), false);
+    await assertGone(target);
+    await assertGone(observation.evidence.interpreterPid);
+    console.log("C141_STOPPED_NATIVE " + JSON.stringify({ elapsedMs, ...observation.evidence,
+      stoppedState, targetAliveAfterRefusal: false, limit: "Actual prompt refusal and no live target observed. No native-timer execution while stopped or successful interpreter reaping inferred." }));
+  } finally {
+    // Newly created fixture identity only, never a checkpoint PID or production process.
+    if (target !== null && stopped && processExists(target)) process.kill(target, "SIGCONT");
+    if (target !== null) await assertGone(target);
+    observation.close(); f.close();
+  }
+});
+
+test("actual foreign TEST pipe retainer forces bounded terminal drain refusal", { skip: !enabled, timeout: 6000 }, async context => {
+  // This transport-fault fixture replaces only the TEST interpreter. It cannot pass the fixed provider or image constraint.
+  const actual = childProcess.spawn; let descendant = null, interpreter = null, exited = false, parentExit = null;
+  let seenParentExit;
+  const parentExited = new Promise(resolve => { seenParentExit = resolve; });
+  const foreign = 'const cp=require("node:child_process"),fs=require("node:fs");const p=cp.spawn(process.execPath,["-e","setTimeout(()=>{},5000)"],{stdio:["ignore",1,2]});p.unref();fs.writeSync(3,JSON.stringify({event:"pipe-retainer",pid:p.pid})+"\\n");';
+  context.mock.method(childProcess, "spawn", (command, args, options) => {
+    assert.equal(command, "/usr/bin/osascript");
+    interpreter = actual(process.execPath, ["-e", foreign], options);
+    let control = "";
+    interpreter.stdio[3].on("data", data => {
+      control += data;
+      if (control.includes("\n")) descendant = JSON.parse(control.trim()).pid;
+    });
+    interpreter.once("exit", (code, signal) => { exited = true; parentExit = { code, signal }; seenParentExit(); });
+    return interpreter;
+  });
+  syncBuiltinESMExports(); const start = performance.now();
+  try {
+    const result = superviseFixedHelper("/unusable-TEST-only", jxa, null);
+    await parentExited;
+    assert.ok(processExists(descendant));
+    await assert.rejects(result, error => {
+      assert.equal(error.message, "K1_PROVIDER_TERMINAL_DRAIN_UNCONFIRMED");
+      assert.equal(error.cleanupConfirmed, false); return true;
+    });
+    const elapsedMs = performance.now() - start;
+    assert.deepEqual(parentExit, { code: 0, signal: null }); assert.ok(elapsedMs >= 1000 && elapsedMs < 2500);
+    assert.ok(processExists(descendant)); // Runtime makes no false termination or EOF claim.
+    console.log("C141_TERMINAL_DRAIN " + JSON.stringify({ elapsedMs, parentExit, actualPipeRetainerAlive: true,
+      cleanupConfirmed: false, scope: "Foreign TEST transport fault; never an admitted provider or real-cycle proof" }));
+  } finally {
+    if (descendant !== null && processExists(descendant)) { process.kill(descendant, "SIGTERM"); await assertGone(descendant); }
+    if (interpreter && !exited) interpreter.kill("SIGKILL");
+    context.mock.restoreAll(); syncBuiltinESMExports();
+  }
+});
