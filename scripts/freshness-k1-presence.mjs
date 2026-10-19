@@ -1,4 +1,10 @@
 // K1 preparation/inspection only. A signature match is not human-presence or execution authority.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { canonicalCatalogJson, catalogEnvelopeSignaturePayload, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 
 export const K1_TOUCHID_KEY_ID = "catalystcash-k1-touchid-v1";
@@ -81,4 +87,107 @@ export function inspectProductionK1Route() {
     keyId: K1_TOUCHID_KEY_ID, pinnedHumanKeys: Object.keys(PRODUCTION_HUMAN_KEYS).length,
     executionAuthority: false, claimAllowed: false, nativeHelperInvoked: false,
     reason: "INDEPENDENT_ENROLLMENT_CUSTODY_AND_CLAIM_BINDING_REQUIRED" });
+}
+
+// Fixed C130 build qualifies read-only TEST observation only, never enrolled identity or custody.
+const READONLY_BUILD = Object.freeze({
+  sourceSha256: "c2868c07fbe88a08664a89d5897f57bb3a7f81aa1385635d742bc6f89535f263",
+  binarySha256: "5c1c78cc3c9dae24c57879e519e7fc4050eb053f04e6c90a1b6d0d5afee94099",
+  recordSha256: "efcad6d43d4e1367273eeaf51e57b3b4eb7fe1bd1fe25c98a2ced38b222572a9",
+});
+const PROVIDER_ADOPTIONS = Object.freeze([]);
+const CAPABILITY_FLAGS = Object.freeze(["providerAdopted", "authenticationRequested", "keychainAccessed",
+  "keyCreated", "signed", "humanPresenceQualified", "executionAuthority", "claimAllowed"]);
+const CAPABILITY_FIELDS = Object.freeze(["schemaVersion", "type", "observedAt", "biometricPolicyAvailable", "touchID",
+  "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", ...CAPABILITY_FLAGS]);
+const providerHash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const providerIdentity = stat => ["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"]
+  .map(key => String(stat[key])).join("|");
+function providerDirectory(root) {
+  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root
+    || fs.realpathSync(root) !== root) fail("PROVIDER_PRIVATE_TEST_ROOT_REQUIRED");
+  const stat = fs.lstatSync(root, { bigint: true });
+  if (!stat.isDirectory() || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)
+    || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || !path.basename(root).startsWith("k1-provider-TEST-")) fail("PROVIDER_PRIVATE_TEST_ROOT_REQUIRED");
+  return providerIdentity(stat);
+}
+function openProviderInput(file, expected, privateMode = true) {
+  if (fs.realpathSync(file) !== file) fail("PROVIDER_FIXED_FILE_REQUIRED");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!stat.isFile() || stat.uid !== BigInt(process.getuid()) || stat.nlink !== 1n
+      || (stat.mode & (privateMode ? 0o077n : 0o022n)) || stat.size > 4n * 1024n * 1024n)
+      fail("PROVIDER_FIXED_FILE_REQUIRED");
+    const bytes = fs.readFileSync(fd), identity = providerIdentity(stat);
+    if (BigInt(bytes.length) !== stat.size || providerHash(bytes) !== expected) fail("PROVIDER_BUILD_NOT_QUALIFIED");
+    // Retain the inode and compare both descriptor and pathname around the synchronous TEST query.
+    const verifyStable = () => {
+      const current = Buffer.alloc(bytes.length);
+      let offset = 0;
+      while (offset < current.length) {
+        const count = fs.readSync(fd, current, offset, current.length - offset, offset);
+        if (!count) fail("PROVIDER_INPUT_CHANGED");
+        offset += count;
+      }
+      if (identity !== providerIdentity(fs.fstatSync(fd, { bigint: true }))
+        || identity !== providerIdentity(fs.lstatSync(file, { bigint: true }))
+        || fs.realpathSync(file) !== file || providerHash(current) !== expected) fail("PROVIDER_INPUT_CHANGED");
+    };
+    verifyStable();
+    return { fd, verify: verifyStable };
+  } catch (error) { fs.closeSync(fd); throw error; }
+}
+function capabilityData(stdout, before, after) {
+  let value;
+  try { value = JSON.parse(stdout); } catch { fail("PROVIDER_OUTPUT_INVALID"); }
+  value = plainData(value, CAPABILITY_FIELDS);
+  if (typeof value.observedAt !== "string"
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value.observedAt)) fail("PROVIDER_OUTPUT_INVALID");
+  const normalizedTime = value.observedAt.length === 20 ? value.observedAt.slice(0, -1) + ".000Z" : value.observedAt;
+  const observed = timestamp(normalizedTime).getTime();
+  if (value.schemaVersion !== 1 || value.type !== "k1-readonly-device-capability"
+    || !["biometricPolicyAvailable", "touchID", "secureEnclaveAvailable"].every(key => typeof value[key] === "boolean")
+    || !(value.errorCode === null || Number.isSafeInteger(value.errorCode)) || value.pinnedHumanKeys !== 0
+    || CAPABILITY_FLAGS.some(key => value[key] !== false) || observed < before - 1000 || observed > after)
+    fail("PROVIDER_OUTPUT_INVALID");
+  return value;
+}
+/** Production has no caller-selected provider, executable, build, pin, environment or online override. */
+export function inspectProductionK1Provider() {
+  return Object.freeze({ type: "k1-readonly-provider-observation", status: "HOLD", code: 78,
+    providerAdoptions: PROVIDER_ADOPTIONS.length, availabilityObserved: false, nativeHelperInvoked: false,
+    providerAdopted: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
+    reason: "INDEPENDENT_FIXED_PROVIDER_ADOPTION_AND_CUSTODY_REQUIRED" });
+}
+/** Confined fixed-binary TEST observation. Its public result cannot create a production handle or lease. */
+export function inspectK1ReadonlyProviderForTest(root) {
+  if (process.platform !== "darwin") fail("PROVIDER_MACOS_REQUIRED");
+  const rootIdentity = providerDirectory(root), inputs = [];
+  try {
+    for (const [file, expected, privateMode] of [
+      [fileURLToPath(new URL("./native/freshness-k1-touchid.swift", import.meta.url)), READONLY_BUILD.sourceSha256, false],
+      [path.join(root, "build-record.json"), READONLY_BUILD.recordSha256, true],
+      [path.join(root, "k1-touchid-helper"), READONLY_BUILD.binarySha256, true],
+    ]) inputs.push(openProviderInput(file, expected, privateMode));
+    const before = Date.now(), monotonic = process.hrtime.bigint();
+    // Darwin refuses executable /dev/fd paths. This confined TEST pathname is not production dispatch proof.
+    const result = spawnSync(path.join(root, "k1-touchid-helper"), ["--capabilities"], { stdio: ["ignore", "pipe", "pipe"],
+      env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" }, encoding: "utf8", timeout: 5000, maxBuffer: 4096 });
+    const after = Date.now(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1000000;
+    for (const input of inputs) input.verify();
+    if (providerDirectory(root) !== rootIdentity || after < before || Math.abs(after - before - elapsed) > 1000)
+      fail("PROVIDER_OBSERVATION_INTERRUPTED");
+    if (result.error || result.signal || result.status !== 0 || result.stderr !== ""
+      || typeof result.stdout !== "string" || Buffer.byteLength(result.stdout) > 4096) fail("PROVIDER_QUERY_REFUSED");
+    const capability = capabilityData(result.stdout, before, after);
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C130_BUILD",
+      status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true,
+      sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
+      buildRecordSha256: READONLY_BUILD.recordSha256, capability,
+      providerAdopted: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
+      reason: "PUBLIC_TEST_OBSERVATION_IS_NOT_PROVIDER_ADOPTION_OR_PRODUCTION_AVAILABILITY_LEASE",
+      productionDispatchQualified: false });
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }

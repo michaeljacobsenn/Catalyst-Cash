@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import os from "node:os";
+import childProcess, { spawn, spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import test from "node:test";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { k1PresencePayload } from "./freshness-k1-presence.mjs";
+import { k1PresencePayload, inspectK1ReadonlyProviderForTest, inspectProductionK1Provider } from "./freshness-k1-presence.mjs";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const source = fs.readFileSync(new URL("./native/freshness-k1-touchid.swift", import.meta.url));
 const input = { schemaVersion: 1, type: "pilot-k1-presence-challenge",
@@ -121,4 +123,88 @@ test("native capability query exits with stdin still open and cannot be promoted
     const result = spawnSync(executable, ["--capabilities", extra], { input: "", encoding: "utf8", timeout: 1000 });
     assert.equal(result.status, 78); assert.equal(result.stderr, "K1_USAGE\n"); assert.equal(result.stdout, "");
   }
+});
+
+function providerFixture() {
+  const binary = qualifiedBinary(), record = process.env.CATALYST_K1_TEST_BUILD_RECORD;
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "k1-provider-TEST-"));
+  fs.chmodSync(root, 0o700);
+  fs.copyFileSync(binary, path.join(root, "k1-touchid-helper")); fs.chmodSync(path.join(root, "k1-touchid-helper"), 0o500);
+  fs.copyFileSync(record, path.join(root, "build-record.json")); fs.chmodSync(path.join(root, "build-record.json"), 0o600);
+  return root;
+}
+test("provider observation invokes only exact qualified capability bytes and returns no authority", () => {
+  const root = providerFixture();
+  try {
+    const result = inspectK1ReadonlyProviderForTest(root);
+    assert.equal(result.availabilityObserved, true); assert.equal(result.nativeHelperInvoked, true);
+    assert.equal(result.mode, "CONFINED_TEST_FIXED_C130_BUILD"); assert.equal(result.status, "HOLD");
+    assert.equal(result.binarySha256, "5c1c78cc3c9dae24c57879e519e7fc4050eb053f04e6c90a1b6d0d5afee94099");
+    for (const field of ["providerAdopted", "humanPresenceQualified", "executionAuthority", "claimAllowed"])
+      assert.equal(result[field], false);
+    assert.equal(result.capability.authenticationRequested, false); assert.equal(result.capability.keychainAccessed, false);
+    assert.ok(Object.isFrozen(result)); assert.ok(Object.isFrozen(result.capability));
+  } finally { fs.rmSync(root, { recursive: true }); }
+});
+test("provider observation refuses foreign bytes, self-attested builds, aliases, links and unsafe modes", () => {
+  const cases = ["binary", "record", "symlink", "hardlink", "mode", "root-mode", "alias"];
+  for (const kind of cases) {
+    const root = providerFixture(), executable = path.join(root, "k1-touchid-helper");
+    try {
+      if (kind === "binary") { fs.chmodSync(executable, 0o700); fs.appendFileSync(executable, "foreign"); fs.chmodSync(executable, 0o500); }
+      if (kind === "record") fs.writeFileSync(path.join(root, "build-record.json"), JSON.stringify({ exit: 0, binary: executable, binarySha256: hash(fs.readFileSync(executable)) }));
+      if (kind === "symlink") { fs.renameSync(executable, executable + ".saved"); fs.symlinkSync(executable + ".saved", executable); }
+      if (kind === "hardlink") fs.linkSync(executable, executable + ".alias");
+      if (kind === "mode") fs.chmodSync(executable, 0o755);
+      if (kind === "root-mode") fs.chmodSync(root, 0o755);
+      const input = kind === "alias" ? root + "/../" + path.basename(root) : root;
+      assert.throws(() => inspectK1ReadonlyProviderForTest(input), /K1_PROVIDER_/);
+    } finally { fs.chmodSync(root, 0o700); fs.rmSync(root, { recursive: true }); }
+  }
+});
+test("provider observation discards caller environment and production ignores override objects", () => {
+  const root = providerFixture(), prior = process.env.DYLD_INSERT_LIBRARIES;
+  process.env.DYLD_INSERT_LIBRARIES = "/not-a-qualified-provider.dylib";
+  try {
+    assert.equal(inspectK1ReadonlyProviderForTest(root).availabilityObserved, true);
+    let reads = 0; const hostile = new Proxy({}, { get() { reads++; throw Error("override read"); }, ownKeys() { reads++; throw Error("override keys"); } });
+    const result = inspectProductionK1Provider(hostile);
+    assert.equal(reads, 0); assert.equal(result.providerAdoptions, 0); assert.equal(result.availabilityObserved, false);
+    assert.equal(result.nativeHelperInvoked, false); assert.equal(result.claimAllowed, false);
+    assert.equal(result.providerAdopted, false); assert.equal(result.status, "HOLD");
+  } finally {
+    if (prior === undefined) delete process.env.DYLD_INSERT_LIBRARIES; else process.env.DYLD_INSERT_LIBRARIES = prior;
+    fs.rmSync(root, { recursive: true });
+  }
+});
+
+test("provider observation refuses malformed, stale, asserted-authority and failed native replies", context => {
+  const root = providerFixture();
+  const actual = spawnSync(qualifiedBinary(), ["--capabilities"], { encoding: "utf8", timeout: 5000 });
+  assert.equal(actual.status, 0); const baseline = JSON.parse(actual.stdout);
+  let reply, calls = 0;
+  context.mock.method(childProcess, "spawnSync", (command, args, options) => {
+    calls++; assert.equal(command, path.join(root, "k1-touchid-helper"));
+    assert.deepEqual(args, ["--capabilities"]); assert.deepEqual(options.env, { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" });
+    return reply;
+  });
+  syncBuiltinESMExports();
+  try {
+    const missing = { ...baseline }; delete missing.touchID;
+    for (const value of ["not JSON", [], missing, { ...baseline, extra: true },
+      ...["providerAdopted", "authenticationRequested", "keychainAccessed", "keyCreated", "signed",
+        "humanPresenceQualified", "executionAuthority", "claimAllowed"].map(key => ({ ...baseline, [key]: true })),
+      { ...baseline, pinnedHumanKeys: 1 }, { ...baseline, touchID: "true" }, { ...baseline, errorCode: "0" },
+      { ...baseline, observedAt: "2000-01-01T00:00:00Z" }, { ...baseline, observedAt: "2099-01-01T00:00:00Z" },
+      { ...baseline, observedAt: "2026-13-40T25:00:00Z" }, { ...baseline, observedAt: "not a clock" }]) {
+      reply = { status: 0, stderr: "", stdout: typeof value === "string" ? value : JSON.stringify(value) };
+      assert.throws(() => inspectK1ReadonlyProviderForTest(root), /K1_/);
+    }
+    for (const result of [{ status: 78, stderr: "", stdout: "" }, { error: Error("timeout"), status: null },
+      { status: 0, stderr: "unexpected native error", stdout: actual.stdout },
+      { status: 0, stderr: "", stdout: "x".repeat(4097) }]) {
+      reply = result; assert.throws(() => inspectK1ReadonlyProviderForTest(root), /K1_PROVIDER_QUERY_REFUSED/);
+    }
+    assert.ok(calls > 20);
+  } finally { context.mock.restoreAll(); syncBuiltinESMExports(); fs.rmSync(root, { recursive: true }); }
 });
