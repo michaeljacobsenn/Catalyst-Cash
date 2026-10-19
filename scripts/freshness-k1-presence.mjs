@@ -96,6 +96,66 @@ const READONLY_BUILD = Object.freeze({
   recordSha256: "6fe18cd5e3a70ada1fa2e3ec000dadabadcef318715fdc187155f77dd0b6cea8",
 });
 const PROVIDER_ADOPTIONS = Object.freeze([]);
+
+const ADOPTION_FIELDS = Object.freeze(["schemaVersion", "type", "signingPath", "launchProtocol", "ownerPrincipalId",
+  "ownerEpoch", "deviceBindingSha256", "accountBindingSha256", "adoptedAt", "expiresAt", "key", "ceremony", "helper", "capability"]);
+const ADOPTION_KEY_FIELDS = Object.freeze(["keyId", "algorithm", "publicKeySpki", "publicKeySpkiSha256",
+  "applicationTag", "tokenId", "accessControl", "accessibility", "touchIDReuseSeconds"]);
+const ADOPTION_CEREMONY_FIELDS = Object.freeze(["requestSha256", "publicRecordSha256", "independentReviewSha256", "humanAdoptionSha256"]);
+const ADOPTION_BUILD_FIELDS = Object.freeze(["canonicalPath", "binarySha256", "sourceSha256", "sourceGitCommit", "sourceGitTree",
+  "architecture", "buildRecordSha256", "buildCommandSha256", "compilerVersion", "sdkVersion", "linkedFrameworksSha256", "codeSigningIdentitySha256"]);
+function adoptionData(value, fields) {
+  try { return plainData(value, fields); } catch { fail("PROVIDER_ADOPTION_SHAPE"); }
+}
+function adoptionHash(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) fail("PROVIDER_ADOPTION_DIGEST");
+}
+function adoptionBuild(value) {
+  value = adoptionData(value, ADOPTION_BUILD_FIELDS);
+  if (typeof value.canonicalPath !== "string" || value.canonicalPath.length > 1024
+    || !/^[\x20-\x7e]+$/.test(value.canonicalPath) || !path.isAbsolute(value.canonicalPath)
+    || path.normalize(value.canonicalPath) !== value.canonicalPath || value.canonicalPath.endsWith(path.sep)
+    || value.architecture !== "arm64") fail("PROVIDER_ADOPTION_BUILD");
+  for (const field of ["sourceGitCommit", "sourceGitTree"])
+    if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("PROVIDER_ADOPTION_BUILD");
+  for (const field of ["compilerVersion", "sdkVersion"])
+    if (typeof value[field] !== "string" || value[field].length > 512 || !/^[\x20-\x7e]+$/.test(value[field])) fail("PROVIDER_ADOPTION_BUILD");
+  for (const field of ["binarySha256", "sourceSha256", "buildRecordSha256", "buildCommandSha256", "linkedFrameworksSha256"]) adoptionHash(value[field]);
+  if (value.codeSigningIdentitySha256 !== null) adoptionHash(value.codeSigningIdentitySha256);
+  return value;
+}
+/** Untrusted public-record format inspection only. This never inserts into the source-only adoption list. */
+export function inspectK1ProviderAdoptionCandidate(input) {
+  const value = adoptionData(input, ADOPTION_FIELDS);
+  if (value.schemaVersion !== 1 || value.type !== "k1-public-provider-adoption" || value.signingPath !== "K1_SUPERVISED"
+    || value.launchProtocol !== 2 || typeof value.ownerPrincipalId !== "string"
+    || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.ownerPrincipalId)
+    || !Number.isInteger(value.ownerEpoch) || value.ownerEpoch < 1 || value.ownerEpoch > 2147483647) fail("PROVIDER_ADOPTION_DOMAIN");
+  adoptionHash(value.deviceBindingSha256); adoptionHash(value.accountBindingSha256);
+  if (timestamp(value.expiresAt) <= timestamp(value.adoptedAt)) fail("PROVIDER_ADOPTION_WINDOW");
+  const key = adoptionData(value.key, ADOPTION_KEY_FIELDS), ceremony = adoptionData(value.ceremony, ADOPTION_CEREMONY_FIELDS);
+  if (key.keyId !== K1_TOUCHID_KEY_ID || key.algorithm !== "ECDSA-P256-SHA256"
+    || key.applicationTag !== "com.catalystcash.freshness.k1.touchid.v1" || key.tokenId !== "SecureEnclave"
+    || key.accessControl !== "biometryCurrentSet|privateKeyUsage" || key.accessibility !== "WhenUnlockedThisDeviceOnly"
+    || key.touchIDReuseSeconds !== 0) fail("PROVIDER_ADOPTION_CUSTODY");
+  adoptionHash(key.publicKeySpkiSha256);
+  if (typeof key.publicKeySpki !== "string" || !/^[A-Za-z0-9_-]{120,128}$/.test(key.publicKeySpki)) fail("PROVIDER_ADOPTION_KEY");
+  const der = Buffer.from(key.publicKeySpki, "base64url");
+  try {
+    const publicKey = crypto.createPublicKey({ key: der, type: "spki", format: "der" });
+    if (publicKey.asymmetricKeyType !== "ec" || publicKey.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+      || publicKey.export({ type: "spki", format: "der" }).toString("base64url") !== key.publicKeySpki
+      || providerHash(der) !== key.publicKeySpkiSha256) fail("PROVIDER_ADOPTION_KEY");
+  } catch { fail("PROVIDER_ADOPTION_KEY"); }
+  for (const field of ADOPTION_CEREMONY_FIELDS) adoptionHash(ceremony[field]);
+  const record = Object.freeze({ ...value, key, ceremony, helper: adoptionBuild(value.helper), capability: adoptionBuild(value.capability) });
+  return Object.freeze({ type: "k1-provider-adoption-candidate-inspection", formatValid: true,
+    recordSha256: providerHash(canonicalCatalogJson(record)), record,
+    providerAdopted: false, custodyAuthenticated: false, humanPresenceQualified: false, executionAuthority: false,
+    claimAllowed: false, nativeHelperInvoked: false, productionDispatchQualified: false,
+    reason: "PUBLIC_RECORD_CLAIMS_REQUIRE_INDEPENDENT_CEREMONY_REVIEW_HUMAN_ADOPTION_AND_SOURCE_PIN" });
+}
+
 const CAPABILITY_FLAGS = Object.freeze(["providerAdopted", "authenticationRequested", "keychainAccessed",
   "keyCreated", "signed", "humanPresenceQualified", "executionAuthority", "claimAllowed"]);
 const CAPABILITY_FIELDS = Object.freeze(["schemaVersion", "type", "observedAt", "biometricPolicyAvailable", "touchID",

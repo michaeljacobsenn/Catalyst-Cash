@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { describe, it, expect, vi } from "vitest";
-import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
+import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, k1PresencePayload,
-  inspectK1PresenceSignature, inspectProductionK1Route } from "./freshness-k1-presence.mjs";
+  inspectK1PresenceSignature, inspectProductionK1Route, inspectK1ProviderAdoptionCandidate, inspectProductionK1Provider } from "./freshness-k1-presence.mjs";
 
 const challenge = () => ({ schemaVersion: 1, type: "pilot-k1-presence-challenge",
   purpose: "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", signingPath: "K1_SUPERVISED",
@@ -146,5 +146,97 @@ describe("inactive K1 Touch ID challenge foundation", () => {
     const changedReceipt = { ...input.receipt, contextDigest: "5".repeat(64) };
     expect(await inspectK1PresenceSignature({ ...input, expectedChallenge: { ...input.expectedChallenge, contextDigest: "5".repeat(64) },
       receipt: changedReceipt })).toMatchObject({ valid: false, claimAllowed: false });
+  });
+});
+
+// Software-generated public keys below are format fixtures, never enrollment or presence proof.
+function providerCandidate() {
+  const { publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const der = publicKey.export({ type: "spki", format: "der" });
+  const build = { canonicalPath: "/TEST/k1-touchid-helper", binarySha256: "a".repeat(64), sourceSha256: "b".repeat(64),
+    sourceGitCommit: "c".repeat(40), sourceGitTree: "d".repeat(40), architecture: "arm64",
+    buildRecordSha256: "e".repeat(64), buildCommandSha256: "f".repeat(64), compilerVersion: "TEST Swift",
+    sdkVersion: "TEST SDK", linkedFrameworksSha256: "1".repeat(64), codeSigningIdentitySha256: null };
+  return { schemaVersion: 1, type: "k1-public-provider-adoption", signingPath: "K1_SUPERVISED", launchProtocol: 2,
+    ownerPrincipalId: "TEST-owner", ownerEpoch: 1, deviceBindingSha256: "2".repeat(64), accountBindingSha256: "3".repeat(64),
+    adoptedAt: "2026-10-19T13:00:00.000Z", expiresAt: "2026-10-20T13:00:00.000Z",
+    key: { keyId: K1_TOUCHID_KEY_ID, algorithm: "ECDSA-P256-SHA256", publicKeySpki: der.toString("base64url"),
+      publicKeySpkiSha256: crypto.createHash("sha256").update(der).digest("hex"),
+      applicationTag: "com.catalystcash.freshness.k1.touchid.v1", tokenId: "SecureEnclave",
+      accessControl: "biometryCurrentSet|privateKeyUsage", accessibility: "WhenUnlockedThisDeviceOnly", touchIDReuseSeconds: 0 },
+    ceremony: { requestSha256: "4".repeat(64), publicRecordSha256: "5".repeat(64),
+      independentReviewSha256: "6".repeat(64), humanAdoptionSha256: "7".repeat(64) },
+    helper: { ...build }, capability: { ...build } };
+}
+describe("untrusted K1 public adoption record contract", () => {
+  it("snapshots the exact complete public format without authenticating any declared ceremony or custody", () => {
+    const candidate = providerCandidate(), result = inspectK1ProviderAdoptionCandidate(candidate);
+    expect(result).toMatchObject({ formatValid: true, providerAdopted: false, custodyAuthenticated: false,
+      humanPresenceQualified: false, executionAuthority: false, claimAllowed: false, nativeHelperInvoked: false,
+      productionDispatchQualified: false });
+    for (const part of [result, result.record, result.record.key, result.record.ceremony, result.record.helper, result.record.capability])
+      expect(Object.isFrozen(part)).toBe(true);
+    expect(result.recordSha256).toBe(crypto.createHash("sha256").update(canonicalCatalogJson(candidate)).digest("hex"));
+    candidate.ownerEpoch = 2; candidate.key.applicationTag = "OTHER"; candidate.helper.binarySha256 = "8".repeat(64);
+    expect(result.record.ownerEpoch).toBe(1); expect(result.record.key.applicationTag).toBe("com.catalystcash.freshness.k1.touchid.v1");
+    expect(result.record.helper.binarySha256).toBe("a".repeat(64));
+  });
+  it("refuses unknown/private/accessor/symbol and missing nested fields without invoking getters", () => {
+    const invalid = [], extra = providerCandidate(), missing = providerCandidate(), accessor = providerCandidate();
+    extra.key.privateKeyPkcs8 = "FORBIDDEN"; delete missing.ceremony.humanAdoptionSha256;
+    let calls = 0; Object.defineProperty(accessor.helper, "canonicalPath", { enumerable: true, get() { calls++; return "/TEST/helper"; } });
+    invalid.push(extra, missing, accessor, { ...providerCandidate(), [Symbol("permit")]: true },
+      { ...providerCandidate(), helper: Object.assign(Object.create(null), providerCandidate().helper) });
+    for (const candidate of invalid) expect(() => inspectK1ProviderAdoptionCandidate(candidate)).toThrow("K1_PROVIDER_ADOPTION_SHAPE");
+    expect(calls).toBe(0);
+  });
+  it.each(["schemaVersion", "type", "signingPath", "launchProtocol", "ownerPrincipalId", "ownerEpoch"])(
+    "refuses invalid domain/owner %s", field => {
+      const candidate = providerCandidate(); candidate[field] = field === "ownerEpoch" ? true : field === "ownerPrincipalId" ? "INVALID OWNER" : "OTHER";
+      expect(() => inspectK1ProviderAdoptionCandidate(candidate)).toThrow("K1_PROVIDER_ADOPTION_DOMAIN");
+    });
+  it.each(["keyId", "algorithm", "applicationTag", "tokenId", "accessControl", "accessibility", "touchIDReuseSeconds"])(
+    "refuses weaker or different declared custody %s", field => {
+      const candidate = providerCandidate(); candidate.key[field] = field === "touchIDReuseSeconds" ? 1 : "OTHER";
+      expect(() => inspectK1ProviderAdoptionCandidate(candidate)).toThrow("K1_PROVIDER_ADOPTION_CUSTODY");
+    });
+  it("refuses public key/hash substitution, noncanonical DER/base64url and other curves", () => {
+    const changed = providerCandidate(); changed.key.publicKeySpki = providerCandidate().key.publicKeySpki;
+    const padded = providerCandidate(); padded.key.publicKeySpki += "=";
+    const trailing = providerCandidate(), bytes = Buffer.concat([Buffer.from(trailing.key.publicKeySpki, "base64url"), Buffer.from([0])]);
+    trailing.key.publicKeySpki = bytes.toString("base64url"); trailing.key.publicKeySpkiSha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    const otherCurve = providerCandidate(), { publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "secp256k1" });
+    const otherDer = publicKey.export({ type: "spki", format: "der" }); otherCurve.key.publicKeySpki = otherDer.toString("base64url");
+    otherCurve.key.publicKeySpkiSha256 = crypto.createHash("sha256").update(otherDer).digest("hex");
+    for (const candidate of [changed, padded, trailing, otherCurve])
+      expect(() => inspectK1ProviderAdoptionCandidate(candidate)).toThrow("K1_PROVIDER_ADOPTION_KEY");
+  });
+  it("refuses missing digest/provenance, ambiguous paths, unknown architecture and inconsistent declared windows", () => {
+    for (const edit of [c => c.deviceBindingSha256 = "A".repeat(64), c => c.accountBindingSha256 = "0",
+      c => c.ceremony.independentReviewSha256 = null, c => c.helper.buildCommandSha256 = "0",
+      c => c.capability.linkedFrameworksSha256 = "0", c => c.helper.sourceGitTree = "0",
+      c => c.capability.canonicalPath = "/TEST/../helper", c => c.helper.canonicalPath = "relative",
+      c => c.helper.canonicalPath = "/TEST/helper\n", c => c.helper.architecture = "universal",
+      c => c.capability.compilerVersion = "", c => c.capability.codeSigningIdentitySha256 = "0",
+      c => c.expiresAt = c.adoptedAt, c => c.expiresAt = "2026-10-18T13:00:00.000Z"]) {
+      const candidate = providerCandidate(); edit(candidate);
+      expect(() => inspectK1ProviderAdoptionCandidate(candidate)).toThrow();
+    }
+    const candidate = providerCandidate(); candidate.helper.codeSigningIdentitySha256 = "8".repeat(64);
+    expect(inspectK1ProviderAdoptionCandidate(candidate).record.helper.codeSigningIdentitySha256).toBe("8".repeat(64));
+  });
+  it("cannot self-adopt by valid candidate, claimed hash, capability data, env or production arguments", () => {
+    const candidate = inspectK1ProviderAdoptionCandidate(providerCandidate()); let reads = 0;
+    const supplied = new Proxy(candidate, { get() { reads++; throw new Error("production must ignore caller claims"); } });
+    const before = process.env.CATALYST_K1_PROVIDER_ADOPTION; process.env.CATALYST_K1_PROVIDER_ADOPTION = candidate.recordSha256;
+    try {
+      for (const argument of [candidate, candidate.record, candidate.recordSha256, supplied])
+        expect(inspectProductionK1Provider(argument)).toMatchObject({ status: "HOLD", providerAdoptions: 0,
+          nativeHelperInvoked: false, providerAdopted: false, executionAuthority: false, claimAllowed: false });
+    } finally { if (before === undefined) delete process.env.CATALYST_K1_PROVIDER_ADOPTION; else process.env.CATALYST_K1_PROVIDER_ADOPTION = before; }
+    expect(reads).toBe(0);
+    expect(() => inspectK1ProviderAdoptionCandidate({ schemaVersion: 2, type: "k1-readonly-device-capability" }))
+      .toThrow("K1_PROVIDER_ADOPTION_SHAPE");
+    expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", pinnedHumanKeys: 0, claimAllowed: false });
   });
 });
