@@ -362,6 +362,7 @@ export function actionableDecisionLines(decisions) {
 }
 
 const ACTIONS = Object.freeze({
+  DAY_K1_NEXT_PHASE_NOT_QUALIFIED: "Retain the consumed TEST day, prefix and anchor subclaim; do not retry capture or signing. Qualify the exact owned metered FULL and native-state transition before preparing another eligible day.",
   RENEWAL_CONFIGURATION_INACTIVE: "The configuration is staged INACTIVE. Activation is Michael's decision (packet rows J and K); nothing ran.",
   DELEGATION_REVOKED: "The A6 floor has revoked this lifecycle, so delegated signing is closed. A new authority lifecycle and a new delegation are required; switching to K1_SUPERVISED is the same-day alternative.",
   DELEGATION_REVOCATION_UNKNOWN: "The revocation floor could not be read; unknown is not permission. Restore the floor or the policy file, or sign under K1_SUPERVISED today.",
@@ -515,6 +516,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   catch (error) { return refusedWithEvidence("RUNTIME_LEDGER_UNREADABLE", codeOf(error), messageOf(error)); }
 
   // One renewal per civil day, claimed durably before anything is captured.
+  if (dayOwnership !== null) ownership.preparePilotTestObservedAnchorDirectory(dayOwnership);
   fs.mkdirSync(paths.days, { recursive: true, mode: 0o700 });
   protectedDirectory(paths.days, "anchor days");
   syncDirectory(paths.root);
@@ -526,10 +528,14 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     if (fs.existsSync(files.claim)) throw Object.assign(new Error("anchor already claimed"), { code: "EEXIST" });
     dayOwnership ??= ownership.claimPilotTestDay({ config, qualification, route: "STANDALONE_ANCHOR", expectedCivilDate: civilDate });
     const association = ownership.consumePilotTestAnchorOwnership({ handle: dayOwnership, config, qualification });
-    durableCreate(files.claim, { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
+    const subclaim = { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
       pid: process.pid, mode, signingPath: config.signingPath, configSha256: config.configSha256,
-      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor, dayOwnership: association });
-    signingOwnership = ownership.bindPilotTestAnchorSubclaim(dayOwnership);
+      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor, dayOwnership: association };
+    signingOwnership = ownership.createPilotTestObservedAnchorSubclaim(dayOwnership, subclaim);
+    if (signingOwnership === null) {
+      durableCreate(files.claim, subclaim);
+      signingOwnership = ownership.bindPilotTestAnchorSubclaim(dayOwnership);
+    }
   } catch (error) {
     if (standalone) ownership.closePilotTestDayOwnership(dayOwnership);
     if (error?.code !== "EEXIST") return refusedWithEvidence("ANCHOR_DAY_CLAIM_FAILED", codeOf(error), messageOf(error));
@@ -652,7 +658,10 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     renewal = await renewPilotAnchor({
       ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
       expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
-      captureAttempt: async () => { captureStartedAt = clock(); return environment.captureAttempt(); },
+      captureAttempt: async () => {
+        ownership.assertPilotTestObservedCapturePhase(dayOwnership);
+        captureStartedAt = clock(); return environment.captureAttempt();
+      },
       stateRoot: config.stateRoot,
       assemble: async () => {
         // The release instant is taken when assembly starts, after the capture: the reader refuses

@@ -373,6 +373,7 @@ export async function claimPilotK1TestDay(input) {
       if (claim.sha256 !== owner.claimSha256) fail("DAY_K1_MANAGED_STATE_CHANGED");
       advanceK1ManagedBaseline(prepared, [[owner.files.claim, claim]], [owner.files.cycles]);
       owner.observedPreclaim = prepared.observedBaseline;
+      owner.observedPhase = "CANONICAL_CLAIM";
     }
     return handle;
   } catch (error) { closePilotTestDayOwnership(handle); throw error; }
@@ -394,6 +395,7 @@ function validK1Claim(value, config) {
 /** Bind the already verified single published FULL to this claim; original metering checks stay authoritative. */
 export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
   const owner = liveOwner(handle);
+  if (owner.observedPreclaim) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
   if (!owner.value.k1) return null;
   if (!owner.anchorClaimSha256 || owner.meteredAttemptId !== null
     || typeof attemptId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attemptId)) fail("DAY_K1_METERED_ATTEMPT");
@@ -508,21 +510,93 @@ function ownerAssociation(owner) {
 export function inspectPilotTestDayOwnership({ handle, config, qualification, route }) {
   const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
   if (json(stable) !== json(owner.config) || owner.value.route !== route) fail("DAY_OWNERSHIP_FOREIGN");
+  if (owner.observedPreclaim) verifyK1ManagedBaseline(observedOwnerContext(owner));
   return ownerAssociation(owner);
 }
+
+function observedOwnerContext(owner) {
+  return { config: owner.config, observedBaseline: owner.observedPreclaim };
+}
+function verifyObservedOwnerPhase(owner, phase) {
+  if (owner.observedPhase !== phase) fail("DAY_K1_PHASE_INVALID");
+  verifyK1ManagedBaseline(observedOwnerContext(owner));
+  validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+}
+/** Original TEST owner only: prepare the exact anchor directory before its original subclaim write. */
+export function preparePilotTestObservedAnchorDirectory(handle) {
+  const owner = liveOwner(handle);
+  if (!owner.observedPreclaim) return false;
+  if (!owner.cycleConsumed) fail("DAY_K1_PHASE_INVALID");
+  verifyObservedOwnerPhase(owner, "LEDGER_PREFIX_RECORDED");
+  if (!directory(owner.files.anchors, true)) {
+    fs.mkdirSync(owner.files.anchors, { mode: 0o700 }); syncDirectory(owner.files.journal);
+  }
+  directory(owner.files.anchors);
+  advanceK1ManagedBaseline(observedOwnerContext(owner), [], [owner.files.journal, owner.files.anchors]);
+  owner.observedPhase = "ANCHOR_DIRECTORY_PREPARED";
+  return true;
+}
+/** Persist the existing anchor subclaim through the original journal helper; no new owner or journal. */
+export function createPilotTestObservedAnchorSubclaim(handle, input) {
+  const owner = liveOwner(handle);
+  if (!owner.observedPreclaim) return null;
+  verifyObservedOwnerPhase(owner, "ANCHOR_RESERVED");
+  const value = k1Data(input, ["schemaVersion", "type", "civilDate", "claimedAt", "pid", "mode", "signingPath",
+    "configSha256", "delegationSha256", "supervisor", "dayOwnership"]);
+  const expected = ownerAssociation(owner), association = k1Data(value.dayOwnership, Object.keys(expected));
+  if (value.schemaVersion !== 2 || value.type !== "pilot-anchor-day-claim" || value.civilDate !== owner.files.civilDate
+    || value.pid !== process.pid || value.mode !== "QUALIFICATION" || value.signingPath !== owner.config.signingPath
+    || value.configSha256 !== owner.config.configSha256 || value.delegationSha256 !== null
+    || !(value.supervisor === null || typeof value.supervisor === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor))
+    || typeof value.claimedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.claimedAt)
+    || !Number.isFinite(Date.parse(value.claimedAt)) || new Date(value.claimedAt).toISOString() !== value.claimedAt
+    || Date.parse(value.claimedAt) < Date.parse(owner.value.k1.challenge.issuedAt) || Date.parse(value.claimedAt) > Date.now()
+    || canonicalCatalogJson(association) !== canonicalCatalogJson(expected)) fail("DAY_K1_ANCHOR_OPERATION_INVALID");
+  const stable = Object.freeze({ ...value, dayOwnership: association });
+  const file = path.join(owner.files.anchors, owner.files.civilDate + ".claim.json");
+  owner.observedPhase = "ANCHOR_WRITE_ATTEMPTED"; // A partial write or failed fsync never reopens the day.
+  try {
+    create(file, stable);
+    const stored = presenceRead(file);
+    if (stored.sha256 !== hash(json(stable))) fail("DAY_K1_MANAGED_STATE_CHANGED");
+    advanceK1ManagedBaseline(observedOwnerContext(owner), [[file, stored]], [owner.files.anchors]);
+    owner.expectedObservedAnchor = stored;
+    owner.observedPhase = "ANCHOR_SUBCLAIM_CREATED";
+    return bindPilotTestAnchorSubclaim(handle);
+  } catch (error) { owner.active = false; throw error; }
+}
+
+export function assertPilotTestObservedCapturePhase(handle) {
+  const owner = liveOwner(handle);
+  if (owner.observedPreclaim) {
+    verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
+    fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+  }
+}
+
 export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
   const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
   if (json(stable) !== json(owner.config) || owner.anchorConsumed) fail("DAY_ANCHOR_OWNERSHIP_CONSUMED_OR_FOREIGN");
+  if (owner.observedPreclaim) verifyObservedOwnerPhase(owner, "ANCHOR_DIRECTORY_PREPARED");
   owner.anchorConsumed = true;
+  if (owner.observedPreclaim) owner.observedPhase = "ANCHOR_RESERVED";
   return ownerAssociation(owner);
 }
 export function bindPilotTestAnchorSubclaim(handle) {
   const owner = liveOwner(handle);
   if (!owner.anchorConsumed || owner.anchorClaimSha256) fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+  if (owner.observedPreclaim) {
+    verifyObservedOwnerPhase(owner, "ANCHOR_SUBCLAIM_CREATED");
+    if (!owner.expectedObservedAnchor) fail("DAY_K1_ANCHOR_OPERATION_INVALID");
+  }
   directory(owner.files.anchors);
   const subclaim = read(path.join(owner.files.anchors, owner.files.civilDate + ".claim.json"));
   if (!validSubclaim(subclaim, owner.value, owner.claimSha256, owner.config)) fail("DAY_ANCHOR_SUBCLAIM_INVALID");
+  if (owner.observedPreclaim && (subclaim.sha256 !== owner.expectedObservedAnchor.sha256
+    || presenceRead(path.join(owner.files.anchors, owner.files.civilDate + ".claim.json")).identity !== owner.expectedObservedAnchor.identity))
+    fail("DAY_K1_MANAGED_STATE_CHANGED");
   owner.anchorClaimSha256 = subclaim.sha256;
+  if (owner.observedPreclaim) owner.observedPhase = "ANCHOR_BOUND";
   return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: subclaim.sha256 });
 }
 function validSubclaim(subclaim, claim, claimSha256, config) {
@@ -686,9 +760,25 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
   let next = 0;
   const recordProgress = async ({ step, evidence }) => {
     if (step !== CYCLE_STEPS[next] || !plain(evidence)) fail("DAY_PROGRESS_ORDER_INVALID");
+    const owner = dayOwnership === null ? null : liveOwner(dayOwnership);
+    let stableEvidence = evidence;
+    if (owner?.observedPreclaim) {
+      if (next !== 0) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+      verifyObservedOwnerPhase(owner, "CANONICAL_CLAIM");
+      stableEvidence = k1Data(evidence, ["ledgerPrefixSha256"]);
+      if (stableEvidence.ledgerPrefixSha256 !== owner.value.k1.ownedContext.ledgerPrefixSha256
+        || stableEvidence.ledgerPrefixSha256 !== hash(k1Ledger(owner.config))) fail("DAY_K1_CONTEXT_CHANGED");
+    }
     directory(files.cycles);
-    create(files.progress(next), { ...common, type: "pilot-cycle-progress", claimSha256, step, evidence,
-      recordedAt: new Date().toISOString() });
+    const progress = { ...common, type: "pilot-cycle-progress", claimSha256, step, evidence: stableEvidence,
+      recordedAt: new Date().toISOString() };
+    create(files.progress(next), progress);
+    if (owner?.observedPreclaim) {
+      const stored = presenceRead(files.progress(next));
+      if (stored.sha256 !== hash(json(progress))) fail("DAY_K1_MANAGED_STATE_CHANGED");
+      advanceK1ManagedBaseline(observedOwnerContext(owner), [[files.progress(next), stored]], [files.cycles]);
+      owner.observedPhase = "LEDGER_PREFIX_RECORDED";
+    }
     next += 1;
   };
   let receipt;

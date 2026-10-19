@@ -11,9 +11,10 @@ import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { K1_TOUCHID_KEY_ID } from "./freshness-k1-presence.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { installAcquisitionAccounting, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
-import { RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
+import { ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf, readAnchorRenewalConfiguration, renewConfiguredPilotAnchor } from "./freshness-pilot-anchor-renewal.mjs";
 import { preparePilotK1ObservedTestChallenge, preparePilotK1TestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, claimPilotTestDay, readPilotDayState,
   consumePilotTestAnchorOwnership, bindPilotTestAnchorSubclaim, bindPilotTestMeteredAttempt,
+  preparePilotTestObservedAnchorDirectory, createPilotTestObservedAnchorSubclaim, assertPilotTestObservedCapturePhase,
   runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
 let root, config, context, journal, claimFile, secret, pins;
@@ -379,5 +380,161 @@ describe("observed SQL and managed-file preclaim to original canonical TEST clai
     await expect(preparePilotK1ObservedTestChallenge({ config, qualification: {}, context, route: "DAILY", baseline: {} }))
       .rejects.toThrow(/DATA_REQUIRED/);
     expect(fs.existsSync(journal)).toBe(false);
+  });
+
+  describe("original observed canonical-to-anchor phase", () => {
+    async function owner() {
+      database(); const p = await observed(); reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle });
+      return claimPilotK1TestDay(await signed(p));
+    }
+    const prefix = recordProgress => recordProgress({ step: "LEDGER_PREFIX", evidence: { ledgerPrefixSha256: sha(fs.readFileSync(config.ledgerPath)) } });
+    async function cycle(handle, action) {
+      let failure = null;
+      const result = await runRecordedPilotDay({ config, qualification: {}, dayOwnership: handle,
+        execute: async state => {
+          try { await action(state); } catch (error) { failure = error; }
+          return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", code: 78, counted: false,
+            completedSteps: [], stoppedAt: "TEST_OBSERVED_ANCHOR_BOUNDARY" };
+        } });
+      if (failure) throw failure;
+      expect(result.code).toBe(78); expect(result.counted).toBe(false);
+      return result;
+    }
+    function proposed(handle) {
+      const dayOwnership = consumePilotTestAnchorOwnership({ handle, config, qualification: {} });
+      return { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate: civilDateOf(new Date()),
+        claimedAt: new Date().toISOString(), pid: process.pid, mode: "QUALIFICATION", signingPath: config.signingPath,
+        configSha256: config.configSha256, delegationSha256: null, supervisor: null, dayOwnership };
+    }
+    it("the actual configured renewal persists the original subclaim and holds before its capture callback", async () => {
+      const document = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: config.signingPath,
+        stateRoot: root, ledgerPath: config.ledgerPath, appSnapshotCommit: config.appSnapshotCommit,
+        ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, expectedHosts: config.expectedHosts,
+        expectedSourceCount: 2, maximumStarts: 4, environmentModule: null, environmentModuleSha256: null,
+        delegation: null, revocation: null };
+      fs.writeFileSync(path.join(root, ANCHOR_RENEWAL_CONFIG), JSON.stringify(document, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      config = readAnchorRenewalConfiguration(root);
+      const handle = await owner(), capture = vi.fn(() => { throw Error("must not capture"); });
+      const environment = { captureAttempt: capture, latestPublishedFullAttemptId: () => null,
+        publishedFullAttemptsSince: () => [], receiptAttemptId: () => null,
+        assemblyInputs: vi.fn(() => { throw Error("must not assemble"); }),
+        recordJudgeSign: vi.fn(() => { throw Error("must not sign"); }) };
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress);
+        const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: "TEST-original-phase",
+          qualification: {}, dayOwnership: handle, expectedConfigSha256: config.configSha256 });
+        expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DAY_K1_NEXT_PHASE_NOT_QUALIFIED" });
+        expect(outcome.action).toMatch(/Retain.*do not retry/);
+        expect(capture).not.toHaveBeenCalled(); expect(environment.assemblyInputs).not.toHaveBeenCalled();
+        expect(environment.recordJudgeSign).not.toHaveBeenCalled();
+        expect(fs.existsSync(path.join(journal, "anchor-days", civilDateOf(new Date()) + ".claim.json"))).toBe(true);
+        expect(fs.readFileSync(config.ledgerPath, "utf8")).toBe("");
+      });
+    });
+    it("the unchanged unobserved TEST route uses the original subclaim and reaches its capture callback once", async () => {
+      const document = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: config.signingPath,
+        stateRoot: root, ledgerPath: config.ledgerPath, appSnapshotCommit: config.appSnapshotCommit,
+        ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, expectedHosts: config.expectedHosts,
+        expectedSourceCount: 2, maximumStarts: 4, environmentModule: null, environmentModuleSha256: null,
+        delegation: null, revocation: null };
+      fs.writeFileSync(path.join(root, ANCHOR_RENEWAL_CONFIG), JSON.stringify(document, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      config = readAnchorRenewalConfiguration(root);
+      const p = prepare(), handle = await claimPilotK1TestDay(await signed(p));
+      const capture = vi.fn(() => { throw Object.assign(Error("TEST capture boundary"), { code: "TEST_CAPTURE_BOUNDARY" }); });
+      const environment = { captureAttempt: capture, latestPublishedFullAttemptId: () => null,
+        publishedFullAttemptsSince: () => [], receiptAttemptId: () => null,
+        assemblyInputs: vi.fn(), recordJudgeSign: vi.fn() };
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress);
+        const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor: "TEST-original-route",
+          qualification: {}, dayOwnership: handle, expectedConfigSha256: config.configSha256 });
+        expect(outcome).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "TEST_CAPTURE_BOUNDARY" });
+        expect(capture).toHaveBeenCalledTimes(1); expect(environment.recordJudgeSign).not.toHaveBeenCalled();
+        const subclaim = JSON.parse(fs.readFileSync(path.join(journal, "anchor-days", civilDateOf(new Date()) + ".claim.json")));
+        expect(subclaim).toMatchObject({ type: "pilot-anchor-day-claim", schemaVersion: 2,
+          dayOwnership: { canonicalClaimSha256: sha(fs.readFileSync(claimFile)), executionAuthority: false } });
+        expect(fs.readFileSync(config.ledgerPath, "utf8")).toBe("");
+      });
+    });
+    it("preserves only original prefix/directory/subclaim bytes, then holds before FULL", async () => {
+      const handle = await owner(), dbBefore = fs.readFileSync(path.join(root, "catalog-control.sqlite"));
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress); expect(preparePilotTestObservedAnchorDirectory(handle)).toBe(true);
+        const value = proposed(handle), bound = createPilotTestObservedAnchorSubclaim(handle, value);
+        const file = path.join(journal, "anchor-days", value.civilDate + ".claim.json");
+        expect(fs.readFileSync(file, "utf8")).toBe(JSON.stringify(value, null, 2) + "\n");
+        expect(bound).toMatchObject({ executionAuthority: false, canonicalClaimSha256: sha(fs.readFileSync(claimFile)),
+          anchorClaimSha256: sha(fs.readFileSync(file)) });
+        expect(fs.readFileSync(path.join(root, "catalog-control.sqlite"))).toEqual(dbBefore);
+        expect(() => assertPilotTestObservedCapturePhase(handle)).toThrow(/NEXT_PHASE_NOT_QUALIFIED/);
+        expect(() => bindPilotTestMeteredAttempt({ handle, attemptId: "TEST-no-capture" })).toThrow(/NEXT_PHASE_NOT_QUALIFIED/);
+      });
+      expect(readPilotDayState(config).newDayAllowed).toBe(false);
+    });
+    it.each(["row", "file", "ledger"])("refuses %s drift before original prefix without learning", async kind => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        if (kind === "row") { const db = new DatabaseSync(path.join(root, "catalog-control.sqlite")); db.exec("UPDATE marker SET value='foreign'"); db.close(); }
+        else if (kind === "file") fs.writeFileSync(path.join(root, "foreign"), "foreign", { mode: 0o600 });
+        else fs.appendFileSync(config.ledgerPath, "foreign\n");
+        await expect(prefix(recordProgress)).rejects.toThrow(/MANAGED_STATE_CHANGED/);
+        expect(fs.existsSync(path.join(journal, "anchor-days"))).toBe(false);
+      });
+    });
+    it.each(["file", "schema", "progress-inode"])("refuses %s drift after prefix before anchor directory", async kind => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress);
+        if (kind === "file") fs.writeFileSync(path.join(root, "foreign"), "foreign", { mode: 0o600 });
+        else if (kind === "schema") { const db = new DatabaseSync(path.join(root, "catalog-control.sqlite")); db.exec("CREATE TABLE foreign_row(value TEXT)"); db.close(); }
+        else {
+          const file = path.join(journal, "cycle-days", civilDateOf(new Date()) + ".step-1-LEDGER_PREFIX.json"), bytes = fs.readFileSync(file);
+          fs.renameSync(file, file + ".original"); fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+        }
+        expect(() => preparePilotTestObservedAnchorDirectory(handle)).toThrow(/MANAGED_STATE_CHANGED/);
+        expect(fs.existsSync(path.join(journal, "anchor-days"))).toBe(false);
+      });
+    });
+    it("cannot skip or repeat original phases or learn a caller-written subclaim", async () => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        expect(() => preparePilotTestObservedAnchorDirectory(handle)).toThrow(/PHASE_INVALID/);
+        await prefix(recordProgress); preparePilotTestObservedAnchorDirectory(handle);
+        expect(() => preparePilotTestObservedAnchorDirectory(handle)).toThrow(/PHASE_INVALID/);
+        const value = proposed(handle);
+        fs.writeFileSync(path.join(journal, "anchor-days", value.civilDate + ".claim.json"), JSON.stringify(value), { flag: "wx", mode: 0o600 });
+        expect(() => bindPilotTestAnchorSubclaim(handle)).toThrow(/PHASE_INVALID|MANAGED_STATE_CHANGED/);
+      });
+    });
+    it.each(["extra", "mode", "association"])("rejects %s subclaim input before writing", async kind => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress); preparePilotTestObservedAnchorDirectory(handle); const value = proposed(handle);
+        if (kind === "extra") value.foreign = true;
+        else if (kind === "mode") value.mode = "PRODUCTION";
+        else value.dayOwnership = { ...value.dayOwnership, canonicalClaimSha256: "0".repeat(64) };
+        expect(() => createPilotTestObservedAnchorSubclaim(handle, value)).toThrow(/DATA_REQUIRED|ANCHOR_OPERATION_INVALID/);
+        expect(fs.existsSync(path.join(journal, "anchor-days", value.civilDate + ".claim.json"))).toBe(false);
+      });
+    });
+    it.each(["foreign-write", "fsync"])("burns the original day on %s during exact subclaim persistence", async kind => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress); preparePilotTestObservedAnchorDirectory(handle); const value = proposed(handle), original = fs.fsyncSync;
+        vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+          if (fs.fstatSync(fd).isFile()) {
+            if (kind === "fsync") throw Error("TEST anchor subclaim fsync");
+            fs.writeFileSync(path.join(root, "foreign-during-anchor"), "foreign", { mode: 0o600 });
+          }
+          return original(fd);
+        });
+        expect(() => createPilotTestObservedAnchorSubclaim(handle, value)).toThrow(/MANAGED_STATE_CHANGED|TEST anchor subclaim fsync/);
+        vi.restoreAllMocks();
+        expect(fs.existsSync(path.join(journal, "anchor-days", value.civilDate + ".claim.json"))).toBe(true);
+        expect(() => createPilotTestObservedAnchorSubclaim(handle, value)).toThrow(/LIVE_OWNERSHIP_REQUIRED/);
+        expect(() => claimPilotTestDay({ config, qualification: {}, route: "DAILY" })).toThrow();
+      });
+      expect(readPilotDayState(config).newDayAllowed).toBe(false);
+    });
   });
 });
