@@ -139,3 +139,27 @@ describe("C132 complete logical database baseline without authority", () => {
     expect(tree()).toEqual(before);
   });
 });
+
+describe("C133 independent metadata-bound correction", () => {
+  it.each(["raw-schema-size", "schema-row-count", "column-default"])("preflights %s before loading metadata bodies", async kind => {
+    if (kind === "raw-schema-size") writer.exec("CREATE TABLE large_schema(value TEXT DEFAULT '" + "x".repeat(9000000) + "')");
+    if (kind === "schema-row-count") writer.exec(Array.from({ length: 2001 }, (_, index) => "CREATE VIEW v" + index + " AS SELECT 1;").join(""));
+    if (kind === "column-default") writer.exec("CREATE TABLE large_default(value TEXT DEFAULT '" + "x".repeat(5000000) + "')");
+    const before = tree(), originalPrepare = DatabaseSync.prototype.prepare;
+    let schemaBodies = 0, columnBodies = 0;
+    vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function(sql, ...args) {
+      const statement = originalPrepare.call(this, sql, ...args);
+      if (sql.startsWith("SELECT rowid,rootpage")) return {
+        setReadBigInts: value => statement.setReadBigInts(value),
+        all: (...values) => { schemaBodies++; return statement.all(...values); },
+      };
+      if (sql.startsWith("SELECT cid,name,type")) return {
+        all: (...values) => { columnBodies++; return statement.all(...values); },
+      };
+      return statement;
+    });
+    await expect(inspectPilotReadonlyLogicalState(root)).rejects.toThrow("LOGICAL_METADATA_TOO_LARGE");
+    expect(schemaBodies).toBe(kind === "column-default" ? 1 : 0);
+    expect(columnBodies).toBe(0); expect(tree()).toEqual(before);
+  });
+});

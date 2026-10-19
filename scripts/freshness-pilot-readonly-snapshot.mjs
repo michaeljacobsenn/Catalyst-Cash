@@ -95,6 +95,13 @@ function logicalDatabase(db) {
     if (encodedBytes > 16 * 1024 * 1024) fail("LOGICAL_SNAPSHOT_TOO_LARGE");
     return text;
   };
+  const metadataSize = (statement, maximumRows, values = []) => {
+    statement.setReadBigInts(true);
+    const size = statement.get(...values); rawBytes += Number(size.bytes);
+    if (size.rows > BigInt(maximumRows) || rawBytes > 8 * 1024 * 1024) fail("LOGICAL_METADATA_TOO_LARGE");
+  };
+  metadataSize(db.prepare('SELECT COUNT(*) AS rows,COALESCE(SUM(length(CAST(type AS BLOB)) '
+    + '+length(CAST(name AS BLOB))+length(CAST(tbl_name AS BLOB))+COALESCE(length(CAST(sql AS BLOB)),0)),0) AS bytes FROM sqlite_schema'), 2000);
   const schemaStatement = db.prepare('SELECT rowid,rootpage,type,name,tbl_name,sql,hex(CAST(name AS BLOB)) AS nameHex, '
     + 'hex(CAST(tbl_name AS BLOB)) AS tableHex,hex(CAST(sql AS BLOB)) AS sqlHex FROM sqlite_schema ORDER BY type,name');
   schemaStatement.setReadBigInts(true);
@@ -110,6 +117,8 @@ function logicalDatabase(db) {
     const info = db.prepare("SELECT type,wr,strict FROM pragma_table_list WHERE schema='main' AND name=?").get(entry.name);
     if (!info || info.type !== "table" || ![0, 1].includes(info.wr) || ![0, 1].includes(info.strict))
       fail("LOGICAL_TABLE_UNSUPPORTED");
+    metadataSize(db.prepare('SELECT COUNT(*) AS rows,COALESCE(SUM(length(CAST(name AS BLOB)) '
+      + '+length(CAST(type AS BLOB))+COALESCE(length(CAST(dflt_value AS BLOB)),0)),0) AS bytes FROM pragma_table_xinfo(?)'), 512, [entry.name]);
     const columns = db.prepare('SELECT cid,name,type,"notnull" AS "notNull",dflt_value AS defaultValue,pk,hidden, '
       + 'hex(CAST(name AS BLOB)) AS nameHex,hex(CAST(type AS BLOB)) AS typeHex, '
       + 'hex(CAST(dflt_value AS BLOB)) AS defaultHex FROM pragma_table_xinfo(?) ORDER BY cid').all(entry.name);
