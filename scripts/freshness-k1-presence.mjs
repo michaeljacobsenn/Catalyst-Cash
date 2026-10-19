@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { canonicalCatalogJson, catalogEnvelopeSignaturePayload, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 
@@ -254,5 +254,102 @@ export function inspectK1ReadonlyProviderForTest(root) {
       providerAdopted: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
       reason: "PUBLIC_TEST_OBSERVATION_IS_NOT_PROVIDER_ADOPTION_OR_PRODUCTION_AVAILABILITY_LEASE",
       productionDispatchQualified: false });
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
+}
+
+const SUPERVISOR_SHA256 = "3bb5d5ffeb8391860aed690915b835b65b0024bfc34b94e2797b425314705f2d";
+const SUPERVISOR_LIMIT = 4096;
+/** Private async transport. Only the confined fixed-image TEST wrapper calls this path. */
+function superviseFixedHelper(executable, script, signal) {
+  if (signal !== null) {
+    try { if (Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted").get.call(signal)) fail("PROVIDER_CANCELLED"); }
+    catch { fail("PROVIDER_CANCELLED"); }
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, executable], {
+      cwd: "/", env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" },
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
+    });
+    const output = [], errors = [], controls = [];
+    let bytes = 0, controlBytes = 0, failure = null, exited = false, closed = false, escalation = null;
+    const wall = Date.now(), monotonic = process.hrtime.bigint();
+    const cancel = reason => {
+      if (closed || failure !== null) return;
+      failure = reason;
+      if (!exited && !child.stdio[3].destroyed) child.stdio[3].write("X", () => {});
+      escalation = setTimeout(() => { if (!exited) child.kill("SIGKILL"); }, 1000);
+    };
+    const absorb = (list, data, control = false) => {
+      if (control) {
+        if (data.length > 1024 - controlBytes) { cancel("CONTROL_OVERFLOW"); return; }
+        controlBytes += data.length;
+      } else {
+        if (data.length > SUPERVISOR_LIMIT - bytes) { cancel("OUTPUT_OVERFLOW"); return; }
+        bytes += data.length;
+      }
+      list.push(data);
+    };
+    const stdoutData = data => absorb(output, data), stderrData = data => absorb(errors, data);
+    const controlData = data => absorb(controls, data, true), streamError = () => cancel("STREAM_ERROR");
+    const interpreterError = () => cancel("INTERPRETER_ERROR"), interpreterExit = () => { exited = true; };
+    child.stdout.on("data", stdoutData); child.stderr.on("data", stderrData);
+    child.stdio[3].on("data", controlData);
+    for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.on("error", streamError);
+    child.once("error", interpreterError); child.once("exit", interpreterExit);
+    const abort = () => cancel("CANCELLED");
+    if (signal !== null) EventTarget.prototype.addEventListener.call(signal, "abort", abort, { once: true });
+    const timer = setInterval(() => {
+      const elapsed = Number(process.hrtime.bigint() - monotonic) / 1000000;
+      if (elapsed < 0 || Date.now() < wall || Math.abs(Date.now() - wall - elapsed) > 1000) cancel("CLOCK_INTERRUPTED");
+      else if (elapsed >= 6000) cancel("DEADLINE");
+    }, 50);
+    child.once("close", (code, terminated) => {
+      closed = true; clearInterval(timer); clearTimeout(escalation);
+      child.stdout.off("data", stdoutData); child.stderr.off("data", stderrData); child.stdio[3].off("data", controlData);
+      for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.off("error", streamError);
+      child.off("error", interpreterError); child.off("exit", interpreterExit);
+      if (signal !== null) EventTarget.prototype.removeEventListener.call(signal, "abort", abort);
+      if (failure !== null || code !== 0 || terminated) { reject(new TypeError("K1_PROVIDER_" + (failure ?? "INTERPRETER_REFUSED"))); return; }
+      try {
+        const frames = Buffer.concat(controls).toString("utf8").trimEnd().split("\n").map(JSON.parse);
+        if (frames.length !== 3 || canonicalCatalogJson(frames[0]) !== '{"event":"ready"}'
+          || Object.keys(frames[1]).sort().join() !== "event,pid" || frames[1].event !== "launched"
+          || !Number.isSafeInteger(frames[1].pid) || frames[1].pid <= 1
+          || canonicalCatalogJson(frames[2]) !== '{"event":"reaped","reason":1,"status":0,"stop":null}')
+          fail("PROVIDER_COMPLETION_REFUSED");
+        resolve(Object.freeze({ stdout: Buffer.concat(output).toString("utf8"), stderr: Buffer.concat(errors).toString("utf8"), reaped: true }));
+      } catch { reject(new TypeError("K1_PROVIDER_COMPLETION_REFUSED")); }
+    });
+  });
+}
+/** Async kernel-constrained TEST observation only; no production adoption or authority. */
+export async function inspectK1SupervisedReadonlyProviderForTest(root, signal = null) {
+  if (process.platform !== "darwin") fail("PROVIDER_MACOS_REQUIRED");
+  const rootIdentity = providerDirectory(root), inputs = [];
+  try {
+    for (const [file, expected, privateMode] of [
+      [fileURLToPath(new URL("./native/freshness-k1-touchid.swift", import.meta.url)), READONLY_BUILD.sourceSha256, false],
+      [fileURLToPath(new URL("./native/freshness-k1-supervisor.jxa.js", import.meta.url)), SUPERVISOR_SHA256, false],
+      [path.join(root, "build-record.json"), READONLY_BUILD.recordSha256, true],
+      [path.join(root, "k1-touchid-helper"), READONLY_BUILD.binarySha256, true],
+    ]) inputs.push(openProviderInput(file, expected, privateMode));
+    const before = Date.now(), monotonic = process.hrtime.bigint();
+    // Positional read from the retained descriptor; the initial validation advanced its offset.
+    const scriptBytes = Buffer.alloc(Number(fs.fstatSync(inputs[1].fd).size));
+    const read = fs.readSync(inputs[1].fd, scriptBytes, 0, scriptBytes.length, 0);
+    if (read !== scriptBytes.length || providerHash(scriptBytes) !== SUPERVISOR_SHA256) fail("PROVIDER_INPUT_CHANGED");
+    const result = await superviseFixedHelper(path.join(root, "k1-touchid-helper"), scriptBytes.toString("utf8"), signal);
+    const after = Date.now(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1000000;
+    for (const input of inputs) input.verify();
+    if (providerDirectory(root) !== rootIdentity || after < before || Math.abs(after - before - elapsed) > 1000
+      || elapsed > 6500 || result.stderr !== "") fail("PROVIDER_OBSERVATION_INTERRUPTED");
+    const capability = capabilityData(result.stdout, before, after);
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_KERNEL_CONSTRAINED_C139_BUILD",
+      status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true, childReaped: result.reaped,
+      sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
+      buildRecordSha256: READONLY_BUILD.recordSha256, supervisorSha256: SUPERVISOR_SHA256, capability,
+      providerAdopted: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
+      libraryEnforcementQualified: false, productionDispatchQualified: false,
+      reason: "TEST_MAIN_IMAGE_CONSTRAINT_IS_NOT_LIBRARY_ENFORCEMENT_CUSTODY_ADOPTION_OR_PRODUCTION_HANDLE" });
   } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }
