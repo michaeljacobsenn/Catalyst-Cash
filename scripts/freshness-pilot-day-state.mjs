@@ -9,6 +9,7 @@ import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
+import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -164,6 +165,92 @@ export function preparePilotK1TestChallenge(input) {
   return Object.freeze({ challengeHandle, challenge, executionAuthority: false, humanPresenceQualified: false, claimAllowed: false });
 }
 
+
+function k1ManagedInventory(root) {
+  const rows = new Map(); let total = 0;
+  const fields = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+  const walk = file => {
+    const stat = fs.lstatSync(file, { bigint: true }), stable = fields(stat);
+    if (fs.realpathSync(file) !== file || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o022n)
+      || stat.isSymbolicLink() || !stat.isDirectory() && !stat.isFile() || rows.size >= 20000)
+      fail("DAY_K1_MANAGED_STATE_UNSAFE");
+    if (stat.isDirectory()) {
+      rows.set(file, { kind: "directory", identity: stable });
+      for (const name of fs.readdirSync(file).sort()) walk(path.join(file, name));
+    } else {
+      total += Number(stat.size);
+      if (stat.nlink !== 1n || total > 256 * 1024 * 1024) fail("DAY_K1_MANAGED_STATE_TOO_LARGE");
+      const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      try {
+        if (json(fields(fs.fstatSync(fd, { bigint: true }))) !== json(stable)) fail("DAY_K1_MANAGED_STATE_CHANGED");
+        const bytes = fs.readFileSync(fd);
+        if (BigInt(bytes.length) !== stat.size || json(fields(fs.fstatSync(fd, { bigint: true }))) !== json(stable))
+          fail("DAY_K1_MANAGED_STATE_CHANGED");
+        rows.set(file, { kind: "file", identity: stable, sha256: hash(bytes) });
+      } finally { fs.closeSync(fd); }
+    }
+    if (json(fields(fs.lstatSync(file, { bigint: true }))) !== json(stable)) fail("DAY_K1_MANAGED_STATE_CHANGED");
+  };
+  walk(root); return rows;
+}
+const inventoryDigest = rows => hash(canonicalCatalogJson([...rows].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)));
+function verifyK1ManagedBaseline(prepared) {
+  if (!prepared.observedBaseline) return;
+  const baseline = prepared.observedBaseline, now = Date.now();
+  if (now < baseline.wall || Math.abs(now - baseline.wall - Number(process.hrtime.bigint() - baseline.monotonic) / 1e6) > 1000)
+    fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
+  if (inventoryDigest(k1ManagedInventory(prepared.config.stateRoot)) !== inventoryDigest(prepared.observedBaseline.files))
+    fail("DAY_K1_MANAGED_STATE_CHANGED");
+}
+function advanceK1ManagedBaseline(prepared, addedFiles, touchedDirectories) {
+  const baseline = prepared.observedBaseline;
+  if (!baseline) return;
+  const current = k1ManagedInventory(prepared.config.stateRoot), expected = new Map(baseline.files);
+  for (const folder of touchedDirectories) {
+    const entry = current.get(folder), prior = expected.get(folder);
+    if (entry?.kind !== "directory" || prior && (prior.kind !== "directory"
+      || json(prior.identity.slice(0, 4)) !== json(entry.identity.slice(0, 4)))) fail("DAY_K1_MANAGED_STATE_CHANGED");
+    expected.set(folder, entry); // Only original operation's parent-directory metadata may change.
+  }
+  for (const [file, evidence] of addedFiles) {
+    const entry = current.get(file);
+    if (expected.has(file) || entry?.kind !== "file" || entry.sha256 !== evidence.sha256
+      || presenceRead(file).identity !== evidence.identity) fail("DAY_K1_MANAGED_STATE_CHANGED");
+    expected.set(file, entry); // Exact original name/value and retained inode, never an unmodeled file.
+  }
+  if (inventoryDigest(current) !== inventoryDigest(expected)) fail("DAY_K1_MANAGED_STATE_CHANGED");
+  baseline.files = expected;
+}
+async function verifyK1LogicalBaseline(prepared) {
+  if (!prepared.observedBaseline) return;
+  verifyK1ManagedBaseline(prepared);
+  const wall = Date.now(), monotonic = process.hrtime.bigint();
+  const observation = await inspectPilotReadonlyLogicalState(prepared.config.stateRoot);
+  verifyK1ManagedBaseline(prepared);
+  if (observation.logicalStateSha256 !== prepared.observedBaseline.logicalStateSha256
+    || Math.abs(Date.now() - wall - Number(process.hrtime.bigint() - monotonic) / 1e6) > 1000)
+    fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
+  validateK1PresenceChallenge(prepared.challenge, new Date());
+}
+/** Confined TEST only. Original challenge/owner, internally captured SQL/files; no production observation is authenticated. */
+export async function preparePilotK1ObservedTestChallenge(input) {
+  const preparedPublic = preparePilotK1TestChallenge(input), prepared = k1Challenges.get(preparedPublic.challengeHandle);
+  if (prepared.route !== "DAILY") fail("DAY_K1_ROUTE");
+  prepared.observedBaseline = { files: k1ManagedInventory(prepared.config.stateRoot), logicalStateSha256: null,
+    wall: Date.now(), monotonic: process.hrtime.bigint() };
+  const wall = Date.now(), monotonic = process.hrtime.bigint();
+  const logical = await inspectPilotReadonlyLogicalState(prepared.config.stateRoot);
+  verifyK1ManagedBaseline(prepared);
+  if (Math.abs(Date.now() - wall - Number(process.hrtime.bigint() - monotonic) / 1e6) > 1000)
+    fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
+  prepared.observedBaseline.logicalStateSha256 = logical.logicalStateSha256;
+  prepared.ownedContext = Object.freeze({ ...prepared.ownedContext, nativeLogicalStateSha256: logical.logicalStateSha256,
+    managedFileInventorySha256: inventoryDigest(prepared.observedBaseline.files) });
+  prepared.challenge = validateK1PresenceChallenge({ ...prepared.challenge,
+    contextDigest: hash(canonicalCatalogJson(prepared.ownedContext)) }, new Date());
+  return Object.freeze({ ...preparedPublic, challenge: prepared.challenge });
+}
+
 function presenceIdentity(file) {
   const row = fs.lstatSync(file, { bigint: true });
   if (!row.isFile() || row.isSymbolicLink() || row.nlink !== 1n || row.uid !== BigInt(process.getuid())
@@ -193,6 +280,7 @@ export function reservePilotK1TestPresenceAttempt(input) {
   validateK1PresenceChallenge(prepared.challenge, new Date());
   if (json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
     || hash(k1Ledger(prepared.config)) !== prepared.ownedContext.ledgerPrefixSha256) fail("DAY_K1_CONTEXT_CHANGED");
+  verifyK1ManagedBaseline(prepared);
   const files = locations(prepared.config, new Date());
   if (files.civilDate !== prepared.challenge.civilDate || !readPilotDayState(prepared.config).newDayAllowed)
     fail("DAY_ALREADY_OWNED");
@@ -217,6 +305,8 @@ export function reservePilotK1TestPresenceAttempt(input) {
   const nonce = presenceRead(nonceFile);
   prepared.presenceAttempt = Object.freeze({ files, intent: stored, nonceFile, nonce });
   assertPresenceAttempt(prepared.presenceAttempt);
+  advanceK1ManagedBaseline(prepared, [[files.presenceAttempt, stored], [nonceFile, nonce]],
+    [prepared.config.stateRoot, files.journal, files.cycles, files.presenceNonces]);
   return Object.freeze({ type: "pilot-K1-TEST-presence-reservation", intentSha256: stored.sha256,
     nonceConsumed: true, dayConsumed: true, helperInvoked: false, executionAuthority: false, humanPresenceQualified: false });
 }
@@ -261,6 +351,11 @@ export async function claimPilotK1TestDay(input) {
   if (canonicalCatalogJson(receipt) !== receiptBytes) fail("DAY_K1_CANONICAL_RECEIPT");
   const checked = await inspectK1PresenceSignature({ receipt, expectedChallenge: prepared.challenge, now: new Date(), pinnedKeys: pins });
   if (!checked.valid) fail("DAY_K1_SIGNATURE_REFUSED");
+  if (prepared.observedBaseline) {
+    if (!presenceAttempt) fail("DAY_K1_PRESENCE_INCOMPLETE");
+    await verifyK1LogicalBaseline(prepared);
+    verifyK1ManagedBaseline(prepared); // Recheck in this continuation, after the validation await itself.
+  }
   validateK1PresenceChallenge(prepared.challenge, new Date());
   if ((!presenceAttempt && prepared.attempted) || json(k1Identity(prepared.config)) !== json(prepared.ownedContext.identity)
     || hash(k1Ledger(prepared.config)) !== prepared.ownedContext.ledgerPrefixSha256) fail("DAY_K1_CONTEXT_CHANGED");
@@ -270,8 +365,17 @@ export async function claimPilotK1TestDay(input) {
     challenge: prepared.challenge, receipt, receiptSha256: hash(receiptBytes),
     publicKeySpki: pins[K1_TOUCHID_KEY_ID], ...(presenceAttempt ? { presenceAttemptSha256: presenceAttempt.intent.sha256 } : {}),
     executionAuthority: false, humanPresenceQualified: false };
-  return createTestDayClaim({ config: prepared.config, qualification: {}, route: prepared.route,
+  const handle = createTestDayClaim({ config: prepared.config, qualification: {}, route: prepared.route,
     expectedCivilDate: prepared.challenge.civilDate, k1, presenceAttempt });
+  try {
+    if (prepared.observedBaseline) {
+      const owner = owners.get(handle), claim = presenceRead(owner.files.claim);
+      if (claim.sha256 !== owner.claimSha256) fail("DAY_K1_MANAGED_STATE_CHANGED");
+      advanceK1ManagedBaseline(prepared, [[owner.files.claim, claim]], [owner.files.cycles]);
+      owner.observedPreclaim = prepared.observedBaseline;
+    }
+    return handle;
+  } catch (error) { closePilotTestDayOwnership(handle); throw error; }
 }
 function validK1Claim(value, config) {
   const evidence = value.k1;

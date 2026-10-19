@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import http from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -11,7 +12,7 @@ import { K1_TOUCHID_KEY_ID } from "./freshness-k1-presence.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { installAcquisitionAccounting, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
-import { preparePilotK1TestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, claimPilotTestDay, readPilotDayState,
+import { preparePilotK1ObservedTestChallenge, preparePilotK1TestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, claimPilotTestDay, readPilotDayState,
   consumePilotTestAnchorOwnership, bindPilotTestAnchorSubclaim, bindPilotTestMeteredAttempt,
   runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { reserveRecordJudgeSigning } from "./freshness-record-signing-reservation.mjs";
@@ -288,5 +289,95 @@ describe("C127 durable presence attempt before approval, confined TEST only", ()
     expect(fs.existsSync(intentFile())).toBe(true); expect(fs.existsSync(claimFile)).toBe(true);
     expect(readPilotDayState(config).newDayAllowed).toBe(false);
     await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+  });
+});
+
+// Full baseline on the original TEST journal/nonce/claim. No independently authenticated production context.
+describe("observed SQL and managed-file preclaim to original canonical TEST claim", () => {
+  function database() {
+    const file = path.join(root, "catalog-control.sqlite"), db = new DatabaseSync(file);
+    fs.chmodSync(file, 0o600); db.exec("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES('original')"); db.close();
+    return file;
+  }
+  const observed = () => preparePilotK1ObservedTestChallenge({ config, qualification: {}, context, route: "DAILY" });
+  it("binds complete observed SQL/files into the signed original schema3 claim and permits only original intent/nonce/claim additions", async () => {
+    database(); const bytes = fs.readFileSync(config.ledgerPath), p = await observed();
+    const reservation = reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle }), handle = await claimPilotK1TestDay(await signed(p));
+    const claim = JSON.parse(fs.readFileSync(claimFile));
+    expect(claim.schemaVersion).toBe(3); expect(claim.k1.challenge).toEqual(p.challenge);
+    expect(claim.k1.ownedContext.nativeLogicalStateSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(claim.k1.ownedContext.managedFileInventorySha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(claim.k1.challenge.contextDigest).toBe(sha(canonicalCatalogJson(claim.k1.ownedContext)));
+    expect(reservation).toMatchObject({ dayConsumed: true, nonceConsumed: true, executionAuthority: false, helperInvoked: false });
+    expect(Object.keys(handle)).toEqual([]); expect(fs.readFileSync(config.ledgerPath)).toEqual(bytes);
+    expect(readPilotDayState(config)).toMatchObject({ newDayAllowed: false, state: "IN_PROGRESS" });
+  });
+  it.each(["row", "schema", "file", "mode", "root", "injected-intent-write"])(
+    "refuses unrelated %s changes without learning the new baseline", async variant => {
+      const file = database(), p = await observed();
+      if (variant === "injected-intent-write") {
+        const original = fs.fsyncSync;
+        vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+          if (fs.fstatSync(fd).isFile()) fs.writeFileSync(path.join(root, "foreign-write.txt"), "foreign", { mode: 0o600 });
+          return original(fd);
+        });
+        expect(() => reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle })).toThrow(/MANAGED_STATE_CHANGED/);
+        vi.restoreAllMocks(); expect(readPilotDayState(config).newDayAllowed).toBe(false);
+      } else {
+        if (variant === "row" || variant === "schema") {
+          const db = new DatabaseSync(file); db.exec(variant === "row" ? "UPDATE marker SET value='changed'" : "CREATE TABLE unrelated(value TEXT)"); db.close();
+        } else if (variant === "file") fs.writeFileSync(path.join(root, "foreign.txt"), "unrelated", { mode: 0o600 });
+        else if (variant === "mode") fs.chmodSync(file, 0o400);
+        else { fs.renameSync(file, file + ".old"); fs.copyFileSync(file + ".old", file); fs.chmodSync(file, 0o600); }
+        expect(() => reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle })).toThrow(/MANAGED_STATE_CHANGED/);
+        expect(fs.existsSync(journal)).toBe(false);
+      }
+      expect(fs.existsSync(claimFile)).toBe(false);
+    });
+  it.each(["row", "extra-file", "intent", "claim-write"])("burns the day and refuses %s drift at the claim boundary", async variant => {
+    const file = database(), p = await observed(); reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle });
+    const input = await signed(p), originalImport = crypto.webcrypto.subtle.importKey.bind(crypto.webcrypto.subtle);
+    if (variant === "claim-write") {
+      const originalSync = fs.fsyncSync;
+      vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+        if (fs.fstatSync(fd).isFile()) fs.writeFileSync(path.join(root, "foreign-after-claim.txt"), "unrelated", { mode: 0o600 });
+        return originalSync(fd);
+      });
+    } else vi.spyOn(crypto.webcrypto.subtle, "importKey").mockImplementation((...args) => {
+      if (variant === "row") { const db = new DatabaseSync(file); db.exec("UPDATE marker SET value='changed'"); db.close(); }
+      else if (variant === "intent") fs.appendFileSync(path.join(journal, "cycle-days", p.challenge.civilDate + ".k1-attempt.json"), " ");
+      else fs.writeFileSync(path.join(root, "foreign-during-import.txt"), "unrelated", { mode: 0o600 });
+      return originalImport(...args);
+    });
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/MANAGED_STATE_CHANGED|PRESENCE_CHANGED/);
+    vi.restoreAllMocks(); expect(readPilotDayState(config).newDayAllowed).toBe(false);
+    expect(fs.existsSync(claimFile)).toBe(variant === "claim-write");
+    await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+  });
+  it.each(["before-reservation", "during-key-import"])("refuses wall/monotonic discontinuity %s", async phase => {
+    database(); const p = await observed(), originalNow = Date.now.bind(Date);
+    if (phase === "before-reservation") {
+      vi.spyOn(Date, "now").mockImplementation(() => originalNow() + 2000);
+      expect(() => reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle })).toThrow(/LOGICAL_CONTEXT_CHANGED/);
+      expect(fs.existsSync(journal)).toBe(false);
+    } else {
+      reservePilotK1TestPresenceAttempt({ challengeHandle: p.challengeHandle });
+      const input = await signed(p), originalImport = crypto.webcrypto.subtle.importKey.bind(crypto.webcrypto.subtle);
+      vi.spyOn(crypto.webcrypto.subtle, "importKey").mockImplementation((...args) => {
+        vi.spyOn(Date, "now").mockImplementation(() => originalNow() + 2000); return originalImport(...args);
+      });
+      await expect(claimPilotK1TestDay(input)).rejects.toThrow(/LOGICAL_CONTEXT_CHANGED/);
+      expect(readPilotDayState(config).newDayAllowed).toBe(false);
+      await expect(claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
+    }
+    expect(fs.existsSync(claimFile)).toBe(false);
+  });
+  it("rejects a missing native DB, ACTIVE mode and caller baseline fields before any journal or helper", async () => {
+    await expect(observed()).rejects.toThrow(); expect(fs.existsSync(journal)).toBe(false);
+    database(); await expect(preparePilotK1ObservedTestChallenge({ config: { ...config, activation: "ACTIVE" }, qualification: {}, context, route: "DAILY" }))
+      .rejects.toThrow(/TEST_OWNERSHIP_REQUIRED/);
+    await expect(preparePilotK1ObservedTestChallenge({ config, qualification: {}, context, route: "DAILY", baseline: {} }))
+      .rejects.toThrow(/DATA_REQUIRED/);
+    expect(fs.existsSync(journal)).toBe(false);
   });
 });
