@@ -1,12 +1,12 @@
 // Offline public requirement preparation only. Never starts a process or accesses a key.
-// Fixed C139 read-only TEST image; its CDHash is distinct from its whole-file SHA256.
+// Fixed C142_LIBRARY_VALIDATED read-only TEST image; its CDHash is distinct from its whole-file SHA256.
 import Foundation
 import CryptoKit
 import LightweightCodeRequirements
 
 private struct Refusal: Error { let code: String }
-private let cdHash = "a090838e71f3dc5a67430e47e6ad57c37e99d86f"
-private let binaryHash = "7f4c0acf747129c3919142efec83d2d302230ad43d6dbdad8768991d272d68c0"
+private let cdHash = "699d09eddd5d35655e4ab1887e268ee360592e10"
+private let binaryHash = "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0"
 private func hash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
@@ -36,7 +36,7 @@ private func prepare() throws -> [String: Any] {
         throw Refusal(code: "PUBLIC_REQUIREMENT_ROUNDTRIP_REFUSED")
     }
     return ["schemaVersion": 1, "type": "k1-launch-requirement-public-preparation",
-            "mode": "FIXED_C139_READONLY_TEST_IMAGE_ONLY", "architecture": "arm64", "minimumMacOS": "14.4",
+            "mode": "FIXED_C142_LIBRARY_VALIDATED_READONLY_TEST_IMAGE_ONLY", "architecture": "arm64", "minimumMacOS": "14.4",
             "codeDirectoryHash": cdHash, "codeDirectoryHashKind": "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES",
             "binarySha256": binaryHash, "launchRequirementBase64": data.base64EncodedString(),
             "launchRequirementSha256": hash(data), "launchRequirementBytes": data.count, "roundTripVerified": true,

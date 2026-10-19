@@ -10,10 +10,10 @@ import { test } from "node:test";
 const buildFile = process.env.K1_LAUNCH_PREPARATION_BUILD_RECORD;
 const enabled = process.platform === "darwin" && Boolean(buildFile);
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-const expectedCDHash = "a090838e71f3dc5a67430e47e6ad57c37e99d86f";
-const expectedBinaryHash = "7f4c0acf747129c3919142efec83d2d302230ad43d6dbdad8768991d272d68c0";
-const expectedRequirementHash = "4f889158682f24808dac8b1b220ebc6ee61b50c9702b6dc6ca9527a2f5ceb5bb";
-const requirementBase64 = "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUoJCDjnHz3FpnQw5H5q1Xw36Z2G8wCQwEdmVycwIBAQ==";
+const expectedCDHash = "699d09eddd5d35655e4ab1887e268ee360592e10";
+const expectedBinaryHash = "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0";
+const expectedRequirementHash = "4dc818bdafdcc1ffe31fd0d8fe9dabd51ef4be9020470fa707580f3e5070d981";
+const requirementBase64 = "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUaZ0J7d1dNWVeSrGIfiaO42BZLhAwCQwEdmVycwIBAQ==";
 const cleanEnvironment = { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" };
 function qualifiedPreparation() {
   const record = JSON.parse(fs.readFileSync(buildFile));
@@ -85,8 +85,8 @@ test("unknown or extra preparation modes refuse before any target launch", { ski
       executionAuthority: false, claimAllowed: false });
   }
 });
-test("Apple kernel constraint admits only the pinned C139 capability image and rejects wrong image before main", { skip: !enabled }, () => {
-  const executable = process.env.K1_C139_READONLY_TEST_BINARY;
+test("Apple kernel constraint admits only the pinned C142_LIBRARY_VALIDATED capability image and rejects wrong image before main", { skip: !enabled }, () => {
+  const executable = process.env.K1_C142_LIBRARY_VALIDATED_READONLY_TEST_BINARY;
   assert.equal(typeof executable, "string"); assert.equal(fs.realpathSync(executable), executable);
   assert.equal(hash(fs.readFileSync(executable)), expectedBinaryHash);
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-launch-constraint-TEST-")));

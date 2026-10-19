@@ -89,11 +89,11 @@ export function inspectProductionK1Route() {
     reason: "INDEPENDENT_ENROLLMENT_CUSTODY_AND_CLAIM_BINDING_REQUIRED" });
 }
 
-// Fixed C139 build qualifies read-only TEST observation only, never enrolled identity or custody.
+// Fixed C142_LIBRARY_VALIDATED build qualifies read-only TEST observation only, never enrolled identity or custody.
 const READONLY_BUILD = Object.freeze({
   sourceSha256: "a7644aad0f9102502d08e0992c5dd380bd132da41c311634d1b3632f429c2f07",
-  binarySha256: "7f4c0acf747129c3919142efec83d2d302230ad43d6dbdad8768991d272d68c0",
-  recordSha256: "22f1619ded7338a56da78c90bf4b6884db0d6c42fe5a53a2925dcdfe1dee53e9",
+  binarySha256: "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0",
+  recordSha256: "dcd5a49cbf76a8c79be38b8cf0cb9cf28d85aa60acc031499e797bff02f00742",
 });
 const PROVIDER_ADOPTIONS = Object.freeze([]);
 
@@ -247,7 +247,7 @@ export function inspectK1ReadonlyProviderForTest(root) {
     if (result.error || result.signal || result.status !== 0 || result.stderr !== ""
       || typeof result.stdout !== "string" || Buffer.byteLength(result.stdout) > 4096) fail("PROVIDER_QUERY_REFUSED");
     const capability = capabilityData(result.stdout, before, after);
-    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C139_BUILD",
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C142_LIBRARY_VALIDATED_BUILD",
       status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true,
       sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
       buildRecordSha256: READONLY_BUILD.recordSha256, capability,
@@ -257,7 +257,7 @@ export function inspectK1ReadonlyProviderForTest(root) {
   } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }
 
-const SUPERVISOR_SHA256 = "3bb5d5ffeb8391860aed690915b835b65b0024bfc34b94e2797b425314705f2d";
+const SUPERVISOR_SHA256 = "1cea23bc95c84f2fb4ea74dba06a6b2cf8fc4ba40ac7b1670595e666399dcd9f";
 const SUPERVISOR_LIMIT = 4096;
 /** Private async transport. Only the confined fixed-image TEST wrapper calls this path. */
 function superviseFixedHelper(executable, script, signal) {
@@ -363,7 +363,7 @@ export async function inspectK1SupervisedReadonlyProviderForTest(root, signal = 
     if (providerDirectory(root) !== rootIdentity || after < before || Math.abs(after - before - elapsed) > 1000
       || elapsed > 6500 || result.stderr !== "") fail("PROVIDER_OBSERVATION_INTERRUPTED");
     const capability = capabilityData(result.stdout, before, after);
-    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_KERNEL_CONSTRAINED_C139_BUILD",
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_KERNEL_CONSTRAINED_C142_LIBRARY_VALIDATED_BUILD",
       status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true, childReaped: result.reaped,
       sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
       buildRecordSha256: READONLY_BUILD.recordSha256, supervisorSha256: SUPERVISOR_SHA256, capability,

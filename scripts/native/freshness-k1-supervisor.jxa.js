@@ -1,5 +1,5 @@
 /* global ObjC, $, Ref -- macOS osascript supplies the Objective-C bridge. */
-// Fixed C139 read-only TEST supervisor. Main-image constraint is not library/custody authority.
+// Fixed C142 library-validated read-only TEST supervisor. Main-image constraint is not library/custody authority.
 ObjC.import("Foundation");
 ObjC.bindFunction("recv", ["long", ["int", "void *", "unsigned long", "int"]]);
 ObjC.bindFunction("send", ["long", ["int", "void *", "unsigned long", "int"]]);
@@ -18,7 +18,7 @@ function run(argv) {
   function cancel(reason) { if (stop === null) { stop = reason; stoppingAt = elapsed(); task.terminate; } }
   try {
     if (!task.respondsToSelector("setLaunchRequirementData:")) throw Error("LAUNCH_REQUIREMENT_UNAVAILABLE");
-    var requirement = $.NSData.alloc.initWithBase64EncodedStringOptions("cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUoJCDjnHz3FpnQw5H5q1Xw36Z2G8wCQwEdmVycwIBAQ==", 0);
+    var requirement = $.NSData.alloc.initWithBase64EncodedStringOptions("cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUaZ0J7d1dNWVeSrGIfiaO42BZLhAwCQwEdmVycwIBAQ==", 0);
     if (!requirement || Number(requirement.length) !== 82) throw Error("REQUIREMENT_DATA_REQUIRED");
     task.launchRequirementData = requirement;
     task.executableURL = $.NSURL.fileURLWithPath(argv[0]);

@@ -84,8 +84,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-daily-cycle.mjs": { algorithm: "sha256", encoding: "hex", digest: "1d4573d80a5543a58c84359a009dbd0c81e6a7d3e1a7bd276464b82c6e41c8a8" },
   "scripts/freshness-exact-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "fcdb1f30c62d51154bbd6fe2527a984c5ff58112d6ec557d8c5937eafea0a42e" },
   "scripts/freshness-notification-outbox.mjs": { algorithm: "sha256", encoding: "hex", digest: "1a7898c22de3b096e6a3c19bda111e5916c31855176a4449aa2848339777fd8a" },
-  "scripts/native/freshness-k1-supervisor.jxa.js": { algorithm: "sha256", encoding: "hex", digest: "3bb5d5ffeb8391860aed690915b835b65b0024bfc34b94e2797b425314705f2d" },
-  "scripts/freshness-k1-presence.mjs": { algorithm: "sha256", encoding: "hex", digest: "6aa723aa9e439f79f6b5e12f1dfdd9a964bbf180211dbc2562efac1484429cb4" },
+  "scripts/native/freshness-k1-supervisor.jxa.js": { algorithm: "sha256", encoding: "hex", digest: "1cea23bc95c84f2fb4ea74dba06a6b2cf8fc4ba40ac7b1670595e666399dcd9f" },
+  "scripts/freshness-k1-presence.mjs": { algorithm: "sha256", encoding: "hex", digest: "eb192c0a7b144ddc3d5746b551e7924187ea3fe79df29cfdea89fe999199b907" },
   "scripts/freshness-pilot-anchor-build.mjs": { algorithm: "sha256", encoding: "hex", digest: "5226cd860f28143cd678916c17eacdd5ecbc766ac312a46bce4716d01f829b51" },
   "scripts/freshness-pilot-anchor-renewal.mjs": { algorithm: "sha256", encoding: "hex", digest: "760518b5fd9415e62992ee9cab212032eff23a175a982f17b53e2ca6a185ace8" },
   "scripts/freshness-pilot-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "21f864862e97dbd090d35b5c5323b178c8ee405f24a983ee32be3b223483ee1e" },
@@ -201,7 +201,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" }
 });
-const SELF_SHA256 = "09ec9dce6348691e4199b1bb109291c9f20c80d0d66fb0143082cd98eaa69a94";
+const SELF_SHA256 = "7f7350e4daf72aaf7e8ea55cfdcfd98f80c76c039034fcaef08fe00ae9c1e2cb";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -64,7 +64,7 @@ test("exact kernel-constrained async capability path closes/reaps and remains he
   try {
     const result = await inspectK1SupervisedReadonlyProviderForTest(f.root);
     assert.equal(result.availabilityObserved, true); assert.equal(result.childReaped, true);
-    assert.equal(result.mode, "CONFINED_TEST_KERNEL_CONSTRAINED_C139_BUILD"); assert.equal(result.status, "HOLD");
+    assert.equal(result.mode, "CONFINED_TEST_KERNEL_CONSTRAINED_C142_LIBRARY_VALIDATED_BUILD"); assert.equal(result.status, "HOLD");
     for (const key of ["providerAdopted", "humanPresenceQualified", "executionAuthority", "claimAllowed", "libraryEnforcementQualified", "productionDispatchQualified"]) assert.equal(result[key], false);
     assert.equal(result.capability.authenticationRequested, false); assert.equal(result.capability.keychainAccessed, false);
     assert.ok(Object.isFrozen(result)); assert.ok(Object.isFrozen(result.capability));
