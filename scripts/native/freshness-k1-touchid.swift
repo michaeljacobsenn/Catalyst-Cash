@@ -152,22 +152,40 @@ private func approve(_ challenge: Challenge) throws -> [String: Any] {
     receipt["signature"] = ["algorithm": "ECDSA-P256-SHA256", "keyId": keyId, "value": base64url(raw)]
     return receipt
 }
+private func capabilities() -> [String: Any] {
+    // Availability only: this policy is never evaluated and no key is queried or created.
+    let context = LAContext()
+    defer { context.invalidate() }
+    var error: NSError?
+    let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    return ["schemaVersion": 1, "type": "k1-readonly-device-capability",
+            "observedAt": ISO8601DateFormatter().string(from: Date()),
+            "biometricPolicyAvailable": available, "touchID": context.biometryType == .touchID,
+            "secureEnclaveAvailable": SecureEnclave.isAvailable, "errorCode": error?.code as Any? ?? NSNull(),
+            "pinnedHumanKeys": pinnedSPKIs.count, "providerAdopted": false,
+            "authenticationRequested": false, "keychainAccessed": false, "keyCreated": false, "signed": false,
+            "humanPresenceQualified": false, "executionAuthority": false, "claimAllowed": false]
+}
 do {
-    guard CommandLine.arguments.count == 2, ["--validate", "--approve"].contains(CommandLine.arguments[1]) else {
+    guard CommandLine.arguments.count == 2, ["--validate", "--approve", "--capabilities"].contains(CommandLine.arguments[1]) else {
         throw Refusal(code: "USAGE")
     }
-    var data = Data()
-    while let chunk = try FileHandle.standardInput.read(upToCount: 16385 - data.count), !chunk.isEmpty {
-        data.append(chunk)
-        try require(data.count <= 16384, "INPUT_SIZE")
-    }
-    let challenge = try Challenge(data)
     let output: [String: Any]
-    if CommandLine.arguments[1] == "--validate" {
-        output = ["type": "k1-challenge-bytes-only", "executionAuthority": false,
-                  "payloadSha256": SHA256.hash(data: challenge.payload).map { String(format: "%02x", $0) }.joined(),
-                  "payload": String(decoding: challenge.payload, as: UTF8.self)]
-    } else { output = try approve(challenge) }
+    if CommandLine.arguments[1] == "--capabilities" {
+        output = capabilities() // Fixed read-only command exits without waiting for stdin.
+    } else {
+        var data = Data()
+        while let chunk = try FileHandle.standardInput.read(upToCount: 16385 - data.count), !chunk.isEmpty {
+            data.append(chunk)
+            try require(data.count <= 16384, "INPUT_SIZE")
+        }
+        let challenge = try Challenge(data)
+        if CommandLine.arguments[1] == "--validate" {
+            output = ["type": "k1-challenge-bytes-only", "executionAuthority": false,
+                      "payloadSha256": SHA256.hash(data: challenge.payload).map { String(format: "%02x", $0) }.joined(),
+                      "payload": String(decoding: challenge.payload, as: UTF8.self)]
+        } else { output = try approve(challenge) }
+    }
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]))
     FileHandle.standardOutput.write(Data("\n".utf8))
 } catch {

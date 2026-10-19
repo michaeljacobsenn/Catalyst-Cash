@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import test from "node:test";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { k1PresencePayload } from "./freshness-k1-presence.mjs";
@@ -17,7 +17,7 @@ const input = { schemaVersion: 1, type: "pilot-k1-presence-challenge",
   authorityDigest: "e".repeat(64), floorDigest: "f".repeat(64), sourceWindowDigest: "0".repeat(64),
   nonce: "1".repeat(64), appSnapshotCommit: "2".repeat(40), implementationCommit: "3".repeat(40),
   issuedAt: "2026-10-14T13:00:00.000Z", expiresAt: "2026-10-14T13:20:00.000Z" };
-function helper(mode, bytes) {
+function qualifiedBinary() {
   assert.equal(process.platform, "darwin", "MACOS_OFFLINE_QUALIFICATION_REQUIRED");
   const recordPath = process.env.CATALYST_K1_TEST_BUILD_RECORD;
   assert.equal(typeof recordPath, "string", "QUALIFIED_BUILD_RECORD_REQUIRED");
@@ -28,7 +28,10 @@ function helper(mode, bytes) {
   assert.equal(path.isAbsolute(record.binary), true);
   assert.equal(record.binarySha256, hash(fs.readFileSync(record.binary)));
   assert.match(source.toString(), /private let pinnedSPKIs: \[String: Data\] = \[:\]/);
-  return spawnSync(record.binary, [mode], { input: bytes, encoding: "utf8", timeout: 10000, maxBuffer: 64 * 1024 });
+  return record.binary;
+}
+function helper(mode, bytes) {
+  return spawnSync(qualifiedBinary(), [mode], { input: bytes, encoding: "utf8", timeout: 10000, maxBuffer: 64 * 1024 });
 }
 test("native offline canonical payload is byte-identical to existing JS signature protocol", () => {
   const result = helper("--validate", canonicalCatalogJson(input));
@@ -83,4 +86,39 @@ test("native schema2 refuses missing, malformed and legacy-extra context with no
   }
   const approve = helper("--approve", canonicalCatalogJson(context));
   assert.equal(approve.status, 78); assert.equal(approve.stderr, "K1_HUMAN_KEY_NOT_ENROLLED\n");
+});
+
+test("native capability query returns current device facts with every authority flag false", () => {
+  const before = Date.now(), result = helper("--capabilities", "ignored invalid challenge bytes");
+  assert.equal(result.status, 0, result.stderr); assert.equal(result.stderr, "");
+  const value = JSON.parse(result.stdout);
+  assert.deepEqual(Object.keys(value).sort(), ["schemaVersion", "type", "observedAt", "biometricPolicyAvailable", "touchID",
+    "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", "providerAdopted", "authenticationRequested",
+    "keychainAccessed", "keyCreated", "signed", "humanPresenceQualified", "executionAuthority", "claimAllowed"].sort());
+  assert.equal(value.schemaVersion, 1); assert.equal(value.type, "k1-readonly-device-capability");
+  assert.equal(typeof value.biometricPolicyAvailable, "boolean"); assert.equal(typeof value.touchID, "boolean");
+  assert.equal(typeof value.secureEnclaveAvailable, "boolean");
+  assert.ok(value.errorCode === null || Number.isInteger(value.errorCode));
+  assert.ok(Date.parse(value.observedAt) >= before - 1000 && Date.parse(value.observedAt) <= Date.now());
+  assert.equal(value.pinnedHumanKeys, 0);
+  for (const name of ["providerAdopted", "authenticationRequested", "keychainAccessed", "keyCreated", "signed",
+    "humanPresenceQualified", "executionAuthority", "claimAllowed"]) assert.equal(value[name], false);
+});
+test("native capability query exits with stdin still open and cannot be promoted by extra arguments", async () => {
+  const executable = qualifiedBinary();
+  const child = spawn(executable, ["--capabilities"], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "", error = ""; child.stdout.on("data", bytes => { out += bytes; }); child.stderr.on("data", bytes => { error += bytes; });
+  try {
+    const code = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error("capability waited for stdin")), 3000);
+      child.once("error", failure => { clearTimeout(timer); reject(failure); });
+      child.once("close", status => { clearTimeout(timer); resolve(status); });
+    });
+    assert.equal(code, 0, error); assert.equal(child.stdin.writableEnded, false);
+    assert.equal(JSON.parse(out).authenticationRequested, false);
+  } finally { child.stdin.destroy(); if (child.exitCode === null) child.kill(); }
+  for (const extra of ["--approve", "--enroll", "--set-key"]) {
+    const result = spawnSync(executable, ["--capabilities", extra], { input: "", encoding: "utf8", timeout: 1000 });
+    assert.equal(result.status, 78); assert.equal(result.stderr, "K1_USAGE\n"); assert.equal(result.stdout, "");
+  }
 });
