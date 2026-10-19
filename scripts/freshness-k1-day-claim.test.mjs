@@ -275,7 +275,7 @@ describe("C127 durable presence attempt before approval, confined TEST only", ()
   });
   it("module reload cannot recover a private attempt or create a canonical owner", async () => {
     const p = prepare(); reservePresence(p); const input = await signed(p);
-    vi.resetModules(); const fresh = await import("./freshness-pilot-day-state.mjs");
+    const fresh = await import("./freshness-pilot-day-state.mjs?test-private-recovery-reload");
     await expect(fresh.claimPilotK1TestDay(input)).rejects.toThrow(/CHALLENGE_REQUIRED/);
     expect(fresh.readPilotDayState(config).newDayAllowed).toBe(false);
     expect(() => fresh.claimPilotTestDay({ config, qualification: {}, route: "DAILY" })).toThrow();

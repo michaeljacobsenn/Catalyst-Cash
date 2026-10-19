@@ -107,6 +107,28 @@ describe("an anchor capture that was not metered is refused", () => {
       expectedSourceCount: 10, expectedHosts: ["citi.com"] }).observedHosts).toEqual(["citi.com"]);
   });
 
+  it.each(["unrelated.test", "issuer-0.test.evil.test", "", null, 12])("refuses an extra unapproved or invalid host %s after full expected coverage", host => {
+    const file = ledgerFile([...retained, anchorStart(0), anchorStart(1), { ...anchorStart(2), host }]);
+    const before = fs.readFileSync(file);
+    expect(() => assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: prefixSha,
+      expectedSourceCount: 2, expectedHosts: ["issuer-0.test", "issuer-1.test"], maximumStarts: 4 }))
+      .toThrow(typeof host === "number" ? /ANCHOR_LEDGER_UNREADABLE/ : /ANCHOR_CAPTURE_UNEXPECTED_HOST/);
+    expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it.each([null, "issuer-0.test", [null], [12], [""], ["  "], ["www."]].map(value => [value]))("refuses a malformed explicit host policy %s", expectedHosts => {
+    const file = ledgerFile([...retained, anchorStart(0)]);
+    expect(() => assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: prefixSha,
+      expectedSourceCount: 1, expectedHosts })).toThrow(/ANCHOR_HOST_POLICY_INVALID/);
+  });
+
+  it("accepts repeated approved hosts for several sources and charged hops", () => {
+    const file = ledgerFile([...retained, anchorStart(0), anchorStart(0), anchorStart(1), anchorStart(1)]);
+    expect(assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: prefixSha,
+      expectedSourceCount: 2, expectedHosts: ["issuer-0.test", "issuer-0.test", "issuer-1.test"], maximumStarts: 4 }))
+      .toMatchObject({ appendedStarts: 4, observedHosts: ["issuer-0.test", "issuer-1.test"] });
+  });
+
   it("requires its own inputs rather than defaulting them", () => {
     const file = ledgerFile(retained);
     expect(() => assertAnchorCaptureMetered({ ledgerPath: file, beforeBytesSha256: "short", expectedSourceCount: 10 }))
@@ -161,7 +183,7 @@ describe("an anchor renewal cannot skip its own metering", () => {
   it("captures, proves the capture was metered, then assembles and describes", async () => {
     const { file, captureAttempt, assemble } = renewal();
     const result = await renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 10,
-      expectedHosts: ["issuer-0.test"], captureAttempt, assemble, stateRoot: "/pilot",
+      expectedHosts: Array.from({ length: 10 }, (_, index) => "issuer-" + index + ".test"), captureAttempt, assemble, stateRoot: "/pilot",
       generatedAt: "2026-09-22T12:00:00.000Z" });
     expect(captureAttempt).toHaveBeenCalledOnce();
     expect(assemble).toHaveBeenCalledOnce();
@@ -188,6 +210,18 @@ describe("an anchor renewal cannot skip its own metering", () => {
       generatedAt: "2026-09-22T12:00:00.000Z" }))
       .rejects.toThrow(/ANCHOR_CAPTURE_CAMPAIGN_MISMATCH/);
     expect(assemble).not.toHaveBeenCalled();
+  });
+
+  it("refuses extra-host acquisition before assembly and preserves the spent ledger", async () => {
+    const file = ledgerFile(retained), assemble = vi.fn();
+    await expect(renewPilotAnchor({ ledgerPath: file, expectedSourceCount: 2,
+      expectedHosts: ["issuer-0.test", "issuer-1.test"], maximumStarts: 4,
+      captureAttempt: async () => {
+        for (const index of [0, 1, 2]) fs.appendFileSync(file, JSON.stringify(anchorStart(index)) + "\n");
+        return { status: 0 };
+      }, assemble, stateRoot: path.dirname(file), generatedAt: "2026-09-22T12:00:00.000Z" })).rejects.toThrow(/ANCHOR_CAPTURE_UNEXPECTED_HOST/);
+    expect(assemble).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file, "utf8").trim().split("\n")).toHaveLength(retained.length + 3);
   });
 
   it("refuses when the capture itself failed, and never assembles", async () => {

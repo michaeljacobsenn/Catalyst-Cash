@@ -88,6 +88,9 @@ export function assertAnchorCaptureMetered({
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
   if (!/^[a-f0-9]{64}$/u.test(beforeBytesSha256 || "")) fail("ANCHOR_LEDGER_PREFIX_REQUIRED");
   if (!Number.isSafeInteger(expectedSourceCount) || expectedSourceCount < 1) fail("ANCHOR_SOURCE_COUNT_REQUIRED");
+  const bareHost = value => typeof value === "string" ? value.trim().toLowerCase().replace(/^www\./u, "") : null;
+  if (!Array.isArray(expectedHosts) || expectedHosts.some(value => !bareHost(value))) fail("ANCHOR_HOST_POLICY_INVALID");
+  const approvedHosts = new Set(expectedHosts.map(bareHost));
   const resolved = fs.realpathSync(ledgerPath);
   const bytes = fs.readFileSync(resolved);
   const ledger = readAcquisitionLedger(resolved);
@@ -104,8 +107,8 @@ export function assertAnchorCaptureMetered({
   // browser page load would look like from here. `expectedHosts` is the cohort's own host list,
   // so every source must be represented. Counting *distinct* hosts instead would be wrong for
   // this cohort: two of the ten pilot cards are Costco cards served from the same citi.com host.
-  const bareHost = (value) => typeof value === "string" ? value.trim().toLowerCase().replace(/^www\./u, "") : null;
-  const observedHosts = new Set(appended.map((row) => bareHost(row.host)).filter(Boolean));
+  const appendedHosts = appended.map(row => bareHost(row?.host));
+  const observedHosts = new Set(appendedHosts.filter(Boolean));
   const missingHosts = [...new Set(expectedHosts.map(bareHost).filter(Boolean))]
     .filter((host) => !observedHosts.has(host));
   if (missingHosts.length > 0) {
@@ -114,6 +117,9 @@ export function assertAnchorCaptureMetered({
   if (maximumStarts !== null && appended.length > maximumStarts) fail("ANCHOR_CAPTURE_EXCEEDED_ALLOWANCE");
   if (appended.some((row) => row?.type !== "START" || row?.campaign !== campaign)) {
     fail("ANCHOR_CAPTURE_CAMPAIGN_MISMATCH");
+  }
+  if (approvedHosts.size > 0 && appendedHosts.some(host => !approvedHosts.has(host))) {
+    fail("ANCHOR_CAPTURE_UNEXPECTED_HOST");
   }
   return Object.freeze({ campaign, appendedStarts: appended.length, prefixLines, totalStarts: ledger.starts,
     observedHosts: Object.freeze([...observedHosts].sort()) });
