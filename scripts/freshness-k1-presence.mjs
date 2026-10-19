@@ -89,17 +89,17 @@ export function inspectProductionK1Route() {
     reason: "INDEPENDENT_ENROLLMENT_CUSTODY_AND_CLAIM_BINDING_REQUIRED" });
 }
 
-// Fixed C130 build qualifies read-only TEST observation only, never enrolled identity or custody.
+// Fixed C135 build qualifies read-only TEST observation only, never enrolled identity or custody.
 const READONLY_BUILD = Object.freeze({
-  sourceSha256: "c2868c07fbe88a08664a89d5897f57bb3a7f81aa1385635d742bc6f89535f263",
-  binarySha256: "5c1c78cc3c9dae24c57879e519e7fc4050eb053f04e6c90a1b6d0d5afee94099",
-  recordSha256: "efcad6d43d4e1367273eeaf51e57b3b4eb7fe1bd1fe25c98a2ced38b222572a9",
+  sourceSha256: "ce03437247833bec8853fbb6035fe82e8ff0814d1b2f33c44a4296236419aa93",
+  binarySha256: "ecb69c9b1e3ffe0e4f055d604698c066fa377951515dd6c2fd9ec5e3c34086c0",
+  recordSha256: "6fe18cd5e3a70ada1fa2e3ec000dadabadcef318715fdc187155f77dd0b6cea8",
 });
 const PROVIDER_ADOPTIONS = Object.freeze([]);
 const CAPABILITY_FLAGS = Object.freeze(["providerAdopted", "authenticationRequested", "keychainAccessed",
   "keyCreated", "signed", "humanPresenceQualified", "executionAuthority", "claimAllowed"]);
 const CAPABILITY_FIELDS = Object.freeze(["schemaVersion", "type", "observedAt", "biometricPolicyAvailable", "touchID",
-  "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", ...CAPABILITY_FLAGS]);
+  "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", "deviceBindingSha256", "accountBindingSha256", "identityError", ...CAPABILITY_FLAGS]);
 const providerHash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const providerIdentity = stat => ["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"]
   .map(key => String(stat[key])).join("|");
@@ -147,11 +147,16 @@ function capabilityData(stdout, before, after) {
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value.observedAt)) fail("PROVIDER_OUTPUT_INVALID");
   const normalizedTime = value.observedAt.length === 20 ? value.observedAt.slice(0, -1) + ".000Z" : value.observedAt;
   const observed = timestamp(normalizedTime).getTime();
-  if (value.schemaVersion !== 1 || value.type !== "k1-readonly-device-capability"
+  if (value.schemaVersion !== 2 || value.type !== "k1-readonly-device-capability"
     || !["biometricPolicyAvailable", "touchID", "secureEnclaveAvailable"].every(key => typeof value[key] === "boolean")
     || !(value.errorCode === null || Number.isSafeInteger(value.errorCode)) || value.pinnedHumanKeys !== 0
     || CAPABILITY_FLAGS.some(key => value[key] !== false) || observed < before - 1000 || observed > after)
     fail("PROVIDER_OUTPUT_INVALID");
+  const bindings = [value.deviceBindingSha256, value.accountBindingSha256];
+  if (value.identityError === null) {
+    if (bindings.some(binding => typeof binding !== "string" || !/^[a-f0-9]{64}$/.test(binding))) fail("PROVIDER_OUTPUT_INVALID");
+  } else if (!["DEVICE_BINDING_UNAVAILABLE", "ACCOUNT_BINDING_UNAVAILABLE"].includes(value.identityError)
+    || bindings.some(binding => binding !== null)) fail("PROVIDER_OUTPUT_INVALID");
   return value;
 }
 /** Production has no caller-selected provider, executable, build, pin, environment or online override. */
@@ -182,7 +187,7 @@ export function inspectK1ReadonlyProviderForTest(root) {
     if (result.error || result.signal || result.status !== 0 || result.stderr !== ""
       || typeof result.stdout !== "string" || Buffer.byteLength(result.stdout) > 4096) fail("PROVIDER_QUERY_REFUSED");
     const capability = capabilityData(result.stdout, before, after);
-    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C130_BUILD",
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C135_BUILD",
       status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true,
       sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
       buildRecordSha256: READONLY_BUILD.recordSha256, capability,

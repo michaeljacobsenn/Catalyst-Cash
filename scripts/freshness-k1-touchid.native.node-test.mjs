@@ -95,9 +95,11 @@ test("native capability query returns current device facts with every authority 
   assert.equal(result.status, 0, result.stderr); assert.equal(result.stderr, "");
   const value = JSON.parse(result.stdout);
   assert.deepEqual(Object.keys(value).sort(), ["schemaVersion", "type", "observedAt", "biometricPolicyAvailable", "touchID",
-    "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", "providerAdopted", "authenticationRequested",
+    "secureEnclaveAvailable", "errorCode", "pinnedHumanKeys", "deviceBindingSha256", "accountBindingSha256", "identityError", "providerAdopted", "authenticationRequested",
     "keychainAccessed", "keyCreated", "signed", "humanPresenceQualified", "executionAuthority", "claimAllowed"].sort());
-  assert.equal(value.schemaVersion, 1); assert.equal(value.type, "k1-readonly-device-capability");
+  assert.equal(value.schemaVersion, 2); assert.equal(value.type, "k1-readonly-device-capability");
+  assert.match(value.deviceBindingSha256, /^[a-f0-9]{64}$/); assert.match(value.accountBindingSha256, /^[a-f0-9]{64}$/);
+  assert.equal(value.identityError, null);
   assert.equal(typeof value.biometricPolicyAvailable, "boolean"); assert.equal(typeof value.touchID, "boolean");
   assert.equal(typeof value.secureEnclaveAvailable, "boolean");
   assert.ok(value.errorCode === null || Number.isInteger(value.errorCode));
@@ -138,8 +140,8 @@ test("provider observation invokes only exact qualified capability bytes and ret
   try {
     const result = inspectK1ReadonlyProviderForTest(root);
     assert.equal(result.availabilityObserved, true); assert.equal(result.nativeHelperInvoked, true);
-    assert.equal(result.mode, "CONFINED_TEST_FIXED_C130_BUILD"); assert.equal(result.status, "HOLD");
-    assert.equal(result.binarySha256, "5c1c78cc3c9dae24c57879e519e7fc4050eb053f04e6c90a1b6d0d5afee94099");
+    assert.equal(result.mode, "CONFINED_TEST_FIXED_C135_BUILD"); assert.equal(result.status, "HOLD");
+    assert.equal(result.binarySha256, "ecb69c9b1e3ffe0e4f055d604698c066fa377951515dd6c2fd9ec5e3c34086c0");
     for (const field of ["providerAdopted", "humanPresenceQualified", "executionAuthority", "claimAllowed"])
       assert.equal(result[field], false);
     assert.equal(result.capability.authenticationRequested, false); assert.equal(result.capability.keychainAccessed, false);
@@ -196,7 +198,10 @@ test("provider observation refuses malformed, stale, asserted-authority and fail
         "humanPresenceQualified", "executionAuthority", "claimAllowed"].map(key => ({ ...baseline, [key]: true })),
       { ...baseline, pinnedHumanKeys: 1 }, { ...baseline, touchID: "true" }, { ...baseline, errorCode: "0" },
       { ...baseline, observedAt: "2000-01-01T00:00:00Z" }, { ...baseline, observedAt: "2099-01-01T00:00:00Z" },
-      { ...baseline, observedAt: "2026-13-40T25:00:00Z" }, { ...baseline, observedAt: "not a clock" }]) {
+      { ...baseline, observedAt: "2026-13-40T25:00:00Z" }, { ...baseline, observedAt: "not a clock" }, { ...baseline, schemaVersion: 1 },
+      { ...baseline, deviceBindingSha256: "unknown" }, { ...baseline, accountBindingSha256: "unknown" },
+      { ...baseline, identityError: "UNKNOWN" }, { ...baseline, identityError: "DEVICE_BINDING_UNAVAILABLE" },
+      { ...baseline, deviceBindingSha256: null }]) {
       reply = { status: 0, stderr: "", stdout: typeof value === "string" ? value : JSON.stringify(value) };
       assert.throws(() => inspectK1ReadonlyProviderForTest(root), /K1_/);
     }
@@ -205,6 +210,27 @@ test("provider observation refuses malformed, stale, asserted-authority and fail
       { status: 0, stderr: "", stdout: "x".repeat(4097) }]) {
       reply = result; assert.throws(() => inspectK1ReadonlyProviderForTest(root), /K1_PROVIDER_QUERY_REFUSED/);
     }
-    assert.ok(calls > 20);
+    assert.equal(calls, 29);
+    reply = { status: 0, stderr: "", stdout: JSON.stringify({ ...baseline, deviceBindingSha256: null,
+      accountBindingSha256: null, identityError: "DEVICE_BINDING_UNAVAILABLE" }) };
+    const unavailable = inspectK1ReadonlyProviderForTest(root);
+    assert.equal(unavailable.capability.identityError, "DEVICE_BINDING_UNAVAILABLE");
+    assert.equal(unavailable.providerAdopted, false); assert.equal(unavailable.claimAllowed, false);
   } finally { context.mock.restoreAll(); syncBuiltinESMExports(); fs.rmSync(root, { recursive: true }); }
+});
+
+test("native OS device/account bindings stay stable and ignore caller identity environment", () => {
+  const baseline = helper("--capabilities", ""); assert.equal(baseline.status, 0);
+  const first = JSON.parse(baseline.stdout);
+  const result = spawnSync(qualifiedBinary(), ["--capabilities"], { input: "", encoding: "utf8", timeout: 5000,
+    env: { ...process.env, HOME: "/not-an-adopted-home", USER: "foreign-user", LOGNAME: "foreign-user",
+      CATALYST_K1_DEVICE_BINDING: "f".repeat(64), CATALYST_K1_ACCOUNT_BINDING: "f".repeat(64) } });
+  assert.equal(result.status, 0, result.stderr); const second = JSON.parse(result.stdout);
+  assert.equal(first.identityError, null); assert.equal(second.identityError, null);
+  assert.match(first.deviceBindingSha256, /^[a-f0-9]{64}$/); assert.match(first.accountBindingSha256, /^[a-f0-9]{64}$/);
+  assert.equal(second.deviceBindingSha256, first.deviceBindingSha256);
+  assert.equal(second.accountBindingSha256, first.accountBindingSha256);
+  assert.equal(second.providerAdopted, false); assert.equal(second.authenticationRequested, false);
+  assert.equal(second.claimAllowed, false); assert.equal(second.keychainAccessed, false);
+  assert.doesNotMatch(result.stdout, /foreign-user|not-an-adopted-home/);
 });

@@ -6,6 +6,7 @@ import Foundation
 import Security
 import LocalAuthentication
 import CryptoKit
+import Darwin
 
 private let keyId = "catalystcash-k1-touchid-v1"
 private let keyTag = Data("com.catalystcash.freshness.k1.touchid.v1".utf8)
@@ -152,19 +153,50 @@ private func approve(_ challenge: Challenge) throws -> [String: Any] {
     receipt["signature"] = ["algorithm": "ECDSA-P256-SHA256", "keyId": keyId, "value": base64url(raw)]
     return receipt
 }
+
+private func readonlyDeviceAccountBindings() -> [String: Any] {
+    func unavailable(_ code: String) -> [String: Any] {
+        ["deviceBindingSha256": NSNull(), "accountBindingSha256": NSNull(), "identityError": code]
+    }
+    var identifier: uuid_t = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    var timeout = timespec(tv_sec: 2, tv_nsec: 0)
+    let status = withUnsafeMutableBytes(of: &identifier) { bytes -> Int32 in
+        guard let pointer = bytes.baseAddress else { return -1 }
+        return gethostuuid(pointer.assumingMemoryBound(to: UInt8.self), &timeout)
+    }
+    let hardware = withUnsafeBytes(of: &identifier) { Data($0) }
+    guard status == 0, hardware.contains(where: { $0 != 0 }) else { return unavailable("DEVICE_BINDING_UNAVAILABLE") }
+    guard let account = getpwuid(getuid()), account.pointee.pw_uid == getuid(),
+          let name = account.pointee.pw_name, let home = account.pointee.pw_dir else {
+        return unavailable("ACCOUNT_BINDING_UNAVAILABLE")
+    }
+    func hash(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
+    let device = hash(Data("CatalystCash.K1.DeviceBinding.v1".utf8) + hardware)
+    let publicAccount: [String: Any] = ["deviceBindingSha256": device, "uid": Int(getuid()),
+                                      "name": String(cString: name), "home": String(cString: home)]
+    guard let accountBytes = try? JSONSerialization.data(withJSONObject: publicAccount, options: [.sortedKeys]) else {
+        return unavailable("ACCOUNT_BINDING_UNAVAILABLE")
+    }
+    // Only domain-separated hashes escape: no raw host UUID, username, UID or home path is returned.
+    return ["deviceBindingSha256": device,
+            "accountBindingSha256": hash(Data("CatalystCash.K1.AccountBinding.v1".utf8) + accountBytes),
+            "identityError": NSNull()]
+}
 private func capabilities() -> [String: Any] {
     // Availability only: this policy is never evaluated and no key is queried or created.
     let context = LAContext()
     defer { context.invalidate() }
     var error: NSError?
     let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-    return ["schemaVersion": 1, "type": "k1-readonly-device-capability",
+    var output: [String: Any] = ["schemaVersion": 2, "type": "k1-readonly-device-capability",
             "observedAt": ISO8601DateFormatter().string(from: Date()),
             "biometricPolicyAvailable": available, "touchID": context.biometryType == .touchID,
             "secureEnclaveAvailable": SecureEnclave.isAvailable, "errorCode": error?.code as Any? ?? NSNull(),
             "pinnedHumanKeys": pinnedSPKIs.count, "providerAdopted": false,
             "authenticationRequested": false, "keychainAccessed": false, "keyCreated": false, "signed": false,
             "humanPresenceQualified": false, "executionAuthority": false, "claimAllowed": false]
+    output.merge(readonlyDeviceAccountBindings()) { _, new in new }
+    return output
 }
 do {
     guard CommandLine.arguments.count == 2, ["--validate", "--approve", "--capabilities"].contains(CommandLine.arguments[1]) else {
