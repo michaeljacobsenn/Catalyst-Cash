@@ -89,11 +89,11 @@ export function inspectProductionK1Route() {
     reason: "INDEPENDENT_ENROLLMENT_CUSTODY_AND_CLAIM_BINDING_REQUIRED" });
 }
 
-// Fixed C135 build qualifies read-only TEST observation only, never enrolled identity or custody.
+// Fixed C139 build qualifies read-only TEST observation only, never enrolled identity or custody.
 const READONLY_BUILD = Object.freeze({
-  sourceSha256: "ce03437247833bec8853fbb6035fe82e8ff0814d1b2f33c44a4296236419aa93",
-  binarySha256: "ecb69c9b1e3ffe0e4f055d604698c066fa377951515dd6c2fd9ec5e3c34086c0",
-  recordSha256: "6fe18cd5e3a70ada1fa2e3ec000dadabadcef318715fdc187155f77dd0b6cea8",
+  sourceSha256: "a7644aad0f9102502d08e0992c5dd380bd132da41c311634d1b3632f429c2f07",
+  binarySha256: "7f4c0acf747129c3919142efec83d2d302230ad43d6dbdad8768991d272d68c0",
+  recordSha256: "22f1619ded7338a56da78c90bf4b6884db0d6c42fe5a53a2925dcdfe1dee53e9",
 });
 const PROVIDER_ADOPTIONS = Object.freeze([]);
 
@@ -247,7 +247,7 @@ export function inspectK1ReadonlyProviderForTest(root) {
     if (result.error || result.signal || result.status !== 0 || result.stderr !== ""
       || typeof result.stdout !== "string" || Buffer.byteLength(result.stdout) > 4096) fail("PROVIDER_QUERY_REFUSED");
     const capability = capabilityData(result.stdout, before, after);
-    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C135_BUILD",
+    return Object.freeze({ type: "k1-readonly-provider-observation", mode: "CONFINED_TEST_FIXED_C139_BUILD",
       status: "HOLD", code: 78, availabilityObserved: true, nativeHelperInvoked: true,
       sourceSha256: READONLY_BUILD.sourceSha256, binarySha256: READONLY_BUILD.binarySha256,
       buildRecordSha256: READONLY_BUILD.recordSha256, capability,

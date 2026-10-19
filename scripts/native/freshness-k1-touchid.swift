@@ -103,6 +103,89 @@ private func base64url(_ data: Data) -> String {
     data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
         .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
 }
+
+// Self-termination only: native work never survives loss of its original parent/supervisor lineage.
+// Kernel birth identities prevent PID reuse from reviving an ancestor; no external PID is signaled.
+private struct AncestorIdentity: Equatable {
+    let pid: Int32
+    let parent: UInt32
+    let uid: uid_t
+    let seconds: UInt64
+    let microseconds: UInt64
+}
+private func ancestor(_ pid: Int32) throws -> AncestorIdentity {
+    try require(pid > 1, "LIFECYCLE_ANCESTOR_UNAVAILABLE")
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    try require(proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size
+                && info.pbi_pid == UInt32(pid) && info.pbi_status != UInt32(SZOMB)
+                && info.pbi_uid == getuid(), "LIFECYCLE_ANCESTOR_UNAVAILABLE")
+    return AncestorIdentity(pid: pid, parent: info.pbi_ppid, uid: info.pbi_uid,
+                            seconds: info.pbi_start_tvsec, microseconds: info.pbi_start_tvusec)
+}
+private struct NativeLifetime {
+    let parent: AncestorIdentity
+    let supervisor: AncestorIdentity
+    let startedMonotonic: TimeInterval
+    let startedWall: TimeInterval
+    let maximumSeconds: TimeInterval
+    init(mode: String) throws {
+        parent = try ancestor(getppid())
+        try require(parent.parent <= UInt32(Int32.max), "LIFECYCLE_ANCESTOR_UNAVAILABLE")
+        supervisor = try ancestor(Int32(parent.parent))
+        startedMonotonic = ProcessInfo.processInfo.systemUptime
+        startedWall = Date().timeIntervalSinceReferenceDate
+        maximumSeconds = mode == "--approve" ? 60 : 5
+    }
+    func requireCurrent() throws {
+        let elapsed = ProcessInfo.processInfo.systemUptime - startedMonotonic
+        let wallElapsed = Date().timeIntervalSinceReferenceDate - startedWall
+        try require(elapsed >= 0 && wallElapsed >= 0 && elapsed < maximumSeconds && wallElapsed < maximumSeconds, "LIFECYCLE_DEADLINE")
+        try require(abs(elapsed - wallElapsed) <= 1, "LIFECYCLE_CLOCK_CHANGED")
+        try require(getppid() == parent.pid && (try ancestor(parent.pid)) == parent
+                    && (try ancestor(supervisor.pid)) == supervisor, "LIFECYCLE_ANCESTOR_CHANGED")
+    }
+}
+private var nativeLifetime: NativeLifetime?
+private var lifetimeTimer: DispatchSourceTimer?
+private func startNativeLifetime(mode: String) throws {
+    let lifetime = try NativeLifetime(mode: mode)
+    try lifetime.requireCurrent()
+    nativeLifetime = lifetime
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.catalystcash.k1.lifetime"))
+    timer.schedule(deadline: .now() + .milliseconds(25), repeating: .milliseconds(50))
+    timer.setEventHandler {
+        do { try lifetime.requireCurrent() }
+        catch {
+            _exit(78) // Diagnostic delivery must never delay self-termination.
+        }
+    }
+    lifetimeTimer = timer
+    timer.resume()
+}
+
+private func terminateRefused(_ code: String) -> Never {
+    // Best effort only on nonblocking pipes/sockets. A regular file/terminal may block despite O_NONBLOCK.
+    var info = stat()
+    if fstat(STDERR_FILENO, &info) == 0 {
+        let kind = info.st_mode & S_IFMT
+        let flags = fcntl(STDERR_FILENO, F_GETFL)
+        if (kind == S_IFIFO || kind == S_IFSOCK), flags >= 0,
+           fcntl(STDERR_FILENO, F_SETFL, flags | O_NONBLOCK) == 0 {
+            let bytes = Data(("K1_" + code + "\n").utf8)
+            _ = bytes.withUnsafeBytes { buffer in
+                Darwin.write(STDERR_FILENO, buffer.baseAddress, buffer.count)
+            }
+        }
+    }
+    _exit(78)
+}
+
+private func requireNativeLifetime() throws {
+    guard let lifetime = nativeLifetime else { throw Refusal(code: "LIFECYCLE_UNAVAILABLE") }
+    try lifetime.requireCurrent()
+}
+
 private func approve(_ challenge: Challenge) throws -> [String: Any] {
     // This refusal precedes LAContext, keychain lookup, authentication and signing.
     guard let pinned = pinnedSPKIs[keyId] else { throw Refusal(code: "HUMAN_KEY_NOT_ENROLLED") }
@@ -144,6 +227,7 @@ private func approve(_ challenge: Challenge) throws -> [String: Any] {
     try require(publicP256.derRepresentation == pinned, "ENROLLED_KEY_CHANGED")
     try challenge.requireCurrent(Date())
     try require(SecKeyIsAlgorithmSupported(key, .sign, .ecdsaSignatureMessageX962SHA256), "SIGNATURE_ALGORITHM")
+    try requireNativeLifetime()
     guard let der = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, challenge.payload as CFData, nil) as Data? else {
         throw Refusal(code: "SIGNATURE_REFUSED")
     }
@@ -202,6 +286,8 @@ do {
     guard CommandLine.arguments.count == 2, ["--validate", "--approve", "--capabilities"].contains(CommandLine.arguments[1]) else {
         throw Refusal(code: "USAGE")
     }
+    try startNativeLifetime(mode: CommandLine.arguments[1])
+    defer { lifetimeTimer?.cancel() }
     let output: [String: Any]
     if CommandLine.arguments[1] == "--capabilities" {
         output = capabilities() // Fixed read-only command exits without waiting for stdin.
@@ -218,10 +304,10 @@ do {
                       "payload": String(decoding: challenge.payload, as: UTF8.self)]
         } else { output = try approve(challenge) }
     }
+    try requireNativeLifetime()
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys]))
     FileHandle.standardOutput.write(Data("\n".utf8))
 } catch {
     let code = (error as? Refusal)?.code ?? "REFUSED"
-    FileHandle.standardError.write(Data(("K1_" + code + "\n").utf8))
-    exit(78)
+    terminateRefused(code)
 }

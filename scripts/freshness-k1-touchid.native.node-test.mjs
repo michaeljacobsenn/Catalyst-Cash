@@ -140,8 +140,8 @@ test("provider observation invokes only exact qualified capability bytes and ret
   try {
     const result = inspectK1ReadonlyProviderForTest(root);
     assert.equal(result.availabilityObserved, true); assert.equal(result.nativeHelperInvoked, true);
-    assert.equal(result.mode, "CONFINED_TEST_FIXED_C135_BUILD"); assert.equal(result.status, "HOLD");
-    assert.equal(result.binarySha256, "ecb69c9b1e3ffe0e4f055d604698c066fa377951515dd6c2fd9ec5e3c34086c0");
+    assert.equal(result.mode, "CONFINED_TEST_FIXED_C139_BUILD"); assert.equal(result.status, "HOLD");
+    assert.equal(result.binarySha256, "7f4c0acf747129c3919142efec83d2d302230ad43d6dbdad8768991d272d68c0");
     for (const field of ["providerAdopted", "humanPresenceQualified", "executionAuthority", "claimAllowed"])
       assert.equal(result[field], false);
     assert.equal(result.capability.authenticationRequested, false); assert.equal(result.capability.keychainAccessed, false);
