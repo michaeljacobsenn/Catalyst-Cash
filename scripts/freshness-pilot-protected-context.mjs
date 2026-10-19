@@ -12,6 +12,7 @@ import { readExecutableSelectionContext } from "./option-b-protected-selection.m
 import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs";
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
+import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveStartHistory } from "./acquisition-prospective-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
@@ -166,9 +167,15 @@ async function inspect(input, dependencies, test) {
   const dayState = snapshot(readPilotDayState(config, observedAt));
   if (!dayState.newDayAllowed) missing.add("PILOT_DAY_ALREADY_OWNED");
   const database = path.join(config.stateRoot, "catalog-control.sqlite");
-  if (present(database)) guard.watch(database);
+  const databasePresent = present(database);
+  if (databasePresent) guard.watch(database);
   if (present(database + "-wal")) guard.watch(database + "-wal");
   if (fs.existsSync(database + "-journal")) fail("JOURNAL_REQUIRES_RECONCILIATION");
+  let nativeLogicalStateSha256 = null;
+  if (databasePresent) {
+    const logical = await inspectPilotReadonlyLogicalState(config.stateRoot); guard.verify();
+    nativeLogicalStateSha256 = logical.logicalStateSha256;
+  }
   if (!present(path.join(selectionRoot, "current.json"))) missing.add("PROTECTED_SELECTION_MISSING");
   else {
     guard.watch(path.join(selectionRoot, "current.json"));
@@ -282,6 +289,7 @@ async function inspect(input, dependencies, test) {
     selected: selected ? { registration: selected.registration, records: selected.selected,
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
+    nativeLogicalStateSha256,
     ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors };
   return snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,

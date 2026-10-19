@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, RECORDED_PRECLAIM_WORKER_ANCHORS } from "./freshness-pilot-protected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
@@ -218,6 +219,27 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(result.stableBindings.authorityBytesSha256).toBe(hash(fs.readFileSync(f.authorityFile)));
     console.log("C117_SPLIT_COMPONENT_PROOF " + JSON.stringify({ implementationCommit: f.commit, exactTwoNativeRecords: 2,
       nativeDenominator: 341, selectedStageVerified: false, workerTrust: "DISPOSABLE_TEST_PINS", completeProviderQualified: false, status: result.status }));
+  }, 30000);
+  it("C134 binds the complete genuine341 logical database digest without authorizing a transition", async () => {
+    const before = tree(f.root), result = await run();
+    const logical = await inspectPilotReadonlyLogicalState(f.native.stateRoot);
+    expect(result.stableBindings.nativeLogicalStateSha256).toBe(logical.logicalStateSha256);
+    expect(logical.logicalState.tables.length).toBeGreaterThan(10);
+    expect(result.evidence.nativeObservation.registration.recordDenominator).toBe(341);
+    expect(result).toMatchObject({ status: "HOLD", humanContextDigest: null, executionAuthority: false,
+      claimAllowed: false, launchAllowed: false, authenticatedProductionProvider: false, meteredTransitionsQualified: false });
+    expect(tree(f.root)).toEqual(before);
+  }, 30000);
+  it("C134 observes unrelated native SQL version drift in the root binding instead of accepting a phase", async () => {
+    const prior = f.native.ledger.db.prepare("PRAGMA user_version").get().user_version;
+    const first = await run();
+    try {
+      f.native.ledger.db.exec("PRAGMA user_version=" + (prior + 1));
+      const second = await run();
+      expect(second.stableBindings.nativeLogicalStateSha256).not.toBe(first.stableBindings.nativeLogicalStateSha256);
+      expect(second.stableBindingDigest).not.toBe(first.stableBindingDigest);
+      expect(second).toMatchObject({ status: "HOLD", claimAllowed: false, meteredTransitionsQualified: false });
+    } finally { f.native.ledger.db.exec("PRAGMA user_version=" + prior); }
   }, 30000);
   it("keeps the stable digest across fresh challenge/time and SQLite observation changes", async () => {
     const first = await run(), second = await run();
