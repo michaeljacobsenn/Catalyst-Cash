@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inspectPilotReadonlySnapshot } from "./freshness-pilot-readonly-snapshot.mjs";
+import { inspectPilotReadonlySnapshot, inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 let root, file, writer;
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const tree = () => fs.readdirSync(root).sort().map(name => {
@@ -83,5 +83,59 @@ describe("C106 isolated pilot database inspection without migration or original 
       copyPath = db.location(); throw new Error("TEST verifier refusal");
     })).rejects.toThrow("TEST verifier refusal");
     expect(tree()).toEqual(before); expect(fs.existsSync(path.dirname(copyPath))).toBe(false);
+  });
+});
+
+describe("C132 complete logical database baseline without authority", () => {
+  it("retains exact SQL types, maximum integers, double bits and malformed UTF8 bytes without original writes", async () => {
+    writer.exec("CREATE TABLE typed(i INTEGER,r REAL,t TEXT,b BLOB,n); "
+      + "INSERT INTO typed VALUES(9223372036854775807,1.0000000000000002,CAST(X'ff80' AS TEXT),X'00ff',NULL)");
+    writer.close(); writer = null; const before = tree();
+    const result = await inspectPilotReadonlyLogicalState(root), table = result.logicalState.tables.find(row => row.name === "typed");
+    const double = Buffer.alloc(8); double.writeDoubleBE(1.0000000000000002);
+    expect(table.rows).toEqual([["1", [["integer", "9223372036854775807"], ["real", double.toString("hex")],
+      ["text", "FF80"], ["blob", "00FF"], ["null"]]]]);
+    expect(result).toMatchObject({ executionAuthority: false, claimAllowed: false, transitionAllowed: false, liveCurrentnessQualified: false });
+    expect(Object.isFrozen(table.rows[0][1][0])).toBe(true); expect(tree()).toEqual(before);
+  });
+  it("detects unrelated row, trigger, view, schema and version changes rather than granting table-wide permission", async () => {
+    let previous = (await inspectPilotReadonlyLogicalState(root)).logicalStateSha256;
+    for (const sql of ["CREATE TABLE unrelated(id INTEGER PRIMARY KEY,value TEXT)", "INSERT INTO unrelated VALUES(1,'held')",
+      "UPDATE unrelated SET value='changed'", "CREATE VIEW unreadable_view AS SELECT never_call()",
+      "CREATE TRIGGER extra_event AFTER INSERT ON marker BEGIN INSERT INTO unrelated VALUES(2,NEW.value); END",
+      "PRAGMA user_version=32", "PRAGMA application_id=42", "DELETE FROM unrelated"]) {
+      writer.exec(sql); const before = tree(); const observed = await inspectPilotReadonlyLogicalState(root);
+      expect(observed.logicalStateSha256).not.toBe(previous); expect(observed.transitionAllowed).toBe(false);
+      previous = observed.logicalStateSha256; expect(tree()).toEqual(before);
+    }
+  });
+  it("compares complete committed WAL state independently of checkpoint page layout", async () => {
+    writer.exec("PRAGMA journal_mode=WAL; INSERT INTO marker VALUES('WAL-only')");
+    for (const name of fs.readdirSync(root)) fs.chmodSync(path.join(root, name), 0o600);
+    const before = tree(), first = await inspectPilotReadonlyLogicalState(root); expect(tree()).toEqual(before);
+    writer.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    const checkpointed = tree(), second = await inspectPilotReadonlyLogicalState(root);
+    expect(first.logicalStateSha256).toBe(second.logicalStateSha256);
+    expect(first.databaseSnapshot.databaseSha256).not.toBe(second.databaseSnapshot.databaseSha256);
+    expect(tree()).toEqual(checkpointed);
+    writer.exec("INSERT INTO marker VALUES('new committed row')");
+    expect((await inspectPilotReadonlyLogicalState(root)).logicalStateSha256).not.toBe(first.logicalStateSha256);
+  });
+  it("observes quoted identifiers, generated columns and WITHOUT ROWID primary keys without executing views", async () => {
+    writer.exec("CREATE TABLE \"quote\"\"name\"(\"a\"\"b\" TEXT,n INTEGER,doubled INTEGER GENERATED ALWAYS AS(n*2) STORED,PRIMARY KEY(\"a\"\"b\",n)) WITHOUT ROWID; INSERT INTO \"quote\"\"name\"(\"a\"\"b\",n) VALUES('selected',3); CREATE VIEW must_not_execute AS SELECT never_call()");
+    const before = tree(), result = await inspectPilotReadonlyLogicalState(root);
+    const table = result.logicalState.tables.find(row => row.name === 'quote"name');
+    expect(table.withoutRowid).toBe(true);
+    expect(table.rows).toEqual([[null, [["text", "73656C6563746564"], ["integer", "3"], ["integer", "6"]]]]);
+    expect(result.logicalState.schema.some(entry => entry.type === "view" && entry.name === "must_not_execute")).toBe(true);
+    expect(tree()).toEqual(before);
+  });
+  it.each(["virtual", "shadowed-rowid", "too-many-columns", "oversize"])("refuses unobservable or unbounded %s state", async kind => {
+    if (kind === "virtual") writer.exec("CREATE VIRTUAL TABLE external_content USING fts5(body)");
+    if (kind === "shadowed-rowid") writer.exec("CREATE TABLE inaccessible(rowid,_rowid_,oid)");
+    if (kind === "too-many-columns") writer.exec("CREATE TABLE wide(" + Array.from({ length: 513 }, (_, index) => "c" + index).join(",") + ")");
+    if (kind === "oversize") writer.exec("CREATE TABLE oversized(b); INSERT INTO oversized VALUES(zeroblob(9000000))");
+    const before = tree(); await expect(inspectPilotReadonlyLogicalState(root)).rejects.toThrow(/LOGICAL_/);
+    expect(tree()).toEqual(before);
   });
 });

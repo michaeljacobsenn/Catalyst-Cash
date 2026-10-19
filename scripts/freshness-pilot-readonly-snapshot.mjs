@@ -82,3 +82,87 @@ export async function inspectPilotReadonlySnapshot(stateRoot, inspect) {
     try { db?.close(); } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
   }
 }
+
+const quoteSqlIdentifier = value => '"' + value.replaceAll('"', '""') + '"';
+const freezeLogical = value => {
+  if (value && typeof value === "object") { for (const child of Object.values(value)) freezeLogical(child); Object.freeze(value); }
+  return value;
+};
+function logicalDatabase(db) {
+  let encodedBytes = 0, rowCount = 0, rawBytes = 0;
+  const encode = value => {
+    const text = JSON.stringify(value); encodedBytes += Buffer.byteLength(text);
+    if (encodedBytes > 16 * 1024 * 1024) fail("LOGICAL_SNAPSHOT_TOO_LARGE");
+    return text;
+  };
+  const schemaStatement = db.prepare('SELECT rowid,rootpage,type,name,tbl_name,sql,hex(CAST(name AS BLOB)) AS nameHex, '
+    + 'hex(CAST(tbl_name AS BLOB)) AS tableHex,hex(CAST(sql AS BLOB)) AS sqlHex FROM sqlite_schema ORDER BY type,name');
+  schemaStatement.setReadBigInts(true);
+  const schema = schemaStatement.all().map(entry => ({ ...entry, rowid: String(entry.rowid), rootpage: String(entry.rootpage) }));
+  if (schema.length > 2000) fail("LOGICAL_SCHEMA_TOO_LARGE");
+  for (const entry of schema) if (Buffer.from(entry.name, "utf8").toString("hex").toUpperCase() !== entry.nameHex
+    || Buffer.from(entry.tbl_name, "utf8").toString("hex").toUpperCase() !== entry.tableHex)
+    fail("LOGICAL_IDENTIFIER_UNOBSERVABLE");
+  encode(schema);
+  const tables = [];
+  for (const entry of schema.filter(row => row.type === "table")) {
+    if (tables.length >= 200) fail("LOGICAL_SCHEMA_TOO_LARGE");
+    const info = db.prepare("SELECT type,wr,strict FROM pragma_table_list WHERE schema='main' AND name=?").get(entry.name);
+    if (!info || info.type !== "table" || ![0, 1].includes(info.wr) || ![0, 1].includes(info.strict))
+      fail("LOGICAL_TABLE_UNSUPPORTED");
+    const columns = db.prepare('SELECT cid,name,type,"notnull" AS "notNull",dflt_value AS defaultValue,pk,hidden, '
+      + 'hex(CAST(name AS BLOB)) AS nameHex,hex(CAST(type AS BLOB)) AS typeHex, '
+      + 'hex(CAST(dflt_value AS BLOB)) AS defaultHex FROM pragma_table_xinfo(?) ORDER BY cid').all(entry.name);
+    if (!columns.length || columns.length > 512 || columns.some(column =>
+      Buffer.from(column.name, "utf8").toString("hex").toUpperCase() !== column.nameHex || ![0, 2, 3].includes(column.hidden)))
+      fail("LOGICAL_COLUMNS_UNSUPPORTED");
+    const names = columns.map(column => column.name.toLowerCase());
+    const rowidName = info.wr ? null : ["rowid", "_rowid_", "oid"].find(name => !names.includes(name));
+    if (!info.wr && !rowidName) fail("LOGICAL_ROWID_UNOBSERVABLE");
+    const lengths = columns.map(column => "COALESCE(length(CAST(" + quoteSqlIdentifier(column.name) + " AS BLOB)),0)");
+    const sizing = db.prepare("SELECT COUNT(*) AS rows,COALESCE(SUM(" + lengths.join("+") + "),0) AS bytes FROM " + quoteSqlIdentifier(entry.name));
+    sizing.setReadBigInts(true);
+    const size = sizing.get(); rawBytes += Number(size.bytes);
+    if (size.rows + BigInt(rowCount) > 100000n || rawBytes > 8 * 1024 * 1024) fail("LOGICAL_SNAPSHOT_TOO_LARGE");
+    const fields = columns.map((column, index) => {
+      const name = quoteSqlIdentifier(column.name);
+      return name + ' AS "v' + index + '",typeof(' + name + ') AS "t' + index + '",'
+        + 'CASE WHEN typeof(' + name + ") IN ('text','blob') THEN hex(CAST(" + name + ' AS BLOB)) ELSE NULL END AS "b' + index + '"';
+    });
+    if (rowidName) fields.unshift(quoteSqlIdentifier(rowidName) + ' AS "observedRowid"');
+    const statement = db.prepare("SELECT " + fields.join(",") + " FROM " + quoteSqlIdentifier(entry.name));
+    statement.setReadBigInts(true);
+    const encodedRows = [];
+    for (const row of statement.iterate()) {
+      if (++rowCount > 100000) fail("LOGICAL_SNAPSHOT_TOO_LARGE");
+      const cells = columns.map((_, index) => {
+        const type = row["t" + index], value = row["v" + index];
+        if (type === "null" && value === null) return ["null"];
+        if (type === "integer" && typeof value === "bigint") return ["integer", String(value)];
+        if (type === "real" && typeof value === "number" && Number.isFinite(value)) {
+          const bytes = Buffer.alloc(8); bytes.writeDoubleBE(value); return ["real", bytes.toString("hex")];
+        }
+        if (["text", "blob"].includes(type) && typeof row["b" + index] === "string") return [type, row["b" + index]];
+        fail("LOGICAL_VALUE_UNSUPPORTED");
+      });
+      if (rowidName && typeof row.observedRowid !== "bigint") fail("LOGICAL_ROWID_UNOBSERVABLE");
+      encodedRows.push(encode([rowidName ? String(row.observedRowid) : null, cells]));
+    }
+    encodedRows.sort();
+    const table = { name: entry.name, withoutRowid: Boolean(info.wr), strict: Boolean(info.strict), columns,
+      rows: encodedRows.map(row => JSON.parse(row)) };
+    encode({ name: table.name, withoutRowid: table.withoutRowid, strict: table.strict, columns });
+    tables.push(table);
+  }
+  const pragmas = Object.fromEntries(["schema_version", "user_version", "application_id", "encoding"]
+    .map(name => [name, db.prepare("PRAGMA " + name).get()[name]]));
+  return { schemaVersion: 1, type: "complete-pilot-logical-database-state", pragmas, schema, tables };
+}
+/** Complete read-only baseline only. No row/table membership authorizes any phase transition or write. */
+export async function inspectPilotReadonlyLogicalState(stateRoot) {
+  const result = await inspectPilotReadonlySnapshot(stateRoot, ({ db }) => logicalDatabase(db));
+  const logicalState = result.value, logicalStateSha256 = digest(JSON.stringify(logicalState));
+  return freezeLogical({ type: "pilot-readonly-logical-state-observation", logicalState, logicalStateSha256,
+    databaseSnapshot: result.observation, executionAuthority: false, claimAllowed: false,
+    transitionAllowed: false, liveCurrentnessQualified: false });
+}
