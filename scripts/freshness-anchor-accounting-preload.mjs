@@ -30,6 +30,11 @@ if (process.env.CC_K1_ORIGINAL_STARTUP_TEST !== undefined) {
   await installK1TestOriginalStartupProbe();
 }
 
+let fullProbe = null;
+if (process.env.CC_K1_ORIGINAL_FULL_TEST !== undefined) {
+  const { installK1TestOriginalFullProbe } = await import("./freshness-k1-original-full-preload.mjs");
+  fullProbe = await installK1TestOriginalFullProbe();
+}
 const proofPath = process.env[ACCOUNTING_PROOF_VARIABLE];
 if (!proofPath) refuse("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED", ACCOUNTING_PROOF_VARIABLE + " is unset");
 // A failure below must stop the child: continuing would mean fetching outside the grant, which
@@ -54,7 +59,7 @@ if (fullTestProfile) {
     maximumStarts: 4, openingStarts: readAcquisitionLedger(process.env.CC_ACQUISITION_LEDGER).starts,
     prospectiveFullTest: true, producerRoot: installation.runtimeRootHash });
 } else {
-const installation = await installChildAcquisitionAccounting(process.env);
+const installation = await installChildAcquisitionAccounting(process.env, { requireOwnedFullAttempt: fullProbe !== null });
 // The start allowance (G3). The first process records the ledger's opening count in its proof; a
 // worker or grandchild reads it back, so the whole child shares one allowance.
 const maximumStarts = process.env[MAXIMUM_STARTS_VARIABLE];
@@ -82,4 +87,5 @@ if (!claimed) {
   openingStarts = proof.openingStarts;
 }
 installAnchorStartCap({ installation, maximumStarts, openingStarts, proofPath });
+fullProbe?.bindAccounting(installation);
 }

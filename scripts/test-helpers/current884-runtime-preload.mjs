@@ -16,13 +16,13 @@ import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
 import { types } from "node:util";
 import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
-import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
-  RUNTIME_ANCHOR_ENTRY, validateCurrent884OriginalStartupRequest, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs,
+  RUNTIME_ANCHOR_ENTRY, validateCurrent884OriginalStartupRequest, validateCurrent884OriginalFullRequest, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs,
   current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -58,8 +58,23 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.entry !== (gateRole ? CURRENT341_SCOPED_GATE_ENTRY : RUNTIME_TEST_ENTRY) || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 
+function testContinuity() {
+  if (c.anchor?.originalFullTest === true && ["native-driver", "native-anchor"].includes(role)) {
+    const ticketPath = path.join(root, "native-anchor-child-ticket.json");
+    if (fs.existsSync(ticketPath)) {
+      const ticket = JSON.parse(privateBytes(ticketPath, 0o600));
+      if (Object.keys(ticket).sort().join() !== "contextDigest,fullRequest,proofPath,type"
+        || ticket.contextDigest !== contextDigest || ticket.type !== "fixed-current884-native-anchor-child")
+        fail("ORIGINAL_FULL_TICKET_REFUSED");
+      const encoded = validateCurrent884OriginalFullRequest({ ...c, root }, ticket.fullRequest, ticket.proofPath);
+      return verifyCurrent884OriginalFullTestLedgerContinuity({ root, fixtureAt: c.data.descriptor.fixtureAt,
+        openingStarts: JSON.parse(encoded).openingStarts });
+    }
+  }
+  return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: c.data.descriptor.fixtureAt });
+}
 // TEST location projection only: the original reader's private disposable copy stays within this role's existing OS write boundary.
-if (role === "native-driver" && c.anchor?.originalStartupTest === true) {
+if (role === "native-driver" && (c.anchor?.originalStartupTest === true || c.anchor?.originalFullTest === true)) {
   const temporary = fs.mkdtempSync, prefix = path.join(fs.realpathSync(os.tmpdir()), "pilot-readonly-snapshot-");
   fs.mkdtempSync = function (requested, ...args) {
     return temporary.call(fs, requested === prefix ? path.join(root, "pilot-readonly-snapshot-") : requested, ...args);
@@ -81,7 +96,8 @@ if (scopedRole) {
     const nativeCapture = role === "native-anchor";
     const ticket = JSON.parse(privateBytes(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"), 0o600));
     if (Object.keys(ticket).sort().join() !== (c.anchor.originalStartupTest === true && nativeCapture
-      ? "contextDigest,proofPath,startupRequest,type" : "contextDigest,proofPath,type")
+      ? "contextDigest,proofPath,startupRequest,type" : c.anchor.originalFullTest === true && nativeCapture
+        ? "contextDigest,fullRequest,proofPath,type" : "contextDigest,proofPath,type")
       || ticket.type !== (nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child") || ticket.contextDigest !== contextDigest
       || typeof ticket.proofPath !== "string" || path.dirname(ticket.proofPath) !== (nativeCapture ? path.join(c.anchor.stateRoot, "pilot-anchor-renewal/capture-proofs") : path.dirname(c.anchor.proofPath))
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(ticket.proofPath))) fail("RUNTIME_TEST_ENTRY_REFUSED");
@@ -198,6 +214,16 @@ if (scopedRole) {
     scopedReportPredicateOverlay[name] = { originalSha256: hash(original), executingTestSha256: hash(test),
       domain: "LOCAL_TEST_AUTHENTICATED_PAIR_EXECUTION_OPERAND_ONLY" };
   }
+}
+if (role === "native-anchor" && c.anchor?.originalFullTest === true) {
+  const instrumentation = "scripts/freshness-k1-original-full-preload.mjs";
+  if (hash(fs.readFileSync(path.join(ROOT, instrumentation))) !== c.tuple.implementation.files[instrumentation]?.sha256)
+    fail("ORIGINAL_FULL_INSTRUMENTATION_REFUSED");
+  const { originalFullTestRunOverlay } = await import(pathToFileURL(path.join(ROOT, instrumentation)).href);
+  const entry = path.join(c.anchor.runtimeRoot, "run.mjs"), original = fs.readFileSync(entry);
+  const overlay = originalFullTestRunOverlay(original);
+  if (sha256Canonical(overlay.descriptor) !== sha256Canonical(c.anchor.runOverlay)) fail("ORIGINAL_FULL_OVERLAY_REFUSED");
+  modules.set(pathToFileURL(entry).href, { original, test: overlay.bytes });
 }
 registerHooks({ load(url, loadContext, nextLoad) {
   const loaded = nextLoad(url, loadContext), overlay = modules.get(url);
@@ -394,13 +420,18 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
     || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("RUNTIME_TEST_CHILD_REFUSED");
   const startupRequest = nativeCapture && c.anchor.originalStartupTest === true
     ? validateCurrent884OriginalStartupRequest({ ...c, root }, options?.env?.CC_K1_ORIGINAL_STARTUP_TEST, proofPath) : null;
+  const fullRequest = nativeCapture && c.anchor.originalFullTest === true
+    ? validateCurrent884OriginalFullRequest({ ...c, root }, options?.env?.CC_K1_ORIGINAL_FULL_TEST, proofPath) : null;
+  if (fullRequest !== null && JSON.parse(fullRequest).openingStarts !== verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts)
+    fail("ORIGINAL_FULL_OPENING_CHANGED");
   const expectedOptions = { cwd: c.anchor.runtimeRoot, env: { ...current884AnchorEnvironment(c, role),
-    CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath, ...(startupRequest !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startupRequest } : {}) },
-    stdio: ["ignore", "pipe", "pipe", ...(startupRequest !== null ? ["ipc"] : [])] };
+    CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath, ...(startupRequest !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startupRequest } : {}),
+    ...(fullRequest !== null ? { CC_K1_ORIGINAL_FULL_TEST: fullRequest } : {}) },
+    stdio: ["ignore", "pipe", "pipe", ...(startupRequest !== null || fullRequest !== null ? ["ipc"] : [])] };
   if (executable !== process.execPath || sha256Canonical(args) !== sha256Canonical(expectedArgs)
     || sha256Canonical(options) !== sha256Canonical(expectedOptions)) fail("RUNTIME_TEST_CHILD_REFUSED");
   fs.writeFileSync(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"),
-    JSON.stringify({ type: nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child", contextDigest, proofPath, ...(startupRequest !== null ? { startupRequest } : {}) }) + "\n", { flag: "wx", mode: 0o600 });
+    JSON.stringify({ type: nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child", contextDigest, proofPath, ...(startupRequest !== null ? { startupRequest } : {}), ...(fullRequest !== null ? { fullRequest } : {}) }) + "\n", { flag: "wx", mode: 0o600 });
   const child = originalSpawn(process.execPath, current884AnchorNodeArgs(c, nativeCapture ? "native-anchor" : "anchor"),
     { ...expectedOptions, env: current884AnchorEnvironment(c, nativeCapture ? "native-anchor" : "anchor") });
   if (startupRequest !== null && ["FOREIGN_NONCE", "DUPLICATE_FRAME", "MISSING_FRAME"].includes(c.anchor.originalStartupFault)) {
@@ -446,13 +477,13 @@ if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
     const qualified = input => {
       if (!input || input.qualification !== true || input.ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
-      if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+      if (testContinuity().starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
     };
     mock.module(url, { namedExports: { ...actual, createBoundedWatcherAdmission(dependencies) {
       const admission = actual.createBoundedWatcherAdmission({ ...dependencies,
         withLedgerLock(ledgerPath, critical, options) {
           return dependencies.withLedgerLock(ledgerPath, () => {
-            if (verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+            if (testContinuity().starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
             return critical();
           }, options);
         } });
@@ -522,7 +553,7 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
   }
   const ledger = supplied => {
     if (supplied !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_GENERAL_LEDGER_REFUSED");
-    return verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
+    return testContinuity();
   };
   const input = (value, kind) => {
     if (!["general-source", "general-runtime", "anchor", "registration-driver", "native-anchor"].includes(role) || !value) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
@@ -536,7 +567,9 @@ for (const ledgerFile of [path.join(ROOT, "scripts/acquisition-grant-ledger.mjs"
       // This omission is admitted only by the authenticated exact run.mjs role; no caller flag selects it.
       value = Object.freeze({ ...value, qualification: true });
     } else if (value.qualification !== true) fail("RUNTIME_TEST_GENERAL_ADMISSION_REFUSED");
-    const fields = kind === "installation" ? ["campaign", "ledgerPath", "qualification"]
+    const ownedFull = role === "native-anchor" && c.anchor?.originalFullTest === true && kind === "installation";
+    if (ownedFull && value.requireOwnedFullAttempt !== true) fail("ORIGINAL_FULL_ACCOUNTING_REQUIRED");
+    const fields = kind === "installation" ? ["campaign", "ledgerPath", "qualification", ...(ownedFull ? ["requireOwnedFullAttempt"] : [])]
       : ["attemptId", "campaign", "ledgerPath", "maximumStarts", "qualification"];
     if (Object.keys(value).sort().join("\n") !== fields.sort().join("\n")) fail("RUNTIME_TEST_GENERAL_OPTIONS_REFUSED");
     const continuity = ledger(value.ledgerPath);

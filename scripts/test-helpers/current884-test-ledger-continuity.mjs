@@ -40,7 +40,16 @@ function phaseOf(row) {
   fail("UNREPRESENTED_TEST_PHASE");
 }
 /** Verify every byte/counter after the immutable884 seed; no recopy, reset, grant resolution or filesystem writes. */
-export function verifyCurrent884TestLedgerContinuity(options) {
+export function verifyCurrent884TestLedgerContinuity(options) { return verifyContinuity(options, null); }
+/** Explicit diagnostic TEST view only. The caller must authenticate its request; this grants no execution. */
+export function verifyCurrent884OriginalFullTestLedgerContinuity(options) {
+  if (!options || Object.getPrototypeOf(options) !== Object.prototype
+    || Object.keys(options).sort().join() !== "fixtureAt,openingStarts,root"
+    || !Number.isSafeInteger(options.openingStarts) || options.openingStarts < 884 || options.openingStarts + 4 > 913)
+    fail("FULL_EXACT_OPTIONS_REQUIRED");
+  return verifyContinuity({ root: options.root, fixtureAt: options.fixtureAt }, options.openingStarts);
+}
+function verifyContinuity(options, openingStarts) {
   if (!options || Object.getPrototypeOf(options) !== Object.prototype
     || Object.keys(options).sort().join("\n") !== "fixtureAt\nroot") fail("EXACT_OPTIONS_REQUIRED");
   const { root, fixtureAt } = options;
@@ -67,7 +76,8 @@ export function verifyCurrent884TestLedgerContinuity(options) {
   });
   if (884 + appends.length > 913) fail("OPERATING_CEILING_EXCEEDED");
   const phases = { registration: 0, anchor: 0, scoped: 0 }, groups = [0, 0], registrationAttempts = new Map();
-  let latest = start;
+  if (openingStarts !== null && openingStarts > 884 + appends.length) fail("FULL_OPENING_NOT_REACHED");
+  let latest = start, attributedId = null, ordinal = 0, index = 0;
   for (const row of appends) {
     if (!row || Object.getPrototypeOf(row) !== Object.prototype || Object.keys(row).sort().join("\n") !== "at\ncampaign\nhost\ntransport\ntype"
       || row.type !== "START" || typeof row.at !== "string" || typeof row.campaign !== "string"
@@ -76,7 +86,16 @@ export function verifyCurrent884TestLedgerContinuity(options) {
     if (!Number.isFinite(at) || new Date(at).toISOString() !== row.at || at < latest || at > now || at >= start + 3_600_000) {
       fail("APPEND_TIME_INVALID");
     }
-    latest = at; const phase = phaseOf(row); phases[phase.phase] += 1;
+    latest = at;
+    let phase;
+    if (openingStarts !== null && 884 + index >= openingStarts) {
+      const marker = /^accounted:([a-f0-9]{32}):([1-4])$/.exec(row.transport);
+      if (row.campaign !== "pilot-record-anchor-capture" || !marker || ++ordinal > 4
+        || Number(marker[2]) !== ordinal || attributedId !== null && attributedId !== marker[1])
+        fail("FULL_ATTRIBUTION_TAIL_INVALID");
+      attributedId = marker[1]; phase = { phase: "anchor", group: null };
+    } else phase = phaseOf(row);
+    index++; phases[phase.phase] += 1;
     if (phase.group !== null) groups[phase.group] += 1;
     if (phase.phase === "registration") {
       const number = Number(row.transport.slice(row.transport.lastIndexOf(":") + 1));

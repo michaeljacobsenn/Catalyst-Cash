@@ -180,6 +180,22 @@ export function validateCurrent884OriginalStartupRequest(c, encoded, proofPath) 
   return encoded;
 }
 
+export function validateCurrent884OriginalFullRequest(c, encoded, proofPath) {
+  if (c.anchor?.originalFullTest !== true || c.anchor.originalStartupTest === true || c.anchor.connectedDay !== true
+    || typeof encoded !== "string" || Buffer.byteLength(encoded) > 4096) fail("ORIGINAL_FULL_REQUEST_REFUSED");
+  const r = JSON.parse(encoded);
+  if (!r || Object.keys(r).sort().join() !== "domain,ledgerPath,nonce,openingStarts,proofPath,runOverlay,runtimeRoot,runtimeRootHash,schemaVersion,sourceIds,stateRoot"
+    || r.schemaVersion !== 1 || r.domain !== "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY"
+    || r.runtimeRoot !== c.anchor.runtimeRoot || r.runtimeRootHash !== c.anchor.runtimeRootHash
+    || r.stateRoot !== c.anchor.stateRoot || r.ledgerPath !== c.anchor.ledgerPath || r.proofPath !== proofPath
+    || sha256Canonical(r.runOverlay) !== sha256Canonical(c.anchor.runOverlay)
+    || !/^[a-f0-9]{64}$/.test(r.nonce) || !Array.isArray(r.sourceIds) || r.sourceIds.length !== 2
+    || new Set(r.sourceIds).size !== 2 || r.sourceIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id))
+    || !Number.isSafeInteger(r.openingStarts) || r.openingStarts < 884 || r.openingStarts + 4 > 913)
+    fail("ORIGINAL_FULL_REQUEST_REFUSED");
+  return encoded;
+}
+
 export function current884AnchorEnvironment(context, role) {
   if (!["registration-driver", "anchor-driver", "anchor", "native-driver", "native-anchor", "native-register"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   const a = context.anchor, watcherEnvironment = current884AnchorWatcherEnvironment(context);
@@ -188,8 +204,12 @@ export function current884AnchorEnvironment(context, role) {
   const startup = a.originalStartupTest === true && role === "native-anchor"
     ? JSON.parse(fs.readFileSync(path.join(context.root, "native-anchor-child-ticket.json"))).startupRequest : null;
   if (startup !== null) validateCurrent884OriginalStartupRequest(context, startup, proofPath);
+  const full = a.originalFullTest === true && role === "native-anchor"
+    ? JSON.parse(fs.readFileSync(path.join(context.root, "native-anchor-child-ticket.json"))).fullRequest : null;
+  if (full !== null) validateCurrent884OriginalFullRequest(context, full, proofPath);
   return { ...current884RuntimeEnvironment(context.root), ...watcherEnvironment,
     ...(startup !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startup } : {}),
+    ...(full !== null ? { CC_K1_ORIGINAL_FULL_TEST: full } : {}),
     CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
     ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
     CC_ACQUISITION_LEDGER: a.ledgerPath, CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(a.runtimeRoot, "lib/acquisition-grant-ledger.mjs"),

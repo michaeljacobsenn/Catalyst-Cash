@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, it } from "vitest";
-import { verifyCurrent884TestLedgerContinuity as verify } from "./test-helpers/current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity as verify, verifyCurrent884OriginalFullTestLedgerContinuity as fullVerify } from "./test-helpers/current884-test-ledger-continuity.mjs";
 const bytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url)), roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 function fixture() {
@@ -101,3 +101,43 @@ it.each(["invalid", "2099-01-01T00:00:00.000Z", new Date(Date.now() - 3_600_001)
     const f = fixture(); assert.throws(() => verify({ root: f.root, fixtureAt }), /TEST_WINDOW_INVALID/);
     assert.deepEqual(fs.readFileSync(f.ledger), bytes); assert.equal(fs.existsSync(f.ledger + ".grant-lapses.jsonl"), false);
   });
+
+const fullOptions = f => ({ ...options(f), openingStarts: 884 });
+const fullRow = (f, i, id = "b".repeat(32)) => ({ ...row(f, "anchor", i), transport: "accounted:" + id + ":" + i });
+it("FULL diagnostic tails0..4 preserve seed/counters and confer no grant; default reader still refuses", () => {
+  const f = fixture();
+  for (let n = 0; n <= 4; n++) {
+    if (n) append(f, [fullRow(f, n)]);
+    const before = fs.readFileSync(f.ledger), result = fullVerify(fullOptions(f));
+    assert.equal(result.starts, 884 + n); assert.equal(result.phaseStarts.anchor, n);
+    assert.equal(result.authorizedStarts, 0); assert.equal(result.executionAdmission, "NOT_INSTALLED");
+    assert.deepEqual(fs.readFileSync(f.ledger), before); assert.deepEqual(fs.readFileSync(f.seed), bytes);
+    if (n) assert.throws(() => verify(options(f)), /UNREPRESENTED_TEST_PHASE/);
+  }
+});
+it("FULL view validates all ordinary prefix before its fixed opening and only attributed rows after it", () => {
+  const f = fixture(); append(f, [row(f, "registration", 1), row(f, "registration", 2)]);
+  const r = fullRow(f, 1); r.at = new Date(Date.parse(f.fixtureAt) + 3000).toISOString(); append(f, [r]);
+  assert.deepEqual(fullVerify({ ...options(f), openingStarts: 886 }).phaseStarts, { registration: 2, anchor: 1, scoped: 0 });
+  assert.throws(() => fullVerify(fullOptions(f)), /FULL_ATTRIBUTION_TAIL_INVALID/);
+});
+it.each(["id", "gap", "duplicate", "zero", "five", "malformed", "legacy", "registration", "scoped"])(
+  "FULL diagnostic refuses%s without changing ledger", fault => {
+    const f = fixture(), first = fullRow(f, 1), next = fullRow(f, 2);
+    if (fault === "id") next.transport = "accounted:" + "c".repeat(32) + ":2";
+    if (fault === "gap") next.transport = next.transport.replace(":2", ":3");
+    if (fault === "duplicate") next.transport = next.transport.replace(":2", ":1");
+    if (fault === "zero") next.transport = next.transport.replace(":2", ":0");
+    if (fault === "five") next.transport = next.transport.replace(":2", ":5");
+    if (fault === "malformed") next.transport = "accounted:bad:2";
+    if (["legacy", "registration", "scoped"].includes(fault)) Object.assign(next, row(f, fault === "legacy" ? "anchor" : fault, 2));
+    append(f, [first, next]); const before = fs.readFileSync(f.ledger);
+    assert.throws(() => fullVerify(fullOptions(f)), /FULL_ATTRIBUTION_TAIL_INVALID/);
+    assert.deepEqual(fs.readFileSync(f.ledger), before);
+  });
+it.each([883, 885, 910, NaN, "884"])("FULL diagnostic refuses invalid or unreached opening%s", openingStarts => {
+  const f = fixture(); assert.throws(() => fullVerify({ ...options(f), openingStarts }));
+});
+it("FULL diagnostic exact options refuse extra authority keys before any path I/O", () => {
+  assert.throws(() => fullVerify({ root: "/never-open", fixtureAt: "", openingStarts: 884, grant: true }), /FULL_EXACT_OPTIONS_REQUIRED/);
+});

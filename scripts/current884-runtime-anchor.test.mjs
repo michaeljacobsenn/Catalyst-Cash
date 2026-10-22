@@ -20,6 +20,7 @@ const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
 const scopedOnly = process.env.CURRENT884_RUNTIME_SCOPED_ONLY === "1";
 const connectedDay = process.env.CURRENT884_RUNTIME_CONNECTED_DAY === "1";
 const originalStartupTest = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_TEST === "1";
+const originalFullTest = process.env.CURRENT884_RUNTIME_ORIGINAL_FULL_TEST === "1";
 const originalStartupFault = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_FAULT || "NONE";
 const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && process.platform === "darwin");
 let root, prepared, original, setup;
@@ -38,7 +39,7 @@ beforeAll(async () => {
     const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
   }
   setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
-    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay, originalStartupTest, originalStartupFault });
+    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay, originalStartupTest, originalStartupFault, originalFullTest });
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
@@ -387,7 +388,7 @@ it.runIf(mounted && scopedOnly && !connectedDay)("original SCOPED wrapper and de
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
 
-it.runIf(mounted && scopedOnly && connectedDay && !originalStartupTest)("signed current341 TEST day connects capture native Worker outbox and recovery", () => {
+it.runIf(mounted && scopedOnly && connectedDay && !originalStartupTest && !originalFullTest)("signed current341 TEST day connects capture native Worker outbox and recovery", () => {
   canary();
   try {
     const initial = launchCurrent884Anchor(prepared);
@@ -469,6 +470,32 @@ it.runIf(mounted && scopedOnly && connectedDay && originalStartupTest)("original
     assert.equal(evidence.appendedStarts, 0); assert.equal(evidence.additionalNetworkCalls, 0);
     assert.equal(evidence.repeatedOwnerRefused, true); assert.equal(evidence.repeatedCaptureRefused, true);
     assert.equal(evidence.counted, false); assert.equal(evidence.executionAuthority, false);
+    assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
+    console.log(line);
+  } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }
+}, 180000);
+
+it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original current341 configured FULL retains diagnostics and holds before assembly", async () => {
+  canary();
+  try {
+    const result = launchCurrent884NativeRenewal(prepared);
+    const line = result.stdout.split("\n").find(value => value.startsWith("CURRENT884_ORIGINAL_FULL_TEST "));
+    assert.equal(result.status, 0, result.stdout + result.stderr); assert.ok(line, result.stdout + result.stderr);
+    const evidence = JSON.parse(line.slice("CURRENT884_ORIGINAL_FULL_TEST ".length));
+    assert.equal(evidence.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
+    for (const flag of ["sqlAndFilesExact", "executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
+      assert.equal(evidence[flag], false, flag);
+    for (const flag of ["retentionObserved", "ownerClosed", "repeatedOwnerRefused", "repeatedCaptureRefused", "durableIntentAndNonceRetained"])
+      assert.equal(evidence[flag], true, flag);
+    assert.ok(evidence.appendedStarts >= 2 && evidence.appendedStarts <= 4);
+    assert.equal(evidence.diagnosticFile, path.join(root, "original-full-TEST-diagnostic.json"));
+    const bytes = fs.readFileSync(evidence.diagnosticFile);
+    const { scanGeneratedContent } = await import("./scan-generated-content.mjs");
+    scanGeneratedContent("original-full-TEST-diagnostic.json", bytes.toString("utf8"));
+    const output = process.env.CURRENT884_ORIGINAL_FULL_DIAGNOSTIC_OUTPUT;
+    assert.equal(typeof output, "string");
+    assert.equal(path.dirname(output), fs.realpathSync(evidenceRoot));
+    fs.writeFileSync(output, bytes, { flag: "wx", mode: 0o600 });
     assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
     console.log(line);
   } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }

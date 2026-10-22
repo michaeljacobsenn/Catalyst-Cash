@@ -557,7 +557,8 @@ export function writeAccountingProof(proofPath, detail) {
  * using the runtime's own bundled accounting module, and refuses to let the child run at all if
  * the ledger or the module is not named.
  */
-export async function installChildAcquisitionAccounting(env = process.env) {
+export async function installChildAcquisitionAccounting(env = process.env, { requireOwnedFullAttempt = false } = {}) {
+  if (typeof requireOwnedFullAttempt !== "boolean") fail("ANCHOR_CHILD_ACCOUNTING_MODE_INVALID");
   const modulePath = env.CATALYST_ANCHOR_ACCOUNTING_MODULE;
   const ledgerPath = env.CC_ACQUISITION_LEDGER;
   const campaign = env.CATALYST_ANCHOR_CAMPAIGN || PILOT_ANCHOR_CAMPAIGN;
@@ -566,5 +567,5 @@ export async function installChildAcquisitionAccounting(env = process.env) {
   if (!fs.existsSync(resolved) || !fs.lstatSync(resolved).isFile()) fail("ANCHOR_ACCOUNTING_MODULE_MISSING");
   const accounting = await import(pathToFileURL(resolved).href);
   if (typeof accounting.installAcquisitionAccounting !== "function") fail("ANCHOR_ACCOUNTING_MODULE_INVALID");
-  return accounting.installAcquisitionAccounting({ ledgerPath, campaign });
+  return accounting.installAcquisitionAccounting({ ledgerPath, campaign, ...(requireOwnedFullAttempt ? { requireOwnedFullAttempt: true } : {}) });
 }

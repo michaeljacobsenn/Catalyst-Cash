@@ -162,3 +162,60 @@ export async function runCurrent884OriginalStartupTest({ context: c, config, env
     nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, captureAllowed: false,
     counted: false, operationalAuthorization: false };
 }
+
+/** One original FULL diagnostic. Always stops before assembly, signing, registration or scoped work. */
+export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation }) {
+  assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
+  assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalFullTest, true);
+  const { prepareOriginalPilotTestFullEnvironment, inspectOriginalPilotTestFullEnvironment } = await import("../freshness-pilot-environment.mjs");
+  const { preparePilotK1ObservedTestChallenge, inspectPilotTestDayOwnership } = await import("../freshness-pilot-day-state.mjs");
+  const { renewConfiguredPilotAnchor } = await import("../freshness-pilot-anchor-renewal.mjs");
+  const beforeLedger = fs.readFileSync(config.ledgerPath), previousFull = await environment.latestPublishedFullAttemptId();
+  assert.deepEqual(await prepareOriginalPilotTestFullEnvironment(environment), { closed: true, executionAuthority: false, captureAllowed: false });
+  assert.equal(inspectOriginalPilotTestFullEnvironment(environment).phase, "FULL_CLOSED");
+  assert.equal(await environment.latestPublishedFullAttemptId(), previousFull);
+  const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
+    tupleDigest: sha256Canonical(c.tuple), authorityDigest: sha256Canonical({ scope: "TEST_ONLY", owner: config.ownerPrincipalId }),
+    floorDigest: sha256Canonical({ scope: "TEST_ONLY", epoch: config.ownerEpoch }), sourceWindowDigest: sha256Canonical(c.data.descriptor),
+    implementationCommit: c.tuple.implementation.commit, protectedContextDigest: c.contextDigest };
+  const prepared = await preparePilotK1ObservedTestChallenge({ config, qualification: {}, context, route: "DAILY" });
+  const presence = reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle });
+  const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+  const pinnedKeys = { [K1_TOUCHID_KEY_ID]: Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
+  const signed = await signCatalogEnvelope(prepared.challenge, { keyId: K1_TOUCHID_KEY_ID, privateKeyPkcs8 });
+  const dayOwnership = await claimPilotK1TestDay({ challengeHandle: prepared.challengeHandle, receiptBytes: canonicalCatalogJson(signed), pinnedKeys });
+  const journal = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  const witnesses = [path.join(journal, "cycle-days", civilDateOf(new Date()) + ".k1-attempt.json"),
+    path.join(journal, "k1-nonces", prepared.challenge.nonce + ".json"),
+    path.join(journal, "cycle-days", civilDateOf(new Date()) + ".claim.json")];
+  const witnessBytes = witnesses.map(file => fs.readFileSync(file));
+  const forbidden = () => { throw Error("FULL_DIAGNOSTIC_MUST_NOT_REACH_ASSEMBLY_REGISTER_OR_SCOPED"); };
+  const receipt = await runRecordedPilotDay({ config, qualification: {}, dayOwnership,
+    execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({ ledgerPath: config.ledgerPath,
+      allocation, recordProgress, civilDate, renewAnchor: async () => {
+        const outcome = await renewConfiguredPilotAnchor({ root, environment, dayOwnership,
+          supervisor: c.anchor.nativeAssembly.supervisor, qualification: {}, expectedConfigSha256: config.configSha256 });
+        assert.equal(outcome.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD", JSON.stringify(outcome));
+        throw Object.assign(new Error("K1_TEST_FULL_DIAGNOSTIC_HELD"), { code: "K1_TEST_FULL_DIAGNOSTIC_HELD" });
+      }, registerAnchor: forbidden, runScoped: forbidden }) });
+  assert.equal(receipt.code, 78); assert.equal(receipt.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
+  assert.equal(receipt.counted, false); assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
+  const outcome = inspectOriginalPilotTestFullEnvironment(environment), result = outcome.result;
+  assert.equal(outcome.phase, "FULL_SPENT"); assert.equal(result.status, "DIAGNOSTIC_RETAINED_HELD");
+  assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
+  assert.equal(result.sqlAndFilesExact, false); assert.equal(result.retentionObserved, true);
+  assert.equal(result.ownerClosed, true); assert.ok(result.appendedStarts >= 2 && result.appendedStarts <= 4);
+  assert.throws(() => inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification: {}, route: "DAILY" }));
+  await assert.rejects(() => environment.captureAttempt(dayOwnership));
+  assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }));
+  assert.deepEqual(fs.readFileSync(config.ledgerPath).subarray(0, beforeLedger.length), beforeLedger);
+  witnesses.forEach((file, index) => assert.deepEqual(fs.readFileSync(file), witnessBytes[index]));
+  const diagnosticFile = path.join(c.root, "original-full-TEST-diagnostic.json");
+  fs.writeFileSync(diagnosticFile, JSON.stringify(result) + "\n", { flag: "wx", mode: 0o600 });
+  return { stoppedAt: receipt.stoppedAt, diagnosticFile, attemptId: result.attemptId, runOverlay: result.runOverlay,
+    sqlAndFilesExact: false, retentionObserved: true, ownerClosed: true, appendedStarts: result.appendedStarts,
+    durableIntentAndNonceRetained: presence.durablyConsumed, repeatedOwnerRefused: true, repeatedCaptureRefused: true,
+    nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, captureAllowed: false,
+    counted: false, operationalAuthorization: false };
+}

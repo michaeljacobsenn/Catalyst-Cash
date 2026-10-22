@@ -11,6 +11,8 @@ import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
+import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
+import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -576,7 +578,7 @@ export async function runPilotTestObservedCapture(handle, environment) {
   try {
     verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
     const original = await import("./freshness-pilot-environment.mjs");
-    if (!original.isOriginalPilotTestStartupCapture(capture)) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+    if (!original.isOriginalPilotTestStartupCapture(capture) && !original.isOriginalPilotTestFullCapture(capture)) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     return await capture(handle);
   }
   finally { closePilotTestDayOwnership(handle); }
@@ -658,6 +660,148 @@ export async function completePilotK1OriginalStartup(handle, binding, request, r
     return Object.freeze({ type: "original-failed-startup-TEST-comparison", status: "VALIDATED_HELD", attemptId: frame.attempt.attemptId,
       appendedStarts: 0, sqlAndFilesExact: true, ownerClosed: true, executionAuthority: false, captureAllowed: false, counted: false });
   } finally { closePilotTestDayOwnership(handle); }
+}
+
+// One original TEST owner and request identity; diagnostics never advance its managed baseline.
+const fullDiagnosticRequests = new WeakMap();
+export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
+  const owner = liveOwner(handle);
+  try {
+    verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
+    if (!owner.observedPreclaim?.logicalState || !owner.cycleConsumed || !owner.anchorClaimSha256) fail("DAY_K1_PHASE_INVALID");
+    owner.observedPhase = "FULL_DIAGNOSTIC_ATTEMPTED";
+    const original = await import("./freshness-pilot-environment.mjs"), metadata = original.inspectOriginalPilotTestFullBinding(binding);
+    const prefix = k1Ledger(owner.config);
+    if (json(owner.config) !== json(metadata.config) || metadata.config.signingPath !== "K1_SUPERVISED"
+      || owner.observedPreclaim.files.get(path.join(owner.config.stateRoot, "catalog-control.sqlite"))?.sha256 !== metadata.databaseSha256
+      || hash(prefix) !== owner.value.k1.ownedContext.ledgerPrefixSha256
+      || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
+      || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_FULL_BINDING_CHANGED");
+    const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+    verifyK1ManagedBaseline(observedOwnerContext(owner));
+    if (logical.logicalStateSha256 !== owner.observedPreclaim.logicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
+    validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+    const request = Object.freeze({ schemaVersion: 1, domain: "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY",
+      runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
+      ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
+      runOverlay: metadata.runOverlay, openingStarts: metadata.openingStarts });
+    const probe = { handle, owner, binding, request, prefix, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+    fullDiagnosticRequests.set(request, probe); owner.fullDiagnostic = probe;
+    return request;
+  } catch (error) { closePilotTestDayOwnership(handle); throw error; }
+}
+function originalFullDiagnosticProbe(request) {
+  const probe = fullDiagnosticRequests.get(request);
+  if (!probe || liveOwner(probe.handle) !== probe.owner || probe.owner.fullDiagnostic !== probe
+    || probe.owner.observedPhase !== "FULL_DIAGNOSTIC_ATTEMPTED") fail("DAY_K1_FULL_REQUEST_REFUSED");
+  validateK1PresenceChallenge(probe.owner.value.k1.challenge, new Date());
+  if (Math.abs(Date.now() - probe.wall - Number(process.hrtime.bigint() - probe.monotonic) / 1e6) > 1000
+    || json(k1Identity(probe.owner.config)) !== json(probe.owner.value.k1.ownedContext.identity)) fail("DAY_K1_FULL_CONTEXT_CHANGED");
+  return probe;
+}
+/** Consumes one private original request before dispatch; no returned execution permission. */
+export function assertPilotK1OriginalFullLaunch(request) {
+  const probe = originalFullDiagnosticProbe(request);
+  if (probe.dispatched) fail("DAY_K1_FULL_LAUNCH_REUSED");
+  probe.dispatched = true;
+}
+/** Fixed launcher-internal observation. A returned undefined value is not an execution permit. */
+export async function observePilotK1OriginalFullRetention(request, message, childPid) {
+  const probe = originalFullDiagnosticProbe(request), owner = probe.owner;
+  try {
+    if (probe.pause !== null) fail("DAY_K1_FULL_PAUSE_REUSED");
+    probe.pause = { attempted: true };
+    const frame = k1Data(message, ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
+      "runOverlay", "pausedAt", "executionAuthority"]);
+    const wall = Date.now();
+    if (frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST" || frame.nonce !== request.nonce
+      || frame.pid !== childPid || frame.ppid !== process.pid || !Number.isSafeInteger(childPid) || childPid < 1
+      || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(frame.attemptId)
+      || frame.atRestRuntimeRootHash !== request.runtimeRootHash || json(frame.runOverlay) !== json(request.runOverlay)
+      || frame.executionAuthority !== false || typeof frame.pausedAt !== "string"
+      || !Number.isFinite(Date.parse(frame.pausedAt)) || new Date(frame.pausedAt).toISOString() !== frame.pausedAt
+      || Date.parse(frame.pausedAt) < probe.wall || wall - Date.parse(frame.pausedAt) < 0
+      || wall - Date.parse(frame.pausedAt) > 10000) fail("DAY_K1_FULL_PAUSE_REFUSED");
+    const ledger = k1Ledger(owner.config), files = k1ManagedInventory(owner.config.stateRoot);
+    assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attemptId,
+      startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
+    const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
+    // The original reader's TEMP cleanup has finished before these whole-inventory checks.
+    if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+      || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
+    originalFullDiagnosticProbe(request);
+    probe.pause = { frame, logical, files, ledgerSha256: hash(ledger), observedAt: new Date().toISOString() };
+  } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
+}
+/** Retains observations only; complete SQL/files modeling remains mandatory before any owner continuation. */
+export async function completePilotK1OriginalFull(handle, binding, request, result) {
+  const probe = originalFullDiagnosticProbe(request), owner = liveOwner(handle);
+  try {
+    if (probe.handle !== handle || probe.binding !== binding || !probe.pause?.logical) fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
+    const frame = k1Data(result?.fullFrame, ["schemaVersion", "type", "nonce", "pid", "ppid", "atRestRuntimeRootHash",
+      "runOverlay", "attempt", "namespace", "trace", "diagnosticError", "accounting", "ledgerClosed", "released",
+      "retentionAcknowledgments", "completedAt", "executionAuthority", "captureAllowed", "counted"]);
+    if (result.status !== 4 || result.signal !== null || result.timedOut || result.spawnFailed || result.proofError
+      || result.fullProtocolError || result.settlementUnknown || result.fullPauseCount !== 1 || result.fullFrameCount !== 1
+      || frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST" || frame.nonce !== request.nonce
+      || frame.pid !== result.pid || frame.ppid !== process.pid || frame.atRestRuntimeRootHash !== request.runtimeRootHash
+      || json(frame.runOverlay) !== json(request.runOverlay) || frame.attempt?.attemptId !== probe.pause.frame.attemptId
+      || frame.namespace !== path.join(owner.config.stateRoot, "artifacts", "inflight", frame.attempt.attemptId)
+      || frame.diagnosticError !== null || frame.ledgerClosed !== true || frame.released !== true
+      || frame.retentionAcknowledgments !== 1 || frame.executionAuthority !== false || frame.captureAllowed !== false || frame.counted !== false)
+      fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
+    const accounting = k1Data(frame.accounting, ["phase", "fullAttemptId", "attributionId", "appendedStarts", "executionAuthority"]);
+    if (accounting.phase !== "CLOSED" || accounting.fullAttemptId !== frame.attempt.attemptId
+      || accounting.attributionId !== frame.attempt.attemptId.slice(5).replaceAll("-", "")
+      || accounting.executionAuthority !== false || !Number.isSafeInteger(accounting.appendedStarts)
+      || accounting.appendedStarts < 2 || accounting.appendedStarts > 4) fail("DAY_K1_FULL_ACCOUNTING_REFUSED");
+    if (!Array.isArray(frame.trace) || frame.trace.length > 256 || Buffer.byteLength(JSON.stringify(frame.trace)) > 2 * 1024 * 1024
+      || frame.trace.some((row, index) => row.index !== index || row.completed !== true)) fail("DAY_K1_FULL_TRACE_REFUSED");
+    const proof = k1Data(result.proof, ["schemaVersion", "type", "installedAt", "pid", "ledgerPath", "campaign",
+      "accountingModule", "maximumStarts", "openingStarts", "capRefusals"]);
+    const time = value => {
+      if (typeof value !== "string" || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)
+        fail("DAY_K1_FULL_CLOCK_REFUSED");
+      return Date.parse(value);
+    };
+    const begins = frame.trace.filter(row => row.method === "beginAttempt");
+    const begin = begins.length === 1 ? begins[0] : null;
+    const input = k1Data(begin?.arguments?.[0], ["runKind", "epoch", "sourceIds"]);
+    const attempt = k1Data(frame.attempt, ["attemptId", "runKind", "epoch", "startedAt", "registryHash", "surfaceHash", "registrySourceCount", "scopedSourceCount"]);
+    const times = [probe.wall, time(proof.installedAt), time(attempt.startedAt), time(probe.pause.frame.pausedAt), time(frame.completedAt), Date.now()];
+    if (times.some((at, i) => i > 0 && at < times[i - 1]) || proof.schemaVersion !== 1 || proof.type !== "anchor-child-accounting-proof"
+      || proof.pid !== result.pid || proof.ledgerPath !== request.ledgerPath || proof.campaign !== "pilot-record-anchor-capture"
+      || proof.accountingModule !== path.join(request.runtimeRoot, "lib/acquisition-grant-ledger.mjs")
+      || proof.maximumStarts !== 4 || proof.openingStarts !== request.openingStarts || !Array.isArray(proof.capRefusals)
+      || proof.capRefusals.length !== 0 || !begin || begin.arguments.length !== 1 || begin.uuids?.length !== 1
+      || attempt.attemptId !== "full-" + begin.uuids[0] || begin.clocks?.length !== 1 || begin.clocks[0] !== attempt.startedAt
+      || json(begin.returned) !== json(attempt) || input.runKind !== "FULL" || attempt.runKind !== "FULL"
+      || input.epoch !== attempt.startedAt.slice(0, 10) || attempt.epoch !== input.epoch
+      || !Array.isArray(input.sourceIds) || json([...input.sourceIds].sort()) !== json([...request.sourceIds].sort())
+      || attempt.registrySourceCount !== 2 || attempt.scopedSourceCount !== 2
+      || !/^[a-f0-9]{64}$/.test(attempt.registryHash) || !/^[a-f0-9]{64}$/.test(attempt.surfaceHash))
+      fail("DAY_K1_FULL_PROOF_REFUSED");
+    const observations = frame.trace.filter(row => row.method === "recordObservation");
+    if (observations.length !== 2 || new Set(observations.map(row => row.arguments?.[1]?.sourceId)).size !== 2
+      || observations.some(row => !request.sourceIds.includes(row.arguments?.[1]?.sourceId))) fail("DAY_K1_FULL_TRACE_REFUSED");
+    const ledger = k1Ledger(owner.config), files = k1ManagedInventory(owner.config.stateRoot);
+    assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attempt.attemptId,
+      startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] });
+    if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
+    const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+    if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+      || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
+    for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(path.join(owner.config.stateRoot, "catalog-control.sqlite") + suffix))
+      fail("DAY_K1_FULL_DATABASE_NOT_CLOSED");
+    if (fs.existsSync(path.join(owner.config.stateRoot, ".run-lock"))) fail("DAY_K1_FULL_LOCK_RETAINED");
+    originalFullDiagnosticProbe(request);
+    return Object.freeze({ type: "original-full-TEST-diagnostics", status: "DIAGNOSTIC_RETAINED_HELD",
+      atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: request.runOverlay, attemptId: frame.attempt.attemptId,
+      appendedStarts: accounting.appendedStarts, retentionObserved: true, ownerClosed: true, sqlAndFilesExact: false,
+      executionAuthority: false, captureAllowed: false, counted: false, diagnostic: { request, frame, proof: result.proof,
+        logicalBefore: owner.observedPreclaim.logicalState, logicalAtRetention: probe.pause.logical, logicalAfter: logical,
+        filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files] } });
+  } finally { fullDiagnosticRequests.delete(request); closePilotTestDayOwnership(handle); }
 }
 
 export function assertPilotTestObservedCapturePhase(handle) {

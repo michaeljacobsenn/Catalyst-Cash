@@ -236,6 +236,10 @@ if (c.role === "scoped-driver") {
       const { runCurrent884OriginalStartupTest } = await import("./test-helpers/current884-connected-day.mjs");
       const result = await runCurrent884OriginalStartupTest({ context: c, config, environment, root, allocation: descriptor.acceptance });
       console.log("CURRENT884_ORIGINAL_STARTUP_TEST " + JSON.stringify(result));
+    } else if (a.originalFullTest === true) {
+      const { runCurrent884OriginalFullTest } = await import("./test-helpers/current884-connected-day.mjs");
+      const result = await runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation: descriptor.acceptance });
+      console.log("CURRENT884_ORIGINAL_FULL_TEST " + JSON.stringify(result));
     } else {
     let renewal;
     const renew = async (dayOwnership = null) => {
@@ -381,9 +385,17 @@ if (c.role === "scoped-driver") {
   } catch (error) {
     const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{1,100}$/.test(error.code) ? error.code : "ORIGINAL_NATIVE_ASSEMBLY_REFUSED";
     const messages = String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [];
+    let afterStarts = null;
+    try {
+      if (a.originalFullTest === true && fs.existsSync(path.join(c.root, "native-anchor-child-ticket.json"))) {
+        const { verifyCurrent884OriginalFullTestLedgerContinuity } = await import("./test-helpers/current884-test-ledger-continuity.mjs");
+        const ticket = JSON.parse(fs.readFileSync(path.join(c.root, "native-anchor-child-ticket.json")));
+        afterStarts = verifyCurrent884OriginalFullTestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt,
+          openingStarts: JSON.parse(ticket.fullRequest).openingStarts }).starts;
+      } else afterStarts = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts;
+    } catch { messages.push("TEST_CONTINUITY_UNAVAILABLE"); }
     console.log("CURRENT884_NATIVE_ASSEMBLY_REFUSED " + JSON.stringify({ stoppedAt: code, codes: [...new Set(messages)],
-      beforeStarts: before.starts, afterStarts: verifyCurrent884TestLedgerContinuity({ root: c.root,
-        fixtureAt: c.data.descriptor.fixtureAt }).starts, authorizedStarts: 0, counted: false, G3Qualified: false }));
+      beforeStarts: before.starts, afterStarts, authorizedStarts: 0, counted: false, G3Qualified: false }));
     process.exitCode = 78;
   } finally { environment?.close(); }
 } else {

@@ -44,7 +44,7 @@ import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpe
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 
-const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap();
+const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap(), fullBindings = new WeakMap();
 export function inspectOriginalPilotTestStartupBinding(binding) {
   const state = startupBindings.get(binding);
   if (!state || !["CLOSED", "STARTUP_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_STARTUP_BINDING_REQUIRED");
@@ -90,6 +90,56 @@ export async function prepareOriginalPilotTestStartupEnvironment(environment) {
     return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
   } catch (error) {
     try { state.ledger.close(); } finally { state.phase = "PREPARATION_REFUSED"; }
+    throw error;
+  }
+}
+
+export function inspectOriginalPilotTestFullBinding(binding) {
+  const state = fullBindings.get(binding);
+  if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
+  return state.metadata;
+}
+export function isOriginalPilotTestFullCapture(capture) {
+  return originalCaptures.get(capture)?.phase === "FULL_CLOSED";
+}
+export function inspectOriginalPilotTestFullEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state) fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, executionAuthority: false, captureAllowed: false });
+}
+export async function prepareOriginalPilotTestFullEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state || state.phase !== "OPEN") fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  const stable = ownership.assertPilotTestDayConfinement(state.config, {});
+  if (stable.signingPath !== "K1_SUPERVISED" || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
+    || state.launch?.preloadByArgument !== true || (state.launch?.commandPrefix?.length ?? 0) !== 0
+    || !state.descriptor.runtime.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || fs.realpathSync(state.descriptor.runtime.root) !== state.descriptor.runtime.root) fail("ORIGINAL_FULL_TEST_CONFINEMENT_REQUIRED");
+  state.phase = "FULL_PREPARATION_ATTEMPTED";
+  try {
+    const latestBefore = runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();
+    const sourceIds = registeredSources(state.ledger).map(source => source.sourceId).sort();
+    if (sourceIds.length !== 2 || new Set(sourceIds).size !== 2) fail("ORIGINAL_FULL_SOURCE_SCOPE_REFUSED");
+    state.ledger.close();
+    const database = path.join(stable.stateRoot, "catalog-control.sqlite");
+    for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(database + suffix)) fail("ORIGINAL_FULL_DATABASE_NOT_CLOSED");
+    if (fs.existsSync(path.join(stable.stateRoot, ".run-lock"))) fail("ORIGINAL_FULL_LOCK_PRESENT");
+    const observed = await inspectPilotReadonlySnapshot(stable.stateRoot, ({ db }) => ({
+      latest: runtimeLedgerQueries({ db }).latestPublishedFullAttemptId(),
+      sourceIds: db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map(row => row.source_id),
+    }));
+    if (observed.value.latest !== latestBefore || JSON.stringify(observed.value.sourceIds) !== JSON.stringify(sourceIds))
+      fail("ORIGINAL_FULL_CLOSED_METADATA_CHANGED");
+    state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
+      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), latestBefore,
+      databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
+    const { originalFullTestRunOverlay } = await import("./freshness-k1-original-full-preload.mjs");
+    state.metadata = Object.freeze({ ...state.metadata, runOverlay: originalFullTestRunOverlay(fs.readFileSync(path.join(state.metadata.runtimeRoot, "run.mjs"))).descriptor });
+    state.binding = Object.freeze({}); fullBindings.set(state.binding, state); state.phase = "FULL_CLOSED";
+    return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+  } catch (error) {
+    try { state.ledger.close(); } finally { state.phase = "FULL_PREPARATION_REFUSED"; }
     throw error;
   }
 }
@@ -373,18 +423,19 @@ export function productionCaptureCommand({ descriptor, config }) {
 export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch = null }) {
   const runtimeRoot = descriptor.runtime.root, state = { descriptor, config, ledger, journalRoot, launch, phase: "OPEN" };
   const capture = async (dayOwnership = null) => {
+    const fullTest = state.phase === "FULL_CLOSED";
     const closedTest = state.phase !== "OPEN";
-    if (closedTest && state.phase !== "CLOSED" || !closedTest && dayOwnership !== null)
+    if (closedTest && !["CLOSED", "FULL_CLOSED"].includes(state.phase) || !closedTest && dayOwnership !== null)
       fail("ORIGINAL_STARTUP_CONNECTION_HELD");
     let ownership = null, request = null;
     if (closedTest) {
-      state.phase = "STARTUP_ATTEMPTED";
+      state.phase = fullTest ? "FULL_ATTEMPTED" : "STARTUP_ATTEMPTED";
       ownership = await import("./freshness-pilot-day-state.mjs");
     }
     try {
       const latestBefore = closedTest ? state.metadata.latestBefore : runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
       const proofPath = path.join(journalRoot, "accounting-proof-" + new Date().toISOString().replace(/[:.]/gu, "") + "-" + crypto.randomUUID().slice(0, 8) + ".json");
-      if (closedTest) request = await ownership.preparePilotK1OriginalStartup(dayOwnership, state.binding, proofPath);
+      if (closedTest) request = await (fullTest ? ownership.preparePilotK1OriginalFull : ownership.preparePilotK1OriginalStartup)(dayOwnership, state.binding, proofPath);
       fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
       const inherited = { ...process.env, ...(launch?.environment ?? {}) };
       for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
@@ -392,17 +443,17 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
         runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath, proofPath,
         entry: path.join(runtimeRoot, "run.mjs"), args: [...productionCaptureCommand({ descriptor, config })],
         watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
-        cwd: runtimeRoot, timeoutMs: closedTest ? 30_000 : descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
+        cwd: runtimeRoot, timeoutMs: closedTest && !fullTest ? 30_000 : descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
         preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
-        ...(request ? { originalStartupTest: request } : {}),
+        ...(request ? fullTest ? { originalFullTest: request } : { originalStartupTest: request } : {}),
       })();
       if (closedTest) {
-        state.result = await ownership.completePilotK1OriginalStartup(dayOwnership, state.binding, request, result);
-        fail("K1_TEST_STARTUP_HELD");
+        state.result = await (fullTest ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
+        fail(fullTest ? "K1_TEST_FULL_DIAGNOSTIC_HELD" : "K1_TEST_STARTUP_HELD");
       }
       return normalizePilotCaptureResult(result, { ledger, latestBefore });
     } finally {
-      if (closedTest) { ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = "STARTUP_SPENT"; }
+      if (closedTest) { ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = fullTest ? "FULL_SPENT" : "STARTUP_SPENT"; }
     }
   };
   originalCaptures.set(capture, state);
@@ -669,7 +720,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
       captureAttempt,
       latestPublishedFullAttemptId: () => {
         const state = originalCaptures.get(captureAttempt);
-        if (state?.phase === "CLOSED") return state.metadata.latestBefore;
+        if (state?.phase === "CLOSED" || state?.phase === "FULL_CLOSED") return state.metadata.latestBefore;
         if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
         return queries.latestPublishedFullAttemptId();
       },
