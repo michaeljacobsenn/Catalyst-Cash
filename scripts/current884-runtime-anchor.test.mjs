@@ -488,7 +488,8 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     assert.equal(result.status, 0, result.stdout + result.stderr); assert.ok(line, result.stdout + result.stderr);
     const evidence = JSON.parse(line.slice("CURRENT884_ORIGINAL_FULL_TEST ".length));
     assert.equal(evidence.diagnosticFile, path.join(root, "original-full-TEST-diagnostic.json"));
-    const bytes = fs.readFileSync(evidence.diagnosticFile);
+    const { current884FullPublicDiagnostic } = await import("./test-helpers/current884-full-public-diagnostic.mjs");
+    const bytes = current884FullPublicDiagnostic(fs.readFileSync(evidence.diagnosticFile));
     const { scanGeneratedContent } = await import("./scan-generated-content.mjs");
     scanGeneratedContent("original-full-TEST-diagnostic.json", bytes.toString("utf8"));
     const output = process.env.CURRENT884_ORIGINAL_FULL_DIAGNOSTIC_OUTPUT;
