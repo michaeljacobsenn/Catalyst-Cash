@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inspectPilotReadonlySnapshot, inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
+import { inspectPilotReadonlySnapshot, inspectPilotReadonlyLogicalState, inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 let root, file, writer;
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const tree = () => fs.readdirSync(root).sort().map(name => {
@@ -161,5 +161,67 @@ describe("C133 independent metadata-bound correction", () => {
     await expect(inspectPilotReadonlyLogicalState(root)).rejects.toThrow("LOGICAL_METADATA_TOO_LARGE");
     expect(schemaBodies).toBe(kind === "column-default" ? 1 : 0);
     expect(columnBodies).toBe(0); expect(tree()).toEqual(before);
+  });
+});
+
+
+describe("C148 independently observed retention DB/WAL/SHM facts", () => {
+  const wal = () => {
+    writer.exec("PRAGMA journal_mode=WAL; INSERT INTO marker VALUES('retention-boundary')");
+    for (const name of fs.readdirSync(root)) fs.chmodSync(path.join(root, name), 0o600);
+  };
+  it("reports actual original sidecar sizes and identity while opening SQLite only on TEMP copies", async () => {
+    wal(); const before = tree(), originalPrepare = DatabaseSync.prototype.prepare, opened = [];
+    vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (...args) { opened.push(this.location()); return originalPrepare.apply(this, args); });
+    const result = await inspectPilotReadonlyRetentionBoundary(root);
+    for (const [name, suffix] of [["database", ""], ["wal", "-wal"], ["shm", "-shm"]]) {
+      const stat = fs.lstatSync(file + suffix, { bigint: true }), value = result.databaseSnapshot.sourceFiles[name];
+      expect(value.byteLength).toBe(Number(stat.size)); expect(value.identity.ino).toBe(String(stat.ino));
+      expect(value.sha256).toBe(hash(fs.readFileSync(file + suffix))); expect(Object.isFrozen(value.identity)).toBe(true);
+    }
+    expect(opened.length).toBeGreaterThan(0); expect(opened.every(p => p !== file && !p.startsWith(root + path.sep))).toBe(true);
+    expect(result.logicalState.tables.find(t => t.name === "marker").rows.length).toBe(2);
+    expect(result).toMatchObject({ executionAuthority: false, claimAllowed: false, transitionAllowed: false, liveCurrentnessQualified: false });
+    expect(tree()).toEqual(before);
+  });
+  it("observes a closed database with both sidecars absent without creating them", async () => {
+    writer.close(); writer = null; const before = tree();
+    const result = await inspectPilotReadonlyRetentionBoundary(root);
+    expect(result.databaseSnapshot.sourceFiles.wal).toBeNull(); expect(result.databaseSnapshot.sourceFiles.shm).toBeNull();
+    expect(tree()).toEqual(before);
+  });
+  it.each(["shm-only", "wal-only"])("refuses an unpaired %s sidecar without repairing it", async kind => {
+    writer.close(); writer = null;
+    fs.writeFileSync(file + (kind === "shm-only" ? "-shm" : "-wal"), Buffer.alloc(32), { flag: "wx", mode: 0o600 });
+    const before = tree(); await expect(inspectPilotReadonlyRetentionBoundary(root)).rejects.toThrow("SQLITE_SIDECARS_UNPAIRED");
+    expect(tree()).toEqual(before);
+  });
+  it.each(["public", "symlink", "hardlink"])("refuses %s SHM before any private SQL inspection", async kind => {
+    wal(); const shm = file + "-shm", retained = shm + ".retained";
+    if (kind === "public") fs.chmodSync(shm, 0o644);
+    if (kind === "symlink") { fs.renameSync(shm, retained); fs.symlinkSync(retained, shm); }
+    if (kind === "hardlink") fs.linkSync(shm, retained);
+    const before = tree(), sql = vi.spyOn(DatabaseSync.prototype, "prepare");
+    try { await expect(inspectPilotReadonlyRetentionBoundary(root)).rejects.toThrow("PRIVATE_REGULAR_FILE_REQUIRED"); expect(sql).not.toHaveBeenCalled(); expect(tree()).toEqual(before); }
+    finally { if (kind === "symlink") { fs.unlinkSync(shm); fs.renameSync(retained, shm); } if (kind === "hardlink") fs.unlinkSync(retained); fs.chmodSync(shm, 0o600); }
+  });
+  it.each(["bytes", "identity", "size"])("refuses SHM %s drift during isolated inspection", async kind => {
+    wal(); const shm = file + "-shm", retained = shm + ".retained", original = fs.readFileSync(shm);
+    const prepare = DatabaseSync.prototype.prepare; let mutated = false;
+    vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (...args) {
+      if (!mutated && this.location() !== file) {
+        mutated = true;
+        if (kind === "identity") { fs.renameSync(shm, retained); fs.writeFileSync(shm, original, { flag: "wx", mode: 0o600 }); }
+        if (kind === "size") fs.truncateSync(shm, original.length - 1);
+        if (kind === "bytes") { const changed = Buffer.from(original); changed[changed.length - 1] ^= 1; fs.writeFileSync(shm, changed); }
+      }
+      return prepare.apply(this, args);
+    });
+    try { await expect(inspectPilotReadonlyRetentionBoundary(root)).rejects.toThrow("SOURCE_CHANGED"); expect(mutated).toBe(true); }
+    finally { if (kind === "identity") { fs.unlinkSync(shm); fs.renameSync(retained, shm); } else fs.writeFileSync(shm, original); }
+  });
+  it("preserves the existing diagnostic observation shape rather than adding retention authority", async () => {
+    wal(); const result = await inspectPilotReadonlySnapshot(root, () => "same API");
+    expect(result.observation.sourceFiles).toBeUndefined(); expect(result.value).toBe("same API");
   });
 });

@@ -33,19 +33,21 @@ function read(file, optional = false) {
     return { bytes, stat: after, sha256: digest(bytes) };
   } finally { fs.closeSync(fd); }
 }
-function capture(root) {
+function capture(root, retentionBoundary = false) {
   const directory = rootStat(root), file = path.join(root, "catalog-control.sqlite");
   // A rollback journal needs its writer/recovery owner. Diagnostics must never recover it.
   if (fs.lstatSync(file + "-journal", { throwIfNoEntry: false })) fail("JOURNAL_REQUIRES_RECONCILIATION");
   const database = read(file), wal = read(file + "-wal", true);
+  const shm = retentionBoundary ? read(file + "-shm", true) : null;
+  if (retentionBoundary && Boolean(wal) !== Boolean(shm)) fail("SQLITE_SIDECARS_UNPAIRED");
   if (database.bytes.length < 100 || database.bytes.subarray(0, 16).toString() !== "SQLite format 3\0")
     fail("SQLITE_HEADER_REQUIRED");
   if (!sameStat(directory, rootStat(root))) fail("SOURCE_CHANGED");
-  return { directory, database, wal };
+  return { directory, database, wal, ...(retentionBoundary ? { shm } : {}) };
 }
 function assertSame(a, b) {
   if (!sameStat(a.directory, b.directory)) fail("SOURCE_CHANGED");
-  for (const name of ["database", "wal"]) {
+  for (const name of ["database", "wal", ...(Object.hasOwn(a, "shm") ? ["shm"] : [])]) {
     if (Boolean(a[name]) !== Boolean(b[name]) || (a[name]
       && (!sameStat(a[name].stat, b[name].stat) || !a[name].bytes.equals(b[name].bytes)))) fail("SOURCE_CHANGED");
   }
@@ -56,10 +58,10 @@ function assertSame(a, b) {
  * Artifacts stay under the original stateRoot for the unchanged native verifying readers.
  * No result is a capability, native-ledger brand, live currentness or signing permission.
  */
-export async function inspectPilotReadonlySnapshot(stateRoot, inspect) {
+async function inspectSnapshot(stateRoot, inspect, retentionBoundary = false) {
   if (typeof inspect !== "function") fail("TRUSTED_INSPECTOR_REQUIRED");
-  const before = capture(stateRoot);
-  assertSame(before, capture(stateRoot));
+  const before = capture(stateRoot, retentionBoundary);
+  assertSame(before, capture(stateRoot, retentionBoundary));
   const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "pilot-readonly-snapshot-"));
   fs.chmodSync(temporary, 0o700);
   let db;
@@ -67,21 +69,30 @@ export async function inspectPilotReadonlySnapshot(stateRoot, inspect) {
     const file = path.join(temporary, "catalog-control.sqlite");
     fs.writeFileSync(file, before.database.bytes, { mode: 0o600, flag: "wx" });
     if (before.wal) fs.writeFileSync(file + "-wal", before.wal.bytes, { mode: 0o600, flag: "wx" });
-    assertSame(before, capture(stateRoot));
+    assertSame(before, capture(stateRoot, retentionBoundary));
     db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
     db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
     if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok") fail("SQLITE_SNAPSHOT_INVALID");
     const value = await inspect(Object.freeze({ db, stateRoot }));
-    assertSame(before, capture(stateRoot));
+    assertSame(before, capture(stateRoot, retentionBoundary));
     return Object.freeze({ value, observation: Object.freeze({
       type: "pilot-readonly-database-snapshot", databaseSha256: before.database.sha256,
-      walSha256: before.wal?.sha256 ?? null, executionAuthority: false, claimAllowed: false,
+      walSha256: before.wal?.sha256 ?? null,
+      ...(retentionBoundary ? { sourceFiles: Object.freeze(Object.fromEntries(["database", "wal", "shm"].map(name => {
+        const source = before[name];
+        return [name, source ? Object.freeze({ byteLength: source.bytes.length, sha256: source.sha256,
+          identity: Object.freeze(Object.fromEntries(["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"]
+            .map(key => [key, String(source.stat[key])]))) }) : null];
+      }))) } : {}), executionAuthority: false, claimAllowed: false,
       liveCurrentnessQualified: false,
     }) });
   } finally {
     try { db?.close(); } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
   }
 }
+
+/** Existing diagnostic API keeps its original DB/WAL-only observation shape. */
+export function inspectPilotReadonlySnapshot(stateRoot, inspect) { return inspectSnapshot(stateRoot, inspect); }
 
 const quoteSqlIdentifier = value => '"' + value.replaceAll('"', '""') + '"';
 const freezeLogical = value => {
@@ -174,4 +185,15 @@ export async function inspectPilotReadonlyLogicalState(stateRoot) {
   return freezeLogical({ type: "pilot-readonly-logical-state-observation", logicalState, logicalStateSha256,
     databaseSnapshot: result.observation, executionAuthority: false, claimAllowed: false,
     transitionAllowed: false, liveCurrentnessQualified: false });
+}
+
+/** Read-only facts only. Caller must authenticate the original paused child, phase and zero-pruning branch.
+ * No original SHM is opened through SQLite, copied to TEMP, repaired or checkpointed.
+ * Stable DB/WAL/SHM bytes are checked across the existing isolated complete logical inspection.
+ */
+export async function inspectPilotReadonlyRetentionBoundary(stateRoot) {
+  const result = await inspectSnapshot(stateRoot, ({ db }) => logicalDatabase(db), true);
+  return freezeLogical({ type: "pilot-readonly-retention-boundary-observation", logicalState: result.value,
+    logicalStateSha256: digest(JSON.stringify(result.value)), databaseSnapshot: result.observation,
+    executionAuthority: false, claimAllowed: false, transitionAllowed: false, liveCurrentnessQualified: false });
 }

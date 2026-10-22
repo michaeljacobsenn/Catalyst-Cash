@@ -89,7 +89,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-anchor-build.mjs": { algorithm: "sha256", encoding: "hex", digest: "f861523548c28c4246864efed9fb12f44669851b34713da9a23dfe96e80441bc" },
   "scripts/freshness-pilot-anchor-renewal.mjs": { algorithm: "sha256", encoding: "hex", digest: "3288f3b53e67608dabf8abb01e7499955ccd49e4eb519a7318c0c66a7b321ddb" },
   "scripts/freshness-pilot-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "21f864862e97dbd090d35b5c5323b178c8ee405f24a983ee32be3b223483ee1e" },
-  "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "b37f3a0d8ba17e8d4b025b1774868d31451d45a1f45e1050be187fca06df8c00" },
+  "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "162a1cdd59b23f68e9a269bb9a7d4888d1f01d549f690e9bfd366c00c553e5bf" },
   "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "bf8ef8abd69e6be16f7eaa05344acdff0d2ee94a41b3b04340a48f253635f593" },
   "scripts/freshness-pilot-environment-loader.mjs": { algorithm: "sha256", encoding: "hex", digest: "0dc7ea9c10eef390706acbb727a1ca853073311b852c29cb0e0cffa62c96db98" },
   "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "7b3ee0df53871587401383ce2dc73281e3a687a2efb21812d1e32cf6a203e44b" },
@@ -205,7 +205,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "bfe3bdec9b5cafe6e72933caef94678e8f85a2717a98df8d6e443ef65586a495";
+const SELF_SHA256 = "e6b49b13ded3defaa9ee3bcfdf07e2dd119633d36ce642596842e09a10163794";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
