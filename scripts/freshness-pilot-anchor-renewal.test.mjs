@@ -572,14 +572,20 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     } finally { refusal.mockRestore(); }
   }, 60_000);
 
-  it("a production run refuses K-2 role keys that are not pinned in reviewed code, whatever their label (review M1)", async () => {
+  it("production preclaim holds before capture and unpinned K-2 role keys refuse independently (review M1)", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(),
       roleKeysEnvironment: "PRODUCTION", activation: "ACTIVE",
       configOverrides: { environmentModule: path.join(tmp, "never-loaded.mjs"), environmentModuleSha256: "0".repeat(64) } });
     expect(PINNED_PRODUCTION_DELEGATION_ROLE_KEYS).toEqual([]);
     const outcome = await renewConfiguredPilotAnchor({ root: space.root, environment: space.environment });
-    expect(outcome).toMatchObject({ code: 78, stoppedAt: "DELEGATION_UNUSABLE", reason: "DELEGATION_ROLE_KEYS_NOT_PINNED" });
+    expect(outcome).toMatchObject({ code: 78, status: "REFUSED",
+      preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false, counted: false } });
+    expect(outcome.stoppedAt).toBe(outcome.preclaim.stoppedAt);
     expect(space.captures()).toBe(0);
+    expect(space.signerCalls).toEqual([]);
+    expect(fs.existsSync(path.join(space.journal, "cycle-days", civilDateOf(new Date()) + ".claim.json"))).toBe(false);
+    expect(() => renewalInternals.readRoleKeys(space.config.delegation.roleKeysFile, "PRODUCTION"))
+      .toThrow(expect.objectContaining({ code: "DELEGATION_ROLE_KEYS_NOT_PINNED" }));
 
     // Both directions of the pin, against a pinned set built from these very keys.
     const spki = (key) => crypto.createHash("sha256").update(crypto.createPublicKey(key.publicKeyPem)
