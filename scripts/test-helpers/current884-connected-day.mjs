@@ -210,6 +210,11 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
   assert.equal(result.sqlAndFilesExact, false); assert.equal(result.retentionObserved, true);
   assert.equal(result.ownerClosed, true); assert.ok(result.appendedStarts >= 2 && result.appendedStarts <= 4);
+  const begin = result.diagnostic.frame.trace.filter(row => row.method === "beginAttempt");
+  assert.equal(begin.length, 1); assert.equal(begin[0].uuids.length, 1);
+  assert.equal(result.attemptId, "full-" + begin[0].uuids[0]);
+  assert.equal(result.diagnostic.frame.accounting.phase, "CLOSED");
+  assert.equal(result.diagnostic.frame.accounting.fullAttemptId, result.attemptId);
   assert.throws(() => inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification: {}, route: "DAILY" }));
   await assert.rejects(() => environment.captureAttempt(dayOwnership));
   assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }));

@@ -182,11 +182,17 @@ export async function installK1TestOriginalFullProbe() {
         const returned = copy(value), bytes = Buffer.byteLength(JSON.stringify(returned));
         if (state.traceBytes + bytes > MAXIMUM_TRACE_BYTES) fail();
         state.traceBytes += bytes; entry.returned = returned; entry.completed = true;
-        if (name === "beginAttempt") { state.attempt = copy(value); state.accounting.bindOwnedFullAttempt(value.attemptId); }
+        if (name === "beginAttempt") state.attempt = copy(value);
         if (name === "begin") state.namespace = value;
         if (name === "failAttempt") refusal("ORIGINAL_FULL_FAILED");
       } catch (error) { refusal("ORIGINAL_OPERATION_OR_RETURN_REFUSED"); throw error; }
       finally { stack.pop(); if (owner && --owner.depth === 0) { this.clock = owner.clock; clockOwners.delete(this); } }
+      // Accounting takes its own UUID-bearing lock. It is outside the original operation's trace,
+      // but must finish before the original beginAttempt caller can publish or dispatch a START.
+      if (name === "beginAttempt") {
+        try { state.accounting.bindOwnedFullAttempt(value.attemptId); }
+        catch (error) { refusal("ACCOUNTING_BIND_REFUSED"); throw error; }
+      }
       return value;
     };
   }
