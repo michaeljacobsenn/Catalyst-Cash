@@ -45,6 +45,11 @@ beforeAll(async () => {
 afterAll(() => {
   setup?.cleanupGeneratedSources?.();
   if (!root) return;
+  if (originalFullTest) {
+    console.log("CURRENT884_FULL_PRIVATE_FIXTURE_RETAINED " + JSON.stringify({ root,
+      reason: "LOCAL_TEST_DIAGNOSTIC_RECOVERY_ONLY", exportQualified: false, counted: false }));
+    return; // Keep private TEST evidence available after scanner/refusal failures; never export credential files.
+  }
   fs.rmSync(root + "-forbidden.txt", { force: true });
   const unseal = directory => {
     fs.chmodSync(directory, 0o700);
