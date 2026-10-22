@@ -196,6 +196,10 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
       allocation, recordProgress, civilDate, renewAnchor: async () => {
         const outcome = await renewConfiguredPilotAnchor({ root, environment, dayOwnership,
           supervisor: c.anchor.nativeAssembly.supervisor, qualification: {}, expectedConfigSha256: config.configSha256 });
+        const code = value => typeof value === "string" && /^[A-Z][A-Z0-9_]{0,100}$/.test(value) ? value : null;
+        console.log("CURRENT884_FULL_DIAGNOSTIC_STOP " + JSON.stringify({ code: outcome.code, status: code(outcome.status),
+          stoppedAt: code(outcome.stoppedAt), reason: code(outcome.reason),
+          childObservation: inspectOriginalPilotTestFullEnvironment(environment).childObservation }));
         assert.equal(outcome.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD", JSON.stringify(outcome));
         throw Object.assign(new Error("K1_TEST_FULL_DIAGNOSTIC_HELD"), { code: "K1_TEST_FULL_DIAGNOSTIC_HELD" });
       }, registerAnchor: forbidden, runScoped: forbidden }) });

@@ -105,7 +105,8 @@ export function isOriginalPilotTestFullCapture(capture) {
 export function inspectOriginalPilotTestFullEnvironment(environment) {
   const state = originalEnvironments.get(environment);
   if (!state) fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
-  return Object.freeze({ phase: state.phase, result: state.result ?? null, executionAuthority: false, captureAllowed: false });
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, childObservation: state.childObservation ?? null,
+    executionAuthority: false, captureAllowed: false });
 }
 export async function prepareOriginalPilotTestFullEnvironment(environment) {
   const state = originalEnvironments.get(environment);
@@ -447,6 +448,18 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
         preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
         ...(request ? fullTest ? { originalFullTest: request } : { originalStartupTest: request } : {}),
       })();
+      if (fullTest) {
+        const codes = text => [...new Set(String(text ?? "").match(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]{3,80}\b/g) ?? [])].slice(0, 32);
+        const code = value => typeof value === "string" && /^[A-Z][A-Z0-9_]{0,100}$/.test(value) ? value : null;
+        const integer = value => Number.isSafeInteger(value) ? value : null;
+        state.childObservation = Object.freeze({ status: integer(result.status), signal: code(result.signal),
+          timedOut: result.timedOut === true, spawnFailed: result.spawnFailed === true, proofError: code(result.proofError),
+          fullProtocolError: code(result.fullProtocolError), fullPauseCount: integer(result.fullPauseCount),
+          fullFrameCount: integer(result.fullFrameCount), diagnosticError: code(result.fullFrame?.diagnosticError),
+          stdoutCodes: codes(result.stdout), stderrCodes: codes(result.stderr),
+          probeLocations: [...String(result.stderr ?? "").matchAll(/freshness-k1-original-full-preload\.mjs:(\d+):(\d+)/g)]
+            .slice(0, 8).map(match => [Number(match[1]), Number(match[2])]) });
+      }
       if (closedTest) {
         state.result = await (fullTest ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
         fail(fullTest ? "K1_TEST_FULL_DIAGNOSTIC_HELD" : "K1_TEST_STARTUP_HELD");
