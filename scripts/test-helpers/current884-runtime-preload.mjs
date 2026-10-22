@@ -1,5 +1,6 @@
 // Fixed source/runtime probe dispatcher. Actual watcher/G3 commands remain closed.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import http from "node:http";
@@ -21,7 +22,7 @@ import { current884AccountingSandboxProfile } from "./current884-accounting-cont
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
-  RUNTIME_ANCHOR_ENTRY, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs,
+  RUNTIME_ANCHOR_ENTRY, validateCurrent884OriginalStartupRequest, current884AnchorSandboxProfile, current884AnchorEnvironment, current884AnchorNodeArgs, current884AnchorCaptureArgs,
   current884ScopedNodeArgs, current884ScopedEnvironment, current884ScopedSandboxProfile } from "./current884-runtime-context.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -56,6 +57,15 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.counted !== false || c.root !== root || c.implementationRoot !== ROOT
   || c.entry !== (gateRole ? CURRENT341_SCOPED_GATE_ENTRY : RUNTIME_TEST_ENTRY) || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
+
+// TEST location projection only: the original reader's private disposable copy stays within this role's existing OS write boundary.
+if (role === "native-driver" && c.anchor?.originalStartupTest === true) {
+  const temporary = fs.mkdtempSync, prefix = path.join(fs.realpathSync(os.tmpdir()), "pilot-readonly-snapshot-");
+  fs.mkdtempSync = function (requested, ...args) {
+    return temporary.call(fs, requested === prefix ? path.join(root, "pilot-readonly-snapshot-") : requested, ...args);
+  };
+}
+
 if (gateRole && c.gate?.profileSha256 !== hash(Buffer.from(current341ScopedGateSandboxProfile(c, role)))) fail("GATE_PROFILE_REFUSED");
 if (scopedRole) {
   const args = current884ScopedNodeArgs(c, role);
@@ -70,7 +80,8 @@ if (scopedRole) {
   if (["anchor", "native-anchor"].includes(role)) {
     const nativeCapture = role === "native-anchor";
     const ticket = JSON.parse(privateBytes(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"), 0o600));
-    if (Object.keys(ticket).sort().join() !== "contextDigest,proofPath,type"
+    if (Object.keys(ticket).sort().join() !== (c.anchor.originalStartupTest === true && nativeCapture
+      ? "contextDigest,proofPath,startupRequest,type" : "contextDigest,proofPath,type")
       || ticket.type !== (nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child") || ticket.contextDigest !== contextDigest
       || typeof ticket.proofPath !== "string" || path.dirname(ticket.proofPath) !== (nativeCapture ? path.join(c.anchor.stateRoot, "pilot-anchor-renewal/capture-proofs") : path.dirname(c.anchor.proofPath))
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(ticket.proofPath))) fail("RUNTIME_TEST_ENTRY_REFUSED");
@@ -381,15 +392,31 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
   if (typeof proofPath !== "string" || path.dirname(proofPath) !== (nativeCapture
     ? path.join(c.anchor.stateRoot, "pilot-anchor-renewal/capture-proofs") : path.dirname(c.anchor.proofPath))
     || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("RUNTIME_TEST_CHILD_REFUSED");
+  const startupRequest = nativeCapture && c.anchor.originalStartupTest === true
+    ? validateCurrent884OriginalStartupRequest({ ...c, root }, options?.env?.CC_K1_ORIGINAL_STARTUP_TEST, proofPath) : null;
   const expectedOptions = { cwd: c.anchor.runtimeRoot, env: { ...current884AnchorEnvironment(c, role),
-    CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath },
-    stdio: ["ignore", "pipe", "pipe"] };
+    CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath, ...(startupRequest !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startupRequest } : {}) },
+    stdio: ["ignore", "pipe", "pipe", ...(startupRequest !== null ? ["ipc"] : [])] };
   if (executable !== process.execPath || sha256Canonical(args) !== sha256Canonical(expectedArgs)
     || sha256Canonical(options) !== sha256Canonical(expectedOptions)) fail("RUNTIME_TEST_CHILD_REFUSED");
   fs.writeFileSync(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"),
-    JSON.stringify({ type: nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child", contextDigest, proofPath }) + "\n", { flag: "wx", mode: 0o600 });
-  return originalSpawn(process.execPath, current884AnchorNodeArgs(c, nativeCapture ? "native-anchor" : "anchor"),
+    JSON.stringify({ type: nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child", contextDigest, proofPath, ...(startupRequest !== null ? { startupRequest } : {}) }) + "\n", { flag: "wx", mode: 0o600 });
+  const child = originalSpawn(process.execPath, current884AnchorNodeArgs(c, nativeCapture ? "native-anchor" : "anchor"),
     { ...expectedOptions, env: current884AnchorEnvironment(c, nativeCapture ? "native-anchor" : "anchor") });
+  if (startupRequest !== null && ["FOREIGN_NONCE", "DUPLICATE_FRAME", "MISSING_FRAME"].includes(c.anchor.originalStartupFault)) {
+    const emit = child.emit;
+    child.emit = function (event, ...args) {
+      if (event !== "message") return emit.call(this, event, ...args);
+      const fault = c.anchor.originalStartupFault;
+      fs.writeFileSync(path.join(root, "startup-IPC-fault.json"), JSON.stringify({ fault, observedAt: new Date().toISOString(),
+        source: "FIXED_TEST_PARENT_CHANNEL_ONLY", counted: false }) + "\n", { flag: "wx", mode: 0o600 });
+      if (fault === "MISSING_FRAME") return true;
+      if (fault === "FOREIGN_NONCE") args[0] = { ...args[0], nonce: args[0]?.nonce === "f".repeat(64) ? "e".repeat(64) : "f".repeat(64) };
+      if (fault === "DUPLICATE_FRAME") emit.call(this, event, ...args);
+      return emit.call(this, event, ...args);
+    };
+  }
+  return child;
 };
 if (!["preflight", "scoped-gate-preflight"].includes(role)) {
   const refused = () => fail("RUNTIME_TEST_TRANSPORT_REFUSED");

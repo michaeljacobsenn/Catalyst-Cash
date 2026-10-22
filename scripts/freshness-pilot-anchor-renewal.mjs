@@ -659,8 +659,8 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
       expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
       captureAttempt: async () => {
-        ownership.assertPilotTestObservedCapturePhase(dayOwnership);
-        captureStartedAt = clock(); return environment.captureAttempt();
+        captureStartedAt = clock();
+        return ownership.runPilotTestObservedCapture(dayOwnership, environment);
       },
       stateRoot: config.stateRoot,
       assemble: async () => {

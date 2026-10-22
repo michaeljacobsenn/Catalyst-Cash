@@ -19,6 +19,8 @@ const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT, priorRu
 const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
 const scopedOnly = process.env.CURRENT884_RUNTIME_SCOPED_ONLY === "1";
 const connectedDay = process.env.CURRENT884_RUNTIME_CONNECTED_DAY === "1";
+const originalStartupTest = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_TEST === "1";
+const originalStartupFault = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_FAULT || "NONE";
 const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && process.platform === "darwin");
 let root, prepared, original, setup;
 beforeAll(async () => {
@@ -36,7 +38,7 @@ beforeAll(async () => {
     const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
   }
   setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
-    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay });
+    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay, originalStartupTest, originalStartupFault });
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
@@ -385,7 +387,7 @@ it.runIf(mounted && scopedOnly && !connectedDay)("original SCOPED wrapper and de
   } finally { fs.rmSync(root + "-forbidden.txt"); }
 }, 360000);
 
-it.runIf(mounted && scopedOnly && connectedDay)("signed current341 TEST day connects capture native Worker outbox and recovery", () => {
+it.runIf(mounted && scopedOnly && connectedDay && !originalStartupTest)("signed current341 TEST day connects capture native Worker outbox and recovery", () => {
   canary();
   try {
     const initial = launchCurrent884Anchor(prepared);
@@ -451,3 +453,23 @@ it.each(["accessor", "proxy", "foreign-descriptor", "foreign-ledger"])("scoped %
   assert.throws(() => current884ScopedNodeArgs(supplied, "scoped-wrapper"), /SCOPED_OWN_(?:CONTEXT|PATH)_REFUSED/);
   assert.equal(calls, 0);
 });
+
+
+it.runIf(mounted && scopedOnly && connectedDay && originalStartupTest)("original current341 configured child FAILED startup holds with complete SQL files and zero extra STARTs", () => {
+  canary();
+  try {
+    const result = launchCurrent884NativeRenewal(prepared);
+    const line = result.stdout.split("\n").find(value => value.startsWith("CURRENT884_ORIGINAL_STARTUP_TEST "));
+    assert.equal(result.status, 0, result.stdout + result.stderr); assert.ok(line, result.stdout + result.stderr);
+    const evidence = JSON.parse(line.slice("CURRENT884_ORIGINAL_STARTUP_TEST ".length));
+    if (originalStartupFault === "NONE") {
+      assert.equal(evidence.comparison.status, "VALIDATED_HELD"); assert.equal(evidence.comparison.sqlAndFilesExact, true);
+    } else { assert.equal(evidence.comparison, null); assert.notEqual(evidence.stoppedAt, "K1_TEST_STARTUP_HELD"); }
+    assert.equal(evidence.fault, originalStartupFault); assert.equal(evidence.replacementCaptureRefused, true);
+    assert.equal(evidence.appendedStarts, 0); assert.equal(evidence.additionalNetworkCalls, 0);
+    assert.equal(evidence.repeatedOwnerRefused, true); assert.equal(evidence.repeatedCaptureRefused, true);
+    assert.equal(evidence.counted, false); assert.equal(evidence.executionAuthority, false);
+    assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
+    console.log(line);
+  } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }
+}, 180000);

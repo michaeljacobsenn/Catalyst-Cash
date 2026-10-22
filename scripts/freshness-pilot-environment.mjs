@@ -30,6 +30,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { inspectPilotReadonlySnapshot } from "./freshness-pilot-readonly-snapshot.mjs";
+import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
@@ -39,6 +42,57 @@ import { PILOT_GUIDANCE_CONTRACT_VERSION } from "./freshness-pilot-bootstrap.mjs
 import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
 import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+
+
+const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap();
+export function inspectOriginalPilotTestStartupBinding(binding) {
+  const state = startupBindings.get(binding);
+  if (!state || !["CLOSED", "STARTUP_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_STARTUP_BINDING_REQUIRED");
+  return state.metadata;
+}
+export function isOriginalPilotTestStartupCapture(capture) {
+  return originalCaptures.get(capture)?.phase === "CLOSED";
+}
+export function inspectOriginalPilotTestStartupEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state) fail("ORIGINAL_STARTUP_ENVIRONMENT_REQUIRED");
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, executionAuthority: false, captureAllowed: false });
+}
+/** Explicit confined TEST preparation; no claim, launch, source START, signature or production authority. */
+export async function prepareOriginalPilotTestStartupEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state || state.phase !== "OPEN") fail("ORIGINAL_STARTUP_ENVIRONMENT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  const stable = ownership.assertPilotTestDayConfinement(state.config, {});
+  if (stable.signingPath !== "K1_SUPERVISED" || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
+    || state.launch?.preloadByArgument !== true || (state.launch?.commandPrefix?.length ?? 0) !== 0
+    || !state.descriptor.runtime.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || fs.realpathSync(state.descriptor.runtime.root) !== state.descriptor.runtime.root) fail("ORIGINAL_STARTUP_TEST_CONFINEMENT_REQUIRED");
+  state.phase = "PREPARATION_ATTEMPTED";
+  try {
+    const latestBefore = runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();
+    const sourceIds = registeredSources(state.ledger).map(source => source.sourceId).sort();
+    if (sourceIds.length !== 2 || new Set(sourceIds).size !== 2) fail("ORIGINAL_STARTUP_SOURCE_SCOPE_REFUSED");
+    state.ledger.close();
+    const database = path.join(stable.stateRoot, "catalog-control.sqlite");
+    for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(database + suffix)) fail("ORIGINAL_STARTUP_DATABASE_NOT_CLOSED");
+    if (fs.existsSync(path.join(stable.stateRoot, ".run-lock"))) fail("ORIGINAL_STARTUP_LOCK_PRESENT");
+    const observed = await inspectPilotReadonlySnapshot(stable.stateRoot, ({ db }) => ({
+      latest: runtimeLedgerQueries({ db }).latestPublishedFullAttemptId(),
+      sourceIds: db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map(row => row.source_id),
+    }));
+    if (observed.value.latest !== latestBefore || JSON.stringify(observed.value.sourceIds) !== JSON.stringify(sourceIds))
+      fail("ORIGINAL_STARTUP_CLOSED_METADATA_CHANGED");
+    state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
+      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), latestBefore,
+      databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
+    state.binding = Object.freeze({}); startupBindings.set(state.binding, state); state.phase = "CLOSED";
+    return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+  } catch (error) {
+    try { state.ledger.close(); } finally { state.phase = "PREPARATION_REFUSED"; }
+    throw error;
+  }
+}
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
 export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
@@ -317,25 +371,42 @@ export function productionCaptureCommand({ descriptor, config }) {
  * environment binds it, and nothing else calls it.
  */
 export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch = null }) {
-  const runtimeRoot = descriptor.runtime.root;
-  return async () => {
-    const latestBefore = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
-    fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
-    // `launch` is the qualification seam (see `bindAnchorRenewalEnvironment`): extra child
-    // environment, or a boundary wrapping the same node command. Never the argv or the accounting.
-    const inherited = { ...process.env, ...(launch?.environment ?? {}) };
-    for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
-    const result = await anchorCaptureAttempt({
-      runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath,
-      proofPath: path.join(journalRoot, `accounting-proof-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}.json`),
-      entry: path.join(runtimeRoot, "run.mjs"),
-      args: [...productionCaptureCommand({ descriptor, config })],
-      watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
-      cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
-      preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
-    })();
-    return normalizePilotCaptureResult(result, { ledger, latestBefore });
+  const runtimeRoot = descriptor.runtime.root, state = { descriptor, config, ledger, journalRoot, launch, phase: "OPEN" };
+  const capture = async (dayOwnership = null) => {
+    const closedTest = state.phase !== "OPEN";
+    if (closedTest && state.phase !== "CLOSED" || !closedTest && dayOwnership !== null)
+      fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+    let ownership = null, request = null;
+    if (closedTest) {
+      state.phase = "STARTUP_ATTEMPTED";
+      ownership = await import("./freshness-pilot-day-state.mjs");
+    }
+    try {
+      const latestBefore = closedTest ? state.metadata.latestBefore : runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
+      const proofPath = path.join(journalRoot, "accounting-proof-" + new Date().toISOString().replace(/[:.]/gu, "") + "-" + crypto.randomUUID().slice(0, 8) + ".json");
+      if (closedTest) request = await ownership.preparePilotK1OriginalStartup(dayOwnership, state.binding, proofPath);
+      fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
+      const inherited = { ...process.env, ...(launch?.environment ?? {}) };
+      for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
+      const result = await anchorCaptureAttempt({
+        runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath, proofPath,
+        entry: path.join(runtimeRoot, "run.mjs"), args: [...productionCaptureCommand({ descriptor, config })],
+        watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
+        cwd: runtimeRoot, timeoutMs: closedTest ? 30_000 : descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
+        preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
+        ...(request ? { originalStartupTest: request } : {}),
+      })();
+      if (closedTest) {
+        state.result = await ownership.completePilotK1OriginalStartup(dayOwnership, state.binding, request, result);
+        fail("K1_TEST_STARTUP_HELD");
+      }
+      return normalizePilotCaptureResult(result, { ledger, latestBefore });
+    } finally {
+      if (closedTest) { ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = "STARTUP_SPENT"; }
+    }
   };
+  originalCaptures.set(capture, state);
+  return capture;
 }
 
 /**
@@ -596,10 +667,17 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     const recordJudgeSign = custody.sign;
     const environment = Object.freeze({
       captureAttempt,
-      latestPublishedFullAttemptId: () => queries.latestPublishedFullAttemptId(),
+      latestPublishedFullAttemptId: () => {
+        const state = originalCaptures.get(captureAttempt);
+        if (state?.phase === "CLOSED") return state.metadata.latestBefore;
+        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        return queries.latestPublishedFullAttemptId();
+      },
       publishedFullAttemptsSince: (instant) => queries.publishedFullAttemptsSince(instant),
       receiptAttemptId: (hash) => queries.receiptAttemptId(hash),
       async assemblyInputs({ meteredAttemptId }) {
+        const state = originalCaptures.get(captureAttempt);
+        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
         if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
         const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
           + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
@@ -626,9 +704,16 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
           directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
         };
       },
-      recordJudgeSign,
+      recordJudgeSign: (...args) => {
+        const state = originalCaptures.get(captureAttempt);
+        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        return recordJudgeSign(...args);
+      },
       close: () => ledger.close(),
     });
+    const original = typeof qualification?.captureAttempt === "function" ? null : originalCaptures.get(captureAttempt);
+    if (original && original.descriptor === descriptor && original.config === config && original.ledger === ledger)
+      originalEnvironments.set(environment, original);
     return environment;
   } catch (error) {
     ledger.close();

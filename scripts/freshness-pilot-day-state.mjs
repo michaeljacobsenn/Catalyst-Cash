@@ -10,6 +10,7 @@ import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignat
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
+import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -244,6 +245,7 @@ export async function preparePilotK1ObservedTestChallenge(input) {
   if (Math.abs(Date.now() - wall - Number(process.hrtime.bigint() - monotonic) / 1e6) > 1000)
     fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
   prepared.observedBaseline.logicalStateSha256 = logical.logicalStateSha256;
+  prepared.observedBaseline.logicalState = logical.logicalState;
   prepared.ownedContext = Object.freeze({ ...prepared.ownedContext, nativeLogicalStateSha256: logical.logicalStateSha256,
     managedFileInventorySha256: inventoryDigest(prepared.observedBaseline.files) });
   prepared.challenge = validateK1PresenceChallenge({ ...prepared.challenge,
@@ -564,6 +566,98 @@ export function createPilotTestObservedAnchorSubclaim(handle, input) {
     owner.observedPhase = "ANCHOR_SUBCLAIM_CREATED";
     return bindPilotTestAnchorSubclaim(handle);
   } catch (error) { owner.active = false; throw error; }
+}
+
+
+/** Same observed owner, fixed original capture brand only. The legacy observed barrier remains for every other callback. */
+export async function runPilotTestObservedCapture(handle, environment) {
+  const owner = liveOwner(handle), capture = environment.captureAttempt;
+  if (!owner.observedPreclaim) return environment.captureAttempt();
+  try {
+    verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
+    const original = await import("./freshness-pilot-environment.mjs");
+    if (!original.isOriginalPilotTestStartupCapture(capture)) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+    return await capture(handle);
+  }
+  finally { closePilotTestDayOwnership(handle); }
+}
+export async function preparePilotK1OriginalStartup(handle, binding, proofPath) {
+  const owner = liveOwner(handle);
+  try {
+  verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
+  if (!owner.observedPreclaim?.logicalState || !owner.cycleConsumed || !owner.anchorClaimSha256) fail("DAY_K1_PHASE_INVALID");
+  owner.observedPhase = "STARTUP_PROBE_ATTEMPTED";
+  const original = await import("./freshness-pilot-environment.mjs");
+  const metadata = original.inspectOriginalPilotTestStartupBinding(binding);
+  if (json(owner.config) !== json(metadata.config) || metadata.config.signingPath !== "K1_SUPERVISED"
+    || owner.observedPreclaim.files.get(path.join(owner.config.stateRoot, "catalog-control.sqlite"))?.sha256 !== metadata.databaseSha256
+    || hash(k1Ledger(owner.config)) !== owner.value.k1.ownedContext.ledgerPrefixSha256
+    || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
+    || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_STARTUP_BINDING_CHANGED");
+  const observed = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+  verifyK1ManagedBaseline(observedOwnerContext(owner));
+  if (observed.logicalStateSha256 !== owner.observedPreclaim.logicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
+  validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+  const request = Object.freeze({ schemaVersion: 1, domain: "ORIGINAL_FAILED_STARTUP_TEST_ONLY",
+    runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
+    ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
+    instrumentationSha256: "fd463e10a5ac9362569f12f30e789d1f044da8568aa0a9312ab2b24ec3d9a9c2", openingStarts: metadata.openingStarts });
+  owner.startupProbe = { binding, request, wall: Date.now(), monotonic: process.hrtime.bigint() };
+  return request;
+  } catch (error) { closePilotTestDayOwnership(handle); throw error; }
+}
+/** Successful comparison remains a terminal TEST stop. No baseline is advanced toward FULL or signing. */
+export async function completePilotK1OriginalStartup(handle, binding, request, result) {
+  const owner = liveOwner(handle), probe = owner.startupProbe;
+  if (owner.observedPhase !== "STARTUP_PROBE_ATTEMPTED" || !probe || probe.binding !== binding || probe.request !== request)
+    fail("DAY_K1_PHASE_INVALID");
+  owner.observedPhase = "STARTUP_SETTLEMENT_ATTEMPTED";
+  try {
+    const frame = k1Data(result?.startupFrame, ["schemaVersion", "type", "nonce", "pid", "ppid", "runtimeRootHash", "lockInput",
+      "attemptInput", "attempt", "failureAt", "namespace", "proofBytes", "failureSucceeded", "ledgerClosed", "released", "executionAuthority", "captureAllowed"]);
+    if (result.status !== 78 || result.signal !== null || result.timedOut || result.spawnFailed || result.proofError
+      || result.startupProtocolError || result.settlementUnknown || result.startupFrameCount !== 1
+      || frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FAILED_STARTUP_TEST" || frame.nonce !== request.nonce
+      || frame.runtimeRootHash !== request.runtimeRootHash || frame.pid !== result.pid || frame.ppid !== process.pid
+      || !Number.isSafeInteger(frame.pid) || frame.pid < 1) fail("DAY_K1_STARTUP_CHILD_REFUSED");
+    const lock = k1Data(frame.lockInput, ["pid", "token", "acquiredAt"]);
+    const proof = k1Data(JSON.parse(frame.proofBytes), ["schemaVersion", "type", "installedAt", "pid", "ledgerPath", "campaign",
+      "accountingModule", "maximumStarts", "openingStarts"]);
+    const time = value => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+        || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value) fail("DAY_K1_STARTUP_CLOCK_REFUSED");
+      return Date.parse(value);
+    };
+    const now = Date.now(), times = [probe.wall, time(proof.installedAt), time(lock.acquiredAt), time(frame.attempt?.startedAt), time(frame.failureAt), now];
+    if (times.some((value, index) => index > 0 && value < times[index - 1])
+      || Math.abs(now - probe.wall - Number(process.hrtime.bigint() - probe.monotonic) / 1e6) > 1000)
+      fail("DAY_K1_STARTUP_CLOCK_REFUSED");
+    if (lock.pid !== result.pid || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(lock.token)
+      || proof.schemaVersion !== 1 || proof.type !== "anchor-child-accounting-proof" || proof.pid !== result.pid
+      || proof.ledgerPath !== request.ledgerPath || proof.campaign !== "pilot-record-anchor-capture"
+      || proof.accountingModule !== path.join(request.runtimeRoot, "lib/acquisition-grant-ledger.mjs")
+      || proof.maximumStarts !== 4 || proof.openingStarts !== request.openingStarts
+      || frame.proofBytes !== json(proof) || json(result.proof) !== json({ ...proof, capRefusals: [] }))
+      fail("DAY_K1_STARTUP_PROOF_REFUSED");
+    if (hash(k1Ledger(owner.config)) !== owner.value.k1.ownedContext.ledgerPrefixSha256
+      || json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_CONTEXT_CHANGED");
+    const files = k1ManagedInventory(owner.config.stateRoot);
+    const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+    if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+      || logical.databaseSnapshot.databaseSha256 !== files.get(path.join(owner.config.stateRoot, "catalog-control.sqlite"))?.sha256
+      || hash(k1Ledger(owner.config)) !== owner.value.k1.ownedContext.ledgerPrefixSha256)
+      fail("DAY_K1_MANAGED_STATE_CHANGED");
+    if (json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_CONTEXT_CHANGED");
+    validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+    if (Math.abs(Date.now() - probe.wall - Number(process.hrtime.bigint() - probe.monotonic) / 1e6) > 1000
+      || Math.abs(Date.now() - owner.observedPreclaim.wall - Number(process.hrtime.bigint() - owner.observedPreclaim.monotonic) / 1e6) > 1000)
+      fail("DAY_K1_STARTUP_CLOCK_REFUSED");
+    assertK1OriginalFailedStartupFiles({ before: owner.observedPreclaim.files, after: files, stateRoot: owner.config.stateRoot,
+      proofPath: request.proofPath, frame, logicalBefore: owner.observedPreclaim.logicalState, logicalAfter: logical.logicalState,
+      sourceIds: request.sourceIds });
+    return Object.freeze({ type: "original-failed-startup-TEST-comparison", status: "VALIDATED_HELD", attemptId: frame.attempt.attemptId,
+      appendedStarts: 0, sqlAndFilesExact: true, ownerClosed: true, executionAuthority: false, captureAllowed: false, counted: false });
+  } finally { closePilotTestDayOwnership(handle); }
 }
 
 export function assertPilotTestObservedCapturePhase(handle) {

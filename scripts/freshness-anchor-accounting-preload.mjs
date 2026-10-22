@@ -25,6 +25,11 @@ function refuse(code, detail) {
   throw Object.assign(new Error("anchor accounting preload: " + code + (detail ? ": " + detail : "")), { code });
 }
 
+if (process.env.CC_K1_ORIGINAL_STARTUP_TEST !== undefined) {
+  const { installK1TestOriginalStartupProbe } = await import("./freshness-k1-original-startup-preload.mjs");
+  await installK1TestOriginalStartupProbe();
+}
+
 const proofPath = process.env[ACCOUNTING_PROOF_VARIABLE];
 if (!proofPath) refuse("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED", ACCOUNTING_PROOF_VARIABLE + " is unset");
 // A failure below must stop the child: continuing would mean fetching outside the grant, which

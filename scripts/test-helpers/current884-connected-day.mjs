@@ -69,3 +69,96 @@ export async function runCurrent884ConnectedTestDay({ context: c, config, renewA
     repeatedExecutions: repeated, recoveryLedgerUnchanged: true, humanPresenceQualified: false,
     productionReceiptQualified: false, counted: false, operationalAuthorization: false, authorizedStarts: 0 };
 }
+
+
+/** Actual original configured FAILED-startup only. Genuine software TEST receipt; zero cycle or human-presence credit. */
+export async function runCurrent884OriginalStartupTest({ context: c, config, environment, root, allocation }) {
+  assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
+  assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalStartupTest, true);
+  const { prepareOriginalPilotTestStartupEnvironment, inspectOriginalPilotTestStartupEnvironment,
+    productionCaptureAttempt, bindAnchorRenewalEnvironment, readPilotEnvironmentDescriptor } = await import("../freshness-pilot-environment.mjs");
+  const { preparePilotK1ObservedTestChallenge, inspectPilotTestDayOwnership } = await import("../freshness-pilot-day-state.mjs");
+  const { renewConfiguredPilotAnchor } = await import("../freshness-pilot-anchor-renewal.mjs");
+  const beforeLedger = fs.readFileSync(config.ledgerPath);
+  const networkBefore = fs.existsSync(c.anchor.pageLog) ? fs.readFileSync(c.anchor.pageLog) : null;
+  const descriptor = readPilotEnvironmentDescriptor(root); let foreignOperations = 0;
+  const foreignCapture = productionCaptureAttempt({ descriptor: { ...descriptor, runtime: { ...descriptor.runtime,
+    root: path.join(c.root, "unconfigured-runtime-TEST") } }, config, journalRoot: path.join(c.root, "unconfigured-proof-TEST"),
+    ledger: { db: { prepare() { foreignOperations++; throw Error("FOREIGN_CAPTURE_MUST_NOT_BE_READ"); } }, close() { foreignOperations++; } },
+    launch: { preloadByArgument: true } });
+  const counterfeit = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureAttempt: foreignCapture,
+    captureLaunch: { preloadByArgument: true } } });
+  try { await assert.rejects(() => prepareOriginalPilotTestStartupEnvironment(counterfeit), /ORIGINAL_STARTUP_ENVIRONMENT_REQUIRED/); }
+  finally { counterfeit.close(); }
+  assert.equal(foreignOperations, 0);
+  assert.deepEqual(await prepareOriginalPilotTestStartupEnvironment(environment), { closed: true, executionAuthority: false, captureAllowed: false });
+  assert.equal(inspectOriginalPilotTestStartupEnvironment(environment).phase, "CLOSED");
+  const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
+    tupleDigest: sha256Canonical(c.tuple), authorityDigest: sha256Canonical({ scope: "TEST_ONLY", owner: config.ownerPrincipalId }),
+    floorDigest: sha256Canonical({ scope: "TEST_ONLY", epoch: config.ownerEpoch }), sourceWindowDigest: sha256Canonical(c.data.descriptor),
+    implementationCommit: c.tuple.implementation.commit, protectedContextDigest: c.contextDigest };
+  const prepared = await preparePilotK1ObservedTestChallenge({ config, qualification: {}, context, route: "DAILY" });
+  const presence = reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle });
+  const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+  const pinnedKeys = { [K1_TOUCHID_KEY_ID]: Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
+  const signed = await signCatalogEnvelope(prepared.challenge, { keyId: K1_TOUCHID_KEY_ID, privateKeyPkcs8 });
+  const dayOwnership = await claimPilotK1TestDay({ challengeHandle: prepared.challengeHandle, receiptBytes: canonicalCatalogJson(signed), pinnedKeys });
+  const journal = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY);
+  const witnesses = [path.join(journal, "cycle-days", civilDateOf(new Date()) + ".k1-attempt.json"),
+    path.join(journal, "k1-nonces", prepared.challenge.nonce + ".json"),
+    path.join(journal, "cycle-days", civilDateOf(new Date()) + ".claim.json")];
+  const witnessBytes = witnesses.map(file => fs.readFileSync(file));
+  const fault = c.anchor.originalStartupFault, expectedStop = fault === "NONE" ? "K1_TEST_STARTUP_HELD"
+    : fault === "LEDGER_IDENTITY_AFTER_SQL" ? "DAY_K1_CONTEXT_CHANGED"
+      : fault === "MISSING_FRAME" ? "DAY_K1_DATA_REQUIRED" : "DAY_K1_STARTUP_CHILD_REFUSED";
+  let snapshots = 0, replacedIdentity = false;
+  const originalRemove = fs.rmSync;
+  if (fault === "LEDGER_IDENTITY_AFTER_SQL") fs.rmSync = function (target, ...args) {
+    const result = originalRemove.call(fs, target, ...args);
+    if (typeof target === "string" && path.dirname(target) === c.root && path.basename(target).startsWith("pilot-readonly-snapshot-") && ++snapshots === 2) {
+      const retained = path.join(c.root, "TEST-retained-ledger-before-identity-replacement.jsonl");
+      const originalInode = fs.lstatSync(config.ledgerPath).ino;
+      fs.renameSync(config.ledgerPath, retained);
+      fs.writeFileSync(config.ledgerPath, beforeLedger, { flag: "wx", mode: 0o600 });
+      assert.equal(fs.lstatSync(retained).ino, originalInode);
+      assert.notEqual(fs.lstatSync(config.ledgerPath).ino, originalInode); replacedIdentity = true;
+    }
+    return result;
+  };
+  const forbidden = () => { throw Error("STARTUP_MUST_NOT_REACH_REGISTER_OR_SCOPED"); };
+  let receipt;
+  try { receipt = await runRecordedPilotDay({ config, qualification: {}, dayOwnership,
+    execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({ ledgerPath: config.ledgerPath,
+      allocation, recordProgress, civilDate,
+      renewAnchor: async () => {
+        const outcome = await renewConfiguredPilotAnchor({ root, environment, dayOwnership,
+          supervisor: c.anchor.nativeAssembly.supervisor, qualification: {}, expectedConfigSha256: config.configSha256 });
+        assert.equal(outcome.stoppedAt, expectedStop, JSON.stringify(outcome));
+        throw Object.assign(new Error(expectedStop), { code: expectedStop });
+      }, registerAnchor: forbidden, runScoped: forbidden }) }); }
+  finally { fs.rmSync = originalRemove; }
+  assert.equal(receipt.code, 78); assert.equal(receipt.stoppedAt, expectedStop);
+  // The original schema calls these completedSteps but pushes RENEW_ANCHOR before awaiting its held result.
+  assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]); assert.equal(receipt.counted, false);
+  const outcome = inspectOriginalPilotTestStartupEnvironment(environment);
+  assert.equal(outcome.phase, "STARTUP_SPENT");
+  if (fault === "NONE") {
+    assert.equal(outcome.result?.status, "VALIDATED_HELD"); assert.equal(outcome.result.sqlAndFilesExact, true);
+    assert.equal(outcome.result.appendedStarts, 0);
+  } else assert.equal(outcome.result, null);
+  if (fault === "LEDGER_IDENTITY_AFTER_SQL") assert.equal(replacedIdentity, true);
+  if (["FOREIGN_NONCE", "DUPLICATE_FRAME", "MISSING_FRAME"].includes(fault))
+    assert.equal(JSON.parse(fs.readFileSync(path.join(c.root, "startup-IPC-fault.json"))).fault, fault);
+  assert.throws(() => inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification: {}, route: "DAILY" }));
+  await assert.rejects(() => environment.captureAttempt(dayOwnership), /ORIGINAL_STARTUP_CONNECTION_HELD/);
+  assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }));
+  assert.deepEqual(fs.readFileSync(config.ledgerPath), beforeLedger);
+  witnesses.forEach((file, index) => assert.deepEqual(fs.readFileSync(file), witnessBytes[index]));
+  assert.deepEqual(fs.existsSync(c.anchor.pageLog) ? fs.readFileSync(c.anchor.pageLog) : null, networkBefore);
+  return { stoppedAt: receipt.stoppedAt, originalReceiptSteps: receipt.completedSteps, comparison: outcome.result,
+    fault, replacedIdentity, replacementCaptureRefused: true, durableIntentAndNonceRetained: presence.durablyConsumed,
+    repeatedOwnerRefused: true, repeatedCaptureRefused: true, additionalNetworkCalls: 0, appendedStarts: 0,
+    nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, captureAllowed: false,
+    counted: false, operationalAuthorization: false };
+}

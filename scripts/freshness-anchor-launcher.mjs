@@ -111,11 +111,61 @@ export function readAccountingProof(proofPath) {
  * then proves the ledger actually grew; the two checks answer different questions and both are
  * needed — the proof says accounting was installed, the ledger says it counted.
  */
+
+// Confined original-startup TEST channel only. No callback, caller-selected workload, retry or permission response.
+function launchOriginalStartupChild({ request, runtimeRoot, stateRoot, ledgerPath, proofPath, entry, env, cwd, nodeArgs, execPath,
+  commandPrefix, preloadByArgument, maximumStarts }) {
+  if (!request || request.domain !== "ORIGINAL_FAILED_STARTUP_TEST_ONLY" || request.schemaVersion !== 1
+    || request.runtimeRoot !== runtimeRoot || request.stateRoot !== stateRoot || request.ledgerPath !== ledgerPath
+    || request.proofPath !== proofPath || entry !== path.join(runtimeRoot, "run.mjs") || cwd !== runtimeRoot
+    || !preloadByArgument || commandPrefix.length || maximumStarts !== 4 || env.NODE_OPTIONS)
+    fail("ORIGINAL_STARTUP_LAUNCH_REFUSED");
+  const encoded = JSON.stringify(request);
+  if (Buffer.byteLength(encoded) > 4096) fail("ORIGINAL_STARTUP_LAUNCH_REFUSED");
+  env.CC_K1_ORIGINAL_STARTUP_TEST = encoded;
+  return new Promise(resolve => {
+    const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    let stdout = "", stderr = "", outputBytes = 0, count = 0, frame = null, protocolError = null;
+    let timedOut = false, settled = false, cleanupTimer = null;
+    const settle = value => {
+      if (settled) return; settled = true; clearTimeout(timer); clearTimeout(cleanupTimer);
+      resolve({ ...value, stdout, stderr, pid: child.pid, timedOut, startupFrame: frame,
+        startupFrameCount: count, startupProtocolError: protocolError });
+    };
+    const stop = reason => {
+      protocolError ??= reason;
+      child.kill("SIGKILL");
+      cleanupTimer ??= setTimeout(() => settle({ status: null, signal: null, proof: null,
+        proofError: "ORIGINAL_STARTUP_TERMINAL_UNKNOWN", settlementUnknown: true }), 2000);
+    };
+    const timer = setTimeout(() => { timedOut = true; stop("ORIGINAL_STARTUP_TIMEOUT"); }, 30_000);
+    for (const [stream, name] of [[child.stdout, "stdout"], [child.stderr, "stderr"]]) stream.on("data", chunk => {
+      outputBytes += Buffer.byteLength(chunk);
+      if (outputBytes > 4096) { stop("ORIGINAL_STARTUP_OUTPUT_LIMIT"); return; }
+      if (name === "stdout") stdout += chunk; else stderr += chunk;
+    });
+    child.on("message", (message, handle) => {
+      count++;
+      let bytes = Infinity;
+      try { bytes = Buffer.byteLength(JSON.stringify(message)); } catch { /* Refuse an unencodable frame. */ }
+      if (handle || count !== 1 || bytes > 4096) { handle?.destroy?.(); stop("ORIGINAL_STARTUP_FRAME_REFUSED"); return; }
+      frame = message;
+    });
+    child.on("error", () => stop("ORIGINAL_STARTUP_SPAWN_FAILED"));
+    child.on("close", (status, signal) => {
+      if (settled) return;
+      let proof = null, proofError = null;
+      try { proof = readAccountingProof(proofPath); } catch (error) { proofError = error?.code || "ANCHOR_ACCOUNTING_PROOF_ABSENT"; }
+      settle({ status, signal, proof, proofError, settlementUnknown: false });
+    });
+  });
+}
+
 export function launchAnchorCapture({
   runtimeRoot, stateRoot, ledgerPath, proofPath, entry, args = [],
   campaign = PILOT_ANCHOR_CAMPAIGN, watcherEnvironment = {}, cwd = runtimeRoot,
   timeoutMs = 600_000, execPath = process.execPath, inherited = process.env,
-  maximumStarts, preloadByArgument = false, commandPrefix = [],
+  maximumStarts, preloadByArgument = false, commandPrefix = [], originalStartupTest = null,
 }) {
   if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
   if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath)) || fs.existsSync(capLockPath(proofPath))) {
@@ -127,6 +177,9 @@ export function launchAnchorCapture({
   // A qualification boundary (the network-denial launcher) may wrap the node command; the child it
   // runs is the same `node [--import preload] entry args`.
   const nodeArgs = preloadByArgument ? ["--import", ACCOUNTING_PRELOAD, entry, ...args] : [entry, ...args];
+  delete env.CC_K1_ORIGINAL_STARTUP_TEST;
+  if (originalStartupTest !== null) return launchOriginalStartupChild({ request: originalStartupTest, runtimeRoot, stateRoot, ledgerPath,
+    proofPath, entry, env, cwd, nodeArgs, execPath, commandPrefix, preloadByArgument, maximumStarts });
   const [command, ...commandArgs] = commandPrefix.length ? [...commandPrefix, execPath, ...nodeArgs] : [execPath, ...nodeArgs];
   return new Promise((resolve) => {
     const child = spawn(command, commandArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });

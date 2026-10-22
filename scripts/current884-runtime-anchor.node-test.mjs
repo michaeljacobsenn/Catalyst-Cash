@@ -232,6 +232,11 @@ if (c.role === "scoped-driver") {
     console.log("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED " + JSON.stringify({ stoppedAt: refused.stoppedAt,
       interceptedMetadataOperations: intercepted, actualLedgerIO: 0, appendedStarts: 0, operationalAuthorization: false }));
     environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
+    if (a.originalStartupTest === true) {
+      const { runCurrent884OriginalStartupTest } = await import("./test-helpers/current884-connected-day.mjs");
+      const result = await runCurrent884OriginalStartupTest({ context: c, config, environment, root, allocation: descriptor.acceptance });
+      console.log("CURRENT884_ORIGINAL_STARTUP_TEST " + JSON.stringify(result));
+    } else {
     let renewal;
     const renew = async (dayOwnership = null) => {
       renewal = await renewConfiguredPilotAnchor({ root, environment, supervisor: a.nativeAssembly.supervisor,
@@ -371,6 +376,7 @@ if (c.role === "scoped-driver") {
     } else {
       const anchor = await renew();
       await register({ anchor });
+    }
     }
   } catch (error) {
     const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{1,100}$/.test(error.code) ? error.code : "ORIGINAL_NATIVE_ASSEMBLY_REFUSED";

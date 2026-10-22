@@ -555,12 +555,21 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const days = path.join(space.journal, "anchor-days");
     fs.mkdirSync(days, { recursive: true, mode: 0o700 });
-    fs.mkdirSync(path.join(days, civilDateOf(new Date()) + ".outcome.json"));
+    const outcomeFile = path.join(days, civilDateOf(new Date()) + ".outcome.json");
+    const originalOpen = fs.openSync;
+    const refusal = vi.spyOn(fs, "openSync").mockImplementation((file, flags, ...args) => {
+      if (file === outcomeFile && (typeof flags === "number" && (flags & fs.constants.O_WRONLY)
+        || typeof flags === "string" && /[wa]/.test(flags)))
+        throw Object.assign(new Error("TEST outcome persistence refused"), { code: "EACCES" });
+      return originalOpen(file, flags, ...args);
+    });
+    try {
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: "RENEWED" });
     expect(outcome.action).toMatch(/inspect the signing journal/u);
     expect((await space.renew()).code).toBe(78);
     expect(space.captures()).toBe(1);
+    } finally { refusal.mockRestore(); }
   }, 60_000);
 
   it("a production run refuses K-2 role keys that are not pinned in reviewed code, whatever their label (review M1)", async () => {

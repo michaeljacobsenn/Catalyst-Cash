@@ -163,12 +163,33 @@ export function current884AnchorWatcherEnvironment(context) {
     || keys.filter(key => key.endsWith("_SHA256")).some(key => !/^[a-f0-9]{64}$/.test(env[key]))) fail("ANCHOR_WATCHER_BINDING_REFUSED");
   return Object.freeze(env);
 }
+
+export function validateCurrent884OriginalStartupRequest(c, encoded, proofPath) {
+  if (c.anchor?.originalStartupTest !== true || c.anchor.connectedDay !== true || typeof encoded !== "string"
+    || Buffer.byteLength(encoded) > 4096) fail("ORIGINAL_STARTUP_REQUEST_REFUSED");
+  const request = JSON.parse(encoded);
+  if (Object.keys(request).sort().join() !== "domain,instrumentationSha256,ledgerPath,nonce,openingStarts,proofPath,runtimeRoot,runtimeRootHash,schemaVersion,sourceIds,stateRoot"
+    || request.schemaVersion !== 1 || request.domain !== "ORIGINAL_FAILED_STARTUP_TEST_ONLY"
+    || request.runtimeRoot !== c.anchor.runtimeRoot || request.runtimeRootHash !== c.anchor.runtimeRootHash
+    || request.stateRoot !== c.anchor.stateRoot || request.ledgerPath !== c.anchor.ledgerPath || request.proofPath !== proofPath
+    || request.instrumentationSha256 !== "fd463e10a5ac9362569f12f30e789d1f044da8568aa0a9312ab2b24ec3d9a9c2"
+    || !/^[a-f0-9]{64}$/.test(request.nonce) || !Array.isArray(request.sourceIds) || request.sourceIds.length !== 2
+    || new Set(request.sourceIds).size !== 2 || request.sourceIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id))
+    || request.openingStarts !== verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts)
+    fail("ORIGINAL_STARTUP_REQUEST_REFUSED");
+  return encoded;
+}
+
 export function current884AnchorEnvironment(context, role) {
   if (!["registration-driver", "anchor-driver", "anchor", "native-driver", "native-anchor", "native-register"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   const a = context.anchor, watcherEnvironment = current884AnchorWatcherEnvironment(context);
   const proofPath = ["anchor", "native-anchor"].includes(role)
     ? JSON.parse(fs.readFileSync(path.join(context.root, role === "anchor" ? "anchor-child-ticket.json" : "native-anchor-child-ticket.json"))).proofPath : a.proofPath;
+  const startup = a.originalStartupTest === true && role === "native-anchor"
+    ? JSON.parse(fs.readFileSync(path.join(context.root, "native-anchor-child-ticket.json"))).startupRequest : null;
+  if (startup !== null) validateCurrent884OriginalStartupRequest(context, startup, proofPath);
   return { ...current884RuntimeEnvironment(context.root), ...watcherEnvironment,
+    ...(startup !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startup } : {}),
     CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
     ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
     CC_ACQUISITION_LEDGER: a.ledgerPath, CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(a.runtimeRoot, "lib/acquisition-grant-ledger.mjs"),
