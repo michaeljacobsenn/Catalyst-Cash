@@ -482,12 +482,6 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     const line = result.stdout.split("\n").find(value => value.startsWith("CURRENT884_ORIGINAL_FULL_TEST "));
     assert.equal(result.status, 0, result.stdout + result.stderr); assert.ok(line, result.stdout + result.stderr);
     const evidence = JSON.parse(line.slice("CURRENT884_ORIGINAL_FULL_TEST ".length));
-    assert.equal(evidence.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
-    for (const flag of ["sqlAndFilesExact", "executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
-      assert.equal(evidence[flag], false, flag);
-    for (const flag of ["retentionObserved", "ownerClosed", "repeatedOwnerRefused", "repeatedCaptureRefused", "durableIntentAndNonceRetained"])
-      assert.equal(evidence[flag], true, flag);
-    assert.ok(evidence.appendedStarts >= 2 && evidence.appendedStarts <= 4);
     assert.equal(evidence.diagnosticFile, path.join(root, "original-full-TEST-diagnostic.json"));
     const bytes = fs.readFileSync(evidence.diagnosticFile);
     const { scanGeneratedContent } = await import("./scan-generated-content.mjs");
@@ -496,6 +490,12 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     assert.equal(typeof output, "string");
     assert.equal(path.dirname(output), fs.realpathSync(evidenceRoot));
     fs.writeFileSync(output, bytes, { flag: "wx", mode: 0o600 });
+    assert.equal(evidence.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
+    for (const flag of ["sqlAndFilesExact", "executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
+      assert.equal(evidence[flag], false, flag);
+    for (const flag of ["retentionObserved", "ownerClosed", "repeatedOwnerRefused", "repeatedCaptureRefused", "durableIntentAndNonceRetained"])
+      assert.equal(evidence[flag], true, flag);
+    assert.ok(evidence.appendedStarts >= 2 && evidence.appendedStarts <= 4);
     assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
     console.log(line);
   } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }

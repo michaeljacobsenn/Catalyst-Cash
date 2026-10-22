@@ -224,7 +224,8 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   fs.writeFileSync(diagnosticFile, JSON.stringify(result) + "\n", { flag: "wx", mode: 0o600 });
   return { stoppedAt: receipt.stoppedAt, diagnosticFile, attemptId: result.attemptId, runOverlay: result.runOverlay,
     sqlAndFilesExact: false, retentionObserved: true, ownerClosed: true, appendedStarts: result.appendedStarts,
-    durableIntentAndNonceRetained: presence.durablyConsumed, repeatedOwnerRefused: true, repeatedCaptureRefused: true,
+    durableIntentAndNonceRetained: presence.nonceConsumed === true && presence.dayConsumed === true,
+    repeatedOwnerRefused: true, repeatedCaptureRefused: true,
     nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, captureAllowed: false,
     counted: false, operationalAuthorization: false };
 }
