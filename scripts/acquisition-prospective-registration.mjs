@@ -25,7 +25,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-accounted-consumers.mjs": "8847573b8c354a4cce26d6317314c5d36509b5f413ceb7be95ddf856fe25bf34",
   "scripts/acquisition-approved-extension.mjs": "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f",
   "scripts/acquisition-freshness-reservation.mjs": "0e63fe1a3dbf1ae568f7452816d0c2251d4b92e8f63550c3253d3b36a458460e",
-  "scripts/acquisition-grant-ledger.mjs": "187604c9843589f8e5b48730d6a71a28618f1e8a97a276a02267bea4418d4d49",
+  "scripts/acquisition-grant-ledger.mjs": "d053d75fd5a95e58b6e61a88987bb0b8a7a8d9e93406ff0445cc25c7621ee977",
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
   "scripts/acquisition-prospective-integration.mjs": "85a4fd88b5f22d20baac18174d65ce4312a6694f171410fcb79d9f6463709941",
   "scripts/acquisition-prospective-transport-policy.mjs": "75f5012df682e8d60622142440401fb05163bb6ec6b1f3aef697d405385225d6",
@@ -52,7 +52,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotAllocation.js": "41cecb20c701a9514b4a915bbd50347824c5b386d42529cc4d3d41c13ad7b239",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a"
 });
-const SELF_SHA256 = "840b31a2e3b2c4aeb518f0247d781360a3e894a835c9a775c2ae5f9fc79b0f3a";
+const SELF_SHA256 = "6643d7e7636a68171e56fb08067a9525fbed9eaeafc2220b0a1400ee6e4f12d2";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

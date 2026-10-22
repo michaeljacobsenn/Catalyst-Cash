@@ -457,10 +457,41 @@ export const { admitBoundedWatcherStart, recoverBoundedWatcherAppend, safeAcquis
  * planning convenience within this process and is documented as such where it
  * is defined.
  */
+// Installation-local attribution is accounting metadata, never acquisition authority.
+// The existing grant/reservation checks and one locked append still decide every START.
+function ownedFullLedgerSnapshot(ledgerPath, identity = null) {
+  const fd = fs.openSync(ledgerPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const before = fs.fstatSync(fd), named = fs.lstatSync(ledgerPath);
+    const same = value => value.dev === before.dev && value.ino === before.ino && value.uid === before.uid
+      && value.mode === before.mode && value.nlink === 1;
+    if (!before.isFile() || before.nlink !== 1 || before.uid !== process.getuid() || (before.mode & 0o077)
+      || before.size > 16 * 1024 * 1024 || !same(named)
+      || identity && !same(identity)) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger identity is not stable");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd);
+    if (!same(after) || !same(fs.lstatSync(ledgerPath)) || after.size !== before.size
+      || after.mtimeMs !== before.mtimeMs || bytes.length !== before.size)
+      throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger changed during read");
+    const text = bytes.toString("utf8");
+    if (!Buffer.from(text, "utf8").equals(bytes) || text && !text.endsWith("\n"))
+      throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger encoding or ending is invalid");
+    const records = text === "" ? [] : text.slice(0, -1).split("\n").map(line => {
+      let row;
+      try { row = JSON.parse(line); } catch { throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger JSON is invalid"); }
+      if (validateRecord(row) === null) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger record is invalid");
+      return row;
+    });
+    return { bytes, records, starts: records.filter(row => row.type === START).length,
+      identity: { dev: before.dev, ino: before.ino, uid: before.uid, mode: before.mode, nlink: before.nlink } };
+  } finally { fs.closeSync(fd); }
+}
+
 export function installAcquisitionAccounting({
   ledgerPath = process.env[LEDGER_ENVIRONMENT_VARIABLE],
-  campaign = "unnamed",
+  campaign = "unnamed", requireOwnedFullAttempt = false,
 } = {}) {
+  if (typeof requireOwnedFullAttempt !== "boolean")
+    throw fail("ACQUISITION_OWNED_FULL_MODE_INVALID", "owned FULL mode must be boolean");
   if (!ledgerPath) throw fail("ACQUISITION_LEDGER_UNSET", `${LEDGER_ENVIRONMENT_VARIABLE} must name the cumulative grant ledger`);
   if (typeof campaign !== "string" || campaign.length === 0) {
     throw fail("ACQUISITION_CAMPAIGN_INVALID", "campaign must be a non-empty string");
@@ -487,6 +518,12 @@ export function installAcquisitionAccounting({
       `${resolved} carries ${opening.malformed} unreadable lines; acquisition is refused`);
   }
   acquisitionCeilingsForLedger(resolved);
+  const ownedFull = requireOwnedFullAttempt ? withLedgerLock(resolved, () => {
+    const baseline = ownedFullLedgerSnapshot(resolved);
+    if (baseline.starts !== opening.starts) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "opening count changed");
+    return { phase: "UNBOUND", fullAttemptId: null, attributionId: null, appendedStarts: 0, committedBytes: baseline.bytes, baseline };
+  }) : null;
+  let restored = false;
   activeInstallation = resolved;
   let outstanding = 0;
   const realRequest = { https: https.request, http: http.request };
@@ -520,14 +557,33 @@ export function installAcquisitionAccounting({
         }
         enforceCatalogRefreshAdmission(resolved, committed, detail.host);
         admitGeneralFreshnessReservation(resolved, committed.records, campaign);
-        appendRecord(resolved, {
-          ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
-          type: START,
-          at: new Date().toISOString(),
-          campaign,
-        });
+        const safeDetail = validatedDetail(detail, START_DETAIL_KEYS, "start detail");
+        let ordinal = null;
+        if (ownedFull) {
+          if (ownedFull.phase !== "BOUND") throw fail("ACQUISITION_OWNED_FULL_NOT_BOUND", "owned FULL is not bound or is terminal");
+          const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+          if (!current.bytes.equals(ownedFull.committedBytes)
+            || current.starts !== committed.starts) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned prefix or count changed");
+          const suffix = current.records.slice(ownedFull.baseline.records.length);
+          if (suffix.length !== ownedFull.appendedStarts || suffix.some((row, index) => row.type !== START || row.campaign !== campaign
+            || row.transport !== accountedStartAttribution(ownedFull.attributionId, index + 1)))
+            throw fail("ACQUISITION_OWNED_FULL_SUFFIX_CHANGED", "every new START must belong to this FULL in order");
+          ordinal = suffix.length + 1;
+          if (ordinal > 4) throw fail("ACQUISITION_OWNED_FULL_ALLOWANCE_EXCEEDED", "owned two-source FULL is limited to four starts");
+          safeDetail.transport = accountedStartAttribution(ownedFull.attributionId, ordinal);
+        }
+        const record = { ...safeDetail, type: START, at: new Date().toISOString(), campaign };
+        appendRecord(resolved, record);
+        if (ownedFull) {
+          const expected = Buffer.concat([ownedFull.committedBytes, Buffer.from(JSON.stringify(record) + "\n")]);
+          const persisted = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+          if (!persisted.bytes.equals(expected))
+            throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned append did not preserve the committed ledger");
+          ownedFull.committedBytes = expected; ownedFull.appendedStarts = ordinal;
+        }
       });
     } catch (error) {
+      if (ownedFull && ownedFull.phase !== "CLOSED") ownedFull.phase = "REFUSED";
       throw normalizeAccountingFailure(error, "request-start accounting");
     }
   };
@@ -568,6 +624,39 @@ export function installAcquisitionAccounting({
   return Object.freeze({
     ledgerPath: resolved,
     state: () => acquisitionState(resolved),
+    ...(ownedFull ? {
+      bindOwnedFullAttempt(fullAttemptId) {
+        try {
+          if (restored || ownedFull.phase !== "UNBOUND" || typeof fullAttemptId !== "string"
+            || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(fullAttemptId))
+            throw fail("ACQUISITION_OWNED_FULL_BINDING_REFUSED", "one original FULL identity is required");
+          withLedgerLock(resolved, () => {
+            const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+            if (!current.bytes.equals(ownedFull.baseline.bytes))
+              throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "ledger changed before original FULL binding");
+            if (current.starts + 4 > acquisitionCeilingsForLedger(resolved).requestStarts)
+              throw fail("ACQUISITION_ALLOWANCE_UNAVAILABLE", "four owned FULL starts do not fit the existing grant");
+            ownedFull.fullAttemptId = fullAttemptId;
+            ownedFull.attributionId = fullAttemptId.slice(5).replaceAll("-", "");
+            ownedFull.phase = "BOUND";
+          });
+        } catch (error) { ownedFull.phase = "REFUSED"; throw normalizeAccountingFailure(error, "owned FULL binding"); }
+      },
+      closeOwnedFullAttempt() {
+        try {
+          if (ownedFull.phase !== "BOUND")
+            throw fail("ACQUISITION_OWNED_FULL_NOT_BOUND", "only a bound FULL can close");
+          withLedgerLock(resolved, () => {
+            const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+            if (!current.bytes.equals(ownedFull.committedBytes))
+              throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger changed before terminal close");
+          });
+        } finally { ownedFull.phase = "CLOSED"; }
+      },
+      ownedFullState: () => Object.freeze({ phase: ownedFull.phase, fullAttemptId: ownedFull.fullAttemptId,
+        attributionId: ownedFull.attributionId, appendedStarts: ownedFull.appendedStarts, executionAuthority: false }),
+    } : {}),
+
     /**
      * A **process-local** planning check, and nothing more.
      *
@@ -662,6 +751,9 @@ export function installAcquisitionAccounting({
      * traffic after it is outside the grant's accounting.
      */
     restore() {
+      if (restored) return;
+      restored = true;
+      if (ownedFull) ownedFull.phase = "CLOSED";
       if (activeInstallation === null) return;
       activeInstallation = null;
       // Local plans belong to the installation that made them.
