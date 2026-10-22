@@ -12,6 +12,7 @@ const frozen = value => {
   return value;
 };
 const PINS = Object.freeze({
+  provider: "6004051fc88f6e4d29f24a5310364bb8f8fe092a798919c43049b4e2b4db0c9b",
   diagnostic: "dcca395a692302d1338b02bc06ade908d9aab7606b2371775a29a8ecee968de9",
   manifest: "c2d25fbd64a82db7a1446b984d85dd623a5e41810d9a5c55aa3e136982a46422",
   runtime: "0064defb59ff94a3c1768bac59cde1f53f08114e1a4660f8c77093b718075d86",
@@ -82,6 +83,9 @@ export async function verifyRetainedC149Witnesses(options) {
   const diagnosticBytes = read(evidenceRoot, "C149-original-full-public-diagnostic-v8.json", 4 * 1024 * 1024);
   const manifestBytes = read(witnessRoot, "MANIFEST.json", 128 * 1024);
   if (sha(diagnosticBytes) !== PINS.diagnostic || sha(manifestBytes) !== PINS.manifest) refuse();
+  const providerBytes = read(evidenceRoot, "C151-public-fixed-provider-proof.json", 128 * 1024);
+  if (sha(providerBytes) !== PINS.provider) refuse();
+  const provider = JSON.parse(providerBytes);
   const value = JSON.parse(diagnosticBytes), diagnostic = value.diagnostic, frame = diagnostic.frame;
   const manifest = JSON.parse(manifestBytes), stateRoot = path.join(witnessRoot, "state");
   if (value.status !== "DIAGNOSTIC_RETAINED_HELD" || !value.ownerClosed || value.sqlAndFilesExact !== false
@@ -149,11 +153,16 @@ export async function verifyRetainedC149Witnesses(options) {
     const bindings = content.evaluateFactBindings(source, [{ ok: true, role: "PRIMARY",
       contentHash: verified.extract.contentHash, extract: verified.extract.bytes.toString("utf8") }]);
     const status = content.classifyObservation(row.accepted_hash, observedHash);
-    // Receipts sign normalized hosts, not the original www spelling. Keep that trace input explicitly unqualified.
-    const redirects = asserted.evidence.redirectHosts;
-    if (!Array.isArray(redirects) || !redirects.length || new Set(redirects).size !== redirects.length
-      || redirects.some(host => typeof host !== "string" || new URL("https://" + host).hostname !== host)
-      || canonical([...new Set(redirects.map(host => host.replace(/^www\./, "")))]) !== canonical(receipt.redirectHosts)) refuse();
+    // Reviewed fixed provider returns exactly these pinned bytes with HTTP 200 and no Location.
+    // This spelling proof is limited to the historical TEST provider; signed normalized hosts alone are insufficient.
+    const url = source.urls[0].url, bodies = provider.bodies.filter(body => body.url === url);
+    const response = provider.pageTable.entries[url];
+    if (provider.bodies.length !== 2 || bodies.length !== 1 || !response || Object.keys(response).join() !== "file"
+      || response.file !== bodies[0].sourceFile || bodies[0].sha256 !== verified.raw.contentHash
+      || bodies[0].bytes !== verified.raw.byteLength || bodies[0].retainedRawObject !== "state/untrusted/objects/" + verified.raw.objectHash + ".gz"
+      || receipt.requestedUrl !== url || receipt.finalUrl !== url || receipt.httpStatus !== 200) refuse();
+    const redirects = [new URL(url).hostname];
+    if (canonical(redirects.map(host => host.replace(/^www\./, ""))) !== canonical(receipt.redirectHosts)) refuse();
     const evidence = { extractHash: observedHash, finalHost: new URL(receipt.finalUrl).hostname.replace(/^www\./, ""),
       httpStatus: receipt.httpStatus, contentType: source.urls[0].contentType, recipeVersion: source.recipe.version,
       redirectHosts: [...redirects], documents: [derived], bindings,
@@ -172,10 +181,12 @@ export async function verifyRetainedC149Witnesses(options) {
   // Recheck identities after imports and all native reads; no retained evidence or native package is mutated.
   if (sha(read(evidenceRoot, "C149-original-full-public-diagnostic-v8.json")) !== PINS.diagnostic
     || sha(read(witnessRoot, "MANIFEST.json")) !== PINS.manifest
+    || sha(read(evidenceRoot, "C151-public-fixed-provider-proof.json")) !== PINS.provider
     || integrity.verifyRuntimePackageIntegrity({ root: runtimeRoot }).rootHash !== PINS.runtime) refuse();
   for (const entry of entries.values()) if (sha(read(witnessRoot, entry.path)) !== entry.sha256) refuse();
   return frozen({ type: "C149_RETAINED_VERIFIED_WITNESS_INPUTS_TEST_ONLY", runtimeRootHash: PINS.runtime,
     attempt: expectedAttempt, observations, witnessFilesVerified: entries.size,
-    completeSqlAndFiles: false, artifactCreatedAtQualified: false, redirectHostSpellingQualified: false, zeroPruningQualified: false,
+    completeSqlAndFiles: false, artifactCreatedAtQualified: false, redirectHostSpellingQualified: true, zeroPruningQualified: false,
+    fixedHistoricalTestProviderOnly: true, providerProofSha256: PINS.provider,
     historicalEvidenceOnly: true, executionAuthority: false, captureAllowed: false, counted: false });
 }
