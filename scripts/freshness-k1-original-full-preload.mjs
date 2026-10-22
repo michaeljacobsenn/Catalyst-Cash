@@ -38,8 +38,11 @@ export function originalFullTestRunOverlay(bytes) {
   const anchor = "    captureRetention = pruneUntrustedCaptures(context.stateRoot, new Date(), {";
   const text = bytes.toString("utf8");
   if (text.split(anchor).length !== 2) fail();
-  const after = Buffer.from('import { pauseK1OriginalFullRetention } from ' + JSON.stringify(import.meta.url) + ';\n'
-    + text.replace(anchor, "    await pauseK1OriginalFullRetention();\n" + anchor));
+  const hashbang = "#!/usr/bin/env node\n";
+  if (!text.startsWith(hashbang)) fail();
+  const instrumented = text.replace(anchor, "    await pauseK1OriginalFullRetention();\n" + anchor);
+  const after = Buffer.from(hashbang + 'import { pauseK1OriginalFullRetention } from ' + JSON.stringify(import.meta.url) + ';\n'
+    + instrumented.slice(hashbang.length));
   return Object.freeze({ bytes: after, descriptor: Object.freeze({ domain: DOMAIN,
     atRestSha256: hash(bytes), executingTestSha256: hash(after), instrumentationSha256: hash(fs.readFileSync(new URL(import.meta.url))) }) });
 }
