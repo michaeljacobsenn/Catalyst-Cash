@@ -5,7 +5,6 @@ import path from "node:path";
 import crypto from "node:crypto";
 import {copyOriginalFullSqlModelData as copy} from "../freshness-k1-full-sql-tail.mjs";
 import {sha256Canonical} from "../catalog-maintenance-adapter-contracts.mjs";
-import {verifyExactTuple} from "../freshness-exact-tuple.mjs";
 import {verifyCurrent884AnchorArtifacts} from "./current884-anchor-fixture.mjs";
 import {RUNTIME_TEST_ROOT,RUNTIME_TEST_APPLICATION,RUNTIME_ANCHOR_ENTRY,current884AnchorEnvironment,current884AnchorNodeArgs} from "./current884-runtime-context.mjs";
 const fail=()=>{throw new Error("K1_ORIGINAL_FULL_CONFIGURATION_REFUSED");};
@@ -23,6 +22,28 @@ function snapshot(file,root){
     return {file,sha256:hash(bytes),identity:fields(before),bytes};
   }finally{fs.closeSync(fd);}
 }
+/** Read-only recheck of an already bound source inventory, not Git state, context authentication or a permit. */
+export function inspectCurrent884OriginalFullSourceClosure(options){
+  const input=copy(options);if(arguments.length!==1||Object.keys(input).sort().join()!=="binding,directory")fail();
+  const {directory,binding}=input,{digest,...body}=binding??{};
+  if(typeof directory!=="string"||!path.isAbsolute(directory)||path.resolve(directory)!==directory||fs.realpathSync(directory)!==directory
+    ||digest!==sha256Canonical(body)||!/^([a-f0-9]{40})$/.test(body.commit)||!/^([a-f0-9]{40})$/.test(body.tree)
+    ||Object.keys(body).sort().join()!=="commit,files,tree"||!body.files||typeof body.files!=="object"||Array.isArray(body.files)||!Object.keys(body.files).length)fail();
+  let files=0;
+  for(const [name,pin]of Object.entries(body.files)){
+    if(path.isAbsolute(name)||name.split("/").some(part=>["",".",".."].includes(part))||!pin
+      ||Object.keys(pin).sort().join()!=="mode,sha256"||!["100644","100755"].includes(pin.mode)||!/^([a-f0-9]{64})$/.test(pin.sha256))fail();
+    const target=path.join(directory,name),before=fs.lstatSync(target,{bigint:true});
+    if(!before.isFile()||before.isSymbolicLink()||fs.realpathSync(target)!==target||Boolean(before.mode&0o100n)!==(pin.mode==="100755"))fail();
+    const identity=s=>["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(k=>String(s[k]));
+    const fd=fs.openSync(target,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+    try{const bytes=fs.readFileSync(fd);
+      if(hash(bytes)!==pin.sha256||bytes.length!==Number(before.size)||JSON.stringify(identity(before))!==JSON.stringify(identity(fs.fstatSync(fd,{bigint:true})))
+        ||JSON.stringify(identity(before))!==JSON.stringify(identity(fs.lstatSync(target,{bigint:true}))))fail();
+    }finally{fs.closeSync(fd);} files++;
+  }
+  return Object.freeze({sourceFiles:files,sourceBytesExact:true,contextAuthenticated:false,executionAuthority:false,captureAllowed:false,counted:false});
+}
 /** Called only from original FullBinding preparation/rechecks. Ambient paths/global symbols by themselves are never accepted. */
 export async function authenticateCurrent884OriginalFullConfiguration(options){
   const input=copy(options);if(arguments.length!==1||Object.keys(input).sort().join()!=="config,descriptor")fail();
@@ -39,7 +60,15 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   const args=current884AnchorNodeArgs(c,"native-driver");
   if(process.argv.length!==3||process.argv[1]!==path.join(RUNTIME_TEST_ROOT,RUNTIME_ANCHOR_ENTRY)||process.argv[2]!=="native-driver"
     ||JSON.stringify(process.execArgv)!==JSON.stringify(args.slice(0,3))||sha256Canonical(process.env)!==sha256Canonical(current884AnchorEnvironment(c,"native-driver")))fail();
-  verifyExactTuple({tuple:c.tuple,applicationRoot:c.applicationRoot,implementationRoot:RUNTIME_TEST_ROOT,runtimeRoot:c.candidateRoot});
+  // The configured preload already authenticated this exact tuple before closing subprocesses.
+  // Recheck its sealed source bytes directly; do not reopen Git execution in native-driver.
+  const {digest:tupleDigest,...tuple}=c.tuple??{};
+  if(tupleDigest!==sha256Canonical(tuple)||tuple.schemaVersion!==1||tuple.mode!=="LOCAL_SYNTHETIC_PREP"||tuple.enabled!==false
+    ||tuple.transport!=="SYNTHETIC_ONLY"||tuple.runtimeAI!==0||tuple.application?.commit!==RUNTIME_TEST_APPLICATION
+    ||tuple.application?.digest!=="47c5c082d6a1c79cdd17e8b537c9b1f6b47fdf324d9b492a2f008148deb61b1f")fail();
+  inspectCurrent884OriginalFullSourceClosure({directory:c.applicationRoot,binding:tuple.application});
+  inspectCurrent884OriginalFullSourceClosure({directory:RUNTIME_TEST_ROOT,binding:tuple.implementation});
+  if(sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.candidateRoot,"lib/local-maintenance-inputs.json"))))!==sha256Canonical(c.tuple))fail();
   const facts=verifyCurrent884AnchorArtifacts(c),a=c.anchor,d=facts.descriptor;
   const {descriptorSha256,...callerDescriptor}=input.descriptor;
   const descriptorFile=snapshot(a.descriptorFile,root),configFile=snapshot(a.configFile,root),pageTableFile=snapshot(a.pageTable,root);
