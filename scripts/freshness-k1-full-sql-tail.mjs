@@ -140,7 +140,7 @@ export function predictOriginalFullSqlTail(options) {
     const write = trace[2 + i * 2], record = trace[3 + i * 2], mediaType = i === 4 ? "text/plain" : "application/json", staged = path.join(root, "artifacts/inflight", id, artifact.name);
     method(write, "writeArtifact", 0, 1); method(record, "recordArtifact", 1);
     const body = i === 4 ? artifact.text : JSON.parse(artifact.text);
-    if (i !== 4 && canonical(body) + "\n" !== artifact.text || !equal(write.arguments, i === 4 ? [id, artifact.name, body, mediaType] : [id, artifact.name, body])) fail();
+    if (i !== 4 && canonical(body) + "\n" !== artifact.text || (i === 4 ? !equal(write.arguments, [id, artifact.name, body, mediaType]) : canonical(write.arguments) !== canonical([id, artifact.name, body]))) fail();
     const value = { name: artifact.name, sha256: hash(artifact.text), byteLength: Buffer.byteLength(artifact.text), mediaType, stagedPath: staged };
     if (!equal(record.arguments, [id, value])) fail();
     insert("artifacts", { attempt_id: id, name: artifact.name, sha256: value.sha256, byte_length: value.byteLength, media_type: mediaType, staged_path: staged, created_at: record.clocks[0] });

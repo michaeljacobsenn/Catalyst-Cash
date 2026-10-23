@@ -62,11 +62,11 @@ function sqlEngineTarget(input) {
 }
 it("refuses caller-created models", () => { assert.throws(() => compare({ expected: {} }, {})); });
 describe.runIf(Boolean(evidenceRoot))("synthetic complete23-table SQL tail mechanics", () => {
-  let input, target, model;
+  let input, target, model, diagnostic;
   beforeAll(() => {
     const bytes = fs.readFileSync(path.join(evidenceRoot, "C149-original-full-public-diagnostic-v8.json"));
     assert.equal(hash(bytes), "dcca395a692302d1338b02bc06ade908d9aab7606b2371775a29a8ecee968de9");
-    input = fixture(JSON.parse(bytes).diagnostic); target = sqlEngineTarget(input); model = predict(input);
+    diagnostic = JSON.parse(bytes).diagnostic; input = fixture(diagnostic); target = sqlEngineTarget(input); model = predict(input);
   });
   it("matches independent in-memory SQLite execution across every complete typed table", () => {
     assert.equal(compare(model, target).comparedTables, 23); assert.deepEqual(compare(model, target).excludedTables, []);
@@ -74,6 +74,20 @@ describe.runIf(Boolean(evidenceRoot))("synthetic complete23-table SQL tail mecha
     assert.equal(model.expected.tables.find(t => t.name === "artifacts").rows.length, 8);
     const probation = model.expected.tables.find(t => t.name === "source_probation_attempts");
     assert.deepEqual(probation.rows.map(([id]) => id), ["1", "2"]); assert.equal(Object.isFrozen(model.expected.tables), true);
+  });
+  it("associates JSON arguments in retained native property order while keeping artifact bytes exact", () => {
+    const candidate = structuredClone(input);
+    const original = new Map(diagnostic.frame.trace.filter(row => row.method === "writeArtifact").map(row => [row.arguments[1], row.arguments[2]]));
+    const nativeOrder = (value, sample) => {
+      if (Array.isArray(value)) return value.map((item, i) => nativeOrder(item, sample?.[i]));
+      if (!value || typeof value !== "object") return value;
+      const keys = [...new Set([...Object.keys(sample ?? {}), ...Object.keys(value)])].filter(key => Object.hasOwn(value, key));
+      return Object.fromEntries(keys.map(key => [key, nativeOrder(value[key], sample?.[key])]));
+    };
+    for (let i = 0; i < 4; i++) { const write = candidate.trace[2 + i * 2]; write.arguments[2] = nativeOrder(write.arguments[2], original.get(write.arguments[1])); }
+    assert.notEqual(JSON.stringify(candidate.trace[2].arguments), JSON.stringify(input.trace[2].arguments));
+    assert.deepEqual(candidate.artifactTexts, input.artifactTexts); assert.equal(compare(predict(candidate), target).comparedTables, 23);
+    candidate.trace[2].arguments[2].changedPayload = true; assert.throws(() => predict(candidate));
   });
   it.each("artifacts attempts candidate_capture_receipts capture_objects census_checks events manifest_mutation_receipts observation_documents observation_fetch_passes observation_transport_provenance observations remote_deliveries schema_meta source_facts source_probation_attempts source_urls sources surface_checks surface_maintenance surface_slow_review_cycles surfaces verified_packet_evidence verified_packets".split(" "))("refuses any changed row in %s including unchanged baseline tables", name => {
     const changed = structuredClone(target), table = changed.tables.find(t => t.name === name);

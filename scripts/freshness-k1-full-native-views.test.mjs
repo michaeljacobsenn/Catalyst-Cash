@@ -41,6 +41,12 @@ describe.runIf(Boolean(evidenceRoot && runtimeRoot))("predicted SQL native work-
     for (const field of ["preRetentionProvenanceQualified", "completeSqlAndFiles", "ownerContinuationAllowed", "executionAuthority", "counted"]) assert.equal(result[field], false);
     assert.equal(result.workPlan.currentness.sourceEligibilityDebtCounts.officialOwnershipSources, 0);
   });
+  it("replays only the supplied exact expected runtime identity", async () => {
+    const identity = "0064defb59ff94a3c1768bac59cde1f53f08114e1a4660f8c77093b718075d86";
+    const actual = await plan({ ...options, runtimeRootHash: identity });
+    assert.equal(json(actual.workPlan), json(result.workPlan)); assert.equal(actual.atRestRuntimeRootHash, identity);
+    for (const runtimeRootHash of ["0".repeat(64), "invalid", null]) await assert.rejects(plan({ ...options, runtimeRootHash }));
+  });
   it("keeps coverage predictions privately branded and immutable", () => {
     assert.throws(() => readCoverage(structuredClone(cov))); assert.equal(Object.isFrozen(readCoverage(cov).tables[0].rows), true);
   });

@@ -78,8 +78,11 @@ const eventFromRow = row => ({ eventId: row.event_id, category: row.category, se
   leaseUntil: row.lease_until, disposition: row.disposition });
 /** Native receipt/capture/signature/content derivation, no target SQL or published artifacts read. */
 export async function verifyOriginalFullObservedWitnesses(options){
-  const input=copy(options);
-  if(arguments.length!==1||Object.keys(input).sort().join()!=="attemptId,before,completedAt,gatewayWitnessRoot,governedBundleRoot,governedReceiptPath,officialHostTrustPolicy,provider,runtimeRoot,stateRoot,trace,watcherTransportTrustPolicy,witnessRoot")refuse();
+  const input=copy(options),runtimeRootHash=Object.hasOwn(input,"runtimeRootHash")?input.runtimeRootHash:PINS.runtime;
+  if(typeof runtimeRootHash!=="string"||!/^[a-f0-9]{64}$/.test(runtimeRootHash))refuse();
+  const fields="attemptId,before,completedAt,gatewayWitnessRoot,governedBundleRoot,governedReceiptPath,officialHostTrustPolicy,provider,runtimeRoot,stateRoot,trace,watcherTransportTrustPolicy,witnessRoot".split(",");
+  if(Object.hasOwn(input,"runtimeRootHash"))fields.push("runtimeRootHash");
+  if(arguments.length!==1||Object.keys(input).sort().join()!==fields.sort().join())refuse();
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
   const frame={trace:input.trace,completedAt:input.completedAt};instant(frame.completedAt);
@@ -92,7 +95,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
   const verifierBytes = read(runtimeRoot, "lib/runtime-package-integrity.mjs");
   if (sha(verifierBytes) !== PINS.verifier) refuse();
   const integrity = await import(pathToFileURL(path.join(runtimeRoot, "lib/runtime-package-integrity.mjs")).href);
-  if (integrity.verifyRuntimePackageIntegrity({ root: runtimeRoot }).rootHash !== PINS.runtime) refuse();
+  if (integrity.verifyRuntimePackageIntegrity({ root: runtimeRoot }).rootHash !== runtimeRootHash) refuse();
   const transport = await import(pathToFileURL(path.join(runtimeRoot, "lib/watcher-transport-provenance.mjs")).href);
   const capture = await import(pathToFileURL(path.join(runtimeRoot, "lib/capture-integrity.mjs")).href);
   const content = await import(pathToFileURL(path.join(runtimeRoot, "lib/content.mjs")).href);
@@ -125,7 +128,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
     const document = bound.metadata.captures[0];
     const reference = { contentHash: document.receiptContentHash, objectHash: document.receiptObjectHash, byteLength: document.receiptByteLength };
     const verified = transport.readVerifiedWatcherTransportReceipt({ stateRoot, receiptReference: reference, trustStore,
-      runtimePackageRootHash: PINS.runtime, verificationTime: new Date(call.clocks[0]), expected: {
+      runtimePackageRootHash: runtimeRootHash, verificationTime: new Date(call.clocks[0]), expected: {
         attemptId, sourceId: row.source_id, sourceRegistryHash: meta.registry_hash, sourceRegistryEntryHash: row.registry_hash,
         sourceRegistryEntry: source, sourceUrlEntry: source.urls[0], sourceRole: "PRIMARY", phase: "FIRST_PASS",
       } });
@@ -233,8 +236,8 @@ export async function verifyOriginalFullObservedWitnesses(options){
   for(const [key,suffix]of Object.entries(bindings))if(String(release[key])!==meta["governed_release_"+suffix])refuse();
   if(release.current!==false||release.surfaces.length!==2||release.surfaceCount!==2||!same(Object.keys(pageTable).sort(),sources.map(s=>JSON.parse(s.registry_json).urls[0].url).sort())||objectData.size!==6)refuse();
   if(sha(readAbsolute(input.provider.sourceFile,16384))!==PINS.provider||sha(readAbsolute(input.provider.pageTablePath,16384))!==input.provider.pageTableSha256
-    ||integrity.verifyRuntimePackageIntegrity({root:runtimeRoot}).rootHash!==PINS.runtime)refuse();
-  return frozen({type:"ORIGINAL_FULL_NATIVE_WITNESS_DERIVATION_TEST_ONLY",verified:{type:"ORIGINAL_FULL_VERIFIED_RECEIPT_INPUTS_TEST_ONLY",runtimeRootHash:PINS.runtime,attempt:expectedAttempt,observations},
+    ||integrity.verifyRuntimePackageIntegrity({root:runtimeRoot}).rootHash!==runtimeRootHash)refuse();
+  return frozen({type:"ORIGINAL_FULL_NATIVE_WITNESS_DERIVATION_TEST_ONLY",verified:{type:"ORIGINAL_FULL_VERIFIED_RECEIPT_INPUTS_TEST_ONLY",runtimeRootHash,attempt:expectedAttempt,observations},
     receipts,objects:[...objectData.values()],release,hostPackets:{pairs,packetsVerified:4,uniqueCaptureObjectsVerified:6},
     providerProfile:{sourceSha256:PINS.provider,headers:{"content-type":"text/html; charset=utf-8"},fileOnlyUrls:Object.keys(pageTable)},
     completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,currentSourceEligibilityQualified:false,ownerContinuationAllowed:false,executionAuthority:false,captureAllowed:false,counted:false});

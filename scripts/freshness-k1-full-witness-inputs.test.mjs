@@ -33,8 +33,14 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("native receipt/provider/host
     const events=input.trace.filter(r=>r.method==="recordObservation");assert.deepEqual(JSON.parse(JSON.stringify(result.verified.observations.map(v=>v.observation))),events.map(e=>e.arguments[1]));
     for(const o of result.objects)assert.equal(hash(Buffer.from(o.bytesBase64,"base64")),o.contentHash);
   });
-  it.each(["attempt","source-order","observation-bytes","metadata-hash","clock-before-attempt","source-registry","provider-table-hash","provider-code","watcher-trust","host-trust","packet-hash","packet-reference","release-metadata","state-namespace","extra-field"])("refuses changed %s binding",async fault=>{
+  it("accepts an explicitly supplied expected historical identity without granting provenance",async()=>{
+    const actual=await verify({...input,runtimeRootHash:"0064defb59ff94a3c1768bac59cde1f53f08114e1a4660f8c77093b718075d86"});
+    assert.equal(actual.verified.runtimeRootHash,result.verified.runtimeRootHash);assert.equal(actual.inputOwnerProvenanceQualified,false);
+  });
+  it.each(["attempt","runtime-root-mismatch","runtime-root-malformed","runtime-root-null","source-order","observation-bytes","metadata-hash","clock-before-attempt","source-registry","provider-table-hash","provider-code","watcher-trust","host-trust","packet-hash","packet-reference","release-metadata","state-namespace","extra-field"])("refuses changed %s binding",async fault=>{
     const f=structuredClone(input);
+    if(fault==="runtime-root-mismatch")f.runtimeRootHash="0".repeat(64);
+    if(fault==="runtime-root-malformed")f.runtimeRootHash="invalid";if(fault==="runtime-root-null")f.runtimeRootHash=null;
     if(fault==="attempt")f.attemptId="full-00000000-0000-4000-8000-000000000001";
     if(fault==="source-order")f.trace.find(r=>r.method==="beginAttempt").arguments[0].sourceIds.reverse();
     if(fault==="observation-bytes")f.trace.find(r=>r.method==="recordObservation").arguments[1].evidence.redirectHosts=["attacker.example"];

@@ -99,7 +99,7 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   for(const s of files){const now=snapshot(s.file,root);if(now.sha256!==s.sha256||JSON.stringify(now.identity)!==JSON.stringify(s.identity))fail();}
   if(hash(fs.readFileSync(providerFile))!==providerHash)fail();
   const binding=freeze({type:"CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
-    stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
+    stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
     provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},files,executionAuthority:false,captureAllowed:false,counted:false});
   authenticatedConfigurations.add(binding);return binding;
 }

@@ -817,14 +817,28 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       || hash(proofBytes) !== proofBefore.sha256 || canonicalCatalogJson(proofBefore.value) !== canonicalCatalogJson(rawProof))
       fail("DAY_K1_FULL_PROOF_BYTES_CHANGED");
     const e = probe.fullEvidence, { assertOriginalFullPredictionConnection } = await import("./freshness-k1-full-prediction-connection.mjs");
-    const comparison = await assertOriginalFullPredictionConnection({ witnessInput: {
+    if (e.runtimeRootHash !== request.runtimeRootHash) fail("DAY_K1_FULL_BINDING_CHANGED");
+    const comparisonInput = { witnessInput: {
       attemptId: attempt.attemptId, before: owner.observedPreclaim.logicalState, trace: frame.trace, completedAt: frame.completedAt,
       stateRoot: owner.config.stateRoot, witnessRoot: owner.config.stateRoot, gatewayWitnessRoot: owner.config.stateRoot,
-      runtimeRoot: e.runtimeRoot, ...e.policies, provider: e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
+      runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies, provider: e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
       originalInputs: inputObservation.originalInputs, policies: e.policies,
       logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
       filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files],
-      proofPath: request.proofPath, proofBytes: proofBytes.toString("utf8") });
+      proofPath: request.proofPath, proofBytes: proofBytes.toString("utf8") };
+    // Retain actual owner observations before composition can refuse; this is never a continuation permit.
+    probe.checkEvidence(e);
+    const privateRoot = path.dirname(e.contextFile), privateStat = fs.lstatSync(privateRoot);
+    const privateBytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_COMPARISON_INPUTS_TEST_ONLY",
+      qualification: "UNQUALIFIED_OWNER_OBSERVATIONS_NOT_EXECUTION_PROOF", comparisonInput,
+      executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
+    if (!privateStat.isDirectory() || privateStat.isSymbolicLink() || privateStat.uid !== process.getuid()
+      || (privateStat.mode & 0o777) !== 0o700 || fs.realpathSync(privateRoot) !== privateRoot || privateBytes.length > 4 * 1024 * 1024)
+      fail("DAY_K1_FULL_PRIVATE_INPUTS_REFUSED");
+    const privateFd = fs.openSync(path.join(privateRoot, "original-full-TEST-comparison-inputs.json"),
+      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    try { fs.writeFileSync(privateFd, privateBytes); fs.fsyncSync(privateFd); } finally { fs.closeSync(privateFd); }
+    const comparison = await assertOriginalFullPredictionConnection(comparisonInput);
     probe.checkEvidence(probe.fullEvidence);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger) || proofAfter.identity !== presenceRead(request.proofPath).identity)

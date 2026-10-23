@@ -19,6 +19,7 @@ const iso = value => typeof value === "string" && Number.isFinite(Date.parse(val
 function parameters(value, handleName, fields) {
   if (!value || typeof value !== "object" || types.isProxy(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail();
   const descriptors = Object.getOwnPropertyDescriptors(value), keys = Reflect.ownKeys(descriptors);
+  if (Object.hasOwn(descriptors, "runtimeRootHash")) fields = [...fields, "runtimeRootHash"];
   if (!equal([...keys].sort(), [...fields, handleName].sort()) || keys.some(key => !descriptors[key].enumerable || !Object.hasOwn(descriptors[key], "value"))) fail();
   return { handle: descriptors[handleName].value, data: copy(Object.fromEntries(fields.map(key => [key, descriptors[key].value]))) };
 }
@@ -60,6 +61,8 @@ function sqlDigest(db, tables) {
 }
 async function withModel(state, context, namespace, operation) {
   const root = context.runtimeRoot, original = namespace;
+  const runtimeRootHash = Object.hasOwn(context, "runtimeRootHash") ? context.runtimeRootHash : RUNTIME;
+  if (typeof runtimeRootHash !== "string" || !/^[a-f0-9]{64}$/.test(runtimeRootHash)) fail();
   for (const folder of [root, original]) {
     if (typeof folder !== "string" || !path.isAbsolute(folder) || path.resolve(folder) !== folder || fs.realpathSync(folder) !== folder
       || !folder.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)) fail();
@@ -69,7 +72,7 @@ async function withModel(state, context, namespace, operation) {
   const verifier = path.join(root, "lib/runtime-package-integrity.mjs");
   if (hash(fs.readFileSync(verifier)) !== VERIFIER) fail();
   const integrity = await import(pathToFileURL(verifier).href);
-  if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== RUNTIME) fail();
+  if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== runtimeRootHash) fail();
   const native = await import(pathToFileURL(path.join(root, "lib/control-plane.mjs")).href);
   const policies = {};
   for (const key of ["officialHostTrustPolicy", "watcherTransportTrustPolicy"]) {
@@ -87,7 +90,7 @@ async function withModel(state, context, namespace, operation) {
   let ledger, vector = [], index = 0, active = false;
   const clock = () => { if (!active || index >= vector.length) fail(); return new Date(vector[index++]); };
   try {
-    ledger = new native.CatalogLedger(path.join(scratch, "catalog-control.sqlite"), { ...policies, watcherTransportRuntimePackageRootHash: RUNTIME, clock });
+    ledger = new native.CatalogLedger(path.join(scratch, "catalog-control.sqlite"), { ...policies, watcherTransportRuntimePackageRootHash: runtimeRootHash, clock });
     seed(ledger.db, state);
     // db/dbPath stay exclusively in our new scratch root. This changes only the read namespace used by native public-witness verifiers.
     ledger.stateRoot = original;
@@ -98,8 +101,8 @@ async function withModel(state, context, namespace, operation) {
       finally { active = false; vector = []; }
     };
     const result = operation(ledger, native, sample);
-    if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== RUNTIME) fail();
-    return freeze({ ...result, atRestRuntimeRootHash: RUNTIME, nativePolicyEvaluation: true, predictedSqlOnly: true,
+    if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== runtimeRootHash) fail();
+    return freeze({ ...result, atRestRuntimeRootHash: runtimeRootHash, nativePolicyEvaluation: true, predictedSqlOnly: true,
       preRetentionProvenanceQualified: false, completeSqlAndFiles: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
   } finally {
     try { ledger?.close(); } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

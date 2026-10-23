@@ -25,7 +25,7 @@ export async function assertOriginalFullPredictionConnection(options){
   const pre=predictOriginalFullPreRetentionSql({before:w.before,trace,stateRoot:root,verified:witnesses.verified,release:witnesses.release});
   compareOriginalFullPreRetentionSql(pre,input.logicalAtRetention);
   const pinCall=trace.findIndex(r=>r.method==="retentionPins");if(pinCall<0||trace.length!==pinCall+18)fail();
-  const context={runtimeRoot:w.runtimeRoot,policies:input.policies};
+  const context={runtimeRoot:w.runtimeRoot,policies:input.policies,...(Object.hasOwn(w,"runtimeRootHash")?{runtimeRootHash:w.runtimeRootHash}:{})};
   const pinView=await deriveOriginalFullPredictedRetentionPins({preRetentionModel:pre,stateRoot:root,...context});
   if(!equal(pinView.pins,trace[pinCall].returned))fail();
   const metadata=witnesses.verified.observations.map(v=>({path:path.join(root,v.metadataRelativePath),text:canonical({schemaVersion:4,trustClass:"WATCHER_TRANSPORT_EVIDENCE",attemptId:id,sourceId:v.observation.sourceId,captures:v.observation.evidence.documents})+"\n"}));
