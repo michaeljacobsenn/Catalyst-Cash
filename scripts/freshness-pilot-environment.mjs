@@ -99,6 +99,15 @@ export function inspectOriginalPilotTestFullBinding(binding) {
   if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
   return state.metadata;
 }
+/** Rechecks only an existing private FULL binding; no returned launch or continuation authority. */
+export async function recheckOriginalPilotTestFullBinding(binding) {
+  const state = fullBindings.get(binding);
+  if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
+  const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
+  const current = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: state.metadata.config });
+  if (JSON.stringify(current) !== JSON.stringify(state.metadata.fullEvidence)) fail("ORIGINAL_FULL_CONFIGURATION_CHANGED");
+  return state.metadata.fullEvidence;
+}
 export function isOriginalPilotTestFullCapture(capture) {
   return originalCaptures.get(capture)?.phase === "FULL_CLOSED";
 }
@@ -137,7 +146,9 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
       runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), sourceUrls, latestBefore,
       databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
     const { originalFullTestInputOverlayPackage } = await import("./freshness-k1-original-full-input-overlays.mjs");
-    state.metadata = Object.freeze({ ...state.metadata, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
+    const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
+    const fullEvidence = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: stable });
+    state.metadata = Object.freeze({ ...state.metadata, fullEvidence, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
     state.binding = Object.freeze({}); fullBindings.set(state.binding, state); state.phase = "FULL_CLOSED";
     return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
   } catch (error) {

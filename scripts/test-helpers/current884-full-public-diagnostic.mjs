@@ -6,8 +6,12 @@ const fail = () => { throw new Error("ORIGINAL_FULL_PUBLIC_EXPORT_REFUSED"); };
 export function current884FullPublicDiagnostic(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length > 4 * 1024 * 1024) fail();
   const value = JSON.parse(bytes.toString("utf8")), frame = value.diagnostic?.frame;
+  // Export preserves a held comparison result; it verifies no SQL, custody or execution authority.
+  const compared = value.sqlAndFilesExact === true && value.comparison?.comparedTables === 23
+    && value.comparison.artifactCount === 8 && value.comparison.zeroDeletionPredicted === true
+    && Object.keys(value.comparison).sort().join() === "artifactCount,comparedTables,zeroDeletionPredicted";
   if (value.type !== "original-full-TEST-diagnostics" || value.status !== "DIAGNOSTIC_RETAINED_HELD"
-    || value.publicExport !== undefined || value.ownerClosed !== true || value.sqlAndFilesExact !== false
+    || value.publicExport !== undefined || value.ownerClosed !== true || (value.sqlAndFilesExact !== false && !compared)
     || value.executionAuthority !== false || value.captureAllowed !== false || value.counted !== false
     || frame?.type !== "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST" || frame.ledgerClosed !== true || frame.released !== true
     || frame.executionAuthority !== false || frame.captureAllowed !== false || frame.counted !== false

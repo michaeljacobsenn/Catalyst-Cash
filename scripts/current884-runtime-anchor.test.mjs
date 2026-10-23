@@ -497,7 +497,8 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     assert.equal(path.dirname(output), fs.realpathSync(evidenceRoot));
     fs.writeFileSync(output, bytes, { flag: "wx", mode: 0o600 });
     assert.equal(evidence.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
-    for (const flag of ["sqlAndFilesExact", "executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
+    assert.equal(evidence.sqlAndFilesExact, true);
+    for (const flag of ["executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
       assert.equal(evidence[flag], false, flag);
     for (const flag of ["retentionObserved", "ownerClosed", "repeatedOwnerRefused", "repeatedCaptureRefused", "durableIntentAndNonceRetained"])
       assert.equal(evidence[flag], true, flag);

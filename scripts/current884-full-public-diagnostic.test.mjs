@@ -58,3 +58,13 @@ it.runIf(Boolean(process.env.CURRENT884_RETAINED_FULL_DIAGNOSTIC))("projects gen
     raw.diagnostic.frame.trace.filter(row => row.method !== "acquire"));
   assert.equal(value.attemptId, raw.attemptId); assert.equal(value.appendedStarts, raw.appendedStarts);
 });
+
+it("preserves an exact-comparison held result as export data without conferring authority", () => {
+  const value=fixture(); value.sqlAndFilesExact=true; value.comparison={comparedTables:23,artifactCount:8,zeroDeletionPredicted:true};
+  const out=JSON.parse(project(bytes(value))); assert.equal(out.sqlAndFilesExact,true); assert.deepEqual(out.comparison,value.comparison);
+  for(const key of ["executionAuthority","captureAllowed","counted"]) assert.equal(out[key],false);
+  assert.equal(out.ownerClosed,true); assert.equal(out.publicExport.domain,"EXPORT_ONLY_NO_AUTHORITY");
+});
+it.each([undefined,{}, {comparedTables:22,artifactCount:8,zeroDeletionPredicted:true}, {comparedTables:23,artifactCount:7,zeroDeletionPredicted:true},
+  {comparedTables:23,artifactCount:8,zeroDeletionPredicted:false}, {comparedTables:23,artifactCount:8,zeroDeletionPredicted:true,executionAuthority:true}])(
+  "refuses an unqualified true comparison export %j", comparison=>{const value=fixture();value.sqlAndFilesExact=true;value.comparison=comparison;assert.throws(()=>project(bytes(value)),/ORIGINAL_FULL_PUBLIC_EXPORT_REFUSED/);});

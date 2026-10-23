@@ -99,6 +99,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
   const counters = { requests: 0, waitCount: 0, totalWaitMs: 0, cooldownDeferrals: 0, cooldownWaits: 0, totalCooldownWaitMs: 0, maximumObservedCooldownMs: 0 };
   let journalLimits = false, journalAt = null, admissions = 0, created = false, elapsed = null, globalCompleted = null, active = null, cache = false, stats = false, statsAt = null;
   let defer = null, phase = "START", start = null, summary = null, capture = null, operational = null, previousMethodCount = 0;
+  const originalInputProjection = { journalTimes: [] };
   const pins = trace.filter(row => row.method === "retentionPins" && row.completed);
   const begin = trace.findIndex(row => row.method === "begin" && row.completed);
   const retentionIndex = trace.findIndex(row => row.method === "retentionPins" && row.completed);
@@ -114,14 +115,14 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
     const value = parseOriginalFullInput(row.kind, row.value), kind = row.kind;
     if (index === 0) {
       must(kind === "run-start-clock" && row.methodCount === 0 && row.attemptId === null && row.afterAck === false && value > 0);
-      start = value; phase = "TRANSPORT"; continue;
+      start = value; originalInputProjection.runStartedMs = value; phase = "TRANSPORT"; continue;
     }
     must(row.attemptId === attemptId && kind !== "run-start-clock");
     if (kind === "admission-journal-prewrite") {
       must(phase === "TRANSPORT" && !cache && row.afterAck === false && row.methodCount > begin
         && value.namespace === stateRoot + "/artifacts/inflight/" + attemptId && value.kind === "FULL" && value.attemptId === attemptId
         && typeof value.at === "string" && new Date(value.at).toISOString() === value.at);
-      const at = Date.parse(value.at); must(at >= start && (journalAt === null || at >= journalAt)); journalAt = at;
+      const at = Date.parse(value.at); must(at >= start && (journalAt === null || at >= journalAt)); journalAt = at; originalInputProjection.journalTimes.push(value.at);
       if (value.eventType === "LIMITS") {
         must(!journalLimits && !created && row.methodCount === begin + 1 && value.id === null && value.sourceId === null && value.url === null); journalLimits = true;
       } else {
@@ -159,12 +160,13 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
         counters.cooldownDeferrals++; counters.maximumObservedCooldownMs = Math.max(counters.maximumObservedCooldownMs, delay); defer = null; continue;
       }
       if (kind === "cache-persist-clock") { must(!cache && !defer && active === null && requests.size >= 2 && tails.size === 0
-        && [...requests.values()].every(request => request.stage === "CLEANUP")); cache = true; continue; }
+        && [...requests.values()].every(request => request.stage === "CLEANUP")); cache = true; originalInputProjection.cachePersistMs = value; continue; }
       if (kind === "scheduler-stats-begin") { must(cache && !stats && !statsAt); statsAt = { values: [...cooldowns.values()], clocks: [] }; continue; }
       if (kind === "scheduler-stats-clock") { must(statsAt && statsAt.clocks.length < statsAt.values.length); statsAt.clocks.push(value); continue; }
       if (kind === "scheduler-stats-result") {
         must(statsAt && !stats && statsAt.clocks.length === statsAt.values.length);
-        must(same(value, { ...counters, activeHostQueues: tails.size, activeHostCooldowns: statsAt.values.filter((until, i) => until > statsAt.clocks[i]).length }));
+        const computedStats = { ...counters, activeHostQueues: tails.size, activeHostCooldowns: statsAt.values.filter((until, i) => until > statsAt.clocks[i]).length };
+        must(same(value, computedStats)); originalInputProjection.schedulerStats = Object.freeze(computedStats);
         stats = true; phase = "RETENTION"; continue;
       }
       must(!cache && !defer);
@@ -207,18 +209,19 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       if (isCapture) must(value.captureRetentionDays === 45);
       else must(value.attemptRetentionDays === 400 && value.diagnosticRetentionDays === 90 && value.inflightRetentionDays === 7
         && value.gatewayRetentionDays === 400 && value.rollbackRetentionDays === 90 && same(value.activeAttemptIds, [attemptId]));
+      originalInputProjection[isCapture ? "captureInput" : "operationalInput"] = value;
       phase = isCapture ? "CAPTURE_INPUT" : "OPERATIONAL_INPUT";
     } else if (kind === "retention-capture-result") { must(phase === "CAPTURE_INPUT" && row.methodCount === retentionIndex + 1); capture = value; phase = "CAPTURE_DONE"; }
     else if (kind === "retention-operational-result") { must(phase === "OPERATIONAL_INPUT" && row.methodCount === retentionIndex + 1); operational = value; phase = "OPERATIONAL_DONE"; }
     else if (kind === "retention-health-input") {
       must(phase === "OPERATIONAL_DONE" && row.methodCount === retentionIndex + 1 && value.attemptId === attemptId && same(value.capture, capture) && same(value.operational, operational)
-        && typeof value.checkedAt === "string" && new Date(value.checkedAt).toISOString() === value.checkedAt); phase = "HEALTH";
+        && typeof value.checkedAt === "string" && new Date(value.checkedAt).toISOString() === value.checkedAt); originalInputProjection.healthCheckedAt = value.checkedAt; phase = "HEALTH";
     } else if (kind === "run-summary-clock") { must(phase === "HEALTH" && value >= start && row.methodCount === trace.findIndex(row => row.method === "previewAttemptCommitState") + 1 && after(row.methodCount, "previewAttemptCommitState")); summary = value; phase = "SUMMARY"; }
     else if (kind === "remote-heartbeat-clock") {
       must(phase === "SUMMARY" && value >= summary && row.methodCount === trace.length - 1
         && trace[row.methodCount]?.method === "upsertRemoteDelivery" && after(row.methodCount, "publish") && after(row.methodCount, "markPublished")
         && trace[row.methodCount].arguments?.[1]?.nextRetryAt === new Date(value + 15 * 60 * 1000).toISOString());
-      phase = "REMOTE_CLOCK";
+      originalInputProjection.remoteRetryMs = value; phase = "REMOTE_CLOCK";
     }
     else if (kind === "run-output-clock") { must(phase === "REMOTE_CLOCK" && value >= summary && row.methodCount === trace.length && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")); phase = "OUTPUT"; }
     else refuse();
@@ -234,7 +237,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
     starts.forEach((entry, index) => { const operation = operations[index], at = Date.parse(entry.at);
       must(normalized(entry.host) === operation.key && number(at) && at >= operation.operationAt && at <= operation.completed.wall); });
   }
-  return Object.freeze({ inputCount: inputTrace.length, requestCount: requests.size, sqlAndFilesExact: false, executionAuthority: false, counted: false });
+  return Object.freeze({ inputCount: inputTrace.length, requestCount: requests.size, originalInputs: terminal ? Object.freeze({ ...originalInputProjection, journalTimes: Object.freeze([...originalInputProjection.journalTimes]), captureResult: capture, operationalResult: operational, summaryMs: summary }) : null, sqlAndFilesExact: false, executionAuthority: false, counted: false });
 }
 
 /** Parent-only registry association from its private, preclosed environment binding. This returns no permit. */

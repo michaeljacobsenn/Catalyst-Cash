@@ -208,7 +208,8 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   const outcome = inspectOriginalPilotTestFullEnvironment(environment), result = outcome.result;
   assert.equal(outcome.phase, "FULL_SPENT"); assert.equal(result.status, "DIAGNOSTIC_RETAINED_HELD");
   assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
-  assert.equal(result.sqlAndFilesExact, false); assert.equal(result.retentionObserved, true);
+  assert.equal(result.sqlAndFilesExact, true); assert.equal(result.retentionObserved, true);
+  assert.deepEqual(result.comparison, { comparedTables: 23, artifactCount: 8, zeroDeletionPredicted: true });
   assert.equal(result.ownerClosed, true); assert.ok(result.appendedStarts >= 2 && result.appendedStarts <= 4);
   const begin = result.diagnostic.frame.trace.filter(row => row.method === "beginAttempt");
   assert.equal(begin.length, 1); assert.equal(begin[0].uuids.length, 1);
@@ -223,7 +224,7 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   const diagnosticFile = path.join(c.root, "original-full-TEST-diagnostic.json");
   fs.writeFileSync(diagnosticFile, JSON.stringify(result) + "\n", { flag: "wx", mode: 0o600 });
   return { stoppedAt: receipt.stoppedAt, diagnosticFile, attemptId: result.attemptId, runOverlay: result.runOverlay,
-    sqlAndFilesExact: false, retentionObserved: true, ownerClosed: true, appendedStarts: result.appendedStarts,
+    sqlAndFilesExact: result.sqlAndFilesExact, retentionObserved: true, ownerClosed: true, appendedStarts: result.appendedStarts,
     durableIntentAndNonceRetained: presence.nonceConsumed === true && presence.dayConsumed === true,
     repeatedOwnerRefused: true, repeatedCaptureRefused: true,
     nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, captureAllowed: false,

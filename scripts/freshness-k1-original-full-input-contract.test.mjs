@@ -244,3 +244,20 @@ it("uses the real registeredSources nested result in the FULL preparation mappin
 });
 it.each([null, [], [{ sourceId: "wrong", definition: null }], sourceBindings().map(source => ({ ...source, definition: { sourceId: source.sourceId, urls: [] } }))])(
   "refuses unregistered or missing nested PRIMARY definitions %j", sources => { assert.throws(() => registeredPrimarySourceUrls(sources), /ORIGINAL_FULL_SOURCE_URL_SCOPE_REFUSED/); });
+
+it("projects original lexical inputs only after terminal validation, with independently replayed scheduler counters", () => {
+  const f = fixture(), result = inspect(f), o = result.originalInputs;
+  assert.deepEqual(Object.keys(o).sort(), ["cachePersistMs","captureInput","captureResult","healthCheckedAt","journalTimes","operationalInput","operationalResult","remoteRetryMs","runStartedMs","schedulerStats","summaryMs"].sort());
+  assert.equal(o.runStartedMs, 9000); assert.equal(o.cachePersistMs, 10600); assert.equal(o.summaryMs, 12000); assert.equal(o.remoteRetryMs, 12500);
+  assert.deepEqual(o.journalTimes, f.inputTrace.filter(row => row.kind === "admission-journal-prewrite").map(row => row.value.at));
+  assert.deepEqual(o.schedulerStats, f.inputTrace.find(row => row.kind === "scheduler-stats-result").value);
+  assert.notEqual(o.schedulerStats, f.inputTrace.find(row => row.kind === "scheduler-stats-result").value);
+  assert.equal(o.healthCheckedAt, new Date(11002).toISOString());
+  assert.equal(o.captureInput.nowMs, 11000); assert.equal(o.operationalInput.nowMs, 11001);
+  for (const value of [o, o.schedulerStats, o.journalTimes, o.captureInput, o.captureResult, o.operationalInput, o.operationalResult]) assert.equal(Object.isFrozen(value), true);
+  f.inputTrace.find(row => row.kind === "scheduler-stats-result").value.requests = 99;
+  assert.equal(o.schedulerStats.requests, 2); assert.throws(() => inspect(f));
+});
+it("does not expose a terminal projection from an authenticated pre-retention prefix", () => {
+  const f = fixture(); assert.equal(inspectOriginalFullInputTrace({ ...f, inputTrace: f.prefixTrace, terminal: false, prefix: null }).originalInputs, null);
+});

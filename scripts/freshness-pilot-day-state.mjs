@@ -678,6 +678,9 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       || hash(prefix) !== owner.value.k1.ownedContext.ledgerPrefixSha256
       || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_FULL_BINDING_CHANGED");
+    const fullEvidence = await original.recheckOriginalPilotTestFullBinding(binding);
+    const { assertCurrent884OriginalFullConfigurationFiles: checkEvidence } = await import("./test-helpers/current884-original-full-binding.mjs");
+    if (fullEvidence.stateRoot !== owner.config.stateRoot || fullEvidence.runtimeRoot !== metadata.runtimeRoot) fail("DAY_K1_FULL_BINDING_CHANGED");
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     verifyK1ManagedBaseline(observedOwnerContext(owner));
     if (logical.logicalStateSha256 !== owner.observedPreclaim.logicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
@@ -686,7 +689,7 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
       ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
       runOverlay: metadata.runOverlay, openingStarts: metadata.openingStarts });
-    const probe = { handle, owner, binding, request, prefix, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+    const probe = { handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     fullDiagnosticRequests.set(request, probe); owner.fullDiagnostic = probe;
     return request;
   } catch (error) { closePilotTestDayOwnership(handle); throw error; }
@@ -704,6 +707,7 @@ function originalFullDiagnosticProbe(request) {
 export function assertPilotK1OriginalFullLaunch(request) {
   const probe = originalFullDiagnosticProbe(request);
   if (probe.dispatched) fail("DAY_K1_FULL_LAUNCH_REUSED");
+  probe.checkEvidence(probe.fullEvidence);
   probe.dispatched = true;
 }
 /** Fixed launcher-internal observation. A returned undefined value is not an execution permit. */
@@ -794,7 +798,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
     const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
-    inspectOriginalFullInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
+    const inputObservation = inspectOriginalFullInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
       stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts });
     assertOriginalFullJournalSources(frame.inputTrace, probe.sourceUrls);
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
@@ -803,10 +807,33 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(path.join(owner.config.stateRoot, "catalog-control.sqlite") + suffix))
       fail("DAY_K1_FULL_DATABASE_NOT_CLOSED");
     if (fs.existsSync(path.join(owner.config.stateRoot, ".run-lock"))) fail("DAY_K1_FULL_LOCK_RETAINED");
+    const original = await import("./freshness-pilot-environment.mjs");
+    if (await original.recheckOriginalPilotTestFullBinding(binding) !== probe.fullEvidence) fail("DAY_K1_FULL_BINDING_CHANGED");
+    const proofBefore = presenceRead(request.proofPath), fd = fs.openSync(request.proofPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    let proofBytes;
+    try { proofBytes = fs.readFileSync(fd); } finally { fs.closeSync(fd); }
+    const proofAfter = presenceRead(request.proofPath), { capRefusals: unused, ...rawProof } = proof; void unused;
+    if (proofBefore.identity !== proofAfter.identity || proofBefore.sha256 !== proofAfter.sha256
+      || hash(proofBytes) !== proofBefore.sha256 || canonicalCatalogJson(proofBefore.value) !== canonicalCatalogJson(rawProof))
+      fail("DAY_K1_FULL_PROOF_BYTES_CHANGED");
+    const e = probe.fullEvidence, { assertOriginalFullPredictionConnection } = await import("./freshness-k1-full-prediction-connection.mjs");
+    const comparison = await assertOriginalFullPredictionConnection({ witnessInput: {
+      attemptId: attempt.attemptId, before: owner.observedPreclaim.logicalState, trace: frame.trace, completedAt: frame.completedAt,
+      stateRoot: owner.config.stateRoot, witnessRoot: owner.config.stateRoot, gatewayWitnessRoot: owner.config.stateRoot,
+      runtimeRoot: e.runtimeRoot, ...e.policies, provider: e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
+      originalInputs: inputObservation.originalInputs, policies: e.policies,
+      logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
+      filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files],
+      proofPath: request.proofPath, proofBytes: proofBytes.toString("utf8") });
+    probe.checkEvidence(probe.fullEvidence);
+    if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+      || !k1Ledger(owner.config).equals(ledger) || proofAfter.identity !== presenceRead(request.proofPath).identity)
+      fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
     originalFullDiagnosticProbe(request);
     return Object.freeze({ type: "original-full-TEST-diagnostics", status: "DIAGNOSTIC_RETAINED_HELD",
       atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: request.runOverlay, attemptId: frame.attempt.attemptId,
-      appendedStarts: accounting.appendedStarts, retentionObserved: true, ownerClosed: true, sqlAndFilesExact: false,
+      appendedStarts: accounting.appendedStarts, retentionObserved: true, ownerClosed: true, sqlAndFilesExact: true,
+      comparison: Object.freeze({ comparedTables: comparison.comparedTables, artifactCount: comparison.artifactCount, zeroDeletionPredicted: comparison.zeroDeletionPredicted }),
       executionAuthority: false, captureAllowed: false, counted: false, diagnostic: { request, frame, proof: result.proof,
         logicalBefore: owner.observedPreclaim.logicalState, logicalAtRetention: probe.pause.logical, logicalAfter: logical,
         filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files] } });

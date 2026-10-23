@@ -75,9 +75,11 @@ function testContinuity() {
 }
 // TEST location projection only: the original reader's private disposable copy stays within this role's existing OS write boundary.
 if (role === "native-driver" && (c.anchor?.originalStartupTest === true || c.anchor?.originalFullTest === true)) {
-  const temporary = fs.mkdtempSync, prefix = path.join(fs.realpathSync(os.tmpdir()), "pilot-readonly-snapshot-");
+  const temporary = fs.mkdtempSync, parent = fs.realpathSync(os.tmpdir());
+  const names = ["pilot-readonly-snapshot-", ...(c.anchor?.originalFullTest === true ? ["original-full-predicted-sql-"] : [])];
   fs.mkdtempSync = function (requested, ...args) {
-    return temporary.call(fs, requested === prefix ? path.join(root, "pilot-readonly-snapshot-") : requested, ...args);
+    const name = names.find(name => requested === path.join(parent, name));
+    return temporary.call(fs, name ? path.join(root, name) : requested, ...args);
   };
 }
 
