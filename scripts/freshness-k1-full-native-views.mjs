@@ -7,6 +7,7 @@ import path from "node:path";
 import { types } from "node:util";
 import { pathToFileURL } from "node:url";
 import { copyOriginalFullSqlModelData as copy, readOriginalFullCoverageSql, readOriginalFullBeforeCommitSql } from "./freshness-k1-full-sql-tail.mjs";
+import { readOriginalFullPreRetentionSql } from "./freshness-k1-full-pre-retention.mjs";
 const fail = () => { throw new Error("K1_FULL_PREDICTED_NATIVE_VIEWS_REFUSED"); };
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -138,4 +139,14 @@ export async function deriveOriginalFullPredictedCommitPreview(options) {
   previewInput(handle.recordedCommitPreview, id, ids);
   return withModel(state, data, handle.stateRoot, (ledger, native, sample) => ({ type: "ORIGINAL_FULL_PREDICTED_COMMIT_PREVIEW_TEST_ONLY",
     preview: sample(handle.recordedCommitPreview.clocks, () => ledger.previewAttemptCommitState(id, { discoveredSurfaceIds: ids })), originalClockInputs: 8, previewDurableSqlUnchanged: true }));
+}
+
+/** Exact native pin reads over the branded pre-retention prediction, using its original read-only witness namespace. */
+export async function deriveOriginalFullPredictedRetentionPins(options) {
+  if (arguments.length !== 1) fail();
+  const { handle, data } = parameters(options, "preRetentionModel", ["stateRoot", "runtimeRoot", "policies"]);
+  const state = readOriginalFullPreRetentionSql(handle);
+  return withModel(state, data, data.stateRoot, (ledger, _native, sample) => ({
+    type: "ORIGINAL_FULL_PREDICTED_RETENTION_PINS_TEST_ONLY", pins: sample([], () => ledger.retentionPins()), originalClockInputs: 0,
+  }));
 }

@@ -285,3 +285,8 @@ export function compareOriginalFullPreRetentionSql(model, actual) {
     completeSqlAndFiles: false, inputProvenanceQualified: false, zeroPruningQualified: false, ownerContinuationAllowed: false,
     executionAuthority: false, captureAllowed: false, counted: false });
 }
+
+/** A private brand check exposes predicted data only; this is never original-owner provenance or a permit. */
+export function readOriginalFullPreRetentionSql(model) {
+  if (!models.has(model)) fail(); return model.expected;
+}
