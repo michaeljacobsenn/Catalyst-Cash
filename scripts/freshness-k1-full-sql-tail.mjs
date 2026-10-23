@@ -13,9 +13,9 @@ const uuid = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a
 const TABLES = "artifacts attempts candidate_capture_receipts capture_objects census_checks events manifest_mutation_receipts observation_documents observation_fetch_passes observation_transport_provenance observations remote_deliveries schema_meta source_facts source_probation_attempts source_urls sources surface_checks surface_maintenance surface_slow_review_cycles surfaces verified_packet_evidence verified_packets".split(" ");
 const ARTIFACT_NAMES = ["retention-health.json", "source-observations.json", "work-plan.json", "run-summary.json", "request-admission.txt"];
 const METHODS = ["buildWorkPlan", "previewAttemptCommitState", ...ARTIFACT_NAMES.flatMap(() => ["writeArtifact", "recordArtifact"]), "commitAttempt", "previewAttemptCommitState", "publish", "markPublished", "upsertRemoteDelivery"];
-const models = new WeakSet();
+const models = new WeakSet(), coverageModels = new WeakMap();
 const freeze = value => { if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
-function copyData(value) {
+export function copyOriginalFullSqlModelData(value) {
   let nodes = 0, bytes = 0;
   const visit = (value, depth) => {
     if (++nodes > 65536 || depth > 20) fail();
@@ -82,16 +82,8 @@ function method(row, name, clocks, uuids = 0) {
     || !Number.isSafeInteger(row.index) || !Array.isArray(row.arguments) || !Array.isArray(row.clocks) || row.clocks.length !== clocks
     || row.clocks.some((clock, i) => !iso(clock) || i > 0 && clock < row.clocks[i - 1]) || !Array.isArray(row.uuids) || row.uuids.length !== uuids || row.uuids.some(id => !uuid(id))) fail();
 }
-/** No target SQL or file content is read. preRetention/artifactText provenance remains an independent prerequisite. */
-export function predictOriginalFullSqlTail(options) {
-  if (arguments.length !== 1) fail();
-  const input = copyData(options);
-  if (!exact(input, ["preRetention", "stateRoot", "attemptId", "trace", "artifactTexts", "startedMs", "summaryMs", "retryClockMs"])) fail();
-  const { stateRoot: root, attemptId: id, trace, artifactTexts } = input;
-  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root || typeof id !== "string" || !id.startsWith("full-") || !uuid(id.slice(5))
-    || !Array.isArray(trace) || !equal(trace.map(row => row.method), METHODS) || trace.some((row, i) => row.index !== trace[0].index + i)
-    || !Array.isArray(artifactTexts) || !equal(artifactTexts.map(row => row.name), ARTIFACT_NAMES) || artifactTexts.some(row => !exact(row, ["name", "text"]) || typeof row.text !== "string")
-    || ![input.startedMs, input.summaryMs, input.retryClockMs].every(Number.isSafeInteger) || input.summaryMs < input.startedMs || input.summaryMs - input.startedMs > 7 * 86400000 || input.retryClockMs < input.summaryMs) fail();
+function prepareCoverage(input) {
+  const { stateRoot: root, attemptId: id, trace } = input;
   const expected = input.preRetention, { rows, update, insert } = access(expected);
   const a = rows("attempts"); if (a.length !== 1 || a[0].attempt_id !== id || a[0].run_kind !== "FULL" || a[0].state !== "RUNNING"
     || a[0].published_at !== null || a[0].artifact_path !== null || a[0].completed_at !== null || a[0].summary_json !== null || a[0].error_code !== null) fail();
@@ -129,6 +121,19 @@ export function predictOriginalFullSqlTail(options) {
       surface_id: surface.surface_id, attempt_id: null, observation_hash: null, accepted_hash_at_creation: null, status: "PENDING", payload_json: canonical(payload),
       occurrences: 1, created_at: plan.clocks[2], updated_at: plan.clocks[2] });
   }
+  return { expected, rows, update, insert, attempt, surfaces, sources, observations, plan };
+}
+/** No target SQL or file content is read. preRetention/artifactText provenance remains an independent prerequisite. */
+export function predictOriginalFullSqlTail(options) {
+  if (arguments.length !== 1) fail();
+  const input = copyOriginalFullSqlModelData(options);
+  if (!exact(input, ["preRetention", "stateRoot", "attemptId", "trace", "artifactTexts", "startedMs", "summaryMs", "retryClockMs"])) fail();
+  const { stateRoot: root, attemptId: id, trace, artifactTexts } = input;
+  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root || typeof id !== "string" || !id.startsWith("full-") || !uuid(id.slice(5))
+    || !Array.isArray(trace) || !equal(trace.map(row => row.method), METHODS) || trace.some((row, i) => row.index !== trace[0].index + i)
+    || !Array.isArray(artifactTexts) || !equal(artifactTexts.map(row => row.name), ARTIFACT_NAMES) || artifactTexts.some(row => !exact(row, ["name", "text"]) || typeof row.text !== "string")
+    || ![input.startedMs, input.summaryMs, input.retryClockMs].every(Number.isSafeInteger) || input.summaryMs < input.startedMs || input.summaryMs - input.startedMs > 7 * 86400000 || input.retryClockMs < input.summaryMs) fail();
+  const { expected, rows, update, insert, attempt, surfaces, sources, observations, plan } = prepareCoverage(input);
   const preview = (row) => { method(row, "previewAttemptCommitState", 8); if (!equal(row.arguments, [id, { discoveredSurfaceIds: surfaces.map(row => row.surface_id) }])) fail(); };
   preview(trace[1]); preview(trace[13]); // Both complete native savepoint mutations roll back, including inserted rowids.
   for (const [i, artifact] of artifactTexts.entries()) {
@@ -143,6 +148,8 @@ export function predictOriginalFullSqlTail(options) {
   const totals = Object.fromEntries("UNCHANGED CHANGED FLAKY BINDING_MISS BROKEN_SOURCE REQUIRES_AGENT_FETCH FETCH_ERROR RECIPE_THIN NEW_BASELINE".split(" ").map(name => [name, 0]));
   totals.NEW_BASELINE = 2; totals.BINDING_MISS = observations.reduce((sum, row) => sum + JSON.parse(row.evidence_json).bindings.filter(b => !b.ok).length, 0);
   const summary = { durationMs: input.summaryMs - input.startedMs, totals, fullCurrent: false, backlogCount: rows("events").filter(row => ["PENDING", "CLAIMED"].includes(row.status)).length };
+  const beforeCommit = structuredClone(expected);
+  for (const t of beforeCommit.tables) t.rows.sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
   const commit = trace[12]; method(commit, "commitAttempt", 1); if (!equal(commit.arguments, [id, summary])) fail();
   update("attempts", "attempt_id", id, { state: "COMMITTED", completed_at: commit.clocks[0], summary_json: canonical(summary) });
   const publish = trace[14], mark = trace[15], destination = path.join(root, "artifacts/attempts", id);
@@ -167,12 +174,30 @@ export function predictOriginalFullSqlTail(options) {
     Date.parse(publish.clocks[0]), ...mark.clocks.map(Date.parse), input.retryClockMs, Date.parse(remote.clocks[0])];
   if (sequence.some((clock, i) => !Number.isFinite(clock) || i > 0 && clock < sequence[i - 1])) fail();
   for (const t of expected.tables) t.rows.sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
-  const model = freeze({ type: "ORIGINAL_FULL_SQL_TAIL_PREDICTION_TEST_ONLY", expected, summary, completeSqlAndFiles: false,
+  const model = freeze({ type: "ORIGINAL_FULL_SQL_TAIL_PREDICTION_TEST_ONLY", expected, beforeCommit, summary, stateRoot: root, attemptId: id, recordedCommitPreview: trace[13], completeSqlAndFiles: false,
     preRetentionProvenanceQualified: false, artifactBytesQualified: false, workPlanQualified: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
   models.add(model); return model;
 }
 export function compareOriginalFullSqlTail(model, actual) {
-  if (!models.has(model) || !equal(model.expected, copyData(actual))) fail();
+  if (!models.has(model) || !equal(model.expected, copyOriginalFullSqlModelData(actual))) fail();
   return Object.freeze({ type: "ORIGINAL_FULL_SQL_TAIL_TYPED_MATCH_TEST_ONLY", comparedTables: 23, excludedTables: Object.freeze([]),
     completeSqlAndFiles: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
+}
+
+/** The coverage snapshot is derived from the initial predicted SQL, not from a work-plan return or target database. */
+export function predictOriginalFullCoverageSql(options) {
+  const input = copyOriginalFullSqlModelData(options);
+  if (arguments.length !== 1 || !exact(input, ["preRetention", "stateRoot", "attemptId", "buildCall"])
+    || typeof input.stateRoot !== "string" || !path.isAbsolute(input.stateRoot) || path.resolve(input.stateRoot) !== input.stateRoot
+    || typeof input.attemptId !== "string" || !input.attemptId.startsWith("full-") || !uuid(input.attemptId.slice(5))) fail();
+  const result = prepareCoverage({ ...input, trace: [input.buildCall] });
+  for (const t of result.expected.tables) t.rows.sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
+  const handle = freeze({ type: "ORIGINAL_FULL_COVERAGE_SQL_PREDICTION_TEST_ONLY", stateRoot: input.stateRoot, attemptId: input.attemptId, planClocks: input.buildCall.clocks, discoveredSurfaceIds: input.buildCall.arguments[0].discoveredSurfaceIds, completeSqlAndFiles: false, executionAuthority: false, counted: false });
+  coverageModels.set(handle, freeze(result.expected)); return handle;
+}
+export function readOriginalFullCoverageSql(handle) {
+  if (!coverageModels.has(handle)) fail(); return coverageModels.get(handle);
+}
+export function readOriginalFullBeforeCommitSql(model) {
+  if (!models.has(model)) fail(); return model.beforeCommit;
 }
