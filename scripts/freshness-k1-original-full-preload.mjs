@@ -14,6 +14,7 @@ const METHOD_PINS = Object.freeze({
   "release": "8510d6dfcbafb60fc174ba0e9a9fa0311e881c49cd13cc31b2aa034d6faec10f",
   "beginAttempt": "7566bbb78cc43c530e00db460aacf7ea769869df400fa3437c22c5889b0d9460",
   "recordObservation": "cadb8b45d2dd14aab7dda39de8211c7732df8f33a81f70d27eddfbb7c7904ef7",
+  "recordArtifact": "68d66c0108d4d01ab075bd1d08118b92409c59cdcf53cee596e2a4059b421d9d",
   "recordSurfaceCheckpoint": "d632f8758ef3c4164e81b3e45de2a30847547564173e92008255f9777295b199",
   "recordCensus": "2ee809238a0237e59f1cb02616783e6bb6e36ecd2991e1f57dbb9551af523933",
   "retentionPins": "f1456c800d699b3f8e684fe5ed0a543ec96bbf1e1d64e0b25cf7e85c644f72f5",
@@ -84,7 +85,7 @@ export async function installK1TestOriginalFullProbe() {
   if (verifier.verifyRuntimePackageIntegrity({ root: request.runtimeRoot }).rootHash !== request.runtimeRootHash) fail();
   const { AtomicRunLock, CatalogLedger, AttemptPublisher } = await import(pathToFileURL(path.join(request.runtimeRoot, "lib/control-plane.mjs")).href);
   const methods = { acquire: [AtomicRunLock, "acquire"], release: [AtomicRunLock, "release"],
-    ...Object.fromEntries(["beginAttempt", "recordObservation", "recordSurfaceCheckpoint", "recordCensus", "retentionPins",
+    ...Object.fromEntries(["beginAttempt", "recordObservation", "recordArtifact", "recordSurfaceCheckpoint", "recordCensus", "retentionPins",
       "enqueueControlEvent", "buildWorkPlan", "previewAttemptCommitState", "commitAttempt", "markPublished", "upsertRemoteDelivery", "failAttempt", "close"]
       .map(name => [name, [CatalogLedger, name]])), ...Object.fromEntries(["begin", "writeArtifact", "publish"].map(name => [name, [AttemptPublisher, name]])) };
   for (const [name, [type, member]] of Object.entries(methods)) if (hash(type.prototype[member].toString()) !== METHOD_PINS[name]) fail();
@@ -152,7 +153,7 @@ export async function installK1TestOriginalFullProbe() {
         if (this !== state.publisher || args[0] !== state.attempt?.attemptId) fail();
       } else {
         if (this !== state.ledger || !state.attempt) fail();
-        if (["recordObservation", "recordSurfaceCheckpoint", "recordCensus", "previewAttemptCommitState", "commitAttempt", "markPublished", "failAttempt"].includes(name)
+        if (["recordObservation", "recordArtifact", "recordSurfaceCheckpoint", "recordCensus", "previewAttemptCommitState", "commitAttempt", "markPublished", "failAttempt"].includes(name)
           && args[0] !== state.attempt.attemptId) fail();
         if (name === "recordObservation" && !request.sourceIds.includes(args[1]?.sourceId)) fail();
         if (name === "upsertRemoteDelivery" && args[0] !== state.attempt.attemptId) fail();
