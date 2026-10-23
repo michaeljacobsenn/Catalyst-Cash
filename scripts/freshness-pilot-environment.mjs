@@ -135,8 +135,8 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
     state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
       runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), latestBefore,
       databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
-    const { originalFullTestRunOverlay } = await import("./freshness-k1-original-full-preload.mjs");
-    state.metadata = Object.freeze({ ...state.metadata, runOverlay: originalFullTestRunOverlay(fs.readFileSync(path.join(state.metadata.runtimeRoot, "run.mjs"))).descriptor });
+    const { originalFullTestInputOverlayPackage } = await import("./freshness-k1-original-full-input-overlays.mjs");
+    state.metadata = Object.freeze({ ...state.metadata, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
     state.binding = Object.freeze({}); fullBindings.set(state.binding, state); state.phase = "FULL_CLOSED";
     return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
   } catch (error) {

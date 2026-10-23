@@ -216,19 +216,26 @@ if (scopedRole) {
   }
 }
 if (role === "native-anchor" && c.anchor?.originalFullTest === true) {
-  const instrumentation = "scripts/freshness-k1-original-full-preload.mjs";
-  if (hash(fs.readFileSync(path.join(ROOT, instrumentation))) !== c.tuple.implementation.files[instrumentation]?.sha256)
-    fail("ORIGINAL_FULL_INSTRUMENTATION_REFUSED");
-  const { originalFullTestRunOverlay } = await import(pathToFileURL(path.join(ROOT, instrumentation)).href);
-  const entry = path.join(c.anchor.runtimeRoot, "run.mjs"), original = fs.readFileSync(entry);
-  const overlay = originalFullTestRunOverlay(original);
+  const builder = "scripts/freshness-k1-original-full-input-overlays.mjs";
+  for (const name of [builder, "scripts/freshness-k1-original-full-preload.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"]) {
+    if (hash(fs.readFileSync(path.join(ROOT, name))) !== c.tuple.implementation.files[name]?.sha256)
+      fail("ORIGINAL_FULL_INSTRUMENTATION_REFUSED");
+  }
+  const { originalFullTestInputOverlayPackage } = await import(pathToFileURL(path.join(ROOT, builder)).href);
+  const overlay = originalFullTestInputOverlayPackage(c.anchor.runtimeRoot);
   if (sha256Canonical(overlay.descriptor) !== sha256Canonical(c.anchor.runOverlay)) fail("ORIGINAL_FULL_OVERLAY_REFUSED");
-  modules.set(pathToFileURL(entry).href, { original, test: overlay.bytes });
+  for (const item of overlay.modules) {
+    if (hash(item.original) !== item.descriptor.atRestSha256 || hash(item.bytes) !== item.descriptor.executingTestSha256)
+      fail("ORIGINAL_FULL_OVERLAY_REFUSED");
+    modules.set(pathToFileURL(path.join(c.anchor.runtimeRoot, item.relativePath)).href,
+      { original: item.original, test: item.bytes, executingTestSha256: item.descriptor.executingTestSha256 });
+  }
 }
 registerHooks({ load(url, loadContext, nextLoad) {
   const loaded = nextLoad(url, loadContext), overlay = modules.get(url);
   if (!overlay || role === "expiry" || role === "preflight") return loaded;
-  if (hash(Buffer.from(loaded.source)) !== hash(overlay.original)) fail("RUNTIME_TEST_OVERLAY_REFUSED");
+  if (hash(Buffer.from(loaded.source)) !== hash(overlay.original)
+    || overlay.executingTestSha256 && hash(overlay.test) !== overlay.executingTestSha256) fail("RUNTIME_TEST_OVERLAY_REFUSED");
   return { ...loaded, source: overlay.test };
 } });
 const originalSpawnSync = childProcess.spawnSync, originalSpawn = childProcess.spawn, originalExecFile = childProcess.execFileSync;

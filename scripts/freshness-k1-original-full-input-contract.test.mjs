@@ -1,0 +1,181 @@
+// Synthetic format/refusal qualification only; no installed owner, native FULL or production cycle.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { it, describe } from "vitest";
+import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
+import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
+import { observeK1OriginalFullInput } from "./freshness-k1-original-full-preload.mjs";
+const id = "full-11111111-1111-4111-8111-111111111111", stateRoot = "/TEST/private/state";
+function fixture() {
+  const trace = ["acquire", "beginAttempt", "begin", "recordObservation", "recordObservation", "retentionPins", "buildWorkPlan", "previewAttemptCommitState", "writeArtifact", "upsertRemoteDelivery"]
+    .map((method, index) => ({ method, index, completed: true, returned: method === "retentionPins" ? { attemptIds: [id] } : null }));
+  const inputTrace = [], add = (kind, value, methodCount = 3, afterAck = false) => inputTrace.push({ index: inputTrace.length,
+    methodCount, attemptId: inputTrace.length ? id : null, afterAck, kind, value });
+  add("run-start-clock", 9000, 0);
+  add("scheduler-created", { minimumDelayMs: 2000, maximumDelayMs: 2000, maximumCooldownMs: 60000 });
+  for (const [requestId, key] of [[1, "onepay.com"], [2, "paypal.com"]]) {
+    add("scheduler-request", { requestId, hostname: key, key, deadlineAt: 50000 }); add("scheduler-queue-installed", { requestId, key });
+  }
+  function request(requestId, key, wait) {
+    const event = (kind, value = {}) => add("scheduler-" + kind, { requestId, ...value });
+    event("admitted", { key }); event("random", { value: 0 });
+    event("times", { phase: "LOOP", loop: 1, wall: requestId === 1 ? 10000 : 10011, elapsed: requestId === 1 ? 10 : 20.285 });
+    if (wait) { event("wait-enter", { remaining: 500 - (20.285 - 20) }); event("wait-settled", { status: "FULFILLED" });
+      event("times", { phase: "LOOP", loop: 2, wall: 10511, elapsed: 520.4 }); }
+    event("times", { phase: "BEFORE_OPERATION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10001 : 10512, elapsed: requestId === 1 ? 11 : 521 });
+    event("operation-enter", { key }); event("operation-settled", { status: "FULFILLED" });
+    event("times", { phase: "COMPLETION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10010 : 10520, elapsed: requestId === 1 ? 20 : 530 });
+    event("completion-updated", { key }); event("released", { key }); event("cleanup", { key, activeHostQueues: requestId === 1 ? 1 : 0 });
+  }
+  request(1, "onepay.com", false); request(2, "paypal.com", true);
+  add("cache-persist-clock", 10600, 5); add("scheduler-stats-begin", null, 5);
+  add("scheduler-stats-result", { requests: 2, waitCount: 1, totalWaitMs: 500 - (20.285 - 20), cooldownDeferrals: 0,
+    cooldownWaits: 0, totalCooldownWaitMs: 0, maximumObservedCooldownMs: 0, activeHostQueues: 0, activeHostCooldowns: 0 }, 5);
+  const prefix = originalFullInputPrefix(inputTrace), prefixTrace = structuredClone(inputTrace);
+  const capture = { removedAttempts: 0, removedMetadataFiles: 0, removedObjects: 0, retainedPins: { metadataFiles: 2, objectHashes: 15 }, missingPins: 0, unsafeEntries: 0,
+    objectPruneDeferred: false, retainedBytes: { attemptMetadata: 3006, captureObjects: 266365, total: 269371 },
+    quota: { status: "WITHIN_LIMIT", softQuotaBytes: 2 * 1024 ** 3, hardQuotaBytes: 4 * 1024 ** 3, overageBytes: 0 } };
+  const operational = { removedAttempts: 0, removedDiagnostics: 0, removedInflight: 0, removedGatewayPackets: 0, removedRollbackBundles: 0,
+    retainedPins: { attemptIds: 1, gatewayPackets: 8, rollbackBundles: 0 }, missingPins: 0, unresolvedInflight: { namespaces: 0, associationInvalid: 0, journalUnreadable: 0, lifecycleInvalid: 0, openRequests: 0, schemaUnsupported: 0 }, unsafeEntries: 0, pruneDeferred: false,
+    retainedBytes: { attemptArtifacts: 0, diagnostics: 0, inflight: 5288, gatewayPackets: 16346, rollbackBundles: 0, sqlite: 661384, total: 683018 },
+    quota: { status: "WITHIN_LIMIT", softQuotaBytes: 1024 ** 3, hardQuotaBytes: 2 * 1024 ** 3, overageBytes: 0 } };
+  add("retention-capture-input", { stateRoot, nowMs: 11000, captureRetentionDays: 45, softQuotaBytes: 2 * 1024 ** 3, hardQuotaBytes: 4 * 1024 ** 3, pins: trace[5].returned }, 6, true);
+  add("retention-capture-result", capture, 6, true);
+  add("retention-operational-input", { stateRoot, nowMs: 11001, attemptRetentionDays: 400, diagnosticRetentionDays: 90, inflightRetentionDays: 7,
+    gatewayRetentionDays: 400, rollbackRetentionDays: 90, softQuotaBytes: 1024 ** 3, hardQuotaBytes: 2 * 1024 ** 3, pins: trace[5].returned, activeAttemptIds: [id] }, 6, true);
+  add("retention-operational-result", operational, 6, true);
+  add("retention-health-input", { attemptId: id, checkedAt: new Date(11002).toISOString(), capture, operational }, 6, true);
+  add("run-summary-clock", 12000, 8, true); add("run-output-clock", 13000, 10, true);
+  return { inputTrace, trace, attemptId: id, stateRoot, prefix, terminal: true,
+    starts: [{ host: "onepay.com", at: new Date(10002).toISOString() }, { host: "paypal.com", at: new Date(10513).toISOString() }], prefixTrace };
+}
+const resign = f => { f.prefix = originalFullInputPrefix(f.inputTrace.slice(0, f.inputTrace.findIndex(row => row.kind === "retention-capture-input"))); return f; };
+const inspect = f => { const { prefixTrace: unused, ...input } = f; void unused; return inspectOriginalFullInputTrace(input); };
+it("independently replays original spacing, queued cleanup, empty cooldown stats and exact retention association", () => {
+  const f = fixture(), result = inspect(f); assert.equal(result.requestCount, 2); assert.equal(result.sqlAndFilesExact, false);
+  assert.equal(result.executionAuthority, false); assert.equal(result.counted, false);
+  assert.equal(inspectOriginalFullInputTrace({ ...f, inputTrace: f.prefixTrace, terminal: false, prefix: null }).inputCount, f.prefix.count);
+});
+it.each([
+  ["wrong factory", "scheduler-created", row => { row.value.minimumDelayMs = 1200; }],
+  ["foreign attempt", "scheduler-request", row => { row.attemptId = "full-foreign"; }],
+  ["random not zero", "scheduler-random", row => { row.value.value = 0.5; }],
+  ["monotonic regression", "scheduler-times", row => { row.value.elapsed = -1; }],
+  ["physical wait changed", "scheduler-wait-enter", row => { row.value.remaining = 500; }],
+  ["wait rejected", "scheduler-wait-settled", row => { row.value.status = "REJECTED"; }],
+  ["operation rejected", "scheduler-operation-settled", row => { row.value.status = "REJECTED"; }],
+  ["cleanup mismatch", "scheduler-cleanup", row => { row.value.activeHostQueues = 17; }],
+  ["stats changed", "scheduler-stats-result", row => { row.value.totalWaitMs++; }],
+  ["retention before ack", "retention-capture-input", row => { row.afterAck = false; }],
+  ["changed state root", "retention-capture-input", row => { row.value.stateRoot += "/other"; }],
+  ["changed quota", "retention-capture-input", row => { row.value.hardQuotaBytes++; }],
+  ["foreign pins", "retention-capture-input", row => { row.value.pins = { attemptIds: [] }; }],
+  ["missing active attempt", "retention-operational-input", row => { row.value.activeAttemptIds = []; }],
+  ["health result association", "retention-health-input", row => { row.value.capture = {}; }],
+  ["early summary", "run-summary-clock", row => { row.methodCount = 6; }],
+  ["early output", "run-output-clock", row => { row.methodCount = 9; }],
+])("refuses %s", (label, kind, mutate) => { const f = fixture(); mutate(f.inputTrace.find(row => row.kind === kind)); resign(f); assert.throws(() => inspect(f)); });
+it.each(["scheduler-created", "scheduler-admitted", "scheduler-operation-enter", "scheduler-cleanup", "cache-persist-clock", "scheduler-stats-begin", "retention-operational-result", "run-output-clock"])(
+  "refuses missing %s", kind => { const f = fixture(); f.inputTrace.splice(f.inputTrace.findIndex(row => row.kind === kind), 1); f.inputTrace.forEach((row, i) => { row.index = i; }); resign(f); assert.throws(() => inspect(f)); });
+it("rejects a changed authenticated pause prefix and mismatched counted START host/time", () => {
+  const f = fixture(); f.prefix = { ...f.prefix, sha256: "a".repeat(64) }; assert.throws(() => inspect(f));
+  const g = fixture(); g.starts[0].host = "paypal.com"; assert.throws(() => inspect(g));
+  const h = fixture(); h.starts[0].at = new Date(9000).toISOString(); assert.throws(() => inspect(h));
+});
+it("copies only bounded data without invoking getters or proxy traps", () => {
+  let calls = 0; const getter = Object.defineProperty({}, "value", { get() { calls++; return 1; } });
+  const proxy = new Proxy({}, { ownKeys() { calls++; return []; } });
+  assert.throws(() => copyOriginalFullInputData(getter)); assert.throws(() => copyOriginalFullInputData(proxy)); assert.equal(calls, 0);
+  const data = { a: [1, "value", null] }, copy = copyOriginalFullInputData(data); assert.notEqual(copy, data); assert.equal(Object.isFrozen(copy.a), true); assert.equal(Object.isFrozen(data), false);
+});
+it.each([undefined, NaN, Infinity, 1n, new Date(), () => {}, Array(2), "x".repeat(8193)])("refuses unsupported data %s", value => {
+  assert.throws(() => copyOriginalFullInputData(value));
+});
+it("refuses unknown kinds and extra event fields", () => {
+  assert.throws(() => parseOriginalFullInput("caller-authorized", {}));
+  assert.throws(() => parseOriginalFullInput("scheduler-created", { minimumDelayMs: 2000, maximumDelayMs: 2000, maximumCooldownMs: 60000, authority: true }));
+});
+it("cold observer is synchronous identity even for hostile values and cannot create an owner", () => {
+  let calls = 0; const value = new Proxy({}, { get() { calls++; throw new Error("unused"); } });
+  assert.equal(observeK1OriginalFullInput("unknown", value), value); assert.equal(calls, 0);
+  assert.equal(observeK1OriginalFullInput("run-start-clock", 1), 1);
+});
+
+it("replays cooldown insertion, original defer clock and one stats filter clock per entry", () => {
+  const f = fixture(), beforeCache = f.inputTrace.findIndex(row => row.kind === "cache-persist-clock");
+  const base = { methodCount: 3, attemptId: id, afterAck: false };
+  f.inputTrace.splice(beforeCache, 0,
+    { ...base, kind: "scheduler-defer-input", value: { hostname: "onepay.com", key: "onepay.com", requestedDelayMs: 17.1 } },
+    { ...base, kind: "scheduler-defer-clock", value: 10530 },
+    { ...base, kind: "scheduler-defer-result", value: { key: "onepay.com", delayMs: 18, cooldownUntil: 10548 } });
+  const stats = f.inputTrace.find(row => row.kind === "scheduler-stats-result");
+  stats.value.cooldownDeferrals = 1; stats.value.maximumObservedCooldownMs = 18;
+  f.inputTrace.splice(f.inputTrace.indexOf(stats), 0, { ...base, methodCount: 5, kind: "scheduler-stats-clock", value: 10600 });
+  f.inputTrace.forEach((row, index) => { row.index = index; });
+  f.prefix = originalFullInputPrefix(f.inputTrace.slice(0, f.inputTrace.findIndex(row => row.afterAck)));
+  assert.equal(inspect(f).requestCount, 2);
+  f.inputTrace.splice(f.inputTrace.findIndex(row => row.kind === "scheduler-stats-clock"), 1); assert.throws(() => inspect(f));
+});
+it("parent replay rejects hostile records before reading behavior", () => {
+  let calls = 0; const f = fixture(); f.inputTrace[0] = Object.defineProperty({}, "kind", { get() { calls++; return "run-start-clock"; } });
+  assert.throws(() => inspect(f)); assert.equal(calls, 0);
+});
+describe.runIf(Boolean(process.env.CURRENT884_C149_RUNTIME_ROOT))("exact four-module package without runtime evaluation", () => {
+  it("binds every executed byte plus builder/observer/contract, keeping request and pause within 4096 bytes", () => {
+    const root = process.env.CURRENT884_C149_RUNTIME_ROOT, result = originalFullTestInputOverlayPackage(root);
+    const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+    assert.deepEqual(result.descriptor.modules.map(item => item.relativePath), ["run.mjs", "lib/secure-transport.mjs", "lib/transport-cache.mjs", "lib/retention.mjs"]);
+    for (const item of result.modules) {
+      assert.equal(sha(item.original), item.descriptor.atRestSha256); assert.equal(sha(item.bytes), item.descriptor.executingTestSha256);
+      assert.deepEqual(item.original, fs.readFileSync(path.join(root, item.relativePath)));
+      assert.equal(result.descriptor.modules.find(row => row.relativePath === item.relativePath).executingTestSha256, sha(item.bytes));
+    }
+    const runtime = "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-TESTXX/anchor-stage/runtime";
+    const request = { schemaVersion: 1, domain: "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY", runtimeRoot: runtime, runtimeRootHash: "a".repeat(64),
+      stateRoot: stateRoot.repeat(10), ledgerPath: (stateRoot + "/ledger.jsonl").repeat(10), proofPath: (stateRoot + "/proof.json").repeat(10),
+      sourceIds: ["pilot-registration:" + "a".repeat(48), "pilot-registration:" + "b".repeat(48)], nonce: "c".repeat(64), openingStarts: 884, runOverlay: result.descriptor };
+    const pause = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST", nonce: request.nonce, pid: 1, ppid: 2, attemptId: id,
+      atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: result.descriptor, inputPrefix: fixture().prefix, pausedAt: new Date(0).toISOString(), executionAuthority: false };
+    assert.ok(Buffer.byteLength(JSON.stringify(request)) < 4096); assert.ok(Buffer.byteLength(JSON.stringify(pause)) < 4096);
+    assert.equal(result.descriptor.inputContractSha256, sha(fs.readFileSync(new URL("./freshness-k1-original-full-input-contract.mjs", import.meta.url))));
+    result.modules[0].bytes[0] ^= 1; assert.notEqual(sha(result.modules[0].bytes), result.modules[0].descriptor.executingTestSha256);
+    assert.equal(result.descriptor.executionAuthority, false); assert.equal(result.descriptor.counted, false);
+  });
+});
+
+it("refuses reversing admission of two already installed native global FIFO tails", () => {
+  const f = fixture();
+  for (const row of f.inputTrace) if (row.kind.startsWith("scheduler-") && row.kind !== "scheduler-request" && row.kind !== "scheduler-queue-installed" && row.value?.requestId) {
+    row.value.requestId = 3 - row.value.requestId;
+    if (row.value.key) row.value.key = row.value.key === "onepay.com" ? "paypal.com" : "onepay.com";
+  }
+  f.starts[0].host = "paypal.com"; f.starts[1].host = "onepay.com"; resign(f); assert.throws(() => inspect(f));
+});
+it.each(["LOOP", "BEFORE_OPERATION"])("refuses exact native deadline equality at %s independently of prefix", phase => {
+  const f = fixture(), request = f.inputTrace.find(row => row.kind === "scheduler-request");
+  request.value.deadlineAt = phase === "LOOP" ? 10000 : 10001;
+  if (phase === "LOOP") f.inputTrace.find(row => row.kind === "scheduler-times" && row.value.phase === "BEFORE_OPERATION").value.wall = 9999;
+  resign(f); assert.throws(() => inspect(f));
+});
+it("refuses scheduler construction after observations and summary after publication", () => {
+  const f = fixture(); for (const row of f.inputTrace.slice(1, f.prefix.count)) row.methodCount = 5;
+  resign(f); assert.throws(() => inspect(f));
+  const g = fixture(); g.inputTrace.find(row => row.kind === "run-summary-clock").methodCount = 10; assert.throws(() => inspect(g));
+});
+it.each([
+  ["negative removal", value => { value.removedAttempts = -1; }],
+  ["nonboolean deferred", value => { value.objectPruneDeferred = "false"; }],
+  ["missing retained pins", value => { value.retainedPins = {}; }],
+  ["extra byte key", value => { value.retainedBytes.other = 0; }],
+  ["wrong byte total", value => { value.retainedBytes.total++; }],
+  ["wrong quota state", value => { value.quota.status = "HARD_EXCEEDED"; }],
+  ["extra quota key", value => { value.quota.authority = true; }],
+  ["wrong overage", value => { value.quota.overageBytes = 1; }],
+])("refuses malformed nested native retention result: %s", (label, mutate) => {
+  const f = fixture(), row = f.inputTrace.find(row => row.kind === "retention-capture-result"); mutate(row.value); assert.throws(() => inspect(f));
+});
+it("refuses malformed operational unresolved journal counts", () => {
+  const f = fixture(); f.inputTrace.find(row => row.kind === "retention-operational-result").value.unresolvedInflight.namespaces = 1; assert.throws(() => inspect(f));
+});

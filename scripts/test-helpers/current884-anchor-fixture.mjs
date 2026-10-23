@@ -298,7 +298,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const nativeTestVerifier = { root: f.runtimeRoot, files: nativeFiles, sourceArchiveSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"))),
       registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
-    const runOverlay = originalFullTest ? (await import("../freshness-k1-original-full-preload.mjs")).originalFullTestRunOverlay(fs.readFileSync(path.join(runtimeRoot, "run.mjs"))).descriptor : null;
+    const runOverlay = originalFullTest ? (await import("../freshness-k1-original-full-input-overlays.mjs")).originalFullTestInputOverlayPackage(runtimeRoot).descriptor : null;
     const anchor = { connectedDay, originalStartupTest, originalStartupFault, originalFullTest, runOverlay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,

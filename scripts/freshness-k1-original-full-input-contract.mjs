@@ -1,0 +1,209 @@
+// Closed TEST observations of original lexical inputs; this format never grants execution authority.
+import crypto from "node:crypto";
+import { types } from "node:util";
+const refuse = () => { throw new Error("K1_ORIGINAL_INPUT_TRACE_REFUSED"); };
+const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const fields = (value, names) => value !== null && typeof value === "object" && !Array.isArray(value)
+  && Object.keys(value).sort().join() === names.split(" ").sort().join();
+const integer = value => Number.isSafeInteger(value) && value >= 0;
+const number = value => typeof value === "number" && Number.isFinite(value);
+const SHAPES = Object.freeze({
+  "scheduler-created": "minimumDelayMs maximumDelayMs maximumCooldownMs",
+  "scheduler-times": "requestId phase loop wall elapsed",
+  "scheduler-request": "requestId hostname key deadlineAt",
+  "scheduler-queue-installed": "requestId key", "scheduler-admitted": "requestId key",
+  "scheduler-random": "requestId value", "scheduler-wait-enter": "requestId remaining",
+  "scheduler-wait-settled": "requestId status", "scheduler-operation-enter": "requestId key",
+  "scheduler-operation-settled": "requestId status", "scheduler-completion-updated": "requestId key",
+  "scheduler-released": "requestId key", "scheduler-cleanup": "requestId key activeHostQueues",
+  "scheduler-defer-input": "hostname key requestedDelayMs", "scheduler-defer-result": "key delayMs cooldownUntil",
+  "scheduler-stats-result": "requests waitCount totalWaitMs cooldownDeferrals cooldownWaits totalCooldownWaitMs maximumObservedCooldownMs activeHostQueues activeHostCooldowns",
+  "retention-capture-input": "stateRoot nowMs captureRetentionDays softQuotaBytes hardQuotaBytes pins",
+  "retention-operational-input": "stateRoot nowMs attemptRetentionDays diagnosticRetentionDays inflightRetentionDays gatewayRetentionDays rollbackRetentionDays softQuotaBytes hardQuotaBytes pins activeAttemptIds",
+  "retention-capture-result": "removedAttempts removedMetadataFiles removedObjects retainedPins missingPins unsafeEntries objectPruneDeferred retainedBytes quota",
+  "retention-operational-result": "removedAttempts removedDiagnostics removedInflight removedGatewayPackets removedRollbackBundles retainedPins missingPins unresolvedInflight unsafeEntries pruneDeferred retainedBytes quota",
+  "retention-health-input": "attemptId checkedAt capture operational",
+});
+const CLOCKS = new Set(["cache-persist-clock", "scheduler-defer-clock", "scheduler-stats-clock", "run-start-clock", "run-summary-clock", "run-output-clock"]);
+/** Descriptor-only copying: no getters, proxies, prototypes with behavior, mutation, clock or entropy. */
+export function copyOriginalFullInputData(value) {
+  let nodes = 0, bytes = 0;
+  function copy(item, depth) {
+    if (++nodes > 8192 || depth > 12) refuse();
+    if (item === null || typeof item === "boolean") return item;
+    if (typeof item === "number") { if (!number(item)) refuse(); return item; }
+    if (typeof item === "string") { bytes += Buffer.byteLength(item); if (item.length > 8192 || bytes > 131072) refuse(); return item; }
+    if (typeof item !== "object" || types.isProxy(item)) refuse();
+    const array = Array.isArray(item), proto = Object.getPrototypeOf(item);
+    if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) refuse();
+    const descriptors = Object.getOwnPropertyDescriptors(item), keys = Reflect.ownKeys(descriptors);
+    if (keys.some(key => typeof key !== "string" || !Object.hasOwn(descriptors[key], "value"))) refuse();
+    if (array) {
+      const count = descriptors.length?.value;
+      if (!integer(count) || count > 2048 || keys.length !== count + 1) refuse();
+      const out = [];
+      for (let i = 0; i < count; i++) { if (!Object.hasOwn(descriptors, String(i))) refuse(); out.push(copy(descriptors[i].value, depth + 1)); }
+      return Object.freeze(out);
+    }
+    const out = Object.create(null);
+    for (const key of keys) {
+      if (!descriptors[key].enumerable || key.length > 200 || ["__proto__", "constructor", "prototype"].includes(key)) refuse();
+      out[key] = copy(descriptors[key].value, depth + 1);
+    }
+    return Object.freeze(out);
+  }
+  return copy(value, 0);
+}
+function retentionResult(kind, data) {
+  const capture = kind === "retention-capture-result";
+  const record = (value, names) => fields(value, names) && Object.values(value).every(integer);
+  const counts = capture ? "removedAttempts removedMetadataFiles removedObjects missingPins unsafeEntries"
+    : "removedAttempts removedDiagnostics removedInflight removedGatewayPackets removedRollbackBundles missingPins unsafeEntries";
+  if (counts.split(" ").some(name => !integer(data[name]))
+    || typeof data[capture ? "objectPruneDeferred" : "pruneDeferred"] !== "boolean"
+    || !record(data.retainedPins, capture ? "metadataFiles objectHashes" : "attemptIds gatewayPackets rollbackBundles")
+    || !record(data.retainedBytes, capture ? "attemptMetadata captureObjects total" : "attemptArtifacts diagnostics inflight gatewayPackets rollbackBundles sqlite total")) refuse();
+  const total = data.retainedBytes.total;
+  if (Object.entries(data.retainedBytes).filter(([name]) => name !== "total").reduce((sum, [, count]) => sum + count, 0) !== total) refuse();
+  if (!capture && (!record(data.unresolvedInflight, "namespaces associationInvalid journalUnreadable lifecycleInvalid openRequests schemaUnsupported")
+    || Object.entries(data.unresolvedInflight).filter(([name]) => name !== "namespaces").reduce((sum, [, count]) => sum + count, 0) !== data.unresolvedInflight.namespaces)) refuse();
+  const quota = data.quota;
+  if (!fields(quota, "status softQuotaBytes hardQuotaBytes overageBytes") || !integer(quota.softQuotaBytes) || !integer(quota.hardQuotaBytes)
+    || quota.softQuotaBytes < 1024 ** 2 || quota.softQuotaBytes > quota.hardQuotaBytes || quota.hardQuotaBytes > 1024 ** 4 || !integer(quota.overageBytes)) refuse();
+  const status = total > quota.hardQuotaBytes ? "HARD_EXCEEDED" : total > quota.softQuotaBytes ? "SOFT_EXCEEDED" : "WITHIN_LIMIT";
+  if (quota.status !== status || quota.overageBytes !== Math.max(0, total - (status === "HARD_EXCEEDED" ? quota.hardQuotaBytes : quota.softQuotaBytes))) refuse();
+}
+export function parseOriginalFullInput(kind, value) {
+  if (typeof kind !== "string" || !CLOCKS.has(kind) && !Object.hasOwn(SHAPES, kind) && kind !== "scheduler-stats-begin") refuse();
+  const data = copyOriginalFullInputData(value);
+  if (CLOCKS.has(kind)) { if (!number(data)) refuse(); }
+  else if (kind === "scheduler-stats-begin") { if (data !== null) refuse(); }
+  else if (!fields(data, SHAPES[kind])) refuse();
+  if (kind === "retention-capture-result" || kind === "retention-operational-result") retentionResult(kind, data);
+  return data;
+}
+export function originalFullInputPrefix(inputTrace) {
+  if (!Array.isArray(inputTrace) || inputTrace.length > 512) refuse();
+  return Object.freeze({ count: inputTrace.length, sha256: hash(inputTrace) });
+}
+/** Replayed independently by the parent. A successful format check still leaves SQL/files and owner continuation held. */
+export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, stateRoot, prefix = null, terminal = false, starts = null }) {
+  inputTrace = copyOriginalFullInputData(inputTrace);
+  trace = copyOriginalFullInputData(trace);
+  if (prefix !== null) prefix = copyOriginalFullInputData(prefix);
+  if (starts !== null) starts = copyOriginalFullInputData(starts);
+  if (!Array.isArray(inputTrace) || inputTrace.length < 3 || inputTrace.length > 512 || !Array.isArray(trace) || trace.length > 256
+    || Buffer.byteLength(JSON.stringify([inputTrace, trace])) > 2 * 1024 * 1024 || typeof attemptId !== "string" || typeof stateRoot !== "string") refuse();
+  const requests = new Map(), tails = new Map(), lastCompleted = new Map(), cooldowns = new Map(), operations = [];
+  const counters = { requests: 0, waitCount: 0, totalWaitMs: 0, cooldownDeferrals: 0, cooldownWaits: 0, totalCooldownWaitMs: 0, maximumObservedCooldownMs: 0 };
+  let admissions = 0, created = false, elapsed = null, globalCompleted = null, active = null, cache = false, stats = false, statsAt = null;
+  let defer = null, phase = "START", start = null, summary = null, capture = null, operational = null, previousMethodCount = 0;
+  const pins = trace.filter(row => row.method === "retentionPins" && row.completed);
+  const begin = trace.findIndex(row => row.method === "begin" && row.completed);
+  const retentionIndex = trace.findIndex(row => row.method === "retentionPins" && row.completed);
+  const after = (index, method) => trace.slice(0, index).some(row => row.method === method && row.completed);
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  const normalized = host => typeof host === "string" ? host.trim().toLowerCase().replace(/^www\./u, "") : "";
+  function must(value) { if (!value) refuse(); }
+  for (let index = 0; index < inputTrace.length; index++) {
+    const row = copyOriginalFullInputData(inputTrace[index]);
+    must(fields(row, "index methodCount attemptId afterAck kind value") && row.index === index && integer(row.methodCount)
+      && row.methodCount >= previousMethodCount && row.methodCount <= trace.length && typeof row.afterAck === "boolean");
+    previousMethodCount = row.methodCount;
+    const value = parseOriginalFullInput(row.kind, row.value), kind = row.kind;
+    if (index === 0) {
+      must(kind === "run-start-clock" && row.methodCount === 0 && row.attemptId === null && row.afterAck === false && value > 0);
+      start = value; phase = "TRANSPORT"; continue;
+    }
+    must(row.attemptId === attemptId && kind !== "run-start-clock");
+    if (kind.startsWith("scheduler-") || kind === "cache-persist-clock") {
+      must(phase === "TRANSPORT" && row.afterAck === false && begin >= 0 && row.methodCount > begin);
+      if (kind === "scheduler-created") { must(!created && row.methodCount === begin + 1 && value.minimumDelayMs === 2000 && value.maximumDelayMs === 2000 && value.maximumCooldownMs === 60000); created = true; continue; }
+      must(created);
+      if (kind === "scheduler-request") {
+        must(!cache && !defer && value.requestId === requests.size + 1 && requests.size < 4
+          && ["paypal.com", "onepay.com"].includes(value.key) && normalized(value.hostname) === value.key
+          && number(value.deadlineAt) && value.deadlineAt > 0);
+        requests.set(value.requestId, { ...value, stage: "REQUEST", loop: 0 }); counters.requests++; continue;
+      }
+      if (kind === "scheduler-defer-input") { must(!stats && !defer && normalized(value.hostname) === value.key && ["paypal.com", "onepay.com"].includes(value.key)
+        && number(value.requestedDelayMs) && value.requestedDelayMs >= 0); defer = { ...value }; continue; }
+      if (kind === "scheduler-defer-clock") { must(defer && !Object.hasOwn(defer, "clock")); defer.clock = value; continue; }
+      if (kind === "scheduler-defer-result") {
+        must(defer && number(defer.clock) && value.key === defer.key);
+        const delay = Math.min(60000, Math.ceil(defer.requestedDelayMs)), until = Math.max(cooldowns.get(value.key) || 0, defer.clock + delay);
+        must(value.delayMs === delay && value.cooldownUntil === until); cooldowns.set(value.key, until);
+        counters.cooldownDeferrals++; counters.maximumObservedCooldownMs = Math.max(counters.maximumObservedCooldownMs, delay); defer = null; continue;
+      }
+      if (kind === "cache-persist-clock") { must(!cache && !defer && active === null && requests.size >= 2 && tails.size === 0
+        && [...requests.values()].every(request => request.stage === "CLEANUP")); cache = true; continue; }
+      if (kind === "scheduler-stats-begin") { must(cache && !stats && !statsAt); statsAt = { values: [...cooldowns.values()], clocks: [] }; continue; }
+      if (kind === "scheduler-stats-clock") { must(statsAt && statsAt.clocks.length < statsAt.values.length); statsAt.clocks.push(value); continue; }
+      if (kind === "scheduler-stats-result") {
+        must(statsAt && !stats && statsAt.clocks.length === statsAt.values.length);
+        must(same(value, { ...counters, activeHostQueues: tails.size, activeHostCooldowns: statsAt.values.filter((until, i) => until > statsAt.clocks[i]).length }));
+        stats = true; phase = "RETENTION"; continue;
+      }
+      must(!cache && !defer);
+      const request = requests.get(value.requestId); must(request);
+      if (Object.hasOwn(value, "key")) must(value.key === request.key);
+      const step = (before, next) => { must(request.stage === before); request.stage = next; };
+      if (kind === "scheduler-queue-installed") { step("REQUEST", "QUEUED"); tails.set(request.key, request.requestId); }
+      else if (kind === "scheduler-admitted") { step("QUEUED", "ADMITTED"); must(active === null && request.requestId === ++admissions); active = request.requestId; request.spacing = (lastCompleted.get(request.key) || 0) + 2000; }
+      else if (kind === "scheduler-random") { step("ADMITTED", "RANDOM"); must(value.value === 0); }
+      else if (kind === "scheduler-times") {
+        must(active === request.requestId && number(value.wall) && number(value.elapsed) && value.elapsed >= 0 && (elapsed === null || value.elapsed >= elapsed)); elapsed = value.elapsed;
+        if (value.phase === "LOOP") {
+          must(["RANDOM", "WAITED"].includes(request.stage) && value.loop === ++request.loop);
+          const host = Math.max(0, request.spacing - value.wall), cooldown = Math.max(0, (cooldowns.get(request.key) || 0) - value.wall);
+          const global = globalCompleted === null ? 0 : Math.max(0, 500 - (value.elapsed - globalCompleted));
+          request.remaining = Math.max(host, cooldown, global); request.cooldownWait = cooldown >= Math.max(host, global) && cooldown > 0;
+          must(value.wall + request.remaining < request.deadlineAt); request.stage = request.remaining === 0 ? "READY" : "LOOP";
+        } else if (value.phase === "BEFORE_OPERATION") {
+          step("READY", "BEFORE_OPERATION"); must(value.loop === request.loop && value.wall < request.deadlineAt);
+          request.operationAt = value.wall; if ((cooldowns.get(request.key) || 0) <= value.wall) cooldowns.delete(request.key);
+        } else if (value.phase === "COMPLETION") { step("SETTLED", "COMPLETION"); must(value.loop === request.loop); request.completed = value; }
+        else refuse();
+      } else if (kind === "scheduler-wait-enter") { step("LOOP", "WAITING"); must(value.remaining === request.remaining && value.remaining > 0);
+        counters.waitCount++; counters.totalWaitMs += value.remaining; if (request.cooldownWait) { counters.cooldownWaits++; counters.totalCooldownWaitMs += value.remaining; } }
+      else if (kind === "scheduler-wait-settled") { step("WAITING", "WAITED"); must(value.status === "FULFILLED"); }
+      else if (kind === "scheduler-operation-enter") { step("BEFORE_OPERATION", "OPERATING"); operations.push(request); }
+      else if (kind === "scheduler-operation-settled") { step("OPERATING", "SETTLED"); must(value.status === "FULFILLED"); }
+      else if (kind === "scheduler-completion-updated") { step("COMPLETION", "UPDATED"); lastCompleted.set(request.key, request.completed.wall); globalCompleted = request.completed.elapsed; }
+      else if (kind === "scheduler-released") { step("UPDATED", "RELEASED"); must(active === request.requestId); active = null; }
+      else if (kind === "scheduler-cleanup") { step("RELEASED", "CLEANUP"); if (tails.get(request.key) === request.requestId) tails.delete(request.key); must(value.activeHostQueues === tails.size); }
+      else refuse();
+      continue;
+    }
+    must(phase !== "TRANSPORT" && stats && pins.length === 1 && row.afterAck === true && row.methodCount > retentionIndex);
+    if (kind === "retention-capture-input" || kind === "retention-operational-input") {
+      const isCapture = kind === "retention-capture-input";
+      must(phase === (isCapture ? "RETENTION" : "CAPTURE_DONE") && row.methodCount === retentionIndex + 1
+        && value.stateRoot === stateRoot && number(value.nowMs) && value.nowMs >= start && same(value.pins, pins[0].returned));
+      must(value.softQuotaBytes === (isCapture ? 2 : 1) * 1024 ** 3 && value.hardQuotaBytes === (isCapture ? 4 : 2) * 1024 ** 3);
+      if (isCapture) must(value.captureRetentionDays === 45);
+      else must(value.attemptRetentionDays === 400 && value.diagnosticRetentionDays === 90 && value.inflightRetentionDays === 7
+        && value.gatewayRetentionDays === 400 && value.rollbackRetentionDays === 90 && same(value.activeAttemptIds, [attemptId]));
+      phase = isCapture ? "CAPTURE_INPUT" : "OPERATIONAL_INPUT";
+    } else if (kind === "retention-capture-result") { must(phase === "CAPTURE_INPUT" && row.methodCount === retentionIndex + 1); capture = value; phase = "CAPTURE_DONE"; }
+    else if (kind === "retention-operational-result") { must(phase === "OPERATIONAL_INPUT" && row.methodCount === retentionIndex + 1); operational = value; phase = "OPERATIONAL_DONE"; }
+    else if (kind === "retention-health-input") {
+      must(phase === "OPERATIONAL_DONE" && row.methodCount === retentionIndex + 1 && value.attemptId === attemptId && same(value.capture, capture) && same(value.operational, operational)
+        && typeof value.checkedAt === "string" && new Date(value.checkedAt).toISOString() === value.checkedAt); phase = "HEALTH";
+    } else if (kind === "run-summary-clock") { must(phase === "HEALTH" && value >= start && row.methodCount === trace.findIndex(row => row.method === "previewAttemptCommitState") + 1 && after(row.methodCount, "previewAttemptCommitState")); summary = value; phase = "SUMMARY"; }
+    else if (kind === "run-output-clock") { must(phase === "SUMMARY" && value >= summary && row.methodCount === trace.length && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")); phase = "OUTPUT"; }
+    else refuse();
+  }
+  if (prefix !== null) {
+    must(fields(prefix, "count sha256") && integer(prefix.count) && prefix.count > 0 && prefix.count <= inputTrace.length
+      && hash(inputTrace.slice(0, prefix.count)) === prefix.sha256);
+    must(inputTrace.slice(0, prefix.count).every(row => !row.afterAck) && inputTrace.slice(prefix.count).every(row => row.afterAck));
+  }
+  must(terminal ? phase === "OUTPUT" && prefix !== null : phase === "RETENTION");
+  if (starts !== null) {
+    must(Array.isArray(starts) && starts.length === operations.length);
+    starts.forEach((entry, index) => { const operation = operations[index], at = Date.parse(entry.at);
+      must(normalized(entry.host) === operation.key && number(at) && at >= operation.operationAt && at <= operation.completed.wall); });
+  }
+  return Object.freeze({ inputCount: inputTrace.length, requestCount: requests.size, sqlAndFilesExact: false, executionAuthority: false, counted: false });
+}

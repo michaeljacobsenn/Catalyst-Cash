@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
+import { parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = () => { if (live) { live.error ??= "PROBE_REFUSED"; process.exitCode = 79; } throw Object.assign(new Error("K1_TEST_FULL_OBSERVATION_REFUSED"), { code: "K1_TEST_FULL_OBSERVATION_REFUSED" }); };
 const exact = (v, fields) => v && typeof v === "object" && !Array.isArray(v)
@@ -77,7 +79,7 @@ export async function installK1TestOriginalFullProbe() {
     || process.env.WATCHER_STATE_DIR !== request.stateRoot || process.env.CC_ACQUISITION_LEDGER !== request.ledgerPath
     || process.env.CATALYST_ANCHOR_ACCOUNTING_PROOF !== request.proofPath
     || path.dirname(request.proofPath) !== path.join(request.stateRoot, "pilot-anchor-renewal", "capture-proofs")) fail();
-  const overlay = originalFullTestRunOverlay(fs.readFileSync(path.join(request.runtimeRoot, "run.mjs")));
+  const overlay = originalFullTestInputOverlayPackage(request.runtimeRoot);
   if (JSON.stringify(request.runOverlay) !== JSON.stringify(overlay.descriptor)) fail();
   const verifierPath = path.join(request.runtimeRoot, "lib/runtime-package-integrity.mjs");
   if (hash(fs.readFileSync(verifierPath)) !== "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd") fail();
@@ -91,7 +93,7 @@ export async function installK1TestOriginalFullProbe() {
   for (const [name, [type, member]] of Object.entries(methods)) if (hash(type.prototype[member].toString()) !== METHOD_PINS[name]) fail();
   const state = { request, phase: "INSTALLED", accounting: null, lock: null, ledger: null, publisher: null,
     attempt: null, namespace: null, paused: false, acknowledged: false, ackCount: 0, closed: false, released: false,
-    error: null, trace: [], traceBytes: 0 };
+    error: null, trace: [], traceBytes: 0, inputTrace: [], inputPrefix: null };
   live = state;
   const stack = [], clockOwners = new WeakMap(), uuid = crypto.randomUUID;
   const refusal = code => { state.error ??= code; process.exitCode = 79; };
@@ -101,6 +103,11 @@ export async function installK1TestOriginalFullProbe() {
     state.traceBytes += bytes; entry[field].push(value);
   };
   const terminal = () => {
+    if (!state.error) {
+      try { inspectOriginalFullInputTrace({ inputTrace: state.inputTrace, trace: state.trace, attemptId: state.attempt?.attemptId,
+        stateRoot: request.stateRoot, prefix: state.inputPrefix, terminal: true }); }
+      catch { refusal("INPUT_TRACE_INCOMPLETE"); }
+    }
     try {
       if (state.accounting?.ownedFullState().phase === "BOUND") state.accounting.closeOwnedFullAttempt();
       else { refusal("ACCOUNTING_NOT_BOUND_AT_CLOSE"); state.accounting?.restore(); }
@@ -108,7 +115,8 @@ export async function installK1TestOriginalFullProbe() {
     state.released = true; state.phase = "TERMINAL";
     const frame = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST", nonce: request.nonce, pid: process.pid,
       ppid: process.ppid, atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: request.runOverlay,
-      attempt: state.attempt, namespace: state.namespace, trace: state.trace, diagnosticError: state.error,
+      attempt: state.attempt, namespace: state.namespace, trace: state.trace, inputTrace: state.inputTrace,
+      inputPrefix: state.inputPrefix, diagnosticError: state.error,
       accounting: state.accounting?.ownedFullState() ?? null, ledgerClosed: state.closed, released: true,
       retentionAcknowledgments: state.ackCount, completedAt: new Date().toISOString(),
       executionAuthority: false, captureAllowed: false, counted: false };
@@ -202,16 +210,35 @@ export async function installK1TestOriginalFullProbe() {
     state.accounting = installation;
   } });
 }
+/** Identity observer: invalid diagnostics latch refusal without changing native return/cleanup behavior. */
+export function observeK1OriginalFullInput(kind, value) {
+  const state = live;
+  if (!state || state.error) return value;
+  try {
+    if (arguments.length !== 2 || state.released || state.closed || state.inputTrace.length >= 512) throw new Error("INPUT_OWNER_REFUSED");
+    const data = parseOriginalFullInput(kind, value);
+    const row = { index: state.inputTrace.length, methodCount: state.trace.length,
+      attemptId: state.attempt?.attemptId ?? null, afterAck: state.acknowledged, kind, value: data };
+    const bytes = Buffer.byteLength(JSON.stringify(row)) + 16;
+    if (state.traceBytes + bytes > MAXIMUM_TRACE_BYTES) throw new Error("INPUT_TRACE_LIMIT");
+    state.traceBytes += bytes; state.inputTrace.push(row);
+  } catch { state.error ??= "INPUT_OBSERVATION_REFUSED"; process.exitCode = 79; }
+  return value;
+}
 /** One fixed observation point injected into only the authenticated TEST run.mjs overlay. */
 export async function pauseK1OriginalFullRetention() {
   const s = live;
   if (!s || s.error || s.paused || !s.attempt || !s.namespace || s.closed || !s.accounting
     || s.trace.filter(row => row.method === "recordObservation" && row.completed).length !== 2
     || s.trace.at(-1)?.method !== "retentionPins") fail();
+  try {
+    inspectOriginalFullInputTrace({ inputTrace: s.inputTrace, trace: s.trace, attemptId: s.attempt.attemptId, stateRoot: s.request.stateRoot });
+    s.inputPrefix = originalFullInputPrefix(s.inputTrace);
+  } catch { s.error ??= "INPUT_PREFIX_REFUSED"; fail(); }
   s.paused = true; s.phase = "WAITING_RETENTION_OBSERVATION";
   const message = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST", nonce: s.request.nonce,
     pid: process.pid, ppid: process.ppid, attemptId: s.attempt.attemptId, atRestRuntimeRootHash: s.request.runtimeRootHash,
-    runOverlay: s.request.runOverlay, pausedAt: new Date().toISOString(), executionAuthority: false };
+    runOverlay: s.request.runOverlay, inputPrefix: s.inputPrefix, pausedAt: new Date().toISOString(), executionAuthority: false };
   await new Promise((resolve, reject) => {
     let done = false;
     const refuse = code => { s.error ??= code; process.exitCode = 79; };

@@ -1,7 +1,8 @@
-// Unwired fixed TEST overlays: captures original lexical values and declares changed executed bytes.
-// The observer export and owner wiring are a separate prerequisite; this module cannot launch anything.
+// Fixed TEST overlays preserve original lexical values and declare changed executed bytes.
+// This data-only builder cannot launch a child or grant execution authority.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refused = () => { throw new Error("K1_FIXED_INPUT_OVERLAY_REFUSED"); };
 const OBSERVER = new URL("./freshness-k1-original-full-preload.mjs", import.meta.url);
@@ -54,7 +55,7 @@ function cache(text) {
 }
 function retention(text) {
   for (const [name, kind, defaults] of [
-    ["pruneOperationalArtifacts", "operational", "attemptRetentionDays, diagnosticRetentionDays, inflightRetentionDays, gatewayRetentionDays, rollbackRetentionDays"],
+    ["pruneOperationalArtifacts", "operational", "attemptRetentionDays, diagnosticRetentionDays, inflightRetentionDays, gatewayRetentionDays, rollbackRetentionDays, activeAttemptIds"],
     ["pruneUntrustedCaptures", "capture", "captureRetentionDays"],
   ]) text = retainedFunction(text, name, body => {
     body = replace(body, '  if (!Number.isFinite(nowMs)) throw new Error("retention clock is invalid");',
@@ -101,4 +102,24 @@ export function originalFullTestInputOverlay(relativePath, bytes) {
     overlayBuilderSha256: sha(fs.readFileSync(new URL(import.meta.url))), observerModuleSha256: sha(fs.readFileSync(OBSERVER)),
     executionAuthority: false, counted: false,
   }) });
+}
+
+/** The complete fixed package; no caller-supplied descriptors, transforms or optional modules. */
+export function originalFullTestInputOverlayPackage(runtimeRoot) {
+  if (arguments.length !== 1 || typeof runtimeRoot !== "string" || path.resolve(runtimeRoot) !== runtimeRoot
+    || fs.realpathSync(runtimeRoot) !== runtimeRoot) refused();
+  const modules = Object.entries(PINS).map(([relativePath]) => {
+    const original = fs.readFileSync(path.join(runtimeRoot, relativePath));
+    const overlay = originalFullTestInputOverlay(relativePath, original);
+    return Object.freeze({ relativePath, original, bytes: overlay.bytes, descriptor: overlay.descriptor });
+  });
+  const descriptor = Object.freeze({ domain: "ORIGINAL_FULL_FOUR_MODULE_INPUT_TEST_ONLY",
+    overlayBuilderSha256: sha(fs.readFileSync(new URL(import.meta.url))),
+    observerModuleSha256: sha(fs.readFileSync(OBSERVER)),
+    inputContractSha256: sha(fs.readFileSync(new URL("./freshness-k1-original-full-input-contract.mjs", import.meta.url))),
+    modules: Object.freeze(modules.map(({ descriptor: item }) => Object.freeze({ relativePath: item.relativePath,
+      atRestSha256: item.atRestSha256, executingTestSha256: item.executingTestSha256 }))), executionAuthority: false, counted: false });
+  if (modules.some(item => item.descriptor.overlayBuilderSha256 !== descriptor.overlayBuilderSha256
+    || item.descriptor.observerModuleSha256 !== descriptor.observerModuleSha256)) refused();
+  return Object.freeze({ modules: Object.freeze(modules), descriptor });
 }

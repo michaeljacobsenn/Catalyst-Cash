@@ -13,6 +13,7 @@ import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-sna
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
+import { inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -712,7 +713,10 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
     if (probe.pause !== null) fail("DAY_K1_FULL_PAUSE_REUSED");
     probe.pause = { attempted: true };
     const frame = k1Data(message, ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
-      "runOverlay", "pausedAt", "executionAuthority"]);
+      "runOverlay", "inputPrefix", "pausedAt", "executionAuthority"]);
+    const inputPrefix = k1Data(frame.inputPrefix, ["count", "sha256"]);
+    if (!Number.isSafeInteger(inputPrefix.count) || inputPrefix.count < 3 || inputPrefix.count > 512
+      || !/^[a-f0-9]{64}$/.test(inputPrefix.sha256)) fail("DAY_K1_FULL_INPUT_PREFIX_REFUSED");
     const wall = Date.now();
     if (frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST" || frame.nonce !== request.nonce
       || frame.pid !== childPid || frame.ppid !== process.pid || !Number.isSafeInteger(childPid) || childPid < 1
@@ -739,7 +743,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
   try {
     if (probe.handle !== handle || probe.binding !== binding || !probe.pause?.logical) fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
     const frame = k1Data(result?.fullFrame, ["schemaVersion", "type", "nonce", "pid", "ppid", "atRestRuntimeRootHash",
-      "runOverlay", "attempt", "namespace", "trace", "diagnosticError", "accounting", "ledgerClosed", "released",
+      "runOverlay", "attempt", "namespace", "trace", "inputTrace", "inputPrefix", "diagnosticError", "accounting", "ledgerClosed", "released",
       "retentionAcknowledgments", "completedAt", "executionAuthority", "captureAllowed", "counted"]);
     if (result.status !== 4 || result.signal !== null || result.timedOut || result.spawnFailed || result.proofError
       || result.fullProtocolError || result.settlementUnknown || result.fullPauseCount !== 1 || result.fullFrameCount !== 1
@@ -747,6 +751,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       || frame.pid !== result.pid || frame.ppid !== process.pid || frame.atRestRuntimeRootHash !== request.runtimeRootHash
       || json(frame.runOverlay) !== json(request.runOverlay) || frame.attempt?.attemptId !== probe.pause.frame.attemptId
       || frame.namespace !== path.join(owner.config.stateRoot, "artifacts", "inflight", frame.attempt.attemptId)
+      || json(frame.inputPrefix) !== json(probe.pause.frame.inputPrefix)
       || frame.diagnosticError !== null || frame.ledgerClosed !== true || frame.released !== true
       || frame.retentionAcknowledgments !== 1 || frame.executionAuthority !== false || frame.captureAllowed !== false || frame.counted !== false)
       fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
@@ -755,7 +760,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       || accounting.attributionId !== frame.attempt.attemptId.slice(5).replaceAll("-", "")
       || accounting.executionAuthority !== false || !Number.isSafeInteger(accounting.appendedStarts)
       || accounting.appendedStarts < 2 || accounting.appendedStarts > 4) fail("DAY_K1_FULL_ACCOUNTING_REFUSED");
-    if (!Array.isArray(frame.trace) || frame.trace.length > 256 || Buffer.byteLength(JSON.stringify(frame.trace)) > 2 * 1024 * 1024
+    if (!Array.isArray(frame.trace) || frame.trace.length > 256 || Buffer.byteLength(JSON.stringify([frame.trace, frame.inputTrace])) > 2 * 1024 * 1024
       || frame.trace.some((row, index) => row.index !== index || row.completed !== true)) fail("DAY_K1_FULL_TRACE_REFUSED");
     const proof = k1Data(result.proof, ["schemaVersion", "type", "installedAt", "pid", "ledgerPath", "campaign",
       "accountingModule", "maximumStarts", "openingStarts", "capRefusals"]);
@@ -788,6 +793,9 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attempt.attemptId,
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
+    const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+    inspectOriginalFullInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
+      stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts });
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
