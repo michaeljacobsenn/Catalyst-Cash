@@ -106,6 +106,9 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
   const after = (index, method) => trace.slice(0, index).some(row => row.method === method && row.completed);
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   const normalized = host => typeof host === "string" ? host.trim().toLowerCase().replace(/^www\./u, "") : "";
+  // Native scheduling preserves www and removes one trailing dot; accounting uses its existing bare domain.
+  const schedulerHost = host => typeof host === "string" ? host.toLowerCase().replace(/\.$/u, "") : "";
+  const scheduledHostInScope = key => ["paypal.com", "onepay.com", "www.paypal.com", "www.onepay.com"].includes(key);
   function must(value) { if (!value) refuse(); }
   for (let index = 0; index < inputTrace.length; index++) {
     const row = copyOriginalFullInputData(inputTrace[index]);
@@ -128,7 +131,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       } else {
         const request = requests.get(active);
         must(journalLimits && request && request.stage === "OPERATING" && value.id === request.requestId
-          && typeof value.url === "string" && new URL(value.url).protocol === "https:" && normalized(new URL(value.url).hostname) === request.key);
+          && typeof value.url === "string" && new URL(value.url).protocol === "https:" && schedulerHost(new URL(value.url).hostname) === request.key);
         if (value.eventType === "STARTED") {
           must(!request.journalStarted && at >= request.operationAt && trace.some(row => row.method === "recordObservation"
             && row.arguments?.[1]?.sourceId === value.sourceId));
@@ -146,11 +149,11 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       must(created);
       if (kind === "scheduler-request") {
         must(!cache && !defer && value.requestId === requests.size + 1 && requests.size < 4
-          && ["paypal.com", "onepay.com"].includes(value.key) && normalized(value.hostname) === value.key
+          && scheduledHostInScope(value.key) && schedulerHost(value.hostname) === value.key
           && number(value.deadlineAt) && value.deadlineAt > 0);
         requests.set(value.requestId, { ...value, stage: "REQUEST", loop: 0 }); counters.requests++; continue;
       }
-      if (kind === "scheduler-defer-input") { must(!stats && !defer && normalized(value.hostname) === value.key && ["paypal.com", "onepay.com"].includes(value.key)
+      if (kind === "scheduler-defer-input") { must(!stats && !defer && schedulerHost(value.hostname) === value.key && scheduledHostInScope(value.key)
         && number(value.requestedDelayMs) && value.requestedDelayMs >= 0); defer = { ...value }; continue; }
       if (kind === "scheduler-defer-clock") { must(defer && !Object.hasOwn(defer, "clock")); defer.clock = value; continue; }
       if (kind === "scheduler-defer-result") {
@@ -235,7 +238,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
   if (starts !== null) {
     must(Array.isArray(starts) && starts.length === operations.length);
     starts.forEach((entry, index) => { const operation = operations[index], at = Date.parse(entry.at);
-      must(normalized(entry.host) === operation.key && number(at) && at >= operation.operationAt && at <= operation.completed.wall); });
+      must(normalized(entry.host) === normalized(operation.key) && number(at) && at >= operation.operationAt && at <= operation.completed.wall); });
   }
   return Object.freeze({ inputCount: inputTrace.length, requestCount: requests.size, originalInputs: terminal ? Object.freeze({ ...originalInputProjection, journalTimes: Object.freeze([...originalInputProjection.journalTimes]), captureResult: capture, operationalResult: operational, summaryMs: summary }) : null, sqlAndFilesExact: false, executionAuthority: false, counted: false });
 }

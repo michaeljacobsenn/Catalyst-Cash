@@ -20,7 +20,7 @@ function fixture() {
   add("run-start-clock", 9000, 0);
   add("admission-journal-prewrite", { namespace: stateRoot + "/artifacts/inflight/" + id, kind: "FULL", attemptId: id, eventType: "LIMITS", id: null, sourceId: null, url: null, at: new Date(9001).toISOString() });
   add("scheduler-created", { minimumDelayMs: 2000, maximumDelayMs: 2000, maximumCooldownMs: 60000 });
-  for (const [requestId, key] of [[1, "onepay.com"], [2, "paypal.com"]]) {
+  for (const [requestId, key] of [[1, "www.onepay.com"], [2, "www.paypal.com"]]) {
     add("scheduler-request", { requestId, hostname: key, key, deadlineAt: 50000 }); add("scheduler-queue-installed", { requestId, key });
   }
   function request(requestId, key, wait) {
@@ -32,14 +32,14 @@ function fixture() {
     event("times", { phase: "BEFORE_OPERATION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10001 : 10512, elapsed: requestId === 1 ? 11 : 521 });
     event("operation-enter", { key });
     const base = { namespace: stateRoot + "/artifacts/inflight/" + id, kind: "FULL", attemptId: id, id: requestId,
-      sourceId: requestId === 1 ? "source-onepay" : "source-paypal", url: "https://www." + key + "/TEST" };
+      sourceId: requestId === 1 ? "source-onepay" : "source-paypal", url: "https://" + key + "/TEST" };
     add("admission-journal-prewrite", { ...base, eventType: "STARTED", at: new Date(requestId === 1 ? 10002 : 10513).toISOString() });
     add("admission-journal-prewrite", { ...base, eventType: "SETTLED", at: new Date(requestId === 1 ? 10005 : 10515).toISOString() });
     event("operation-settled", { status: "FULFILLED" });
     event("times", { phase: "COMPLETION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10010 : 10520, elapsed: requestId === 1 ? 20 : 530 });
     event("completion-updated", { key }); event("released", { key }); event("cleanup", { key, activeHostQueues: requestId === 1 ? 1 : 0 });
   }
-  request(1, "onepay.com", false); request(2, "paypal.com", true);
+  request(1, "www.onepay.com", false); request(2, "www.paypal.com", true);
   add("cache-persist-clock", 10600, 5); add("scheduler-stats-begin", null, 5);
   add("scheduler-stats-result", { requests: 2, waitCount: 1, totalWaitMs: 500 - (20.285 - 20), cooldownDeferrals: 0,
     cooldownWaits: 0, totalCooldownWaitMs: 0, maximumObservedCooldownMs: 0, activeHostQueues: 0, activeHostCooldowns: 0 }, 5);
@@ -117,9 +117,9 @@ it("replays cooldown insertion, original defer clock and one stats filter clock 
   const f = fixture(), beforeCache = f.inputTrace.findIndex(row => row.kind === "cache-persist-clock");
   const base = { methodCount: 3, attemptId: id, afterAck: false };
   f.inputTrace.splice(beforeCache, 0,
-    { ...base, kind: "scheduler-defer-input", value: { hostname: "onepay.com", key: "onepay.com", requestedDelayMs: 17.1 } },
+    { ...base, kind: "scheduler-defer-input", value: { hostname: "www.onepay.com", key: "www.onepay.com", requestedDelayMs: 17.1 } },
     { ...base, kind: "scheduler-defer-clock", value: 10530 },
-    { ...base, kind: "scheduler-defer-result", value: { key: "onepay.com", delayMs: 18, cooldownUntil: 10548 } });
+    { ...base, kind: "scheduler-defer-result", value: { key: "www.onepay.com", delayMs: 18, cooldownUntil: 10548 } });
   const stats = f.inputTrace.find(row => row.kind === "scheduler-stats-result");
   stats.value.cooldownDeferrals = 1; stats.value.maximumObservedCooldownMs = 18;
   f.inputTrace.splice(f.inputTrace.indexOf(stats), 0, { ...base, methodCount: 5, kind: "scheduler-stats-clock", value: 10600 });
@@ -159,7 +159,7 @@ it("refuses reversing admission of two already installed native global FIFO tail
   const f = fixture();
   for (const row of f.inputTrace) if (row.kind.startsWith("scheduler-") && row.kind !== "scheduler-request" && row.kind !== "scheduler-queue-installed" && row.value?.requestId) {
     row.value.requestId = 3 - row.value.requestId;
-    if (row.value.key) row.value.key = row.value.key === "onepay.com" ? "paypal.com" : "onepay.com";
+    if (row.value.key) row.value.key = row.value.key === "www.onepay.com" ? "www.paypal.com" : "www.onepay.com";
   }
   f.starts[0].host = "paypal.com"; f.starts[1].host = "onepay.com"; resign(f); assert.throws(() => inspect(f));
 });
@@ -260,4 +260,19 @@ it("projects original lexical inputs only after terminal validation, with indepe
 });
 it("does not expose a terminal projection from an authenticated pre-retention prefix", () => {
   const f = fixture(); assert.equal(inspectOriginalFullInputTrace({ ...f, inputTrace: f.prefixTrace, terminal: false, prefix: null }).originalInputs, null);
+});
+
+const retainedC170Prefix=()=>JSON.parse(fs.readFileSync(new URL("./test-fixtures/current884-full-input-prefix-c170.json",import.meta.url),"utf8"));
+it("replays the unchanged 37 original C170 prefix events with native www scheduler keys",()=>{
+  const f=retainedC170Prefix();assert.equal(f.origin.qualifying,false);
+  const result=inspectOriginalFullInputTrace({inputTrace:f.inputTrace,trace:f.trace,attemptId:f.attemptId,stateRoot:f.stateRoot});
+  assert.equal(result.inputCount,37);assert.equal(result.requestCount,2);assert.equal(result.executionAuthority,false);assert.equal(result.originalInputs,null);
+  assert.deepEqual(f.inputTrace.filter(r=>r.kind==="scheduler-request").map(r=>r.value.key),["www.onepay.com","www.paypal.com"]);
+});
+it.each(["bare-key-for-www","foreign-host","wrong-journal-host"])("refuses a changed native C170 host association: %s",fault=>{
+  const f=retainedC170Prefix(),request=f.inputTrace.find(r=>r.kind==="scheduler-request");
+  if(fault==="bare-key-for-www")request.value.key="onepay.com";
+  if(fault==="foreign-host"){request.value.hostname="www.foreign.example";request.value.key="www.foreign.example";}
+  if(fault==="wrong-journal-host")f.inputTrace.find(r=>r.kind==="admission-journal-prewrite"&&r.value.eventType==="STARTED").value.url="https://onepay.com/TEST";
+  assert.throws(()=>inspectOriginalFullInputTrace({inputTrace:f.inputTrace,trace:f.trace,attemptId:f.attemptId,stateRoot:f.stateRoot}));
 });
