@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import {sha256Canonical} from "./catalog-maintenance-adapter-contracts.mjs";
-import {authenticateCurrent884OriginalFullConfiguration,assertCurrent884OriginalFullConfigurationFiles,inspectCurrent884OriginalFullSourceClosure} from "./test-helpers/current884-original-full-binding.mjs";
+import {authenticateCurrent884OriginalFullConfiguration,assertCurrent884OriginalFullConfigurationFiles,inspectCurrent884OriginalFullSourceClosure,assertCurrent884OriginalFullLoadedContext} from "./test-helpers/current884-original-full-binding.mjs";
 import {recheckOriginalPilotTestFullBinding} from "./freshness-pilot-environment.mjs";
 import {assertPilotK1OriginalFullLaunch} from "./freshness-pilot-day-state.mjs";
 it.each([null,{}, {descriptor:{},config:{}}, {descriptor:{},config:{},authority:true}])("refuses ambient or incomplete TEST configuration %j",async input=>{
@@ -57,4 +57,41 @@ it.each(["bytes","digest","mode","missing","symlink","traversal","absolute","emp
 it("refuses hostile source inventory before invoking caller behavior",()=>{
   let calls=0;const f=sourceFixture();try{f.binding.files=new Proxy({},{ownKeys(){calls++;return [];}});assert.throws(()=>inspectCurrent884OriginalFullSourceClosure(f));assert.equal(calls,0);
   }finally{fs.rmSync(f.directory,{recursive:true});}
+});
+
+function loadedFixture(){
+  const c={root:"/TEST/root",applicationRoot:"/TEST/application",implementationRoot:"/TEST/implementation",candidateRoot:"/TEST/candidate",
+    tuple:{digest:"a".repeat(64),implementation:{files:{"entry.mjs":{sha256:"b".repeat(64)}}}}};
+  return {c,digest:"c".repeat(64),loaded:Object.freeze({...structuredClone(c),contextDigest:"c".repeat(64),role:"native-driver"})};
+}
+function withLoaded(descriptor,run){
+  const key=Symbol.for("CatalystCash.current884.runtimeTest"),previous=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{configurable:true,...descriptor});
+  try{return run();}finally{if(previous)Object.defineProperty(globalThis,key,previous);else delete globalThis[key];}
+}
+it("binds reread context identity and complete tuple to the loaded native-driver association only",()=>{
+  const f=loadedFixture();withLoaded({value:f.loaded},()=>assert.equal(assertCurrent884OriginalFullLoadedContext(f.c,f.digest),undefined));
+});
+it.each(["context-digest","tuple-digest","tuple-files","root","applicationRoot","implementationRoot","candidateRoot","role","not-frozen"])("refuses changed loaded-context association %s",fault=>{
+  const f=loadedFixture();let loaded=f.loaded;
+  if(fault==="context-digest")f.digest="d".repeat(64);
+  else if(fault==="tuple-digest")f.c.tuple.digest="d".repeat(64);
+  else if(fault==="tuple-files")f.c.tuple.implementation.files={};
+  else if(fault==="role")loaded=Object.freeze({...f.loaded,role:"native-anchor"});
+  else if(fault==="not-frozen")loaded={...f.loaded};
+  else f.c[fault]+="-substituted";
+  withLoaded({value:loaded},()=>assert.throws(()=>assertCurrent884OriginalFullLoadedContext(f.c,f.digest)));
+});
+it("rejects a self-consistent substituted context/inventory and candidate tuple copy against the loaded origin",()=>{
+  const f=loadedFixture(),changed=structuredClone(f.c);changed.tuple.implementation.files={};
+  const {digest:unused,...body}=changed.tuple;void unused;changed.tuple.digest=sha256Canonical(body);
+  const changedContextDigest=sha256Canonical(changed),candidateTupleCopy=structuredClone(changed.tuple);
+  assert.equal(sha256Canonical(candidateTupleCopy),sha256Canonical(changed.tuple));
+  withLoaded({value:f.loaded},()=>assert.throws(()=>assertCurrent884OriginalFullLoadedContext(changed,changedContextDigest)));
+});
+it("never invokes loaded-context global accessors or proxy behavior",()=>{
+  const f=loadedFixture();let calls=0;
+  withLoaded({get(){calls++;return f.loaded;}},()=>assert.throws(()=>assertCurrent884OriginalFullLoadedContext(f.c,f.digest)));
+  const proxy=new Proxy(f.loaded,{ownKeys(){calls++;return [];}});
+  withLoaded({value:proxy},()=>assert.throws(()=>assertCurrent884OriginalFullLoadedContext(f.c,f.digest)));assert.equal(calls,0);
 });

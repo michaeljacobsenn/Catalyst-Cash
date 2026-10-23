@@ -44,6 +44,19 @@ export function inspectCurrent884OriginalFullSourceClosure(options){
   }
   return Object.freeze({sourceFiles:files,sourceBytesExact:true,contextAuthenticated:false,executionAuthority:false,captureAllowed:false,counted:false});
 }
+/** Association check only. A loaded global alone never authenticates files, sources, FullBinding or an owner. */
+export function assertCurrent884OriginalFullLoadedContext(context,contextDigest){
+  if(arguments.length!==2)fail();
+  const input=copy({context,contextDigest}),c=input.context;
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,Symbol.for("CatalystCash.current884.runtimeTest"));
+  if(!descriptor||!Object.hasOwn(descriptor,"value"))fail();
+  const loaded=copy(descriptor.value);
+  if(!Object.isFrozen(descriptor.value)||!c||!loaded||loaded.role!=="native-driver"||typeof input.contextDigest!=="string"
+    ||!/^([a-f0-9]{64})$/.test(input.contextDigest)||loaded.contextDigest!==input.contextDigest
+    ||!c.tuple||!loaded.tuple||loaded.tuple.digest!==c.tuple.digest||sha256Canonical(loaded.tuple)!==sha256Canonical(c.tuple))fail();
+  for(const key of ["root","applicationRoot","implementationRoot","candidateRoot"])
+    if(typeof c[key]!=="string"||!path.isAbsolute(c[key])||loaded[key]!==c[key])fail();
+}
 /** Called only from original FullBinding preparation/rechecks. Ambient paths/global symbols by themselves are never accepted. */
 export async function authenticateCurrent884OriginalFullConfiguration(options){
   const input=copy(options);if(arguments.length!==1||Object.keys(input).sort().join()!=="config,descriptor")fail();
@@ -57,6 +70,7 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   if(contextDigest!==sha256Canonical(c)||c.schemaVersion!==1||c.type!=="current884-runtime-child-test-context"||c.mode!=="OFFLINE_QUALIFICATION"
     ||c.operationalAuthorization!==false||c.authorizedStarts!==0||c.counted!==false||c.root!==root||c.implementationRoot!==RUNTIME_TEST_ROOT
     ||c.tuple?.application?.commit!==RUNTIME_TEST_APPLICATION||c.anchor?.originalFullTest!==true||c.anchor.originalStartupTest===true)fail();
+  assertCurrent884OriginalFullLoadedContext(c,contextDigest);
   const args=current884AnchorNodeArgs(c,"native-driver");
   if(process.argv.length!==3||process.argv[1]!==path.join(RUNTIME_TEST_ROOT,RUNTIME_ANCHOR_ENTRY)||process.argv[2]!=="native-driver"
     ||JSON.stringify(process.execArgv)!==JSON.stringify(args.slice(0,3))||sha256Canonical(process.env)!==sha256Canonical(current884AnchorEnvironment(c,"native-driver")))fail();
