@@ -17,6 +17,7 @@
 // loopback requests, which exercises this file's own path rather than a stand-in for it.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PILOT_ANCHOR_CAMPAIGN, ACCOUNTING_PROOF_VARIABLE, MAXIMUM_STARTS_VARIABLE, capLockPath, capRefusalPath, parseAnchorMaximumStarts }
@@ -177,12 +178,31 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
   return new Promise(resolve => {
     const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     let stdout = "", stderr = "", outputBytes = 0, pauseCount = 0, frameCount = 0, frame = null;
-    let protocolError = null, timedOut = false, settled = false, killed = false, cleanupTimer = null;
+    let protocolError = null, timedOut = false, settled = false, killed = false, cleanupTimer = null, unqualifiedTerminal = null;
     let phase = "WAITING_PAUSE", ackSent = false, pauseTask = null, pauseFinished = false, closed = false, spawnFailed = false;
     const settle = value => {
       if (settled) return; settled = true; clearTimeout(timer); clearTimeout(cleanupTimer);
       resolve({ ...value, stdout, stderr, pid: child.pid, timedOut, spawnFailed, fullFrame: frame,
-        fullPauseCount: pauseCount, fullFrameCount: frameCount, fullProtocolError: protocolError });
+        fullPauseCount: pauseCount, fullFrameCount: frameCount, fullProtocolError: protocolError, unqualifiedTerminal });
+    };
+    // Failed IPC is private evidence only. It never becomes an accepted terminal frame.
+    const retainRejectedTerminal = (message, reason) => {
+      const file = proofPath + ".full-unqualified-terminal.json";
+      const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_REJECTED_TERMINAL_TEST_ONLY",
+        qualification: "UNQUALIFIED_REJECTED_NOT_EXECUTION_PROOF", reason, message,
+        executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
+      let fd;
+      try {
+        fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+        const safe = () => { const s = fs.fstatSync(fd); if (!s.isFile() || s.nlink !== 1 || s.uid !== process.getuid() || (s.mode & 0o777) !== 0o600) throw new Error("PRIVATE_DIAGNOSTIC_REFUSED"); };
+        safe();
+        for (let offset = 0; offset < bytes.length;) { const count = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+          if (!Number.isSafeInteger(count) || count < 1) throw new Error("PRIVATE_DIAGNOSTIC_REFUSED"); offset += count; }
+        fs.fsyncSync(fd); safe();
+        unqualifiedTerminal = Object.freeze({ path: file, bytes: bytes.length,
+          sha256: crypto.createHash("sha256").update(bytes).digest("hex"), qualification: "UNQUALIFIED_REJECTED_NOT_EXECUTION_PROOF" });
+      } catch { unqualifiedTerminal = Object.freeze({ retained: false, qualification: "UNQUALIFIED_REJECTED_NOT_EXECUTION_PROOF" }); }
+      finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { unqualifiedTerminal = Object.freeze({ retained: false, qualification: "UNQUALIFIED_REJECTED_NOT_EXECUTION_PROOF" }); } } }
     };
     const stop = reason => {
       protocolError ??= reason;
@@ -216,7 +236,9 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
       } else if (message?.type === "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST") {
         frameCount++;
         if (phase !== "OBSERVED" || !ackSent || !pauseFinished || frameCount !== 1 || message.nonce !== request.nonce
-          || message.pid !== child.pid || message.ppid !== process.pid) { stop("ORIGINAL_FULL_TERMINAL_REFUSED"); return; }
+          || message.pid !== child.pid || message.ppid !== process.pid) {
+          if (frameCount === 1) retainRejectedTerminal(message, "ORIGINAL_FULL_TERMINAL_REFUSED");
+          stop("ORIGINAL_FULL_TERMINAL_REFUSED"); return; }
         frame = message; phase = "TERMINAL";
       } else stop("ORIGINAL_FULL_FRAME_REFUSED");
     });

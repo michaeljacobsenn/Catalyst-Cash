@@ -12,6 +12,7 @@ vi.mock("./freshness-pilot-day-state.mjs", () => ({
   assertPilotK1OriginalFullLaunch: guards.launch, observePilotK1OriginalFullRetention: guards.observe,
 }));
 import { launchAnchorCapture } from "./freshness-anchor-launcher.mjs";
+import { originalFullInputRefusalLocations, retainInputRefusalLocations } from "./freshness-k1-original-full-preload.mjs";
 let dir, options, request, child, action;
 beforeEach(() => {
   vi.useRealTimers(); vi.clearAllMocks(); guards.launch.mockReset(); guards.observe.mockReset().mockResolvedValue(undefined);
@@ -90,4 +91,39 @@ it("timeout kills the owned child once and remains held", async () => {
   const pending = launchAnchorCapture(options);
   await vi.advanceTimersByTimeAsync(1001);
   const result = await pending; assert.equal(result.timedOut, true); assert.equal(child.kill.mock.calls.length, 1);
+});
+
+it("retains rejected first terminal privately without accepting it or acknowledging a pause",async()=>{
+  let rejected; action=c=>{ rejected={...terminal(),inputTrace:[{kind:"TEST_ORIGINAL_INPUT"}],trace:[{method:"TEST_ORIGINAL_METHOD"}]}; c.emit("message",rejected); };
+  const result=await launchAnchorCapture(options),file=options.proofPath+".full-unqualified-terminal.json";
+  assert.equal(result.fullProtocolError,"ORIGINAL_FULL_TERMINAL_REFUSED");assert.equal(result.fullFrame,null);assert.equal(result.fullPauseCount,0);
+  assert.equal(child.send.mock.calls.length,0);assert.equal(child.kill.mock.calls.length,1);
+  const stat=fs.lstatSync(file);assert.equal(stat.mode&0o777,0o600);assert.equal(stat.nlink,1);
+  const evidence=JSON.parse(fs.readFileSync(file,"utf8"));assert.equal(evidence.qualification,"UNQUALIFIED_REJECTED_NOT_EXECUTION_PROOF");
+  assert.deepEqual(evidence.message,rejected);for(const flag of ["executionAuthority","captureAllowed","counted"])assert.equal(evidence[flag],false);
+  assert.equal(result.unqualifiedTerminal.path,file);assert.equal(result.unqualifiedTerminal.bytes,stat.size);
+});
+it("never creates refusal evidence for an accepted terminal",async()=>{
+  const result=await launchAnchorCapture(options);assert.equal(result.fullProtocolError,null);assert.equal(result.unqualifiedTerminal,null);
+  assert.equal(fs.existsSync(options.proofPath+".full-unqualified-terminal.json"),false);
+});
+it("preserves existing private refusal evidence and protocol refusal when diagnostic write cannot proceed",async()=>{
+  const file=options.proofPath+".full-unqualified-terminal.json";fs.writeFileSync(file,"PREEXISTING_TEST_EVIDENCE",{mode:0o600});
+  action=c=>c.emit("message",terminal());const result=await launchAnchorCapture(options);
+  assert.equal(result.fullProtocolError,"ORIGINAL_FULL_TERMINAL_REFUSED");assert.equal(result.fullFrame,null);
+  assert.equal(fs.readFileSync(file,"utf8"),"PREEXISTING_TEST_EVIDENCE");assert.equal(result.unqualifiedTerminal.retained,false);
+});
+it("returns only bounded contract stack coordinates, never error text or diagnostic values",()=>{
+  const error={stack:"Error: PRIVATE_TEST_SENTINEL\n at must (/TEST/scripts/freshness-k1-original-full-input-contract.mjs:133:7)\n at inspectOriginalFullInputTrace (/TEST/scripts/freshness-k1-original-full-input-contract.mjs:251:8)\n at unrelated (/PRIVATE:1:2)"};
+  assert.deepEqual(originalFullInputRefusalLocations(error),[[133,7],[251,8]]);
+  assert.equal(JSON.stringify(originalFullInputRefusalLocations(error)).includes("PRIVATE_TEST_SENTINEL"),false);
+  assert.deepEqual(originalFullInputRefusalLocations({stack:"x".repeat(65537)}),[]);
+  assert.equal(originalFullInputRefusalLocations({stack:Array(20).fill("freshness-k1-original-full-input-contract.mjs:1:2").join("\n")}).length,8);
+  assert.deepEqual(originalFullInputRefusalLocations(null),[]);
+});
+
+it("coordinate reporting cannot throw when stderr is unavailable",()=>{
+  const write=vi.spyOn(process.stderr,"write").mockImplementation(()=>{throw new Error("TEST_STDERR_UNAVAILABLE");});
+  try{assert.doesNotThrow(()=>retainInputRefusalLocations({stack:"freshness-k1-original-full-input-contract.mjs:133:7"}));assert.equal(write.mock.calls.length,1);}
+  finally{write.mockRestore();}
 });

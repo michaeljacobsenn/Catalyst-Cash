@@ -9,6 +9,18 @@ import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-ful
 import { parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = () => { if (live) { live.error ??= "PROBE_REFUSED"; process.exitCode = 79; } throw Object.assign(new Error("K1_TEST_FULL_OBSERVATION_REFUSED"), { code: "K1_TEST_FULL_OBSERVATION_REFUSED" }); };
+/** Diagnostic coordinates only; never return error text, values, permission or a qualification result. */
+export function originalFullInputRefusalLocations(error){
+  let stack="";try{if(typeof error?.stack==="string")stack=error.stack;}catch{return [];}
+  if(stack.length>65536)return [];
+  return [...stack.matchAll(/freshness-k1-original-full-input-contract\.mjs:(\d{1,6}):(\d{1,6})/g)]
+    .slice(0,8).map(match=>[Number(match[1]),Number(match[2])]).filter(pair=>pair.every(value=>value>0));
+}
+/** Best-effort diagnostics must never interrupt the original refusal or accounting cleanup. */
+export function retainInputRefusalLocations(error){
+  try{process.stderr.write("K1_FULL_INPUT_CONTRACT_REFUSAL_LOCATIONS "+JSON.stringify({locations:originalFullInputRefusalLocations(error)})+"\n");}
+  catch{/* Preserve the original refusal and cleanup when diagnostic output is unavailable. */}
+}
 const exact = (v, fields) => v && typeof v === "object" && !Array.isArray(v)
   && Object.keys(v).sort().join() === [...fields].sort().join();
 const METHOD_PINS = Object.freeze({
@@ -106,7 +118,7 @@ export async function installK1TestOriginalFullProbe() {
     if (!state.error) {
       try { inspectOriginalFullInputTrace({ inputTrace: state.inputTrace, trace: state.trace, attemptId: state.attempt?.attemptId,
         stateRoot: request.stateRoot, prefix: state.inputPrefix, terminal: true }); }
-      catch { refusal("INPUT_TRACE_INCOMPLETE"); }
+      catch (error) { retainInputRefusalLocations(error); refusal("INPUT_TRACE_INCOMPLETE"); }
     }
     try {
       if (state.accounting?.ownedFullState().phase === "BOUND") state.accounting.closeOwnedFullAttempt();
@@ -234,7 +246,7 @@ export async function pauseK1OriginalFullRetention() {
   try {
     inspectOriginalFullInputTrace({ inputTrace: s.inputTrace, trace: s.trace, attemptId: s.attempt.attemptId, stateRoot: s.request.stateRoot });
     s.inputPrefix = originalFullInputPrefix(s.inputTrace);
-  } catch { s.error ??= "INPUT_PREFIX_REFUSED"; fail(); }
+  } catch (error) { retainInputRefusalLocations(error); s.error ??= "INPUT_PREFIX_REFUSED"; fail(); }
   s.paused = true; s.phase = "WAITING_RETENTION_OBSERVATION";
   const message = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST", nonce: s.request.nonce,
     pid: process.pid, ppid: process.ppid, attemptId: s.attempt.attemptId, atRestRuntimeRootHash: s.request.runtimeRootHash,
