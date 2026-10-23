@@ -480,6 +480,20 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
           stdoutCodes: codes(result.stdout), stderrCodes: codes(result.stderr),
           probeLocations: [...String(result.stderr ?? "").matchAll(/freshness-k1-original-full-preload\.mjs:(\d+):(\d+)/g)]
             .slice(0, 8).map(match => [Number(match[1]), Number(match[2])]) });
+        // Preserve accepted protocol inputs before comparison can refuse. Private TEST evidence is not qualification.
+        if (result.fullFrame !== null && result.fullProtocolError === null) {
+          const { assertCurrent884OriginalFullConfigurationFiles } = await import("./test-helpers/current884-original-full-binding.mjs");
+          assertCurrent884OriginalFullConfigurationFiles(state.metadata.fullEvidence);
+          const root = path.dirname(state.metadata.fullEvidence.contextFile), stat = fs.lstatSync(root);
+          const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_PROTOCOL_INPUTS_TEST_ONLY",
+            qualification: "UNQUALIFIED_PROTOCOL_INPUTS_NOT_EXECUTION_PROOF", result,
+            executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
+          if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700
+            || fs.realpathSync(root) !== root || bytes.length > 4 * 1024 * 1024) fail("ORIGINAL_FULL_PRIVATE_INPUTS_REFUSED");
+          const fd = fs.openSync(path.join(root, "original-full-TEST-launch-result.json"),
+            fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+          try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        }
       }
       if (closedTest) {
         state.result = await (fullTest ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
