@@ -5,15 +5,20 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { it, describe } from "vitest";
 import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
-import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
+import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { observeK1OriginalFullInput } from "./freshness-k1-original-full-preload.mjs";
+import { registeredSources, registeredPrimarySourceUrls } from "./freshness-pilot-environment.mjs";
 const id = "full-11111111-1111-4111-8111-111111111111", stateRoot = "/TEST/private/state";
 function fixture() {
-  const trace = ["acquire", "beginAttempt", "begin", "recordObservation", "recordObservation", "retentionPins", "buildWorkPlan", "previewAttemptCommitState", "writeArtifact", "upsertRemoteDelivery"]
+  const trace = ["acquire", "beginAttempt", "begin", "recordObservation", "recordObservation", "retentionPins", "buildWorkPlan", "previewAttemptCommitState", "writeArtifact", "publish", "markPublished", "upsertRemoteDelivery"]
     .map((method, index) => ({ method, index, completed: true, returned: method === "retentionPins" ? { attemptIds: [id] } : null }));
+  trace[11].arguments = [id, { nextRetryAt: new Date(12500 + 15 * 60 * 1000).toISOString() }];
+  trace[3].arguments = [id, { sourceId: "source-onepay", evidence: { documents: [{ role: "PRIMARY" }] } }];
+  trace[4].arguments = [id, { sourceId: "source-paypal", evidence: { documents: [{ role: "PRIMARY" }] } }];
   const inputTrace = [], add = (kind, value, methodCount = 3, afterAck = false) => inputTrace.push({ index: inputTrace.length,
     methodCount, attemptId: inputTrace.length ? id : null, afterAck, kind, value });
   add("run-start-clock", 9000, 0);
+  add("admission-journal-prewrite", { namespace: stateRoot + "/artifacts/inflight/" + id, kind: "FULL", attemptId: id, eventType: "LIMITS", id: null, sourceId: null, url: null, at: new Date(9001).toISOString() });
   add("scheduler-created", { minimumDelayMs: 2000, maximumDelayMs: 2000, maximumCooldownMs: 60000 });
   for (const [requestId, key] of [[1, "onepay.com"], [2, "paypal.com"]]) {
     add("scheduler-request", { requestId, hostname: key, key, deadlineAt: 50000 }); add("scheduler-queue-installed", { requestId, key });
@@ -25,7 +30,12 @@ function fixture() {
     if (wait) { event("wait-enter", { remaining: 500 - (20.285 - 20) }); event("wait-settled", { status: "FULFILLED" });
       event("times", { phase: "LOOP", loop: 2, wall: 10511, elapsed: 520.4 }); }
     event("times", { phase: "BEFORE_OPERATION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10001 : 10512, elapsed: requestId === 1 ? 11 : 521 });
-    event("operation-enter", { key }); event("operation-settled", { status: "FULFILLED" });
+    event("operation-enter", { key });
+    const base = { namespace: stateRoot + "/artifacts/inflight/" + id, kind: "FULL", attemptId: id, id: requestId,
+      sourceId: requestId === 1 ? "source-onepay" : "source-paypal", url: "https://www." + key + "/TEST" };
+    add("admission-journal-prewrite", { ...base, eventType: "STARTED", at: new Date(requestId === 1 ? 10002 : 10513).toISOString() });
+    add("admission-journal-prewrite", { ...base, eventType: "SETTLED", at: new Date(requestId === 1 ? 10005 : 10515).toISOString() });
+    event("operation-settled", { status: "FULFILLED" });
     event("times", { phase: "COMPLETION", loop: wait ? 2 : 1, wall: requestId === 1 ? 10010 : 10520, elapsed: requestId === 1 ? 20 : 530 });
     event("completion-updated", { key }); event("released", { key }); event("cleanup", { key, activeHostQueues: requestId === 1 ? 1 : 0 });
   }
@@ -47,7 +57,7 @@ function fixture() {
     gatewayRetentionDays: 400, rollbackRetentionDays: 90, softQuotaBytes: 1024 ** 3, hardQuotaBytes: 2 * 1024 ** 3, pins: trace[5].returned, activeAttemptIds: [id] }, 6, true);
   add("retention-operational-result", operational, 6, true);
   add("retention-health-input", { attemptId: id, checkedAt: new Date(11002).toISOString(), capture, operational }, 6, true);
-  add("run-summary-clock", 12000, 8, true); add("run-output-clock", 13000, 10, true);
+  add("run-summary-clock", 12000, 8, true); add("remote-heartbeat-clock", 12500, 11, true); add("run-output-clock", 13000, 12, true);
   return { inputTrace, trace, attemptId: id, stateRoot, prefix, terminal: true,
     starts: [{ host: "onepay.com", at: new Date(10002).toISOString() }, { host: "paypal.com", at: new Date(10513).toISOString() }], prefixTrace };
 }
@@ -122,11 +132,11 @@ it("parent replay rejects hostile records before reading behavior", () => {
   let calls = 0; const f = fixture(); f.inputTrace[0] = Object.defineProperty({}, "kind", { get() { calls++; return "run-start-clock"; } });
   assert.throws(() => inspect(f)); assert.equal(calls, 0);
 });
-describe.runIf(Boolean(process.env.CURRENT884_C149_RUNTIME_ROOT))("exact four-module package without runtime evaluation", () => {
+describe.runIf(Boolean(process.env.CURRENT884_C149_RUNTIME_ROOT))("exact six-module package without runtime evaluation", () => {
   it("binds every executed byte plus builder/observer/contract, keeping request and pause within 4096 bytes", () => {
     const root = process.env.CURRENT884_C149_RUNTIME_ROOT, result = originalFullTestInputOverlayPackage(root);
     const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-    assert.deepEqual(result.descriptor.modules.map(item => item.relativePath), ["run.mjs", "lib/secure-transport.mjs", "lib/transport-cache.mjs", "lib/retention.mjs"]);
+    assert.deepEqual(result.descriptor.modules.map(item => item.relativePath), ["run.mjs", "lib/secure-transport.mjs", "lib/transport-cache.mjs", "lib/retention.mjs", "lib/request-admission.mjs", "lib/control-plane.mjs"]);
     for (const item of result.modules) {
       assert.equal(sha(item.original), item.descriptor.atRestSha256); assert.equal(sha(item.bytes), item.descriptor.executingTestSha256);
       assert.deepEqual(item.original, fs.readFileSync(path.join(root, item.relativePath)));
@@ -179,3 +189,58 @@ it.each([
 it("refuses malformed operational unresolved journal counts", () => {
   const f = fixture(); f.inputTrace.find(row => row.kind === "retention-operational-result").value.unresolvedInflight.namespaces = 1; assert.throws(() => inspect(f));
 });
+
+it.each(["LIMITS", "STARTED", "SETTLED"])("refuses missing original journal %s clock without relying on prefix mismatch", type => {
+  const f = fixture(), index = f.inputTrace.findIndex(row => row.kind === "admission-journal-prewrite" && row.value.eventType === type);
+  f.inputTrace.splice(index, 1); f.inputTrace.forEach((row, i) => { row.index = i; }); resign(f); assert.throws(() => inspect(f));
+});
+it.each([
+  ["foreign namespace", value => { value.namespace += "-foreign"; }],
+  ["foreign source", value => { value.sourceId = "source-foreign"; }],
+  ["foreign journal id", value => { value.id = 4; }],
+  ["clock outside operation", value => { value.at = new Date(14000).toISOString(); }],
+])("refuses %s in an original journal prewrite", (label, mutate) => {
+  const f = fixture(); mutate(f.inputTrace.find(row => row.kind === "admission-journal-prewrite" && row.value.eventType === "STARTED").value);
+  resign(f); assert.throws(() => inspect(f));
+});
+it("refuses missing heartbeat clock or retry deadline not derived from its exact original scalar", () => {
+  const f = fixture(); f.inputTrace.splice(f.inputTrace.findIndex(row => row.kind === "remote-heartbeat-clock"), 1); f.inputTrace.forEach((row, i) => { row.index = i; }); assert.throws(() => inspect(f));
+  const g = fixture(); g.trace.at(-1).arguments[1].nextRetryAt = new Date(12501 + 15 * 60 * 1000).toISOString(); assert.throws(() => inspect(g));
+});
+
+const sourceBindings = () => [{ sourceId: "source-onepay", url: "https://www.onepay.com/TEST" }, { sourceId: "source-paypal", url: "https://www.paypal.com/TEST" }];
+it("parent binds exact journal URL through private registry mapping, without an invented document URL", () => {
+  const f = fixture(); assert.equal(Object.hasOwn(f.trace[3].arguments[1].evidence.documents[0], "requestedUrl"), false);
+  assert.doesNotThrow(() => { inspect(f); assertOriginalFullJournalSources(f.inputTrace, sourceBindings()); });
+  f.inputTrace.find(row => row.kind === "admission-journal-prewrite" && row.value.eventType === "STARTED").value.url += "-different";
+  assert.throws(() => assertOriginalFullJournalSources(f.inputTrace, sourceBindings()));
+});
+it("rejects foreign, duplicate or incomplete parent registry associations", () => {
+  const f = fixture(), foreign = sourceBindings(); foreign[0].sourceId = "foreign"; assert.throws(() => assertOriginalFullJournalSources(f.inputTrace, foreign));
+  assert.throws(() => assertOriginalFullJournalSources(f.inputTrace, [sourceBindings()[0], sourceBindings()[0]]));
+  assert.throws(() => assertOriginalFullJournalSources(f.inputTrace, sourceBindings().slice(0, 1)));
+});
+it.runIf(Boolean(process.env.CURRENT884_C149_EVIDENCE_ROOT))("replays genuine retained native document shapes with no requestedUrl field", () => {
+  const publicDiagnostic = JSON.parse(fs.readFileSync(path.join(process.env.CURRENT884_C149_EVIDENCE_ROOT, "C149-original-full-public-diagnostic-v8.json"), "utf8"));
+  const observations = publicDiagnostic.diagnostic.frame.trace.filter(row => row.method === "recordObservation");
+  const f = fixture();
+  for (const [index, key] of ["onepay.com", "paypal.com"].entries()) {
+    const observed = observations.find(row => row.arguments[1].evidence.finalHost === key).arguments[1];
+    assert.ok(observed.evidence.documents.every(document => !Object.hasOwn(document, "requestedUrl")));
+    f.trace[index + 3].arguments[1].evidence.documents = observed.evidence.documents;
+  }
+  assert.doesNotThrow(() => { inspect(f); assertOriginalFullJournalSources(f.inputTrace, sourceBindings()); });
+});
+
+it("uses the real registeredSources nested result in the FULL preparation mapping", () => {
+  const rows = sourceBindings().map(source => ({ source_id: source.sourceId, registry_json: JSON.stringify({ sourceId: source.sourceId,
+    urls: [{ role: "PRIMARY", url: source.url }] }) }));
+  const ledger = { db: { prepare(query) { assert.equal(query, "SELECT source_id, registry_json FROM sources WHERE active=1 ORDER BY source_id"); return { all: () => rows }; } } };
+  const registered = registeredSources(ledger); assert.equal(registered[0].urls, undefined);
+  const bindings = registeredPrimarySourceUrls(registered); assert.deepEqual(bindings, sourceBindings());
+  assert.equal(Object.isFrozen(bindings), true); assert.equal(Object.isFrozen(bindings[0]), true);
+  assert.doesNotThrow(() => assertOriginalFullJournalSources(fixture().inputTrace, bindings));
+  rows[0].registry_json = "{"; assert.throws(() => registeredPrimarySourceUrls(registeredSources(ledger)), /ORIGINAL_FULL_SOURCE_URL_SCOPE_REFUSED/);
+});
+it.each([null, [], [{ sourceId: "wrong", definition: null }], sourceBindings().map(source => ({ ...source, definition: { sourceId: source.sourceId, urls: [] } }))])(
+  "refuses unregistered or missing nested PRIMARY definitions %j", sources => { assert.throws(() => registeredPrimarySourceUrls(sources), /ORIGINAL_FULL_SOURCE_URL_SCOPE_REFUSED/); });

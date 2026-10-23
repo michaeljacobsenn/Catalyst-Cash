@@ -13,7 +13,7 @@ import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-sna
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
-import { inspectOriginalFullInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
+import { inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -686,7 +686,7 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
       ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
       runOverlay: metadata.runOverlay, openingStarts: metadata.openingStarts });
-    const probe = { handle, owner, binding, request, prefix, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+    const probe = { handle, owner, binding, request, prefix, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     fullDiagnosticRequests.set(request, probe); owner.fullDiagnostic = probe;
     return request;
   } catch (error) { closePilotTestDayOwnership(handle); throw error; }
@@ -796,6 +796,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
     inspectOriginalFullInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
       stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts });
+    assertOriginalFullJournalSources(frame.inputTrace, probe.sourceUrls);
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");

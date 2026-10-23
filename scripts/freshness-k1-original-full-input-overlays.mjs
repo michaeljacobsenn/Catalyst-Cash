@@ -11,6 +11,8 @@ const PINS = Object.freeze({
   "lib/secure-transport.mjs": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059",
   "lib/transport-cache.mjs": "ed99f578595d047cff1f0ef663fbad3400fd536bb289568a49ce4f0d7781d1d7",
   "lib/retention.mjs": "919c56a37457e3d648ab20ef113664506f84d39d02490f535c72f58eefd2bd02",
+  "lib/request-admission.mjs": "add540fde1ea6c40de77749f7f392fa1cbdea3dec42c5f59c239d87295880128",
+  "lib/control-plane.mjs": "0fd1a647d250049c87cb3998cc768774f838b7995794ebf2026669de057d8581",
 });
 function replace(text, before, after, count = 1) {
   if (text.split(before).length !== count + 1) refused();
@@ -69,6 +71,15 @@ function retention(text) {
   });
   return text;
 }
+function journal(text) {
+  return retainedFunction(text, "createRequestAdmissionControl", body => replace(body,
+    'at: new Date().toISOString() }) + "\\n"',
+    'at: _k1FullInput("admission-journal-prewrite", { namespace, kind, attemptId, eventType: event.type, id: event.id ?? null, sourceId: event.sourceId ?? null, url: event.url ?? null, at: new Date().toISOString() }).at }) + "\\n"'));
+}
+function heartbeat(text) {
+  return replace(text, '  const nextRetryAt = new Date(clock().getTime() + 15 * 60 * 1000).toISOString();',
+    '  const nextRetryAt = new Date(_k1FullInput("remote-heartbeat-clock", clock().getTime()) + 15 * 60 * 1000).toISOString();');
+}
 function run(text) {
   text = replace(text, "  const started = Date.now();", '  const started = _k1FullInput("run-start-clock", Date.now());');
   const duration = "      durationMs: Date.now() - started,";
@@ -82,14 +93,15 @@ function run(text) {
   text = replace(text, pause, "    await pauseK1OriginalFullRetention();\n" + pause);
   return text;
 }
-/** Four exact original files only. No supplied transformation, path, callback, workload or execution authority. */
+/** Six exact original files only. No supplied transformation, path, callback, workload or execution authority. */
 export function originalFullTestInputOverlay(relativePath, bytes) {
   if (arguments.length !== 2 || typeof relativePath !== "string" || !Object.hasOwn(PINS, relativePath) || !Buffer.isBuffer(bytes)
     || sha(bytes) !== PINS[relativePath]) refused();
   let text = bytes.toString("utf8");
   if (text.includes("_k1FullInput")) refused();
   text = relativePath === "run.mjs" ? run(text) : relativePath === "lib/secure-transport.mjs" ? scheduler(text)
-    : relativePath === "lib/transport-cache.mjs" ? cache(text) : retention(text);
+    : relativePath === "lib/transport-cache.mjs" ? cache(text) : relativePath === "lib/retention.mjs" ? retention(text)
+      : relativePath === "lib/request-admission.mjs" ? journal(text) : heartbeat(text);
   const imported = 'import { observeK1OriginalFullInput as _k1FullInput' + (relativePath === "run.mjs" ? ', pauseK1OriginalFullRetention' : '')
     + ' } from ' + JSON.stringify(OBSERVER.href) + ';\n';
   if (relativePath === "run.mjs") {
@@ -113,7 +125,7 @@ export function originalFullTestInputOverlayPackage(runtimeRoot) {
     const overlay = originalFullTestInputOverlay(relativePath, original);
     return Object.freeze({ relativePath, original, bytes: overlay.bytes, descriptor: overlay.descriptor });
   });
-  const descriptor = Object.freeze({ domain: "ORIGINAL_FULL_FOUR_MODULE_INPUT_TEST_ONLY",
+  const descriptor = Object.freeze({ domain: "ORIGINAL_FULL_SIX_MODULE_INPUT_TEST_ONLY",
     overlayBuilderSha256: sha(fs.readFileSync(new URL(import.meta.url))),
     observerModuleSha256: sha(fs.readFileSync(OBSERVER)),
     inputContractSha256: sha(fs.readFileSync(new URL("./freshness-k1-original-full-input-contract.mjs", import.meta.url))),

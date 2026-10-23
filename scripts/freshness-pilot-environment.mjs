@@ -120,7 +120,8 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
   state.phase = "FULL_PREPARATION_ATTEMPTED";
   try {
     const latestBefore = runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();
-    const sourceIds = registeredSources(state.ledger).map(source => source.sourceId).sort();
+    const registered = registeredSources(state.ledger), sourceIds = registered.map(source => source.sourceId).sort();
+    const sourceUrls = registeredPrimarySourceUrls(registered);
     if (sourceIds.length !== 2 || new Set(sourceIds).size !== 2) fail("ORIGINAL_FULL_SOURCE_SCOPE_REFUSED");
     state.ledger.close();
     const database = path.join(stable.stateRoot, "catalog-control.sqlite");
@@ -133,7 +134,7 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
     if (observed.value.latest !== latestBefore || JSON.stringify(observed.value.sourceIds) !== JSON.stringify(sourceIds))
       fail("ORIGINAL_FULL_CLOSED_METADATA_CHANGED");
     state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
-      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), latestBefore,
+      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), sourceUrls, latestBefore,
       databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
     const { originalFullTestInputOverlayPackage } = await import("./freshness-k1-original-full-input-overlays.mjs");
     state.metadata = Object.freeze({ ...state.metadata, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
@@ -313,6 +314,15 @@ export function registeredSources(ledger) {
       try { definition = JSON.parse(row.registry_json); } catch { definition = null; }
       return { sourceId: row.source_id, definition };
     });
+}
+
+/** Closed FULL preparation binding from the existing registeredSources reader's nested definitions. */
+export function registeredPrimarySourceUrls(sources) {
+  if (!Array.isArray(sources) || sources.length !== 2 || sources.some(source => typeof source?.sourceId !== "string"
+    || source.definition?.sourceId !== source.sourceId || !Array.isArray(source.definition?.urls)
+    || source.definition.urls.length !== 1 || source.definition.urls[0]?.role !== "PRIMARY"
+    || typeof source.definition.urls[0]?.url !== "string")) fail("ORIGINAL_FULL_SOURCE_URL_SCOPE_REFUSED");
+  return Object.freeze(sources.map(source => Object.freeze({ sourceId: source.sourceId, url: source.definition.urls[0].url })));
 }
 
 export function sourceForRecord(sources, record) {

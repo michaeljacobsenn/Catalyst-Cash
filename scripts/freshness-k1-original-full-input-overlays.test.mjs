@@ -7,10 +7,10 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "vitest";
 import { originalFullTestInputOverlay as overlay } from "./freshness-k1-original-full-input-overlays.mjs";
 const root = process.env.CURRENT884_C149_RUNTIME_ROOT;
-const files = ["run.mjs", "lib/secure-transport.mjs", "lib/transport-cache.mjs", "lib/retention.mjs"];
+const files = ["run.mjs", "lib/secure-transport.mjs", "lib/transport-cache.mjs", "lib/retention.mjs", "lib/request-admission.mjs", "lib/control-plane.mjs"];
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-it.each(["../run.mjs", "/run.mjs", "lib/control-plane.mjs", "RUN.MJS", "run.mjs/", ""])(
-  "refuses a path outside the fixed four-file set: %s", file => {
+it.each(["../run.mjs", "/run.mjs", "lib/runtime-package-integrity.mjs", "RUN.MJS", "run.mjs/", ""])(
+  "refuses a path outside the fixed six-file set: %s", file => {
     assert.throws(() => overlay(file, Buffer.alloc(0)), /K1_FIXED_INPUT_OVERLAY_REFUSED/);
   });
 it.each([null, "", new Uint8Array(), {}])("refuses non-Buffer source %j", bytes => {

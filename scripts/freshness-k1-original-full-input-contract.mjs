@@ -8,6 +8,7 @@ const fields = (value, names) => value !== null && typeof value === "object" && 
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const number = value => typeof value === "number" && Number.isFinite(value);
 const SHAPES = Object.freeze({
+  "admission-journal-prewrite": "namespace kind attemptId eventType id sourceId url at",
   "scheduler-created": "minimumDelayMs maximumDelayMs maximumCooldownMs",
   "scheduler-times": "requestId phase loop wall elapsed",
   "scheduler-request": "requestId hostname key deadlineAt",
@@ -24,7 +25,7 @@ const SHAPES = Object.freeze({
   "retention-operational-result": "removedAttempts removedDiagnostics removedInflight removedGatewayPackets removedRollbackBundles retainedPins missingPins unresolvedInflight unsafeEntries pruneDeferred retainedBytes quota",
   "retention-health-input": "attemptId checkedAt capture operational",
 });
-const CLOCKS = new Set(["cache-persist-clock", "scheduler-defer-clock", "scheduler-stats-clock", "run-start-clock", "run-summary-clock", "run-output-clock"]);
+const CLOCKS = new Set(["cache-persist-clock", "scheduler-defer-clock", "scheduler-stats-clock", "run-start-clock", "run-summary-clock", "remote-heartbeat-clock", "run-output-clock"]);
 /** Descriptor-only copying: no getters, proxies, prototypes with behavior, mutation, clock or entropy. */
 export function copyOriginalFullInputData(value) {
   let nodes = 0, bytes = 0;
@@ -96,7 +97,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
     || Buffer.byteLength(JSON.stringify([inputTrace, trace])) > 2 * 1024 * 1024 || typeof attemptId !== "string" || typeof stateRoot !== "string") refuse();
   const requests = new Map(), tails = new Map(), lastCompleted = new Map(), cooldowns = new Map(), operations = [];
   const counters = { requests: 0, waitCount: 0, totalWaitMs: 0, cooldownDeferrals: 0, cooldownWaits: 0, totalCooldownWaitMs: 0, maximumObservedCooldownMs: 0 };
-  let admissions = 0, created = false, elapsed = null, globalCompleted = null, active = null, cache = false, stats = false, statsAt = null;
+  let journalLimits = false, journalAt = null, admissions = 0, created = false, elapsed = null, globalCompleted = null, active = null, cache = false, stats = false, statsAt = null;
   let defer = null, phase = "START", start = null, summary = null, capture = null, operational = null, previousMethodCount = 0;
   const pins = trace.filter(row => row.method === "retentionPins" && row.completed);
   const begin = trace.findIndex(row => row.method === "begin" && row.completed);
@@ -116,9 +117,31 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       start = value; phase = "TRANSPORT"; continue;
     }
     must(row.attemptId === attemptId && kind !== "run-start-clock");
+    if (kind === "admission-journal-prewrite") {
+      must(phase === "TRANSPORT" && !cache && row.afterAck === false && row.methodCount > begin
+        && value.namespace === stateRoot + "/artifacts/inflight/" + attemptId && value.kind === "FULL" && value.attemptId === attemptId
+        && typeof value.at === "string" && new Date(value.at).toISOString() === value.at);
+      const at = Date.parse(value.at); must(at >= start && (journalAt === null || at >= journalAt)); journalAt = at;
+      if (value.eventType === "LIMITS") {
+        must(!journalLimits && !created && row.methodCount === begin + 1 && value.id === null && value.sourceId === null && value.url === null); journalLimits = true;
+      } else {
+        const request = requests.get(active);
+        must(journalLimits && request && request.stage === "OPERATING" && value.id === request.requestId
+          && typeof value.url === "string" && new URL(value.url).protocol === "https:" && normalized(new URL(value.url).hostname) === request.key);
+        if (value.eventType === "STARTED") {
+          must(!request.journalStarted && at >= request.operationAt && trace.some(row => row.method === "recordObservation"
+            && row.arguments?.[1]?.sourceId === value.sourceId));
+          request.journalStarted = value;
+        } else if (value.eventType === "SETTLED") {
+          must(request.journalStarted && !request.journalSettled && value.sourceId === request.journalStarted.sourceId && value.url === request.journalStarted.url);
+          request.journalSettled = value;
+        } else refuse();
+      }
+      continue;
+    }
     if (kind.startsWith("scheduler-") || kind === "cache-persist-clock") {
       must(phase === "TRANSPORT" && row.afterAck === false && begin >= 0 && row.methodCount > begin);
-      if (kind === "scheduler-created") { must(!created && row.methodCount === begin + 1 && value.minimumDelayMs === 2000 && value.maximumDelayMs === 2000 && value.maximumCooldownMs === 60000); created = true; continue; }
+      if (kind === "scheduler-created") { must(journalLimits && !created && row.methodCount === begin + 1 && value.minimumDelayMs === 2000 && value.maximumDelayMs === 2000 && value.maximumCooldownMs === 60000); created = true; continue; }
       must(created);
       if (kind === "scheduler-request") {
         must(!cache && !defer && value.requestId === requests.size + 1 && requests.size < 4
@@ -162,13 +185,13 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
         } else if (value.phase === "BEFORE_OPERATION") {
           step("READY", "BEFORE_OPERATION"); must(value.loop === request.loop && value.wall < request.deadlineAt);
           request.operationAt = value.wall; if ((cooldowns.get(request.key) || 0) <= value.wall) cooldowns.delete(request.key);
-        } else if (value.phase === "COMPLETION") { step("SETTLED", "COMPLETION"); must(value.loop === request.loop); request.completed = value; }
+        } else if (value.phase === "COMPLETION") { step("SETTLED", "COMPLETION"); must(value.loop === request.loop); must(value.wall >= Date.parse(request.journalSettled.at)); request.completed = value; }
         else refuse();
       } else if (kind === "scheduler-wait-enter") { step("LOOP", "WAITING"); must(value.remaining === request.remaining && value.remaining > 0);
         counters.waitCount++; counters.totalWaitMs += value.remaining; if (request.cooldownWait) { counters.cooldownWaits++; counters.totalCooldownWaitMs += value.remaining; } }
       else if (kind === "scheduler-wait-settled") { step("WAITING", "WAITED"); must(value.status === "FULFILLED"); }
       else if (kind === "scheduler-operation-enter") { step("BEFORE_OPERATION", "OPERATING"); operations.push(request); }
-      else if (kind === "scheduler-operation-settled") { step("OPERATING", "SETTLED"); must(value.status === "FULFILLED"); }
+      else if (kind === "scheduler-operation-settled") { step("OPERATING", "SETTLED"); must(value.status === "FULFILLED" && request.journalSettled); }
       else if (kind === "scheduler-completion-updated") { step("COMPLETION", "UPDATED"); lastCompleted.set(request.key, request.completed.wall); globalCompleted = request.completed.elapsed; }
       else if (kind === "scheduler-released") { step("UPDATED", "RELEASED"); must(active === request.requestId); active = null; }
       else if (kind === "scheduler-cleanup") { step("RELEASED", "CLEANUP"); if (tails.get(request.key) === request.requestId) tails.delete(request.key); must(value.activeHostQueues === tails.size); }
@@ -191,7 +214,13 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       must(phase === "OPERATIONAL_DONE" && row.methodCount === retentionIndex + 1 && value.attemptId === attemptId && same(value.capture, capture) && same(value.operational, operational)
         && typeof value.checkedAt === "string" && new Date(value.checkedAt).toISOString() === value.checkedAt); phase = "HEALTH";
     } else if (kind === "run-summary-clock") { must(phase === "HEALTH" && value >= start && row.methodCount === trace.findIndex(row => row.method === "previewAttemptCommitState") + 1 && after(row.methodCount, "previewAttemptCommitState")); summary = value; phase = "SUMMARY"; }
-    else if (kind === "run-output-clock") { must(phase === "SUMMARY" && value >= summary && row.methodCount === trace.length && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")); phase = "OUTPUT"; }
+    else if (kind === "remote-heartbeat-clock") {
+      must(phase === "SUMMARY" && value >= summary && row.methodCount === trace.length - 1
+        && trace[row.methodCount]?.method === "upsertRemoteDelivery" && after(row.methodCount, "publish") && after(row.methodCount, "markPublished")
+        && trace[row.methodCount].arguments?.[1]?.nextRetryAt === new Date(value + 15 * 60 * 1000).toISOString());
+      phase = "REMOTE_CLOCK";
+    }
+    else if (kind === "run-output-clock") { must(phase === "REMOTE_CLOCK" && value >= summary && row.methodCount === trace.length && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")); phase = "OUTPUT"; }
     else refuse();
   }
   if (prefix !== null) {
@@ -206,4 +235,22 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
       must(normalized(entry.host) === operation.key && number(at) && at >= operation.operationAt && at <= operation.completed.wall); });
   }
   return Object.freeze({ inputCount: inputTrace.length, requestCount: requests.size, sqlAndFilesExact: false, executionAuthority: false, counted: false });
+}
+
+/** Parent-only registry association from its private, preclosed environment binding. This returns no permit. */
+export function assertOriginalFullJournalSources(inputTrace, bindings) {
+  const rows = copyOriginalFullInputData(inputTrace), sources = copyOriginalFullInputData(bindings);
+  if (!Array.isArray(rows) || !Array.isArray(sources) || sources.length !== 2
+    || sources.some(row => !fields(row, "sourceId url") || typeof row.sourceId !== "string" || typeof row.url !== "string"
+      || new URL(row.url).href !== row.url || new URL(row.url).protocol !== "https:")
+    || new Set(sources.map(row => row.sourceId)).size !== 2 || new Set(sources.map(row => row.url)).size !== 2) refuse();
+  const seen = new Set(); let starts = 0;
+  for (const row of rows) if (row.kind === "admission-journal-prewrite") {
+    const event = parseOriginalFullInput(row.kind, row.value);
+    if (event.eventType === "LIMITS") continue;
+    const source = sources.find(source => source.sourceId === event.sourceId);
+    if (!source || source.url !== event.url || !["STARTED", "SETTLED"].includes(event.eventType)) refuse();
+    if (event.eventType === "STARTED") { seen.add(event.sourceId); starts++; }
+  }
+  if (starts < 2 || starts > 4 || seen.size !== 2) refuse();
 }
