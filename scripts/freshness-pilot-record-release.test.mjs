@@ -7,13 +7,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { completeDisposableNativeRelease, createDisposableNativeRewards } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { buildNativeRewardsBridgeCandidate } from "./rewards-native-record-consumer-compiler.mjs";
 import {
   assemblePilotScopedRecordRelease, buildPilotModelReplayApplicability, buildPilotReleaseStatus,
+  readPilotScopedRecordReleaseProducerSeal, readPilotScopedRecordReleaseWriterReceipt,
   writePilotScopedRecordRelease, PILOT_RECORD_RELEASE_ARTIFACT_NAMES,
 } from "./freshness-pilot-record-release.mjs";
 
@@ -560,5 +561,95 @@ describe("against the accepted runtime's own reader", () => {
         controlContractHash: nativeHash("control"), enforcementBundleHash: nativeHash("enforcement") },
       reconciliationVersion, hashJson: nativeHash, approvalRoles: [] }))
       .toThrow(/PILOT_RELEASE_RECEIPT_BRIDGE_MISMATCH/);
+  });
+});
+
+
+describe("C184 sealed original release bytes and observed writer FD provenance", () => {
+  let root;
+  beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "release-writer-TEST-"))); fs.chmodSync(root, 0o700); });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+  const target = () => path.join(root, "new-parent", "release");
+  it("retains pure producer hashes and rejects caller-shaped or cloned producer provenance", () => {
+    const release = assemble(), seal = readPilotScopedRecordReleaseProducerSeal(release);
+    expect(seal.files.map(file => file.name).sort()).toEqual([...PILOT_RECORD_RELEASE_ARTIFACT_NAMES, "manifest.json"].sort());
+    expect(seal.executionAuthority).toBe(false); expect(seal.ownerContinuationAllowed).toBe(false);
+    for (const fake of [{ ...release }, {}, null]) {
+      expect(() => readPilotScopedRecordReleaseProducerSeal(fake)).toThrow(/PRODUCER_SEAL_REQUIRED/);
+      expect(() => writePilotScopedRecordRelease(target(), fake, true)).toThrow(/PRODUCER_SEAL_REQUIRED/);
+      expect(fs.existsSync(path.dirname(target()))).toBe(false);
+    }
+  });
+  it.each([0o022, 0o027, 0o077])("writes exact original bytes and16 original FD identities at umask %i", umask => {
+    const release = assemble(), previous = process.umask(umask);
+    try {
+      expect(writePilotScopedRecordRelease(target(), release, true)).toBe(target());
+      const seal = readPilotScopedRecordReleaseProducerSeal(release);
+      const receipt = readPilotScopedRecordReleaseWriterReceipt(release, target());
+      expect(receipt.files).toHaveLength(16); expect(receipt.umask).toBe(umask);
+      for (const file of receipt.files) {
+        const name = path.join(target(), file.name), stat = fs.lstatSync(name, { bigint: true });
+        expect(file.identity).toEqual(["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])));
+        expect(stat.mode & 0o777n).toBe(BigInt(0o666 & ~umask));
+        const description = seal.files.find(item => item.name === file.name);
+        expect(file.sha256).toBe(description.sha256); expect(fs.readFileSync(name).length).toBe(description.byteLength);
+        expect(crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex")).toBe(description.sha256);
+      }
+      expect(() => readPilotScopedRecordReleaseWriterReceipt({ ...release }, target())).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+      expect(() => readPilotScopedRecordReleaseWriterReceipt(release, target() + "-other")).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+      expect(receipt.executionAuthority).toBe(false); expect(receipt.ownerContinuationAllowed).toBe(false);
+    } finally { process.umask(previous); }
+  });
+  it.each(["buffer", "length", "manifest", "accessor", "proxy", "extra", "manifest-getter"])("refuses mutated %s before first mkdir without invoking accessors", kind => {
+    const release = assemble(); let hooks = 0;
+    const name = PILOT_RECORD_RELEASE_ARTIFACT_NAMES[0];
+    if (kind === "buffer") release.encoded[name][0] ^= 1;
+    if (kind === "length") release.encoded[name] = Buffer.concat([release.encoded[name], Buffer.from("x")]);
+    if (kind === "manifest") release.manifest.releaseId += "-tampered";
+    if (kind === "accessor") Object.defineProperty(release.encoded, name, { enumerable: true, get() { hooks++; throw Error("no getter"); } });
+    if (kind === "proxy") release.encoded[name] = new Proxy(release.encoded[name], { get() { hooks++; throw Error("no proxy"); } });
+    if (kind === "extra") release.encoded["extra.json"] = Buffer.from("{}");
+    if (kind === "manifest-getter") Object.defineProperty(release.manifest, "releaseId", { enumerable: true, get() { hooks++; throw Error("no getter"); } });
+    expect(() => writePilotScopedRecordRelease(target(), release, true)).toThrow();
+    expect(hooks).toBe(0); expect(fs.existsSync(path.dirname(target()))).toBe(false);
+    expect(() => readPilotScopedRecordReleaseWriterReceipt(release, target())).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+  });
+  it("does not derive a receipt from a default unobserved write or accept unsupported umask", () => {
+    const release = assemble(); writePilotScopedRecordRelease(target(), release);
+    expect(() => readPilotScopedRecordReleaseWriterReceipt(release, target())).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+    const previous = process.umask(0o002), other = path.join(root, "unsupported", "release");
+    try { expect(() => writePilotScopedRecordRelease(other, assemble(), true)).toThrow(/UMASK_REFUSED/); }
+    finally { process.umask(previous); }
+    expect(fs.existsSync(path.dirname(other))).toBe(false);
+  });
+  it("retains partial original writes but never issues a successful receipt or retries", () => {
+    const release = assemble(), original = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.fstatSync(fd).isFile()) throw Object.assign(new Error("TEST release durability failure"), { code: "EIO" });
+      return original(fd);
+    });
+    expect(() => writePilotScopedRecordRelease(target(), release, true)).toThrow(/durability failure/);
+    vi.restoreAllMocks(); expect(fs.readdirSync(target())).toHaveLength(1);
+    expect(() => readPilotScopedRecordReleaseWriterReceipt(release, target())).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+    expect(() => writePilotScopedRecordRelease(target(), release, true)).toThrow(/ALREADY_ATTEMPTED/);
+  });
+  it("retains a substituted original inode but never brands the replacement as its writer", () => {
+    const release = assemble(), original = fs.fsyncSync; let switched = false;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      original(fd);
+      if (!switched && fs.fstatSync(fd).isFile()) {
+        switched = true; const file = path.join(target(), PILOT_RECORD_RELEASE_ARTIFACT_NAMES[0]), bytes = fs.readFileSync(file);
+        fs.renameSync(file, file + ".retained"); fs.writeFileSync(file, bytes);
+      }
+    });
+    expect(() => writePilotScopedRecordRelease(target(), release, true)).toThrow(/WRITER_IDENTITY_CHANGED/);
+    vi.restoreAllMocks(); expect(switched).toBe(true);
+    expect(() => readPilotScopedRecordReleaseWriterReceipt(release, target())).toThrow(/ORIGINAL_WRITER_REQUIRED/);
+  });
+  it("completes short writes without deriving output from partial target files", () => {
+    const release = assemble(), write = fs.writeSync;
+    vi.spyOn(fs, "writeSync").mockImplementation((fd, bytes, offset, length) => write(fd, bytes, offset, Math.min(length, 13)));
+    writePilotScopedRecordRelease(target(), release, true); vi.restoreAllMocks();
+    expect(readPilotScopedRecordReleaseWriterReceipt(release, target()).files).toHaveLength(16);
   });
 });

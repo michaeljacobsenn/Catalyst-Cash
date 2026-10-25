@@ -27,6 +27,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { types } from "node:util";
+import { copyOriginalFullSqlModelData as copySealData } from "./freshness-k1-full-sql-tail.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
 export const PILOT_RELEASE_LANE = "SCOPED_PILOT";
@@ -76,6 +78,8 @@ const DAY_MS = 86_400_000;
 const fail = (code) => { throw Object.assign(new TypeError("pilot record release: " + code), { code }); };
 const encodedJson = (value) => Buffer.from(JSON.stringify(value, null, 2) + "\n");
 const sha256Bytes = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const producerSeals = new WeakMap(), observedWrites = new WeakMap();
+const fileIdentity = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
 const percent = (numerator, denominator) =>
   denominator === 0 ? 0 : Number(((numerator / denominator) * 100).toFixed(2));
 const recordKey = (row) => row.surfaceId + "\u0000" + row.recordId;
@@ -608,26 +612,97 @@ export function assemblePilotScopedRecordRelease({
     artifacts,
   };
   const manifest = { ...manifestBase, bundleCanonicalHash: hashJson(manifestBase) };
-  return Object.freeze({ manifest, documents, encoded, evidence, candidateSafeServing, evidenceLifetimeMs });
+  const release = Object.freeze({ manifest, documents, encoded, evidence, candidateSafeServing, evidenceLifetimeMs });
+  producerSeals.set(release, copySealData({ generatedAt, appSnapshotCommit, recordContractHash: plan.recordContractHash,
+    planSha256: sha256Bytes(encodedJson(plan)), bindingsSha256: sha256Bytes(encodedJson(bindings)),
+    guidanceSha256: sha256Bytes(encodedJson(guidance)), receiptBridgeSha256: sha256Bytes(encodedJson(receiptBridge)),
+    files: [...PILOT_RECORD_RELEASE_ARTIFACT_NAMES.map(name => ({ name, sha256: sha256Bytes(encoded[name]), byteLength: encoded[name].length })),
+      { name: "manifest.json", sha256: sha256Bytes(encodedJson(manifest)), byteLength: encodedJson(manifest).length }],
+    executionAuthority: false, ownerContinuationAllowed: false }));
+  return release;
 }
 
-// Write the exact file closure the reader expects: the fifteen artifacts and `manifest.json`,
-// nothing else. The reader refuses any extra entry, so a directory is written fresh.
-export function writePilotScopedRecordRelease(directory, release) {
+/** Metadata sealed by the original pure producer, not evidence learned from written targets. */
+export function readPilotScopedRecordReleaseProducerSeal(release) {
+  const seal = producerSeals.get(release);
+  if (!seal) fail("PILOT_RELEASE_PRODUCER_SEAL_REQUIRED");
+  return copySealData(seal);
+}
+function observedBytes(release) {
+  const seal = readPilotScopedRecordReleaseProducerSeal(release), encoded = release.encoded;
+  if (!encoded || types.isProxy(encoded) || Object.getPrototypeOf(encoded) !== Object.prototype)
+    fail("PILOT_RELEASE_SEALED_BYTES_CHANGED");
+  const descriptors = Object.getOwnPropertyDescriptors(encoded);
+  if (Reflect.ownKeys(descriptors).length !== PILOT_RECORD_RELEASE_ARTIFACT_NAMES.length)
+    fail("PILOT_RELEASE_SEALED_BYTES_CHANGED");
+  const files = new Map();
+  for (const name of PILOT_RECORD_RELEASE_ARTIFACT_NAMES) {
+    const descriptor = descriptors[name], bytes = descriptor?.value;
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value") || types.isProxy(bytes)
+      || !Buffer.isBuffer(bytes) || Object.getPrototypeOf(bytes) !== Buffer.prototype)
+      fail("PILOT_RELEASE_SEALED_BYTES_CHANGED");
+    const length = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength").get.call(bytes);
+    const copied = Buffer.alloc(length); Uint8Array.prototype.set.call(copied, bytes); files.set(name, copied);
+  }
+  files.set("manifest.json", encodedJson(copySealData(release.manifest)));
+  for (const file of seal.files) {
+    const bytes = files.get(file.name);
+    if (bytes.length !== file.byteLength || sha256Bytes(bytes) !== file.sha256) fail("PILOT_RELEASE_SEALED_BYTES_CHANGED");
+  }
+  return files;
+}
+/** A successful original observed write only; callers cannot register a claimed FD identity. */
+export function readPilotScopedRecordReleaseWriterReceipt(release, directory) {
+  const record = observedWrites.get(release)?.get(directory);
+  if (record?.status !== "COMPLETE") fail("PILOT_RELEASE_ORIGINAL_WRITER_REQUIRED");
+  return copySealData({ directory, files: record.files, umask: record.umask,
+    executionAuthority: false, ownerContinuationAllowed: false });
+}
+
+// Write the exact fifteen artifacts and manifest into a fresh directory. Observation is TEST-only
+// and seals producer bytes; it grants no day-owner continuation or registration authority.
+export function writePilotScopedRecordRelease(directory, release, observedTestOnly = false) {
+  if (typeof observedTestOnly !== "boolean") fail("PILOT_RELEASE_OBSERVATION_MODE_REQUIRED");
   const target = path.resolve(directory);
-  // A fresh directory every time: writing into an existing one could leave a previous
-  // release's artifact beside this one, and the reader refuses any extra entry — a confusing
-  // `RECORD_RELEASE_INVALID` far from its cause. `mkdir` without `recursive` is the check.
+  let files = null, observation = null;
+  if (observedTestOnly) {
+    files = observedBytes(release); // Before any mkdir; release's nested buffers are mutable.
+    const umask = process.umask();
+    if (![0o022, 0o027, 0o077].includes(umask)) fail("PILOT_RELEASE_OBSERVED_UMASK_REFUSED");
+    let writes = observedWrites.get(release);
+    if (!writes) { writes = new Map(); observedWrites.set(release, writes); }
+    if (writes.has(target)) fail("PILOT_RELEASE_OBSERVED_WRITE_ALREADY_ATTEMPTED");
+    observation = { status: "ATTEMPTED", umask, files: [] }; writes.set(target, observation);
+  }
   fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-  try {
-    fs.mkdirSync(target, { mode: 0o700 });
-  } catch (error) {
+  try { fs.mkdirSync(target, { mode: 0o700 }); }
+  catch (error) {
     if (error?.code === "EEXIST") fail("PILOT_RELEASE_DIRECTORY_EXISTS");
     throw error;
   }
-  for (const name of PILOT_RECORD_RELEASE_ARTIFACT_NAMES) {
-    fs.writeFileSync(path.join(target, name), release.encoded[name]);
+  for (const name of [...PILOT_RECORD_RELEASE_ARTIFACT_NAMES, "manifest.json"]) {
+    const file = path.join(target, name), bytes = files?.get(name)
+      ?? (name === "manifest.json" ? encodedJson(release.manifest) : release.encoded[name]);
+    const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o666);
+    let identity;
+    try {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+        if (!Number.isSafeInteger(written) || written < 1) fail("PILOT_RELEASE_WRITE_NO_PROGRESS");
+        offset += written;
+      }
+      fs.fsyncSync(fd); identity = fileIdentity(fs.fstatSync(fd, { bigint: true }));
+    } finally { fs.closeSync(fd); }
+    const named = fs.lstatSync(file, { bigint: true });
+    if (!named.isFile() || named.uid !== BigInt(process.getuid()) || named.nlink !== 1n
+      || JSON.stringify(fileIdentity(named)) !== JSON.stringify(identity)) fail("PILOT_RELEASE_WRITER_IDENTITY_CHANGED");
+    observation?.files.push({ name, identity, sha256: sha256Bytes(bytes), byteLength: bytes.length });
   }
-  fs.writeFileSync(path.join(target, "manifest.json"), encodedJson(release.manifest));
+  for (const folder of [target, path.dirname(target)]) {
+    const fd = fs.openSync(folder, fs.constants.O_RDONLY);
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  }
+  if (observation) observation.status = "COMPLETE";
   return target;
 }
