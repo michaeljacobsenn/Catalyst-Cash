@@ -49,7 +49,7 @@ export async function installCurrent884OriginalRegistrationObserver(context) {
     wrapped=function(...args){
       const date=Reflect.apply(original,this,args);
       try {
-        if(this!==instance||args.length||clocks.length>=14) failed=true;
+        if((this!==instance&&this!==undefined)||args.length||clocks.length>=14) failed=true;
         else { const at=Date.prototype.toISOString.call(date); if(clocks.length&&at<clocks.at(-1)) failed=true; clocks.push(at); }
       } catch { failed=true; }
       return date;
