@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   PILOT_ENVIRONMENT_FILE, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, lastJsonDocument,
   normalizePilotCaptureResult, productionCaptureAttempt, productionCaptureCommand, readPilotEnvironmentDescriptor, recordJudgeCustody,
@@ -638,4 +638,28 @@ describe("the loader proves the checkout is the configured snapshot before impor
     }
     expect(spent(space)).toEqual(NOTHING_SPENT);
   });
+});
+
+
+it("C188 failed native comparison closes admission even when reference cleanup throws",async()=>{
+  // Original environment/CLI/catch path; the owner-phase seam is component injected.
+  const state=fs.realpathSync(fs.mkdtempSync(path.join(tmp,"cleanup-state-TEST-"))),runtime=fs.mkdtempSync(path.join(tmp,"cleanup-runtime-TEST-"));
+  fs.mkdirSync(path.join(runtime,"tools"));fs.writeFileSync(path.join(runtime,"tools/sync-record-release.mjs"),"process.stdout.write('{}');\n");
+  const anchors={stagingDirectory:path.join(state,"pilot-anchors/staging"),currentDirectory:path.join(state,"pilot-anchors/current"),maxRecordReleaseAgeSeconds:600};
+  const space=renewalRoot({descriptor:{stateRoot:state,anchors,runtime:{root:runtime,rootHash:sealedRuntimeHash,applicationCheckout:path.resolve(HERE,"..")}},config:{stateRoot:state}});
+  const directory=path.join(anchors.stagingDirectory,"original-attempt");fs.mkdirSync(directory,{recursive:true,mode:0o700});fs.writeFileSync(path.join(directory,"manifest.json"),"{}\n");
+  const operation=Object.freeze({}),owner=Object.freeze({});let closed=false,cleanupCalls=0;
+  vi.doMock("./freshness-pilot-day-state.mjs",async()=>({...await vi.importActual("./freshness-pilot-day-state.mjs"),
+    preparePilotTestObservedNativeRegistration:async()=>operation,
+    completePilotTestObservedNativeRegistration:async()=>{throw Object.assign(new Error("TEST native comparison failure"),{code:"TEST_NATIVE_COMPARE_FAILURE"});},
+    abortPilotTestObservedSigningOperation:()=>{cleanupCalls++;throw Object.assign(new Error("TEST cleanup denied"),{code:"EACCES"});},
+    failPilotTestObservedSigning:()=>{closed=true;},
+  }));
+  try{
+    const day=bindDailyCycleEnvironment({config:space.config,root:space.root,dayOwnership:owner});let failure;
+    try{await day.registerAnchor({anchor:{directory,receipt:{directory}}});}catch(error){failure=error;}
+    expect(closed).toBe(true);expect(cleanupCalls).toBeGreaterThan(0);
+    expect(failure.code).toBe("TEST_NATIVE_COMPARE_FAILURE");expect(failure.cleanupFailure.code).toBe("EACCES");
+    expect(fs.existsSync(directory)).toBe(true);expect(fs.existsSync(anchors.currentDirectory)).toBe(false);
+  }finally{vi.doUnmock("./freshness-pilot-day-state.mjs");}
 });

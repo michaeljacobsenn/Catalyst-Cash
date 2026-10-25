@@ -39,13 +39,18 @@ import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
-const originalFullRenewalTickets = new WeakMap();
+const originalFullRenewalTickets = new WeakMap(), originalRenewalOutcomes=new WeakMap();
+/** Only the actual compiled finalizer creates this prewrite ticket and retains its original FD. */
+export function readOriginalObservedRenewalOutcome(ticket) {
+  const entry=originalRenewalOutcomes.get(ticket);if(!entry)fail("ORIGINAL_RENEWAL_OUTCOME_REQUIRED");
+  return Object.freeze({...entry,identity:entry.identity?Object.freeze([...entry.identity]):null});
+}
 /** A caller cannot create a ticket: only this module's actual configured assembly closure does. */
 export function readActiveOriginalFullRenewalTicket(ticket) {
   const value = originalFullRenewalTickets.get(ticket);
   if (!value || value.phase !== "RUNNING") fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
   return Object.freeze({ environment: value.environment, dayOwnership: value.dayOwnership,
-    comparison: value.comparison, ledger: value.ledger, generatedAt: value.generatedAt, supervisor: value.supervisor, signingTest: value.signingTest });
+    comparison: value.comparison, ledger: value.ledger, generatedAt: value.generatedAt, supervisor: value.supervisor, signingTest: value.signingTest, registrationTest:value.registrationTest });
 }
 /** Only a privately created unused ticket chooses the fixed clock cardinality. */
 export function readOriginalFullRenewalEvaluationCount(ticket, comparison) {
@@ -87,9 +92,10 @@ export async function consumeOriginalFullRenewalTicket({ ticket, comparison, led
       const facts = original.inspectOriginalPilotTestFullEnvironment(value.environment).signedFacts;
       if (!assembled?.verified || assembled.directory !== complete.releaseDirectory || facts.length !== 2
         || facts.some(fact => fact.evidencePersisted !== true)) fail("ORIGINAL_FULL_RENEWAL_SIGNED_REFUSED");
+      if(value.registrationTest)await original.retainOriginalPilotTestRegistrationAssembly(ticket,assembled);
       return { type: "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
         ...complete, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 22,
-        nativeReaderAccepted: true, heldBeforeRegistration: true, captureAllowed: false };
+        nativeReaderAccepted: true, heldBeforeRegistration: value.registrationTest!==true, captureAllowed: false };
     }
     return { type: "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
       unsignedBindings: 2, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 12,
@@ -354,10 +360,13 @@ function syncDirectory(directory) {
 
 /** Exclusive, durable create. Throws EEXIST when the file is already there. */
 function durableCreate(file, value) {
-  const fd = fs.openSync(file, "wx", 0o600);
-  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd); }
+  const fd = fs.openSync(file, "wx", 0o600);let identity;
+  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd);
+    identity=signingWriterIdentity(fs.fstatSync(fd,{bigint:true})); }
   finally { fs.closeSync(fd); }
   syncDirectory(path.dirname(file));
+  if(JSON.stringify(signingWriterIdentity(fs.lstatSync(file,{bigint:true})))!==JSON.stringify(identity))fail("ORIGINAL_OUTCOME_WRITER_CHANGED");
+  return identity;
 }
 
 const signingJournalWrites = new WeakMap();
@@ -655,20 +664,30 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   const revokedAtSigning = [];
   let meteredAttemptId = null;
   let captureStartedAt = null;
+  let registrationContinuation=false;
   const finish = (fields) => {
     const outcome = report({ ...base, mode, meteredAttemptId, ...fields,
       decisions: decisions.map((decision) => ({ permitted: decision.permitted, surfaceId: decision.surfaceId,
         recordId: decision.recordId, changed: [...decision.changed], reasons: [...decision.reasons] })),
       signed: [...signed], revokedAtSigning: [...revokedAtSigning], dayOwnership: signingOwnership, evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
-    try { durableCreate(files.outcome, outcome); }
+    const continuing=registrationContinuation&&fields.code===0&&fields.status==="RENEWED";
+    const ticket=continuing?Object.freeze({}):null;let operation=null;
+    try {
+      if(ticket){originalRenewalOutcomes.set(ticket,{owner:dayOwnership,file:files.outcome,value:outcome,identity:null});
+        operation=ownership.preparePilotTestObservedRenewalOutcome(ticket);}
+      const identity=durableCreate(files.outcome,outcome);
+      if(ticket){originalRenewalOutcomes.get(ticket).identity=identity;ownership.completePilotTestObservedRenewalOutcome(operation,ticket);}
+    }
     catch (error) {
+      if(operation)ownership.abortPilotTestObservedSigningOperation(operation);
+      if(continuing)ownership.failPilotTestObservedSigning(dayOwnership);
       // The day's work may be complete while its record is not. Said as exactly that, never as a
       // success and never with a blank stop reason (review L5).
       return report({ ...outcome, code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: outcome.status,
         outcomeWriteFailed: codeOf(error), action: ACTIONS.OUTCOME_WRITE_FAILED });
     }
     finally {
-      if (standalone || ownership.hasPilotTestComparedFullRenewalOwner(dayOwnership)) ownership.closePilotTestDayOwnership(dayOwnership);
+      if (standalone || ownership.hasPilotTestComparedFullRenewalOwner(dayOwnership)&&!continuing) ownership.closePilotTestDayOwnership(dayOwnership);
     }
     return outcome;
   };
@@ -826,17 +845,21 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
         const ticket = Object.freeze({});
         originalFullRenewalTickets.set(ticket, { phase: "NEW", environment, dayOwnership,
           comparison: handoff.comparison, generatedAt, assemble: () => assemble(generatedAt), settleInflight,
-          requests: [], promises: [], supervisor: base.supervisor, signingTest: handoff.signingTest });
+          requests: [], promises: [], supervisor: base.supervisor, signingTest: handoff.signingTest, registrationTest:handoff.registrationTest });
         normalAssemblyTicket = ticket;
         try {
           const { runOriginalFullComparedRenewalAssembly } = await import("./freshness-k1-full-native-views.mjs");
           const result = await runOriginalFullComparedRenewalAssembly({ comparison: handoff.comparison,
             ticket, generatedAt, evaluationClocks: Array(handoff.signingTest ? 22 : 12).fill(generatedAt) });
           await original.retainOriginalPilotTestFullRenewalResult(environment, dayOwnership, result);
+          if(handoff.registrationTest){
+            const assembly=await original.takeOriginalPilotTestRegistrationAssembly(environment,dayOwnership,result);
+            registrationContinuation=true;return assembly;
+          }
           fail(handoff.signingTest ? "DAY_K1_REGISTRATION_NOT_QUALIFIED" : "DAY_K1_SIGNING_NOT_QUALIFIED");
         } finally {
           await settleInflight(); normalAssemblyTicket = null; originalFullRenewalTickets.delete(ticket);
-          ownership.closePilotTestDayOwnership(dayOwnership);
+          if(!registrationContinuation)ownership.closePilotTestDayOwnership(dayOwnership);
         }
       },
     });

@@ -179,3 +179,29 @@ export function assertK1TestSigningFiles(model, after) {
   return Object.freeze({ type: "K1_CONDITIONAL_SIGNING_FILE_COMPARISON_TEST_ONLY", operation: model.operation,
     inventoryExact: true, inputProvenanceQualified: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
 }
+
+/** Conditional native registration directory closure only; original SQL/CLI provenance stays private. */
+export function assertK1TestRegistrationDirectoryClosure(options){
+  const data=copy(options);
+  if(!exact(data,["stateRoot","beforeDirectories","addedDirectories","releaseRoot","registrationReceipt"])
+    ||typeof data.stateRoot!=="string"||!path.isAbsolute(data.stateRoot)||path.resolve(data.stateRoot)!==data.stateRoot
+    ||typeof data.releaseRoot!=="string"||path.dirname(data.releaseRoot)!==path.join(data.stateRoot,"record-control/releases")
+    ||!hex(path.basename(data.releaseRoot))||typeof data.registrationReceipt!=="string"
+    ||!data.registrationReceipt.startsWith(data.releaseRoot+"/registrations/")
+    ||data.registrationReceipt.slice((data.releaseRoot+"/registrations/").length).split("/").length!==2
+    ||!hex(path.basename(path.dirname(data.registrationReceipt)))||!hex(path.basename(data.registrationReceipt,".json"))
+    ||!data.registrationReceipt.endsWith(".json")||path.resolve(data.registrationReceipt)!==data.registrationReceipt
+    ||![data.beforeDirectories,data.addedDirectories].every(rows=>Array.isArray(rows)&&rows.length<=20000
+      &&new Set(rows).size===rows.length&&rows.every(name=>typeof name==="string"&&path.resolve(name)===name
+        &&(name===data.stateRoot||name.startsWith(data.stateRoot+path.sep)))))fail();
+  const before=new Set(data.beforeDirectories),expected=new Set();if(!before.has(data.stateRoot))fail();
+  for(const file of [...PILOT_RECORD_RELEASE_ARTIFACT_NAMES,"manifest.json"].map(name=>path.join(data.releaseRoot,name)).concat(data.registrationReceipt)){
+    let parent=path.dirname(file),depth=0;
+    while(!before.has(parent)){
+      if(++depth>12||parent===data.stateRoot||!parent.startsWith(data.stateRoot+path.sep))fail();
+      expected.add(parent);parent=path.dirname(parent);
+    }
+  }
+  if(!equal([...expected].sort(),[...data.addedDirectories].sort()))fail();
+  return Object.freeze({directoryClosureExact:true,inputProvenanceQualified:false,ownerContinuationAllowed:false,executionAuthority:false,counted:false});
+}

@@ -49,7 +49,19 @@ export function verifyCurrent884OriginalFullTestLedgerContinuity(options) {
     fail("FULL_EXACT_OPTIONS_REQUIRED");
   return verifyContinuity({ root: options.root, fixtureAt: options.fixtureAt }, options.openingStarts);
 }
-function verifyContinuity(options, openingStarts) {
+/** Fixed read-only FULL→SCOPED view; the caller must independently authenticate the retained FULL prefix. */
+export function verifyCurrent884OriginalFullScopedTestLedgerContinuity(options) {
+  if (!options || Object.getPrototypeOf(options) !== Object.prototype
+    || Object.keys(options).sort().join() !== "fixtureAt,fullAttemptMarker,fullClosingStarts,fullPrefixSha256,openingStarts,root"
+    || !Number.isSafeInteger(options.openingStarts) || options.openingStarts < 884
+    || !Number.isSafeInteger(options.fullClosingStarts) || options.fullClosingStarts < options.openingStarts + 2
+    || options.fullClosingStarts > options.openingStarts + 4 || options.fullClosingStarts + 4 > 913
+    || typeof options.fullAttemptMarker !== "string" || !/^[a-f0-9]{32}$/.test(options.fullAttemptMarker)
+    || typeof options.fullPrefixSha256 !== "string" || !/^[a-f0-9]{64}$/.test(options.fullPrefixSha256)) fail("FULL_SCOPED_EXACT_OPTIONS_REQUIRED");
+  return verifyContinuity({ root: options.root, fixtureAt: options.fixtureAt }, options.openingStarts,
+    { closing: options.fullClosingStarts, prefixSha256: options.fullPrefixSha256, marker: options.fullAttemptMarker });
+}
+function verifyContinuity(options, openingStarts, scopedJoin = null) {
   if (!options || Object.getPrototypeOf(options) !== Object.prototype
     || Object.keys(options).sort().join("\n") !== "fixtureAt\nroot") fail("EXACT_OPTIONS_REQUIRED");
   const { root, fixtureAt } = options;
@@ -75,6 +87,12 @@ function verifyContinuity(options, openingStarts) {
     try { return JSON.parse(line); } catch { fail("APPEND_UNREADABLE"); }
   });
   if (884 + appends.length > 913) fail("OPERATING_CEILING_EXCEEDED");
+  if (scopedJoin) {
+    const end = scopedJoin.closing - 884;
+    const lines = suffix === "" ? [] : suffix.slice(0, -1).split("\n");
+    const prefix = Buffer.concat([seed, Buffer.from(lines.slice(0, end).join("\n") + "\n")]);
+    if (appends.length < end || hash(prefix) !== scopedJoin.prefixSha256) fail("FULL_SCOPED_PREFIX_CHANGED");
+  }
   const phases = { registration: 0, anchor: 0, scoped: 0 }, groups = [0, 0], registrationAttempts = new Map();
   if (openingStarts !== null && openingStarts > 884 + appends.length) fail("FULL_OPENING_NOT_REACHED");
   let latest = start, attributedId = null, ordinal = 0, index = 0;
@@ -88,13 +106,17 @@ function verifyContinuity(options, openingStarts) {
     }
     latest = at;
     let phase;
-    if (openingStarts !== null && 884 + index >= openingStarts) {
+    if (openingStarts !== null && 884 + index >= openingStarts && (!scopedJoin || 884 + index < scopedJoin.closing)) {
       const marker = /^accounted:([a-f0-9]{32}):([1-4])$/.exec(row.transport);
       if (row.campaign !== "pilot-record-anchor-capture" || !marker || ++ordinal > 4
-        || Number(marker[2]) !== ordinal || attributedId !== null && attributedId !== marker[1])
+        || Number(marker[2]) !== ordinal || attributedId !== null && attributedId !== marker[1]
+        || scopedJoin && marker[1] !== scopedJoin.marker)
         fail("FULL_ATTRIBUTION_TAIL_INVALID");
       attributedId = marker[1]; phase = { phase: "anchor", group: null };
-    } else phase = phaseOf(row);
+    } else {
+      phase = phaseOf(row);
+      if (scopedJoin && 884 + index >= scopedJoin.closing && phase.phase !== "scoped") fail("FULL_SCOPED_TAIL_REFUSED");
+    }
     index++; phases[phase.phase] += 1;
     if (phase.group !== null) groups[phase.group] += 1;
     if (phase.phase === "registration") {
@@ -106,10 +128,35 @@ function verifyContinuity(options, openingStarts) {
   }
   // These limits remain subordinate to913; this read-only view confers no programme or group allowance.
   if (groups.some(value => value > 10) || phases.scoped > 20) fail("PILOT_LIMIT_EXCEEDED");
+  if (scopedJoin && (groups.some(value => value > 2) || phases.scoped > 4)) fail("FULL_SCOPED_TAIL_LIMIT_EXCEEDED");
   return Object.freeze({ type: "verified-current884-test-ledger-continuity", domain: "OFFLINE_QUALIFICATION_ONLY",
     readOnly: true, operationalAuthorization: false, authorizedStarts: 0, executionAdmission: "NOT_INSTALLED", counted: false,
     seedPath, ledgerPath, seedBytes: seed.length, seedSha256: pin.sha256, baselineStarts: 884,
     activeBytes: active.length, activeSha256: hash(active), appendedStarts: appends.length, starts: 884 + appends.length,
     nextStartOrdinal: 885 + appends.length, phaseStarts: Object.freeze(phases), groupStarts: Object.freeze(groups),
     operatingCeiling: 913, globalCeiling: 1250, reservationStarts: 103 });
+}
+
+/** Read-only adapter for the authenticated runtime context; the sidecar grants no execution. */
+export function readCurrent884OriginalFullScopedBoundary(context) {
+  const c=context,a=c?.anchor;
+  if(c?.mode!=="OFFLINE_QUALIFICATION"||c.operationalAuthorization!==false||c.counted!==false
+    ||a?.originalFullRegistrationTest!==true||typeof c.root!=="string"
+    ||!c.root.startsWith(fs.realpathSync(os.tmpdir())+path.sep)||!a.stateRoot?.startsWith(c.root+path.sep))fail("FULL_SCOPED_CONTEXT_REQUIRED");
+  const boundary=JSON.parse(privateRead(path.join(c.root,"original-full-TEST-completion-prefix.json"),0o600));
+  const ticket=JSON.parse(privateRead(path.join(c.root,"native-anchor-child-ticket.json"),0o600)),request=JSON.parse(ticket.fullRequest);
+  if(Object.keys(boundary).sort().join()!=="canonicalClaimSha256,captureAttemptId,civilDate,contextDigest,fullAttemptMarker,fullClosingStarts,fullPrefixSha256,openingStarts,sourceCommit,type"
+    ||boundary.type!=="ORIGINAL_FULL_SCOPED_PREFIX_TEST_ONLY"||boundary.contextDigest!==c.contextDigest
+    ||boundary.sourceCommit!==c.tuple.implementation.commit||boundary.openingStarts!==request.openingStarts
+    ||ticket.contextDigest!==c.contextDigest||ticket.type!=="fixed-current884-native-anchor-child"
+    ||!/^\d{4}-\d{2}-\d{2}$/.test(boundary.civilDate)||!/^full-[a-f0-9-]{36}$/.test(boundary.captureAttemptId)
+    ||hash(privateRead(path.join(a.stateRoot,"pilot-anchor-renewal/cycle-days",boundary.civilDate+".claim.json"),0o600))!==boundary.canonicalClaimSha256)
+    fail("FULL_SCOPED_CONTEXT_REQUIRED");
+  return Object.freeze(boundary);
+}
+export function verifyCurrent884OriginalFullScopedRuntimeContinuity(context) {
+  const boundary=readCurrent884OriginalFullScopedBoundary(context);
+  return verifyCurrent884OriginalFullScopedTestLedgerContinuity({root:context.root,fixtureAt:context.data.descriptor.fixtureAt,
+    openingStarts:boundary.openingStarts,fullClosingStarts:boundary.fullClosingStarts,
+    fullPrefixSha256:boundary.fullPrefixSha256,fullAttemptMarker:boundary.fullAttemptMarker});
 }

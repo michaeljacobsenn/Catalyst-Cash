@@ -16,7 +16,7 @@ import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
 import { types } from "node:util";
 import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } from "./current884-test-data.mjs";
-import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity, readCurrent884OriginalFullScopedBoundary } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
@@ -59,6 +59,8 @@ if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== 
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 
 function testContinuity() {
+  if(c.anchor?.originalFullRegistrationTest===true&&fs.existsSync(path.join(root,"original-full-TEST-completion-prefix.json")))
+    return verifyCurrent884OriginalFullScopedRuntimeContinuity({contextDigest,...c});
   if (c.anchor?.originalFullTest === true && ["native-driver", "native-anchor"].includes(role)) {
     const ticketPath = path.join(root, "native-anchor-child-ticket.json");
     if (fs.existsSync(ticketPath)) {
@@ -76,7 +78,8 @@ function testContinuity() {
 // TEST location projection only: the original reader's private disposable copy stays within this role's existing OS write boundary.
 if (role === "native-driver" && (c.anchor?.originalStartupTest === true || c.anchor?.originalFullTest === true)) {
   const temporary = fs.mkdtempSync, parent = fs.realpathSync(os.tmpdir());
-  const names = ["pilot-readonly-snapshot-", ...(c.anchor?.originalFullTest === true ? ["original-full-predicted-sql-"] : [])];
+  const names = ["pilot-readonly-snapshot-", ...(c.anchor?.originalFullTest === true ? ["original-full-predicted-sql-"] : []),
+    ...(c.anchor?.originalFullRegistrationTest===true?["original-registration-reference-"]:[])];
   fs.mkdtempSync = function (requested, ...args) {
     const name = names.find(name => requested === path.join(parent, name));
     return temporary.call(fs, name ? path.join(root, name) : requested, ...args);
@@ -174,7 +177,7 @@ if (gateRole) {
     fail("GATE_RUNTIME_REFUSED");
 }
 const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : (anchorRole || scopedRole) ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
-const before = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt });
+const before = testContinuity();
 const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
   modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
@@ -305,7 +308,7 @@ childProcess.execFileSync = (executable, args, options) => {
     || options.env?.GIT_OPTIONAL_LOCKS !== "0" || options.env?.GIT_NO_REPLACE_OBJECTS !== "1") fail("RUNTIME_TEST_CHILD_REFUSED");
   return originalExecFile(executable, args, options);
 };
-let connectedScopedDispatched = false;
+let connectedScopedDispatched = false,consumeOriginalScopedDispatch=null;
 childProcess.spawnSync = (executable, args, options) => {
   if (role === "native-driver" && c.anchor.connectedDay === true) {
     if (connectedScopedDispatched || executable !== "/usr/bin/sandbox-exec"
@@ -337,6 +340,10 @@ childProcess.spawnSync = (executable, args, options) => {
         encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 })) fail("CONNECTED_SCOPED_CHILD_REFUSED");
     // A native completion or spawn error is ambiguous; never dispatch this child twice.
     connectedScopedDispatched = true;
+    if(c.anchor.originalFullRegistrationTest===true){
+      if(!consumeOriginalScopedDispatch)fail("CONNECTED_SCOPED_HANDOFF_REQUIRED");
+      consumeOriginalScopedDispatch(globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
+    }
     return originalSpawnSync(executable, privateArgs, privateOptions);
   }
   if (!["source", "general-source"].includes(role) || executable !== process.execPath
@@ -390,6 +397,7 @@ if (scopedRole) {
         fail("SCOPED_CHILD_ENV_REFUSED");
       fs.writeFileSync(path.join(root, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
         contextPath, contextSha256: hash(privateBytes(contextPath, 0o600)),
+        ...(c.anchor.originalFullRegistrationTest===true?{canonicalHandoffSha256:hash(privateBytes(path.join(root,"original-full-TEST-scoped-handoff.json"),0o600))}:{}),
         authoritySha256: hash(privateBytes(path.join(root, "scoped-execution.json"), 0o600)),
         admissionSha256: hash(privateBytes(path.join(root, "scoped-admission.json"), 0o600)) }) + "\n",
         { flag: "wx", mode: 0o600 });
@@ -717,7 +725,7 @@ if (anchorRole || scopedRole) {
 
 if (scopedRole && role !== "scoped-driver") {
   const ticket = JSON.parse(privateBytes(path.join(root, "scoped-child-ticket.json"), 0o600));
-  if (Object.keys(ticket).sort().join() !== "admissionSha256,authoritySha256,contextDigest,contextPath,contextSha256,driverPid"
+  if (Object.keys(ticket).sort().join() !== (c.anchor.originalFullRegistrationTest===true?"admissionSha256,authoritySha256,canonicalHandoffSha256,contextDigest,contextPath,contextSha256,driverPid":"admissionSha256,authoritySha256,contextDigest,contextPath,contextSha256,driverPid")
     || ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
     || path.basename(ticket.contextPath || "") !== "context.json"
     || path.dirname(path.dirname(ticket.contextPath)) !== c.anchor.stateRoot
@@ -750,6 +758,46 @@ if (scopedRole && role !== "scoped-driver") {
     || pointer.selectionHash !== c.anchor.selectionHash || pointer.stageDirectory !== c.anchor.stageDirectory)
     fail("SCOPED_CHILD_POINTER_REFUSED");
 }
+
+if(scopedRole&&c.anchor?.originalFullRegistrationTest===true){
+  const bytes=privateBytes(path.join(root,"original-full-TEST-scoped-handoff.json"),0o600),handoff=JSON.parse(bytes);
+  const boundary=readCurrent884OriginalFullScopedBoundary({contextDigest,...c});
+  const claim=privateBytes(path.join(c.anchor.stateRoot,"pilot-anchor-renewal/cycle-days",boundary.civilDate+".claim.json"),0o600);
+  if(handoff.type!=="ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY"||handoff.contextDigest!==contextDigest
+    ||handoff.sourceCommit!==c.tuple.implementation.commit||handoff.runtimeRootHash!==c.anchor.runtimeRootHash
+    ||handoff.selectionHash!==c.anchor.selectionHash||handoff.manifestDigest!==c.anchor.manifestDigest
+    ||handoff.scopedOwnerSha256!==hash(Buffer.from(JSON.stringify(c.anchor.scopedOwner)))
+    ||handoff.canonicalClaimSha256!==hash(claim)||sha256Canonical(handoff.fullBoundary)!==sha256Canonical(boundary)
+    ||handoff.releaseDirectory!==JSON.parse(privateBytes(c.anchor.descriptorFile,0o600)).anchors.currentDirectory
+    ||handoff.canonicalOwnerClosed!==true||handoff.executionAuthority!==false||handoff.counted!==false
+    ||!Number.isSafeInteger(handoff.parentPid)||role==="scoped-driver"&&handoff.parentPid!==process.ppid
+    ||typeof handoff.nonce!=="string"||!/^[a-f0-9]{64}$/.test(handoff.nonce)||!Array.isArray(handoff.ackHashes)||handoff.ackHashes.length!==2
+    ||handoff.ackHashes.some(value=>typeof value!=="string"||!/^[a-f0-9]{64}$/.test(value)))
+    fail("CONNECTED_SCOPED_HANDOFF_REQUIRED");
+  const manifest=JSON.parse(fs.readFileSync(path.join(handoff.releaseDirectory,"manifest.json")));
+  const {bundleCanonicalHash,...manifestBody}=manifest;
+  if(bundleCanonicalHash!==handoff.releaseBundleHash||sha256Canonical(manifestBody)!==bundleCanonicalHash)fail("CONNECTED_SCOPED_HANDOFF_RELEASE_CHANGED");
+  const bridge=JSON.parse(fs.readFileSync(path.join(handoff.releaseDirectory,"receipt-bridge.json")));
+  const ackArtifact=bridge.artifacts.find(artifact=>artifact.name==="judge-acknowledgements.json");
+  const acknowledgements=JSON.parse(Buffer.from(ackArtifact.bytesBase64,"base64").toString("utf8"));
+  if(acknowledgements.length!==2||sha256Canonical(acknowledgements.map(ack=>hash(Buffer.from(JSON.stringify(ack,null,2)+"\n"))).sort())!==sha256Canonical(handoff.ackHashes))
+    fail("CONNECTED_SCOPED_HANDOFF_ACK_CHANGED");
+  if(role!=="scoped-driver"){
+    const childTicket=JSON.parse(privateBytes(path.join(root,"scoped-child-ticket.json"),0o600));
+    if(childTicket.canonicalHandoffSha256!==hash(bytes))fail("CONNECTED_SCOPED_HANDOFF_REQUIRED");
+  }
+}
+
 globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = Object.freeze({
   contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity, scopedReportPredicateOverlay,
 });
+
+if (role === "native-register" && c.anchor?.originalFullRegistrationTest === true) {
+  const { installCurrent884OriginalRegistrationObserver } = await import("./current884-registration-clock-observer.mjs");
+  await installCurrent884OriginalRegistrationObserver(globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
+}
+
+if(role==="native-driver"&&c.anchor?.originalFullRegistrationTest===true){
+  const ownership=await import("../freshness-pilot-day-state.mjs");
+  consumeOriginalScopedDispatch=ownership.consumeArmedPilotTestObservedScopedDispatch;
+}

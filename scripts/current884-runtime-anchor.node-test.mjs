@@ -7,15 +7,17 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { productionCaptureAttempt, productionCaptureCommand, bindAnchorRenewalEnvironment, bindDailyCycleEnvironment, trustPolicies } from "./freshness-pilot-environment.mjs";
 import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
-import { verifyCurrent884TestLedgerContinuity } from "./test-helpers/current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity,verifyCurrent884OriginalFullScopedRuntimeContinuity,readCurrent884OriginalFullScopedBoundary } from "./test-helpers/current884-test-ledger-continuity.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./test-helpers/current884-anchor-fixture.mjs";
 import crypto, { createHash } from "node:crypto";
 
 const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
 if (!c || !["registration-driver", "anchor-driver", "native-driver", "scoped-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
+const currentContinuity=()=>a.originalFullRegistrationTest===true&&fs.existsSync(path.join(c.root,"original-full-TEST-completion-prefix.json"))
+  ?verifyCurrent884OriginalFullScopedRuntimeContinuity(c):verifyCurrent884TestLedgerContinuity({root:c.root,fixtureAt:c.data.descriptor.fixtureAt});
 if (c.role === "scoped-driver") {
-  const before = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  const before = currentContinuity();
   const { produceCurrent884ScopedRuntimePair } = await import("./test-helpers/current884-anchor-fixture.mjs");
   const { issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation, current341ScopedTestExecutionHash, issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
   const { runPairedScopedMaintenanceHarness } = await import("./test-helpers/scoped-maintenance-harness.mjs");
@@ -23,7 +25,8 @@ if (c.role === "scoped-driver") {
   let ledger, worker, phase = "ISSUE_ORIGINAL_PAIR";
   const mark = next => { phase = next; console.log("CURRENT884_SCOPED_RUNTIME_PROGRESS " + JSON.stringify({ phase })); };
   try {
-    assert.equal(before.starts, 890); assert.equal(before.phaseStarts.scoped, 0);
+    const baselineStarts=a.originalFullRegistrationTest===true?readCurrent884OriginalFullScopedBoundary(c).fullClosingStarts:890;
+    assert.equal(before.starts, baselineStarts); assert.equal(before.phaseStarts.scoped, 0);
     const proof = await produceCurrent884ScopedRuntimePair();
     mark("ISSUE_OPAQUE_CAPABILITY");
     const capability = await issueCurrent341ScopedExecution(proof.qualification);
@@ -100,13 +103,26 @@ if (c.role === "scoped-driver") {
       { claim: result.claim, authorityHash: executionHash }, capability),
       refusal("SCOPED_TEST_DURABLE_CLAIM_REQUIRED"));
     assert.deepEqual(fs.readFileSync(a.ledgerPath), completedBytes);
-    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    const after = currentContinuity();
     const processFile = path.join(c.root, "scoped-processes.jsonl");
     const children = fs.existsSync(processFile) ? fs.readFileSync(processFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
     assert.deepEqual(children.map(row => row.role), ["scoped-wrapper", "scoped-run"]);
-    assert.equal(after.starts, 892); assert.deepEqual(after.groupStarts, [1, 1]);
+    assert.equal(after.starts, before.starts+2); assert.deepEqual(after.groupStarts, [1, 1]);
     assert.deepEqual(fs.readFileSync(a.ledgerPath).subarray(0, proof.prefix.length), proof.prefix);
-    console.log("CURRENT884_ORIGINAL_SCOPED_RUNTIME " + JSON.stringify({ contextDigest: c.contextDigest,
+    let canonicalLineage=null;
+    if(a.originalFullRegistrationTest===true){
+      const handoffBytes=fs.readFileSync(path.join(c.root,"original-full-TEST-scoped-handoff.json"));
+      const handoff=JSON.parse(handoffBytes),digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+      const lineage={type:"ORIGINAL_CANONICAL_TO_SCOPED_WORKER_LINEAGE_TEST_ONLY",handoffSha256:createHash("sha256").update(handoffBytes).digest("hex"),
+        canonicalClaimSha256:handoff.canonicalClaimSha256,contextDigest:c.contextDigest,scopedOwnerSha256:handoff.scopedOwnerSha256,
+        scopedClaimSha256:digest(result.claim),scopedExecutionHash:executionHash,attemptId:result.execution.attemptId,
+        reportSha256:digest(reports[0]),workerStatusSha256:digest(stored),occurrenceStatus:result.outcome.status,
+        beforeStarts:before.starts,afterStarts:after.starts,reportDenominator:reports[0].denominator,durableWorker,
+        canonicalOwnerClosed:true,executionAuthority:false,counted:false};
+      const file=path.join(c.root,"original-full-TEST-scoped-worker-lineage.json"),bytes=Buffer.from(JSON.stringify(lineage)+"\n");
+      fs.writeFileSync(file,bytes,{flag:"wx",mode:0o600});canonicalLineage={file,sha256:createHash("sha256").update(bytes).digest("hex"),handoffSha256:lineage.handoffSha256};
+    }
+    console.log("CURRENT884_ORIGINAL_SCOPED_RUNTIME " + JSON.stringify({ canonicalLineage,contextDigest: c.contextDigest,
       implementationCommit: c.tuple.implementation.commit, applicationCommit: c.tuple.application.commit,
       selectionHash: a.selectionHash, stagedProductionRuntimeRootHash: a.runtimeRootHash,
       executingTestDataOverlay: c.runtimeOverlay, scopedReportPredicateOverlay: c.scopedReportPredicateOverlay, beforeStarts: before.starts, afterStarts: after.starts,
@@ -121,7 +137,7 @@ if (c.role === "scoped-driver") {
       durable341WorkerAssociation: "LOCAL_TEST_PAIRED_ASSOCIATION_REAL_ROUTE_SQL_REOPEN",
       production341PredicateQualified: false }));
   } catch (error) {
-    const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    const after = currentContinuity();
     const codes = [...new Set(String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [])];
     const message = String(error?.message || "");
     // Plain short original refusal text only: never keys, arbitrary paths or large embedded data.
@@ -196,13 +212,13 @@ if (c.role === "scoped-driver") {
     } });
     console.log("CURRENT884_ANCHOR_REGISTRATION " + JSON.stringify({ contextDigest: c.contextDigest,
       sourceCount: fixture.sources.length, domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES",
-      starts: verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts,
+      starts: currentContinuity().starts,
       authorizedStarts: 0, counted: false, Q1CLIQualified: false }));
   } finally { ledger.close(); }
 } else if (c.role === "native-driver") {
   const { readAnchorRenewalConfiguration, renewConfiguredPilotAnchor } = await import("./freshness-pilot-anchor-renewal.mjs");
   const root = path.dirname(a.configFile), config = readAnchorRenewalConfiguration(root);
-  const before = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  const before = currentContinuity();
   let environment;
   try {
     assert.equal(a.nativeAssembly?.type, "current884-original-native-assembly-test");
@@ -228,7 +244,7 @@ if (c.role === "scoped-driver") {
     finally { for (const [method, original] of Object.entries(originals)) fs[method] = original; }
     assert.equal(refused.stoppedAt, "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT");
     assert.deepEqual(intercepted, []);
-    assert.equal(verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts, before.starts);
+    assert.equal(currentContinuity().starts, before.starts);
     console.log("CURRENT884_NATIVE_ORIGINAL_ACTUAL_LEDGER_REFUSED " + JSON.stringify({ stoppedAt: refused.stoppedAt,
       interceptedMetadataOperations: intercepted, actualLedgerIO: 0, appendedStarts: 0, operationalAuthorization: false }));
     environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
@@ -236,7 +252,7 @@ if (c.role === "scoped-driver") {
       const { runCurrent884OriginalStartupTest } = await import("./test-helpers/current884-connected-day.mjs");
       const result = await runCurrent884OriginalStartupTest({ context: c, config, environment, root, allocation: descriptor.acceptance });
       console.log("CURRENT884_ORIGINAL_STARTUP_TEST " + JSON.stringify(result));
-    } else if (a.originalFullTest === true) {
+    } else if (a.originalFullTest === true && a.originalFullRegistrationTest!==true) {
       const { runCurrent884OriginalFullTest } = await import("./test-helpers/current884-connected-day.mjs");
       const result = await runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation: descriptor.acceptance });
       console.log("CURRENT884_ORIGINAL_FULL_TEST " + JSON.stringify(result));
@@ -248,15 +264,15 @@ if (c.role === "scoped-driver") {
       if (renewal.code !== 0) throw new Error(renewal.stoppedAt || "ORIGINAL_NATIVE_RENEWAL_REFUSED");
       return renewal.renewal;
     };
-    const register = async ({ anchor }) => {
-      const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+    const register = async ({ anchor,dayOwnership=null }) => {
+      const after = currentContinuity();
       assert.equal(anchor.receipt.readerAccepted, true); assert.equal(anchor.receipt.bindingCount, 2);
       assert.equal(anchor.receipt.acquisition.appendedStarts, after.starts - before.starts);
       assert.ok(after.starts >= before.starts + 2 && after.starts <= before.starts + 4);
       fs.writeFileSync(path.join(c.root, "native-release-ticket.json"), JSON.stringify({ type: "fixed-current884-native-release",
         contextDigest: c.contextDigest, directory: anchor.directory, releaseId: anchor.receipt.releaseId }) + "\n", { flag: "wx", mode: 0o600 });
       const promotionBefore = fs.readFileSync(a.ledgerPath);
-      const daily = bindDailyCycleEnvironment({ config, root });
+      const daily = bindDailyCycleEnvironment({ config, root,dayOwnership });
       const promoted = await daily.registerAnchor({ anchor });
       if (promoted.status !== 0) {
         const readerSource = [a.nativeTestVerifier.root, a.runtimeRoot]
@@ -320,7 +336,7 @@ if (c.role === "scoped-driver") {
           stagedProductionRuntimeRootHash: a.runtimeRootHash, nativeRuntimeRootHash: "d8bde86b9f27dbfdbb15ebb1f057852f9225aeaf5be8ed1257bfad11fb30cf13",
           executingTestDataOverlay: c.runtimeOverlay, nativeGuardLedgerIdentity: c.nativeGuardLedgerIdentity,
           beforeStarts: before.starts, afterStarts: after.starts,
-          meteredAttemptId: renewal.meteredAttemptId, releaseId: anchor.receipt.releaseId,
+          meteredAttemptId: a.originalFullRegistrationTest===true?readCurrent884OriginalFullScopedBoundary(c).captureAttemptId:renewal.meteredAttemptId, releaseId: anchor.receipt.releaseId,
           bindingCount: 2, readerAccepted: true, promotionStatus: promoted.status, nativeAccounting: compiled.accounting, readonlySelected,
           sourceMachineCurrentness: "UNQUALIFIED_STRUCTURAL_BASELINE_STATUS_PROBATION_POLICY_LIFECYCLE_DEBT",
           actualNetworkCalls: 0, operationalAuthorization: false, authorizedStarts: 0, counted: false,
@@ -329,11 +345,10 @@ if (c.role === "scoped-driver") {
       return promoted;
     };
     if (a.connectedDay === true) {
-      const { runCurrent884ConnectedTestDay } = await import("./test-helpers/current884-connected-day.mjs");
+      const { runCurrent884ConnectedTestDay,runCurrent884OriginalFullTest } = await import("./test-helpers/current884-connected-day.mjs");
       const { launchCurrent884ScopedRuntime, current884ScopedNodeArgs, current884ScopedEnvironment,
         current884ScopedSandboxProfile } = await import("./test-helpers/current884-runtime-context.mjs");
-      const result = await runCurrent884ConnectedTestDay({ context: c, config, renewAnchor: renew, registerAnchor: register,
-        allocation: descriptor.acceptance, runScoped: async () => {
+      const runNativeScoped=async()=>{
           const args = ["-p", current884ScopedSandboxProfile(c, "scoped-driver"), process.execPath,
             ...current884ScopedNodeArgs(c, "scoped-driver")];
           const options = { cwd: c.implementationRoot, env: current884ScopedEnvironment(c, "scoped-driver"),
@@ -375,8 +390,11 @@ if (c.role === "scoped-driver") {
           const line = lines.find(row => row.startsWith("CURRENT884_ORIGINAL_SCOPED_RUNTIME "));
           assert.ok(line);
           return { mode: "TEST_RETAINED_CURRENT341_SCOPED_RUN", ...JSON.parse(line.slice("CURRENT884_ORIGINAL_SCOPED_RUNTIME ".length)) };
-        } });
-      console.log("CURRENT884_CONNECTED_TEST_DAY " + JSON.stringify(result));
+        };
+      const result=a.originalFullRegistrationTest===true
+        ?await runCurrent884OriginalFullTest({context:c,config,environment,root,allocation:descriptor.acceptance,registerAnchor:register,runScoped:runNativeScoped})
+        :await runCurrent884ConnectedTestDay({context:c,config,renewAnchor:renew,registerAnchor:register,allocation:descriptor.acceptance,runScoped:runNativeScoped});
+      console.log((a.originalFullRegistrationTest===true?"CURRENT884_ORIGINAL_FULL_TEST ":"CURRENT884_CONNECTED_TEST_DAY ")+JSON.stringify(result));
     } else {
       const anchor = await renew();
       await register({ anchor });
@@ -387,12 +405,13 @@ if (c.role === "scoped-driver") {
     const messages = String(error?.message || "").match(/\b[A-Z][A-Z0-9_]{3,100}\b/g) || [];
     let afterStarts = null;
     try {
-      if (a.originalFullTest === true && fs.existsSync(path.join(c.root, "native-anchor-child-ticket.json"))) {
+      if(a.originalFullRegistrationTest===true)afterStarts=currentContinuity().starts;
+      else if (a.originalFullTest === true && fs.existsSync(path.join(c.root, "native-anchor-child-ticket.json"))) {
         const { verifyCurrent884OriginalFullTestLedgerContinuity } = await import("./test-helpers/current884-test-ledger-continuity.mjs");
         const ticket = JSON.parse(fs.readFileSync(path.join(c.root, "native-anchor-child-ticket.json")));
         afterStarts = verifyCurrent884OriginalFullTestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt,
           openingStarts: JSON.parse(ticket.fullRequest).openingStarts }).starts;
-      } else afterStarts = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt }).starts;
+      } else afterStarts = currentContinuity().starts;
     } catch { messages.push("TEST_CONTINUITY_UNAVAILABLE"); }
     console.log("CURRENT884_NATIVE_ASSEMBLY_REFUSED " + JSON.stringify({ stoppedAt: code, codes: [...new Set(messages)],
       beforeStarts: before.starts, afterStarts, authorizedStarts: 0, counted: false, G3Qualified: false }));
@@ -412,7 +431,7 @@ try {
   if (result.status !== 0) throw new Error("ACTUAL_ANCHOR_CHILD_REFUSED:" + result.status + ":" + result.stderr);
   assert.equal(result.proofError, null); assert.equal(result.proof.maximumStarts, 4);
   assert.equal(result.proof.ledgerPath, a.ledgerPath); assert.equal(result.proof.campaign, "pilot-record-anchor-capture");
-  const after = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  const after = currentContinuity();
   console.log("CURRENT884_ANCHOR_CAPTURE_DIAGNOSTIC " + JSON.stringify({
     openingStarts: result.proof.openingStarts, afterStarts: after.starts, maximumStarts: result.proof.maximumStarts,
     capRefusals: result.proof.capRefusals?.length, status: result.status, runtimeExitCode: result.runtimeExitCode,
@@ -424,7 +443,7 @@ try {
   }));
   const metered = assertAnchorCaptureMetered({ ledgerPath: a.ledgerPath, beforeBytesSha256: beforeSha256,
     expectedSourceCount: 2, expectedHosts: config.expectedHosts, maximumStarts: 4 });
-  const continuity = verifyCurrent884TestLedgerContinuity({ root: c.root, fixtureAt: c.data.descriptor.fixtureAt });
+  const continuity = currentContinuity();
   const attempt = ledger.db.prepare("SELECT attempt_id,run_kind,state FROM attempts WHERE run_kind='FULL' ORDER BY started_at DESC LIMIT 1").get();
   assert.ok(attempt && attempt.run_kind === "FULL");
   console.log("CURRENT884_ACTUAL_ANCHOR_FULL " + JSON.stringify({ implementationCommit: c.tuple.implementation.commit,

@@ -44,7 +44,15 @@ import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpe
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 
-const originalAcknowledgements = new WeakMap();
+const originalAcknowledgements = new WeakMap(),originalRegistrationExecutions=new WeakMap(),originalPromotionWrites=new WeakMap();
+export function readOriginalPilotRegistrationExecution(result,operation){
+  const record=originalRegistrationExecutions.get(result);if(!record||record.operation!==operation)fail("ORIGINAL_REGISTRATION_EXECUTION_REQUIRED");
+  return Object.freeze({...record});
+}
+export function readOriginalPilotPromotionWrite(receipt,operation){
+  const record=originalPromotionWrites.get(receipt);if(!record||record.operation!==operation)fail("ORIGINAL_PROMOTION_WRITER_REQUIRED");
+  return Object.freeze({...record,identity:Object.freeze([...record.identity])});
+}
 const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap(), fullBindings = new WeakMap();
 export function inspectOriginalPilotTestStartupBinding(binding) {
   const state = startupBindings.get(binding);
@@ -176,7 +184,33 @@ export async function readOriginalPilotTestSigningContext(ticket) {
   if (!state.signingTest || state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalTicket !== ticket)
     fail("ORIGINAL_FULL_SIGNING_TICKET_REQUIRED");
   return { owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
-    ...state.signingInputs };
+    ...state.signingInputs, registrationTest:state.registrationTest===true,
+    fixtureRoot:path.dirname(state.metadata.fullEvidence.contextFile),contextDigest:state.metadata.fullEvidence.contextDigest,
+    runtimeRoot:state.metadata.runtimeRoot,runtimeRootHash:state.metadata.runtimeRootHash,openingStarts:state.metadata.openingStarts,
+    ...(()=>{const context=JSON.parse(fs.readFileSync(state.metadata.fullEvidence.contextFile));return {sourceCommit:context.tuple.implementation.commit,
+      selectionHash:context.anchor.selectionHash,manifestDigest:context.anchor.manifestDigest,
+      scopedOwnerSha256:crypto.createHash("sha256").update(JSON.stringify(context.anchor.scopedOwner)).digest("hex"),
+      descriptorSha256:crypto.createHash("sha256").update(fs.readFileSync(context.anchor.descriptorFile)).digest("hex"),
+      currentDirectory:state.descriptor.anchors.currentDirectory};})() };
+}
+export async function prepareOriginalPilotTestFullRegistrationEnvironment(environment) {
+  const prepared=await prepareOriginalPilotTestFullSigningEnvironment(environment);
+  originalEnvironments.get(environment).registrationTest=true;return prepared;
+}
+export async function retainOriginalPilotTestRegistrationAssembly(ticket,assembly) {
+  const {active,state}=await originalRenewalTicketState(ticket);
+  if(!state.registrationTest||!active.registrationTest||state.registrationAssembly||!assembly?.verified)fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
+  state.registrationAssembly=assembly;
+}
+export async function takeOriginalPilotTestRegistrationAssembly(environment,owner,result) {
+  const state=originalEnvironments.get(environment);
+  if(!state?.registrationTest||state.normalRenewalResult!==result||state.dayOwnership!==owner||!state.registrationAssembly||state.registrationAssemblyTaken)
+    fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
+  const {assertOriginalFullNormalRenewalResult}=await import("./freshness-k1-full-native-views.mjs");
+  assertOriginalFullNormalRenewalResult(result,state.comparison);
+  const ownership=await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner,state.binding,state.comparison);
+  state.registrationAssemblyTaken=true;return state.registrationAssembly;
 }
 export function readOriginalPilotTestAcknowledgement(ticket, receipt) {
   const fact = originalAcknowledgements.get(receipt);
@@ -205,7 +239,7 @@ export async function readOriginalPilotTestFullRenewalHandoff(environment, owner
   if (!hasOriginalPilotTestFullRenewalHandoff(environment, owner)) fail("ORIGINAL_FULL_RENEWAL_HANDOFF_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
   ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
-  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true });
+  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true, registrationTest:state.registrationTest===true });
 }
 async function originalRenewalTicketState(ticket) {
   const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
@@ -964,7 +998,7 @@ function spawnCollect(command, args, { cwd, env, timeoutMs }) {
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr: String(error?.message || error), timedOut }); });
-    child.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal, stdout, stderr, timedOut }); });
+    child.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal, stdout, stderr, timedOut,pid:child.pid }); });
   });
 }
 
@@ -979,18 +1013,28 @@ function spawnCollect(command, args, { cwd, env, timeoutMs }) {
  * assembler refuses to reuse a directory, so each day's anchor is staged under its attempt and
  * moved into place; the previous one is kept, renamed, never deleted.
  */
-async function registerAndPromote({ anchor, descriptor, environmentVariables }) {
+async function registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership=null }) {
+  const ownership=dayOwnership===null?null:await import("./freshness-pilot-day-state.mjs");
+  let registrationOperation=null,promotionOperation=null;
+  try {
   const staged = anchor?.receipt?.directory;
   if (typeof staged !== "string" || !within(staged, descriptor.anchors.stagingDirectory) || anchor.directory !== staged) {
     fail("ANCHOR_NOT_FROM_THIS_ENVIRONMENT", "the anchor was not assembled into this environment's staging directory");
   }
+  if(ownership)registrationOperation=await ownership.preparePilotTestObservedNativeRegistration(dayOwnership,anchor,descriptor);
   const result = await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
     "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
     "--max-age-seconds", String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
   { cwd: descriptor.runtime.root, env: environmentVariables, timeoutMs: 120_000 });
-  if (result.status !== 0) return { status: result.status, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: null };
+  if(registrationOperation)originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status});
+  if (result.status !== 0) {
+    if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: null };
+  }
+  if(registrationOperation)await ownership.completePilotTestObservedNativeRegistration(registrationOperation,result);
   const current = descriptor.anchors.currentDirectory;
   let supersededTo = null;
+  if(ownership)promotionOperation=ownership.preparePilotTestObservedPromotion(dayOwnership,staged,current);
   try {
     if (fs.existsSync(current)) {
       supersededTo = `${current}.superseded-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}`;
@@ -998,11 +1042,27 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables }) 
     }
     fs.mkdirSync(path.dirname(current), { recursive: true, mode: 0o700 });
     fs.renameSync(staged, current);
+    if(promotionOperation){
+      const receipt=Object.freeze({}),stat=fs.lstatSync(current,{bigint:true});
+      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
+      await ownership.completePilotTestObservedPromotion(promotionOperation,receipt);
+    }
   } catch (error) {
     fail("ANCHOR_PROMOTION_FAILED", `registered, but not moved into ${current} (${error?.code || "rename failed"}); `
       + (supersededTo ? `the previous anchor is at ${supersededTo}` : "no previous anchor existed"));
   }
   return { status: 0, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: current, supersededTo };
+  }catch(error){
+    let cleanupFailure=null;
+    try{if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);}
+    catch(cleanup){cleanupFailure=cleanup;}
+    try{if(promotionOperation)ownership.abortPilotTestObservedSigningOperation(promotionOperation);}
+    catch(cleanup){cleanupFailure??=cleanup;}
+    finally{if(ownership)ownership.failPilotTestObservedSigning(dayOwnership);}
+    if(cleanupFailure)throw Object.assign(new Error("registration failed; isolated reference cleanup requires repair",{cause:error}),
+      {code:error.code??"REGISTRATION_FAILED",cleanupFailure});
+    throw error;
+  }
 }
 
 /**
@@ -1045,7 +1105,7 @@ export function lastJsonDocument(text) {
  * `qualification.runScoped` replaces only the supervised scoped run, whose SUPERVISED authority
  * would reach the pilot's real hosts; the production command never passes it.
  */
-export function bindDailyCycleEnvironment({ config, root, qualification = null }) {
+export function bindDailyCycleEnvironment({ config, root, qualification = null,dayOwnership=null }) {
   const descriptor = readPilotEnvironmentDescriptor(root);
   if (descriptor.stateRoot !== config.stateRoot || descriptor.appSnapshotCommit !== config.appSnapshotCommit) {
     fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", "stateRoot, appSnapshotCommit");
@@ -1053,7 +1113,7 @@ export function bindDailyCycleEnvironment({ config, root, qualification = null }
   const environmentVariables = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME ?? "",
     ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: descriptor.stateRoot };
   return Object.freeze({
-    registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables }),
+    registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership }),
     runScoped: typeof qualification?.runScoped === "function" ? qualification.runScoped
       : () => supervisedScopedRun({ descriptor, environmentVariables }),
     allocation: Object.freeze({ ...descriptor.acceptance }),

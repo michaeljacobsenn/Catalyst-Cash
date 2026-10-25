@@ -165,17 +165,17 @@ export async function runCurrent884OriginalStartupTest({ context: c, config, env
 }
 
 /** One original FULL and direct unsigned assembly diagnostic. Stops before signing reservation, registration or scoped work. */
-export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation }) {
+export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation,registerAnchor=null,runScoped=null }) {
   assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
   assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalFullTest, true);
-  const { prepareOriginalPilotTestFullEnvironment, prepareOriginalPilotTestFullRenewalEnvironment, prepareOriginalPilotTestFullSigningEnvironment,
+  const { prepareOriginalPilotTestFullEnvironment, prepareOriginalPilotTestFullRenewalEnvironment, prepareOriginalPilotTestFullSigningEnvironment,prepareOriginalPilotTestFullRegistrationEnvironment,
     inspectOriginalPilotTestFullEnvironment } = await import("../freshness-pilot-environment.mjs");
-  const normalRenewal = c.anchor.originalFullRenewalTest === true, signingTest = c.anchor.originalFullSigningTest === true;
-  const holdCode = signingTest ? "DAY_K1_REGISTRATION_NOT_QUALIFIED" : normalRenewal ? "DAY_K1_SIGNING_NOT_QUALIFIED" : "K1_TEST_FULL_DIAGNOSTIC_HELD";
+  const normalRenewal = c.anchor.originalFullRenewalTest === true, signingTest = c.anchor.originalFullSigningTest === true,registrationTest=c.anchor.originalFullRegistrationTest===true;
+  const holdCode = registrationTest?"K1_TEST_SCOPED_WORKER_LINEAGE_HELD":signingTest ? "DAY_K1_REGISTRATION_NOT_QUALIFIED" : normalRenewal ? "DAY_K1_SIGNING_NOT_QUALIFIED" : "K1_TEST_FULL_DIAGNOSTIC_HELD";
   const { preparePilotK1ObservedTestChallenge, inspectPilotTestDayOwnership } = await import("../freshness-pilot-day-state.mjs");
   const { renewConfiguredPilotAnchor } = await import("../freshness-pilot-anchor-renewal.mjs");
   const beforeLedger = fs.readFileSync(config.ledgerPath), previousFull = await environment.latestPublishedFullAttemptId();
-  assert.deepEqual(await (signingTest ? prepareOriginalPilotTestFullSigningEnvironment : normalRenewal ? prepareOriginalPilotTestFullRenewalEnvironment : prepareOriginalPilotTestFullEnvironment)(environment), { closed: true, executionAuthority: false, captureAllowed: false });
+  assert.deepEqual(await (registrationTest?prepareOriginalPilotTestFullRegistrationEnvironment:signingTest ? prepareOriginalPilotTestFullSigningEnvironment : normalRenewal ? prepareOriginalPilotTestFullRenewalEnvironment : prepareOriginalPilotTestFullEnvironment)(environment), { closed: true, executionAuthority: false, captureAllowed: false });
   assert.equal(inspectOriginalPilotTestFullEnvironment(environment).phase, "FULL_CLOSED");
   assert.equal(await environment.latestPublishedFullAttemptId(), previousFull);
   const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
@@ -195,6 +195,7 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
     path.join(journal, "cycle-days", civilDateOf(new Date()) + ".claim.json")];
   const witnessBytes = witnesses.map(file => fs.readFileSync(file));
   const forbidden = () => { throw Error("FULL_DIAGNOSTIC_MUST_NOT_REACH_ASSEMBLY_REGISTER_OR_SCOPED"); };
+  let scopedEvidence=null;
   const receipt = await runRecordedPilotDay({ config, qualification: {}, dayOwnership,
     execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({ ledgerPath: config.ledgerPath,
       allocation, recordProgress, civilDate, renewAnchor: async () => {
@@ -204,12 +205,53 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
         console.log("CURRENT884_FULL_DIAGNOSTIC_STOP " + JSON.stringify({ code: outcome.code, status: code(outcome.status),
           stoppedAt: code(outcome.stoppedAt), reason: code(outcome.reason),
           childObservation: inspectOriginalPilotTestFullEnvironment(environment).childObservation }));
+        if(registrationTest){assert.equal(outcome.code,0,JSON.stringify(outcome));return outcome.renewal;}
         assert.equal(outcome.stoppedAt, holdCode, JSON.stringify(outcome));
         throw Object.assign(new Error(holdCode), { code: holdCode });
-      }, registerAnchor: forbidden, runScoped: forbidden }) });
+      }, registerAnchor:registrationTest?args=>registerAnchor({...args,dayOwnership}):forbidden,
+      runScoped:registrationTest?async()=>{
+        assert.equal(typeof runScoped,"function");
+        const ownership=await import("../freshness-pilot-day-state.mjs");
+        const handoff=ownership.issuePilotTestObservedScopedHandoff(dayOwnership);
+        for(const fake of [{},{...handoff}])assert.throws(()=>ownership.armPilotTestObservedScopedDispatch(fake,c));
+        ownership.armPilotTestObservedScopedDispatch(handoff,c);
+        scopedEvidence=await runScoped();
+        assert.throws(()=>ownership.armPilotTestObservedScopedDispatch(handoff,c));
+        assert.throws(()=>inspectPilotTestDayOwnership({handle:dayOwnership,config,qualification:{},route:"DAILY"}));
+        throw Object.assign(new Error(holdCode),{code:holdCode});
+      }:forbidden }) });
   assert.equal(receipt.code, 78); assert.equal(receipt.stoppedAt, holdCode);
-  assert.equal(receipt.counted, false); assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
+  assert.equal(receipt.counted, false); assert.deepEqual(receipt.completedSteps, registrationTest?["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR","SCOPED_RUN"]:["LEDGER_PREFIX", "RENEW_ANCHOR"]);
   const outcome = inspectOriginalPilotTestFullEnvironment(environment), result = outcome.result;
+
+  if(registrationTest){
+    const ownership=await import("../freshness-pilot-day-state.mjs"),stages=ownership.inspectPilotTestObservedStage2Result(dayOwnership);
+    assert.equal(stages.registrationCompared,true);assert.equal(stages.promoted,true);assert.equal(stages.registrationProgress,true);
+    assert.equal(stages.canonicalOwnerClosed,true);assert.equal(stages.nativeRegistrationClockInputs,14);
+    assert.equal(scopedEvidence.code,0);assert.equal(scopedEvidence.occurrenceStatus,"COMPLETED");
+    assert.equal(scopedEvidence.reportDenominator,341);assert.equal(scopedEvidence.reported,1);
+    assert.equal(scopedEvidence.compiled.accounting.eligibleRecordCount,2);assert.equal(scopedEvidence.compiled.accounting.unavailableRecordCount,339);
+    assert.equal(scopedEvidence.beforeStarts,stages.fullClosingStarts);assert.equal(scopedEvidence.afterStarts,stages.fullClosingStarts+2);
+    assert.deepEqual(scopedEvidence.groupStarts,[1,1]);assert.ok(scopedEvidence.canonicalLineage?.sha256);
+    const lineageBytes=fs.readFileSync(scopedEvidence.canonicalLineage.file),lineage=JSON.parse(lineageBytes);
+    assert.equal(hash(lineageBytes),scopedEvidence.canonicalLineage.sha256);assert.equal(lineage.canonicalClaimSha256,hash(witnessBytes[2]));
+    assert.equal(lineage.attemptId,scopedEvidence.attemptId);assert.equal(lineage.contextDigest,c.contextDigest);
+    witnesses.forEach((file,index)=>assert.deepEqual(fs.readFileSync(file),witnessBytes[index]));
+    assert.deepEqual(fs.readFileSync(config.ledgerPath).subarray(0,beforeLedger.length),beforeLedger);
+    await assert.rejects(()=>environment.captureAttempt(dayOwnership));
+    assert.throws(()=>reservePilotK1TestPresenceAttempt({challengeHandle:prepared.challengeHandle}));
+    const summary={type:"ORIGINAL_FULL_REGISTRATION_SCOPED_WORKER_CONFIGURED_TEST_HELD",stoppedAt:holdCode,
+      captureAttemptId:result.attemptId,comparison:result.comparison,normalAssembly:outcome.normalRenewalResult,
+      sameOwnerLineageThroughConsumedHandoff:true,canonicalOwnerClosedBeforeScoped:true,completePostScopedSqlAndFiles:false,
+      registration:stages,scoped:{attemptId:scopedEvidence.attemptId,occurrenceStatus:scopedEvidence.occurrenceStatus,
+        beforeStarts:scopedEvidence.beforeStarts,afterStarts:scopedEvidence.afterStarts,recordDenominator:341,eligibleRecords:2,unavailableRecords:339,
+        reported:1,canonicalLineage:scopedEvidence.canonicalLineage,durableWorker:scopedEvidence.durableWorker},
+      durableIntentAndNonceRetained:true,repeatedOwnerRefused:true,repeatedCaptureRefused:true,
+      humanPresenceQualified:false,executionAuthority:false,captureAllowed:false,counted:false};
+    const normalDiagnosticFile=path.join(c.root,"original-full-TEST-registration-scoped-worker.json");
+    fs.writeFileSync(normalDiagnosticFile,JSON.stringify(summary)+"\n",{flag:"wx",mode:0o600});return{normalDiagnosticFile,...summary};
+  }
+
   if (normalRenewal) {
     assert.equal(outcome.phase, "FULL_RENEWAL_SPENT");
     assert.equal(result.status, "COMPARED_FOR_NORMAL_RENEWAL_TEST_ONLY");

@@ -1,10 +1,11 @@
 // Continuity-only TEST view, not a grant/admission/transport/native child qualification.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, it } from "vitest";
-import { verifyCurrent884TestLedgerContinuity as verify, verifyCurrent884OriginalFullTestLedgerContinuity as fullVerify } from "./test-helpers/current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity as verify, verifyCurrent884OriginalFullTestLedgerContinuity as fullVerify, verifyCurrent884OriginalFullScopedTestLedgerContinuity as joinedVerify } from "./test-helpers/current884-test-ledger-continuity.mjs";
 const bytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url)), roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 function fixture() {
@@ -140,4 +141,52 @@ it.each([883, 885, 910, NaN, "884"])("FULL diagnostic refuses invalid or unreach
 });
 it("FULL diagnostic exact options refuse extra authority keys before any path I/O", () => {
   assert.throws(() => fullVerify({ root: "/never-open", fixtureAt: "", openingStarts: 884, grant: true }), /FULL_EXACT_OPTIONS_REQUIRED/);
+});
+
+
+// Read-only continuity only; no execution/owner/grant authority follows from these witnesses.
+const sha = value => crypto.createHash("sha256").update(value).digest("hex");
+function joinedFixture() {
+  const f = fixture();
+  append(f, [row(f, "registration", 1), row(f, "registration", 2)]);
+  const full = [fullRow(f, 1), fullRow(f, 2)];
+  full.forEach((value,index) => { value.at = new Date(Date.parse(f.fixtureAt) + (index + 3) * 1000).toISOString(); });
+  append(f, full);
+  return { ...f, joined: { ...options(f), openingStarts: 886, fullClosingStarts: 888,
+    fullAttemptMarker: "b".repeat(32), fullPrefixSha256: sha(fs.readFileSync(f.ledger)) } };
+}
+it("C187 joins actual888 FULL prefix to native SCOPED890 without padding or default-reader relaxation", () => {
+  const f = joinedFixture(), prefix = fs.readFileSync(f.ledger);
+  assert.equal(joinedVerify(f.joined).starts, 888);
+  append(f, [row(f, "scoped", 5), row(f, "scoped", 6, "www.paypal.com")]);
+  const before = fs.readFileSync(f.ledger), result = joinedVerify(f.joined);
+  assert.equal(result.starts, 890); assert.deepEqual(result.phaseStarts, { registration: 2, anchor: 2, scoped: 2 });
+  assert.deepEqual(result.groupStarts, [1, 1]); assert.deepEqual(before.subarray(0, prefix.length), prefix);
+  assert.equal(result.authorizedStarts, 0); assert.equal(result.executionAdmission, "NOT_INSTALLED"); assert.equal(result.counted, false);
+  assert.deepEqual(fs.readFileSync(f.ledger), before);
+  assert.throws(() => verify(options(f)), /UNREPRESENTED_TEST_PHASE/);
+  assert.throws(() => fullVerify({ ...options(f), openingStarts: 886 }), /FULL_ATTRIBUTION_TAIL_INVALID/);
+});
+it.each(["hash", "marker", "closing-low", "closing-high", "opening", "override", "short-prefix", "prefix-rewrite"])(
+  "C187 refuses mismatched %s retained FULL boundary before admitting a scoped suffix", fault => {
+    const f = joinedFixture(), input = { ...f.joined };
+    if (fault === "hash") input.fullPrefixSha256 = "f".repeat(64);
+    if (fault === "marker") input.fullAttemptMarker = "c".repeat(32);
+    if (fault === "closing-low") input.fullClosingStarts = 887;
+    if (fault === "closing-high") input.fullClosingStarts = 891;
+    if (fault === "opening") input.openingStarts = 885;
+    if (fault === "override") input.grant = true;
+    if (fault === "short-prefix") fs.writeFileSync(f.ledger, fs.readFileSync(f.ledger).subarray(0, bytes.length));
+    if (fault === "prefix-rewrite") {
+      const text = fs.readFileSync(f.ledger, "utf8"); fs.writeFileSync(f.ledger, text.replace("accounted:" + "b".repeat(32) + ":1", "accounted:" + "c".repeat(32) + ":1"));
+    }
+    const before = fs.readFileSync(f.ledger); assert.throws(() => joinedVerify(input)); assert.deepEqual(fs.readFileSync(f.ledger), before);
+  });
+it.each(["registration", "anchor", "full-after-boundary", "wrong-group", "third-in-group"])("C187 refuses %s after retained FULL close", fault => {
+  const f = joinedFixture();
+  if (fault === "full-after-boundary") { const extra = fullRow(f, 3); extra.at = row(f, "scoped", 5).at; append(f, [extra]); }
+  else if (fault === "wrong-group") { const extra = row(f, "scoped", 5); extra.host = "www.paypal.com"; append(f, [extra]); }
+  else if (fault === "third-in-group") append(f, [row(f, "scoped", 5), row(f, "scoped", 6), row(f, "scoped", 7)]);
+  else append(f, [row(f, fault, 5)]);
+  const before = fs.readFileSync(f.ledger); assert.throws(() => joinedVerify(f.joined)); assert.deepEqual(fs.readFileSync(f.ledger), before);
 });

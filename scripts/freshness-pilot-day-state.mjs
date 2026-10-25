@@ -7,7 +7,7 @@ import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature } from "./freshness-k1-presence.mjs";
-import { assertAnchorCaptureMetered } from "./freshness-pilot-anchor-build.mjs";
+import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
@@ -15,9 +15,10 @@ import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonl
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
+import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1TestSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
 import { readRecordSigningReservationWriterReceipt } from "./freshness-record-signing-reservation.mjs";
-import { readOriginalSigningJournalWriterReceipt } from "./freshness-pilot-anchor-renewal.mjs";
+import { readOriginalSigningJournalWriterReceipt, readOriginalObservedRenewalOutcome } from "./freshness-pilot-anchor-renewal.mjs";
 import { assertK1TestSignedBridgeSeal } from "./freshness-k1-signed-bridge.mjs";
 import { readPilotScopedRecordReleaseProducerSeal, readPilotScopedRecordReleaseWriterReceipt } from "./freshness-pilot-record-release.mjs";
 
@@ -1010,6 +1011,7 @@ function signingContext(handle, ticket = null) {
   const owner = liveOwner(handle), state = owner.testSigning;
   if (!state || state.failed || state.pending || ticket !== null && state.ticket !== ticket) fail("DAY_K1_SIGNING_PHASE_REFUSED");
   assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
+  if(state.renewalReceipt)assertOriginalPilotAnchorReceipt(state.renewalReceipt);
   return owner;
 }
 function signingRecord(owner, binding) {
@@ -1059,8 +1061,11 @@ function pendingSigningOperation(token, kind) {
 }
 export function abortPilotTestObservedSigningOperation(token) {
   const operation = signingOperations.get(token);
-  if (operation) { operation.owner.testSigning.failed = true; operation.owner.testSigning.pending = null;
-    operation.owner.active = false; signingOperations.delete(token); }
+  if(operation){
+    try{if(operation.reference)discardOriginalFullRegistrationReference(operation.reference);}
+    finally{operation.owner.testSigning.failed=true;operation.owner.testSigning.pending=null;
+      operation.owner.active=false;signingOperations.delete(token);}
+  }
 }
 function completeSigningOperation(token, kind, witness, file) {
   const operation = pendingSigningOperation(token, kind), owner = operation.owner;
@@ -1181,6 +1186,189 @@ export function inspectPilotTestObservedSigningCompletion(handle, ticket) {
     fail("DAY_K1_SIGNING_INCOMPLETE");
   return { signingReservations: 2, signatures: 2, releaseWritten: true, releaseWriterCompared: true,
     releaseDirectory: state.release, executionAuthority: false, ownerContinuationAllowed: false, counted: false };
+}
+
+
+/** Original finalizer data/FD only, before later progress can consume the actual anchor receipt. */
+export function preparePilotTestObservedRenewalOutcome(ticket) {
+  const entry=readOriginalObservedRenewalOutcome(ticket),owner=signingContext(entry.owner),state=owner.testSigning;
+  if(!state.registrationTest||state.renewed||entry.identity!==null||entry.value.code!==0||entry.value.status!=="RENEWED"
+    ||entry.value.meteredAttemptId!==owner.meteredAttemptId||entry.value.receipt?.directory!==state.release
+    ||entry.value.receipt.readerAccepted!==true||entry.value.receipt.bindingCount!==2
+    ||entry.file!==path.join(owner.files.anchors,owner.files.civilDate+".outcome.json"))fail("DAY_K1_RENEWAL_OUTCOME_REFUSED");
+  assertOriginalPilotAnchorReceipt(entry.value.receipt);
+  return signingOperation(entry.owner,"RENEWAL_OUTCOME",null,{ticket,file:entry.file,sha256:hash(json(entry.value)),receipt:entry.value.receipt});
+}
+export function completePilotTestObservedRenewalOutcome(operation,ticket) {
+  const pending=pendingSigningOperation(operation,"RENEWAL_OUTCOME"),entry=readOriginalObservedRenewalOutcome(ticket),owner=pending.owner;
+  if(ticket!==pending.ticket||entry.owner!==pending.handle||entry.value.receipt!==pending.receipt||!entry.identity)fail("DAY_K1_RENEWAL_OUTCOME_REFUSED");
+  const current=k1ManagedInventory(owner.config.stateRoot),file=current.get(pending.file),stored=presenceRead(pending.file);
+  if(file?.sha256!==pending.sha256||json(file.identity)!==json(entry.identity)||(BigInt(file.identity[3])&0o777n)!==0o600n)fail("DAY_K1_RENEWAL_OUTCOME_REFUSED");
+  advanceK1ManagedBaseline(observedOwnerContext(owner),[[pending.file,stored]],[owner.files.anchors]);
+  owner.testSigning.pending=null;signingOperations.delete(operation);
+  owner.testSigning.renewed=true;owner.testSigning.renewalReceipt=pending.receipt;
+  const ledger=k1Ledger(owner.config),rows=ledger.toString("utf8").trim().split("\n").map(JSON.parse);
+  const marker=/^accounted:([a-f0-9]{32}):[1-4]$/.exec(rows.at(-1)?.transport??"");
+  if(!marker||rows.length<owner.testSigning.openingStarts+2||rows.length>owner.testSigning.openingStarts+4)fail("DAY_K1_FULL_PREFIX_REFUSED");
+  const boundary={type:"ORIGINAL_FULL_SCOPED_PREFIX_TEST_ONLY",contextDigest:owner.testSigning.contextDigest,
+    sourceCommit:owner.testSigning.sourceCommit,civilDate:owner.files.civilDate,canonicalClaimSha256:owner.claimSha256,
+    captureAttemptId:owner.meteredAttemptId,openingStarts:owner.testSigning.openingStarts,fullClosingStarts:rows.length,
+    fullPrefixSha256:hash(ledger),fullAttemptMarker:marker[1]};
+  const fileName=path.join(owner.testSigning.fixtureRoot,"original-full-TEST-completion-prefix.json");
+  const fd=fs.openSync(fileName,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+  try{fs.writeFileSync(fd,JSON.stringify(boundary)+"\n");fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  owner.testSigning.fullBoundary=boundary;
+}
+
+
+/** A fixed original CLI registration, with pre-state reference capture before the child starts. */
+export async function preparePilotTestObservedNativeRegistration(handle,anchor,descriptor) {
+  const owner=signingContext(handle),state=owner.testSigning;
+  if(!state.registrationTest||!state.renewalProgress||state.registered||anchor?.receipt!==state.renewalReceipt
+    ||anchor.directory!==state.release||descriptor.descriptorSha256!==state.descriptorSha256
+    ||descriptor.stateRoot!==owner.config.stateRoot||descriptor.anchors.currentDirectory!==state.currentDirectory)
+    fail("DAY_K1_REGISTRATION_REFUSED");
+  const operation=signingOperation(handle,"NATIVE_REGISTRATION",null,{startedAt:new Date().toISOString()}),pending=signingOperations.get(operation);
+  try {
+    pending.reference=await prepareOriginalFullRegistrationReference({comparison:owner.fullCompared.comparison,
+      directory:state.release,beforeFiles:[...pending.before]});
+    assertPilotTestComparedFullRenewal(handle,owner.fullCompared.binding,owner.fullCompared.comparison);
+    const request={type:"ORIGINAL_REGISTRATION_REQUEST_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
+      contextDigest:state.contextDigest,parentPid:process.pid,runtimeRootHash:state.runtimeRootHash,sourceCommit:state.sourceCommit,
+      claimSha256:owner.claimSha256,releaseBundleHash:state.renewalReceipt.bundleCanonicalHash,releaseDirectory:state.release};
+    const bytes=Buffer.from(JSON.stringify(request)+"\n"),file=path.join(state.fixtureRoot,"original-full-TEST-registration-request.json");
+    const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+    try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+    const parent=fs.openSync(state.fixtureRoot,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
+    pending.request=request;pending.requestSha256=hash(bytes);return operation;
+  }catch(error){abortPilotTestObservedSigningOperation(operation);throw error;}
+}
+export async function completePilotTestObservedNativeRegistration(operation,result) {
+  const pending=pendingSigningOperation(operation,"NATIVE_REGISTRATION"),owner=pending.owner,state=owner.testSigning;
+  const {readOriginalPilotRegistrationExecution}=await import("./freshness-pilot-environment.mjs");
+  const execution=readOriginalPilotRegistrationExecution(result,operation);
+  const frame=presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json"))?.value;
+  if(execution.status!==0||result.status!==0||result.timedOut||!frame||frame.type!=="ORIGINAL_REGISTRATION_CLOCK_FRAME_TEST_ONLY"
+    ||frame.requestSha256!==pending.requestSha256||frame.nonce!==pending.request.nonce||frame.contextDigest!==state.contextDigest
+    ||frame.parentPid!==process.pid||frame.childPid!==execution.pid||frame.runtimeRootHash!==state.runtimeRootHash
+    ||frame.sourceCommit!==state.sourceCommit||frame.releaseBundleHash!==state.renewalReceipt.bundleCanonicalHash
+    ||frame.diagnosticValid!==true||frame.closed!==true||frame.instances!==1||frame.closes!==1
+    ||frame.executionAuthority!==false||frame.counted!==false||!Array.isArray(frame.clocks)||frame.clocks.length!==14
+    ||frame.clocks.some((at,index)=>typeof at!=="string"||!Number.isFinite(Date.parse(at))||new Date(at).toISOString()!==at
+      ||at<pending.startedAt||Date.parse(at)>Date.now()+1000||index>0&&at<frame.clocks[index-1]))fail("DAY_K1_REGISTRATION_FRAME_REFUSED");
+  const reference=await deriveOriginalFullRegistrationReference({ticket:pending.reference,clocks:frame.clocks});
+  assertOriginalFullRegistrationReference(reference,pending.reference);
+  const observed=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+  if(canonicalCatalogJson(observed.logicalState)!==canonicalCatalogJson(reference.expectedSql))fail("DAY_K1_REGISTRATION_SQL_REFUSED");
+  let printed;try{printed=JSON.parse(result.stdout);}catch{fail("DAY_K1_REGISTRATION_RESULT_REFUSED");}
+  if(canonicalCatalogJson(printed)!==canonicalCatalogJson(reference.summary)||reference.summary.recordDenominator!==341
+    ||reference.summary.rawEvidence.numerator!==2)fail("DAY_K1_REGISTRATION_RESULT_REFUSED");
+  const current=k1ManagedInventory(owner.config.stateRoot),expected=new Map(pending.before),touched=new Set([owner.config.stateRoot]);
+  for(const file of reference.expectedAddedFiles){
+    const entry=current.get(file.name);
+    if(expected.has(file.name)||entry?.kind!==file.kind||entry.identity[0]!==expected.get(owner.config.stateRoot).identity[0]
+      ||(BigInt(entry.identity[3])&0o777n)!==BigInt(file.mode)
+      ||file.kind==="file"&&(entry.sha256!==file.sha256||entry.identity[5]!==String(file.byteLength)))fail("DAY_K1_REGISTRATION_FILES_REFUSED");
+    expected.set(file.name,entry);touched.add(path.dirname(file.name));
+  }
+  const database=path.join(owner.config.stateRoot,"catalog-control.sqlite"),priorDatabase=expected.get(database),afterDatabase=current.get(database);
+  if(afterDatabase?.kind!=="file"||json(afterDatabase.identity.slice(0,5))!==json(priorDatabase.identity.slice(0,5)))fail("DAY_K1_REGISTRATION_DATABASE_REFUSED");
+  expected.set(database,afterDatabase);
+  for(const folder of touched){const before=expected.get(folder),after=current.get(folder);
+    if(before?.kind!=="directory"||after?.kind!=="directory"||json(before.identity.slice(0,4))!==json(after.identity.slice(0,4)))fail("DAY_K1_REGISTRATION_FILES_REFUSED");expected.set(folder,after);}
+  if(inventoryDigest(expected)!==inventoryDigest(current))fail("DAY_K1_REGISTRATION_FILES_REFUSED");
+  owner.fullCompared.baseline.files=current;owner.fullCompared.baseline.logicalState=reference.expectedSql;
+  owner.fullCompared.baseline.logicalStateSha256=hash(JSON.stringify(reference.expectedSql));
+  state.registered={summary:reference.summary,requestSha256:pending.requestSha256,frameSha256:presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
+  state.pending=null;signingOperations.delete(operation);
+}
+/** First-profile promotion only: no prior current directory or supersession is silently admitted. */
+export function preparePilotTestObservedPromotion(handle,staged,current) {
+  const owner=signingContext(handle),state=owner.testSigning;
+  if(!state.registered||state.promoted||staged!==state.release||current!==state.currentDirectory
+    ||owner.fullCompared.baseline.files.has(current))fail("DAY_K1_PROMOTION_REFUSED");
+  return signingOperation(handle,"PROMOTION",null,{staged,current});
+}
+export async function completePilotTestObservedPromotion(operation,receipt) {
+  const pending=pendingSigningOperation(operation,"PROMOTION"),owner=pending.owner;
+  const {readOriginalPilotPromotionWrite}=await import("./freshness-pilot-environment.mjs");
+  const witness=readOriginalPilotPromotionWrite(receipt,operation),current=k1ManagedInventory(owner.config.stateRoot),expected=new Map(pending.before);
+  if(witness.staged!==pending.staged||witness.current!==pending.current
+    ||json(witness.identity)!==json(current.get(pending.current)?.identity))fail("DAY_K1_PROMOTION_WRITER_REFUSED");
+  for(const[name,entry]of pending.before){
+    if(name!==pending.staged&&!name.startsWith(pending.staged+path.sep))continue;
+    const destination=pending.current+name.slice(pending.staged.length),after=current.get(destination);
+    if(!after||entry.kind!==after.kind||entry.kind==="file"&&json(entry)!==json(after)
+      ||entry.kind==="directory"&&json(entry.identity.slice(0,5))!==json(after.identity.slice(0,5)))fail("DAY_K1_PROMOTION_FILES_REFUSED");
+    expected.delete(name);expected.set(destination,after);
+  }
+  for(const folder of [path.dirname(pending.staged),path.dirname(pending.current)]){
+    const before=expected.get(folder),after=current.get(folder);
+    if(before?.kind!=="directory"||after?.kind!=="directory"||json(before.identity.slice(0,4))!==json(after.identity.slice(0,4)))fail("DAY_K1_PROMOTION_FILES_REFUSED");expected.set(folder,after);
+  }
+  if(inventoryDigest(expected)!==inventoryDigest(current))fail("DAY_K1_PROMOTION_FILES_REFUSED");
+  owner.fullCompared.baseline.files=current;owner.testSigning.promoted=pending.current;
+  owner.testSigning.pending=null;signingOperations.delete(operation);
+}
+
+
+const scopedHandoffs=new WeakMap(),armedScopedDispatches=new WeakMap();
+/** Issue one fixed TEST driver lineage handoff only after the original REGISTER_ANCHOR progress. */
+export function issuePilotTestObservedScopedHandoff(handle) {
+  const owner=signingContext(handle),state=owner.testSigning;
+  if(!state.registrationTest||!state.registrationProgress||!state.promoted||state.handoffIssued||!state.fullBoundary
+    ||hash(k1Ledger(owner.config))!==state.fullBoundary.fullPrefixSha256)fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
+  state.handoffIssued=true;
+  const ticket=Object.freeze({});scopedHandoffs.set(ticket,{handle,owner,phase:"ISSUED"});return ticket;
+}
+/** Called synchronously inside the verified original spawn boundary, never by a child or callback. */
+export function consumePilotTestObservedScopedHandoff(ticket,context) {
+  const handoff=scopedHandoffs.get(ticket);if(!handoff||handoff.phase!=="ISSUED")fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
+  const owner=signingContext(handoff.handle),state=owner.testSigning;
+  if(context!==globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]||context.role!=="native-driver"
+    ||context.contextDigest!==state.contextDigest||context.tuple.implementation.commit!==state.sourceCommit
+    ||context.anchor.stateRoot!==owner.config.stateRoot||context.anchor.selectionHash!==state.selectionHash
+    ||hash(JSON.stringify(context.anchor.scopedOwner))!==state.scopedOwnerSha256||context.anchor.originalFullRegistrationTest!==true
+    ||hash(k1Ledger(owner.config))!==state.fullBoundary.fullPrefixSha256)fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
+  // Ambiguous dispatch is consumed permanently before any spawn can occur.
+  handoff.phase="SPENT";owner.active=false;
+  const record={type:"ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
+    contextDigest:state.contextDigest,parentPid:process.pid,sourceCommit:state.sourceCommit,runtimeRootHash:state.runtimeRootHash,
+    canonicalClaimSha256:owner.claimSha256,civilDate:owner.files.civilDate,captureAttemptId:owner.meteredAttemptId,
+    releaseBundleHash:state.renewalReceipt.bundleCanonicalHash,releaseDirectory:state.promoted,
+    recordIds:[...state.records.keys()].sort(),ackHashes:[...state.records.values()].map(row=>row.acknowledgement.sha256).sort(),
+    registrationReceiptHash:state.registered.summary.registrationReceiptCanonicalHash,
+    registrationFrameSha256:state.registered.frameSha256,selectionHash:state.selectionHash,manifestDigest:state.manifestDigest,
+    scopedOwnerSha256:state.scopedOwnerSha256,fullBoundary:state.fullBoundary,canonicalOwnerClosed:true,
+    executionAuthority:false,counted:false};
+  const file=path.join(state.fixtureRoot,"original-full-TEST-scoped-handoff.json"),fd=fs.openSync(file,
+    fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+  try{fs.writeFileSync(fd,JSON.stringify(record)+"\n");fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  const parent=fs.openSync(state.fixtureRoot,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
+  return Object.freeze({handoffSha256:hash(fs.readFileSync(file)),canonicalOwnerClosed:true,executionAuthority:false,counted:false});
+}
+
+
+export function armPilotTestObservedScopedDispatch(ticket,context) {
+  const handoff=scopedHandoffs.get(ticket);
+  if(!handoff||handoff.phase!=="ISSUED"||context!==globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]
+    ||context.role!=="native-driver"||armedScopedDispatches.has(context))fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
+  signingContext(handoff.handle);armedScopedDispatches.set(context,ticket);
+}
+export function consumeArmedPilotTestObservedScopedDispatch(context) {
+  const ticket=armedScopedDispatches.get(context);if(!ticket)fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
+  armedScopedDispatches.delete(context);return consumePilotTestObservedScopedHandoff(ticket,context);
+}
+
+
+/** Read-only spent-owner evidence; it cannot restore or transfer an owner. */
+export function inspectPilotTestObservedStage2Result(handle){
+  const owner=owners.get(handle),state=owner?.testSigning;if(!state?.registrationTest)fail("DAY_K1_STAGE2_RESULT_REFUSED");
+  return Object.freeze({registrationCompared:Boolean(state.registered),promoted:Boolean(state.promoted),registrationProgress:state.registrationProgress===true,
+    canonicalOwnerClosed:owner.active!==true,nativeRegistrationClockInputs:state.registered?14:0,
+    registrationReceiptHash:state.registered?.summary.registrationReceiptCanonicalHash??null,
+    fullClosingStarts:state.fullBoundary?.fullClosingStarts??null,fullPrefixSha256:state.fullBoundary?.fullPrefixSha256??null,
+    handoffIssued:state.handoffIssued===true,executionAuthority:false,counted:false});
 }
 
 /** Read-only classification, including a spent owner; never validates or grants continuation. */
@@ -1321,11 +1509,18 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
     const owner = dayOwnership === null ? null : liveOwner(dayOwnership);
     let stableEvidence = evidence;
     if (owner?.observedPreclaim) {
-      if (next !== 0) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
-      verifyObservedOwnerPhase(owner, "CANONICAL_CLAIM");
-      stableEvidence = k1Data(evidence, ["ledgerPrefixSha256"]);
-      if (stableEvidence.ledgerPrefixSha256 !== owner.value.k1.ownedContext.ledgerPrefixSha256
-        || stableEvidence.ledgerPrefixSha256 !== hash(k1Ledger(owner.config))) fail("DAY_K1_CONTEXT_CHANGED");
+      if(next===0){
+        verifyObservedOwnerPhase(owner, "CANONICAL_CLAIM");
+        stableEvidence = k1Data(evidence, ["ledgerPrefixSha256"]);
+        if (stableEvidence.ledgerPrefixSha256 !== owner.value.k1.ownedContext.ledgerPrefixSha256
+          || stableEvidence.ledgerPrefixSha256 !== hash(k1Ledger(owner.config))) fail("DAY_K1_CONTEXT_CHANGED");
+      } else if(next===1&&owner.testSigning?.registrationTest&&owner.testSigning.renewed&&!owner.testSigning.renewalProgress){
+        signingContext(dayOwnership);stableEvidence=k1Data(evidence,["anchorReceipt"]);
+        if(stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+      } else if(next===2&&owner.testSigning?.promoted&&!owner.testSigning.registrationProgress){
+        signingContext(dayOwnership);stableEvidence=k1Data(evidence,["status","anchorReceipt"]);
+        if(stableEvidence.status!==0||stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+      } else fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     }
     directory(files.cycles);
     const progress = { ...common, type: "pilot-cycle-progress", claimSha256, step, evidence: stableEvidence,
@@ -1335,7 +1530,9 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
       const stored = presenceRead(files.progress(next));
       if (stored.sha256 !== hash(json(progress))) fail("DAY_K1_MANAGED_STATE_CHANGED");
       advanceK1ManagedBaseline(observedOwnerContext(owner), [[files.progress(next), stored]], [files.cycles]);
-      owner.observedPhase = "LEDGER_PREFIX_RECORDED";
+      if(next===0)owner.observedPhase = "LEDGER_PREFIX_RECORDED";
+      else if(next===1)owner.testSigning.renewalProgress=true;
+      else if(next===2)owner.testSigning.registrationProgress=true;
     }
     next += 1;
   };

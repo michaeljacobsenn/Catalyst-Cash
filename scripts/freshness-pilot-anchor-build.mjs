@@ -17,6 +17,14 @@
 //     separately, because that is where the acquisition happens and where it must be metered —
 //     see `assertAnchorCaptureMetered` below and `09-CAPTURE-INDEPENDENCE-…` §1c.
 import { createHash } from "node:crypto";
+import { copyOriginalFullSqlModelData as copyReceiptData } from "./freshness-k1-full-sql-tail.mjs";
+const originalAnchorReceipts=new WeakMap();
+/** Read-only original producer identity and exact private data snapshot; no receipt grants authority. */
+export function assertOriginalPilotAnchorReceipt(receipt){
+  const original=originalAnchorReceipts.get(receipt);
+  if(!original||sha256Hex(JSON.stringify(copyReceiptData(receipt)))!==original)fail("ORIGINAL_ANCHOR_RECEIPT_CHANGED");
+  return Object.freeze({originalReceiptDataUnchanged:true,executionAuthority:false});
+}
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -382,7 +390,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
   if (!Array.isArray(bindings) || bindings.length === 0) fail("ANCHOR_RECEIPT_BINDINGS_REQUIRED");
   const expiries = bindings.map((binding) => Date.parse(binding.expiresAt));
   if (expiries.some((value) => !Number.isFinite(value))) fail("ANCHOR_RECEIPT_BINDING_EXPIRY_INVALID");
-  return Object.freeze({
+  const receipt=Object.freeze({
     schemaVersion: 1, type: "scoped-pilot-anchor-build-receipt", generatedAt,
     stateRoot, directory,
     releaseId: release.manifest.releaseId,
@@ -400,6 +408,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
       note: "registration is the runtime's own tool; this build neither registers nor promotes",
     },
   });
+  originalAnchorReceipts.set(receipt,sha256Hex(JSON.stringify(receipt)));return receipt;
 }
 
 /**

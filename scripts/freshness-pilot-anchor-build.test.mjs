@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  assertAnchorCaptureMetered, buildPilotAnchorReceiptBindings, surfaceEvidenceLifetimeMs, pilotAnchorReceipt, renewPilotAnchor,
+  assertOriginalPilotAnchorReceipt, assertAnchorCaptureMetered, buildPilotAnchorReceiptBindings, surfaceEvidenceLifetimeMs, pilotAnchorReceipt, renewPilotAnchor,
   retainedPrefixBoundary, installChildAcquisitionAccounting, PILOT_ANCHOR_CAMPAIGN,
 } from "./freshness-pilot-anchor-build.mjs";
 
@@ -326,4 +326,25 @@ describe("each binding's observation instant is its own receipt's retrieval time
         .toThrow(expect.objectContaining({ code: "ANCHOR_RECEIPT_RETRIEVAL_TIME_INVALID" }));
     });
   }
+});
+
+
+describe("C188 original receipt identity also retains its original nested data",()=>{
+  const receipt=()=>pilotAnchorReceipt({release:{manifest:{releaseId:"pilot-receipt-TEST",appSnapshotCommit:"a".repeat(40),
+    bundleCanonicalHash:"b".repeat(64),receiptBridgeBundleCanonicalHash:"c".repeat(64),rawEvidenceBreadth:{numerator:2,denominator:341,percent:0.59,fullCurrent:false}}},
+    verified:{},stateRoot:"/TEST-state",directory:"/TEST-state/pilot-anchors/staging/original",generatedAt:"2026-10-25T14:00:00.000Z",
+    bindings:[{expiresAt:"2026-10-26T14:00:00.000Z"}],metering:{campaign:PILOT_ANCHOR_CAMPAIGN,appendedStarts:2}});
+  it("accepts the original producer object but refuses cloned or caller-shaped receipt identities",()=>{
+    const value=receipt();expect(assertOriginalPilotAnchorReceipt(value)).toEqual({originalReceiptDataUnchanged:true,executionAuthority:false});
+    for(const fake of[{...value},JSON.parse(JSON.stringify(value)),{},null])expect(()=>assertOriginalPilotAnchorReceipt(fake)).toThrow();
+  });
+  it.each(["acquisition","rawEvidence","registration","getter","proxy"])("refuses nested %s mutation on the genuine producer receipt",kind=>{
+    const value=receipt();let hooks=0;assertOriginalPilotAnchorReceipt(value);
+    if(kind==="acquisition")value.acquisition.appendedStarts=0;
+    if(kind==="rawEvidence")value.rawEvidence.numerator=341;
+    if(kind==="registration")value.registration.command.push("--tampered");
+    if(kind==="getter")Object.defineProperty(value.acquisition,"appendedStarts",{enumerable:true,get(){hooks++;throw Error("getter must not run");}});
+    if(kind==="proxy")value.registration.command=new Proxy(value.registration.command,{get(){hooks++;throw Error("proxy must not run");}});
+    expect(()=>assertOriginalPilotAnchorReceipt(value)).toThrow();expect(hooks).toBe(0);
+  });
 });

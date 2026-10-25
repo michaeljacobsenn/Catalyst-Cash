@@ -140,9 +140,10 @@ export function verifyCurrent884AnchorArtifacts(context) {
   return { pilot, descriptor, config };
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
-export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null, connectedDay = false, originalStartupTest = false, originalStartupFault = "NONE", originalFullTest = false, originalFullRenewalTest = false, originalFullSigningTest = false }) {
+export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null, connectedDay = false, originalStartupTest = false, originalStartupFault = "NONE", originalFullTest = false, originalFullRenewalTest = false, originalFullSigningTest = false, originalFullRegistrationTest = false }) {
   if (!["NONE", "LEDGER_IDENTITY_AFTER_SQL", "FOREIGN_NONCE", "DUPLICATE_FRAME", "MISSING_FRAME"].includes(originalStartupFault)
     || originalStartupFault !== "NONE" && !originalStartupTest) fail("ORIGINAL_STARTUP_FAULT_REFUSED");
+  if(typeof originalFullRegistrationTest!=="boolean"||originalFullRegistrationTest&&!originalFullSigningTest)fail("ORIGINAL_FULL_REGISTRATION_PROFILE_REFUSED");
   if (typeof originalFullSigningTest !== "boolean" || originalFullSigningTest && !originalFullRenewalTest) fail("ORIGINAL_FULL_SIGNING_PROFILE_REFUSED");
   if (typeof originalFullRenewalTest !== "boolean" || originalFullRenewalTest && !originalFullTest) fail("ORIGINAL_FULL_RENEWAL_PROFILE_REFUSED");
   if (typeof originalFullTest !== "boolean" || originalFullTest && (originalStartupTest || connectedDay !== true)) fail("ORIGINAL_FULL_PROFILE_REFUSED");
@@ -302,7 +303,7 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
     const runOverlay = originalFullTest ? (await import("../freshness-k1-original-full-input-overlays.mjs")).originalFullTestInputOverlayPackage(runtimeRoot).descriptor : null;
     const anchor = { connectedDay, originalStartupTest, originalStartupFault, originalFullTest,
-      ...(originalFullRenewalTest ? { originalFullRenewalTest: true } : {}), ...(originalFullSigningTest ? { originalFullSigningTest: true } : {}), runOverlay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
+      ...(originalFullRenewalTest ? { originalFullRenewalTest: true } : {}), ...(originalFullSigningTest ? { originalFullSigningTest: true } : {}), ...(originalFullRegistrationTest?{originalFullRegistrationTest:true}:{}), runOverlay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),
@@ -448,11 +449,14 @@ export async function produceCurrent884ScopedRuntimePair() {
   try {
   const binding = await authenticateCurrent884ScopedRuntime(c?.root);
   const a = c.anchor, root = c.root, owner = structuredClone(a.scopedOwner), now = new Date();
-  const { verifyCurrent884TestLedgerContinuity } = await import("./current884-test-ledger-continuity.mjs");
-  const continuity = verifyCurrent884TestLedgerContinuity({ root, fixtureAt: c.data.descriptor.fixtureAt });
-  if (continuity.starts !== 890 || continuity.phaseStarts.scoped !== 0
-    || continuity.phaseStarts.registration !== 2 || continuity.phaseStarts.anchor !== 4
-    || continuity.groupStarts.some(value => value !== 0)) fail("SCOPED_GENUINE_890_PREFIX_REQUIRED");
+  const { verifyCurrent884TestLedgerContinuity,verifyCurrent884OriginalFullScopedRuntimeContinuity,readCurrent884OriginalFullScopedBoundary } = await import("./current884-test-ledger-continuity.mjs");
+  const originalJoin=a.originalFullRegistrationTest===true;
+  const continuity=originalJoin?verifyCurrent884OriginalFullScopedRuntimeContinuity(c):verifyCurrent884TestLedgerContinuity({root,fixtureAt:c.data.descriptor.fixtureAt});
+  const fullBoundary=originalJoin?readCurrent884OriginalFullScopedBoundary(c):null;
+  const baselineStarts=originalJoin?fullBoundary.fullClosingStarts:890,anchorStarts=originalJoin?fullBoundary.fullClosingStarts-fullBoundary.openingStarts:4;
+  if(continuity.starts!==baselineStarts||continuity.phaseStarts.scoped!==0||continuity.phaseStarts.registration!==2
+    ||continuity.phaseStarts.anchor!==anchorStarts||continuity.groupStarts.some(value=>value!==0))fail("SCOPED_GENUINE_FULL_PREFIX_REQUIRED");
+  const remainingStarts=1250-baselineStarts-103;
   const prefix = fs.readFileSync(a.ledgerPath), manifest = JSON.parse(protectedFile(root, a.manifestFile));
   const { bootstrapScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
   const pins = { implementationRoot: ROOT, applicationRoot: c.applicationRoot, candidateRoot: c.candidateRoot,
@@ -482,9 +486,9 @@ export async function produceCurrent884ScopedRuntimePair() {
   const allocation = { schemaVersion: 3, type: "a6-pilot-start-allocation", allocationId: "test-scoped-runtime-allocation",
     appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: sha256Canonical(manifest.sourceGroups), releaseBindingHash,
-    ledgerPath: a.ledgerPath, ledgerPrefixSha256: hash(prefix), ledgerPrefixRecords: 890, ledgerPrefixStarts: 890,
-    globalConsumedStarts: 890, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
-    choiceARemainingStarts: 257, reserveStarts: 31, globalCeiling: 1250, capacity };
+    ledgerPath: a.ledgerPath, ledgerPrefixSha256: hash(prefix), ledgerPrefixRecords: baselineStarts, ledgerPrefixStarts: baselineStarts,
+    globalConsumedStarts: baselineStarts, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2],
+    choiceARemainingStarts: remainingStarts, reserveStarts: 31, globalCeiling: 1250, capacity };
   const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope: manifest.preparationQualification.pilotScope,
     appSnapshotCommit: c.tuple.application.commit, manifestDigest: a.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
     selectionHash: stage.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
@@ -498,7 +502,7 @@ export async function produceCurrent884ScopedRuntimePair() {
       trustStoreSha256: ctx.trustStore.canonicalHash, validFrom: new Date(ctx.trustedKey.validFromMs).toISOString(),
       validUntil: new Date(ctx.trustedKey.validUntilMs).toISOString() }])),
     standingPolicy: { pending: true },
-    budget: { baselineStarts: 890, choiceARemainingStarts: 257, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
+    budget: { baselineStarts, choiceARemainingStarts: remainingStarts, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   const { signTestStandingPolicy } = await import("./a6-standing-test-signer.mjs");
   policy.standingPolicy = await signTestStandingPolicy(policy, { now, owner: owner.owner, windowStart: capacity.effectiveFrom,

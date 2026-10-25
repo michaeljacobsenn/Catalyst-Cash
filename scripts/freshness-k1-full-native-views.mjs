@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { copyOriginalFullSqlModelData as copy, readOriginalFullCoverageSql, readOriginalFullBeforeCommitSql } from "./freshness-k1-full-sql-tail.mjs";
 import { readOriginalFullPreRetentionSql } from "./freshness-k1-full-pre-retention.mjs";
 const fail = () => { throw new Error("K1_FULL_PREDICTED_NATIVE_VIEWS_REFUSED"); };
-const normalRenewalResults = new WeakMap();
+const normalRenewalResults = new WeakMap(), registrationReferences = new WeakMap(), registrationResults = new WeakMap();
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const freeze = value => { if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
@@ -106,7 +106,7 @@ async function withModel(state, context, namespace, operation) {
     let result;
     try {
       result = await operation(ledger, native, sample);
-      if (context.assemblyClocks && index !== vector.length || sqlDigest(ledger.db, state.tables) !== before) fail();
+      if (context.assemblyClocks && index !== vector.length || !context.registrationReference && sqlDigest(ledger.db, state.tables) !== before) fail();
     } finally { active = false; vector = []; }
     if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== runtimeRootHash) fail();
     return freeze({ ...result, atRestRuntimeRootHash: runtimeRootHash, nativePolicyEvaluation: true, predictedSqlOnly: true,
@@ -277,4 +277,110 @@ export async function runOriginalFullComparedRenewalAssembly(options) {
 /** Association only; a clone or caller-shaped diagnostic never proves the fixed operation completed. */
 export function assertOriginalFullNormalRenewalResult(result, comparison) {
   if (!normalRenewalResults.has(result) || normalRenewalResults.get(result) !== comparison) fail();
+}
+
+/** Copy only pre-registration witness bytes. The opaque comparison authenticates the original SQL namespace. */
+export function prepareOriginalFullRegistrationReference(options) {
+  const { handle, data } = parameters(options, "comparison", ["directory", "beforeFiles"]);
+  // Import/brand authentication is completed in the asynchronous fixed preparation below.
+  return prepareRegistrationReference(handle, data);
+}
+async function prepareRegistrationReference(comparison, data) {
+  const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+  const compared = readOriginalFullComparedModel(comparison), original = compared.stateRoot;
+  if (typeof data.directory !== "string" || !data.directory.startsWith(original + "/pilot-anchors/staging/")
+    || path.dirname(data.directory) !== path.join(original,"pilot-anchors/staging") || !Array.isArray(data.beforeFiles)) fail();
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),"original-registration-reference-"));
+  fs.chmodSync(root,0o700);
+  try {
+    // This is a witness namespace copy, not the expected SQL: the latter is independently seeded below.
+    fs.cpSync(original,root,{recursive:true,preserveTimestamps:true,dereference:false,
+      filter:file=>!["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm","catalog-control.sqlite-journal"].includes(path.basename(file))});
+    const before=new Map(data.beforeFiles), files=[];
+    for(const [name,item] of before) {
+      if(!name.startsWith(original+path.sep)&&name!==original) fail();
+      const mapped=root+name.slice(original.length);
+      if(path.basename(name).startsWith("catalog-control.sqlite")) continue;
+      const stat=fs.lstatSync(mapped);
+      if(stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o022)
+        || item.kind==="directory"&&!stat.isDirectory()||item.kind==="file"&&(!stat.isFile()||stat.nlink!==1||hash(fs.readFileSync(mapped))!==item.sha256)) fail();
+      files.push(mapped);
+    }
+    const ticket=Object.freeze({});
+    registrationReferences.set(ticket,{comparison,compared,root,original,directory:root+data.directory.slice(original.length),beforeFiles:data.beforeFiles,files,phase:"PREPARED"});
+    return ticket;
+  } catch(error) {fs.rmSync(root,{recursive:true,force:true});throw error;}
+}
+/** Run the unchanged native registrar on the isolated before-state, never target post-state bytes. */
+export async function deriveOriginalFullRegistrationReference(options) {
+  const { handle, data }=parameters(options,"ticket",["clocks"]), reference=registrationReferences.get(handle);
+  if(!reference||reference.phase!=="PREPARED") fail();
+  clockVector(data.clocks,14);reference.phase="ATTEMPTED";
+  const {compared,root,original}=reference;
+  try {
+    const result=await withModel(compared.sqlModel.expected,{...compared.nativeContext,assemblyClocks:data.clocks,registrationReference:true},root,async ledger=>{
+      const schemaBefore=ledger.db.prepare("SELECT rowid,rootpage,type,name,tbl_name,sql FROM sqlite_schema ORDER BY rowid").all();
+      const paths=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
+      if(paths.length!==8||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
+      for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
+      const {registerCatalogRecordRelease}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
+      const eventsBefore=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all();
+      const summary=registerCatalogRecordRelease({ledger,directory:reference.directory,expectedAppCommit:compared.appSnapshotCommit});
+      const eventsAfter=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all(),changed=[];
+      if(eventsBefore.length!==eventsAfter.length)fail();
+      for(let index=0;index<eventsBefore.length;index++){
+        const before=eventsBefore[index],after=eventsAfter[index];if(equal(before,after))continue;
+        if(before.event_id!==after.event_id||before.category!=="AUDIT_DUE"||JSON.parse(before.payload_json).reasonCode!=="EXPANSION_CADENCE_DUE"
+          ||after.occurrences!==before.occurrences+1||Object.keys(after).some(key=>!["occurrences","updated_at"].includes(key)&&!equal(before[key],after[key])))fail();
+        changed.push(after.event_id);
+      }if(changed.length!==2)fail();
+      for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(row.packet_path,row.id);
+      if(!equal(schemaBefore,ledger.db.prepare("SELECT rowid,rootpage,type,name,tbl_name,sql FROM sqlite_schema ORDER BY rowid").all())) fail();
+      const expected=copy(compared.sqlModel.expected);
+      for(const table of expected.tables) {
+        const query=ledger.db.prepare("SELECT rowid AS __observedRowid,* FROM "+quote(table.name));query.setReadBigInts(true);
+        table.rows=query.all().map(row=>[String(row.__observedRowid),table.columns.map(column=>{
+          const value=row[column.name];
+          if(value===null)return["null"];if(typeof value==="bigint")return["integer",String(value)];
+          if(typeof value==="string")return["text",Buffer.from(value).toString("hex").toUpperCase()];fail();
+        })]).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);
+      }
+      const knownBefore=new Map(reference.beforeFiles.map(([name,item])=>[root+name.slice(original.length),item]));
+      const added=[];
+      const inspect=file=>{
+        const stat=fs.lstatSync(file),prior=knownBefore.get(file);
+        if(stat.isSymbolicLink()||stat.uid!==process.getuid()||(!stat.isDirectory()&&!stat.isFile()))fail();
+        if(prior) {
+          if((stat.mode&0o777)!==(Number(prior.identity[3])&0o777)||prior.kind==="file"&&(!stat.isFile()||hash(fs.readFileSync(file))!==prior.sha256))fail();
+        } else {
+          if(stat.isDirectory()?(stat.mode&0o777)!==0o700:(stat.mode&0o777)!==0o440||stat.nlink!==1)fail();
+          added.push({name:original+file.slice(root.length),kind:stat.isDirectory()?"directory":"file",mode:stat.mode&0o777,
+            ...(stat.isFile()?{sha256:hash(fs.readFileSync(file)),byteLength:stat.size}:{})});
+        }
+        if(stat.isDirectory())for(const name of fs.readdirSync(file))inspect(path.join(file,name));
+      };inspect(root);
+      const {PILOT_RECORD_RELEASE_ARTIFACT_NAMES}=await import("./freshness-pilot-record-release.mjs");
+      const releaseRoot=path.dirname(path.join(original,summary.manifestArtifactRelativePath));
+      const wanted=[...PILOT_RECORD_RELEASE_ARTIFACT_NAMES,"manifest.json"].map(name=>path.join(releaseRoot,name));
+      wanted.push(path.join(original,summary.registrationReceiptRelativePath));
+      if(!equal(added.filter(file=>file.kind==="file").map(file=>file.name).sort(),wanted.sort()))fail();
+      const{assertK1TestRegistrationDirectoryClosure}=await import("./freshness-k1-signing-files.mjs");
+      assertK1TestRegistrationDirectoryClosure({stateRoot:original,releaseRoot,registrationReceipt:path.join(original,summary.registrationReceiptRelativePath),
+        beforeDirectories:reference.beforeFiles.filter(([,entry])=>entry.kind==="directory").map(([name])=>name),
+        addedDirectories:added.filter(entry=>entry.kind==="directory").map(entry=>entry.name)});
+      return {type:"ORIGINAL_NATIVE_REGISTRATION_REFERENCE_TEST_ONLY",expectedSql:expected,expectedAddedFiles:added,summary,
+        translatedPacketPaths:paths.length,evaluationClockInputs:14,executionAuthority:false,counted:false};
+    });
+    registrationResults.set(result,reference);reference.phase="COMPLETE";return result;
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+}
+/** Association only; a cloned or caller-shaped reference result is refused. */
+export function assertOriginalFullRegistrationReference(result,ticket) {
+  if(registrationResults.get(result)!==registrationReferences.get(ticket)||!registrationResults.has(result))fail();
+}
+
+/** Burn/clean only a previously prepared isolated reference, never an operational state root. */
+export function discardOriginalFullRegistrationReference(ticket) {
+  const reference=registrationReferences.get(ticket);if(!reference)fail();
+  fs.rmSync(reference.root,{recursive:true,force:true});reference.phase="DISCARDED";
 }
