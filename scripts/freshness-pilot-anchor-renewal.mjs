@@ -341,10 +341,50 @@ function durableCreate(file, value) {
   syncDirectory(path.dirname(file));
 }
 
+const signingJournalWrites = new WeakMap();
+const signingWriterIdentity = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+/** Read-only provenance for a completed original append, never a writer or owner registrar. */
+export function readOriginalSigningJournalWriterReceipt(receipt, file, rowSha256) {
+  const stored = signingJournalWrites.get(receipt);
+  if (!stored || stored.file !== file || stored.rowSha256 !== rowSha256) fail("ORIGINAL_SIGNING_JOURNAL_WRITER_REQUIRED");
+  return Object.freeze({ file: stored.file, rowSha256: stored.rowSha256,
+    identity: Object.freeze([...stored.identity]), executionAuthority: false });
+}
 function appendSigningRow(file, row) {
-  const fd = fs.openSync(file, "a", 0o600);
-  try { fs.writeFileSync(fd, JSON.stringify(row) + "\n"); fs.fsyncSync(fd); }
-  finally { fs.closeSync(fd); }
+  const parent = path.dirname(file), folder = fs.lstatSync(parent);
+  if (!folder.isDirectory() || folder.uid !== process.getuid() || (folder.mode & 0o077) !== 0
+    || fs.realpathSync(parent) !== parent) fail("SIGNING_JOURNAL_UNSAFE");
+  let named = null;
+  try { named = fs.lstatSync(file, { bigint: true }); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW
+    | (named ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL);
+  const fd = fs.openSync(file, flags, 0o600), bytes = Buffer.from(JSON.stringify(row) + "\n");
+  let identity;
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (!before.isFile() || before.uid !== BigInt(process.getuid()) || before.nlink !== 1n
+      || (before.mode & 0o777n) !== 0o600n
+      || named && JSON.stringify(signingWriterIdentity(named)) !== JSON.stringify(signingWriterIdentity(before)))
+      fail("SIGNING_JOURNAL_UNSAFE");
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+      if (!Number.isSafeInteger(written) || written < 1) fail("SIGNING_JOURNAL_NO_PROGRESS");
+      offset += written;
+    }
+    fs.fsyncSync(fd);
+    const after = fs.fstatSync(fd, { bigint: true });
+    identity = signingWriterIdentity(after);
+    if (after.size !== before.size + BigInt(bytes.length)
+      || JSON.stringify(identity.slice(0, 5)) !== JSON.stringify(signingWriterIdentity(before).slice(0, 5)))
+      fail("SIGNING_JOURNAL_CHANGED");
+  } finally { fs.closeSync(fd); }
+  if (!named) syncDirectory(parent);
+  if (JSON.stringify(signingWriterIdentity(fs.lstatSync(file, { bigint: true }))) !== JSON.stringify(identity))
+    fail("SIGNING_JOURNAL_CHANGED");
+  const receipt = Object.freeze({});
+  signingJournalWrites.set(receipt, { file, rowSha256: sha256(bytes), identity });
+  return receipt;
 }
 
 export function readSigningJournal(file) {

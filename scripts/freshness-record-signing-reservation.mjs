@@ -93,8 +93,16 @@ export function snapshotRecordJudgeSigningRequest(request) {
     bridge: Object.freeze({ document: snapshot(bridge.document), embedded: copied }) });
 }
 
+const reservationWrites = new WeakMap();
+const writerIdentity = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+/** Only the original exclusive writer can create this witness; it grants no continuation. */
+export function readRecordSigningReservationWriterReceipt(receipt, file, bytesSha256) {
+  const stored = reservationWrites.get(receipt);
+  if (!stored || stored.file !== file || stored.sha256 !== bytesSha256) fail("original reservation writer receipt required");
+  return Object.freeze({ file: stored.file, sha256: stored.sha256, identity: Object.freeze([...stored.identity]), executionAuthority: false });
+}
 function createDurable(file, bytes) {
-  let fd;
+  let fd, identity;
   try {
     fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
     let offset = 0;
@@ -104,11 +112,17 @@ function createDurable(file, bytes) {
       offset += written;
     }
     fs.fsyncSync(fd);
+    identity = writerIdentity(fs.fstatSync(fd, { bigint: true }));
   } catch (error) {
     fail(error.code === "EEXIST" ? "record already reserved; never retry ambiguous signing" : "reservation persistence failed; do not retry");
   } finally { if (fd !== undefined) fs.closeSync(fd); }
   const parent = fs.openSync(path.dirname(file), fs.constants.O_RDONLY);
   try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+  const named = fs.lstatSync(file, { bigint: true });
+  if (!named.isFile() || named.uid !== BigInt(process.getuid()) || named.nlink !== 1n
+    || (named.mode & 0o777n) !== 0o600n || JSON.stringify(writerIdentity(named)) !== JSON.stringify(identity))
+    fail("reservation writer identity changed; record stays burned");
+  return identity;
 }
 /** Synchronous, before custody. Versioned TEST claims require their live canonical ownership; legacy claims remain blocked by their own history. */
 export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, binding, dayOwnership = null }) {
@@ -159,9 +173,11 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
     bindingSha256: digest(canonicalCatalogJson(stable.binding)), reservedAt: new Date().toISOString(),
     executionAuthority: false };
   const bytes = Buffer.from(canonicalCatalogJson(record) + "\n");
-  createDurable(file, bytes);
+  const writerIdentity = createDurable(file, bytes);
   if (!readPrivate(path.join(days, data.civilDate + ".claim.json")).equals(claimBytes))
     fail("anchor claim changed after reservation; record stays burned");
   if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate, attemptId: data.attemptId, binding: stable.binding });
-  return Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, dayOwnership: ownership, executionAuthority: false });
+  const reservation = Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, dayOwnership: ownership, executionAuthority: false });
+  reservationWrites.set(reservation, { file, sha256: reservation.sha256, identity: writerIdentity });
+  return reservation;
 }

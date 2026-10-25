@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reserveRecordJudgeSigning, snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
+import { readRecordSigningReservationWriterReceipt, reserveRecordJudgeSigning, snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 let root, days, claim, input;
 const recordId = "rewards-card:onepay-cashrewards-world-mastercard";
 beforeEach(() => {
@@ -192,4 +192,31 @@ describe("C121 complete signing request across a custody/revocation await", () =
       expect(() => snapshotRecordJudgeSigningRequest(candidate)).toThrow(/record signing reservation/);
       expect(hooks).toBe(0);
     });
+});
+
+
+describe("C183 original reservation FD receipts, without owner continuation", () => {
+  it("retains final original writer identity and rejects copied, wrong-path and wrong-hash receipts", () => {
+    const reservation = reserve(), witness = readRecordSigningReservationWriterReceipt(reservation, reservation.file, reservation.sha256);
+    const stat = fs.lstatSync(reservation.file, { bigint: true });
+    expect(witness.identity).toEqual(["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])));
+    expect(witness.executionAuthority).toBe(false); expect(Object.isFrozen(witness.identity)).toBe(true);
+    for (const fake of [null, {}, { ...reservation }])
+      expect(() => readRecordSigningReservationWriterReceipt(fake, reservation.file, reservation.sha256)).toThrow(/original reservation writer receipt/);
+    expect(() => readRecordSigningReservationWriterReceipt(reservation, reservation.file + ".other", reservation.sha256)).toThrow();
+    expect(() => readRecordSigningReservationWriterReceipt(reservation, reservation.file, "f".repeat(64))).toThrow();
+  });
+  it("replacement after the original FD fsync never obtains a writer receipt and retains the burn", () => {
+    const original = fs.fsyncSync; let switched = false;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      original(fd);
+      if (!switched && fs.fstatSync(fd).isFile()) {
+        switched = true;
+        const directory = path.join(root, "record-signing-reservations"), file = path.join(directory, fs.readdirSync(directory)[0]);
+        const bytes = fs.readFileSync(file); fs.renameSync(file, file + ".old"); fs.writeFileSync(file, bytes, { mode: 0o600 });
+      }
+    });
+    expect(() => reserve()).toThrow(/writer identity changed/);
+    vi.restoreAllMocks(); expect(() => reserve()).toThrow(/already reserved/);
+  });
 });

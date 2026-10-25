@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import {
   ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, ROLE_KEYS_TYPE, SIGNING_PATH, anchorsSignedOn, civilDateOf, configuredAnchorRenewal,
-  PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readAnchorRenewalConfiguration, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
+  readOriginalSigningJournalWriterReceipt, PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readAnchorRenewalConfiguration, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
 } from "./freshness-pilot-anchor-renewal.mjs";
 import {
   DELEGATION_AUTHORIZATION_TYPE, DELEGATION_CAPABILITY, DELEGATION_TYPE, delegationCoreHash, delegationSigningBytes,
@@ -720,4 +720,62 @@ describe("TEST can never become operational authority through the entry", () => 
       .toMatchObject({ stoppedAt: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" });
     expect(active.captures() + operational.captures()).toBe(0);
   });
+});
+
+
+describe("C183 original journal FD provenance, default owner boundaries retained", () => {
+  it("uses exclusive no-follow creation, no-create append and complete short writes", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), flags = [];
+    const open = fs.openSync, write = fs.writeSync;
+    vi.spyOn(fs, "openSync").mockImplementation((file, flag, ...rest) => {
+      if (file === target && typeof flag === "number" && flag & fs.constants.O_APPEND) flags.push(flag);
+      return open(file, flag, ...rest);
+    });
+    vi.spyOn(fs, "writeSync").mockImplementation((fd, bytes, offset, length) => write(fd, bytes, offset, Math.min(length, 7)));
+    let result;
+    try { result = await space.renew({ supervisor: "TEST-writer-provenance" }); } finally { vi.restoreAllMocks(); }
+    expect(result.code, JSON.stringify(result)).toBe(0); expect(space.signerCalls).toHaveLength(2);
+    expect(flags).toHaveLength(4); expect(flags.every(flag => flag & fs.constants.O_NOFOLLOW)).toBe(true);
+    expect(flags[0] & fs.constants.O_EXCL).not.toBe(0); expect(flags[0] & fs.constants.O_CREAT).not.toBe(0);
+    expect(flags.slice(1).every(flag => !(flag & fs.constants.O_CREAT))).toBe(true);
+    expect(journalRows(space).filter(row => row.type === "SIGNED")).toHaveLength(2);
+    expect(readSigningJournal(target).malformed).toBe(0);
+    expect(() => readOriginalSigningJournalWriterReceipt({}, target, "a".repeat(64))).toThrow(/ORIGINAL_SIGNING_JOURNAL_WRITER_REQUIRED/);
+  }, 60_000);
+  it("a post-append FD substitution refuses that record and preserves sibling completion", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), original = fs.fsyncSync;
+    let switched = false;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      original(fd);
+      if (!switched && fs.fstatSync(fd).isFile() && fs.existsSync(target)
+        && fs.fstatSync(fd).ino === fs.statSync(target).ino) {
+        switched = true; const bytes = fs.readFileSync(target);
+        fs.renameSync(target, target + ".retained"); fs.writeFileSync(target, bytes, { mode: 0o600 });
+      }
+    });
+    let outcome;
+    try { outcome = await space.renew({ supervisor: "TEST-writer-substitution" }); } finally { vi.restoreAllMocks(); }
+    expect(switched).toBe(true); expect(outcome.stoppedAt).toBe("SIGNING_JOURNAL_CHANGED");
+    const compromised = JSON.parse(fs.readFileSync(target + ".retained", "utf8").trim()).recordId;
+    expect(space.signerCalls.some(call => call.recordId === compromised)).toBe(false);
+    expect(space.signerCalls).toHaveLength(1); expect(outcome.signed).toHaveLength(1);
+    expect(fs.existsSync(target + ".retained")).toBe(true);
+    expect((await space.renew({ supervisor: "TEST-writer-substitution" })).stoppedAt).toBe("ANCHOR_DAY_ALREADY_FAILED");
+  }, 60_000);
+  it("a partial append durability failure never signs or reopens the day", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), original = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.fstatSync(fd).isFile() && fs.existsSync(target) && fs.fstatSync(fd).ino === fs.statSync(target).ino)
+        throw Object.assign(new Error("TEST journal fsync failure"), { code: "EIO" });
+      return original(fd);
+    });
+    let outcome;
+    try { outcome = await space.renew({ supervisor: "TEST-writer-durability" }); } finally { vi.restoreAllMocks(); }
+    expect(outcome.code).toBe(78); expect(outcome.stoppedAt).toBe("EIO"); expect(space.signerCalls).toHaveLength(0);
+    expect(journalRows(space).some(row => row.type === "SIGNING_REQUESTED")).toBe(true);
+    expect((await space.renew({ supervisor: "TEST-writer-durability" })).stoppedAt).toBe("ANCHOR_DAY_ALREADY_FAILED");
+  }, 60_000);
 });
